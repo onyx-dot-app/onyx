@@ -1108,13 +1108,26 @@ test("a patch shows each file's whole diff, blank lines included", async () => {
   }
 });
 
-test("sandbox calls of a code mode program show as their own steps", async () => {
-  const cell = { turn_index: 0, tab_index: 0 };
+test("a rejected code mode program stays hidden and its retry shows each tool call", async () => {
+  const rejected = at({ turn_index: 0, tab_index: 0 });
+  const cell = { turn_index: 1, tab_index: 0 };
   const program = at(cell);
   const command = at({ ...cell, sub_turn_index: 0 });
   const patch = at({ ...cell, sub_turn_index: 1 });
   const view = render(
     renderMessage([
+      rejected({ type: PacketType.CODE_MODE_START, code: "await run(]" }),
+      rejected({
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "failed",
+        validation_failed: true,
+        error:
+          "Type check failed; the program did not run.\nerror[invalid-syntax]",
+        cell_id: 1,
+        observation: 0,
+      }),
+      rejected(sectionEnd),
       program({ type: PacketType.CODE_MODE_START, code: "await run()" }),
       command({
         type: PacketType.EXEC_COMMAND_START,
@@ -1147,17 +1160,19 @@ test("sandbox calls of a code mode program show as their own steps", async () =>
         type: PacketType.CODE_MODE_DELTA,
         stdout: "",
         status: "completed",
-        cell_id: 1,
+        cell_id: 2,
         observation: 0,
       }),
       program(sectionEnd),
-      ...answer(1),
+      ...answer(2),
     ])
   );
   try {
     await screen.findByText("Done.");
     await expandTimeline();
     expect(screen.getByText("Ran pytest")).toBeInTheDocument();
+    expect(screen.queryByText("The program failed")).not.toBeInTheDocument();
+    expect(view.container).not.toHaveTextContent(/invalid-syntax/);
     expect(view.container).toHaveTextContent("$ pytest");
     expect(screen.getByText("3 passed")).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/Exit code/);

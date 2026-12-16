@@ -79,15 +79,16 @@ export interface CodeModeProgram {
    * "running") keeps running in its cell, but the model acts next; a later
    * wait observation shows it running again. */
   running: boolean;
-  /** A final delta reported that the program failed or ran out of time. */
+  /** A final delta reported a failure to show in the timeline. */
   failed: boolean;
 }
 
-/** The packet's final delta of a program that failed or ran out of time. */
+/** Only failures visible in the timeline. The model can correct validation errors. */
 export function failedProgramDelta(packet: Packet): CodeModeDelta | null {
   const obj = packet.obj;
   return obj.type === PacketType.CODE_MODE_DELTA &&
-    (obj.status === "failed" || obj.status === "timed_out")
+    ((obj.status === "failed" && !obj.validation_failed) ||
+      obj.status === "timed_out")
     ? obj
     : null;
 }

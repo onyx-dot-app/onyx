@@ -709,6 +709,7 @@ export interface CodeModeDelta extends BaseObj {
   error?: string | null;
   // Set only on the final delta
   status?: CodeModeStatus | null;
+  validation_failed?: boolean;
   duration_seconds?: number | null;
   tool_call_count?: number | null;
   // Keys the program saved with store(); set only on the final delta

@@ -267,6 +267,7 @@ class CellWindow(BaseModel):
     # that is not JSON data or is too large gives `error` instead.
     result: str | None = None
     error: str | None = None
+    validation_failed: bool = False
     # The images that the program showed with image() in the window, in
     # order. The model gets them with the observation (chat/tool_images.py).
     images: list[ShownImage] = Field(default_factory=list)
@@ -425,6 +426,7 @@ class SandboxResult(BaseModel):
     result: str | None = None
     error: str | None = None
     duration_seconds: float = 0.0
+    validation_failed: bool = False
     # Non-fatal type checker diagnostics, kept for failed executions.
     type_check_notes: str | None = None
     commits_store: bool = False
@@ -532,6 +534,7 @@ class ProgramStopped(BaseModel):
 
     status: SandboxStatus
     error: str
+    validation_failed: bool = False
     raised: bool = False
 
 

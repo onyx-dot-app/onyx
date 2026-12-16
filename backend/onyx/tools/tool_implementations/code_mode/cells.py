@@ -1309,6 +1309,7 @@ class CodeCell:
             images=shown_in(self._images, self._window),
             result=None if ended is None else ended.result,
             error=None if ended is None else ended.error,
+            validation_failed=ended is not None and ended.validation_failed,
         )
         return _closing_amendment(
             call_id,
@@ -1449,6 +1450,7 @@ class CodeCell:
             error=TERMINATED_MESSAGE
             if status == "terminated"
             else (None if end is None else end.error),
+            validation_failed=end is not None and end.validation_failed,
             duration_seconds=time.monotonic() - self._started_at
             if end is None
             else end.duration_seconds,

@@ -865,7 +865,7 @@ class _Run:
 
     def drive(
         self, state: SyncSnapshot
-    ) -> MontyComplete | FutureSnapshot | FunctionSnapshot:
+    ) -> MontyComplete | FutureSnapshot | FunctionSnapshot | ProgramStopped:
         """Run until the program completes or waits.
 
         It waits at a FutureSnapshot whose calls and sleeps are all unfinished, or
@@ -887,7 +887,11 @@ class _Run:
                         state.function_name == _IMPORT_STUBS
                         and TOOLS_NAMESPACE in state.args[0]
                     ):
-                        raise _Aborted("failed", TOOLS_IMPORT_MESSAGE)
+                        return ProgramStopped(
+                            status="failed",
+                            error=TOOLS_IMPORT_MESSAGE,
+                            validation_failed=True,
+                        )
                     state = state.resume_auto()
                 elif state.is_os_function and state.function_name == _SYNC_SLEEP:
                     self.sleeps.setdefault(
@@ -1256,6 +1260,7 @@ def _start(
             if any(is_fatal_diagnostic(d, run.checked_names) for d in diagnostics):
                 return ProgramStopped(
                     status="failed",
+                    validation_failed=True,
                     error="Type check failed; the program did not run.\n" + text,
                 )
             run.type_check_notes = text
@@ -1289,7 +1294,9 @@ def _segment(
                 return state
             outcome = run.drive(state)
     except MontySyntaxError as error:
-        return ProgramStopped(status="failed", error=error.display())
+        return ProgramStopped(
+            status="failed", error=error.display(), validation_failed=True
+        )
     except MontyRuntimeError as error:
         if _is_compute_limit(error):
             return ProgramStopped(status="timed_out", error=error.display())
@@ -1300,6 +1307,8 @@ def _segment(
             else error.display(),
             raised=True,
         )
+    if isinstance(outcome, ProgramStopped):
+        return outcome
     if isinstance(outcome, MontyComplete):
         return ProgramCompleted(output=outcome.output)
     return ProgramWaiting(state=outcome)
@@ -1581,12 +1590,14 @@ def execute_program(
         *,
         result: str | None = None,
         error: str | None = None,
+        validation_failed: bool = False,
         raised: bool = False,
     ) -> SandboxResult:
         return SandboxResult(
             status=status,
             result=bounded(result, "code mode result"),
             error=bounded(error, "code mode error"),
+            validation_failed=validation_failed,
             duration_seconds=run.elapsed,
             type_check_notes=None
             if status == "completed"
@@ -1609,7 +1620,12 @@ def execute_program(
         if isinstance(ended, ParkedProgram):
             return ended
         if isinstance(ended, ProgramStopped):
-            return finish(ended.status, error=ended.error, raised=ended.raised)
+            return finish(
+                ended.status,
+                error=ended.error,
+                validation_failed=ended.validation_failed,
+                raised=ended.raised,
+            )
     except _Aborted as aborted:
         return finish(aborted.status, error=str(aborted))
     except MontyCrashedError as error:

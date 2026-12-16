@@ -118,6 +118,7 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
 
     **Code Execution**
 
+    - `code_mode_start` and `code_mode_delta` report a code mode program and its output. If a syntax or type check stops the program before it runs, the final delta has `status: "failed"` and `validation_failed: true`. The model receives the error so it can try again. Web chat hides the failed step
     - `python_tool_start` and `python_tool_delta` show a Python step of an older chat. Onyx no longer has a Python tool, so only a replayed call sends them. `python_tool_delta` has `exit_code` when the saved result holds one. Sandbox chats run Python through the shell (see **Sandbox**)
 
     **Knowledge Base Query**

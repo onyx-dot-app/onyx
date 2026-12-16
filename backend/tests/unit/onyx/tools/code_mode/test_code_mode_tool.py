@@ -858,6 +858,17 @@ def test_without_deferred_functions_programs_still_have_tool_search() -> None:
     assert details.stdout == "{'tools': []}\n"
 
 
+@pytest.mark.parametrize(
+    ("code", "rejected"),
+    [("print([1)", True), ("import tools", True), ("raise TypeError('bad')", False)],
+)
+def test_only_pre_execution_errors_fail_validation(code: str, rejected: bool) -> None:
+    result, details, _ = _run(_make_tool(), code)
+    assert details.status == "failed"
+    assert details.error and details.error in result.text
+    assert details.validation_failed is rejected
+
+
 def test_a_deferred_function_found_with_tool_search_is_type_checked() -> None:
     tool = _make_tool(FakeMCPTool("list-tickets", _list_tickets, _TICKET_PARAMETERS))
     _, found, _ = _run(
@@ -867,6 +878,7 @@ def test_a_deferred_function_found_with_tool_search_is_type_checked() -> None:
     _, wrong, _ = _run(tool, "await tools.mcp__acme__list_tickets(servise='a')\n")
     assert wrong.status == "failed"
     assert "Type check failed" in (wrong.error or ""), wrong.error
+    assert wrong.validation_failed
     assert wrong.calls == []
     _, right, _ = _run(
         tool,

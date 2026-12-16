@@ -1708,6 +1708,7 @@ class CodeModeRenderer(ToolRenderer):
                     replace_stdout=replace,
                     result=execution.result,
                     error=execution.error,
+                    validation_failed=execution.validation_failed,
                     status=execution.status,
                     duration_seconds=execution.duration_seconds,
                     tool_call_count=execution.tool_call_count,
@@ -1746,6 +1747,7 @@ class CodeModeRenderer(ToolRenderer):
                 obj=packets.CodeModeDelta(
                     result=closing.result,
                     error=closing.error,
+                    validation_failed=closing.validation_failed,
                     status=closing.status,
                     tool_call_count=closing.tool_call_count,
                     stored_keys=_stored_keys(closing),
