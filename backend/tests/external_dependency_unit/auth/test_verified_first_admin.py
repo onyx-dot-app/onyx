@@ -47,6 +47,7 @@ def verification_required(monkeypatch: pytest.MonkeyPatch, emails: list[str]) ->
     )
     monkeypatch.setattr(users_module, "workspace_invite_only_enabled", lambda: False)
     monkeypatch.setattr(users_module, "user_needs_to_be_verified", lambda: True)
+    monkeypatch.setattr(users_module, "ADMIN_WAITS_FOR_VERIFICATION", True)
     monkeypatch.setattr(UserManager, "verification_token_secret", _VERIFY_SECRET)
 
     # The shared dev database can already hold verified admins, so only the
@@ -309,6 +310,7 @@ async def test_seeded_admin_email_needs_verification_even_when_not_required(
     email = f"seeded_admin_{uuid4().hex[:8]}@example.com"
     emails.append(email)
     monkeypatch.setattr(users_module, "user_needs_to_be_verified", lambda: False)
+    monkeypatch.setattr(users_module, "ADMIN_WAITS_FOR_VERIFICATION", False)
     monkeypatch.setattr(users_module, "get_default_admin_user_emails", lambda: [email])
 
     registered = await _register(monkeypatch, email, [5, 6])

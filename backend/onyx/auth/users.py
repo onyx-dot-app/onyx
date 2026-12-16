@@ -340,11 +340,10 @@ def generate_password() -> str:
     return "".join(password)
 
 
-def admin_waits_for_verification() -> bool:
-    """Single-tenant with REQUIRE_EMAIL_VERIFICATION: an account becomes an
-    admin only after it proves its email address (see on_after_verify), so a
-    registrant cannot claim the first admin with an address they do not own."""
-    return not MULTI_TENANT and user_needs_to_be_verified()
+# Single-tenant with REQUIRE_EMAIL_VERIFICATION: an account becomes an admin
+# only after it proves its email address (see on_after_verify), so a
+# registrant cannot claim the first admin with an address they do not own.
+ADMIN_WAITS_FOR_VERIFICATION = not MULTI_TENANT and REQUIRE_EMAIL_VERIFICATION
 
 
 def _assign_default_groups__no_commit(
@@ -353,7 +352,7 @@ def _assign_default_groups__no_commit(
     """Put a new web-login user in the Admin or Basic default group. Returns
     whether they got admin."""
     is_default_admin = user.email in get_default_admin_user_emails()
-    if user.is_verified and admin_waits_for_verification():
+    if user.is_verified and ADMIN_WAITS_FOR_VERIFICATION:
         # The user count also holds unverified registrants, so it cannot tell
         # whether a verified admin exists.
         if grant_admin_to_verified_user__no_commit(
@@ -362,7 +361,7 @@ def _assign_default_groups__no_commit(
             return True
         assign_user_to_default_groups__no_commit(db_session, user, is_admin=False)
         return False
-    is_admin = (is_first_user and not admin_waits_for_verification()) or (
+    is_admin = (is_first_user and not ADMIN_WAITS_FOR_VERIFICATION) or (
         user.is_verified and is_default_admin
     )
     assign_user_to_default_groups__no_commit(db_session, user, is_admin=is_admin)
@@ -419,7 +418,7 @@ def grant_first_admin_if_missing(user: User) -> bool:
     deactivated or unverified admin still counts, so this cannot pick a new
     admin after setup is complete."""
     if (
-        not admin_waits_for_verification()
+        not ADMIN_WAITS_FOR_VERIFICATION
         or not user.is_verified
         or user.account_type != AccountType.STANDARD
         or user_is_admin(user)
@@ -924,7 +923,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         # Verification proves the address: a seeded admin email gets admin
         # now, and with verification required so does the first verified user.
         is_default_admin = user.email in get_default_admin_user_emails()
-        if not is_default_admin and not admin_waits_for_verification():
+        if not is_default_admin and not ADMIN_WAITS_FOR_VERIFICATION:
             return
         # The grant can wait on the membership lock.
         await asyncio.to_thread(
