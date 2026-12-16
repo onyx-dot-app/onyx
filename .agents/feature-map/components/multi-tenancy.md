@@ -175,9 +175,9 @@ both), the first due email in the sequence's order wins, and a person gets at
 most one email a day across all sequences. The record of what each person was
 sent, with each sequence's next check, is in the workspace's key-value store
 (`onyx/server/features/lifecycle_emails/sent_record.py`), so most runs stop at
-one read. The next check is kept under a key made from the sequence's name and
-its email keys, so a record that finished a sequence gets the emails added to
-it later. A failed send clears the stored next checks. `LIFECYCLE_EMAIL_DAY_SECONDS` sets the length of a day, so a test of a
+one read. The next check is kept under a key made from the sequence's name, its
+email keys and the trial dates, so a record that finished a sequence gets the
+emails added to it later, and a trial extension is looked at again. A failed send clears the stored next checks. `LIFECYCLE_EMAIL_DAY_SECONDS` sets the length of a day, so a test of a
 shortened trial gets every email.
 
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs

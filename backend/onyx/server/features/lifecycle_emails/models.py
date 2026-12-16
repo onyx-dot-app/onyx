@@ -238,13 +238,17 @@ class EmailSequence(BaseModel):
     name: str
     emails: tuple[EmailDefinition, ...]
 
-    @property
-    def check_key(self) -> str:
+    def check_key(self, period: Period) -> str:
         """Names the sequence's next check in a person's record. It changes
-        when the emails change, so a record that finished the old emails gets
-        the new ones."""
-        keys = ",".join(email.key for email in self.emails).encode()
-        return f"{self.name}:{hashlib.sha256(keys).hexdigest()[:8]}"
+        when the emails or the period change, so a record that finished is
+        looked at again after an email is added or the period moves."""
+        parts = [
+            *(email.key for email in self.emails),
+            period.start.isoformat(),
+            period.end.isoformat(),
+        ]
+        digest = hashlib.sha256(",".join(parts).encode()).hexdigest()[:8]
+        return f"{self.name}:{digest}"
 
 
 class SentRecord(BaseModel):

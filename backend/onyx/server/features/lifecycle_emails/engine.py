@@ -84,10 +84,12 @@ def next_check(
     return max(min(upcoming), last + DAY) if last is not None else min(upcoming)
 
 
-def lifecycle_emails_due(user_id: UUID, sequence: EmailSequence, now: datetime) -> bool:
-    """False until the sequence's stored next check, so most runs stop at one
-    read."""
-    return load_sent_record(user_id).due(sequence.check_key, now)
+def lifecycle_emails_due(
+    user_id: UUID, sequence: EmailSequence, period: Period, now: datetime
+) -> bool:
+    """False until the sequence's stored next check for ``period``, so most
+    runs stop at one read."""
+    return load_sent_record(user_id).due(sequence.check_key(period), now)
 
 
 def run_lifecycle_emails(
@@ -122,7 +124,7 @@ def run_lifecycle_emails(
             sent_key = email.key
     store_next_check(
         user.id,
-        sequence.check_key,
+        sequence.check_key(period),
         lambda stored: next_check(sequence.emails, stored, period, now),
         now,
     )

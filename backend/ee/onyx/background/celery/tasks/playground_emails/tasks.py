@@ -72,11 +72,14 @@ def playground_send_due_email(*, tenant_id: str) -> None:
     onboarding = load_onboarding()
     if onboarding is None:
         return
-    now = datetime.now(timezone.utc)
-    if not lifecycle_emails_due(onboarding.owner_user_id, TRIAL_EMAILS, now):
-        return
     trial = cached_tenant_usage_limit_state(tenant_id)
     if trial.trial_start is None or trial.trial_end is None:
+        return
+    # The trial dates are part of the stored check, so an extension is looked
+    # at on the next run.
+    period = Period(start=trial.trial_start, end=trial.trial_end)
+    now = datetime.now(timezone.utc)
+    if not lifecycle_emails_due(onboarding.owner_user_id, TRIAL_EMAILS, period, now):
         return
     with get_session_with_current_tenant() as db_session:
         creator = fetch_user_by_id(db_session, onboarding.owner_user_id)
@@ -87,7 +90,7 @@ def playground_send_due_email(*, tenant_id: str) -> None:
                 db_session,
                 creator,
                 TRIAL_EMAILS,
-                Period(start=trial.trial_start, end=trial.trial_end),
+                period,
                 now,
                 trial_email_fields(creator),
             )

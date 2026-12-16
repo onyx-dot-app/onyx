@@ -191,8 +191,10 @@ class TestRun:
         assert (sent_to, sent_email.key, fields) == ("ada@acme.com", "a", {"f": "v"})
         record = load_sent_record(user.id)
         assert record.sent == {"a": [now]}
-        assert record.next_checks == {_sequence(emails).check_key: now + DAY}
-        assert not lifecycle_emails_due(user.id, _sequence(emails), now + DAY / 2)
+        assert record.next_checks == {_sequence(emails).check_key(PERIOD): now + DAY}
+        assert not lifecycle_emails_due(
+            user.id, _sequence(emails), PERIOD, now + DAY / 2
+        )
 
     def test_nothing_goes_within_a_day_of_the_last_email(
         self, user: MagicMock, send: MagicMock
@@ -221,7 +223,7 @@ class TestRun:
 
         assert _run(user, [email], now) is None
         send.assert_not_called()
-        assert load_sent_record(user.id).due(_sequence([email]).check_key, now)
+        assert load_sent_record(user.id).due(_sequence([email]).check_key(PERIOD), now)
 
     def test_a_failed_send_is_released_and_raised(
         self, user: MagicMock, send: MagicMock
@@ -260,7 +262,7 @@ class TestRun:
         _run(user, [_ranged("a", 1, 3)], START + DAY)
 
         assert not lifecycle_emails_due(
-            user.id, _sequence([_ranged("a", 1, 3)]), START + 100 * DAY
+            user.id, _sequence([_ranged("a", 1, 3)]), PERIOD, START + 100 * DAY
         )
         send.assert_called_once()
 
@@ -275,8 +277,8 @@ class TestRun:
 
         record = load_sent_record(user.id)
         assert record.next_checks == {
-            _sequence(trial, "trial").check_key: None,
-            _sequence(marketing, "marketing").check_key: START + 2 * DAY,
+            _sequence(trial, "trial").check_key(PERIOD): None,
+            _sequence(marketing, "marketing").check_key(PERIOD): START + 2 * DAY,
         }
         assert _run(user, marketing, START + 2 * DAY, name="marketing") == (
             "marketing_day1"
@@ -289,9 +291,24 @@ class TestRun:
     ) -> None:
         first = [_ranged("a", 1, 3)]
         _run(user, first, START + DAY)
-        assert not lifecycle_emails_due(user.id, _sequence(first), START + 5 * DAY)
+        assert not lifecycle_emails_due(
+            user.id, _sequence(first), PERIOD, START + 5 * DAY
+        )
 
         grown = [*first, _ranged("b", 5, 7)]
 
-        assert lifecycle_emails_due(user.id, _sequence(grown), START + 5 * DAY)
+        assert lifecycle_emails_due(user.id, _sequence(grown), PERIOD, START + 5 * DAY)
         assert _run(user, grown, START + 5 * DAY) == "b"
+
+    @pytest.mark.usefixtures("send")
+    def test_a_finished_sequence_is_due_again_when_its_period_moves(
+        self, user: MagicMock
+    ) -> None:
+        emails = [_ranged("a", 1, 3)]
+        _run(user, emails, START + DAY)
+        later = START + 5 * DAY
+        assert not lifecycle_emails_due(user.id, _sequence(emails), PERIOD, later)
+
+        extended = Period(start=PERIOD.start, end=PERIOD.end + 14 * DAY)
+
+        assert lifecycle_emails_due(user.id, _sequence(emails), extended, later)
