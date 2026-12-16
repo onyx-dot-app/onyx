@@ -9,6 +9,7 @@ from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from typing import Any
 
 import sendgrid
+from email_validator import EmailNotValidError, validate_email
 from sendgrid.helpers.mail import (
     Attachment,
     Content,
@@ -426,12 +427,17 @@ def _get_ses_client() -> Any:
 
 def _to_ses_address(address: str) -> str:
     """SES needs Punycode for a non-ASCII domain. The stored address keeps
-    its Unicode form."""
+    its Unicode form. email_validator uses IDNA2008, as for the stored address;
+    the IDNA2003 stdlib codec maps a domain such as faß.de to fass.de."""
     name, addr = parseaddr(address)
-    local, at, domain = addr.rpartition("@")
-    if not at or domain.isascii():
+    if addr.isascii():
         return address
-    ascii_addr = f"{local}@{domain.encode('idna').decode('ascii')}"
+    try:
+        ascii_addr = validate_email(addr, check_deliverability=False).ascii_email
+    except EmailNotValidError:
+        return address
+    if ascii_addr is None:
+        return address
     return formataddr((name, ascii_addr)) if name else ascii_addr
 
 

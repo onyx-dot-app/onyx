@@ -117,9 +117,7 @@ def test_ses_request_uses_punycode_for_non_ascii_domains(
     ses_client: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(email_utils, "SES_CONFIGURATION_SET", None)
-    monkeypatch.setattr(
-        email_utils, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@bücher.de",)
-    )
+    monkeypatch.setattr(email_utils, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@faß.de",))
     with Stubber(ses_client) as stubber:
         stubber.add_response(
             "send_email",
@@ -128,7 +126,7 @@ def test_ses_request_uses_punycode_for_non_ascii_domains(
                 "FromEmailAddress": "Onyx <noreply@xn--mnchen-3ya.de>",
                 "Destination": {
                     "ToAddresses": ["user@xn--bcher-kva.de"],
-                    "BccAddresses": ["archive@xn--bcher-kva.de"],
+                    "BccAddresses": ["archive@xn--fa-hia.de"],
                 },
                 "Content": {"Raw": {"Data": ANY}},
             },
