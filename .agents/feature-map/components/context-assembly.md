@@ -102,7 +102,10 @@ adapter). Some chat templates, such as Qwen's on vLLM, reject a second system
 message with a 400.
 
 The notices and reminders change between steps, so they stay after the stable
-prefix. Prompt assembly marks the stable part as cacheable
+prefix. Claude models that bind thinking to the conversation (Fable and Mythos
+5.1+, Opus, Sonnet and Haiku 5.5+) reject a thinking block when anything sent
+before it changed, so the chat agent resends each earlier step's context before
+that step's assistant message, and only the current run keeps its thinking. Prompt assembly marks the stable part as cacheable
 (`chat/prompt_formatting.py:prepare_model_messages`), and provider-side prefix
 caching uses it for supported providers. Unsupported providers use the no-op adapter,
 which adds no cache markers. Anthropic breakpoints mark the head, the context before the newest

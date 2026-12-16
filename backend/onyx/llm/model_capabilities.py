@@ -610,6 +610,14 @@ _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION = (5, 5)
 # level: thinking.type=between_tools stops up-front thinking.
 _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION = (5, 5)
 
+_ANTHROPIC_THINKING_BINDING_MIN_VERSION = {
+    "fable": (5, 1),
+    "mythos": (5, 1),
+    "opus": (5, 5),
+    "sonnet": (5, 5),
+    "haiku": (5, 5),
+}
+
 
 def _normalize_anthropic_name(model_name: str) -> str | None:
     """A Claude name cut down to the part that carries tier and version.
@@ -726,6 +734,21 @@ def anthropic_turns_thinking_off_between_tools(model_name: str) -> bool:
     return _anthropic_tier(model_name) == "sonnet" and _anthropic_meets_version(
         model_name, _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION
     )
+
+
+def anthropic_binds_thinking_to_conversation(model_name: str) -> bool:
+    """True for the models whose thinking block is valid only while the system
+    prompt, the tools and every message before it are unchanged."""
+    tier = _anthropic_tier(model_name)
+    min_version = _ANTHROPIC_THINKING_BINDING_MIN_VERSION.get(tier or "")
+    return min_version is not None and _anthropic_meets_version(model_name, min_version)
+
+
+def anthropic_identity_binds_thinking_to_conversation(
+    model_names: Sequence[str],
+) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and anthropic_binds_thinking_to_conversation(name)
 
 
 def anthropic_omits_sampling_params(model_name: str) -> bool:

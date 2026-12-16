@@ -27,9 +27,11 @@ from onyx.chat.models import (
     PersonaPromptConfig,
     PromptMetadata,
     StagedChatFiles,
+    StepReplay,
 )
 from onyx.chat.prompt_utils import (
     build_chat_prompt,
+    build_step_context,
     prepare_prompt,
 )
 from onyx.chat.tool_results import staged_result_details, tool_result_sources
@@ -37,6 +39,10 @@ from onyx.configs.chat_configs import MAX_LLM_CYCLES
 from onyx.context.models import UserMemoryContext
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
+from onyx.llm.model_capabilities import (
+    anthropic_identity_binds_thinking_to_conversation,
+    model_identity_names,
+)
 from onyx.llm.models import (
     AssistantMessage,
     GenerationOptions,
@@ -60,6 +66,11 @@ from onyx.tools.tool_implementations.search.search_tool import (
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
 from onyx.tracing.flows import LLMFlow
+
+
+def _step_index(message_id: str) -> int | None:
+    _, _, index = message_id.rpartition(":")
+    return int(index) if index.isdigit() else None
 
 
 class ChatAgent(Agent, RestorableFeature):
@@ -131,6 +142,16 @@ class ChatAgent(Agent, RestorableFeature):
         self.persona = persona
         self.base_system_prompt = base_system_prompt
         self.reminders_enabled = reminders_enabled
+        # These models invalidate a thinking block when anything before it
+        # changes, so each step's context is resent ahead of that step's message.
+        self.replays_step_context = anthropic_identity_binds_thinking_to_conversation(
+            model_identity_names(
+                llm.config.model_name,
+                llm.config.deployment_name,
+            )
+        )
+        self._step_contexts: dict[int, list[Message]] = {}
+
         super().__init__(
             llm,
             tools=[tool.bind(self._tool_context) for tool in self.application_tools],
@@ -245,6 +266,7 @@ class ChatAgent(Agent, RestorableFeature):
                     self._update_tool_context([message])
             # Query expansion applies to the current turn only.
             self.has_called_search_tool = False
+            self._step_contexts = {}
         results = [
             message
             for message in state.messages
@@ -272,6 +294,53 @@ class ChatAgent(Agent, RestorableFeature):
             has_history_citations=bool(self.citation_processor.citation_to_doc),
             preferred_tool_id=self.preferred_tool_id,
         )
+        request_context_message = (
+            UserMessage(
+                content=ADDITIONAL_CONTEXT_PROMPT.format(
+                    additional_context=self.additional_context
+                ),
+                metadata=PromptMetadata(is_reminder=True),
+            )
+            if self.additional_context
+            else None
+        )
+        all_injected_file_metadata = (
+            dict(self.file_metadata) if self.file_metadata else None
+        )
+        step_replay: StepReplay | None = None
+        if self.replays_step_context:
+            history = [*state.history, *state.input_messages, *state.messages]
+            context = build_step_context(
+                history,
+                reminder_message=prompt.reminder,
+                context_files=self.context_files,
+                token_counter=self.token_counter,
+                request_context_message=request_context_message,
+                all_injected_file_metadata=all_injected_file_metadata,
+                available_tool_names=available_tool_names,
+            )
+            self._step_contexts[state.step.index] = context
+            # The runtime names a step's message "<run id>:<step index>".
+            run_steps = {
+                message.id: _step_index(message.id)
+                for message in state.messages
+                if isinstance(message, AssistantMessage) and message.id
+            }
+            earlier_context = {
+                message_id: self._step_contexts[index]
+                for message_id, index in run_steps.items()
+                if index in self._step_contexts
+            }
+            # Earlier turns' thinking, and a resumed run's, was sent with
+            # context that this agent does not hold, so it is not replayed.
+            step_replay = StepReplay(
+                history_length=len(history),
+                context=context,
+                earlier_context=earlier_context,
+                thinking_ids=frozenset(run_steps)
+                if len(earlier_context) == len(run_steps)
+                else frozenset(),
+            )
         return PreparedStep(
             allowed_tool_names=allowed_tool_names,
             options=GenerationOptions(
@@ -289,25 +358,17 @@ class ChatAgent(Agent, RestorableFeature):
                 user_info_prompt=prompt.user_info_prompt,
                 custom_agent_prompt=prompt.custom_prompt,
                 reminder_message=prompt.reminder,
-                request_context_message=UserMessage(
-                    content=ADDITIONAL_CONTEXT_PROMPT.format(
-                        additional_context=self.additional_context
-                    ),
-                    metadata=PromptMetadata(is_reminder=True),
-                )
-                if self.additional_context
-                else None,
+                request_context_message=request_context_message,
                 context_files=self.context_files,
                 context_file_citations={
                     doc.document_id: number
                     for number, doc in self.initial_citations.items()
                 },
                 token_counter=self.token_counter,
-                all_injected_file_metadata=dict(self.file_metadata)
-                if self.file_metadata
-                else None,
+                all_injected_file_metadata=all_injected_file_metadata,
                 llm_config=self.llm.config,
                 available_tool_names=available_tool_names,
+                step_replay=step_replay,
             ),
         )
 
