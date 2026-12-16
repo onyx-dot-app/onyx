@@ -12794,7 +12794,8 @@
           "skill": "{count, plural, other {스킬 #개 사용}}",
           "tool": "{count, plural, other {도구 #개 사용}}",
           "image": "이미지 생성",
-          "memory": "메모리 업데이트"
+          "memory": "메모리 업데이트",
+          "memoryRead": "메모리 확인"
         },
         "stepFailed": {
           "label": "실패"

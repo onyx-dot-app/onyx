@@ -280,6 +280,7 @@ def _build(
         user=user,
         llm=MagicMock(spec=LLM),
         enable_memory_tool=False,
+        read_memories=False,
         db_session=db_session,
         custom_tool_config=CustomToolConfig(chat_session_id=chat_session_id),
         approval_mode=mode,

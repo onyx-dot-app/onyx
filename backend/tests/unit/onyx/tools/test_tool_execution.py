@@ -11,7 +11,6 @@ from onyx.agents.runtime import Agent
 from onyx.agents.tools import ToolInvocation, ToolOutcome
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.interfaces import GenerationContext
-from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     GenerationRequest,
@@ -27,20 +26,20 @@ from onyx.tools.models import (
     ToolExecutionError,
     ToolExecutionException,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import MemoryAppendTool
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION, QueryObservation
 from onyx.utils.fleet_telemetry import ToolKind
 from tests.unit.onyx.agents.fakes import FakeModelClient, run_agent
 
 
-def _memory_tool() -> MemoryTool:
-    return MemoryTool(
+def _memory_tool() -> MemoryAppendTool:
+    return MemoryAppendTool(
         tool_id=1,
         user_id=uuid4(),
         chat_session_id=None,
-        removals="allow",
-        tool_family=ToolFamily.OPENAI,
+        can_read=True,
+        llm=MagicMock(),
     )
 
 

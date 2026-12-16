@@ -40,7 +40,11 @@ DEFAULT_CACHE_LIFETIME_SECONDS = 5 * 60
 MAX_SKILLS_REMINDER_BYTES = 4 * 1024
 
 MEMORY_CHANGED = "MEMORY.md changed. It now reads:\n{text}"
-MEMORY_FILES = "The user's other memory files now are: {files}"
+MEMORY_FILES = (
+    "The user's other memory files now are: {files}. {reader} reads them when a "
+    "task needs them."
+)
+MEMORY_FILES_UNLISTED = "Only MEMORY.md of the user's memory is listed here now."
 SKILLS_ADDED = "Skills that are now available:"
 SKILLS_CHANGED = "Skills whose description changed:"
 SKILLS_REMOVED = "Skills that are no longer available:"
@@ -220,15 +224,25 @@ def change_reminders(  # noqa: C901
         # after the base always has it when it changes.
         memory = snapshot.memory
         if memory is not None and before.memory != memory:
-            # The whole text (MAX_MEMORY_INDEX_CHARS at most): the memory
-            # tool counts the current MEMORY.md as read.
+            # The whole text (MAX_MEMORY_INDEX_CHARS at most), so the
+            # model's MEMORY.md stays current.
             if before.memory is None or before.memory.index != memory.index:
                 parts.append(
                     MEMORY_CHANGED.format(text=memory.index or "(MEMORY.md is empty.)")
                 )
-            if (before.memory.files if before.memory else ()) != memory.files:
+            listed = (
+                (before.memory.files, before.memory.reader)
+                if before.memory
+                else ((), None)
+            )
+            if listed != (memory.files, memory.reader):
                 parts.append(
-                    MEMORY_FILES.format(files=", ".join(memory.files) or "(none)")
+                    MEMORY_FILES.format(
+                        files=", ".join(memory.files) or "(none)",
+                        reader=memory.reader,
+                    )
+                    if memory.reader is not None
+                    else MEMORY_FILES_UNLISTED
                 )
         if before.skills != snapshot.skills:
             old = {

@@ -26,7 +26,7 @@ def test_preferred_name_addresses_the_user_and_keeps_the_full_name(
         memory_context = get_memories(
             user, fetch_user_preferences(user, db_session), db_session
         )
-        prompt = build_user_information_prompt(memory_context)
+        prompt = build_user_information_prompt(memory_context, memory_read_name=None)
 
         assert "User name: Jon\n" in prompt
         assert "User full name: Jonathan Smith\n" in prompt
@@ -45,7 +45,7 @@ def test_full_name_addresses_the_user_without_a_preferred_name(
         memory_context = get_memories(
             user, fetch_user_preferences(user, db_session), db_session
         )
-        prompt = build_user_information_prompt(memory_context)
+        prompt = build_user_information_prompt(memory_context, memory_read_name=None)
 
         assert "User name: Jonathan Smith\n" in prompt
         assert "User full name:" not in prompt

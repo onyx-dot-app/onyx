@@ -6,6 +6,8 @@ definition never changes."""
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 
@@ -16,6 +18,7 @@ from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.context_snapshot import (
     DEFAULT_CACHE_LIFETIME_SECONDS,
+    MEMORY_FILES_UNLISTED,
     StepContext,
     cache_lifetime_seconds,
     step_context,
@@ -30,7 +33,7 @@ from onyx.chat.models import (
 )
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.context.models import UserInfo, UserMemoryContext
-from onyx.db.memory import MAX_MEMORY_INDEX_CHARS, MEMORY_INDEX_PATH
+from onyx.db.memory import MAX_MEMORY_INDEX_CHARS
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
@@ -64,6 +67,7 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     CLAUDE_CODE_MODE,
     OPENAI_CODE_MODE,
 )
+from onyx.tools.tool_implementations.memory.memory_tool import MemoryReadTool
 from tests.unit.onyx.agents.fakes import EchoTool, ScriptedLLM, run_agent
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, FakeTool
 
@@ -409,8 +413,6 @@ def test_a_warm_turn_after_a_memory_save_tells_the_new_text() -> None:
 
 
 def test_a_memory_change_of_the_longest_text_tells_the_whole_text() -> None:
-    # The memory tool counts the current MEMORY.md as read, so the model
-    # must have it.
     long_text = "- " + "x" * (MAX_MEMORY_INDEX_CHARS - 2)
     _, next_turn, _ = _two_turns(_turn([EchoTool()]), _turn([EchoTool()], long_text))
     assert long_text in str(next_turn[-1]["content"])
@@ -435,7 +437,6 @@ def test_a_prompt_without_user_information_never_tells_memory() -> None:
     second = _turn([EchoTool()], "- Likes coffee.", persona=replaces)
     _, next_turn, _ = _two_turns(_turn([EchoTool()], persona=replaces), second)
     assert not any("Likes" in str(message["content"]) for message in next_turn)
-    assert MEMORY_INDEX_PATH not in second.memory_seen.by_path
 
 
 def test_skills_added_between_warm_turns_get_a_reminder(
@@ -781,3 +782,39 @@ def test_a_paused_run_keeps_the_context_of_its_steps() -> None:
         )
     )
     assert serializer.decode_payload(serializer.encode_payload(metadata)) == metadata
+
+
+def _with_files(feature: ChatFeature) -> ChatFeature:
+    """`feature` whose user has another memory file."""
+    assert feature.memory is not None
+    feature.memory = feature.memory.model_copy(
+        update={"memory_files": ("people/bo.md",)}
+    )
+    return feature
+
+
+def test_a_memory_read_function_that_appears_lists_the_files_in_a_reminder() -> None:
+    """The other memory files are listed only for a turn that can read them,
+    by the name its model calls the read function. A turn that gains it
+    keeps the cached prefix, which listed none, and is told in a reminder."""
+    reader = MemoryReadTool(1, uuid4(), None, True, MagicMock())
+    last, next_turn, _ = _two_turns(
+        _with_files(_turn([EchoTool()])), _with_files(_turn([EchoTool(), reader]))
+    )
+    assert "people/bo.md" not in str(last[0]["content"])
+    assert next_turn[: len(last)] == last
+    assert next_turn[-1]["content"] == (
+        f"{SYSTEM_REMINDER_TAG_OPEN}\nThe user's other memory files now are: "
+        "people/bo.md. tools.memory_read reads them when a task needs them.\n"
+        f"{SYSTEM_REMINDER_TAG_CLOSE}"
+    )
+
+
+def test_a_memory_read_function_that_goes_keeps_the_prefix_and_says_so() -> None:
+    reader = MemoryReadTool(1, uuid4(), None, True, MagicMock())
+    last, next_turn, _ = _two_turns(
+        _with_files(_turn([EchoTool(), reader])), _with_files(_turn([EchoTool()]))
+    )
+    assert "tools.memory_read reads them" in str(last[0]["content"])
+    assert next_turn[: len(last)] == last
+    assert MEMORY_FILES_UNLISTED in str(next_turn[-1]["content"])

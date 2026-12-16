@@ -298,6 +298,11 @@ class Tool(abc.ABC):
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
+    # The code mode namespace that groups the tool for the deferred functions'
+    # list, and the line that describes the namespace there
+    # (`code_mode_function_name`).
+    code_mode_namespace: ClassVar[str | None] = None
+    code_mode_namespace_description: ClassVar[str | None] = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -339,7 +344,18 @@ class Tool(abc.ABC):
 
     @property
     def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(name=self.name)
+        """The tool's name; with `code_mode_namespace`, the namespace groups
+        it for the deferred functions' list, and programs still call it by
+        its own name. A tool whose namespace depends on the instance
+        overrides this."""
+        if self.code_mode_namespace is None:
+            return CodeModeFunctionName(name=self.name)
+        return CodeModeFunctionName(
+            name=self.name,
+            namespace=self.code_mode_namespace,
+            namespace_description=self.code_mode_namespace_description,
+            qualified_name=self.name,
+        )
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:

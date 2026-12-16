@@ -404,6 +404,9 @@ class MemoryToolDelta(BaseObj):
     command: MemoryStepCommand
     path: str | None = None
     query: str | None = None
+    # Whether the call changed memory; None for a saved call that did not
+    # report it.
+    changed: bool | None = None
 
     @classmethod
     def from_details(
@@ -412,8 +415,13 @@ class MemoryToolDelta(BaseObj):
         """The step's change from a memory call's result; the earlier
         single-entry tool only added to MEMORY.md."""
         if isinstance(details, MemoryResult):
-            return cls(command=details.command, path=details.path, query=details.query)
-        return cls(command="append", path="MEMORY.md")
+            return cls(
+                command=details.command,
+                path=details.path,
+                query=details.query,
+                changed=details.changed,
+            )
+        return cls(command="append", path="MEMORY.md", changed=True)
 
 
 class MemoryToolNoAccess(BaseObj):

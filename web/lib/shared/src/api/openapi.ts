@@ -20437,12 +20437,17 @@ export interface components {
              * @enum {string}
              */
             type: "memory_tool_delta";
-            /** Command */
-            command: ("view" | "create" | "str_replace" | "append" | "insert" | "delete" | "rename") | "search_chats";
+            /**
+             * Command
+             * @enum {string}
+             */
+            command: "list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "view" | "insert" | "rename";
             /** Path */
             path?: string | null;
             /** Query */
             query?: string | null;
+            /** Changed */
+            changed?: boolean | null;
         };
         /** MemoryToolNoAccess */
         MemoryToolNoAccess: {
@@ -20460,7 +20465,7 @@ export interface components {
              */
             type: "memory_tool_start";
             /** Command */
-            command?: ("view" | "create" | "str_replace" | "append" | "insert" | "delete" | "rename") | "search_chats" | null;
+            command?: ("list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "view" | "insert" | "rename") | null;
             /** Path */
             path?: string | null;
             /** Query */

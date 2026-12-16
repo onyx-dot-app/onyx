@@ -88,7 +88,11 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool, memory_step
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MEMORY_COMMAND_TOOL_NAME,
+    memory_step,
+)
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
@@ -219,6 +223,8 @@ _STRING = TypeAdapter(str)
 _OPTIONAL_STRING = TypeAdapter(str | None)
 # The name of the earlier single-entry memory tool, in saved chats.
 _LEGACY_MEMORY_TOOL_NAME = "add_memory"
+# The memory functions, by name; each shows its own memory step.
+_MEMORY_TOOLS = {tool.NAME: tool for tools in MEMORY_TOOLS.values() for tool in tools}
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
@@ -1024,7 +1030,10 @@ class ToolRenderer:
             ]
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
-        elif name == MemoryTool.NAME:
+        elif (memory_tool := _MEMORY_TOOLS.get(name)) is not None:
+            command, path = memory_tool.step(args)
+            objects = [packets.MemoryToolStart(command=command, path=path)]
+        elif name == MEMORY_COMMAND_TOOL_NAME:
             command, path = memory_step(args) or (None, None)
             objects = [packets.MemoryToolStart(command=command, path=path)]
         elif name == _LEGACY_MEMORY_TOOL_NAME:
@@ -1280,7 +1289,8 @@ class ToolRenderer:
                 WebSearchTool.NAME,
                 *OPEN_URL_TOOL_NAMES,
                 ImageGenerationTool.NAME,
-                MemoryTool.NAME,
+                *_MEMORY_TOOLS,
+                MEMORY_COMMAND_TOOL_NAME,
                 _LEGACY_MEMORY_TOOL_NAME,
                 SearchChatsTool.NAME,
                 PostgresTool.NAME,

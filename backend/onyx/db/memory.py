@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -28,10 +28,18 @@ MAX_MEMORY_FILE_CHARS = 20_000
 MAX_MEMORY_FILES = 50
 
 
+MEMORY_VERSION_CHARS = 12
+
+
 def memory_hash(text: str | None) -> str | None:
-    """The version of a memory file a model saw: a hash of its text, or None
-    when the file does not exist."""
+    """A hash of a memory file's text, or None when the file does not exist."""
     return None if text is None else hashlib.sha256(text.encode()).hexdigest()
+
+
+def memory_version(text: str) -> str:
+    """The version token of a memory file's text: the start of its
+    `memory_hash`. A memory change names the version it was made against."""
+    return hashlib.sha256(text.encode()).hexdigest()[:MEMORY_VERSION_CHARS]
 
 
 def memory_char_limit(path: str) -> int:
@@ -89,7 +97,6 @@ def get_memories(
         user_info=user_info,
         user_preferences=preferences.instructions or None,
         memory_index=index or "",
-        memory_index_hash=memory_hash(index),
         memory_files=tuple(f.path for f in files if f.path != MEMORY_INDEX_PATH),
     )
 
@@ -157,53 +164,17 @@ class MemoryEdit:
         self.files = {row.path: row.memory_text for row in rows}
         # Path to each file's hash when the edit began.
         self.hashes = {row.path: memory_hash(row.memory_text) for row in rows}
-        # Each changed file's new hash (None: deleted), once written.
-        self.new_hashes: dict[str, str | None] = {}
+        # The paths of the changed files, once written.
+        self._changed: list[str] = []
         # (path, lines it touched before, lines it touched after) of each
         # replacement, so a rewritten line keeps the sources of the lines it
         # replaced.
         self.replacements: list[tuple[str, list[str], list[str]]] = []
         # More chats that taught a line this edit adds, beyond its own.
         self.line_chats: dict[tuple[str, str], set[UUID]] = {}
-        # (old path, new path) of each renamed file, in order.
-        self._renames: list[tuple[str, str]] = []
         self._before = dict(self.files)
 
-    def rename(self, old: str, new: str) -> None:
-        """Move file `old` to `new`; its lines keep their sources. `new`
-        must not exist, or have existed when the edit began."""
-        if old not in self.files or new in self.files or new in self._before:
-            raise ValueError(f"Bug: cannot rename {old} to {new}")
-        self.files[new] = self.files.pop(old)
-        self._renames.append((old, new))
-
-    def _write_renames(self, chat_session_id: UUID | None) -> None:
-        """Move each renamed file's row and line sources to its new path.
-        The rest of the write then sees the file as if it was always there."""
-        for old, new in self._renames:
-            self.db_session.execute(
-                update(Memory)
-                .where(Memory.user_id == self.user_id, Memory.path == old)
-                .values(
-                    path=new, conversation_id=chat_session_id, updated_at=func.now()
-                )
-            )
-            self.db_session.execute(
-                update(MemoryLineSource)
-                .where(
-                    MemoryLineSource.user_id == self.user_id,
-                    MemoryLineSource.path == old,
-                )
-                .values(path=new)
-            )
-            text = self._before.pop(old, None)
-            if text is not None:
-                self._before[new] = text
-            self.new_hashes[old] = None
-            self.new_hashes[new] = memory_hash(self.files.get(new))
-
     def _write(self, chat_session_id: UUID | None) -> None:
-        self._write_renames(chat_session_id)
         for path in self._before.keys() | self.files.keys():
             before, after = self._before.get(path), self.files.get(path)
             if after == before:
@@ -218,14 +189,14 @@ class MemoryEdit:
                 _upsert_memory_file__no_commit(
                     self.user_id, path, after, chat_session_id, self.db_session
                 )
-            self.new_hashes[path] = memory_hash(after)
+            self._changed.append(path)
         self._write_line_sources(chat_session_id)
 
     def _write_line_sources(self, chat_session_id: UUID | None) -> None:
         """A new line's sources are this edit's chat (none for a dream) and
         the sources of the lines it replaced, and it keeps the earliest date
         they were added. A removed line loses its sources."""
-        changed = list(self.new_hashes)
+        changed = self._changed
         if not changed:
             return
         known: dict[tuple[str, str], set[UUID | None]] = {}

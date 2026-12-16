@@ -370,12 +370,16 @@ export interface FileReaderResult extends BaseObj {
 }
 // Memory Tool Packets
 export type MemoryCommand =
-  | "view"
+  | "list"
+  | "read"
+  | "write"
   | "create"
   | "str_replace"
   | "append"
-  | "insert"
   | "delete"
+  | "remember"
+  | "view"
+  | "insert"
   | "rename"
   | "search_chats";
 
@@ -392,6 +396,8 @@ export interface MemoryToolDelta extends BaseObj {
   command: MemoryCommand;
   path: string | null;
   query?: string | null;
+  /** Whether the call changed memory; absent in calls saved before it was reported. */
+  changed?: boolean | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {

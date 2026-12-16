@@ -12794,7 +12794,8 @@
           "skill": "{count, plural, one {einen Skill verwendet} other {# Skills verwendet}}",
           "tool": "{count, plural, one {ein Tool verwendet} other {# Tools verwendet}}",
           "image": "Bilder erstellt",
-          "memory": "Erinnerung aktualisiert"
+          "memory": "Erinnerung aktualisiert",
+          "memoryRead": "Erinnerungen geprüft"
         },
         "stepFailed": {
           "label": "Fehlgeschlagen"

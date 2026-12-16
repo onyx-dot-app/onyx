@@ -103,8 +103,11 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryReadTool,
+)
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
-from onyx.tools.tool_implementations.memory.shapes import MEMORY_SHAPES
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -133,6 +136,21 @@ logger = setup_logger()
 def callable_tools(tools: Sequence[Tool]) -> list[Tool]:
     """The offered tools, then the tools that run inside their calls."""
     return [*tools, *(inner for tool in tools for inner in tool.inner_tools)]
+
+
+def memory_read_name(
+    tools: Sequence[Tool], called_name: Callable[[str], str]
+) -> str | None:
+    """The name the model calls the memory read function by; None when the
+    turn has none."""
+    return next(
+        (
+            called_name(tool.name)
+            for tool in callable_tools(tools)
+            if isinstance(tool, MemoryReadTool)
+        ),
+        None,
+    )
 
 
 def build_chat_reminder(
@@ -209,6 +227,7 @@ def build_chat_prompt(
     base_prompt: str,
     files: ExtractedContextFiles,
     memory: UserMemoryContext | None,
+    memory_reader: str | None,
     inject_memories: bool,
     reminders_enabled: bool,
     results: Sequence[ToolResultMessage],
@@ -226,7 +245,9 @@ def build_chat_prompt(
     mode, its program function), and `code_mode_run_name` names the code
     mode run tool when code mode applies. `renders_diagrams`: the turn's
     client renders Mermaid code blocks. The date is on the clock of
-    `timezone`, the user's. The user details and memory are a system message
+    `timezone`, the user's. `memory_reader` is the name of the memory read
+    function that the prompt's memory section names, as the chat context
+    snapshot recorded it (`memory_read_name`). The user details and memory are a system message
     for every model: Anthropic joins consecutive user messages into one turn,
     so as a user message they joined the user's first message, and Claude
     read that message as the end of the memory."""
@@ -280,7 +301,9 @@ def build_chat_prompt(
             renders_diagrams=renders_diagrams,
             timezone=timezone,
         )
-        user_info = build_user_information_prompt(memory).strip()
+        user_info = build_user_information_prompt(
+            memory, memory_read_name=memory_reader
+        ).strip()
     elif persona and persona.replace_base_system_prompt:
         system = render(persona_system, True)
     else:
@@ -398,7 +421,7 @@ def calculate_reserved_tokens(
         OpenURLTool.DESCRIPTION_NO_WEB_FETCH,
         PostgresTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
-        MEMORY_SHAPES[tool_family].description,
+        *(tool.DESCRIPTION for tool in MEMORY_TOOLS[tool_family]),
         SearchChatsTool.description,
         WIDGET_GUIDE_DESCRIPTION,
         WIDGET_SHAPES[tool_family].show_description,
@@ -488,9 +511,13 @@ def _build_shared_user_information_section(company_context: str | None) -> str:
     return section
 
 
-def build_user_information_prompt(user_memory_context: UserMemoryContext | None) -> str:
+def build_user_information_prompt(
+    user_memory_context: UserMemoryContext | None, *, memory_read_name: str | None
+) -> str:
     """Per-user sub-sections, in order: Basic Info → Organization Profile →
-    Language → Preferences → Memories."""
+    Language → Preferences → Memories. `memory_read_name` is the name the
+    model calls the memory read function by; without one the model cannot
+    read memory files, so the section lists none."""
     sections: list[str] = []
 
     if user_memory_context:
@@ -553,10 +580,11 @@ def build_user_information_prompt(user_memory_context: UserMemoryContext | None)
                     memory_index=ctx.memory_index or "(MEMORY.md is empty.)"
                 )
             )
-        if ctx.memory_files:
+        if ctx.memory_files and memory_read_name is not None:
             sections.append(
                 USER_MEMORY_FILES_PROMPT.format(
-                    memory_files=", ".join(ctx.memory_files)
+                    memory_read=memory_read_name,
+                    memory_files=", ".join(ctx.memory_files),
                 )
             )
 
@@ -610,7 +638,12 @@ def build_system_prompt(
 
     system_prompt += _build_shared_user_information_section(get_company_context())
     if include_user_info:
-        system_prompt += "\n" + build_user_information_prompt(user_memory_context)
+        system_prompt += "\n" + build_user_information_prompt(
+            user_memory_context,
+            memory_read_name=MemoryReadTool.NAME
+            if all_guidance_family is ToolFamily.CLAUDE
+            else memory_read_name(tools or (), called_name),
+        )
 
     # Append citation guidance after company context if placeholder was not present
     if should_append_citation_guidance:

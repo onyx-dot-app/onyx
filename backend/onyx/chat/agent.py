@@ -45,6 +45,7 @@ from onyx.chat.prompt_utils import (
     build_chat_prompt,
     build_step_context,
     callable_tools,
+    memory_read_name,
     prepare_prompt,
     prompt_has_user_info,
 )
@@ -60,7 +61,6 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, new_or_changed
-from onyx.db.memory import MEMORY_INDEX_PATH
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -92,7 +92,6 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
     CustomToolCallSummary,
-    MemorySeen,
     ToolContext,
     ToolPreference,
 )
@@ -326,16 +325,6 @@ class ChatFeature(AgentFeature):
         self.inject_memories = inject_memories_in_prompt
         self.prompt_shows_memory = inject_memories_in_prompt and prompt_has_user_info(
             persona, base_system_prompt
-        )
-        # What this agent's model has seen of memory: MEMORY.md as its prompt
-        # shows it, then what it views and writes. Each agent keeps its own,
-        # and a restored agent starts again from its saved prompt.
-        self.memory_seen = MemorySeen(
-            by_path=(
-                {MEMORY_INDEX_PATH: {user_memory_context.memory_index_hash}}
-                if user_memory_context is not None and self.prompt_shows_memory
-                else {}
-            )
         )
         self.search_context = SearchContext()
         self.started = time.monotonic()
@@ -705,7 +694,6 @@ class ChatFeature(AgentFeature):
             url_snippet_map=extract_url_snippet_map(self.gathered_documents.values()),
             called_name=self.called_name,
             inject_memories_in_prompt=self.inject_memories,
-            memory_seen=self.memory_seen,
             sandbox_search_files=self.sandbox_turn.search_files.offer
             if self.sandbox_turn is not None
             else None,
@@ -770,9 +758,12 @@ class ChatFeature(AgentFeature):
             allowed_tool_names = frozenset()
             available_tool_names = set()
         code_tool = self._code_tool
+        memory_reader = memory_read_name(self.application_tools, self.called_name)
         memory_section = (
             MemorySection(
-                index=self.memory.memory_index, files=self.memory.memory_files
+                index=self.memory.memory_index,
+                reader=memory_reader,
+                files=self.memory.memory_files if memory_reader is not None else (),
             )
             if self.prompt_shows_memory
             and self.memory is not None
@@ -812,6 +803,7 @@ class ChatFeature(AgentFeature):
                     "memory_files": () if base_memory is None else base_memory.files,
                 }
             ),
+            memory_reader=None if base_memory is None else base_memory.reader,
             inject_memories=self.inject_memories,
             reminders_enabled=self.reminders_enabled,
             results=results,

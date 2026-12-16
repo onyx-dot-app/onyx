@@ -11,7 +11,12 @@ import { Button, Text, useCreateModal } from "@opal/components";
 import { SvgMaximize2 } from "@opal/icons";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 import { Section } from "@opal/layouts";
-import { constructCurrentMemoryState, MemoryState } from "./memoryStateUtils";
+import {
+  constructCurrentMemoryState,
+  isMemoryRead,
+  isMemoryWrite,
+  MemoryState,
+} from "./memoryStateUtils";
 
 /** The step's status while running and once done. Memory steps do not name
  * files: users need not know how memory is stored. */
@@ -28,12 +33,17 @@ function useMemoryStatus(state: MemoryState) {
       doneStatus: t("searched.status", { query }),
     };
   }
-  if (state.command === "view") {
+  if (isMemoryRead(state.command)) {
     // A read that ended with no result read nothing.
     if (state.isComplete && !state.change) {
       const failed = t("checkFailed.status");
       return { status: failed, doneStatus: failed };
     }
+    return { status: t("checking.status"), doneStatus: t("checked.status") };
+  }
+  // A call that ended without changing memory, such as a `bio` call that
+  // found the fact already saved.
+  if (state.change && !isMemoryWrite(state.change)) {
     return { status: t("checking.status"), doneStatus: t("checked.status") };
   }
   // A write that ended, or that the stream left open, with no change saved

@@ -1373,8 +1373,16 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     the cells raises `agents/models.py:ReleaseFailed` from the run's finish or
     suspend hook, and the run fails. Nested calls run in the program's
     cancellation scope: the program's end, timeout or Stop cancels their model
-    work and the HTTP work of tools that observe cancellation. Calls to a sequential tool run one at a time, and the wait
-    for that lock is cancellable. Each `CodeModeCall` has a `state` (`ok`,
+    work and the HTTP work of tools that observe cancellation. Calls to a sequential tool, or sequence group, run one at
+    a time in the order the programs made them
+    (`tools/tool_implementations/code_mode/cells.py:SequentialCalls`, queued by the sandbox's
+    `on_call_queued`), as direct calls do: each prepares its arguments, asks
+    for approval and runs in its turn. A call that waits for input keeps the
+    turn: the later calls of its program wait for input too, so the program
+    can park, and a call of another program fails at once
+    (`OtherProgramWaitsForInput`). A call that still runs when its program
+    ends keeps the turn until it returns.
+    The wait for a turn is cancellable. Each `CodeModeCall` has a `state` (`ok`,
     `error`, `unfinished`, or `running` for a call that had not ended when an
     observation returned); `is_error` derives from it and is False for
     `running`. A program that does not complete

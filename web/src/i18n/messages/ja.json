@@ -12794,7 +12794,8 @@
           "skill": "{count, plural, other {スキルを#件使用}}",
           "tool": "{count, plural, other {ツールを#件使用}}",
           "image": "画像を生成",
-          "memory": "メモリを更新"
+          "memory": "メモリを更新",
+          "memoryRead": "メモリを確認"
         },
         "stepFailed": {
           "label": "失敗"

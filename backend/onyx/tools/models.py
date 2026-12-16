@@ -87,71 +87,93 @@ class FileReadResult(BaseModel):
     preview_end: str = ""
 
 
-# The commands of every memory tool shape (memory/shapes.py).
-MemoryCommand = Literal[
-    "view", "create", "str_replace", "append", "insert", "delete", "rename"
+# The changes of the memory functions, the remember planner and the daily
+# memory pass.
+MemoryCommand = Literal["create", "write", "str_replace", "append", "delete"]
+# A memory step in the timeline: a memory function, a past-chat search, or a
+# command of the single `memory` tool that saved chats hold.
+MemoryStepCommand = Literal[
+    "list",
+    "read",
+    "write",
+    "create",
+    "str_replace",
+    "append",
+    "delete",
+    "remember",
+    "search_chats",
+    "view",
+    "insert",
+    "rename",
 ]
-# A memory step in the timeline: a memory command, or a past-chat search.
-MemoryStepCommand = MemoryCommand | Literal["search_chats"]
 
 
 class MemoryRequest(BaseModel):
-    """One memory command, whatever shape the model sent it in. The memory
-    tool and the daily dream run these."""
+    """One change to a memory file, which the memory functions, the remember
+    planner and the daily memory pass apply."""
 
     command: MemoryCommand
     path: str | None = None
-    # The text of create, append and insert.
+    # The text of create, write and append.
     content: str | None = None
     old_str: str | None = None
     new_str: str | None = None
-    # insert: the line the text goes after; 0 puts it at the top.
-    insert_line: int | None = None
-    # view: the first and last line to show, from 1; a last line of -1 shows
-    # to the end.
-    view_range: tuple[int, int] | None = None
-    # rename: the file's new path; `path` is its old one.
-    new_path: str | None = None
-    # view: number the lines, for a shape that inserts by line number.
-    line_numbers: bool = False
+    # The version token of the text the change was made against, or "new"
+    # for a file that must not exist; None changes the file as it is.
+    if_version: str | None = None
 
 
-class MemoryArguments(ToolArguments[MemoryRequest]):
-    """The OpenAI shape, which the daily dream's plan also uses."""
+class MemoryFileInfo(BaseModel):
+    """One memory file in a listing."""
 
-    command: Literal["view", "create", "str_replace", "append", "delete"] = Field(
-        description=(
-            "view: read a file, or list all files when path is null. "
-            "create: make a new file with `content`. "
-            "str_replace: replace `old_str`, which must appear exactly once, with "
-            "`new_str`; an empty `new_str` deletes the text. "
-            "append: add `content` as new lines at the end of a file, creating it "
-            "if needed. delete: remove a file."
-        )
-    )
-    path: str | None = Field(
-        default=None,
-        description=(
-            "File path relative to the memory folder, such as MEMORY.md or "
-            "projects/onyx.md. Null only for view, to list files."
-        ),
-    )
-    content: str | None = Field(default=None, description="Text for create and append.")
-    old_str: str | None = Field(
-        default=None, description="Exact text to replace, for str_replace."
-    )
-    new_str: str | None = Field(
-        default=None, description="Replacement text, for str_replace."
-    )
+    path: str
+    # In characters.
+    size: int
+    updated_at: str
+    preview: str | None = None
 
-    def request(self) -> MemoryRequest:
-        return MemoryRequest(
-            command=self.command,
-            path=self.path,
-            content=self.content,
-            old_str=self.old_str,
-            new_str=self.new_str,
-        )
+
+class MemoryListing(BaseModel):
+    files: list[MemoryFileInfo]
+    # Pass it as `cursor` to get the files after this page; None on the last
+    # page.
+    next_cursor: str | None = None
+
+
+class MemoryFileText(BaseModel):
+    """One memory file as `memory_read` returns it."""
+
+    path: str
+    content: str
+    version: str
+    updated_at: str
+
+
+class MemoryReadError(BaseModel):
+    """A path that `memory_read` could not read."""
+
+    path: str
+    error: str
+
+
+class MemoryFiles(BaseModel):
+    # Only files that exist, so each has its version for a change.
+    files: list[MemoryFileText]
+    errors: list[MemoryReadError] = []
+
+
+class MemorySaved(BaseModel):
+    """A memory change that was saved."""
+
+    path: str
+    # The file's new version token.
+    version: str
+
+
+class MemoryDeleted(BaseModel):
+    """A memory file that was deleted."""
+
+    path: str
 
 
 class SearchChatsQueryArguments(BaseModel):
@@ -199,9 +221,9 @@ class MemoryResult(BaseModel):
     command: MemoryStepCommand
     path: str | None
     query: str | None = None
-    # The file's hash as the call left or showed it, so a later turn knows
-    # what its model read (MemoryTool fills its read record from these).
-    hash: str | None = None
+    # Whether the call changed memory. None only in results saved before
+    # calls reported it.
+    changed: bool | None = None
 
 
 class LegacyMemoryResult(BaseModel):
@@ -650,22 +672,6 @@ class ChatFile(BaseModel):
         return object.__getattribute__(self, name)
 
 
-class MemorySeen(BaseModel):
-    """The hashes of each memory file's texts that a model has seen, by path;
-    None means it saw that the file does not exist. A model, not a dict, so
-    a ToolContext holds the agent's instance and not a copy."""
-
-    by_path: dict[str, set[str | None]] = Field(default_factory=dict)
-    # Hashes a refusal showed the model. They count as seen from its next
-    # step: calls it issued in the same step were written before it saw them.
-    pending: dict[str, set[str | None]] = Field(default_factory=dict)
-    # The model step `pending` belongs to: the length of the model's view.
-    pending_step: int = 0
-    # Whether the hashes of earlier memory results in the model's view were
-    # read in, once per agent: a new turn's agent starts with only MEMORY.md.
-    history_read: bool = False
-
-
 class ToolContext(BaseModel):
     """Application data available to each tool in an agent step."""
 
@@ -684,11 +690,6 @@ class ToolContext(BaseModel):
     # When False, don't pass memory context to search tools for query expansion
     # (but still pass it to the memory tool for persistence)
     inject_memories_in_prompt: bool = True
-    # What this agent's model has seen of memory. The agent owns it; the
-    # memory tool updates it in place.
-    memory_seen: "MemorySeen" = Field(
-        default_factory=lambda: MemorySeen(), exclude=True
-    )
     # A code mode program made the call: its full value stays in the program's
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False

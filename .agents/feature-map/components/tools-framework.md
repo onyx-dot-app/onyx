@@ -128,8 +128,9 @@ each integration whose credential does not resolve.
 
 Two tools are added outside the built-in loop. `SearchTool` is added when the
 request forces search on (`SearchToolUsage.ENABLED`), `DISABLE_VECTOR_DB` is
-off, and the loop did not build it. `MemoryTool` is added when the
-user's `enable_memory_tool` preference is set ([[#memory-tool-bypasses-filters]]). MCP and
+off, and the loop did not build it. The memory functions (`MemoryTool`
+subclasses, which share its tool row) are added when the user's
+`enable_memory_tool` preference is set ([[#memory-tool-bypasses-filters]]). MCP and
 OpenAPI actions receive one name format, `mcp__<server or app name>__<tool or operation>`
 (`tools/tool_name.py:model_tool_name`), with a short hash only when two tools of
 the turn share a name (`model_tool_names`), and have `id = None`.
@@ -175,9 +176,12 @@ builds it when the call starts.
 
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
-`DIRECT`), `code_mode_function_name` (an MCP tool gives its per-turn model
-name as `qualified_name`, and its integration as the namespace that groups it,
-with the integration's description as `namespace_description`)
+`DIRECT`), `code_mode_function_name` (by default the tool's name; a tool
+that sets the class attributes `code_mode_namespace` and
+`code_mode_namespace_description` is grouped in that namespace and still
+called by its own name, as `memory_delete` is; an MCP tool, whose namespace
+depends on the instance, overrides it with its per-turn model name as
+`qualified_name` and its integration as the namespace)
 and `code_mode_result` (the value and stub type a program receives); see
 [[code-execution]]. A tool that must not run twice sets `interrupted_result`:
 on restore, the runtime saves it as the result of a call that a lost
@@ -437,14 +441,15 @@ as `generate_report`, that have no `Tool` row, and
 
 ## Contracts and traps
 
-1. `memory-tool-bypasses-filters` **`MemoryTool` bypasses the tool options
-   and the agent's tools.** `tools/tool_constructor.py:_construct_tools_impl`
-   adds it after the agent tool loop whenever its `enable_memory_tool` argument
+1. `memory-tool-bypasses-filters` **The memory functions bypass the tool
+   options and the agent's tools.** `tools/tool_constructor.py:_construct_tools_impl`
+   adds them after the agent tool loop whenever its `enable_memory_tool` argument
    (the user's preference, captured in `ChatTurnSetup`) is set.
    A user who turns every tool off for a message can still get a memory write.
    A change to per-message filtering must decide whether memory follows it.
-   In an incognito turn the tool is still offered, but `MemoryTool._run`
-   refuses the write when `get_current_incognito_record_mode()` is set. A new
+   In an incognito turn the functions are still offered, but each change
+   (`MemoryChangeTool._run`, and `BioTool._run` before its plan)
+   is refused when `get_current_incognito_record_mode()` is set. A new
    tool with durable side effects outside the file store must make the same
    check. File-store writes get the incognito cleanup stamp automatically
    ([[file-store-and-user-files]]).
