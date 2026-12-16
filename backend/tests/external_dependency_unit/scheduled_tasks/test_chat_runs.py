@@ -75,6 +75,7 @@ from onyx.db.question_request import (
     resolve_question_requests__no_commit,
 )
 from onyx.db.scheduled_task import (
+    ANSWER_RESUME_GRACE,
     create_scheduled_task,
     get_run,
     get_scheduled_task,
@@ -1909,3 +1910,87 @@ def test_a_run_that_showed_a_connect_card_continues_once_the_owner_connects(
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.SUCCEEDED
     assert run.summary == "Digest sent."
+
+
+def test_a_sync_keeps_a_resumed_run_running_until_its_follow_up_starts(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A sign-in from the run's card puts the run in flight. Until the
+    follow-up turn starts, the run's response is the one that showed the
+    card, and a sync keeps the run running. A follow-up that never starts
+    lets the run end after the grace."""
+    task, integration = _broken_task(db_session, owner, cleanup)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+    suggest = ToolCall(
+        id="c",
+        name="suggest_plugins",
+        arguments={
+            "intent": "required",
+            "plugin_ids": [f"integration:{integration.id}"],
+        },
+    )
+
+    def generate(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
+        if any(isinstance(m, ToolResultMessage) for m in request.messages):
+            return AssistantMessage(content=[TextContent(text="Connect it first.")])
+        return AssistantMessage(content=[suggest])
+
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona",
+        lambda **_: ScriptedLLM(generate),
+    )
+    monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
+    run_scheduled_task_logic(run.id)
+    db_session.expire_all()
+    assert run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    add_connection(
+        db_session, integration, owner.id, ConnectionSecret(fields={"api_key": "mine"})
+    )
+    db_session.commit()
+    [offer] = db_session.scalars(
+        select(QuestionRequest).where(
+            QuestionRequest.chat_session_id == run.chat_session_id
+        )
+    ).all()
+
+    # The follow-up turn does not start yet.
+    with (
+        patch("onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages"),
+        get_session_with_current_tenant() as session,
+    ):
+        answer_questions(
+            offer.id,
+            ChatQuestionAnswersRequest(
+                answers=[
+                    ToolQuestionAnswer(
+                        question_id=CONNECT_QUESTION_ID,
+                        option_labels=[CONNECTED_LABEL],
+                    )
+                ]
+            ),
+            Request({"type": "http", "headers": []}),
+            owner,
+            session,
+        )
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+
+    offer.resolved_at = datetime.now(timezone.utc) - ANSWER_RESUME_GRACE * 2
+    db_session.commit()
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.SUCCEEDED

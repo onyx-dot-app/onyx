@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
-from onyx.db.chat_connections import needed_app_names
+from onyx.db.chat_connections import follow_up_due, needed_app_names
 from onyx.db.chat_response import waiting_approval_reply_ids
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
@@ -923,8 +923,9 @@ def sync_chat_run__no_commit(
     owner when it fails or waits for approval. The response is the source of
     truth; this converges whenever and however often it runs. A response
     that ends while the chat has an open connect card for an app that the
-    task needs fails the run: the owner must connect that app. Returns the
-    new status, or None when nothing changed."""
+    task needs fails the run: the owner must connect that app. A run stays
+    in flight while a Connect answer starts its chat's follow-up turn.
+    Returns the new status, or None when nothing changed."""
     # Lock and refresh the run first: the executor or another tick may have
     # moved it since the caller read it.
     run = get_run(db_session=db_session, run_id=run.id, for_update=True)
@@ -934,6 +935,15 @@ def sync_chat_run__no_commit(
         or (response := get_run_response(db_session, run.chat_session_id)) is None
         or response.response_status is None
     ):
+        return None
+    if (
+        response.response_status.is_terminal
+        and _answered_recently(db_session, run.chat_session_id)
+        and follow_up_due(db_session, response.id)
+    ):
+        # A Connect answer starts the chat's follow-up turn, which becomes the
+        # run's response. A follow-up that never starts (for example over the
+        # usage limit) lets the run end after the grace.
         return None
     failure = response.response_failure
     timed_out = failure is not None and failure.kind is RunFailureKind.DEADLINE

@@ -11,7 +11,9 @@ Plugins connect Onyx to the user's apps. A plugin that is enabled in this chat h
 
 Call `search_plugins` with provider names, product names or capability keywords. Combine several terms; plugins that match more terms rank first. Use the plugin directory for questions about plugins, not web search.
 
-Each result gives:
+In a program, each plugin function returns a CallToolResult: read its fields from `structuredContent`, for example `result["structuredContent"]["plugins"]`.
+
+Each result of `search_plugins` gives:
 
 - `id`: pass it exactly to `suggest_plugins`.
 - `state`: `connected`, `not_connected` (the user can connect it), `not_available` (an admin must make it available) or `not_set_up` (an admin can set it up).
