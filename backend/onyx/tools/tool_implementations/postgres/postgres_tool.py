@@ -392,10 +392,14 @@ def _document_query_key(args: PostgresQueryArgs, scope: DocumentScope) -> str:
     # Cursors issued before documents took content_contains have no such key.
     if filters.get("content_contains") is None:
         filters.pop("content_contains", None)
+    # Cursors issued before scopes took required document sets have no such key.
+    scope_values = scope.model_dump(mode="json")
+    if not scope.required_document_set_names:
+        scope_values.pop("required_document_set_names")
     query = {
         "filters": filters,
         "order_by": args.order_by.value,
-        "scope": scope.model_dump(mode="json"),
+        "scope": scope_values,
     }
     encoded = json.dumps(query, sort_keys=True, default=str).encode()
     return hashlib.sha256(encoded).hexdigest()[:16]
