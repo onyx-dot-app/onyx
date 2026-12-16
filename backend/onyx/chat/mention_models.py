@@ -15,9 +15,11 @@ from collections.abc import Sequence
 from typing import Annotated, Final, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from onyx.db.enums import IntegrationKind
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.naming import SkillAddressName
 
 MAX_MENTIONS_PER_MESSAGE: Final = 20
@@ -115,17 +117,7 @@ Mention = Annotated[
 ]
 
 
-def _one_agent(mentions: list[Mention]) -> list[Mention]:
-    if sum(isinstance(mention, AgentMention) for mention in mentions) > 1:
-        raise ValueError("A message can name at most one agent")
-    return mentions
-
-
-Mentions = Annotated[
-    list[Mention],
-    Field(max_length=MAX_MENTIONS_PER_MESSAGE),
-    AfterValidator(_one_agent),
-]
+Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
 RecordedMention = Annotated[
     RecordedSkillMention | RecordedIntegrationMention | RecordedAgentMention,
     Field(discriminator="type"),
@@ -136,14 +128,17 @@ def mentioned_agent_id(
     mentions: Sequence[Mention] | Sequence[RecordedMention],
 ) -> int | None:
     """The id of the agent that a message names, if it names one."""
-    return next(
-        (
-            mention.persona_id
-            for mention in mentions
-            if isinstance(mention, (AgentMention, RecordedAgentMention))
-        ),
-        None,
-    )
+    agent_ids = [
+        mention.persona_id
+        for mention in mentions
+        if isinstance(mention, (AgentMention, RecordedAgentMention))
+    ]
+    if len(agent_ids) > 1:
+        raise OnyxError(
+            OnyxErrorCode.MULTIPLE_AGENT_MENTIONS,
+            "A message can name at most one agent",
+        )
+    return agent_ids[0] if agent_ids else None
 
 
 class AcceptedPicks(BaseModel):

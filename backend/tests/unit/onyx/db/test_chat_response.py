@@ -16,7 +16,7 @@ from onyx.configs.constants import MessageType
 from onyx.db import chat_response
 from onyx.db.chat import translate_db_message_to_chat_message_detail
 from onyx.db.chat_response import _extract_referenced_file_descriptors
-from onyx.db.models import ChatMessage, ChatSession
+from onyx.db.models import ChatMessage, ChatSession, Persona
 from onyx.file_store.models import ChatFileType
 from onyx.llm.models import (
     GenerationRequestParams,
@@ -491,8 +491,15 @@ def test_answer_without_an_agent_shows_the_session_agent() -> None:
         chat_message_feedbacks=[],
         mentions=[],
         is_multi_model_response=False,
-        chat_session=ChatSession(id=session_id, persona_id=7),
+        chat_session=ChatSession(
+            id=session_id, persona=Persona(id=7, name="Budget", icon_name="chart")
+        ),
     )
 
     assert translate_db_message_to_chat_message_detail(question).persona_id is None
-    assert translate_db_message_to_chat_message_detail(answer).persona_id == 7
+    detail = translate_db_message_to_chat_message_detail(answer)
+    assert (detail.persona_id, detail.persona_name, detail.persona_icon_name) == (
+        7,
+        "Budget",
+        "chart",
+    )

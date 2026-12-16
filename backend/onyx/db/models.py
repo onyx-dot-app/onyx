@@ -4158,6 +4158,7 @@ class ChatMessage(Base):
     persona_id: Mapped[int | None] = mapped_column(
         ForeignKey("persona.id"), nullable=True
     )
+    persona: Mapped["Persona | None"] = relationship("Persona")
 
     # Requested reasoning effort plus the kwargs actually sent to the provider.
     request_params: Mapped[dict[str, JsonValue] | None] = mapped_column(

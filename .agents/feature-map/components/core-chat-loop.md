@@ -466,8 +466,11 @@ termination grace period is much shorter, so it ends running turns first
     pick can name. Another agent than the session's must pass
     `user_can_access_persona` and needs a chat without a project
     (`require_handoff_access`). The send and pending-message routes check
-    this before they write or stream, so a refusal is a 403 or 400 status, not
-    a stream packet. The backend keeps no "current agent": a client sends the
+    this before they write or stream, so a refusal is a status, not a stream
+    packet. Each refusal has its own error code, because clients match on it:
+    `AGENT_ACCESS_DENIED` (403), `AGENT_IN_PROJECT_CHAT` (400), and
+    `MULTIPLE_AGENT_MENTIONS` (422, from `mentioned_agent_id`). A plain 422 is
+    any request validation error. The backend keeps no "current agent": a client sends the
     mention again on each message that the agent must answer.
     extra step can make it 101.
 

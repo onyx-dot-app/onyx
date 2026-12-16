@@ -379,6 +379,7 @@ class ChatSessionManager:
                 mentions=msg.get("mentions", []),
                 reasoning_tokens=msg.get("reasoning_tokens"),
                 persona_id=msg.get("persona_id"),
+                persona_name=msg.get("persona_name"),
             )
             for msg in response.json()["messages"]
         ]

@@ -138,6 +138,23 @@ def test_an_agent_mention_answers_with_the_agents_prompt_and_model(
     ]
 
 
+def test_an_answer_keeps_its_agents_name_after_the_agent_is_deleted(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    agent = _agent(admin_user)
+    mock_llm.conversation("chat", Reply(text="Agent answer."))
+    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
+    _send(admin_user, chat_session, "Question", agent)
+
+    assert PersonaManager.delete(agent, admin_user)
+
+    (answer,) = _answers(_history(admin_user, chat_session))
+    assert answer.persona_id == agent.id
+    assert answer.persona_name == agent.name
+
+
 def test_an_agent_mention_searches_the_agents_knowledge(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
@@ -210,6 +227,7 @@ def test_a_mention_of_an_agent_the_user_cannot_use_is_refused(
         cookies=basic_user.cookies,
     )
     assert response.status_code == 403
+    assert response.json()["error_code"] == "AGENT_ACCESS_DENIED"
     pending = client.post(
         f"{API_SERVER_URL}/chat/chat-session/{chat_session.id}/pending-messages",
         json={
@@ -221,6 +239,7 @@ def test_a_mention_of_an_agent_the_user_cannot_use_is_refused(
         cookies=basic_user.cookies,
     )
     assert pending.status_code == 403
+    assert pending.json()["error_code"] == "AGENT_ACCESS_DENIED"
     assert _history(basic_user, chat_session) == []
 
 
@@ -246,6 +265,7 @@ def test_a_mention_in_a_project_chat_is_refused(
         cookies=admin_user.cookies,
     )
     assert response.status_code == 400
+    assert response.json()["error_code"] == "AGENT_IN_PROJECT_CHAT"
     assert _history(admin_user, chat_session) == []
 
 
@@ -270,6 +290,22 @@ def test_a_message_names_at_most_one_agent(
         cookies=admin_user.cookies,
     )
     assert response.status_code == 422
+    assert response.json()["error_code"] == "MULTIPLE_AGENT_MENTIONS"
+    pending = client.post(
+        f"{API_SERVER_URL}/chat/chat-session/{chat_session.id}/pending-messages",
+        json={
+            "message": "hello",
+            "delivery": "queue",
+            "mentions": [
+                {"type": "agent", "persona_id": first.id},
+                {"type": "agent", "persona_id": second.id},
+            ],
+        },
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    )
+    assert pending.status_code == 422
+    assert pending.json()["error_code"] == "MULTIPLE_AGENT_MENTIONS"
 
 
 def test_regenerating_an_agent_answer_uses_the_same_agent(
