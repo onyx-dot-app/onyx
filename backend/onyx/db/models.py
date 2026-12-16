@@ -9463,7 +9463,7 @@ class ScheduledTaskRun(Base):
     # waits for: the run continues once each of them works for the owner.
     # NULL for each other run.
     missing_integration_ids: Mapped[list[int] | None] = mapped_column(
-        PGJSONB, nullable=True
+        PGJSONB(none_as_null=True), nullable=True
     )
 
     started_at: Mapped[datetime.datetime] = mapped_column(

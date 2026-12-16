@@ -212,8 +212,8 @@ def chat_apps(db_session: Session, user: User, chat_session: ChatSession) -> Cha
                 allowed,
                 keep_required=True,
             )
-        )
-        | card(turned_off=False),
+        ),
+        unchosen=card(turned_off=False),
         turned_off=card(turned_off=True),
     )
 

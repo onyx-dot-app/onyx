@@ -13,6 +13,7 @@ from mcp.types import (
     InputResponses,
 )
 from pydantic import JsonValue
+from typing_extensions import override
 
 from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
@@ -394,6 +395,10 @@ class MCPTool(Tool):
         if step_up:
             return self._sign_in_failed(failure, context, missing_scopes)
         return failure
+
+    @override
+    def credentials_changed(self) -> None:
+        self._awaits_reconnect = True
 
     def _sign_in_failed(
         self,

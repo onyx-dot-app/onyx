@@ -314,6 +314,12 @@ class Tool(abc.ABC):
     # them (chat/agent.py:ChatFeature).
     root_agent_only: ClassVar[bool] = False
 
+    def credentials_changed(self) -> None:
+        """The user signed in to this tool's integration again while the run
+        holds the tool: its next call reads the new sign-in. A tool that reads
+        no sign-in ignores it."""
+        return None
+
     @property
     def execution_mode(self) -> ToolExecutionMode:
         return ToolExecutionMode.PARALLEL

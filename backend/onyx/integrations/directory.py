@@ -19,6 +19,7 @@ from onyx.auth.permissions import has_global_permission
 from onyx.db.enums import Permission
 from onyx.db.integration import list_integration_actions_by_id
 from onyx.db.models import User
+from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.models import (
     INTEGRATION_ENTRY_ID_PREFIX,
     OTHER_REQUEST_ACTION_KEY,
@@ -56,8 +57,17 @@ def directory_entries(
     actions = list_integration_actions_by_id([row.id for row in listed], db_session)
     entries = []
     for row in listed:
-        state = DirectoryState(row.access.state.value)
-        enabled = row.id in apps.loaded and state is DirectoryState.CONNECTED
+        # Connected in this chat: the chat loads it and its sign-in works,
+        # whatever the user's Default Chat switch says (an agent's or a task's
+        # links load it anyway).
+        enabled = (
+            row.id in apps.loaded and row.status.state is ConnectionState.CONNECTED
+        )
+        state = (
+            DirectoryState.CONNECTED
+            if enabled
+            else DirectoryState(row.access.state.value)
+        )
         available = row.id in apps.connectable
         entries.append(
             DirectoryEntry(

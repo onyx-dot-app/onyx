@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter
+from typing_extensions import override
 
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.constants import FileOrigin
@@ -135,6 +136,10 @@ class ApiTool(Tool):
         self._rejected = False
         self._acting_user_id = acting_user_id
         self._base_url = base_url
+
+    @override
+    def credentials_changed(self) -> None:
+        self._rejected = True
 
     @property
     def headers(self) -> dict[str, str]:

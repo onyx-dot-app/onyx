@@ -48,7 +48,7 @@ from onyx.db.chat import (
     delete_chat_session,
     get_chat_sessions_by_user,
 )
-from onyx.db.chat_connections import offer_apps__no_commit
+from onyx.db.chat_connections import follow_up_due, offer_apps__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ApprovalDecision,
@@ -2207,6 +2207,42 @@ def test_a_run_resumes_once_each_recorded_integration_works(
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.RUNNING
     assert run.missing_integration_ids is None
+
+
+def test_no_follow_up_starts_while_the_run_waits_for_recorded_integrations(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """The owner connects one of two recorded integrations: the run stays
+    failed, and no follow-up turn starts in its chat until the last one
+    works and the run resumes."""
+    run, response, [first, _] = _needs_failed_run(
+        db_session, owner, (11, "Linear"), (12, "Jira")
+    )
+    response.time_sent = datetime.now(timezone.utc) - timedelta(minutes=5)
+    db_session.commit()
+    _synced(db_session, run)
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    resolve_question_requests__no_commit(
+        db_session,
+        QuestionOutcome.ANSWERED,
+        question_request_ids=[first],
+        answers=[
+            {"question_id": CONNECT_QUESTION_ID, "option_labels": [CONNECTED_LABEL]}
+        ],
+    )
+    db_session.commit()
+    assert not follow_up_due(db_session, response.id)
+
+    assert run.chat_session_id is not None
+    resume_needs_integration_run__no_commit(
+        db_session, run.chat_session_id, lambda _: True
+    )
+    db_session.commit()
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+    assert follow_up_due(db_session, response.id)
 
 
 def test_a_run_of_an_earlier_version_resumes_on_any_connect_answer(

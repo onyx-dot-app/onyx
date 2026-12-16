@@ -183,14 +183,20 @@ def test_a_connection_mid_turn_adds_the_tools_and_tells_the_model_once() -> None
     assert connections.loads == [{1}]
 
 
-def test_a_reconnect_of_a_loaded_integration_tells_the_model_and_loads_nothing() -> (
-    None
-):
+def test_a_reconnect_of_a_loaded_integration_tells_the_model_and_loads_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The tools that the agent holds read the new sign-in at their next
+    call, also those whose call did not fail."""
     connections = _Connections([])
     connections.answers.append(ANSWER)
-    feature = _feature([EchoTool(), _acme()], connections)
+    acme = _acme()
+    changed: list[str] = []
+    monkeypatch.setattr(acme, "credentials_changed", lambda: changed.append("acme"))
+    feature = _feature([EchoTool(), acme], connections)
     assert [message.text for message in _step(feature)] == [NOTICE]
     assert connections.loads == []
+    assert changed == ["acme"]
 
 
 def test_an_agent_told_of_a_connection_does_not_tell_it_again() -> None:

@@ -35,7 +35,13 @@ from sqlalchemy.orm import Session, aliased
 from onyx.configs.constants import MessageType
 from onyx.db.chat import lock_agent
 from onyx.db.enums import QuestionOutcome
-from onyx.db.models import ChatMessage, ChatResponseItem, ChatSession, QuestionRequest
+from onyx.db.models import (
+    ChatMessage,
+    ChatResponseItem,
+    ChatSession,
+    QuestionRequest,
+    ScheduledTaskRun,
+)
 from onyx.db.question_request import (
     HOLDS_RESPONSE,
     create_question_request__no_commit,
@@ -225,7 +231,10 @@ def follow_up_due(db_session: Session, response_id: int) -> bool:
     between them), and no step of a response of the chat told its model of
     it. The responses of a multi-model turn count as one turn, and a
     follow-up that told of the answer counts for each of them, so selecting
-    another branch or another preferred response starts nothing."""
+    another branch or another preferred response starts nothing. None is due
+    while the chat's automation run waits for integrations that it recorded
+    (`ScheduledTaskRun.missing_integration_ids`): the Connect answer that
+    makes the last of them work resumes the run and clears the record."""
     response = aliased(ChatMessage)
     other = aliased(ChatMessage)
     teller = aliased(ChatMessage)
@@ -238,6 +247,10 @@ def follow_up_due(db_session: Session, response_id: int) -> bool:
                     QuestionRequest.chat_session_id == response.chat_session_id,
                     _CONNECTED,
                     QuestionRequest.resolved_at > response.time_sent,
+                    ~exists().where(
+                        ScheduledTaskRun.chat_session_id == response.chat_session_id,
+                        ScheduledTaskRun.missing_integration_ids.is_not(None),
+                    ),
                     or_(
                         ChatSession.queue_paused_at.is_(None),
                         QuestionRequest.resolved_at > ChatSession.queue_paused_at,

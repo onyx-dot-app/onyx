@@ -1095,6 +1095,15 @@ def test_the_connector_directory_shows_each_role_what_it_can_act_on(
         unloaded[f"integration:{not_connected.id}"].may_suggest_unprompted,
         unloaded[f"integration:{connected.id}"].enabled_in_chat,
     ) == (False, False, False)
+    # The Default Chat switch does not decide for a chat that loads the
+    # integration anyway, such as a custom agent's or a task's: its working
+    # sign-in makes it connected and enabled there, so it gets no card.
+    turn_off_integrations(db_session, member.id, [connected])
+    linked = _directory(db_session, member, available={connected.id})
+    assert (
+        linked[f"integration:{connected.id}"].state,
+        linked[f"integration:{connected.id}"].enabled_in_chat,
+    ) == (DirectoryState.CONNECTED, True)
 
 
 def _card(
@@ -1176,7 +1185,7 @@ def test_a_chat_offers_an_app_unprompted_once_and_only_one_it_loads(
         off.id: (True, False),
     }
     assert chat_apps(db_session, member, chat) == ChatApps(
-        loaded=frozenset({offered.id, required.id, fresh.id}),
+        unchosen=frozenset({offered.id, required.id, fresh.id}),
         turned_off=frozenset({off.id}),
     )
 

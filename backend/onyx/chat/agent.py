@@ -627,17 +627,30 @@ class ChatFeature(AgentFeature):
         if not untold:
             return []
 
-        def loaded() -> set[int]:
-            return {
-                tool.integration_action.integration_id
-                for tool in (
+        def loaded() -> dict[int, list[Tool]]:
+            """This agent's tools by integration, each once: a code mode
+            function is also a configured tool."""
+            held: dict[int, list[Tool]] = {}
+            for tool in dict.fromkeys(
+                (
                     *self.configured_tools,
                     *(self._code_tool.inner_tools if self._code_tool else ()),
                 )
-                if tool.integration_action is not None
-            }
+            ):
+                if tool.integration_action is not None:
+                    held.setdefault(tool.integration_action.integration_id, []).append(
+                        tool
+                    )
+            return held
 
-        missing = {connection.integration_id for connection in untold} - loaded()
+        connected = {connection.integration_id for connection in untold}
+        held = loaded()
+        # A tool that the agent holds read the old sign-in, also one whose
+        # call did not fail.
+        for integration_id in connected & held.keys():
+            for tool in held[integration_id]:
+                tool.credentials_changed()
+        missing = connected - held.keys()
         if missing and self._code_tool is not None:
             by_integration: dict[int, list[Tool]] = {}
             for tool in self._connections.tools(missing):
@@ -657,7 +670,7 @@ class ChatFeature(AgentFeature):
                         "Could not add the tools of connected integration %s",
                         integration_id,
                     )
-        usable = loaded()
+        usable = loaded().keys()
         return [
             UserMessage(
                 id=connection.notice_id,

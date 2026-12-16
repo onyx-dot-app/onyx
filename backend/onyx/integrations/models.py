@@ -564,20 +564,21 @@ class DirectoryState(str, Enum):
 
 class ChatApps(BaseModel):
     """The integrations that a chat can use (`chat_tools.py:chat_apps`).
-    ``loaded``: the chat's turns load their tools once they work for the
-    user. ``turned_off``: the user turned them off for the default agent; a
-    card that the agent shows on request can connect them, and Connect turns
-    them on again."""
+    ``loaded``: the chat's turns load their tools while they work for the
+    user. For the default agent, a connect card can also connect one that the
+    user never turned on or off (``unchosen``), and on request one that the
+    user turned off (``turned_off``); Connect turns it on."""
 
     model_config = ConfigDict(frozen=True)
 
     loaded: frozenset[int] = frozenset()
+    unchosen: frozenset[int] = frozenset()
     turned_off: frozenset[int] = frozenset()
 
     @property
     def connectable(self) -> frozenset[int]:
         """The integrations that a connect card of the chat can connect."""
-        return self.loaded | self.turned_off
+        return self.loaded | self.unchosen | self.turned_off
 
 
 class DirectoryEntry(BaseModel):
