@@ -401,6 +401,30 @@ AUTH_COOKIE_EXPIRE_TIME_SECONDS = int(
 REQUIRE_EMAIL_VERIFICATION = (
     os.environ.get("REQUIRE_EMAIL_VERIFICATION", "").lower() == "true"
 )
+
+
+def _load_password_auth_enabled() -> bool | None:
+    # Multi-tenant has no password lockdown, so the pin is single-tenant only.
+    if MULTI_TENANT:
+        return None
+    raw = (os.environ.get("PASSWORD_AUTH_ENABLED") or "").strip().lower()
+    if not raw:
+        return None
+    if raw in ("true", "1", "yes"):
+        return True
+    if raw in ("false", "0", "no"):
+        return False
+    # Fail closed: a typo in a deploy-time lockdown must not reopen password auth.
+    logger.error(
+        "PASSWORD_AUTH_ENABLED=%r is not true or false; turning password login off",
+        raw,
+    )
+    return False
+
+
+# Single-tenant deploy-time pin for password login and password signup. Set, it
+# wins over the Admin > Security setting. Unset (or multi-tenant), admins control it there.
+PASSWORD_AUTH_ENABLED = _load_password_auth_enabled()
 SMTP_SERVER = os.environ.get("SMTP_SERVER") or ""
 SMTP_PORT = int(os.environ.get("SMTP_PORT") or "587")
 SMTP_USER = os.environ.get("SMTP_USER") or ""

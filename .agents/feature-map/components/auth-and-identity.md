@@ -121,6 +121,12 @@ in the enterprise settings router, but it is an identity rule: `_caller_owns_sub
 binds the subject in the request body to the caller and to the current tenant
 before `oauth_callback` runs.
 
+**Password login pin.** `PASSWORD_AUTH_ENABLED` (`onyx/configs/app_configs.py`)
+pins "Disable Password Login & Signup" on single-tenant: it wins over the stored
+override in `server/security/store.py:merge_with_env` and in the fallback
+defaults, `env_pinned_active_fields` reports it so the PUT refuses edits and the
+admin toggle is locked, and the no-SSO lockout check skips it.
+
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
 consent routes (`server/oauth_provider/api.py`) bind a pending request to one
