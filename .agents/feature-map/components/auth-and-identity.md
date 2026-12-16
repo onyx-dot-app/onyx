@@ -198,15 +198,18 @@ used or expired token is `MAGIC_LINK_INVALID`. The playground adds its sign-up
 rules through EE hooks; see [[multi-tenancy]].
 
 **First admin and email verification.** Without `REQUIRE_EMAIL_VERIFICATION`,
-the first registered user, or an email in the default admin list, joins the
-Admin group at registration (`UserManager.on_after_register`). On single-tenant
-with verification on (`onyx/auth/users.py:admin_waits_for_verification`), a
-registrant gets the Basic group and no access (`double_check_user`) until they
-verify. `UserManager.on_after_verify` then grants admin to a default admin
-email, or when no other verified web-login admin exists
-(`onyx/db/users.py:grant_admin_after_verification__no_commit`, serialized by
-the group membership lock). Verification checks the allowed email domains
-again. A magic link click that verifies an account runs the same hook.
+the first registered user joins the Admin group at registration
+(`UserManager.on_after_register`). An email in the default admin list joins
+Admin only once it is verified, in every mode: SSO accounts are verified at
+creation, password accounts get admin in `UserManager.on_after_verify`. On
+single-tenant with verification on (`onyx/auth/users.py:admin_waits_for_verification`),
+an unverified registrant gets the Basic group and no access
+(`double_check_user`). A verified user, at verification or at creation through
+SSO or a magic link, gets admin when no other verified web-login admin exists
+(`onyx/db/users.py:assign_verified_user_to_default_groups__no_commit`,
+serialized by the group membership lock). Verification checks the allowed
+email domains again with a strict settings read. A magic link click that
+verifies an account runs the same hook.
 
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The

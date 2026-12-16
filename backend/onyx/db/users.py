@@ -972,18 +972,20 @@ def verified_admin_exists(db_session: Session, *, other_than: UUID) -> bool:
     )
 
 
-def grant_admin_after_verification__no_commit(
+def assign_verified_user_to_default_groups__no_commit(
     db_session: Session, user: User, *, is_default_admin: bool
 ) -> bool:
-    """Make a user who just verified their email an admin when they are a
-    configured default admin, or when no verified admin exists yet. Returns
-    whether admin access was granted. Does NOT commit; the membership lock
-    serializes two verifications that race for the first admin."""
+    """Assign a user with a verified email to the Admin default group when
+    they are a configured default admin, or when no verified admin exists yet,
+    else to the Basic group. Returns whether admin access was granted. Does
+    NOT commit; the membership lock serializes two users who race for the
+    first admin."""
     lock_group_membership(db_session)
-    if not is_default_admin and verified_admin_exists(db_session, other_than=user.id):
-        return False
-    assign_user_to_default_groups__no_commit(db_session, user, is_admin=True)
-    return True
+    is_admin = is_default_admin or not verified_admin_exists(
+        db_session, other_than=user.id
+    )
+    assign_user_to_default_groups__no_commit(db_session, user, is_admin=is_admin)
+    return is_admin
 
 
 def promote_placeholder_to_web_login__no_commit(

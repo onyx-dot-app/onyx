@@ -1,10 +1,11 @@
 """With REQUIRE_EMAIL_VERIFICATION on a single-tenant deployment, a password
 registrant gets no admin access and no API access until they verify their
-email. The first verified registrant becomes the admin; later ones do not."""
+email. The first verified user becomes the admin; later ones do not."""
 
 from collections.abc import Generator
+from typing import Any
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users.jwt import generate_jwt
@@ -19,21 +20,13 @@ from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.models import OAuthAccount, User
 from onyx.db.users import get_user_by_email
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.security.models import SecuritySettings
 from onyx.server.security.store import _build_env_defaults
 from onyx.server.utils import BasicAuthenticationError
 from tests.external_dependency_unit.conftest import delete_test_users_and_owned_rows
 
 _PASSWORD = "Verified-First-Admin-1!"
-
-
-@pytest.fixture
-def verification_required(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(users_module, "MULTI_TENANT", False)
-    monkeypatch.setattr(
-        users_module, "get_security_settings", lambda **_kwargs: _build_env_defaults()
-    )
-    monkeypatch.setattr(users_module, "workspace_invite_only_enabled", lambda: False)
-    monkeypatch.setattr(users_module, "user_needs_to_be_verified", lambda: True)
+_VERIFY_SECRET = "verified-first-admin-test-secret-0123456789"
 
 
 @pytest.fixture
@@ -45,8 +38,39 @@ def emails(db_session: Session) -> Generator[list[str], None, None]:
     delete_test_users_and_owned_rows(db_session, [u.id for u in users], created)
 
 
+@pytest.fixture
+def verification_required(monkeypatch: pytest.MonkeyPatch, emails: list[str]) -> None:
+    monkeypatch.setattr(users_module, "MULTI_TENANT", False)
+    monkeypatch.setattr(
+        users_module, "get_security_settings", lambda **_kwargs: _build_env_defaults()
+    )
+    monkeypatch.setattr(users_module, "workspace_invite_only_enabled", lambda: False)
+    monkeypatch.setattr(users_module, "user_needs_to_be_verified", lambda: True)
+    monkeypatch.setattr(UserManager, "verification_token_secret", _VERIFY_SECRET)
+
+    # The shared dev database can already hold verified admins, so only the
+    # users of this test count as existing admins.
+    def verified_admin_exists(db_session: Session, *, other_than: UUID) -> bool:
+        for email in emails:
+            user = get_user_by_email(email, db_session)
+            if (
+                user is not None
+                and user.id != other_than
+                and user.is_verified
+                and is_user_admin(user)
+            ):
+                return True
+        return False
+
+    monkeypatch.setattr(db_users_module, "verified_admin_exists", verified_admin_exists)
+
+
 async def _register(
-    monkeypatch: pytest.MonkeyPatch, email: str, user_counts: list[int]
+    monkeypatch: pytest.MonkeyPatch,
+    email: str,
+    user_counts: list[int],
+    *,
+    verified: bool = False,
 ) -> User:
     # Counts seen by create() and then on_after_register().
     monkeypatch.setattr(
@@ -54,6 +78,11 @@ async def _register(
     )
     async with get_async_session_context_manager() as session:
         manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+        if verified:
+            # The trusted path of SSO and JWT provisioning.
+            return await manager.create(
+                UserCreate(email=email, password=_PASSWORD, is_verified=True)
+            )
         return await manager.create(
             UserCreate(email=email, password=_PASSWORD), safe=True
         )
@@ -98,28 +127,37 @@ async def test_first_registrant_is_admin_only_after_verification(
     with pytest.raises(BasicAuthenticationError):
         await double_check_user(unverified)
 
-    # The shared dev database may already hold verified admins.
-    monkeypatch.setattr(
-        db_users_module, "verified_admin_exists", lambda *_a, **_k: False
-    )
     await _verify(registered)
     verified = _reload(db_session, first)
     assert verified.is_verified
     assert is_user_admin(verified)
     assert await double_check_user(verified) is verified
-    monkeypatch.undo()
 
     # A later registrant gets neither admin before nor after verifying.
-    monkeypatch.setattr(users_module, "MULTI_TENANT", False)
-    monkeypatch.setattr(
-        users_module, "get_security_settings", lambda **_kwargs: _build_env_defaults()
-    )
-    monkeypatch.setattr(users_module, "workspace_invite_only_enabled", lambda: False)
-    monkeypatch.setattr(users_module, "user_needs_to_be_verified", lambda: True)
     later = await _register(monkeypatch, second, [0, 1])
     assert not is_user_admin(_reload(db_session, second))
     await _verify(later)
     assert not is_user_admin(_reload(db_session, second))
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_verified_signup_after_unverified_one_is_admin(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    abandoned = f"abandoned_{uuid4().hex[:8]}@example.com"
+    sso = f"sso_first_{uuid4().hex[:8]}@example.com"
+    sso_later = f"sso_later_{uuid4().hex[:8]}@example.com"
+    emails.extend([abandoned, sso, sso_later])
+
+    # An unverified registrant does not hold the first admin.
+    await _register(monkeypatch, abandoned, [0, 1])
+    await _register(monkeypatch, sso, [1, 2], verified=True)
+    assert is_user_admin(_reload(db_session, sso))
+    assert not is_user_admin(_reload(db_session, abandoned))
+
+    await _register(monkeypatch, sso_later, [2, 3], verified=True)
+    assert not is_user_admin(_reload(db_session, sso_later))
 
 
 @pytest.mark.usefixtures("tenant_context", "verification_required")
@@ -135,6 +173,27 @@ async def test_verification_rechecks_allowed_email_domains(
         update={"valid_email_domains": ("allowed.example",)}
     )
     monkeypatch.setattr(users_module, "get_security_settings", lambda **_k: restricted)
+    with pytest.raises(OnyxError):
+        await _verify(registered)
+    assert not _reload(db_session, email).is_verified
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_verification_refused_when_settings_cannot_be_read(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"settings_down_{uuid4().hex[:8]}@example.com"
+    emails.append(email)
+    registered = await _register(monkeypatch, email, [5, 6])
+
+    # The fallback defaults allow every domain; a strict read must not use them.
+    def settings_read_fails(**kwargs: Any) -> SecuritySettings:
+        if kwargs.get("allow_fallback", True):
+            return _build_env_defaults()
+        raise RuntimeError("settings read failed")
+
+    monkeypatch.setattr(users_module, "get_security_settings", settings_read_fails)
     with pytest.raises(OnyxError):
         await _verify(registered)
     assert not _reload(db_session, email).is_verified

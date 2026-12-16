@@ -156,16 +156,17 @@ from onyx.db.sandbox import (
 from onyx.db.sso_provider import lock_sso_provider_for_share
 from onyx.db.users import (
     assign_user_to_default_groups__no_commit,
+    assign_verified_user_to_default_groups__no_commit,
     delete_user_from_db__no_commit,
     fetch_user_by_id,
     finish_user_delete,
     get_user_by_email,
     get_user_by_oauth_account,
     get_user_from_async_session,
-    grant_admin_after_verification__no_commit,
     is_limited_user,
     promote_placeholder_to_web_login__no_commit,
     reconcile_user_email__no_commit,
+    user_is_admin,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import (
@@ -343,6 +344,42 @@ def admin_waits_for_verification() -> bool:
     admin only after it proves its email address (see on_after_verify), so a
     registrant cannot claim the first admin with an address they do not own."""
     return not MULTI_TENANT and user_needs_to_be_verified()
+
+
+def _assign_default_groups__no_commit(
+    db_session: Session, user: User, *, is_first_user: bool
+) -> bool:
+    """Put a new web-login user in the Admin or Basic default group. Returns
+    whether they got admin."""
+    is_default_admin = user.email in get_default_admin_user_emails()
+    if user.is_verified and admin_waits_for_verification():
+        # The user count also holds unverified registrants, so it cannot tell
+        # whether a verified admin exists.
+        return assign_verified_user_to_default_groups__no_commit(
+            db_session, user, is_default_admin=is_default_admin
+        )
+    is_admin = (is_first_user and not admin_waits_for_verification()) or (
+        user.is_verified and is_default_admin
+    )
+    assign_user_to_default_groups__no_commit(db_session, user, is_admin=is_admin)
+    return is_admin
+
+
+def _verify_email_domain_strict(email: str) -> None:
+    """Check the allowed email domains before an address counts as verified.
+    The setting can change after registration. Reads the settings strictly:
+    the fallback defaults usually allow every domain."""
+    try:
+        security_settings = get_security_settings(allow_fallback=False)
+    except Exception as e:
+        logger.exception("Could not read the security settings")
+        raise OnyxError(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Could not check the sign-in settings. Try again in a moment.",
+        ) from e
+    verify_email_domain(
+        email, valid_email_domains=security_settings.valid_email_domains
+    )
 
 
 def user_needs_to_be_verified() -> bool:
@@ -781,10 +818,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 if user.is_verified:
                     raise exceptions.UserAlreadyVerified()
 
-                verify_email_domain(
-                    email,
-                    valid_email_domains=get_security_settings().valid_email_domains,
-                )
+                _verify_email_domain_strict(email)
                 verified_user = await tenant_user_db.update(user, {"is_verified": True})
 
                 await self.on_after_verify(verified_user, request)
@@ -793,9 +827,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             CURRENT_TENANT_ID_CONTEXTVAR.reset(contextvar_token)
 
     def _check_verify_token_domain(self, token: str) -> None:
-        """The allowed email domains can change after registration, so check
-        them again before an address counts as verified. A token that does not
-        decode is left to the fastapi-users check."""
+        """A token that does not decode is left to the fastapi-users check."""
         try:
             data = decode_jwt(
                 token,
@@ -806,10 +838,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             return
         email = data.get("email")
         if isinstance(email, str):
-            verify_email_domain(
-                email,
-                valid_email_domains=get_security_settings().valid_email_domains,
-            )
+            _verify_email_domain_strict(email)
 
     async def on_after_verify(
         self,
@@ -823,10 +852,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             return
         with get_session_with_current_tenant() as db_session:
             db_user = fetch_user_by_id(db_session, user.id)
-            if db_user is None:
+            if db_user is None or user_is_admin(db_user):
                 return
-            granted = grant_admin_after_verification__no_commit(
-                db_session, db_user, is_default_admin=is_default_admin
+            granted = _assign_default_groups__no_commit(
+                db_session, db_user, is_first_user=False
             )
             db_session.commit()
         if not granted:
@@ -955,14 +984,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     )
                     self.user_db = tenant_user_db
 
-                user_count = await get_user_count()
-                # An unproven address claims neither the first admin (when
-                # verification is required) nor a seeded admin email; those
-                # grants wait for on_after_verify.
-                proven = not safe and bool(user_create.is_verified)
-                is_admin = (
-                    user_count == 0 and (proven or not admin_waits_for_verification())
-                ) or (proven and user_create.email in get_default_admin_user_emails())
+                is_first_user = await get_user_count() == 0
 
                 # Lock + check on the same session that does the insert.
                 existing = await self.user_db.session.run_sync(
@@ -1011,7 +1033,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # in this async context.
                     user_id = user.id
                     self._upgrade_user_to_standard__sync(
-                        user_id, user_create, is_admin, safe=safe
+                        user_id, user_create, is_first_user, safe=safe
                     )
                     # Expire so the async session re-fetches the row updated by
                     # the sync session above.
@@ -1045,7 +1067,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # in this async context.
                     user_id = user.id
                     self._upgrade_user_to_standard__sync(
-                        user_id, user_create, is_admin, safe=safe
+                        user_id, user_create, is_first_user, safe=safe
                     )
                     # Expire so the async session re-fetches the row updated by
                     # the sync session above.
@@ -1066,7 +1088,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         self,
         user_id: uuid.UUID,
         user_create: UserCreate,
-        is_admin: bool,
+        is_first_user: bool,
         safe: bool,
     ) -> None:
         """Upgrade a non-web user to STANDARD + assign groups in one tx.
@@ -1095,10 +1117,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     False if safe else (user_create.is_verified or False)
                 )
                 sync_user.account_type = AccountType.STANDARD
-                assign_user_to_default_groups__no_commit(
-                    sync_db,
-                    sync_user,
-                    is_admin=is_admin,
+                _assign_default_groups__no_commit(
+                    sync_db, sync_user, is_first_user=is_first_user
                 )
                 sync_db.commit()
             else:
@@ -1642,13 +1662,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             # Assign user to the appropriate default group (Admin or Basic).
             # Must happen inside the try block while tenant context is active,
             # otherwise get_session_with_current_tenant() targets the wrong schema.
-            is_admin = (
-                user_count == 1
-                and (user.is_verified or not admin_waits_for_verification())
-            ) or (user.is_verified and user.email in get_default_admin_user_emails())
             with get_session_with_current_tenant() as db_session:
-                assign_user_to_default_groups__no_commit(
-                    db_session, user, is_admin=is_admin
+                is_admin = _assign_default_groups__no_commit(
+                    db_session, user, is_first_user=user_count == 1
                 )
                 db_session.commit()
 
