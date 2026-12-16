@@ -236,24 +236,52 @@ def test_a_plan_with_a_failed_change_saves_nothing(
     assert memory_content(user.id, "places/berlin.md", db_session) is None
 
 
-def test_bio_only_adds_to_a_file_the_planner_could_not_read(
+def test_a_plan_that_changes_a_file_the_planner_could_not_read_saves_nothing(
+    user: User, db_session: Session
+) -> None:
+    """The plan's other changes can depend on that change, such as a move
+    into the unread file."""
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    topic = "\n".join(f"- Project note {n} about the launch" for n in range(500))
+    write_memory_file(user.id, "projects/launch.md", topic, None, db_session)
+    planner = Planner(
+        [
+            {
+                "command": "str_replace",
+                "path": "MEMORY.md",
+                "old_str": "- Lives in Berlin",
+                "new_str": "",
+            },
+            {
+                "command": "str_replace",
+                "path": "projects/launch.md",
+                "old_str": "- Project note 0 about the launch",
+                "new_str": "- Lives in Berlin",
+            },
+        ],
+        max_input_tokens=8_000,
+    )
+    result = _run(_bio(user, planner), "Move where I live to the launch notes")
+    assert topic not in planner.prompts[0]
+    assert result.is_error
+    assert "nothing was saved" in result.text
+    assert "projects/launch.md could not be changed" in result.text
+    assert memory_content(user.id, "projects/launch.md", db_session) == topic
+    assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
+
+
+def test_bio_can_add_to_a_file_the_planner_could_not_read(
     user: User, db_session: Session
 ) -> None:
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
     topic = "\n".join(f"- Project note {n} about the launch" for n in range(500))
     write_memory_file(user.id, "projects/launch.md", topic, None, db_session)
     planner = Planner(
-        [
-            {"command": "delete", "path": "projects/launch.md"},
-            {"command": "append", "path": "MEMORY.md", "content": "- Keeps bees"},
-        ],
+        [{"command": "append", "path": "projects/launch.md", "content": "- Ships May"}],
         max_input_tokens=8_000,
     )
-    result = _run(_bio(user, planner), "Forget the launch; the user keeps bees")
-    assert topic not in planner.prompts[0]
+    result = _run(_bio(user, planner), "The launch ships in May")
     assert not result.is_error
-    assert "projects/launch.md could not be changed" in result.text
-    assert memory_content(user.id, "projects/launch.md", db_session) == topic
-    assert memory_content(user.id, "MEMORY.md", db_session) == (
-        f"{MEMORY}\n- Keeps bees"
+    assert memory_content(user.id, "projects/launch.md", db_session) == (
+        f"{topic}\n- Ships May"
     )

@@ -126,10 +126,15 @@ def test_a_waiting_call_of_an_ended_program_stops() -> None:
     sequence.queue("p", "a")
     assert sequence.take("p", "a", CancellationSignal())
     sequence.queue("q", "b")
+    signal = CancellationSignal()
     with ThreadPoolExecutor(max_workers=1) as pool:
-        waiting = pool.submit(sequence.take, "q", "b", CancellationSignal())
-        with pytest.raises(FutureTimeout):
-            waiting.result(timeout=STILL_WAITING_S)
-        sequence.drop({"b"})
-        with pytest.raises(AgentCancelled):
-            waiting.result(timeout=5)
+        try:
+            waiting = pool.submit(sequence.take, "q", "b", signal)
+            with pytest.raises(FutureTimeout):
+                waiting.result(timeout=STILL_WAITING_S)
+            sequence.drop({"b"})
+            with pytest.raises(AgentCancelled):
+                waiting.result(timeout=5)
+        finally:
+            # A failed check must not leave the worker waiting.
+            signal.cancel()

@@ -236,7 +236,8 @@ MemoryChangeTool._run                        tools/tool_implementations/memory/m
     bad path, over a limit -> MemoryToolError, nothing saved
   result: path + new version; MemoryResult details -> live packet (MemoryToolDelta: command, path)
 BioTool._run               -> incognito refused; plan from the files that fit the model;
-                              only adds to a file the planner could not read;
+                              a plan that changes (not adds to) a file the
+                              planner could not read saves nothing;
                               refused when a planned file changed; else applies the
                               whole plan, or nothing when one change fails
 ```

@@ -125,7 +125,10 @@ class BioTool(MemoryTool):
             if not_read
             else ""
         )
-        if not commands:
+        # A plan that changes an unread file can depend on that change, such
+        # as a move into it, so none of it runs. With reading off the plan
+        # keeps only additions, which depend on nothing.
+        if not commands or (not_read and self._can_read):
             return (
                 ToolResult(
                     content="Error: nothing was saved." + unread_note,
