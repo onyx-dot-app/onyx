@@ -20,6 +20,7 @@ import {
   marketplacesHref,
   pluginHref,
   pluginsHref,
+  uploadPluginVersionHref,
   CUSTOMIZE_SUBVIEW_PARAMS,
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
@@ -239,7 +240,7 @@ export default function CustomizePluginsPage() {
             onFiltersChange={setAdminFilters}
             enablement={enablement}
             noun="plugin"
-            emptyState={() =>
+            emptyState={(filtered) =>
               // The table is empty either because the search or a filter
               // matches no plugin or because there are none.
               entries.length > 0 ? (
@@ -248,8 +249,16 @@ export default function CustomizePluginsPage() {
                   title={t("plugins.noMatches.title")}
                   description={t("plugins.noMatches.description")}
                   action={
-                    <Button prominence="secondary" onClick={() => setQuery("")}>
-                      {t("plugins.noMatches.clear")}
+                    <Button
+                      prominence="secondary"
+                      onClick={() => {
+                        setQuery("");
+                        if (filtered) setAdminFilters(NO_ADMIN_SKILLS_FILTERS);
+                      }}
+                    >
+                      {filtered
+                        ? t("plugins.noMatches.clearAll")
+                        : t("plugins.noMatches.clear")}
                     </Button>
                   }
                 />
@@ -260,6 +269,12 @@ export default function CustomizePluginsPage() {
             label={adminCopy("title")}
             onOpen={(skill) => openPlugin(skill.id)}
             onShare={setSharing}
+            onUploadVersion={(skill) =>
+              navigation.go(uploadPluginVersionHref(skill.id, panel))
+            }
+            onOpenVersions={(skill) =>
+              navigation.go(pluginHref(skill.id, "versions", panel))
+            }
           />
         )}
         {modals}

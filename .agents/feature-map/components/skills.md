@@ -283,7 +283,7 @@
   `/admin/plugins/{id}?skill=<path>`) has the Customize header (`sections/customize/CustomizeLayout.tsx`;
   Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
-  page, with the search, the marketplace filter and the group filter side by side, then the
+  page, with the search and the marketplace, group and audience filters side by side, then the
   selected count and the bulk "…" (Edit sharing, Delete with the trash) at the end of the bar above
   the rows, where they show with no shift of the search or the filters; `AdminSkillsTable` owns
   the filters (the page keeps their selections, so they stay while an item's
@@ -294,10 +294,16 @@
   organization's library, uploads and GitHub marketplaces by shown title,
   then Onyx's built-ins. With both groups, a group of several marketplaces
   starts with a row that keeps all of them. The group filter offers the
-  groups of the chosen marketplace; Name through `AdminNameCell`, with one
+  groups of the chosen marketplace; the audience filter keys on
+  `sections/skills/useSkillAudience.ts:audienceKind`; Name through `AdminNameCell`, with one
   badge (Not valid, Pending review or Unpublished changes; no Required
   badge, since Audience says Required),
-  Version hidden by default, Audience with the group names, row menu with Share and
+  Marketplace, Version, Capabilities on Admin Plugins (counts of skills,
+  needs and hooks), a hidden Updated column, Audience (the install setting
+  or who has access), row menu (`lib/skills/hooks.ts:useAdminRowMenu`:
+  Upload new version and Version history on Admin Plugins, Installation
+  for a global `MANAGE_PLUGINS` holder through
+  `PATCH /api/plugins/{id}/share`, Copy link) with Share and
   Delete: the trash, whose confirmation names the skill; the bulk Delete
   confirmation lists each selected skill) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for

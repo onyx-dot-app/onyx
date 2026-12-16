@@ -39,6 +39,7 @@ import {
   pluginSkillHref,
   pluginsHref,
   skillHref,
+  uploadPluginVersionHref,
   type PluginPageTab,
 } from "@/lib/customize/paths";
 import { usePluginDetail } from "@/lib/plugins/hooks";
@@ -432,7 +433,10 @@ export default function MemberPluginDetailPage({
                     // make another plugin.
                     onUpload={
                       isPlugin && !skill.content_locked
-                        ? () => navigation.go(`${base}?upload=`)
+                        ? () =>
+                            navigation.go(
+                              uploadPluginVersionHref(pluginId, panel)
+                            )
                         : undefined
                     }
                   />

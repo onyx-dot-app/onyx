@@ -16960,7 +16960,10 @@
         "name": "名前",
         "source": "ソース",
         "version": "バージョン",
-        "audience": "対象"
+        "audience": "対象",
+        "marketplace": "マーケットプレイス",
+        "capabilities": "機能",
+        "updated": "更新日"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 公開中}}",
       "private": "所有者のみ",
@@ -16975,7 +16978,31 @@
         "pluginSkill": "{plugin} プラグインの一部です。プラグインページでプラグインを選択してください。",
         "noEditAccess": "{kind, select, plugin {変更できるのは、自分が所有しているか編集できるプラグインだけです。} other {変更できるのは、自分が所有しているか編集できるスキルだけです。}}"
       },
-      "viewDetails": "詳細を表示"
+      "viewDetails": "詳細を表示",
+      "capabilities": {
+        "skills": "{count, plural, other {# 件のスキル}}",
+        "integrations": "{count, plural, other {# 件の連携}}",
+        "hooks": "{count, plural, other {# 件のフック}}"
+      },
+      "uploadVersion": "新しいバージョンをアップロード",
+      "versionHistory": "バージョン履歴",
+      "copyLink": {
+        "label": "メンバー用のリンクをコピー",
+        "copied": "リンクをコピーしました。",
+        "failed": "リンクをコピーできませんでした。"
+      },
+      "audienceFilter": {
+        "label": "対象で絞り込む",
+        "all": "すべての対象者",
+        "everyone": "全員",
+        "specific": "ユーザーまたはグループ",
+        "creator": "所有者のみ",
+        "none": "利用不可"
+      },
+      "installation": {
+        "saved": "{name} のインストール設定を変更しました。",
+        "failed": "{name} のインストール設定を変更できませんでした。"
+      }
     },
     "takenName": {
       "title": "名前",
@@ -17523,7 +17550,8 @@
       "noMatches": {
         "title": "一致するプラグインはありません",
         "description": "別の検索をお試しください。",
-        "clear": "検索をクリア"
+        "clear": "検索をクリア",
+        "clearAll": "検索とフィルターをクリア"
       },
       "integrations": "{needed} 件中 {available} 件の連携が利用可能",
       "manageMarketplaces": "マーケットプレイスを管理",
