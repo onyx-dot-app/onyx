@@ -532,6 +532,9 @@ class IntegrationUpdate(BaseModel):
     users_can_save_always_allow: bool | None = None
     oauth_client: OAuthClientInput | None = None
     config: IntegrationConfigInput | None = None
+    # The shared credential, checked and saved with the sign-in change in one
+    # request, so a refused key leaves the sign-in as it was.
+    organization_fields: dict[str, str] | None = None
 
 
 class ConnectionTestResult(BaseModel):

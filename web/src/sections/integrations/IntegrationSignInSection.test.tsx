@@ -860,6 +860,42 @@ describe("organization account", () => {
     expect(within(row).queryByText(/acts with/)).toBeNull();
   });
 
+  test.each([
+    ["not_set_up", organization.connect],
+    ["needs_reconnect", organization.reconnect],
+  ] as const)(
+    "a saved OAuth account that is %s has one button and no status text",
+    (state, button) => {
+      renderSection({
+        integration: makeDetail({
+          auth_mode: "shared",
+          auth_method: "oauth2",
+          setup_reason: "organization_not_connected",
+          organization_status: {
+            state,
+            reason: "The service refused the sign-in. Connect it again.",
+            uses_organization_connection: true,
+          },
+        }),
+        draft: { ...OAUTH_EACH_USER, authMode: "shared" },
+      });
+
+      const row = screen.getByRole("group", { name: organization.title });
+      expect(within(row).getAllByRole("button")).toHaveLength(1);
+      expect(within(row).getByRole("button", { name: button })).toBeVisible();
+      expect(within(row).queryByText("Not connected")).toBeNull();
+      expect(within(row).queryByText("Needs reconnect")).toBeNull();
+      expect(
+        within(row).queryByText("Connect the organization account.")
+      ).toBeNull();
+      expect(
+        within(row).queryByText(
+          "The service refused the sign-in. Connect it again."
+        )
+      ).toBeNull();
+    }
+  );
+
   test("the row waits until another account choice is saved", () => {
     renderSection({
       integration: makeDetail({ auth_mode: "shared", auth_method: "oauth2" }),

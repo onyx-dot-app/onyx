@@ -10098,8 +10098,7 @@
         "mcp": "MCP servers",
         "api": "Apps",
         "label": "Filter by type",
-        "all": "All types",
-        "onyx": "Onyx-provided"
+        "all": "All types"
       },
       "columns": {
         "name": "Name",
@@ -10243,7 +10242,7 @@
             "ownSavedConnect": "{method, select, api_key {Saved. Connect with your key now.} other {Saved. Sign in with your account now.}}",
             "confirm": {
               "title": "Change the sign-in?",
-              "description": "{target, select, shared {Users then act with one organization account. Connect it after you save; until then, no one can use {name}.} machine {Onyx then signs in to {name} by itself. No one needs to connect.} none {Onyx then calls {name} with no sign-in. No one needs to connect.} onyx_login {Each user then acts with their Onyx login. No one needs to connect.} other {Each user must connect {name} again before they can use it.}}",
+              "description": "{target, select, shared {Users then act with one organization account. Connect it after you save; until then, no one can use {name}.} api_shared {Users then act with one organization key. Onyx connects the key when you save.} machine {Onyx then signs in to {name} by itself. No one needs to connect.} none {Onyx then calls {name} with no sign-in. No one needs to connect.} onyx_login {Each user then acts with their Onyx login. No one needs to connect.} other {Each user must connect {name} again before they can use it.}}",
               "submit": "Change sign-in",
               "ownDescription": "Onyx disconnects your {name} account. Connect again after you save.",
               "ownNoSignIn": "Onyx deletes your saved key or sign-in. It then calls {name} with no sign-in."
@@ -10368,7 +10367,7 @@
         "off": "Only the groups and users you add can connect it.",
         "available": "Members can connect it.",
         "required": "Each member must connect it before they can use chat.",
-        "needsSetup": "You can give more access after the setup is done.",
+        "needsSetup": "Finish the setup first.",
         "everyone": "Access",
         "groups": {
           "title": "Groups",

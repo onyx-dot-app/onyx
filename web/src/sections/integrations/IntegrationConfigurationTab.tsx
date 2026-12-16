@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
 import { SvgAlertTriangle } from "@opal/icons";
-import { fetchErrorDetail } from "@/lib/fetcher";
+import { fetchErrorDetail, isCredentialRefusal } from "@/lib/fetcher";
 import type {
   AdminIntegrationDetail,
   IntegrationConfig,
@@ -36,6 +36,7 @@ import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabe
 import CatalogProductPicker from "@/sections/integrations/CatalogProductPicker";
 import {
   intentOf,
+  keyFieldNames,
   probeServer,
   reconnectsAfterChange,
   signInDraftFromDetail,
@@ -102,6 +103,7 @@ export default function IntegrationConfigurationTab({
   active = true,
 }: IntegrationConfigurationTabProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
+  const signInCopy = useTranslations("admin.integrations.signIn");
   const productsCopy = useTranslations("admin.integrations.catalog.products");
   const stateCopy = useIntegrationStateCopy();
   const saveIntegration = useSaveIntegration(integration.id, own);
@@ -219,6 +221,49 @@ export default function IntegrationConfigurationTab({
   const productPicker = sections.apps && !!entry;
   const savedSignIn = signInPayload(savedSignInDraft);
   const signInChanged = !isEqual(signInPayload(signInEdit), savedSignIn);
+  // One organization key that is not connected yet is typed in the Sign-in
+  // section and saves with it. A typed key is for the address that it was
+  // typed for, so another admin's new address drops it.
+  const keyScope = [
+    serverUrl,
+    integration.config.shape === "openapi" ? integration.config.base_url : null,
+    integration.config.shape === "graphql"
+      ? integration.config.endpoint_url
+      : null,
+  ].join(" ");
+  const [keyDraft, setKeyDraft] = useState<{
+    scope: string;
+    values: Record<string, string>;
+    refused: boolean;
+  }>({ scope: keyScope, values: {}, refused: false });
+  const keyValues = keyDraft.scope === keyScope ? keyDraft.values : {};
+  const keyRefused = keyDraft.scope === keyScope && keyDraft.refused;
+  const showsKeys =
+    !own &&
+    signIn.authMethod === "api_key" &&
+    signIn.authMode === "shared" &&
+    !(
+      integration.auth_mode === "shared" &&
+      integration.auth_method === "api_key" &&
+      integration.organization_status?.state === "connected"
+    );
+  // A sign-in save sets the template's placeholders as the fields; without
+  // one, the saved fields stay, and they can list more than the placeholders.
+  const keys = !showsKeys
+    ? []
+    : signInChanged
+      ? keyFieldNames(signInEdit)
+      : integration.credential_fields.map((field) => field.key);
+  const keysTyped = keys.some((key) => !!keyValues[key]?.trim());
+  // A switch to one organization key saves the key with it, as an add does.
+  // A saved organization key that is not connected connects once typed.
+  const sendsKeys =
+    keysTyped ||
+    (keys.length > 0 &&
+      !(
+        integration.auth_mode === "shared" &&
+        integration.auth_method === "api_key"
+      ));
   const advancedSignInChanged =
     !newClient && !isEqual(signInPayload(advancedEdit), savedSignIn);
   // A new client secret or client authentication alone keeps the users'
@@ -266,7 +311,8 @@ export default function IntegrationConfigurationTab({
   const changed: Record<Parameters<typeof save>[0], boolean> = {
     apps: selectionChanged,
     // A catalog sign-in Save also sends the apps.
-    signIn: signInChanged || (catalogKey !== null && selectionChanged),
+    signIn:
+      signInChanged || keysTyped || (catalogKey !== null && selectionChanged),
     advanced: advancedSignInChanged || transport !== savedTransport,
   };
   const unsavedChanges = useUnsavedChangesGuard({
@@ -302,7 +348,8 @@ export default function IntegrationConfigurationTab({
           : null;
     if (
       config === null ||
-      (signInFields && signInErrors(signInFields).length > 0)
+      (signInFields && signInErrors(signInFields).length > 0) ||
+      (signInPart && sendsKeys && keys.some((key) => !keyValues[key]?.trim()))
     ) {
       setShowErrors(true);
       return;
@@ -324,19 +371,26 @@ export default function IntegrationConfigurationTab({
       // change.
       if (signInFields) Object.assign(update, signInPayload(signInFields));
       if (config) update.config = config;
+      // The key goes in the same request: a refused key saves nothing.
+      if (signInPart && sendsKeys)
+        update.organization_fields = Object.fromEntries(
+          keys.map((key) => [key, keyValues[key] ?? ""])
+        );
       if (Object.keys(update).length === 0) return;
       const saved = await saveIntegration(update);
       // A new personal sign-in starts with no key or account, so the user
       // learns why the integration is not connected now.
       const method = saved.auth_method;
       toast.success(
-        own &&
-          signInPart &&
-          signInChanged &&
-          saved.auth_mode === "individual" &&
-          (method === "api_key" || method === "oauth2")
-          ? t("signIn.ownSavedConnect", { method })
-          : t("saved", { part: "other" })
+        update.organization_fields
+          ? t("organization.connected")
+          : own &&
+              signInPart &&
+              signInChanged &&
+              saved.auth_mode === "individual" &&
+              (method === "api_key" || method === "oauth2")
+            ? t("signIn.ownSavedConnect", { method })
+            : t("saved", { part: "other" })
       );
       // Only the saved section shows the saved values; the drafts of the
       // other sections stay. The refetch has the saved values by now.
@@ -349,9 +403,13 @@ export default function IntegrationConfigurationTab({
       if (signInPart) {
         setSignIn(null);
         if (newClient) setAdvanced(null);
+        setKeyDraft({ scope: keyScope, values: {}, refused: false });
       }
     } catch (error) {
-      toast.error(fetchErrorDetail(error) ?? t("saveFailed"));
+      // A refused key shows under the key field, where the admin fixes it.
+      if (signInPart && sendsKeys && isCredentialRefusal(error))
+        setKeyDraft({ scope: keyScope, values: keyValues, refused: true });
+      else toast.error(fetchErrorDetail(error) ?? t("saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -373,6 +431,7 @@ export default function IntegrationConfigurationTab({
     if (part === "signIn") {
       setSignIn(null);
       setSignInKey(signInKey + 1);
+      setKeyDraft({ scope: keyScope, values: {}, refused: false });
     }
     setShowErrors(false);
   }
@@ -446,7 +505,30 @@ export default function IntegrationConfigurationTab({
           personal={own}
           integration={integration}
           draft={signIn}
-          onChange={setSignIn}
+          onChange={(next) => {
+            setSignIn(next);
+            if (keyRefused)
+              setKeyDraft({
+                scope: keyScope,
+                values: keyValues,
+                refused: false,
+              });
+          }}
+          keyValues={showsKeys ? keyValues : undefined}
+          keyNames={keys}
+          onKeyValuesChange={(values) =>
+            setKeyDraft({ scope: keyScope, values, refused: false })
+          }
+          keyError={
+            keyRefused
+              ? signInCopy("keyRefused")
+              : // A saved key that the service later refused needs a new one.
+                integration.organization_status?.state === "needs_reconnect" &&
+                  integration.auth_method === "api_key" &&
+                  !keysTyped
+                ? (stateCopy.adminReason(integration) ?? undefined)
+                : undefined
+          }
           shape={integration.shape}
           showErrors={showErrors}
           disabled={disabled}
@@ -495,7 +577,11 @@ export default function IntegrationConfigurationTab({
           {!own
             ? t("signIn.confirm.description", {
                 name: integration.name,
-                target: confirmTarget.account ?? confirmTarget.method,
+                target:
+                  confirmTarget.method === "api_key" &&
+                  confirmTarget.account === "shared"
+                    ? "api_shared"
+                    : (confirmTarget.account ?? confirmTarget.method),
               })
             : signIn.authMode === "none"
               ? t("signIn.confirm.ownNoSignIn", { name: integration.name })

@@ -10098,8 +10098,7 @@
         "mcp": "Servidores MCP",
         "api": "Aplicativos",
         "label": "Filtrar por tipo",
-        "all": "Todos os tipos",
-        "onyx": "Fornecidas pelo Onyx"
+        "all": "Todos os tipos"
       },
       "columns": {
         "name": "Nome",
@@ -10243,7 +10242,7 @@
             "ownSavedConnect": "{method, select, api_key {Salvo. Conecte-se agora com sua chave.} other {Salvo. Entre agora com sua conta.}}",
             "confirm": {
               "title": "Alterar o login?",
-              "description": "{target, select, shared {Os usuários passam a agir com uma conta da organização. Conecte-a depois de salvar; até lá, ninguém pode usar {name}.} machine {O Onyx passa a entrar em {name} sozinho. Ninguém precisa se conectar.} none {O Onyx passa a chamar {name} sem login. Ninguém precisa se conectar.} onyx_login {Cada usuário passa a agir com seu login do Onyx. Ninguém precisa se conectar.} other {Cada usuário deve conectar {name} novamente antes de poder usá-lo.}}",
+              "description": "{target, select, shared {Os usuários passam a agir com uma conta da organização. Conecte-a depois de salvar; até lá, ninguém pode usar {name}.} api_shared {Os usuários passam a agir com uma chave da organização. O Onyx conecta a chave ao salvar.} machine {O Onyx passa a entrar em {name} sozinho. Ninguém precisa se conectar.} none {O Onyx passa a chamar {name} sem login. Ninguém precisa se conectar.} onyx_login {Cada usuário passa a agir com seu login do Onyx. Ninguém precisa se conectar.} other {Cada usuário deve conectar {name} novamente antes de poder usá-lo.}}",
               "submit": "Alterar login",
               "ownDescription": "O Onyx desconecta sua conta do {name}. Conecte novamente depois de salvar.",
               "ownNoSignIn": "O Onyx exclui sua chave ou login salvos. Depois, ele chama o {name} sem login."
@@ -10368,7 +10367,7 @@
         "off": "Somente os grupos e usuários que você adicionar podem conectá-lo.",
         "available": "Os membros podem conectá-la.",
         "required": "Cada membro deve conectá-la antes de usar o chat.",
-        "needsSetup": "Você pode dar mais acesso quando a configuração terminar.",
+        "needsSetup": "Conclua a configuração primeiro.",
         "everyone": "Acesso",
         "groups": {
           "title": "Grupos",

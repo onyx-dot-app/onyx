@@ -25,7 +25,7 @@ import {
 } from "@opal/layouts";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
-import { fetchErrorDetail, isCredentialRefusal } from "@/lib/fetcher";
+import { fetchErrorDetail } from "@/lib/fetcher";
 import { connectWithOAuth } from "@/lib/integrations/connect";
 import {
   useCatalogSignInScopes,
@@ -48,7 +48,6 @@ import {
 } from "@/lib/integrations/utils";
 import { oauthFailureMessage } from "@/lib/oauth/launch";
 import type { RichStr } from "@opal/types";
-import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
 import DetailSection, {
   type DetailSectionSave,
 } from "@/sections/customize/DetailSection";
@@ -115,9 +114,12 @@ interface IntegrationSignInSectionProps {
   /** The saved integration on Configuration. Without it, the section is part
    * of an add. */
   integration?: AdminIntegrationDetail;
-  /** The key typed with the add: one key for everyone, or the creator's own
-   * key on a personal integration. */
+  /** The key typed with the save: one key for everyone, or the creator's own
+   * key on a personal integration. The key fields show only with it. */
   keyValues?: Record<string, string>;
+  /** The keys that the save sends, by default the placeholders of the
+   * draft's header template. */
+  keyNames?: readonly string[];
   onKeyValuesChange?: (values: Record<string, string>) => void;
   /** The service refused the key: shown under the first key field. */
   keyError?: string;
@@ -167,10 +169,6 @@ export default function IntegrationSignInSection(
     as: SendAs;
     headers: HeaderDraft[];
   } | null>(null);
-  const serverUrl =
-    integration?.config.shape === "mcp_server"
-      ? (integration.config.server_url ?? "")
-      : null;
   const sendAs =
     chosen && isEqual(chosen.headers, draft.headers)
       ? chosen.as
@@ -245,9 +243,10 @@ export default function IntegrationSignInSection(
     onChange({ ...draft, ...patch });
 
   // What the check found shows as the Recommended options; only a check
-  // that found no answer is a notice.
+  // that found no answer is a notice. The check signs in to nothing, so a
+  // server that needs sign-in is news only while no sign-in is chosen.
   const warning =
-    probe?.kind === "auth_unknown"
+    probe?.kind === "auth_unknown" && (!integration || intent.method === "none")
       ? probeCopy("authUnknown")
       : probe?.kind === "unreachable"
         ? probeCopy("unreachable")
@@ -255,14 +254,13 @@ export default function IntegrationSignInSection(
           ? probeCopy(props.cannotAdd ? "forbiddenCannotAdd" : "forbidden")
           : null;
 
-  // The key is typed with the add when one key is for everyone, or when the
-  // key is the creator's own.
-  const keyWithAdd =
-    !integration &&
-    intent.method === "api_key" &&
-    (personal ? draft.authMode === "individual" : draft.authMode === "shared");
   const keyTitle = (key: string) =>
-    key !== "api_key" ? key : personal ? t("personalKeyTitle") : t("keyTitle");
+    key === "api_key"
+      ? personal
+        ? t("personalKeyTitle")
+        : t("keyTitle")
+      : (integration?.credential_fields.find((field) => field.key === key)
+          ?.label ?? key);
 
   return (
     <DetailSection
@@ -406,9 +404,8 @@ export default function IntegrationSignInSection(
               disabled={disabled}
             />
           )}
-          {keyWithAdd &&
-            keyValues &&
-            keyFieldNames(draft).map((key, index) => (
+          {keyValues &&
+            (props.keyNames ?? keyFieldNames(draft)).map((key, index) => (
               <InputVertical
                 key={key}
                 title={keyTitle(key)}
@@ -466,21 +463,10 @@ export default function IntegrationSignInSection(
         integration.auth_mode === "shared" &&
         integration.auth_method !== null &&
         integration.auth_mode === draft.authMode &&
-        integration.auth_method === draft.authMethod && (
+        integration.auth_method === draft.authMethod &&
+        // The key fields connect an organization key that is not connected.
+        !keyValues && (
           <OrganizationAccountRow
-            // A value typed for the organization is for the server and
-            // sign-in that it was entered for.
-            key={[
-              serverUrl,
-              integration.config.shape === "openapi"
-                ? integration.config.base_url
-                : null,
-              integration.config.shape === "graphql"
-                ? integration.config.endpoint_url
-                : null,
-              integration.auth_mode,
-              integration.auth_method,
-            ].join(" ")}
             integration={integration}
             disabled={disabled}
           />
@@ -942,17 +928,15 @@ interface OrganizationAccountRowProps {
 }
 
 /** The saved organization account of "One account" or "Machine to
- * machine": its state, the key it needs, and Connect or Disconnect. */
+ * machine": its state, and Connect or Disconnect. The Sign-in section's key
+ * fields connect an organization key. */
 function OrganizationAccountRow({
   integration,
   disabled: blocked,
 }: OrganizationAccountRowProps) {
   const t = useTranslations("admin.integrations.detail.configuration");
-  const signInCopy = useTranslations("admin.integrations.signIn");
   const stateCopy = useIntegrationStateCopy();
   const refresh = useRefreshIntegration(integration.id);
-  const [fields, setFields] = useState<Record<string, string>>({});
-  const [keyRefused, setKeyRefused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const disabled = blocked || busy;
@@ -963,31 +947,20 @@ function OrganizationAccountRow({
   const required =
     integration.state === "required" ||
     integration.group_settings.some((setting) => setting.state === "required");
-  const reason = stateCopy.adminReason(integration);
 
-  async function connectWithFields() {
+  async function newToken() {
     setBusy(true);
-    setKeyRefused(false);
     try {
-      // Only the fields of the saved header template go; a value typed for a
-      // placeholder that a sign-in save removed stays behind.
       await saveOrganizationConnection(
         integration.id,
         Object.fromEntries(
-          integration.credential_fields.map((field) => [
-            field.key,
-            fields[field.key] ?? "",
-          ])
+          integration.credential_fields.map((field) => [field.key, ""])
         )
       );
-      setFields({});
       toast.success(t("organization.connected"));
       await refresh();
     } catch (error) {
-      // A refused key shows under the key field, where the admin fixes it.
-      if (isCredentialRefusal(error) && integration.auth_method === "api_key")
-        setKeyRefused(true);
-      else toast.error(fetchErrorDetail(error) ?? t("organization.failed"));
+      toast.error(fetchErrorDetail(error) ?? t("organization.failed"));
     } finally {
       setBusy(false);
     }
@@ -1047,22 +1020,15 @@ function OrganizationAccountRow({
               title={t("organization.title")}
               description={t("organization.description")}
             />
-            <Text
-              as="p"
-              font="secondary-body"
-              color={
-                reconnect
-                  ? "status-warning-05"
-                  : stateCopy.memberColor(
-                      state === "connected" ? "connected" : "not_connected"
-                    )
-              }
-            >
-              {stateCopy.organizationLabel(state)}
-            </Text>
-            {reason && (
-              <Text as="p" font="secondary-body" color="text-03">
-                {reason}
+            {/* Connect or Reconnect says what a missing account needs; the
+                page header holds the setup state and its reason. */}
+            {state === "connected" && (
+              <Text
+                as="p"
+                font="secondary-body"
+                color={stateCopy.memberColor("connected")}
+              >
+                {stateCopy.organizationLabel(state)}
               </Text>
             )}
           </Section>
@@ -1078,7 +1044,7 @@ function OrganizationAccountRow({
               <Button
                 prominence={state === "connected" ? "secondary" : "primary"}
                 disabled={disabled}
-                onClick={() => void connectWithFields()}
+                onClick={() => void newToken()}
               >
                 {t("organization.newToken")}
               </Button>
@@ -1091,28 +1057,13 @@ function OrganizationAccountRow({
                 {t("organization.disconnect")}
               </Button>
             )}
-            {state !== "connected" &&
-              (integration.auth_method === "oauth2" ? (
-                <Button disabled={disabled} onClick={connectOrganization}>
-                  {reconnect
-                    ? t("organization.reconnect")
-                    : t("organization.connect")}
-                </Button>
-              ) : integration.auth_method === "api_key" ? (
-                <Button
-                  disabled={
-                    disabled ||
-                    integration.credential_fields.some(
-                      (field) => !fields[field.key]?.trim()
-                    )
-                  }
-                  onClick={() => void connectWithFields()}
-                >
-                  {reconnect
-                    ? t("organization.reconnect")
-                    : t("organization.connect")}
-                </Button>
-              ) : null)}
+            {state !== "connected" && integration.auth_method === "oauth2" && (
+              <Button disabled={disabled} onClick={connectOrganization}>
+                {reconnect
+                  ? t("organization.reconnect")
+                  : t("organization.connect")}
+              </Button>
+            )}
           </Section>
         </Section>
         {state === "connected" &&
@@ -1122,22 +1073,6 @@ function OrganizationAccountRow({
               {t("organization.requiredNoDisconnect")}
             </Text>
           )}
-        {state !== "connected" && integration.auth_method === "api_key" && (
-          <CredentialFieldInputs
-            fields={integration.credential_fields}
-            values={fields}
-            onChange={(values) => {
-              setFields(values);
-              setKeyRefused(false);
-            }}
-            disabled={disabled}
-            error={(field) =>
-              keyRefused && field.key === integration.credential_fields[0]?.key
-                ? signInCopy("keyRefused")
-                : undefined
-            }
-          />
-        )}
       </Section>
       {confirming && (
         <ConfirmationModalLayout

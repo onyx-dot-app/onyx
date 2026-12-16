@@ -1309,9 +1309,12 @@ test("filters by kind and by search", async () => {
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
 
   await user.click(filter);
-  await user.click(screen.getByRole("option", { name: copy.filters.onyx }));
-  expect(screen.queryByText("Linear")).not.toBeInTheDocument();
-  await user.click(filter);
+  // The filter names types only: MCP servers and Apps.
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+    copy.filters.all,
+    copy.filters.mcp,
+    copy.filters.api,
+  ]);
   await user.click(screen.getByRole("option", { name: copy.filters.all }));
   await user.type(screen.getByRole("searchbox", { name: copy.search }), "week");
   expect(screen.getByText("Reports API")).toBeInTheDocument();

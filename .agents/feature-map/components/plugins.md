@@ -85,7 +85,7 @@ Group or user restriction needs EE.
   form, `AddIntegrationForm` with `from="customize"`) always adds the user's
   own private integration, for a manager too, through `POST /integrations`.
   The member create and update routes refuse `auth_mode` shared and
-  `organization_fields` (`server/features/integrations/api.py:_refuse_organization_sign_in`);
+  `organization_fields` (both take it on the admin routes) (`server/features/integrations/api.py:_refuse_organization_sign_in`);
   an older integration keeps a saved shared sign-in until its sign-in changes.
   The Customize Add form offers only the methods No sign-in, API key (the
   user's own key, sent as `user_fields`, saved as the creator's connection in
@@ -185,11 +185,17 @@ Group or user restriction needs EE.
   added_user_ids, removed_user_ids}` in one write, with only this admin's
   own changes (`state` only when Everyone changed). A user who can see the
   integration but cannot manage it gets the section read-only: the same group
-  and user pills, with no Save and no user or group fetch. While the organization connection is not set up (a missing client
-  or header template, or a shared sign-in with no organization connection),
-  the section says that more access comes after the setup, and its controls
-  stay on: the server refuses only a change that gives more access than now,
-  and its error says why. The detail page `/admin/integrations/[id]` edits
+  and user pills, with no Save and no user or group fetch. While the setup is not done (any `setup_reason`), the server refuses a
+  change that gives more access than the saved access
+  (`integrations/service.py:set_availability__no_commit`), and the section
+  mirrors it with one pure check of the whole draft with each edit
+  (`sections/integrations/IntegrationAccessSection.tsx:widensAccess`, the `widens`
+  prop of `IntegrationAccessFields`): an Everyone or group choice that makes the
+  draft give more access (a group with no setting of its own has the stored
+  Everyone setting before and the draft one after) is off with a tooltip, a group
+  remove that would do so has no remove button, a new group starts Restricted
+  when Available would, and a user with no saved grant is off in the user picker
+  (`AddPeoplePicker` `userBlockedReason`). The detail page `/admin/integrations/[id]` edits
   the name in place in the page title (`CustomizePanel` `onTitleSave`, the
   opal `SettingsLayouts.Header` trail title through `Content` `onTitleSave`:
   Save or Enter saves, Cancel, Esc or a click away cancels, and the error of
@@ -709,13 +715,15 @@ section (`lib/integrations/hooks.tsx:useOpenConfiguration`, the
 request waits until the tab shows and the section's `target(section)` ref
 registers, as when Customize still loads the tab, then scrolls the section
 card under the sticky header (`--settings-header-height`) and focuses the
-Sign-in section, which holds the organization account row; an own sign-in that is missing offers
+Sign-in section, which holds the organization account row, or the key fields of an organization
+key that is not connected; an own sign-in that is missing offers
 "Connect my account" as a text action, in one line; no safe call is an info
 toast. A refused organization key or a
 refused shared key at Add shows under the key field (`lib/fetcher.ts:isCredentialRefusal`).
 An organization account in `needs_reconnect` shows Needs reconnect
-(`sections/integrations/integrationLabels.ts:adminSetupState`) in the list, the header badge and the
-organization account row, which then has one Reconnect button. The Sign-in section
+(`sections/integrations/integrationLabels.ts:adminSetupState`) in the list and the header badge; the
+organization account row then has one Reconnect button and no status text; a refused organization key
+instead shows the reason under the key field. The Sign-in section
 (`sections/integrations/IntegrationSignInSection.tsx`, shared by create,
 Configuration and the personal Customize page) shows sign-in as intent: the
 method (`InputSingleSelect` with descriptions and a Recommended badge), whose
@@ -726,9 +734,20 @@ OAuth, the OAuth client, each mapped to the backend fields by
 client, a custom own client and an entered client share one client block;
 their client authentication and scopes are in the Advanced section. For one key or one account
 for the organization, or machine to machine, it holds the organization account
-row (a plain row: status on the left; Connect, Disconnect or Get new token on
-the right); on create it shows the key field or "You sign in after you add
-it", and its `error` prop shows a failed add as a warning in the section.
+row (a plain row: the title, and "Connected" only when connected, on the left; one
+Connect, Reconnect, Disconnect or Get new token on the right; the page header holds
+the setup state and its reason); on create it shows the key field or "You sign in after you add
+it", and its `error` prop shows a failed add as a warning in the section. The
+key fields show whenever the page passes `keyValues`: on Configuration
+(`sections/integrations/IntegrationConfigurationTab.tsx`), an organization API key
+that is not connected, also an unsaved switch to it, is the key fields in place of the
+row, and the section's Save sends the sign-in change and the key in one
+`PATCH /admin/integrations/{id}` with `organization_fields`: the server checks and
+connects the key in the same transaction as the sign-in change
+(`server/features/integrations/admin_api.py:_connect_with_fields__no_commit`, shared with
+create and `PUT .../organization-connection`), so a refused key saves nothing. A switch
+to one organization key needs the key, as an add does. The `auth_unknown` probe notice shows only while no
+sign-in is chosen: the check signs in to nothing, so a saved sign-in makes it stale.
 `sections/integrations/signIn.ts:probeServer` holds the one 403 to forbidden
 mapping that create and Configuration's check share; a new server URL drops
 the old result and checks again. A stored client secret shows
@@ -804,7 +823,14 @@ user cannot use
 matching does not. Each row has the one member control, or for a server
 that no integration or catalog entry serves, Set up (the prefilled add form) or the reason line.
 A product_off row offers a user who can set it up Set up, which opens the
-integration's Configuration tab. The add form
+integration's Configuration tab. On the plugin page's Integrations tab
+(`openRows`), a click on a row opens its integration in the
+panel (`usePanel`): on Admin, the admin detail page of an integration that the
+viewer can set up (`can_set_up`); on Customize, the member page of an
+integration in the member list. Other rows, and every row in the turn-on
+dialog, are passive. The opal `Table` does
+not open a row on a click on a control in it (the `ROW_CONTROLS` selector) or
+on content that the control portals out. The add form
 opened from a need (`start.kind: "prefill"`) shows
 `sections/integrations/UseExistingSuggestion.tsx` when an integration the user
 manages has the same brand logo as the server

@@ -223,7 +223,12 @@ function IntegrationsTab({ name, plugin, onChanged }: IntegrationsTabProps) {
       <Text as="p" font="secondary-body" color="text-03">
         {t("intro", { name })}
       </Text>
-      <PluginNeedList needs={plugin.needs} interactive onChanged={onChanged} />
+      <PluginNeedList
+        needs={plugin.needs}
+        interactive
+        openRows
+        onChanged={onChanged}
+      />
     </Section>
   );
 }
