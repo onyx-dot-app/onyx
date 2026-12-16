@@ -17,8 +17,8 @@ import onyx.db.users as db_users_module
 from onyx.auth.schemas import UserCreate
 from onyx.auth.users import UserManager, double_check_user, is_user_admin
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
-from onyx.db.models import OAuthAccount, User
-from onyx.db.users import get_user_by_email
+from onyx.db.models import OAuthAccount, User, User__UserGroup, UserGroup
+from onyx.db.users import DEFAULT_BASIC_GROUP_NAME, get_user_by_email
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.models import SecuritySettings
 from onyx.server.security.store import _build_env_defaults
@@ -158,6 +158,45 @@ async def test_verified_signup_after_unverified_one_is_admin(
 
     await _register(monkeypatch, sso_later, [2, 3], verified=True)
     assert not is_user_admin(_reload(db_session, sso_later))
+
+
+def _in_basic_group(db_session: Session, user_id: UUID) -> bool:
+    return (
+        db_session.query(User__UserGroup)
+        .join(UserGroup, UserGroup.id == User__UserGroup.user_group_id)
+        .filter(
+            User__UserGroup.user_id == user_id,
+            UserGroup.name == DEFAULT_BASIC_GROUP_NAME,
+            UserGroup.is_default.is_(True),
+        )
+        .first()
+        is not None
+    )
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_verification_keeps_group_changes_made_before_it(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = f"existing_admin_{uuid4().hex[:8]}@example.com"
+    pending = f"pending_{uuid4().hex[:8]}@example.com"
+    emails.extend([admin, pending])
+    await _register(monkeypatch, admin, [0, 1], verified=True)
+    assert is_user_admin(_reload(db_session, admin))
+
+    registered = await _register(monkeypatch, pending, [1, 2])
+    assert _in_basic_group(db_session, registered.id)
+    # An admin takes the pending user out of Basic before they verify.
+    db_session.query(User__UserGroup).filter(
+        User__UserGroup.user_id == registered.id
+    ).delete()
+    db_session.commit()
+
+    await _verify(registered)
+    db_session.expire_all()
+    assert not _in_basic_group(db_session, registered.id)
+    assert not is_user_admin(_reload(db_session, pending))
 
 
 @pytest.mark.usefixtures("tenant_context", "verification_required")

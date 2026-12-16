@@ -206,8 +206,9 @@ single-tenant with verification on (`onyx/auth/users.py:admin_waits_for_verifica
 an unverified registrant gets the Basic group and no access
 (`double_check_user`). A verified user, at verification or at creation through
 SSO or a magic link, gets admin when no other verified web-login admin exists
-(`onyx/db/users.py:assign_verified_user_to_default_groups__no_commit`,
-serialized by the group membership lock). Verification checks the allowed
+(`onyx/db/users.py:grant_admin_to_verified_user__no_commit`,
+serialized by the group membership lock). Verification only adds Admin; it
+does not change other group memberships. Verification checks the allowed
 email domains again with a strict settings read. A magic link click that
 verifies an account runs the same hook.
 

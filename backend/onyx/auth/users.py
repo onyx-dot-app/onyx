@@ -156,13 +156,13 @@ from onyx.db.sandbox import (
 from onyx.db.sso_provider import lock_sso_provider_for_share
 from onyx.db.users import (
     assign_user_to_default_groups__no_commit,
-    assign_verified_user_to_default_groups__no_commit,
     delete_user_from_db__no_commit,
     fetch_user_by_id,
     finish_user_delete,
     get_user_by_email,
     get_user_by_oauth_account,
     get_user_from_async_session,
+    grant_admin_to_verified_user__no_commit,
     is_limited_user,
     promote_placeholder_to_web_login__no_commit,
     reconcile_user_email__no_commit,
@@ -355,9 +355,12 @@ def _assign_default_groups__no_commit(
     if user.is_verified and admin_waits_for_verification():
         # The user count also holds unverified registrants, so it cannot tell
         # whether a verified admin exists.
-        return assign_verified_user_to_default_groups__no_commit(
+        if grant_admin_to_verified_user__no_commit(
             db_session, user, is_default_admin=is_default_admin
-        )
+        ):
+            return True
+        assign_user_to_default_groups__no_commit(db_session, user, is_admin=False)
+        return False
     is_admin = (is_first_user and not admin_waits_for_verification()) or (
         user.is_verified and is_default_admin
     )
@@ -854,8 +857,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             db_user = fetch_user_by_id(db_session, user.id)
             if db_user is None or user_is_admin(db_user):
                 return
-            granted = _assign_default_groups__no_commit(
-                db_session, db_user, is_first_user=False
+            # Grant only: the account already has its groups, and an admin
+            # may have changed them before verification.
+            granted = grant_admin_to_verified_user__no_commit(
+                db_session, db_user, is_default_admin=is_default_admin
             )
             db_session.commit()
         if not granted:
