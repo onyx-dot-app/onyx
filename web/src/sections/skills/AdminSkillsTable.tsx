@@ -17,6 +17,7 @@ import { pluginSearchText } from "@/lib/customize/plugins";
 import {
   keptMarketplaceFilter,
   marketplaceFilterGroups,
+  originFilterValue,
   matchesMarketplaceFilter,
   skillOrigin,
   type MarketplaceFilterOption,
@@ -119,17 +120,18 @@ export default function AdminSkillsTable({
   // marketplaces by their shown title, then Onyx's built-ins.
   const sourced = skills.map((skill) => {
     const origin = skillOrigin(skill);
+    const value = originFilterValue(origin);
     const option: MarketplaceFilterOption & { rank: number } =
       origin.kind === "marketplace"
         ? {
-            value: `marketplace:${origin.marketplace.id}`,
+            value,
             title: marketplaceTitle(origin.marketplace),
             owner: "organization",
             rank: 2,
           }
         : origin.kind === "library"
           ? {
-              value: "library",
+              value,
               title: filterCopy("library"),
               description: filterCopy("libraryDescription"),
               owner: "organization",
@@ -137,14 +139,14 @@ export default function AdminSkillsTable({
             }
           : origin.kind === "builtin"
             ? {
-                value: "builtin",
+                value,
                 title: filterCopy("builtin"),
                 description: filterCopy("builtinDescription"),
                 owner: "onyx",
                 rank: 3,
               }
             : {
-                value: "upload",
+                value,
                 title: filterCopy("upload"),
                 description: filterCopy("uploadDescription"),
                 owner: "organization",

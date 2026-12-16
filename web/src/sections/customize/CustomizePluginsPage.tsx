@@ -12,6 +12,7 @@ import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { groupBySection, searchItems } from "@/lib/customize/catalog";
 import { pluginSearchText } from "@/lib/customize/plugins";
+import { originCounts } from "@/lib/customize/sources";
 import { skillSection } from "@/lib/customize/skills";
 import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
 import {
@@ -110,7 +111,17 @@ export default function CustomizePluginsPage() {
       onAddMarketplace={addMarketplace}
     />
   );
+  // The admin panel also lists the marketplaces that no one adds, so its
+  // Marketplaces page has rows with no GitHub marketplace. Without the
+  // plugins it lists the GitHub marketplaces only.
+  const pluginCounts =
+    panel !== "admin" || skills.error
+      ? undefined
+      : skills.isLoading
+        ? "loading"
+        : originCounts(entries.map((entry) => entry.skill));
   const showMarketplaces =
+    panel === "admin" ||
     marketplaceList.isLoading ||
     (marketplaceList.marketplaces?.length ?? 0) > 0 ||
     marketplaceList.error !== undefined;
@@ -167,6 +178,15 @@ export default function CustomizePluginsPage() {
           onMarketplaceAdded(marketplace);
           openMarketplaces({ kind: "detail", id: marketplace.id });
         }}
+        pluginCounts={pluginCounts}
+        onViewPlugins={
+          panel === "admin"
+            ? (source) => {
+                setAdminFilters({ ...NO_ADMIN_SKILLS_FILTERS, source });
+                navigation.go(pluginsHref(panel));
+              }
+            : undefined
+        }
       />
     );
 

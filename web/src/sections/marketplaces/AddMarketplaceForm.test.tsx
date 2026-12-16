@@ -11,6 +11,13 @@ import {
 import type { MarketplacePreviewEntry } from "@/lib/marketplaces/types";
 
 let mockIsManager = false;
+let mockPathname = "/app/customize/plugins";
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+  usePathname: () => mockPathname,
+}));
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
     isGlobalHolder: mockIsManager,
@@ -20,6 +27,7 @@ jest.mock("@/lib/permissions/hooks", () => ({
 
 afterEach(() => {
   mockIsManager = false;
+  mockPathname = "/app/customize/plugins";
   jest.restoreAllMocks();
 });
 
@@ -90,6 +98,10 @@ test("a plugin manager adds a company marketplace with a default access", async 
   );
   const user = await resolveSource();
 
+  // Outside the admin panel a manager starts at Personal, as a member does.
+  expect(
+    screen.getByRole("combobox", { name: "Marketplace Type" })
+  ).toHaveValue("Personal");
   await user.click(screen.getByRole("combobox", { name: "Marketplace Type" }));
   await user.click(screen.getByRole("option", { name: /Company/ }));
   await user.click(screen.getByRole("combobox", { name: "Default Access" }));
@@ -99,6 +111,29 @@ test("a plugin manager adds a company marketplace with a default access", async 
   expect(requestBody(fetchMock, "POST", "/api/marketplaces")).toMatchObject({
     scope: "company",
     default_installation_policy: "NOT_AVAILABLE",
+  });
+});
+
+test("in the admin panel a plugin manager starts at Company", async () => {
+  mockIsManager = true;
+  mockPathname = "/admin/plugins";
+  const fetchMock = mockFetch({
+    "POST /api/marketplaces/preview": previewFixture(),
+    "POST /api/marketplaces": detailFixture({ scope: "company" }),
+  });
+  render(
+    <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
+  );
+  const user = await resolveSource();
+
+  expect(
+    screen.getByRole("combobox", { name: "Marketplace Type" })
+  ).toHaveValue("Company");
+  await user.click(screen.getByRole("button", { name: "Add marketplace" }));
+
+  expect(requestBody(fetchMock, "POST", "/api/marketplaces")).toMatchObject({
+    scope: "company",
+    default_installation_policy: "AVAILABLE",
   });
 });
 

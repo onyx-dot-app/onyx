@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -18,7 +17,6 @@ import useShareableUsers from "@/hooks/useShareableUsers";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import type {
   CustomSkill,
-  OrganizationLibraryDefaultAccess,
   SkillInstallationPolicy,
   SkillSharePermission,
 } from "@/lib/skills/types";
@@ -28,7 +26,11 @@ import {
   isPolicyChoice,
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
-import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
+import {
+  useOrganizationLibraryDefault,
+  usePolicyOptions,
+  useSharingAllowed,
+} from "@/lib/skills/hooks";
 import SharingOffNotice from "@/sections/modals/skills/SharingOffNotice";
 import {
   AddPeoplePicker,
@@ -40,8 +42,6 @@ import {
   companyPolicyLevels,
   hiddenAfterBulkPublish,
 } from "@/lib/skills/sharing";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { errorHandlingFetcher } from "@/lib/fetcher";
 
 const KEEP = "KEEP";
 
@@ -125,14 +125,11 @@ export default function BulkSkillSharingModal({
     data: libraryDefault,
     error: libraryDefaultError,
     mutate: refreshLibraryDefault,
-  } = useSWR<OrganizationLibraryDefaultAccess>(
+  } = useOrganizationLibraryDefault(
     open &&
       isOrganizationManager &&
       canChangeOrgAccess &&
       items.some((item) => item.public_permission === null)
-      ? SWR_KEYS.organizationLibraryDefaultAccess
-      : null,
-    errorHandlingFetcher
   );
   // Null while the outcome depends on a default that is not loaded.
   const hiddenCount =

@@ -304,9 +304,10 @@ Click **Customize → Plugins**, then click **Marketplaces** next to **Add**. Th
 
 | Column | What it shows |
 | --- | --- |
-| **Marketplace** | The name, the source as `owner/repo`, with the folder and `@ref` when you set them, and **Personal** or **Company** |
-| **Sync** | **Syncing**, **Synced**, **Sync failed** or **Not synced**, with the time of the last sync. A failed marketplace that you cannot manage also shows the reason of the failure |
-| **Items** | The number of plugins |
+| **Marketplace** | The name, the source as `owner/repo`, with the folder and `@ref` when you set them, and **Personal** or **Company**. A failed marketplace that you cannot manage shows the reason of the failure in place of the source |
+| **Plugins** | The number of plugins |
+| **Default Access** | The install setting of the plugins of a company marketplace that have no setting of their own. A personal marketplace has none |
+| **Sync** | **Syncing**, **Synced**, **Sync failed** or **Not synced** |
 
 Click a row to see the source, the GitHub login, the last commit and each entry with its state. The **...** menu of a row has these actions:
 
@@ -314,8 +315,10 @@ Click a row to see the source, the GitHub login, the last commit and each entry 
 | --- | --- |
 | **Sync now** | Reads the repository again and applies the changes. It is off while a sync runs. |
 | **Default Access** | Changes the install setting of the plugins of a company marketplace. |
-| **Replace login** | Makes you the login. Onyx reads the repository with your GitHub connection, or without one for a public repository. Use it when the login is gone. If you have not connected GitHub, Onyx warns you that it can read only a public repository. |
+| **Replace login** | Makes you the login. Onyx asks you to confirm. The dialog names the current login when it is another user. Onyx then reads the repository with your GitHub connection, or without one for a public repository. Use it when the login is gone. If you have not connected GitHub, Onyx warns you that it can read only a public repository. |
 | **Delete** | Deletes the marketplace and its plugins for everyone. The dialog names each plugin that it deletes before you confirm. On the marketplace page, this is the trash icon. |
+
+**Sync now** and **Replace login** show only if you can add plugins.
 
 Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login. Onyx also syncs each marketplace once a day, except on Onyx Lite, which has no scheduled syncs. One sync of a marketplace runs at a time. A sync applies these changes:
 
