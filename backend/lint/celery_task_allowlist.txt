@@ -83,6 +83,7 @@ task GENERATE_USAGE_REPORT_TASK: Builds the usage report files, from a user requ
 task COMPACT_CHAT_BEFORE_CACHE_EXPIRY: Delayed task that a chat turn sends to summarize the idle chat before its prompt cache entry expires.
 task GENERATE_SUGGESTED_QUESTIONS_POOL: Writes and tests suggested questions for a company, about 5 to 15 seconds of model calls, requested again as documents are indexed.
 task GENERATE_SUGGESTED_QUESTIONS_FOR_USER: Writes and tests suggested questions for one person who is short of them, requested again from chat.
+task CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS: Emails the addresses the playground sign-up cap refused that workspaces are available, sent by the pool task after a refill so slow mail stays off the monitoring worker.
 task EXPORT_LOGS_COLLECT_TASK: Collects one container's log files for a user-started log export.
 task EXPORT_LOGS_CLEANUP_TASK: Beat cleanup of log export files past their retention window.
 task HOOK_EXECUTION_LOG_CLEANUP_TASK: Beat cleanup of old hook execution logs.
