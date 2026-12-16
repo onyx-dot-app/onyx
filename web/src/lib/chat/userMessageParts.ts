@@ -4,11 +4,21 @@ import { parseCodeFence, type CodeFence } from "@/lib/answerText/codeFence";
 import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
 import { TILE_PLACEHOLDER } from "@/lib/contentEditable";
-import { inlineMarks, linkLabels, markRuns } from "@/lib/richInputMarks";
+import {
+  inlineMarks,
+  linkLabels,
+  linkRun,
+  markName,
+  markRuns,
+} from "@/lib/richInputMarks";
 
 type UserCode = { kind: "code"; text: string } & CodeFence;
 type Prose = { kind: "text"; start: number; text: string };
-type MentionRun = PlacedMention & { token: string };
+type MentionRun = PlacedMention & {
+  token: string;
+  /** The mention is in a quoted line. */
+  quoted?: boolean;
+};
 /** A run of prose with one set of marks, without the Markdown delimiters. */
 export interface StyledText {
   text: string;
@@ -27,14 +37,34 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
     .map((run) => (typeof run === "string" ? run : TILE_PLACEHOLDER))
     .join("");
   const flags = inlineMarks(source);
-  // A URL in text that is not a label keeps its own target.
-  const labels = linkLabels(source, flags);
+  // A mention is one placeholder in `source`. A link target reads the
+  // mention's own text there.
+  const tokens = new Map<number, string>();
+  let position = 0;
+  for (const run of runs) {
+    if (typeof run !== "string") tokens.set(position, run.token);
+    position += typeof run === "string" ? run.length : TILE_PLACEHOLDER.length;
+  }
+  const original = (from: number, to: number) => {
+    let text = "";
+    for (let at = from; at < to; at++) text += tokens.get(at) ?? source[at];
+    return text;
+  };
+  // A URL in text that is not a label keeps its own target. A target starts
+  // after the `](` that ends its label.
+  const labels = linkLabels(source, flags).map((label) => ({
+    ...label,
+    href: original(label.end + 2, label.end + 2 + label.href.length),
+  }));
 
   const inline: Inline[] = [];
   let offset = 0;
   for (const run of runs) {
     if (typeof run !== "string") {
-      inline.push(run);
+      const quoted = markName(flags[offset] ?? 0)
+        .split(" ")
+        .includes("quote");
+      inline.push(quoted ? { ...run, quoted } : run);
       offset += TILE_PLACEHOLDER.length;
       continue;
     }
@@ -47,7 +77,9 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
       const styled: StyledText = { text, marks: name };
       if (name.split(" ").includes("link")) {
         const label = labels.find(({ start, end }) => at >= start && at < end);
-        const href = label ? label.href : text;
+        // A bare URL is its own target. A mention or a mark can split it
+        // into runs, and each run opens the whole URL.
+        const href = label ? label.href : original(...linkRun(flags, at));
         if (/^https?:\/\//i.test(href)) styled.href = href;
       }
       inline.push(styled);
@@ -57,19 +89,21 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
 }
 
 /** The ranges of `inline`, as a first index and an end index, that hold
- * quoted lines one after the other. A view draws one bar beside each. The
- * line breaks and the mentions between two quoted runs are in the range. */
+ * quoted lines one after the other. A view draws one bar beside each. */
 export function quoteRanges(inline: readonly Inline[]): [number, number][] {
   const ranges: [number, number][] = [];
   let start = -1;
   let last = -1;
   inline.forEach((run, index) => {
-    if ("marks" in run && run.marks.split(" ").includes("quote")) {
+    const quoted =
+      "marks" in run ? run.marks.split(" ").includes("quote") : run.quoted;
+    if (quoted) {
       if (start < 0) start = index;
       last = index;
       return;
     }
-    const joins = !("marks" in run) || (!run.marks && /^\n+$/.test(run.text));
+    // The line breaks between two quoted lines are in the range.
+    const joins = "marks" in run && !run.marks && /^\n+$/.test(run.text);
     if (start < 0 || joins) return;
     ranges.push([start, last + 1]);
     start = -1;

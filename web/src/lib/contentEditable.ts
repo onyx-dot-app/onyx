@@ -127,7 +127,11 @@ export function caretOnEdgeLine(
   container
     .querySelectorAll("[data-rich-tile]")
     .forEach((tile) => tile.replaceWith(TILE_PLACEHOLDER));
-  if (getTextContent(container).includes("\n")) return false;
+  let rest = getTextContent(container);
+  // The line break that ends the text ends the last line: it holds the
+  // height of an empty last line, and no line follows it.
+  if (edge === "bottom") rest = rest.replace(/\n$/, "");
+  if (rest.includes("\n")) return false;
 
   const caretBox = caret.getBoundingClientRect();
   if (caretBox.height === 0) return true;

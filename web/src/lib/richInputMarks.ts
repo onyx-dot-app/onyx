@@ -221,6 +221,14 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
         // `](` ends a label, so it ends a URL that the label holds.
         const raw = url[0].split("](")[0] ?? "";
         let length = raw.replace(URL_TRAILING, "").length;
+        // A `)` that closes a `(` of the URL is part of the URL, as in a
+        // Wikipedia title.
+        let open = 0;
+        for (const part of raw.slice(0, length)) {
+          if (part === "(") open++;
+          else if (part === ")") open--;
+        }
+        for (; open > 0 && raw[length] === ")"; open--) length++;
         // A URL in a link's label ends with the label, not in its target.
         if (i < linkTailStart) length = Math.min(length, linkTailStart - i);
         set(i, i + length, LINK);
@@ -334,6 +342,20 @@ export function inlineMarks(text: string): Uint16Array {
     markLine(current.line, current.start, flags);
   }
   return flags;
+}
+
+/** The first offset and the end offset of the link text that holds `offset`:
+ * a whole bare URL, or a whole label. Marks inside it do not end it. */
+export function linkRun(flags: Uint16Array, offset: number): [number, number] {
+  const linked = (at: number) => {
+    const bits = flags[at] ?? 0;
+    return (bits & LINK) !== 0 && !(bits & DELIMITER);
+  };
+  let start = offset;
+  let end = offset;
+  while (start > 0 && linked(start - 1)) start--;
+  while (linked(end)) end++;
+  return [start, end];
 }
 
 export type ListBreak =
@@ -509,6 +531,8 @@ function dirtyNodes(flat: FlatText): DirtyNode[] {
 interface FlatSelection {
   start: number;
   end: number;
+  /** The focus is at `start`: the user selected toward the start. */
+  backward: boolean;
 }
 
 function selectionOffsets(root: HTMLElement): FlatSelection | null {
@@ -524,6 +548,10 @@ function selectionOffsets(root: HTMLElement): FlatSelection | null {
   return {
     start: boundaryToFlatOffset(root, range.startContainer, range.startOffset),
     end: boundaryToFlatOffset(root, range.endContainer, range.endOffset),
+    backward:
+      !range.collapsed &&
+      selection.focusNode === range.startContainer &&
+      selection.focusOffset === range.startOffset,
   };
 }
 
@@ -536,11 +564,28 @@ function flatRange(root: HTMLElement, start: number, end: number): Range {
   return range;
 }
 
-function selectOffsets(root: HTMLElement, start: number, end: number): void {
+/** Selects `start` to `end`. A backward selection keeps its focus at
+ * `start`, so the next Shift+Arrow moves the same edge as before. */
+function selectOffsets(
+  root: HTMLElement,
+  start: number,
+  end: number,
+  backward = false
+): void {
   const selection = window.getSelection();
   if (!selection) return;
+  const range = flatRange(root, start, end);
+  if (backward) {
+    selection.setBaseAndExtent(
+      range.endContainer,
+      range.endOffset,
+      range.startContainer,
+      range.startOffset
+    );
+    return;
+  }
   selection.removeAllRanges();
-  selection.addRange(flatRange(root, start, end));
+  selection.addRange(range);
 }
 
 /**
@@ -574,7 +619,9 @@ export function decorateMarks(root: HTMLElement): void {
     target.replaceWith(fragment);
   }
   root.normalize();
-  if (selection) selectOffsets(root, selection.start, selection.end);
+  if (selection) {
+    selectOffsets(root, selection.start, selection.end, selection.backward);
+  }
 }
 
 function insertFlat(root: HTMLElement, offset: number, text: string): void {
@@ -597,6 +644,7 @@ export function toggleMark(root: HTMLElement, delimiter: string): boolean {
   if (!selection) return false;
   const { text } = flatten(root);
   let { start, end } = selection;
+  const { backward } = selection;
   // A delimiter beside a space does not open or close a mark.
   while (start < end && /\s/.test(text.charAt(start))) start++;
   while (end > start && /\s/.test(text.charAt(end - 1))) end--;
@@ -611,7 +659,7 @@ export function toggleMark(root: HTMLElement, delimiter: string): boolean {
   if (before >= size && after >= size && !sharesBold) {
     flatRange(root, end, end + size).deleteContents();
     flatRange(root, start - size, start).deleteContents();
-    selectOffsets(root, start - size, end - size);
+    selectOffsets(root, start - size, end - size, backward);
     return true;
   }
   // The same rule for a selection that holds its delimiters: `**word**` is
@@ -629,12 +677,12 @@ export function toggleMark(root: HTMLElement, delimiter: string): boolean {
   ) {
     flatRange(root, end - size, end).deleteContents();
     flatRange(root, start, start + size).deleteContents();
-    selectOffsets(root, start, end - 2 * size);
+    selectOffsets(root, start, end - 2 * size, backward);
     return true;
   }
   insertFlat(root, end, delimiter);
   insertFlat(root, start, delimiter);
-  selectOffsets(root, start + size, end + size);
+  selectOffsets(root, start + size, end + size, backward);
   return true;
 }
 
