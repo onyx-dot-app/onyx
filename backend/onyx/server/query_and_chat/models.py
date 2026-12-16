@@ -540,8 +540,13 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
-    # The agent that answered an assistant message. None on user messages.
+    # The agent that answered an assistant message, with its name and avatar,
+    # so a client shows it also when the user can no longer use it. None on
+    # user messages.
     persona_id: int | None = None
+    persona_name: str | None = None
+    persona_icon_name: str | None = None
+    persona_uploaded_image_id: str | None = None
     is_multi_model_response: bool = False
     # Absent on messages written before this was captured.
     request_params: GenerationRequestParams | None = None

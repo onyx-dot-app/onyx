@@ -187,6 +187,7 @@ class DATestChatMessage(BaseModel):
     mentions: list[RecordedMention] = []
     reasoning_tokens: str | None = None
     persona_id: int | None = None
+    persona_name: str | None = None
 
 
 class DATestChatSession(BaseModel):

@@ -282,14 +282,14 @@ def require_handoff_access(
         return
     if project_id is not None:
         raise OnyxError(
-            OnyxErrorCode.BAD_REQUEST,
+            OnyxErrorCode.AGENT_IN_PROJECT_CHAT,
             "A project chat cannot hand a message to an agent",
         )
     if persona_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
         db_session, persona_id, user
     ):
         raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            OnyxErrorCode.AGENT_ACCESS_DENIED,
             "You do not have access to this agent",
         )
 

@@ -3043,6 +3043,14 @@ def translate_db_message_to_chat_message_detail(
         if latest_feedback.is_positive is not None:
             current_feedback = "like" if latest_feedback.is_positive else "dislike"
 
+    agent = (
+        chat_message.persona
+        if chat_message.persona_id is not None
+        or chat_message.message_type != MessageType.ASSISTANT
+        # An answer saved before agent handoff has no agent: the session's
+        else chat_message.chat_session.persona
+    )
+
     converted_citations = None
     if chat_message.citations and chat_message.search_docs:
         db_doc_id_to_document_id = {
@@ -3117,12 +3125,11 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
-        persona_id=(
-            chat_message.persona_id
-            if chat_message.persona_id is not None
-            or chat_message.message_type != MessageType.ASSISTANT
-            # An answer saved before agent handoff has no agent: the session's
-            else chat_message.chat_session.persona_id
+        persona_id=agent.id if agent is not None else None,
+        persona_name=agent.name if agent is not None else None,
+        persona_icon_name=agent.icon_name if agent is not None else None,
+        persona_uploaded_image_id=(
+            agent.uploaded_image_id if agent is not None else None
         ),
         is_multi_model_response=chat_message.is_multi_model_response,
     )

@@ -45,12 +45,16 @@ class OnyxErrorCode(Enum):
     # The playground (free trial) does not allow the feature; no setting on
     # the tenant changes that. See onyx/server/playground.py.
     PLAYGROUND_RESTRICTED = ("PLAYGROUND_RESTRICTED", 403)
+    # A message names an agent that the user cannot use.
+    AGENT_ACCESS_DENIED = ("AGENT_ACCESS_DENIED", 403)
 
     BAD_REQUEST = ("BAD_REQUEST", 400)
     VALIDATION_ERROR = ("VALIDATION_ERROR", 400)
     INVALID_INPUT = ("INVALID_INPUT", 400)
     MISSING_REQUIRED_FIELD = ("MISSING_REQUIRED_FIELD", 400)
     QUERY_REJECTED = ("QUERY_REJECTED", 400)
+    # A message in a project chat names an agent.
+    AGENT_IN_PROJECT_CHAT = ("AGENT_IN_PROJECT_CHAT", 400)
 
     NOT_FOUND = ("NOT_FOUND", 404)
     CONNECTOR_NOT_FOUND = ("CONNECTOR_NOT_FOUND", 404)
@@ -90,6 +94,8 @@ class OnyxErrorCode(Enum):
     # is too large, its conversion failed or ran out of time, or the
     # deployment has no sandbox. Clients offer the download instead.
     PREVIEW_UNAVAILABLE = ("PREVIEW_UNAVAILABLE", 422)
+    # A message names more than one agent.
+    MULTIPLE_AGENT_MENTIONS = ("MULTIPLE_AGENT_MENTIONS", 422)
 
     # --------------------------------------------------------------------------
     # Rate Limiting / Quotas (429 / 402)
