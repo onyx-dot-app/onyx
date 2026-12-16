@@ -94,6 +94,13 @@ a later step can open a spreadsheet that search found. Staging has caps on file
 count, total bytes and parallel uploads. When files are dropped, the model gets
 a `staging_notice` in the result.
 
+**API key.** When `CODE_INTERPRETER_API_KEY` is set, `CodeInterpreterClient`
+puts `Authorization: Bearer <key>` on its `requests.Session`, so every call
+sends it, health included. Code Interpreter 0.5.0+ requires it on `/v1`; older
+servers ignore it. The Helm chart injects it into the API server and Slack bot
+(`_helpers.tpl:onyx.codeInterpreterApiKeyEnv`) from the subchart's Secret. A
+new HTTP call to the service must go through `self.session`.
+
 **Busy service.** Execution, session creation and session bash calls go through
 `CodeInterpreterClient._send_with_admission_retry`. It retries HTTP 429 and 503,
 follows `Retry-After`, and stays inside the call's time budget. Then it raises

@@ -220,6 +220,7 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 
 	in.infof("Updating configuration for version %s...", targetTag)
 	env = SetVar(env, "IMAGE_TAG", targetTag)
+	env = ensureCodeInterpreterAPIKey(env)
 	if in.craft {
 		if in.opts.IncludeCraft {
 			env = SetVarUncomment(env, "ENABLE_CRAFT", "true")
