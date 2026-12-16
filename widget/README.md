@@ -7,7 +7,7 @@ An embeddable, lightweight chat widget that brings AI-powered conversations to a
 The widget runs in the browser, so whatever credential it holds is visible to the visitor. Pick one of the two modes below.
 
 - **JWT passthrough** — the host page supplies the visitor's own identity-provider token, and each visitor acts as their own Onyx user. No shared secret goes in the page. Use this when the host page already signs the visitor in with the same IdP as Onyx. Single-tenant (self-hosted) deployments only. See [JWT passthrough](https://docs.onyx.app/deployment/configuration/website_widget#jwt-passthrough-self-hosted-only).
-- **API key** — ⚠️ **always use a limited-scope API key.** The key is visible in client-side code, so it should have restricted permissions and rate limits. Never use admin or full-access keys.
+- **API key** — ⚠️ the key is visible in client-side code, so every visitor can use it. Create a service account key with no groups, restrict it to the widget's agent ("Restrict to Specific Agents"), and turn "Can Read Chat History" off. Do not give the widget's agent the Open URL action, and set usage limits.
 
 ## Features
 
@@ -183,7 +183,7 @@ The widget sends a bearer credential on every backend call. It gets that credent
 
 ### API key
 
-Set the `api-key` attribute. The same key is used for every visitor, so all conversations run as one Onyx service account.
+Set the `api-key` attribute. The same key is used for every visitor, so all conversations run as one Onyx service account. Restrict the key to the widget's agent and turn its chat history off; otherwise any visitor can use other agents or read other visitors' chats.
 
 ### JWT passthrough (`tokenProvider`)
 

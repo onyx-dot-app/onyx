@@ -33,6 +33,23 @@ Assigning several groups adds their permissions together.
 
 For how groups and permissions fit together, see [Understanding Permissions](/admins/permissions/understanding_permissions).
 
+## Restricting a Key to Agents
+
+Turn on **Restrict to Specific Agents** and select one or more agents. The key then:
+
+- Can chat only with the selected agents. A chat with another agent, the default agent included, is refused. This also applies to chats that the key started before the restriction.
+- Reaches only the chat API, whatever its groups.
+- Uses the agent's model. A request that names another model is refused.
+- Gets only the agent's internal search tool. The agent's other actions, skills, memories and the code sandbox are not available to the key.
+
+Use this for a key that other people can read, such as the key of a [website widget](/deployment/configuration/website_widget#api-key-security).
+
+## Chat History
+
+**Can Read Chat History** is on by default, so an application can list its earlier chats and continue one.
+
+Turn it off for a key that many people share. Without chat history, the key cannot list or search its chats, and its chats do not read or save memories. The key can still read and continue a chat when it has the chat's ID.
+
 ## Who Can Manage Service Accounts
 
 Managing service accounts requires the **Manage Service Accounts** permission, which an admin grants to a group. Admins always have it.
@@ -45,7 +62,7 @@ Managing service accounts requires the **Manage Service Accounts** permission, w
 
 <Steps>
   <Step title="Create the account">
-    Go to **Admin Panel → Service Accounts** and click **New Service Account**. Enter a **Name** and select the **Groups** it should belong to. You can change both later.
+    Go to **Admin Panel → Service Accounts** and click **New Service Account**. Enter a **Name** and select the **Groups** it should belong to. Optionally, [restrict the key to agents](#restricting-a-key-to-agents) and turn off [chat history](#chat-history). You can change all of these later.
   </Step>
   <Step title="Save and copy the key">
     The **Service Account API Key** dialog shows the key once. Copy or download it before you close the dialog.
@@ -60,6 +77,7 @@ For each account you can:
 | --- | --- |
 | Regenerate | Issues a new key and revokes the current one. |
 | Groups | Adds the account to groups or removes it from them, which changes what its key can do. |
+| Agents and chat history | Changes the agents that the key can chat with, and whether it can list and search its chats. |
 | Delete Account | Removes the account and its key. |
 
 <Warning>
