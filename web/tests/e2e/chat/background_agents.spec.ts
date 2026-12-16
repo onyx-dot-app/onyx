@@ -96,31 +96,31 @@ test("separate background results reach an idle chat and survive reload @code-mo
     const session: { chat_session_id: string } = await (await created).json();
     sessionId = session.chat_session_id;
     await expect(chatPage.scrollContainer).toContainText(initialAnswer);
-    await expect(chatPage.stopAgentButtons.first()).toBeVisible();
+    await chatPage.expectLiveAgents();
     await chatPage.editHumanMessage("Use a separate branch without research.");
     await chatPage.submitHumanMessageEdit();
     await expect(chatPage.scrollContainer).toContainText(
       MOCK_LLM_DEFAULT_RESPONSE
     );
-    await expect(chatPage.stopAgentButtons).toHaveCount(0);
+    await chatPage.expectNoLiveAgents();
     await chatPage.selectPreviousHumanMessage();
     await expect(chatPage.scrollContainer).toContainText(initialAnswer);
-    await expect(chatPage.stopAgentButtons.first()).toBeVisible();
+    await chatPage.expectLiveAgents();
     await releaseMockLlmGate(gateId);
     await releaseMockLlmGate(firstReplyGateId);
     await chatPage.expectAnswerParagraph(firstAnswer);
-    await expect(chatPage.stopAgentButtons.first()).toBeVisible();
+    await chatPage.expectLiveAgents();
     await releaseMockLlmGate(secondGateId);
     await releaseMockLlmGate(secondReplyGateId);
     await chatPage.expectAnswerParagraph(finalAnswer);
-    await expect(chatPage.stopAgentButtons).toHaveCount(0);
+    await chatPage.expectNoLiveAgents();
     await expect(chatPage.agentResultsFollowUps).toHaveCount(2);
     await chatPage.reload();
     await chatPage.expectAnswerParagraph(initialAnswer);
     await chatPage.expectAnswerParagraph(firstAnswer);
     await chatPage.expectAnswerParagraph(finalAnswer);
     await expect(chatPage.agentResultsFollowUps).toHaveCount(2);
-    await expect(chatPage.stopAgentButtons).toHaveCount(0);
+    await chatPage.expectNoLiveAgents();
     await expect(chatPage.scrollContainer).not.toContainText(
       "Private child result:"
     );
@@ -181,7 +181,7 @@ test("Stop on an agent in the activity menu ends its work @code-mode", async ({
     await chatPage.inputBar.send();
     const session: { chat_session_id: string } = await (await created).json();
     sessionId = session.chat_session_id;
-    await expect(chatPage.stopAgentButtons.first()).toBeVisible();
+    await chatPage.expectLiveAgents();
     // Stop only after the child reaches the model, so its late result is real.
     await expect
       .poll(async () => (await getMockLlmConversationRequests(gateId)).length)
@@ -193,9 +193,9 @@ test("Stop on an agent in the activity menu ends its work @code-mode", async ({
     expect((await stopped).ok()).toBe(true);
     // The released child can finish its reply; Stop must still drop its result.
     await releaseMockLlmGate(gateId);
-    await expect(chatPage.stopAgentButtons).toHaveCount(0);
+    await chatPage.expectNoLiveAgents();
     await chatPage.reload();
-    await expect(chatPage.stopAgentButtons).toHaveCount(0);
+    await chatPage.expectNoLiveAgents();
     await expect(chatPage.agentResultsFollowUps).toHaveCount(0);
     await expect(chatPage.scrollContainer).not.toContainText(
       "Private child result:"
@@ -296,17 +296,17 @@ test("a root that waits for its agents answers their results once @code-mode", a
     sessionId = session.chat_session_id;
     // The wait ends the turn with the status; the agents keep working.
     await chatPage.expectAnswerParagraph(status);
-    await expect(chatPage.stopAgentButtons.first()).toBeVisible();
+    await chatPage.expectLiveAgents();
     await releaseMockLlmGate(gateId);
     await expect
       .poll(async () => (await getMockLlmConversationRequests(gateId)).length)
       .toBe(2);
     // The researcher has answered; the wait holds its result for verification.
-    await expect(chatPage.stopAgentButtons.first()).toBeVisible();
+    await chatPage.expectLiveAgents();
     await expect(chatPage.agentResultsFollowUps).toHaveCount(0);
     await releaseMockLlmGate(secondGateId);
     await chatPage.expectAnswerParagraph(finalAnswer);
-    await expect(chatPage.stopAgentButtons).toHaveCount(0);
+    await chatPage.expectNoLiveAgents();
     await expect(chatPage.agentResultsFollowUps).toHaveCount(1);
     await chatPage.reload();
     await chatPage.expectAnswerParagraph(status);

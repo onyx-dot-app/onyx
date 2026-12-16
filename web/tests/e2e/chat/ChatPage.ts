@@ -685,6 +685,37 @@ export class ChatPage {
 
   /** With `skills`, also waits until the composer has the user's chat
    * skills, so that `/` opens the picker at once. */
+  /** Opens the activity menu when its button shows and it is closed. The
+   * menu also opens by itself, so a caller retries around this. */
+  private async showActivityMenu(): Promise<void> {
+    const trigger = this.page.getByRole("button", {
+      name: "Activity",
+      exact: true,
+    });
+    if ((await trigger.isVisible()) && !(await this.activityPanel.isVisible()))
+      await trigger.click();
+  }
+
+  /** The activity menu lists a live agent. A press outside closes the
+   * menu, so this opens it first. */
+  async expectLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      await expect(this.stopAgentButtons.first()).toBeVisible({
+        timeout: 2000,
+      });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The chat has no live agent. A closed menu shows no agent at all, so
+   * this reads the open menu, or a chat with no Activity button. */
+  async expectNoLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      await expect(this.stopAgentButtons).toHaveCount(0, { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
   /** Stops one live agent, by its name, from the activity menu. */
   async stopAgent(name: string): Promise<void> {
     await this.activityPanel.getByText(name, { exact: true }).hover();
