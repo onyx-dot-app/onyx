@@ -91,7 +91,8 @@ export function HumanMessageBubble({
   const clipped = foldable && !expanded;
   // Find scrolls to its match when the fold stops being "closed". That must
   // wait for the full height: a scroll during the opening animation stops
-  // at the end of a page that is still short.
+  // at the end of a page that is still short. So each way to unfold sets
+  // `opening`, and the fold's height clears it.
   const [opening, setOpening] = useState(false);
   useEffect(() => {
     if (!foldElement) return;
@@ -106,8 +107,10 @@ export function HumanMessageBubble({
         event.target instanceof Element &&
         event.target.getBoundingClientRect().bottom >
           foldElement.getBoundingClientRect().bottom
-      )
+      ) {
         setExpanded(true);
+        setOpening(true);
+      }
     };
     foldElement.addEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
     foldElement.addEventListener("focusin", showFocused);
@@ -225,8 +228,10 @@ export function HumanMessageBubble({
             rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
             aria-expanded={expanded}
             onClick={() => {
-              setOpening(false);
-              setExpanded((value) => !value);
+              // Find can select a match while the fold opens, whatever
+              // opened it.
+              setOpening(!expanded);
+              setExpanded(!expanded);
             }}
           >
             {expanded
