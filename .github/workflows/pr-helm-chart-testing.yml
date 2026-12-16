@@ -271,8 +271,14 @@ jobs:
           echo "=== Pod descriptions for debugging ==="
           kubectl describe pods --all-namespaces | grep -A 10 -B 3 "Failed\|Error\|Warning\|Pending" || echo "No problematic pods found"
 
-          echo "=== Recent logs for debugging ==="
-          kubectl logs --all-namespaces --tail=50 | grep -i "error\|timeout\|failed\|pull" || echo "No error logs found"
+          echo "=== Logs of pods that are not ready ==="
+          kubectl get pods --all-namespaces -o json \
+            | jq -r '.items[] | select(any(.status.containerStatuses[]?; .ready | not)) | "\(.metadata.namespace) \(.metadata.name)"' \
+            | while read -r ns pod; do
+                echo "--- ${ns}/${pod} ---"
+                kubectl logs -n "${ns}" "${pod}" --all-containers --previous --tail=50 2>/dev/null \
+                  || kubectl logs -n "${ns}" "${pod}" --all-containers --tail=50 || true
+              done
 
           echo "=== Helm releases ==="
           helm list --all-namespaces
