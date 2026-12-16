@@ -15,8 +15,7 @@ from ee.onyx.background.celery.tasks.external_group_syncing.group_sync_utils imp
 from ee.onyx.db.connector_credential_pair import get_all_auto_sync_cc_pairs
 from ee.onyx.db.external_perm import (
     ExternalUserGroup,
-    mark_old_external_groups_as_stale,
-    remove_stale_external_groups,
+    remove_unconfirmed_external_groups,
     upsert_external_groups,
 )
 from ee.onyx.db.scim import fetch_scim_email_aliases
@@ -454,28 +453,6 @@ def _timed_perform_external_group_sync(
         ext_group_sync_func = sync_config.group_sync_config.group_sync_func
         email_aliases = fetch_scim_email_aliases(db_session)
 
-        # Clean up stale rows from previous cycle BEFORE marking new ones.
-        # This ensures cleanup always runs regardless of whether the current
-        # sync succeeds — previously, cleanup only ran at the END of the sync,
-        # so if the sync failed (e.g. DB connection killed by
-        # idle_in_transaction_session_timeout during long API calls), stale
-        # rows would accumulate indefinitely.
-        logger.info(
-            "Removing stale external groups from prior cycle for %s for cc_pair: %s",
-            source_type,
-            cc_pair_id,
-        )
-        remove_stale_external_groups(
-            db_session, cc_pair_id, owning_attempt_id=attempt_id
-        )
-
-        logger.info(
-            "Marking old external groups as stale for %s for cc_pair: %s",
-            source_type,
-            cc_pair_id,
-        )
-        mark_old_external_groups_as_stale(db_session, cc_pair_id)
-
         logger.info(
             "Syncing external groups for %s for cc_pair: %s",
             source_type,
@@ -538,7 +515,7 @@ def _timed_perform_external_group_sync(
                         cc_pair_id=cc_pair_id,
                         external_groups=external_user_group_batch,
                         source=cc_pair.connector.source,
-                        owning_attempt_id=attempt_id,
+                        attempt_id=attempt_id,
                     )
                     cumulative_upsert_time += time.monotonic() - upsert_start
                     external_user_group_batch = []
@@ -551,7 +528,7 @@ def _timed_perform_external_group_sync(
                     cc_pair_id=cc_pair_id,
                     external_groups=external_user_group_batch,
                     source=cc_pair.connector.source,
-                    owning_attempt_id=attempt_id,
+                    attempt_id=attempt_id,
                 )
                 cumulative_upsert_time += time.monotonic() - upsert_start
         except Exception as e:
@@ -576,13 +553,13 @@ def _timed_perform_external_group_sync(
         observe_group_sync_upsert_duration(cumulative_upsert_time, connector_type)
 
         logger.info(
-            "Removing stale external groups for %s for cc_pair: %s",
+            "Removing external groups this sync did not confirm for %s for cc_pair: %s",
             source_type,
             cc_pair_id,
         )
-        remove_stale_external_groups(
-            db_session, cc_pair_id, owning_attempt_id=attempt_id
-        )
+        # Only after a complete sync. A failed sync deletes nothing, so it
+        # cannot remove access that it did not get to confirm.
+        remove_unconfirmed_external_groups(db_session, cc_pair_id, attempt_id)
 
         total_users_processed = len(seen_users)
 

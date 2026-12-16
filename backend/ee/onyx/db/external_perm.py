@@ -2,7 +2,17 @@ from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import and_, delete, func, select, union, update
+from sqlalchemy import (
+    ColumnElement,
+    and_,
+    delete,
+    func,
+    or_,
+    select,
+    tuple_,
+    union,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -81,29 +91,10 @@ def delete_public_external_group_for_cc_pair__no_commit(
     )
 
 
-def mark_old_external_groups_as_stale(
-    db_session: Session,
-    cc_pair_id: int,
-) -> None:
-    db_session.execute(
-        update(User__ExternalUserGroupId)
-        .where(User__ExternalUserGroupId.cc_pair_id == cc_pair_id)
-        .values(stale=True)
-    )
-    db_session.execute(
-        update(PublicExternalUserGroup)
-        .where(PublicExternalUserGroup.cc_pair_id == cc_pair_id)
-        .values(stale=True)
-    )
-    # Commit immediately so the transaction closes before potentially long
-    # external API calls (e.g. Google Drive folder iteration). Without this,
-    # the DB connection sits idle-in-transaction during API calls and gets
-    # killed by idle_in_transaction_session_timeout, causing the entire sync
-    # to fail and stale cleanup to never run.
-    db_session.commit()
-
-
+# Each statement writes or deletes at most this many rows, so that it stays far
+# under a statement_timeout on the role.
 _UPSERT_BATCH_SIZE = 5000
+_DELETE_BATCH_SIZE = 5000
 
 
 def _mark_group_documents_for_sync__no_commit(
@@ -145,17 +136,12 @@ def upsert_external_groups(
     cc_pair_id: int,
     external_groups: list[ExternalUserGroup],
     source: DocumentSource,
-    owning_attempt_id: int | None = None,
+    attempt_id: int,
 ) -> None:
-    """
-    Batch upsert external user groups using INSERT ... ON CONFLICT DO UPDATE.
-    With owning_attempt_id, the write happens only while that group sync
-    attempt is IN_PROGRESS (see lock_external_group_sync_attempt_if_owned).
-    - For existing rows (same user_id, external_user_group_id, cc_pair_id),
-      sets stale=False
-    - For new rows, inserts with stale=False
-    - Same logic for PublicExternalUserGroup
-    """
+    """Inserts or updates the rows of these groups, and records attempt_id as
+    the attempt that confirmed them. The write happens only while that group
+    sync attempt is IN_PROGRESS (see lock_external_group_sync_attempt_if_owned).
+    Same for PublicExternalUserGroup."""
     if not external_groups:
         return
 
@@ -172,8 +158,7 @@ def upsert_external_groups(
     email_id_map = {user.email.lower(): user.id for user in all_group_members}
 
     # After the user insert, which commits, so the lock covers the group writes
-    if owning_attempt_id is not None:
-        lock_external_group_sync_attempt_if_owned(owning_attempt_id, db_session)
+    lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
 
     user_group_mappings: list[dict] = []
     public_group_mappings: list[dict] = []
@@ -199,7 +184,7 @@ def upsert_external_groups(
                     "user_id": user_id,
                     "external_user_group_id": external_group_id,
                     "cc_pair_id": cc_pair_id,
-                    "stale": False,
+                    "last_seen_attempt_id": attempt_id,
                 }
             )
 
@@ -208,7 +193,7 @@ def upsert_external_groups(
                 {
                     "external_user_group_id": external_group_id,
                     "cc_pair_id": cc_pair_id,
-                    "stale": False,
+                    "last_seen_attempt_id": attempt_id,
                 }
             )
 
@@ -227,7 +212,7 @@ def upsert_external_groups(
         stmt = pg_insert(User__ExternalUserGroupId).values(chunk)
         stmt = stmt.on_conflict_do_update(
             index_elements=["user_id", "external_user_group_id", "cc_pair_id"],
-            set_={"stale": False},
+            set_={"last_seen_attempt_id": attempt_id},
         )
         db_session.execute(stmt)
 
@@ -256,34 +241,66 @@ def upsert_external_groups(
         stmt = pg_insert(PublicExternalUserGroup).values(chunk)
         stmt = stmt.on_conflict_do_update(
             index_elements=["external_user_group_id", "cc_pair_id"],
-            set_={"stale": False},
+            set_={"last_seen_attempt_id": attempt_id},
         )
         db_session.execute(stmt)
 
     db_session.commit()
 
 
-def remove_stale_external_groups(
+def _unconfirmed(
+    model: type[User__ExternalUserGroupId] | type[PublicExternalUserGroup],
+    cc_pair_id: int,
+    attempt_id: int,
+) -> ColumnElement[bool]:
+    return and_(
+        model.cc_pair_id == cc_pair_id,
+        or_(
+            model.last_seen_attempt_id.is_(None),
+            model.last_seen_attempt_id < attempt_id,
+        ),
+    )
+
+
+def remove_unconfirmed_external_groups(
     db_session: Session,
     cc_pair_id: int,
-    owning_attempt_id: int | None = None,
+    attempt_id: int,
 ) -> None:
-    """Deletes the rows no sync cycle re-confirmed. With owning_attempt_id, the
-    delete happens only while that group sync attempt is IN_PROGRESS."""
-    if owning_attempt_id is not None:
-        lock_external_group_sync_attempt_if_owned(owning_attempt_id, db_session)
-    db_session.execute(
-        delete(User__ExternalUserGroupId).where(
-            User__ExternalUserGroupId.cc_pair_id == cc_pair_id,
-            User__ExternalUserGroupId.stale.is_(True),
+    """Deletes the cc-pair's rows that attempt_id did not confirm. Call it only
+    after the attempt read every group: a row it did not confirm is then a
+    membership the source no longer has. Commits after each batch, and deletes
+    only while the attempt is IN_PROGRESS."""
+    while True:
+        lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
+        batch = (
+            select(
+                User__ExternalUserGroupId.user_id,
+                User__ExternalUserGroupId.external_user_group_id,
+            )
+            .where(_unconfirmed(User__ExternalUserGroupId, cc_pair_id, attempt_id))
+            .limit(_DELETE_BATCH_SIZE)
         )
-    )
+        deleted_user_ids = db_session.scalars(
+            delete(User__ExternalUserGroupId)
+            .where(
+                User__ExternalUserGroupId.cc_pair_id == cc_pair_id,
+                tuple_(
+                    User__ExternalUserGroupId.user_id,
+                    User__ExternalUserGroupId.external_user_group_id,
+                ).in_(batch),
+            )
+            .returning(User__ExternalUserGroupId.user_id)
+        ).all()
+        db_session.commit()
+        if len(deleted_user_ids) < _DELETE_BATCH_SIZE:
+            break
+
+    # One row per public group, so one statement is small enough.
+    lock_external_group_sync_attempt_if_owned(attempt_id, db_session)
     no_longer_public_group_ids = db_session.scalars(
         delete(PublicExternalUserGroup)
-        .where(
-            PublicExternalUserGroup.cc_pair_id == cc_pair_id,
-            PublicExternalUserGroup.stale.is_(True),
-        )
+        .where(_unconfirmed(PublicExternalUserGroup, cc_pair_id, attempt_id))
         .returning(PublicExternalUserGroup.external_user_group_id)
     ).all()
     _mark_group_documents_for_sync__no_commit(
