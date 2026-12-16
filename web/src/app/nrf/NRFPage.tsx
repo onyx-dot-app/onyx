@@ -639,6 +639,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     chatState={currentChatState}
                     activeAgent={activeAgent}
                     handleFileUpload={handleFileUpload}
+                    setPresentingDocument={setPresentingDocument}
                     disabled={
                       (!llmManager.isLoadingProviders &&
                         !llmManager.hasAnyProvider) ||
