@@ -15,6 +15,7 @@ always left to right.
 | `CodePanel.Output`  | Optional output text (`background-tint-00`), or `error` output (red on a red tint)     |
 | `CodePanel.Content` | Optional padded row for anything else, e.g. links or a progress indicator              |
 | `CodePanel.Footer`  | Optional closing row, e.g. "12 more lines" and a "Show all" button                     |
+| `CodePanel.Fold`    | Full-width "Show all" / "Show less" row for folding code, e.g. over a fade             |
 
 A panel can hold more than one section: e.g. a "Request" header and its
 lines, then a "Response" header and its lines.
@@ -29,17 +30,23 @@ highlighted markup.
 
 ### `CodePanel`
 
-| Prop   | Type      | Default | Description                                                                 |
-| ------ | --------- | ------- | --------------------------------------------------------------------------- |
+| Prop       | Type                                 | Default            | Description                                                                                                                                               |
+| ---------- | ------------------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rounding` | `"md" \| "lg"`                       | `"md"`             | `md` (8px) inside a 12px card with 4px padding; `lg` (12px) on its own                                                                                    |
+| `variant`  | `"bordered" \| "muted"`              | `"bordered"`       | `muted`: a white 12px card with no border, a plain title row and the code, content and output on tinted 8px wells, for code in answer text and tool cards |
+| `codeFont` | `"secondary-mono" \| "main-ui-mono"` | `"secondary-mono"` | The code's type: 12/16 in a card, `main-ui-mono` (14/20) for code that stands in answer text                                                              |
 | `bare` | `boolean` | `false` | No border or rounded corners, for a panel that fills a pane of another frame, such as a `SplitCard` |
 
 ### `CodePanel.Header`
 
-| Prop            | Type                | Default | Description                                                       |
-| --------------- | ------------------- | ------- | ----------------------------------------------------------------- |
-| `title`         | `string \| RichStr` | —       | E.g. a file path or a language. One line, with a tooltip when cut |
-| `rightChildren` | `ReactNode`         | —       | Controls before the copy button, e.g. stats or a view toggle. They take the free space. A wide control must shrink itself, so a short title keeps its width |
-| `copyText`      | `string`            | —       | Adds a copy button at the end of the row                          |
+| Prop            | Type                                  | Default           | Description                                                                                                                                                 |
+| --------------- | ------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`         | `string \| RichStr`                   | —                 | E.g. a file path or a language. One line, with a tooltip when cut                                                                                           |
+| `rightChildren` | `ReactNode`                           | —                 | Controls before the copy button, e.g. stats or a view toggle. They take the free space. A wide control must shrink itself, so a short title keeps its width |
+| `copyText`      | `string`                              | —                 | Adds a copy button at the end of the row                                                                                                                    |
+| `controlSize`   | `"xs" \| "sm" \| "md"`                | `"xs"`            | Header button size: 20px in a card, 24px or 28px in a panel on its own                                                                                      |
+| `icon`          | `IconFunctionComponent`               | —                 | An icon before the title, shown only in a `muted` panel                                                                                                     |
+| `titleFont`     | `"main-ui-muted" \| "secondary-body"` | `"main-ui-muted"` | The title's text style in a `muted` panel: `secondary-body` for a title between the blocks of a step                                                        |
 
 ### `CodePanel.Lines`
 
@@ -71,6 +78,17 @@ lines").
 | --------------- | ------------------- | ------- | ------------------------- |
 | `title`         | `string \| RichStr` | —       | E.g. "12 more lines"      |
 | `rightChildren` | `ReactNode`         | —       | Controls, e.g. "Show all" |
+
+### `CodePanel.Fold`
+
+A medium tertiary row as wide as its container. The chevron sits on the code's start and the label one indent rail in, as the muted header's title does.
+
+| Prop      | Type                | Default | Description                                          |
+| --------- | ------------------- | ------- | ---------------------------------------------------- |
+| `label`   | `string \| RichStr` | —       | E.g. "Show all" or "Show less"                       |
+| `folded`  | `boolean`           | —       | A down chevron while folded, an up chevron when open |
+| `tooltip` | `string`            | —       | E.g. "23 more lines"                                 |
+| `onClick` | `() => void`        | —       | Folds or unfolds the code                            |
 
 ## Usage
 
