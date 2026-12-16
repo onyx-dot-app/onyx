@@ -68,6 +68,7 @@ function status(processing: boolean): ChatSessionStatus {
     has_active_subagents: false,
     has_startable_input: false,
     latest_response_id: 82,
+    latest_response_status: processing ? "running" : "complete",
     approvals_version: "2",
   };
 }

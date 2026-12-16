@@ -31,6 +31,8 @@ class ToolRank(IntEnum):
     LIST_FILES = auto()
     POSTGRES_QUERY = auto()
     IMAGE_GENERATION = auto()
+    WIDGET_GUIDE = auto()
+    SHOW_WIDGET = auto()
     MEMORY = auto()
     KNOWLEDGE_GRAPH = auto()
     SKILLS_LIST = auto()

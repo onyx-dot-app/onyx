@@ -35,6 +35,7 @@ import {
   type SelectOption,
 } from "@opal/components";
 import { toast } from "@opal/layouts";
+import type { BadgeProps } from "@opal/components";
 import {
   bulkUpdateSkills,
   deletePlugin,
@@ -529,25 +530,28 @@ export function useSkillLimitCopy(): SkillLimitCopy {
   return { describeError };
 }
 
-/** Why the user cannot use a skill or plugin: its current version has
- * errors, or the user cannot turn it on. The first fact on its page, and on
- * the pages of a plugin's skills. */
-export function useSkillProblemFact(): (
+/** The status beside a skill's or plugin's title: Has errors while its
+ * version that the user runs has errors, even when it is required; else
+ * Required. */
+export function useSkillStatusBadge(): (
   skill: Pick<Skill, "kind" | "is_valid">,
   state: InstallState
-) => { label: string; value: string } | null {
-  const t = useTranslations("customize.detail.problem");
+) => BadgeProps | undefined {
+  const t = useTranslations("customize.detail.status");
+  const stateCopy = useTranslations("customize.catalog.state");
   return useCallback(
     (skill, state) => {
-      const value =
-        skill.is_valid === false
-          ? t("invalid", { kind: skill.kind })
-          : state === "unavailable"
-            ? t("unavailable", { kind: skill.kind })
-            : null;
-      return value === null ? null : { label: t("title"), value };
+      if (skill.is_valid === false)
+        return {
+          title: t("invalid"),
+          color: "warning",
+          tooltip: t("invalidTooltip", { kind: skill.kind }),
+        };
+      if (state === "required")
+        return { title: stateCopy("required"), color: "info" };
+      return undefined;
     },
-    [t]
+    [t, stateCopy]
   );
 }
 

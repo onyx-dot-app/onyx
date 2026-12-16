@@ -70,6 +70,8 @@ class StreamingType(Enum):
     IMAGE_GENERATION_START = "image_generation_start"
     IMAGE_GENERATION_HEARTBEAT = "image_generation_heartbeat"
     IMAGE_GENERATION_FINAL = "image_generation_final"
+    WIDGET_GUIDE_START = "widget_guide_start"
+    SHOW_WIDGET_START = "show_widget_start"
     PYTHON_TOOL_START = "python_tool_start"
     PYTHON_TOOL_DELTA = "python_tool_delta"
     CUSTOM_TOOL_START = "custom_tool_start"
@@ -281,6 +283,26 @@ class ImageGenerationFinal(BaseObj):
     type: Literal["image_generation_final"] = StreamingType.IMAGE_GENERATION_FINAL.value
 
     images: list[GeneratedImage]
+
+
+class WidgetGuideStart(BaseObj):
+    """A call of the widget guide, whatever name its model family calls it."""
+
+    type: Literal["widget_guide_start"] = StreamingType.WIDGET_GUIDE_START.value
+
+    modules: list[str]
+
+
+class ShowWidgetStart(BaseObj):
+    """A visual that the model drew. The saved call arguments hold it, so a
+    reload builds the same packet. `complete` is false for a call that
+    stopped while the model wrote it; the code is then partial."""
+
+    type: Literal["show_widget_start"] = StreamingType.SHOW_WIDGET_START.value
+
+    title: str
+    widget_code: str
+    complete: bool
 
 
 class PythonToolStart(BaseObj):
@@ -644,6 +666,8 @@ PacketObj = Union[
     ImageGenerationToolStart,
     ImageGenerationToolHeartbeat,
     ImageGenerationFinal,
+    WidgetGuideStart,
+    ShowWidgetStart,
     OpenUrlStart,
     OpenUrlUrls,
     OpenUrlDocuments,

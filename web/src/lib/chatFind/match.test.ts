@@ -271,6 +271,19 @@ describe("findChatMatches", () => {
     expect(findChatMatches(texts, "@lint").total).toBe(0);
   });
 
+  it("finds user text as the bubble shows it, without Markdown delimiters", () => {
+    const question = message({
+      nodeId: 1,
+      message: "# Plan\nmake **this** and `that` [work](https://x.y)",
+    });
+    const texts = chatFindTexts([question], null);
+    expect(findChatMatches(texts, "Plan make this and that work").total).toBe(
+      1
+    );
+    expect(findChatMatches(texts, "**").total).toBe(0);
+    expect(findChatMatches(texts, "x.y").total).toBe(0);
+  });
+
   it("keeps a literal code token and finds the recorded mention in prose", () => {
     const question = message({
       nodeId: 1,

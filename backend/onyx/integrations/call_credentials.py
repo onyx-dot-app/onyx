@@ -39,7 +39,6 @@ from onyx.integrations.connections import (
     MissingHeaderValueError,
     has_placeholder,
     mcp_sign_in_scopes,
-    onyx_client_entry_of,
     render_headers,
     resolve_connection,
     sign_in_host,
@@ -263,12 +262,9 @@ def scope_step_up(
         discovery = oauth_client.provider_mode.discovers
         stored_scopes = list(oauth_client.scopes or [])
         config = load_mcp_server_config(integration, db_session)
-        onyx_entry = onyx_client_entry_of(config, oauth_client)
         server_urls = [endpoint.url for endpoint in config.enabled_endpoints]
     # Discovery calls the servers, after the session is closed.
-    requested = (
-        mcp_sign_in_scopes(server_urls, onyx_entry) if discovery else stored_scopes
-    )
+    requested = mcp_sign_in_scopes(server_urls)[0] if discovery else stored_scopes
     if set(parse_scopes(requested) or []) <= granted:
         return False
     return mark_credential_rejected(

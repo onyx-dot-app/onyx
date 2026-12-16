@@ -11,6 +11,7 @@ import { toast } from "@opal/layouts";
 import {
   makeDetail,
   mockFetch,
+  optionStarting,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
 import {
@@ -18,6 +19,7 @@ import {
   makeMemberAction,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
+import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
 import type {
   CatalogIntegrationView,
@@ -28,8 +30,21 @@ import messages from "@/i18n/messages/en.json";
 const copy = messages.customize.integrationPage;
 const stateCopy = messages.customize.catalog.state;
 const connectionCopy = messages.plugins.member.connection;
+const METHOD = messages.admin.integrations.signIn.method.title;
+
+/** Opens the sign-in method select and returns the option whose title
+ * starts with `title`: an option also reads its description. */
+async function openMethodOption(
+  u: ReturnType<typeof user>,
+  title: string
+): Promise<HTMLElement> {
+  await u.click(await screen.findByRole("combobox", { name: METHOD }));
+  return optionStarting(title);
+}
 const AUTHORIZATION_URL = "https://linear.app/oauth/authorize?state=attempt-1";
 const mockLoadPage = jest.fn();
+// jsdom has no layout, so it has no scrollIntoView.
+Element.prototype.scrollIntoView = jest.fn();
 let mockGlobalHolder = false;
 let mockCreator = true;
 
@@ -127,13 +142,74 @@ test("shows the status, Connect and the admin setting of each action", async () 
     within(screen.getByRole("group", { name: `How ${name} runs` }))
       .getAllByRole("button")
       .filter((button) => button.getAttribute("aria-pressed") === "true")
-      .map((button) => button.getAttribute("aria-label"));
+      .map((button) => button.textContent);
   expect(pressed("List issues")).toEqual(["Allow"]);
   expect(pressed("Update issue")).toEqual(["Ask"]);
-  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("group", { name: "Admin setting for Create issue" })
+  ).toHaveTextContent("Blocked");
+  expect(
+    screen.queryByRole("group", { name: "How Create issue runs" })
+  ).not.toBeInTheDocument();
   expect(screen.getByText("1 action is blocked by your admin.")).toBeVisible();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
+test("the Actions tab is the actions table of the admin page, with the search and the type filter", async () => {
+  open(makeMemberIntegration(), {
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: true,
+      actions: [
+        makeMemberAction({ read_only: false }),
+        makeMemberAction({
+          id: 2,
+          key: "list_issues",
+          display_name: "List issues",
+          read_only: true,
+        }),
+      ],
+    },
+  });
+  const u = user();
+  await u.click(await screen.findByRole("tab", { name: copy.tabs.actions }));
+  const actionsCopy = messages.admin.integrations.detail.actions;
+  expect(
+    await screen.findByRole("table", { name: actionsCopy.title })
+  ).toBeVisible();
+  expect(screen.getByLabelText("Search 2 actions")).toBeVisible();
+  await u.click(
+    screen.getByRole("combobox", { name: actionsCopy.filter.label })
+  );
+  await u.click(
+    screen.getByRole("option", { name: actionsCopy.badge.readOnly })
+  );
+  expect(screen.getByText("List issues")).toBeVisible();
+  expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Search 1 action")).toBeVisible();
+});
+
+test("a refused Disconnect shows the server's reason", async () => {
+  const reason = "Your admin made Linear Required. You cannot disconnect it.";
+  const error = jest.spyOn(toast, "error");
+  open(
+    makeMemberIntegration({
+      status: connected,
+      access: makeAccess({ state: "connected", reason: null }),
+    }),
+    {
+      "DELETE /api/integrations/1/connection": new Response(
+        JSON.stringify({ error_code: "INVALID_INPUT", detail: reason }),
+        { status: 400 }
+      ),
+    }
+  );
+
+  await user().click(
+    await screen.findByRole("button", { name: "Disconnect Linear" })
+  );
+
+  await waitFor(() => expect(error).toHaveBeenCalledWith(reason));
+});
+
 test.each([
   [true, true, false, true],
   [false, true, false, false],
@@ -158,12 +234,15 @@ test.each([
       { [`DELETE ${route}`]: null }
     );
     await screen.findAllByText("Linear");
-    const deleteButton = screen.queryByRole("button", { name: "Delete" });
+    const deleteButton = screen.queryByRole("button", {
+      name: "Delete integration",
+    });
     expect(deleteButton !== null).toBe(shown);
     if (!deleteButton) return;
     const u = user();
     await u.click(deleteButton);
     const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Linear/)).toBeVisible();
     await u.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(
@@ -175,7 +254,7 @@ test.each([
   }
 );
 
-test("Disconnect and Delete in the header have one size and different styles", async () => {
+test("the owner's header is the gear, the trash, then Disconnect as a plain secondary", async () => {
   open(
     makeMemberIntegration({
       created_by_you: true,
@@ -187,12 +266,58 @@ test("Disconnect and Delete in the header have one size and different styles", a
   const disconnect = await screen.findByRole("button", {
     name: "Disconnect Linear",
   });
-  const remove = screen.getByRole("button", { name: "Delete" });
+  const remove = screen.getByRole("button", { name: "Delete integration" });
   const height = (button: HTMLElement) =>
     Array.from(button.classList).filter((name) => name.startsWith("h-"));
   expect(height(disconnect)).toEqual(height(remove));
+  expect(headerActionNames()).toEqual([
+    "Edit integration",
+    "Delete integration",
+    "Disconnect Linear",
+  ]);
   expect(disconnect).toHaveAttribute("data-interactive-variant", "default");
-  expect(remove).toHaveAttribute("data-interactive-variant", "danger");
+  expect(disconnect).toHaveAttribute(
+    "data-interactive-prominence",
+    "secondary"
+  );
+  expect(disconnect).toHaveTextContent("Disconnect");
+  expect(remove).toHaveAttribute("data-interactive-prominence", "tertiary");
+  expect(remove).toHaveTextContent("");
+  expect(
+    screen.queryByRole("button", { name: /More/ })
+  ).not.toBeInTheDocument();
+
+  await user().click(screen.getByRole("button", { name: "Edit integration" }));
+  await waitFor(() =>
+    expect(window.location.search).toBe("?tab=configuration")
+  );
+});
+
+test("Connect in the header is primary, after the gear of a manager", async () => {
+  open(
+    makeMemberIntegration({
+      access: makeAccess({ can_manage: true }),
+    })
+  );
+  const connect = await screen.findByRole("button", {
+    name: "Connect Linear",
+  });
+  expect(headerActionNames()).toEqual(["Manage in Admin", "Connect Linear"]);
+  expect(connect).toHaveAttribute("data-interactive-prominence", "primary");
+});
+
+test("a connected integration that a plugin needs says Used by in place of Disconnect", async () => {
+  open(
+    makeMemberIntegration({
+      status: connected,
+      used_by_plugins: ["Review kit"],
+      access: makeAccess({ state: "connected", reason: null }),
+    })
+  );
+  expect(await screen.findByText("Used by Review kit")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Disconnect Linear" })
+  ).not.toBeInTheDocument();
 });
 
 test("an integration the user cannot see says it is not available, under the list's crumb", async () => {
@@ -341,7 +466,9 @@ test("Overview shows the description beside the facts, as a skill page does", as
   expect(screen.getByText(messages.customize.detail.description)).toBeVisible();
   // The facts show at once, with no Advanced fold, and the header holds no
   // second copy of the description.
-  expect(screen.getByText(copy.overview.type)).toBeVisible();
+  expect(
+    screen.getByText(messages.admin.integrations.detail.overview.type)
+  ).toBeVisible();
   expect(screen.getAllByText("Tracks issues.")).toHaveLength(1);
   expect(
     screen.queryByRole("button", { name: "Advanced" })
@@ -354,17 +481,17 @@ test("Overview of an integration with no description says so, and hides the serv
     await screen.findByText(messages.customize.detail.noDescription)
   ).toBeVisible();
   expect(screen.queryByText(/mcp\.linear\.app/)).not.toBeInTheDocument();
-  expect(screen.queryByText(copy.overview.url)).not.toBeInTheDocument();
+  expect(screen.queryByText("Server URL")).not.toBeInTheDocument();
 });
 
-test("Overview shows the server to the user who added the integration", async () => {
+test("Overview shows the server as a fact to the user who added an integration that is shared", async () => {
   const integration = makeMemberIntegration({
     description: null,
     created_by_you: true,
-    private_to_you: true,
+    private_to_you: false,
   });
   open(integration);
-  expect(await screen.findByText(copy.overview.url)).toBeVisible();
+  expect(await screen.findByText("Server URL")).toBeVisible();
   expect(screen.getByText("https://mcp.linear.app/mcp")).toBeVisible();
 });
 
@@ -409,10 +536,12 @@ test("Overview of a catalog integration names no product and no server", async (
     }
   );
 
-  expect(await screen.findByText(copy.overview.type)).toBeVisible();
+  expect(
+    await screen.findByText(messages.admin.integrations.detail.overview.type)
+  ).toBeVisible();
   expect(screen.queryByText("Gmail")).not.toBeInTheDocument();
   expect(screen.queryByText(/Google Drive/)).not.toBeInTheDocument();
-  expect(screen.queryByText(copy.overview.url)).not.toBeInTheDocument();
+  expect(screen.queryByText("Server URL")).not.toBeInTheDocument();
 });
 
 test("an Onyx login without a working Onyx sign-in says to sign in with SSO, as an error, with no Connect", async () => {
@@ -667,7 +796,7 @@ test("each action offers Allow, Ask and Blocked", async () => {
   );
 });
 
-test("a manager's integration has Disconnect as its button and Edit in its menu, to the admin page", async () => {
+test("a manager's integration has the gear to the admin page, then Disconnect", async () => {
   open(
     makeMemberIntegration({
       status: connected,
@@ -681,16 +810,10 @@ test("a manager's integration has Disconnect as its button and Edit in its menu,
   expect(
     await screen.findByRole("button", { name: "Disconnect Linear" })
   ).toBeVisible();
-  await user().click(
-    screen.getByRole("button", {
-      name: messages.admin.integrations.detail.overview.menu,
-    })
-  );
-  expect(
-    await screen.findByRole("menuitem", {
-      name: messages.customize.detail.edit,
-    })
-  ).toHaveAttribute("href", "/admin/integrations/1");
+  expect(headerActionNames()).toEqual(["Manage in Admin", "Disconnect Linear"]);
+  const gear = headerActions()[0];
+  expect(gear).toHaveAttribute("href", "/admin/integrations/1");
+  expect(gear).toHaveAttribute("data-interactive-prominence", "tertiary");
 });
 
 test.each([
@@ -698,7 +821,7 @@ test.each([
   // The owner changes a private integration here, on the member routes.
   ["the owner of a private integration", true],
 ])(
-  "the page of %s who does not manage the integration has no menu",
+  "the page of %s who does not manage the integration has no menu and no admin gear",
   async (_, privateToYou) => {
     open(
       makeMemberIntegration({
@@ -709,14 +832,15 @@ test.each([
     );
     await screen.findAllByText("Linear");
     expect(
-      screen.queryByRole("button", {
-        name: messages.admin.integrations.detail.overview.menu,
-      })
+      screen.queryByRole("button", { name: /More/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Manage in Admin" })
     ).not.toBeInTheDocument();
   }
 );
 
-test("a manager who owns a private integration gets Delete and Edit", async () => {
+test("a manager who owns a private integration gets the gear to Configuration and the trash", async () => {
   mockGlobalHolder = true;
   open(
     makeMemberIntegration({
@@ -726,17 +850,13 @@ test("a manager who owns a private integration gets Delete and Edit", async () =
     }),
     { "/api/admin/integrations": [] }
   );
-  expect(await screen.findByRole("button", { name: "Delete" })).toBeVisible();
-  await user().click(
-    screen.getByRole("button", {
-      name: messages.admin.integrations.detail.overview.menu,
-    })
-  );
   expect(
-    await screen.findByRole("menuitem", {
-      name: messages.customize.detail.edit,
-    })
-  ).toHaveAttribute("href", "/admin/integrations/1");
+    await screen.findByRole("button", { name: "Delete integration" })
+  ).toBeVisible();
+  expect(headerActionNames().slice(0, 2)).toEqual([
+    "Edit integration",
+    "Delete integration",
+  ]);
 });
 
 test("Disconnect sends one request that turns the integration off and removes the user's sign-in", async () => {
@@ -787,50 +907,106 @@ test.each([
     ).toBeVisible();
     expect(
       screen.queryByRole("button", {
-        name: messages.customize.detail.addDescription,
+        name: messages.admin.integrations.detail.overview.addDescription,
       })
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", {
-        name: messages.customize.detail.editDescription,
+        name: messages.admin.integrations.detail.overview.editDescription,
       })
     ).not.toBeInTheDocument();
   }
 );
 
-test("a manager saves the description of their own private integration on the member route", async () => {
-  const detailCopyCommon = messages.customize.detail;
+test("Edit sign-in focuses the Sign-in section once a slow Configuration loads", async () => {
   mockGlobalHolder = true;
-  let stored = makeMemberIntegration({
+  let finishLoad: (detail: ReturnType<typeof makeDetail>) => void = () =>
+    undefined;
+  const loaded = new Promise<ReturnType<typeof makeDetail>>((resolve) => {
+    finishLoad = resolve;
+  });
+  open(
+    makeMemberIntegration({
+      created_by_you: true,
+      private_to_you: true,
+      access: makeAccess({ can_manage: true }),
+    }),
+    {
+      "/api/admin/integrations": () => [],
+      "/api/integrations/1/configuration": () => loaded,
+    }
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", {
+      name: messages.admin.integrations.detail.overview.editSignIn,
+    })
+  );
+  expect(window.location.search).toBe("?tab=configuration");
+
+  await act(async () =>
+    finishLoad(
+      makeDetail({
+        oauth_client: null,
+        auth_mode: "individual",
+        auth_method: "api_key",
+      })
+    )
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("region", {
+        name: messages.admin.integrations.signIn.title,
+      })
+    ).toHaveFocus()
+  );
+});
+
+test("the user's own private integration renames in the title and edits its description on Overview, on the member route", async () => {
+  mockGlobalHolder = true;
+  const stored = makeMemberIntegration({
     description: null,
     created_by_you: true,
     private_to_you: true,
     access: makeAccess({ can_manage: true }),
   });
   const fetchMock = open(stored, {
-    "/api/integrations": () => [stored],
     "/api/admin/integrations": () => [],
-    "PATCH /api/integrations/1": (init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body ?? "{}")) as {
-        description: string | null;
-      };
-      stored = { ...stored, description: body.description };
-      return stored;
-    },
+    "/api/integrations/1/configuration": makeDetail({ description: null }),
+    "PATCH /api/integrations/1": makeDetail({ description: "Mine" }),
   });
   const u = user();
   await u.click(
-    await screen.findByRole("button", { name: detailCopyCommon.addDescription })
+    await screen.findByRole("button", {
+      name: messages.admin.integrations.detail.overview.editDescription,
+    })
   );
   await u.type(
-    screen.getByRole("textbox", { name: detailCopyCommon.description }),
+    screen.getByRole("textbox", {
+      name: messages.admin.integrations.add.description.title,
+    }),
     "Mine"
   );
-  await u.click(screen.getByRole("button", { name: detailCopyCommon.save }));
+  await u.click(screen.getByRole("button", { name: "Save the description" }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", "/api/integrations/1")).toEqual({
       description: "Mine",
     })
+  );
+
+  const header = screen.getByLabelText("admin-page-title");
+  await u.click(
+    within(header).getByRole("button", { name: messages.opal.common.edit })
+  );
+  const title = within(header).getByRole("textbox");
+  await u.clear(title);
+  await u.type(title, "My Linear{Enter}");
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls
+        .filter(([, init]) => init?.method === "PATCH")
+        .map(([, init]) => JSON.parse(String(init?.body)))
+    ).toContainEqual({ name: "My Linear" })
   );
   expect(
     fetchMock.mock.calls.some(
@@ -872,7 +1048,7 @@ test.each([
     );
     expect(await screen.findByText(note)).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: "Delete" })
+      screen.queryByRole("button", { name: "Delete integration" })
     ).not.toBeInTheDocument();
   }
 );
@@ -883,69 +1059,6 @@ test("the user's own private integration shows no note", async () => {
   expect(
     screen.queryByText(/only an admin can change/)
   ).not.toBeInTheDocument();
-});
-
-test("keeps a description draft across a tab switch", async () => {
-  const detailCopy = messages.customize.detail;
-  open(
-    makeMemberIntegration({
-      description: null,
-      created_by_you: true,
-      private_to_you: true,
-    }),
-    {
-      "/api/action-policies/integration/1": {
-        users_can_save_always_allow: false,
-        actions: [makeMemberAction()],
-      },
-    }
-  );
-  const u = user();
-  await u.click(
-    await screen.findByRole("button", { name: detailCopy.addDescription })
-  );
-  await u.type(
-    screen.getByRole("textbox", { name: detailCopy.description }),
-    "Team ticket tracker"
-  );
-  await u.click(await screen.findByRole("tab", { name: copy.tabs.actions }));
-  await u.click(screen.getByRole("tab", { name: copy.tabs.overview }));
-  expect(
-    screen.getByRole("textbox", { name: detailCopy.description })
-  ).toHaveValue("Team ticket tracker");
-});
-
-test("the next edit starts from the saved description when the refresh fails", async () => {
-  const detailCopy = messages.customize.detail;
-  const stored = makeMemberIntegration({
-    description: null,
-    created_by_you: true,
-    private_to_you: true,
-  });
-  let saved = false;
-  open(stored, {
-    "/api/integrations": () =>
-      saved ? new Response(null, { status: 500 }) : [stored],
-    "PATCH /api/integrations/1": () => {
-      saved = true;
-      return { ...stored, description: "Team ticket tracker" };
-    },
-  });
-  const u = user();
-  await u.click(
-    await screen.findByRole("button", { name: detailCopy.addDescription })
-  );
-  await u.type(
-    screen.getByRole("textbox", { name: detailCopy.description }),
-    "Team ticket tracker"
-  );
-  await u.click(screen.getByRole("button", { name: detailCopy.save }));
-  await u.click(
-    await screen.findByRole("button", { name: detailCopy.editDescription })
-  );
-  expect(
-    screen.getByRole("textbox", { name: detailCopy.description })
-  ).toHaveValue("Team ticket tracker");
 });
 
 test("the Actions tab shows after the first Connect, with no reload", async () => {
@@ -1077,27 +1190,44 @@ test("the user's own private integration has a Configuration tab that saves on t
     "PATCH /api/integrations/1": makeDetail({ name: "My Linear" }),
   });
   render(<CustomizeIntegrationPage integrationId={1} />);
-  const configuration = messages.admin.integrations.detail.configuration;
 
-  const name = await screen.findByRole("textbox", { name: "Name" });
+  await screen.findByRole("combobox", { name: METHOD });
   // Organization settings stay in the Admin panel.
   expect(
-    screen.queryByRole("switch", { name: configuration.alwaysAllow.title })
+    screen.queryByRole("switch", {
+      name: messages.admin.integrations.detail.actions.alwaysAllow.title,
+    })
   ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("radio", { name: /everyone|organization|machine/i })
-  ).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("radio", { name: "Sign in with OAuth" })
-  ).toHaveAttribute("aria-checked", "true");
+  // Only the user's own account, so there is no choice of whose account.
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: METHOD })).toHaveValue("OAuth");
 
+  // The Configuration tab has no name or description; Overview edits them.
+  expect(
+    screen.queryByRole("button", { name: "Save the description" })
+  ).not.toBeInTheDocument();
   const u = user();
-  await u.clear(name);
-  await u.type(name, "My Linear");
-  await u.click(screen.getByRole("button", { name: "Save the name" }));
+  await u.click(screen.getByRole("button", { name: "Expand Advanced" }));
+  await u.click(
+    screen.getByRole("combobox", {
+      name: messages.admin.integrations.add.mcp.transport.title,
+    })
+  );
+  await u.click(
+    screen.getByRole("option", {
+      name: messages.admin.integrations.add.mcp.transport.sse,
+    })
+  );
+  await u.click(
+    screen.getByRole("button", { name: "Save the advanced settings" })
+  );
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", "/api/integrations/1")).toEqual({
-      name: "My Linear",
+      config: {
+        shape: "mcp_server",
+        server_url: "https://mcp.linear.app/mcp",
+        transport: "SSE",
+      },
     })
   );
   expect(
@@ -1221,11 +1351,12 @@ test("a sign-in change on the user's own integration says to connect after the s
   const configuration = messages.admin.integrations.detail.configuration;
 
   const u = user();
-  await u.click(await screen.findByRole("radio", { name: "Your API key" }));
-  expect(screen.getByText("Save, then connect with your key.")).toBeVisible();
-  expect(
-    screen.queryByText("You paste your own key now. Onyx uses it only for you.")
-  ).not.toBeInTheDocument();
+  const apiKey = await openMethodOption(u, "API key");
+  expect(apiKey).toHaveTextContent("Save, then connect with your key.");
+  expect(apiKey).not.toHaveTextContent(
+    "You paste your own key now. Onyx uses it only for you."
+  );
+  await u.click(apiKey);
   await u.click(screen.getByRole("button", { name: "Save the sign-in" }));
   const dialog = within(await screen.findByRole("dialog"));
   expect(
@@ -1289,19 +1420,100 @@ function openOwnConfiguration(
   return fetchMock;
 }
 
+test("an unsaved Overview description stays across a tab change", async () => {
+  openOwnConfiguration({ description: null }, {});
+  const u = user();
+  await u.click(await screen.findByRole("tab", { name: copy.tabs.overview }));
+  await u.click(
+    await screen.findByRole("button", {
+      name: messages.admin.integrations.detail.overview.editDescription,
+    })
+  );
+  await u.type(
+    screen.getByRole("textbox", {
+      name: messages.admin.integrations.add.description.title,
+    }),
+    "Mine"
+  );
+  await u.click(screen.getByRole("tab", { name: copy.tabs.configuration }));
+  await u.click(screen.getByRole("tab", { name: copy.tabs.overview }));
+
+  expect(
+    screen.getByRole("textbox", {
+      name: messages.admin.integrations.add.description.title,
+    })
+  ).toHaveValue("Mine");
+});
+
+test("the user's own catalog app with one product has no Configuration tab and no Sign-in pencil", async () => {
+  const url = "https://gmailmcp.googleapis.com/mcp/v1";
+  open(makeMemberIntegration({ created_by_you: true, private_to_you: true }), {
+    "/api/admin/integrations": () => [],
+    "/api/integrations/1/configuration": makeDetail({
+      can_manage: false,
+      auth_mode: "individual",
+      auth_method: "oauth2",
+      oauth_client: null,
+      config: {
+        shape: "mcp_server",
+        server_url: url,
+        transport: "STREAMABLE_HTTP",
+        sends_chat_file_ids: false,
+        catalog_key: "google_workspace",
+        products: [
+          {
+            key: "gmail",
+            name: "Gmail",
+            url,
+            enabled: true,
+            mcp_server_id: 1,
+            allowed: true,
+            reason: null,
+          },
+        ],
+        uses_onyx_client: false,
+      },
+    }),
+  });
+
+  expect(
+    await screen.findByText(messages.admin.integrations.detail.overview.type)
+  ).toBeVisible();
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("tab", { name: copy.tabs.configuration })
+    ).not.toBeInTheDocument()
+  );
+  expect(
+    screen.queryByRole("button", {
+      name: messages.admin.integrations.detail.overview.editSignIn,
+    })
+  ).not.toBeInTheDocument();
+});
+
 test("an unsaved Configuration draft stays across a tab change", async () => {
   openOwnConfiguration({ auth_mode: "individual", auth_method: "api_key" }, {});
   const u = user();
-  const name = await screen.findByRole("textbox", { name: "Name" });
-  await u.clear(name);
-  await u.type(name, "Draft name");
+  await u.click(await screen.findByRole("button", { name: "Expand Advanced" }));
+  await u.click(
+    screen.getByRole("combobox", {
+      name: messages.admin.integrations.add.mcp.transport.title,
+    })
+  );
+  await u.click(
+    screen.getByRole("option", {
+      name: messages.admin.integrations.add.mcp.transport.sse,
+    })
+  );
 
   await u.click(screen.getByRole("tab", { name: copy.tabs.overview }));
   await u.click(screen.getByRole("tab", { name: copy.tabs.configuration }));
 
-  expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(
-    "Draft name"
-  );
+  expect(
+    screen.getByRole("combobox", {
+      name: messages.admin.integrations.add.mcp.transport.title,
+    })
+  ).toHaveValue(messages.admin.integrations.add.mcp.transport.sse);
 });
 
 test("a change to No sign-in says that Onyx deletes the saved key, not to connect again", async () => {
@@ -1310,7 +1522,7 @@ test("a change to No sign-in says that Onyx deletes the saved key, not to connec
     { auth_mode: "none", auth_method: null }
   );
   const u = user();
-  await u.click(await screen.findByRole("radio", { name: "No sign-in" }));
+  await u.click(await openMethodOption(u, "No sign-in"));
   await u.click(screen.getByRole("button", { name: "Save the sign-in" }));
   const dialog = within(await screen.findByRole("dialog"));
   expect(
@@ -1328,7 +1540,7 @@ test("a change from No sign-in to Your API key says to connect with the key now"
     { auth_mode: "individual", auth_method: "api_key" }
   );
   const u = user();
-  await u.click(await screen.findByRole("radio", { name: "Your API key" }));
+  await u.click(await openMethodOption(u, "API key"));
   await u.click(screen.getByRole("button", { name: "Save the sign-in" }));
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", "/api/integrations/1")).toEqual(

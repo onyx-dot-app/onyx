@@ -15,6 +15,7 @@ var (
 	// own project name when it is empty.
 	rootProject  string
 	rootIsolated bool
+	rootOwnData  bool
 )
 
 func flagProjectName() string { return rootProject }
@@ -24,6 +25,7 @@ type RootOptions struct {
 	Debug    bool
 	Project  string
 	Isolated bool
+	OwnData  bool
 }
 
 // NewRootCommand creates the root command.
@@ -45,6 +47,7 @@ func NewRootCommand() *cobra.Command {
 			})
 			rootProject = opts.Project
 			rootIsolated = opts.Isolated
+			rootOwnData = opts.OwnData
 		},
 		Version: fmt.Sprintf("%s\ncommit %s", Version, Commit),
 	}
@@ -52,6 +55,8 @@ func NewRootCommand() *cobra.Command {
 	cmd.PersistentFlags().BoolVar(&opts.Debug, "debug", false, "run in debug mode")
 	cmd.PersistentFlags().StringVar(&opts.Project, "project", "", "Infrastructure project (default: saved shared or isolated target)")
 	cmd.PersistentFlags().BoolVar(&opts.Isolated, "isolated", false, "Use this worktree's separate infrastructure and data")
+	cmd.PersistentFlags().BoolVar(&opts.OwnData, "own-data", false, "Use this worktree's own data on the servers that own-data worktrees share")
+	cmd.MarkFlagsMutuallyExclusive("isolated", "own-data")
 
 	cmd.AddCommand(NewAuditCommand())
 	cmd.AddCommand(NewBackendCommand())

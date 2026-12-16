@@ -208,6 +208,27 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
+/**
+ * Calls `onChange` when `prefersReducedMotion()` may have changed: the OS
+ * setting or the `data-motion` attribute. Returns the unsubscribe.
+ */
+export function subscribeReducedMotion(onChange: () => void): () => void {
+  const query =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+  query?.addEventListener("change", onChange);
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-motion"],
+  });
+  return () => {
+    query?.removeEventListener("change", onChange);
+    observer.disconnect();
+  };
+}
+
 /** Where `smoothScroll` goes: to a scroll offset, or by a distance from here. */
 export type SmoothScrollTarget = { top: number } | { by: number };
 

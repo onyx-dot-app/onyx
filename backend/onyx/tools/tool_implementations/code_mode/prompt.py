@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import NamedTuple
 
 from onyx.tools.tool_implementations.code_mode.models import (
+    MAX_SHOWN_IMAGES,
     CellClosing,
     CellWindow,
     CodeModeCall,
@@ -158,7 +159,7 @@ def code_mode_description(stubs: ToolStubs, limits: SandboxLimits) -> str:
 - Only text that the program prints and the value of the last expression come back to you; that value must be JSON data ({JSON_TYPES_TEXT}). Tool results stay inside the program until you print them. Print only the fields you need, such as titles, document numbers, URLs, and short excerpts. Do not print whole results.
 - Output over the limit is cut in the middle, and the result gives the original character count.
 - A tool error raises an exception in the program. The exception: a failure that an MCP server reports itself comes back as the MCP tool function's `CallToolResult` with `isError: True`. To continue after an error, use `try:` / `except Exception as e:`. An uncaught exception stops the program and returns its traceback with the output printed before it.
-- A file that an MCP tool returns (an image, audio or a resource blob) has no bytes in the program. Onyx saves it, and its `content` block gives the saved file's ID in `fileId`. Pass that ID to a tool that takes a file. When Onyx cannot save it, `note` in the block gives the reason.
+- A file that an MCP tool returns (an image, audio or a resource blob) has no bytes in the program. Onyx saves it, and its `content` block gives the saved file's ID in `fileId`, or in `note` why Onyx did not save it. Pass the ID to a tool that takes a file, or call `await image(fileId)` to look at an image: you see it after the program's output, and the call returns its file ID. `image()` also takes the `file_id` of a generated image, the ID of another file of this chat, or the path of an image file in your VM, so you can check an image before you edit it or look at a chart or screenshot. A program shows up to {MAX_SHOWN_IMAGES} images.
 - Stored values stay available in all later `{run}` calls of this chat, also in later messages. Store only JSON values ({JSON_TYPES_TEXT}). Storing None deletes the key, and `load` returns None for a missing key. `store`, `load` and `yield_control` are plain functions: do not `await` them. A program saves its writes when it ends by itself: it completes, or stops at an uncaught exception. Later programs see them from then on. The writes of a program that is terminated or times out are discarded. Each value can be up to {MAX_STORED_VALUE_BYTES // 1024} KB as JSON, and the whole store up to {MAX_STORE_BYTES // (1024 * 1024)} MB. Store values that you plan to reuse, such as IDs, totals, or filtered results, instead of calling the tools again.
 - Each program is limited to {_limits_text(limits)}.
 - A program that runs longer than `{shape.run_yield_argument}`, or that calls `yield_control()`, returns its output so far and keeps running as cell N. Call `{shape.wait_name}` with the cell id to get more output or to stop the cell. Do other work while a cell runs. Open cells stop when you give your final answer, so wait for each cell whose result you need first. A cell stops after {limits.lifetime_seconds / 60:g} minutes.

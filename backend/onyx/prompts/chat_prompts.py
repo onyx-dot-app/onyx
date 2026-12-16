@@ -45,7 +45,7 @@ Use tables when the reader needs to compare values.{DIAGRAM_GUIDANCE_REPLACEMENT
 
 # For a client that renders Mermaid code blocks, such as the web app.
 DIAGRAM_GUIDANCE = """
-A ```mermaid code block renders as a diagram. Use one for flowcharts, sequences, timelines, and charts such as pie charts."""
+A ```mermaid code block renders as a diagram. Use one for flowcharts, sequences, timelines, and state diagrams."""
 
 
 COMPANY_NAME_BLOCK = """

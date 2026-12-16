@@ -114,6 +114,9 @@ export function useRequiredBadge(required: boolean): BadgeProps | undefined {
 
 interface InstallControlProps {
   state: InstallState;
+  /** The status beside the control, from `useSkillStatusBadge`: Required,
+   * or Has errors. */
+  status?: BadgeProps;
   /** The item's name, for the controls' accessible names. */
   name: string;
   onInstall?: () => void;
@@ -125,11 +128,11 @@ interface InstallControlProps {
 }
 
 /** A card's control at its end, for every install state: + to install;
- * the Required badge; "Always on"; and the "…" menu of an item the user
- * has, with Try in chat and Uninstall. An unavailable item has none; its
- * page says why. */
+ * the status badge (Required, or Has errors); "Always on"; and the "…" menu
+ * of an item the user has, with Try in chat and Uninstall. */
 export function InstallControl({
   state,
+  status,
   name,
   onInstall,
   onUninstall,
@@ -138,7 +141,6 @@ export function InstallControl({
 }: InstallControlProps) {
   const t = useTranslations("customize.catalog.state");
   const navigation = useNavigation();
-  const requiredBadge = useRequiredBadge(state === "required");
   if (state === "install")
     return (
       <Button
@@ -163,7 +165,7 @@ export function InstallControl({
       height="auto"
       gap={0.5}
     >
-      {requiredBadge && <Badge {...requiredBadge} />}
+      {status && <Badge {...status} />}
       {label && (
         <Text
           font="secondary-action"

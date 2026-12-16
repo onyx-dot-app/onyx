@@ -162,6 +162,7 @@ const IDLE_STATUS: ChatSessionStatus = {
   has_startable_input: false,
   approvals_version: "1",
   latest_response_id: 2,
+  latest_response_status: "complete",
 };
 let chatStatus = IDLE_STATUS;
 
@@ -563,11 +564,9 @@ test.each(["{Enter}", "{Control>}{Enter}{/Control}", "{Meta>}{Enter}{/Meta}"])(
     const inputProps = props("streaming");
     render(<ChatInput {...inputProps} />);
     const textbox = screen.getByRole("textbox", { name: "Message input" });
-    const hint = screen.getByTestId("pending-message-hint");
-    expect(hint).toHaveAccessibleName(
-      "Enter to send · Ctrl or Command + Enter to queue"
-    );
-    expect(textbox.closest("#onyx-chat-input")).toContainElement(hint);
+    expect(
+      screen.queryByTestId("pending-message-hint")
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Send$/ })).toHaveTextContent(
       /^$/
     );
@@ -584,7 +583,6 @@ test.each(["{Enter}", "{Control>}{Enter}{/Control}", "{Meta>}{Enter}{/Meta}"])(
     });
     expect(inputProps.onSubmit).not.toHaveBeenCalled();
     await waitFor(() => expect(textbox).toHaveTextContent(/^$/));
-    expect(hint).not.toBeInTheDocument();
     expect(await screen.findByText("Keep this draft")).toBeVisible();
   }
 );

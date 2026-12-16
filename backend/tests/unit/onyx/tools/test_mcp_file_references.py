@@ -3,7 +3,10 @@ move only between Onyx and the server."""
 
 import base64
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import nullcontext
+from io import BytesIO
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -19,7 +22,7 @@ from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
 from onyx.integrations.models import McpToolFileFields
-from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.server.features.mcp.models import MCPCallResult
 from onyx.tools.models import CustomToolCallSummary, ToolContext, ToolResultFile
@@ -40,6 +43,12 @@ from onyx.tools.tool_implementations.mcp.results import (
     result_view,
 )
 from tests.unit.fakes import NO_CREDENTIALS
+from tests.unit.onyx.tools.code_mode.fakes import (
+    CHAT_SESSION_ID,
+    VM_FILES,
+    fake_saves,
+    read_vm_file,
+)
 
 MCP_TOOL_MODULE = "onyx.tools.tool_implementations.mcp.mcp_tool"
 RESULTS_MODULE = "onyx.tools.tool_implementations.mcp.results"
@@ -924,3 +933,171 @@ def test_only_the_item_texts_of_a_wrapped_list_get_references() -> None:
     assert "Done" in json.dumps(with_note.call_result)
     assert _b64(PDF) not in json.dumps(without_note.call_result)
     assert "1234" not in json.dumps(without_note.payload)
+
+
+def _image_file(
+    reference: str,
+    *,
+    reader: Callable[[str, int], bytes] | None = read_vm_file,
+    cancellation: CancellationSignal | None = None,
+) -> file_references.ImageFile:
+    return file_references.image_file(
+        CHAT_SESSION_ID, 1024, reference, reader, cancellation or CancellationSignal()
+    )
+
+
+def test_an_image_path_without_a_vm_names_no_file() -> None:
+    with pytest.raises(FileReferenceError, match="this chat has no VM"):
+        _image_file("out/chart.png", reader=None)
+
+
+def test_an_image_of_the_vm_is_saved_once_it_is_read_and_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+
+    assert _image_file("out/chart.png") == file_references.ImageFile(
+        file_id="saved-1", saved_from_vm=True
+    )
+    with pytest.raises(FileReferenceError, match="is not an image file"):
+        _image_file("out/notes.txt")
+    with pytest.raises(FileReferenceError, match="is larger than"):
+        _image_file("out/large.png")
+    with pytest.raises(FileReferenceError, match="No file of this chat or the VM"):
+        _image_file("out/missing.png")
+    assert [name for _content, name, _type in saved] == ["chart.png"]
+
+
+def test_a_truncated_vm_image_raises_and_saves_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+    # The PNG header and size chunk, without all of its pixel data.
+    truncated = VM_FILES["out/chart.png"][:41]
+
+    with pytest.raises(FileReferenceError, match="is not an image file"):
+        _image_file("out/chart.png", reader=lambda _path, _max: truncated)
+    assert saved == []
+
+
+def test_a_stopped_read_saves_no_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = fake_saves(monkeypatch)
+    cancellation = CancellationSignal()
+
+    def read_then_stop(path: str, max_bytes: int) -> bytes:
+        content = read_vm_file(path, max_bytes)
+        cancellation.cancel()
+        return content
+
+    with pytest.raises(AgentCancelled):
+        _image_file("out/chart.png", reader=read_then_stop, cancellation=cancellation)
+    assert saved == []
+
+
+OTHER_CHAT_ID = UUID(int=2)
+
+
+@pytest.fixture
+def chat_files(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The files of two chats, without a database or file store: `red-id`,
+    `vector-id`, `sales-id`, `large-id` and `unsized-id` are files of the
+    chat, `other-id` of another chat. Returns the IDs of the files read
+    through a temporary file."""
+    records = {
+        (CHAT_SESSION_ID, "red-id"): ("image/png", 100),
+        (CHAT_SESSION_ID, "vector-id"): ("image/svg+xml", 100),
+        (CHAT_SESSION_ID, "sales-id"): ("text/csv", 100),
+        (CHAT_SESSION_ID, "large-id"): ("image/png", 2048),
+        (CHAT_SESSION_ID, "unsized-id"): ("image/png", None),
+        (OTHER_CHAT_ID, "other-id"): ("image/png", 100),
+    }
+    contents = {
+        "stored-red-id": VM_FILES["out/chart.png"],
+        "stored-unsized-id": VM_FILES["out/chart.png"],
+        "stored-vector-id": b'<svg xmlns="http://www.w3.org/2000/svg"/>',
+    }
+
+    def record(
+        reference: str, chat_session_id: UUID, _db_session: object
+    ) -> SimpleNamespace | None:
+        found = records.get((chat_session_id, reference))
+        return (
+            None
+            if found is None
+            else SimpleNamespace(
+                file_id=f"stored-{reference}", file_type=found[0], file_size=found[1]
+            )
+        )
+
+    monkeypatch.setattr(file_references, "get_session_with_current_tenant", nullcontext)
+    monkeypatch.setattr(file_references, "chat_file_record", record)
+    through_tempfile: list[str] = []
+
+    def read_file(file_id: str, mode: str, use_tempfile: bool) -> BytesIO:
+        assert mode == "b"
+        if use_tempfile:
+            through_tempfile.append(file_id)
+        return BytesIO(contents[file_id])
+
+    monkeypatch.setattr(
+        file_references,
+        "get_default_file_store",
+        lambda: SimpleNamespace(
+            read_file=read_file, get_file_size=lambda _file_id: None
+        ),
+    )
+    return through_tempfile
+
+
+def _no_vm_read(path: str, _max_bytes: int) -> bytes:
+    raise AssertionError(f"read {path} in the VM")
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_an_image_of_the_chat_is_its_stored_file_without_a_vm_read() -> None:
+    assert _image_file("red-id", reader=_no_vm_read) == file_references.ImageFile(
+        file_id="stored-red-id", saved_from_vm=False
+    )
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_a_chat_file_that_is_no_image_or_too_large_raises() -> None:
+    with pytest.raises(FileReferenceError, match="is a text/csv file, not an image"):
+        _image_file("sales-id", reader=_no_vm_read)
+    with pytest.raises(FileReferenceError, match="is larger than"):
+        _image_file("large-id", reader=_no_vm_read)
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_a_chat_image_that_pil_cannot_read_raises() -> None:
+    with pytest.raises(FileReferenceError, match="is not an image file"):
+        _image_file("vector-id", reader=_no_vm_read)
+
+
+def test_a_chat_image_of_unknown_size_is_read_through_a_temporary_file(
+    chat_files: list[str],
+) -> None:
+    assert _image_file("unsized-id", reader=_no_vm_read) == file_references.ImageFile(
+        file_id="stored-unsized-id", saved_from_vm=False
+    )
+    assert chat_files == ["stored-unsized-id"]
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_a_file_of_another_chat_is_not_found() -> None:
+    with pytest.raises(FileReferenceError, match="No file of this chat has"):
+        _image_file("other-id", reader=None)
+
+
+@pytest.mark.usefixtures("chat_files")
+def test_a_name_that_is_no_chat_file_is_read_in_the_vm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = fake_saves(monkeypatch)
+
+    found = _image_file(
+        "chart.png", reader=lambda path, size: read_vm_file(f"out/{path}", size)
+    )
+
+    assert found == file_references.ImageFile(file_id="saved-1", saved_from_vm=True)
+    assert [name for _content, name, _type in saved] == ["chart.png"]

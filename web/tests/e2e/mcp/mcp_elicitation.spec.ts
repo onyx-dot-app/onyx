@@ -9,12 +9,15 @@ import {
 import {
   addMockLlmConversation,
   mockLlmNonce,
+  releaseMockLlmGate,
+  getMockLlmConversationRequests,
   mockLlmToolCallReply,
 } from "@tests/e2e/utils/mockLlm";
 import {
   mcpToolAction,
   qualifiedMcpToolName,
 } from "@tests/e2e/mcp/mcpToolInvocation";
+import { startNewChat } from "@tests/e2e/utils/chatActions";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
 
@@ -66,6 +69,7 @@ test.describe("MCP server forms in chat @code-mode", () => {
       },
     });
     integrationId = created.id;
+    await adminClient.setIntegrationAvailability(integrationId, "available");
     const { actions } =
       await adminClient.refreshIntegrationActions(integrationId);
     // The server confirms, so the action runs without Onyx's approval card.
@@ -108,11 +112,9 @@ test.describe("MCP server forms in chat @code-mode", () => {
     await serverProcess?.stop();
   });
 
-  /** Starts a chat whose agent calls the tool with a new nonce as the
+  /** Scripts a tool call with a new nonce as the
    * message body; the reply that follows the tool's result is `answer`. */
-  async function askToSend(
-    page: Page
-  ): Promise<{ chat: ChatPage; nonce: string; answer: string }> {
+  async function scriptForm(gate?: string) {
     const nonce = mockLlmNonce();
     const callId = `call-${nonce}`;
     const answer = `Finished ${nonce}`;
@@ -120,16 +122,27 @@ test.describe("MCP server forms in chat @code-mode", () => {
       name: `form-${nonce}`,
       conditions: { prompt_contains: [nonce] },
       replies: [
-        mockLlmToolCallReply([
-          {
-            id: callId,
-            name: qualifiedToolName,
-            arguments: { to: "ann@example.com", body: nonce },
-          },
-        ]),
+        {
+          ...mockLlmToolCallReply([
+            {
+              id: callId,
+              name: qualifiedToolName,
+              arguments: { to: "ann@example.com", body: nonce },
+            },
+          ]),
+          ...(gate && {
+            text: "Preparing the message for Ann.",
+            pause_after_first_chunk: gate,
+          }),
+        },
         { text: answer, conditions: { has_results_for: [callId] } },
       ],
     });
+    return { nonce, answer };
+  }
+
+  async function askToSend(page: Page) {
+    const { nonce, answer } = await scriptForm();
     const chat = new ChatPage(page);
     await chat.gotoAgent(agentId, agentName);
     await chat.inputBar.fill(`Email Ann ${nonce}`);
@@ -148,6 +161,136 @@ test.describe("MCP server forms in chat @code-mode", () => {
     return rounds.filter((round) => round.arguments.body === nonce && round.ran)
       .length;
   }
+
+  // Headless Chromium keeps background pages visible after bringToFront().
+  async function setTabHidden(page: Page, hidden: boolean) {
+    await page.evaluate((hidden) => {
+      Object.defineProperties(document, {
+        hidden: { configurable: true, value: hidden },
+        visibilityState: {
+          configurable: true,
+          value: hidden ? "hidden" : "visible",
+        },
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  }
+
+  test("first message stays visible when the form arrives", async ({
+    page,
+  }) => {
+    await new OnyxApiClient(page.request).setIntegrationEnabled(
+      integrationId,
+      true
+    );
+    const chat = new ChatPage(page);
+    await chat.goto();
+    // Re-render the route after navigation, before the server saves the first
+    // turn. An unused preload here would hold the empty chat until the form.
+    await page.route(
+      "**/api/chat/send-chat-message",
+      async (route) => {
+        const { chat_session_id } = route.request().postDataJSON();
+        const navigation = page.waitForResponse(
+          (response) =>
+            new URL(response.url()).searchParams.get("chatId") ===
+              chat_session_id &&
+            response.headers()["content-type"]?.includes("text/x-component") ===
+              true
+        );
+        await page.evaluate(() => {
+          const { next } = window as typeof window & {
+            next: { router: { refresh: () => void } };
+          };
+          next.router.refresh();
+        });
+        await (await navigation).finished();
+        await route.continue();
+      },
+      { times: 1 }
+    );
+    const gate = mockLlmNonce();
+    const { nonce } = await scriptForm(gate);
+    try {
+      await chat.inputBar.fill(`Email Ann ${nonce}`);
+      await chat.inputBar.send();
+      await page.waitForURL(/chatId=/);
+      const id = chat.currentSessionId();
+      chatSessionIds.push(id);
+      await expect
+        .poll(() => getMockLlmConversationRequests(`form-${nonce}`))
+        .toHaveLength(1);
+      await expect(chat.humanMessage()).toContainText(nonce);
+      await setTabHidden(page, true);
+    } finally {
+      await releaseMockLlmGate(gate);
+    }
+    const card = new ToolQuestionCard(page);
+    await card.expectForm(integrationName, "Send a message");
+    await setTabHidden(page, false);
+    await chat.inputBar.expectIdle();
+    await expect(chat.humanMessage()).toBeInViewport();
+    await expect(chat.humanMessage()).toContainText(nonce);
+    await card.expectForm(integrationName, "Send a message");
+  });
+
+  test("a send during a history refresh picks up a form answered in another tab", async ({
+    page,
+  }) => {
+    const chat = new ChatPage(page);
+    await chat.gotoAgent(agentId, agentName);
+    await chat.inputBar.fill("Hello");
+    await chat.inputBar.send();
+    await chat.expectCompleteAnswers(1);
+    const id = chat.currentSessionId();
+    chatSessionIds.push(id);
+
+    // Reopen the cached conversation and hold its old page until the send starts.
+    await startNewChat(page);
+    const history = Promise.withResolvers<void>();
+    const url = `**/api/chat/get-chat-session/${id}*`;
+    await page.route(
+      url,
+      async (route) => {
+        const response = await route.fetch();
+        await history.promise;
+        await route.fulfill({ response });
+      },
+      { times: 1 }
+    );
+    const loading = page.waitForRequest(url);
+    await chat.goBackToSession(id);
+    await loading;
+    const gate = mockLlmNonce();
+    const { nonce, answer } = await scriptForm(gate);
+    try {
+      await chat.inputBar.fill(`Email Ann ${nonce}`);
+      await chat.inputBar.send();
+      await expect
+        .poll(() => getMockLlmConversationRequests(`form-${nonce}`))
+        .toHaveLength(1);
+      const other = await page.context().newPage();
+      await setTabHidden(page, true);
+      history.resolve();
+      await releaseMockLlmGate(gate);
+      const card = new ToolQuestionCard(page);
+      await card.expectForm(integrationName, "Send a message");
+      const otherChat = new ChatPage(other);
+      await otherChat.goto(id);
+      const otherCard = new ToolQuestionCard(other);
+      await otherCard.expectForm(integrationName, "Send a message");
+      await otherCard.decline();
+      await expect(otherChat.answerText(answer, 1)).toBeVisible({
+        timeout: 60000,
+      });
+      await setTabHidden(page, false);
+      await expect(card.card).toBeHidden({ timeout: 30000 });
+      await expect(chat.answerText(answer, 1)).toBeVisible();
+    } finally {
+      history.resolve();
+      await releaseMockLlmGate(gate);
+    }
+  });
 
   test("Allow once runs the action", async ({ page }) => {
     const { chat, nonce, answer } = await askToSend(page);

@@ -13,7 +13,10 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 export async function preloadChatRequests(
   searchParams: Record<string, string>
 ): Promise<void> {
-  if ((await headers()).has("rsc")) return;
+  // Next hides the RSC header from page code. Only the document consumes
+  // these preloads on mount. During a send, an unused preload can supply
+  // the empty chat to a later refresh even with cache: "no-store".
+  if ((await headers()).get("sec-fetch-dest") !== "document") return;
   const urls: string[] = [
     // The app renders nothing before it has the user and the auth type.
     SWR_KEYS.me,

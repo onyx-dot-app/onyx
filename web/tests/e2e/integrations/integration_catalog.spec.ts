@@ -142,7 +142,7 @@ test.describe("Integration catalog @exclusive", () => {
     });
     for (const [access, state] of [
       ["Required", "required"],
-      ["Not available", "off"],
+      ["Restricted", "off"],
     ] as const) {
       await integrations.setAccess(ENTRY, access);
       await expectScreenshot(page, {

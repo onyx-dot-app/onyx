@@ -17,6 +17,7 @@ from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationConnectionStatus,
     IntegrationLegacyFormat,
+    IntegrationOAuthProviderMode,
 )
 from onyx.db.models import IntegrationConnection, IntegrationOAuthClient
 from onyx.oauth.models import (
@@ -306,6 +307,18 @@ def merge_legacy_defaults(
         headers = _without(headers, {"authorization"})
     return secret.model_copy(
         update={"fields": {**defaults.fields, **secret.fields}, "headers": headers}
+    )
+
+
+def is_entered_client(
+    credentials: OAuthClientCredentials, provider_mode: IntegrationOAuthProviderMode
+) -> bool:
+    """An admin entered the client: it has an id, and no server registered
+    it. A manual client is always entered, also when a legacy format stored
+    it as a registration document."""
+    return bool(credentials.client_id) and (
+        provider_mode is IntegrationOAuthProviderMode.MANUAL
+        or not credentials.registration.get(OAUTH_CLIENT_INFO_KEY)
     )
 
 

@@ -50,6 +50,7 @@ jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: { id: "user-me", email: "me@example.com" },
     isAdmin: false,
+    adminCapabilities: [],
   }),
 }));
 
@@ -286,13 +287,31 @@ test("+ installs a skill in one click", async () => {
   );
 });
 
-test("a skill the user cannot install or use is left out", async () => {
+test("a skill a manager sees but was not given is left out, and one whose version has errors shows Has errors and no control", async () => {
   open([
-    shared("locked", "locked-skill", { enabled: false, can_toggle: false }),
+    shared("not-given", "not-given-skill", {
+      enabled: false,
+      can_toggle: false,
+      member_visible: false,
+    }),
+    shared("broken", "broken-skill", {
+      enabled: false,
+      can_toggle: false,
+      is_valid: false,
+    }),
     shared("on", "team-notes"),
   ]);
   expect(await screen.findByText("team-notes")).toBeInTheDocument();
-  expect(screen.queryByText("locked-skill")).not.toBeInTheDocument();
+  expect(screen.getByText("broken-skill")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Install broken-skill" })
+  ).not.toBeInTheDocument();
+  const badge = screen.getByText(messages.customize.detail.status.invalid);
+  await user().hover(badge);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it."
+  );
+  expect(screen.queryByText("not-given-skill")).not.toBeInTheDocument();
 });
 
 test("Try in chat opens a new chat with the skill as the @ menu names it", async () => {

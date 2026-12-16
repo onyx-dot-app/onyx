@@ -841,7 +841,7 @@ test.each([
       name: "Notion",
       auth_mode: "individual",
       auth_method: "oauth2",
-      oauth_client: null,
+      oauth_client: { provider_mode: "discovery", client_id: null },
       config: { shape: "mcp_server", catalog_key: "notion" },
     });
     expect(body).not.toHaveProperty("state");
@@ -1017,9 +1017,7 @@ test("a failed setup closes the sign-in tab, shows the error and lets the user t
 
   await user().click(signIn);
 
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "The vendor is down."
-  );
+  expect(await screen.findByText("The vendor is down.")).toBeVisible();
   expect(tab.close).toHaveBeenCalled();
   expect(signIn).toBeEnabled();
   expect(window.location.pathname).toBe("/app/customize/integrations/new");

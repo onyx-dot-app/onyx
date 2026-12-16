@@ -56,6 +56,10 @@ export type OpalStrings = {
   dateRangeCustomRange: (from: string, to: string) => string;
   time: string;
   edit: string;
+  /** `Content`'s Save beside a title field opened with `onTitleSave`. */
+  contentEditSave: string;
+  /** `Content`'s Cancel beside a title field opened with `onTitleSave`. */
+  contentEditCancel: string;
   search: string;
   progress: string;
   remove: string;
@@ -90,6 +94,8 @@ export type OpalStrings = {
   nextPage: string;
   goToPage: string;
   sort: string;
+  /** The accessible name of a column header's sort button. */
+  sortColumn: (title: string) => string;
   sortBy: string;
   manualOrdering: string;
   sortingOrder: string;
@@ -195,6 +201,8 @@ export const defaultOpalStrings: OpalStrings = {
   dateRangeCustomRange: (from, to) => `Custom range: ${from} to ${to}`,
   time: "Time",
   edit: "Edit",
+  contentEditSave: "Save",
+  contentEditCancel: "Cancel",
   search: "Search...",
   progress: "Progress",
   remove: "Remove",
@@ -227,6 +235,7 @@ export const defaultOpalStrings: OpalStrings = {
   nextPage: "Next page",
   goToPage: "Go to page",
   sort: "Sort",
+  sortColumn: (title) => `Sort by ${title}`,
   sortBy: "Sort by",
   manualOrdering: "Manual Ordering",
   sortingOrder: "Sorting Order",

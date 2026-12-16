@@ -3,8 +3,7 @@ import { ensureOnboardingComplete } from "@tests/e2e/utils/chatActions";
 import { IntegrationCredentialsDialog } from "@tests/e2e/pages/IntegrationCredentialsDialog";
 
 /** One integration of a member at /app/customize/integrations/[id]: the
- * header's Connect or Disconnect, the "..." menu, then the Overview and
- * Actions tabs. */
+ * header's Connect or Disconnect, then the Overview and Actions tabs. */
 export class CustomizeIntegrationPage {
   readonly page: Page;
   readonly credentials: IntegrationCredentialsDialog;

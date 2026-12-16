@@ -282,6 +282,8 @@ The new stream of an answer can start without a `continuation` in your decision 
 
 After a `409` or `404` from the decision call, or when you open the chat session again, read `GET /chat/chat-session/{chat_session_id}/status` once. While an answer runs, `is_processing` is `true`, and `current_stream` has the same `stream_id` and `response_ids` fields. `GET /chat/get-chat-session/{chat_session_id}` returns the same `current_stream`.
 
+A continuation can finish between status reads. The status response gives the ID of the latest answer on the selected branch in `latest_response_id` and its state in `latest_response_status`. The state is `null` if there is no selected answer or the answer has no recorded state. If your copy of that answer is `suspended`, read the chat session again when its state changes to `complete`, `limit`, `cancelled`, or `error`. The answer keeps its ID when it continues.
+
 While the latest answer waits for approval, that is, after its stream ended with `awaiting_user`, a new message to that session gets a `409` with the `error_code` `APPROVAL_PENDING`. Send the decisions first. The same applies while the latest answer waits for answers to questions. Send a message that the user types then to the answers route as `{"message": ...}`. See [Questions](#questions). Requests of background agents do not block new messages. Turns that start from queued messages can also wait for approval.
 
 ### Approvals without streaming

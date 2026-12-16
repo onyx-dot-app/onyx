@@ -1979,6 +1979,263 @@ test("a generated image shows once, before the later steps and the answer", asyn
   }
 });
 
+test("the text cursor hides while a visual draws and returns with text", async () => {
+  seedSessionAwaitingAnswer();
+  const drawing: Packet[] = [
+    {
+      placement: { turn_index: 1 },
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "sales_chart", widget_code: "<p>Rev" },
+      },
+    },
+  ];
+  const lastAnchor = () =>
+    Array.from(document.querySelectorAll("[data-response-cursor]"))
+      .at(-1)
+      ?.getAttribute("data-response-cursor");
+  const message = (packets: Packet[]) => (
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  const view = render(message(drawing));
+  try {
+    await screen.findByTestId("widget-card");
+    expect(lastAnchor()).toBe("hidden");
+
+    view.rerender(
+      message([
+        ...drawing,
+        {
+          placement: { turn_index: 1 },
+          obj: {
+            type: PacketType.SHOW_WIDGET_START,
+            title: "sales_chart",
+            widget_code: "<p>Revenue</p>",
+            complete: true,
+          },
+        },
+        { placement: { turn_index: 1 }, obj: { type: PacketType.SECTION_END } },
+        {
+          placement: { turn_index: 2 },
+          obj: {
+            type: PacketType.MESSAGE_START,
+            id: "after",
+            content: "",
+            final_documents: null,
+          },
+        },
+        {
+          placement: { turn_index: 2 },
+          obj: { type: PacketType.MESSAGE_DELTA, content: "Q4 leads." },
+        },
+      ])
+    );
+    await screen.findByText(/Q4 leads/);
+    expect(lastAnchor()).not.toBe("hidden");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a visual that streams shows no step line, only itself", async () => {
+  seedSessionAwaitingAnswer();
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: PacketType.WIDGET_GUIDE_START, modules: ["chart"] },
+    },
+    { placement: { turn_index: 0 }, obj: { type: PacketType.SECTION_END } },
+    {
+      placement: { turn_index: 1 },
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "sales_chart", widget_code: "<p>Rev" },
+      },
+    },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const card = await screen.findByTestId("widget-card");
+    expect(card).toHaveAttribute("data-state", "streaming");
+    // Neither the visual nor the guide call has a step.
+    expect(document.querySelector("[data-run-step-id]")).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a refused visual shows its error step and no visual, as on replay", async () => {
+  seedSessionAwaitingAnswer();
+  const at = { turn_index: 1 };
+  const packets: Packet[] = [
+    {
+      placement: at,
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "Bad title", widget_code: "<p>Rev" },
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "show_widget",
+        display_name: "Visuals",
+        tool_id: 7,
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_ARGS,
+        tool_name: "show_widget",
+        tool_args: { title: "Bad title" },
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "show_widget",
+        response_type: "json",
+        error: {
+          is_auth_error: false,
+          is_unreachable: false,
+          status_code: null,
+          message: "title must be a snake_case ID",
+        },
+      },
+    },
+    { placement: at, obj: { type: PacketType.SECTION_END } },
+    ...answerPackets.map((packet) => ({
+      ...packet,
+      placement: { turn_index: 2 },
+    })),
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    await screen.findByText("A quick answer.");
+    expect(screen.queryByTestId("widget-card")).toBeNull();
+    expect(document.querySelectorAll('[data-run-step-id^="1-"]')).toHaveLength(
+      1
+    );
+    expect(screen.getByText("Failed")).toBeVisible();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a visual has no step and sits between its introduction and the answer", async () => {
+  seedSessionAwaitingAnswer();
+  const text = (turn: number, content: string): Packet[] => [
+    {
+      placement: { turn_index: turn },
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: `text-${turn}`,
+        content: "",
+        final_documents: null,
+      },
+    },
+    {
+      placement: { turn_index: turn },
+      obj: { type: PacketType.MESSAGE_DELTA, content },
+    },
+    { placement: { turn_index: turn }, obj: { type: PacketType.SECTION_END } },
+  ];
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: PacketType.WIDGET_GUIDE_START, modules: ["chart"] },
+    },
+    { placement: { turn_index: 0 }, obj: { type: PacketType.SECTION_END } },
+    ...text(1, "Here is the revenue chart."),
+    {
+      placement: { turn_index: 2 },
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "sales_chart", widget_code: "<svg>" },
+      },
+    },
+    {
+      placement: { turn_index: 2 },
+      obj: {
+        type: PacketType.SHOW_WIDGET_START,
+        title: "sales_chart",
+        widget_code: "<svg></svg>",
+        complete: true,
+      },
+    },
+    { placement: { turn_index: 2 }, obj: { type: PacketType.SECTION_END } },
+    ...answerPackets.map((packet) => ({
+      ...packet,
+      placement: { turn_index: 3 },
+    })),
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const answer = await screen.findByText("A quick answer.");
+    const intro = screen.getByText("Here is the revenue chart.");
+    const cards = screen.getAllByTestId("widget-card");
+    expect(cards).toHaveLength(1);
+    const card = cards[0]!;
+    expect(card).toHaveAttribute("data-state", "complete");
+    // Neither the guide call nor the visual has a step.
+    expect(document.querySelector("[data-run-step-id]")).toBeNull();
+    expect(screen.queryByText(/sales_chart/)).toBeNull();
+    expect(intro.compareDocumentPosition(card)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(card.compareDocumentPosition(answer)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  } finally {
+    view.unmount();
+  }
+});
+
 function generatedImageStep(turnIndex: number, fileId: string): Packet[] {
   return [
     {

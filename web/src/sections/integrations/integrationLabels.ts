@@ -12,6 +12,7 @@ import {
   type IntegrationAccess,
   type IntegrationShape,
   type IntegrationStateReason,
+  type IntegrationStatus,
 } from "@/lib/integrations/types";
 import type {
   MemberIntegrationState,
@@ -101,6 +102,13 @@ export function useIntegrationStateCopy() {
           ? ("status-error-05" as const)
           : ("text-03" as const),
       adminLabel: (state: AdminState) => t("admin", { state }),
+      /** The state of the organization account of a saved sign-in. */
+      organizationLabel: (state: IntegrationStatus["state"] | undefined) =>
+        state === "needs_reconnect"
+          ? t("admin", { state })
+          : t("member", {
+              state: state === "connected" ? "connected" : "not_connected",
+            }),
       adminBadge: (state: AdminState): BadgeProps => ({
         title: t("admin", { state }),
         color: ADMIN_STATE_COLORS[state],

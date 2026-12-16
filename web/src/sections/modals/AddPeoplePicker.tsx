@@ -53,6 +53,9 @@ export interface AddPeoplePickerProps {
   /** The field's text, when the picker offers fewer than users, groups and
    * accounts. */
   placeholder?: string;
+  /** Why the user cannot be added now: the suggestion is off, with the
+   * reason as its tooltip. */
+  userBlockedReason?: (userId: string) => string | undefined;
 }
 
 /** The people staged in the add field, and the picker props that edit them. */
@@ -98,6 +101,7 @@ export function AddPeoplePicker({
   stagedPermission,
   stagedUsers,
   users,
+  userBlockedReason,
   showStaged = true,
   placeholder,
 }: AddPeoplePickerProps) {
@@ -154,8 +158,12 @@ export function AddPeoplePicker({
     users,
   ]);
 
-  const suggestionItems = suggestions.map(
-    (suggestion): DropdownItem => ({
+  const suggestionItems = suggestions.map((suggestion): DropdownItem => {
+    const blocked =
+      suggestion.type === "user"
+        ? userBlockedReason?.(suggestion.id)
+        : undefined;
+    return {
       kind: "option",
       value: suggestionValue(suggestion),
       title: suggestion.label,
@@ -164,12 +172,13 @@ export function AddPeoplePicker({
         suggestion.type === "group"
           ? t("addPeople.groupSuggestion.description")
           : undefined,
-      disabled: suggestion.shared,
+      disabled: suggestion.shared || !!blocked,
+      tooltip: blocked,
       tag: suggestion.shared
         ? { color: "default", title: t("addPeople.sharedTag.label") }
         : undefined,
-    })
-  );
+    };
+  });
 
   const hasStagedItems =
     showStaged && (stagedUsers.length > 0 || stagedGroups.length > 0);

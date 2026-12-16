@@ -51,24 +51,26 @@ def test_sync_client_unwraps_nested_reauthentication_error(
 
 
 @pytest.mark.parametrize("nested", [False, True])
-def test_discovery_reports_unauthorized_without_upstream_secrets(
-    monkeypatch: pytest.MonkeyPatch,
-    nested: bool,
+@pytest.mark.parametrize("status", [401, 403])
+def test_adding_an_mcp_server_that_refuses_the_sign_in_is_not_an_onyx_401(
+    monkeypatch: pytest.MonkeyPatch, status: int, nested: bool
 ) -> None:
     from httpx2 import HTTPStatusError, Request, Response
 
+    from onyx.db.models import User
     from onyx.error_handling.error_codes import OnyxErrorCode
     from onyx.error_handling.exceptions import OnyxError
+    from onyx.integrations import service
 
     request = Request(
         "POST",
-        "https://mcp.example.com/?token=private",
+        "https://mcp.example.com/mcp?token=private",
         headers={"Authorization": "Bearer private"},
     )
     upstream = HTTPStatusError(
         "private upstream response",
         request=request,
-        response=Response(401, request=request),
+        response=Response(status, request=request),
     )
 
     def fail(coroutine: Coroutine[Any, Any, object]) -> object:
@@ -81,15 +83,66 @@ def test_discovery_reports_unauthorized_without_upstream_secrets(
         raise upstream
 
     monkeypatch.setattr(client, "run_async_sync_no_cancel", fail)
+    user = MagicMock(spec=User)
+    user.email = "admin@example.com"
     with pytest.raises(OnyxError) as error:
-        client.discover_mcp_tools("https://mcp.example.com/mcp")
-    assert error.value.error_code == OnyxErrorCode.UNAUTHENTICATED
-    assert "401 Unauthorized" in str(error.value)
-    assert "private" not in str(error.value)
+        service._discover_new_server(
+            "Tracker",
+            "https://mcp.example.com/mcp",
+            MCPTransport.STREAMABLE_HTTP,
+            None,
+            user,
+        )
+    assert error.value.error_code == OnyxErrorCode.CREDENTIAL_INVALID
+    assert error.value.status_code == 400
+    assert "Tracker refused the sign-in" in error.value.detail
+    assert "private" not in error.value.detail
 
 
-@pytest.mark.parametrize("status", [403, 404, 500])
-def test_discovery_preserves_non_authentication_failures(
+def test_a_refused_sign_in_keeps_the_reason_of_the_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from httpx2 import HTTPStatusError, Request, Response
+
+    from onyx.db.models import User
+    from onyx.error_handling.error_codes import OnyxErrorCode
+    from onyx.error_handling.exceptions import OnyxError
+    from onyx.integrations import service
+
+    request = Request("POST", "https://mcp.example.com/mcp")
+    upstream = HTTPStatusError(
+        "refused",
+        request=request,
+        response=Response(
+            403,
+            request=request,
+            headers={
+                "WWW-Authenticate": 'Bearer error_description="App not installed"'
+            },
+        ),
+    )
+
+    def fail(coroutine: Coroutine[Any, Any, object]) -> object:
+        coroutine.close()
+        raise upstream
+
+    monkeypatch.setattr(client, "run_async_sync_no_cancel", fail)
+    user = MagicMock(spec=User)
+    user.email = "admin@example.com"
+    with pytest.raises(OnyxError) as error:
+        service._discover_new_server(
+            "Tracker",
+            "https://mcp.example.com/mcp",
+            MCPTransport.STREAMABLE_HTTP,
+            None,
+            user,
+        )
+    assert error.value.error_code == OnyxErrorCode.CREDENTIAL_INVALID
+    assert error.value.detail.endswith("Error from Tracker: App not installed")
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 500])
+def test_discovery_raises_the_server_failure_unchanged(
     monkeypatch: pytest.MonkeyPatch,
     status: int,
 ) -> None:

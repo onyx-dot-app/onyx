@@ -144,7 +144,7 @@ test.describe("Integration access @exclusive", () => {
     const admin = new AdminIntegrationsPage(page);
     await admin.goto();
     await admin.expectIntegrationVisible(givenName);
-    await expect(admin.accessSetting(givenName)).toHaveText("Not available");
+    await expect(admin.accessSetting(givenName)).toHaveText("Restricted");
   });
 
   test("a member connects and disconnects an integration", async ({ page }) => {

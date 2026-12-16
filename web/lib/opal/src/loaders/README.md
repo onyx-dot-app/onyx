@@ -1,10 +1,11 @@
 # Loaders
 
-**Import:** `import { PageLoader, CardLoader, ChatInputLoader, ChatMessageLoader, DropdownLoader, LineLoader, SidebarLoader, TextLoader, IconLoader } from "@opal/loaders";`
+**Import:** `import { PageLoader, BlockLoader, CardLoader, ChatInputLoader, ChatMessageLoader, DropdownLoader, LineLoader, SidebarLoader, TextLoader, IconLoader } from "@opal/loaders";`
 
 | Loader              | Use it for                                                                                                                                      |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PageLoader`        | A page or route that is loading: the Onyx mark with a label, centered.                                                                          |
+| `BlockLoader`       | Content of unknown shape that has not loaded, such as a drawing: one shimmering block, 120px tall, with a card's rounding.                     |
 | `CardLoader`        | A card that has not loaded: a bordered card with a shimmering icon, title and description.                                                      |
 | `ChatInputLoader`   | A chat input that has not loaded: one shimmering block with the input bar's height and rounding.                                               |
 | `ChatMessageLoader` | A chat message that has not loaded: shimmering lines shaped like a user message (a bubble, at the inline end) or a reply (at the inline start). |
@@ -14,7 +15,15 @@
 | `TextLoader`        | Real text for a status still in progress: the text itself shimmers.                                                                             |
 | `IconLoader`        | An inline spinner, e.g. beside a label or in a row.                                                                                             |
 
-`LineLoader`, `CardLoader`, `ChatInputLoader`, `DropdownLoader` and `TextLoader` share one wave: 40% of the length but at least 40px, a 2s crossing whatever the length, then a 1s pause. Only the colours differ. The shimmer and the spinner hold still under reduced motion (the OS setting or `data-motion="reduced"`). `CardLoader`, `ChatInputLoader`, `DropdownLoader`, `LineLoader`, `SidebarLoader` and `IconLoader` announce themselves to screen readers with the Opal loading label; `TextLoader` shows real text, so it says nothing extra.
+`LineLoader`, `BlockLoader`, `CardLoader`, `ChatInputLoader`, `DropdownLoader` and `TextLoader` share one wave: 40% of the length but at least 40px, a 2s crossing whatever the length, then a 1s pause. Only the colours differ. The shimmer and the spinner hold still under reduced motion (the OS setting or `data-motion="reduced"`). `BlockLoader`, `CardLoader`, `ChatInputLoader`, `DropdownLoader`, `LineLoader`, `SidebarLoader` and `IconLoader` announce themselves to screen readers with the Opal loading label; `TextLoader` shows real text, so it says nothing extra.
+
+## BlockLoader
+
+```tsx
+<BlockLoader label={t("drawing")} />
+```
+
+Props: `label` (default: the Opal loading label). One shimmering block, 120px tall, with `rounding={12}`, marked `aria-busy`. The content replaces it in place. It fills its column.
 
 ## CardLoader
 

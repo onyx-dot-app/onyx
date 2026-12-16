@@ -319,7 +319,10 @@ the lifecycle lock live under `git rev-parse --git-common-dir`, in
 managed application processes before migrations, then starts the new code.
 `status` reports the active checkout. Other lifecycle commands require that checkout.
 
-Use `ods --isolated stack up` for separate data, ports, and per-worktree state under
+Use `ods --own-data stack up` to run several checkouts at the same time, each
+with its own data, on one set of shared servers (see **Own data on shared
+servers** below). Use `ods --isolated stack up` for a full container set of the
+worktree: its own Postgres, Redis, OpenSearch and object store, ports, and state under
 `git rev-parse --git-path ods-stack`. Repeat this flag with status and shutdown
 commands. Existing isolated datasets remain intact. On first shared startup,
 ODS reuses a single existing legacy project. If several exist, choose one
@@ -396,6 +399,57 @@ to choose another name for every service. `stop` signals only the groups it
 started, checked by pid, group and start time, and waits for every descendant
 to exit before it forgets a service. `down` also stops the Compose containers; volumes are kept.
 
+**Own data on shared servers** (`--own-data`): every own-data checkout on the
+machine uses one Compose project, `ods-servers`, with one Postgres, Redis,
+OpenSearch and object store. Each checkout keeps its data there under the
+names of its project, `data-<hash>-<directory>`:
+
+| Server | Data of one checkout |
+|--------|----------------------|
+| Postgres | The database `data_<hash>_<directory>`. Migrations run in this database only |
+| OpenSearch | Index names and search pipeline IDs that start with `data-<hash>-<directory>-` (`OPENSEARCH_INDEX_PREFIX`) |
+| Redis | Three databases (application, Celery results, Celery broker), from database 16 up. The shared Redis has 256 databases |
+| Object store | The bucket `data-<hash>-<directory>` |
+
+The checkout also has its own ports, application processes, state under
+`git rev-parse --git-path ods-stack-own-data`, and logs, as an isolated stack
+has. ODS writes these settings (`POSTGRES_DB`, `OPENSEARCH_INDEX_PREFIX`,
+`REDIS_DB_NUMBER`, `REDIS_DB_NUMBER_CELERY`,
+`REDIS_DB_NUMBER_CELERY_RESULT_BACKEND`, `S3_FILE_STORE_BUCKET_NAME`) to
+`.vscode/.env` with the ports, so tests and tools in the checkout use the same
+data. A shared or isolated stack in the checkout removes each setting whose
+value is the one that the own-data stack wrote, and keeps other values.
+
+- The first own-data `up` starts the servers. Later ones use the running
+  servers and never recreate a container, so the servers keep the images and
+  settings of the checkout that started them. Use `--isolated` to test a change
+  to the infrastructure containers.
+- The servers raise the Postgres connection limit to 1000 and give Redis 256
+  databases. A `minimal` stack holds about 40 Postgres connections, and each
+  worker adds more, so about 25 `minimal` stacks or fewer `default` stacks
+  fit. Past that, new connections fail with `too many clients`, and the
+  services of the stack that starts last fail their health checks. Redis
+  databases run out after 80 stacks, and `up` then fails with an error.
+- `start` and `restart` need the servers that `up` records. After `down`,
+  run `up` again.
+- `stop` keeps the servers. `down` keeps the checkout's data, and stops the
+  servers only when no other own-data stack uses them. Their volumes stay.
+- The checkout takes three free Redis databases on the first `up` after `down`,
+  and ODS empties them before use. The database, indexes and files stay until
+  the servers' volumes are deleted. `prune --volumes` keeps both: it reports
+  that an orphaned own-data stack kept its data, and it never deletes the
+  volumes of the shared servers. Delete them by hand only when no own-data
+  data is needed.
+- An ODS without own-data support (older than this mode) does not know the
+  servers. When the checkout that started them is removed, it can list them
+  as orphaned, and its `prune --volumes` can delete their volumes. Use the
+  same ODS version for all stacks on the machine.
+- `ods --own-data db ...` uses the checkout's database on the servers. `compose`,
+  `env` and `object-store migrate` refuse own-data checkouts, because these
+  have no containers of their own.
+- A backend without `OPENSEARCH_INDEX_PREFIX`, such as an older branch, uses
+  index names without a prefix. Two such checkouts share their indexes.
+
 **Profiles** (`--profile`):
 
 | Profile | Services |
@@ -451,14 +505,16 @@ the stack never leases 8000 and skips the bot when the port is taken.
 | `--skip-prepare` | `false` | Skip `uv sync` and `bun install` |
 | `--json` | `false` | Print the status as JSON |
 
-`--isolated` is a global option. Use it with status and shutdown commands too,
-for example `ods --isolated stack down`. Without it, commands use shared mode.
+`--isolated` and `--own-data` are global options. Use the same one with status
+and shutdown commands too, for example `ods --own-data stack down`. Without
+them, commands use shared mode.
 
 `status --json` reports the project, profile, phase (`preparing`, `infra`,
 `migrating`, `starting`, `ready`, `degraded`, `stopped`, `failed`), the leased
 ports, the URLs, each service with its state (`running`, `exited`, `skipped`),
 pid, health and log path, `model_server` (the shared model server project
-that the services use), and any errors. A service that exited or is
+that the services use), for an own-data stack `servers` and `data` (the
+settings above), and any errors. A service that exited or is
 unhealthy also carries `log_tail`, the last lines of its log, so an agent can
 read the failure from the status alone. Its exit code is 0 when the stack is
 ready, 2 when it is not, and 1 when the worktree has no stack.
@@ -483,8 +539,8 @@ state.
 
 | Status | Meaning |
 |--------|---------|
-| `orphaned` | No worktree owns the stack: its checkout or Compose directory is gone, or the directory is no longer a git worktree. For a shared model server: no stack whose containers run uses it |
-| `active` | Application processes run. For a shared model server: stacks use it |
+| `orphaned` | No worktree owns the stack: its checkout or Compose directory is gone, or the directory is no longer a git worktree. For a shared model server or the shared servers: no stack uses it |
+| `active` | Application processes run. For a shared model server or the shared servers: stacks use it |
 | `app-stopped` | Containers run, and `ods stack stop` stopped the application |
 | `infra-only` | Containers run, and no application process does |
 | `stopped` | Nothing runs (with `--all`) |
@@ -496,9 +552,13 @@ stopped stacks, and `--orphaned` shows only orphaned stacks. `--json` prints an
 array with the project, root, branch, mode, profile, phase, application and
 container counts, web URL, age, status, leases, errors, and `next`, the command
 that stops the stack. The text output prints the same command under the table.
-A shared model server has the mode `model-server` and lists the projects of
-the stacks that use it in `users`. Its `next` is empty while stacks use it,
-because the last of them stops it. The exit code is 3
+A shared model server has the mode `model-server`, and the shared servers
+have the mode `servers`. Each lists the projects of the stacks that use it in
+`users`. Its `next` is empty while stacks use it, because the last of them
+stops it. An own-data stack shows the containers of the shared servers. When
+only the volumes of the shared servers are left, `ls --all` shows them as
+`stopped`, and `prune` keeps them, because they hold the data of own-data
+stacks. The exit code is 3
 when `--orphaned` finds an orphan, and 1 when no source could be read.
 
 `ods stack down --project NAME` and `ods stack stop --project NAME` work from any
@@ -507,7 +567,9 @@ record and saved state, or else through its Docker labels. They stop the recorde
 processes, and `down` runs `docker compose -p NAME down` (volumes are kept),
 releases the stack's port leases, and removes the owner record of an orphan. They
 refuse a stack that still runs in an existing worktree unless you add `--force`.
-They also refuse a shared model server that stacks use, unless you add `--force`.
+They also refuse a shared model server or the shared servers while stacks use
+them, unless you add `--force`. For an own-data stack, `down --project` leaves
+the shared servers and keeps the data.
 `ods stack prune` runs `down --project` for every orphaned stack after a
 confirmation (`--yes` skips it). `--volumes` also deletes their Docker volumes,
 after a separate confirmation. A removed worktree whose stack was already down
@@ -518,8 +580,8 @@ removed worktree to them. When Docker cannot list the volumes, `prune` keeps
 every owner record. Docker keeps a volume that a container still uses, so
 `prune --volumes` lists the volumes again and keeps the owner record if any is left.
 
-`ods stack prune --idle 6h` also stops each isolated stack whose worktree had no
-activity for 6 hours. Activity is the stack start, a Git operation in the
+`ods stack prune --idle 6h` also stops each isolated or own-data stack whose
+worktree had no activity for 6 hours. Activity is the stack start, a Git operation in the
 worktree (commit, checkout, add, rebase), a change to a modified or untracked
 file, a deleted tracked file or directory, or a running coding agent (`claude`, `codex`, `opencode`, `cursor-agent`)
 whose working directory is in the worktree. Ignored files, such as service
@@ -542,6 +604,10 @@ error before stopping services.
 ```shell
 # Start everything a feature branch needs
 ods stack up
+
+# Run this checkout beside other checkouts, with its own data on the shared servers
+ods --own-data stack up
+ods --own-data stack down
 
 # The whole compound, as JSON for an agent
 ods stack up --profile full --json

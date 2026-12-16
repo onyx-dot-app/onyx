@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { ConfirmationModalLayout, Content, Section } from "@opal/layouts";
-import { SvgAlertTriangle, SvgShare, SvgXCircle } from "@opal/icons";
+import { SvgAlertTriangle, SvgShare, SvgTrash } from "@opal/icons";
 import {
   usePluginBulkSelection,
   type PluginNoun,
@@ -86,8 +86,8 @@ export function usePluginBulkActions({
           items: [
             {
               kind: "action",
-              id: "uninstall",
-              icon: SvgXCircle,
+              id: "delete",
+              icon: SvgTrash,
               title: bulkCopy("delete"),
               danger: true,
               disabled: selectedItems.some((item) => !item.can_delete),

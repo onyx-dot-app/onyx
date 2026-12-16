@@ -654,6 +654,13 @@ export class ChatPage {
     if (skills) await this.waitForChatSkills();
   }
 
+  async goBackToSession(sessionId: string): Promise<void> {
+    await this.page.goBack();
+    await this.page.waitForURL(
+      (url) => url.searchParams.get("chatId") === sessionId
+    );
+  }
+
   /** Shares the open chat with the organization and opens its shared view,
    *  where the viewer only reads the chat. */
   async openSharedView(): Promise<void> {

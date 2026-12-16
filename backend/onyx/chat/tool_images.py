@@ -1,7 +1,7 @@
-"""The images that tools returned, built into each model request from the file
-IDs that the tool calls keep. Nothing with the image bytes is saved, so each
-request decides from its own model and route whether an image goes in, and
-where."""
+"""The images that tools returned, or that code mode programs showed, built
+into each model request from the file IDs that the tool calls keep. Nothing
+with the image bytes is saved, so each request decides from its own model and
+route whether an image goes in, and where."""
 
 import base64
 import math
@@ -13,7 +13,6 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
 from onyx.agents.compaction import IMAGE_TOKEN_ESTIMATE
-from onyx.chat.tool_results import tool_result_parts
 from onyx.file_processing.image_summarization import (
     RESIZE_ABOVE_BYTES,
     downscaled_jpeg,
@@ -27,6 +26,7 @@ from onyx.llm.models import (
 )
 from onyx.prompts.chat_prompts import TOOL_IMAGE_LABEL, TOOL_IMAGE_MARKER
 from onyx.tools.models import CustomToolCallSummary
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.mcp.results import (
     MAX_MCP_IMAGE_BYTES,
     MAX_MCP_IMAGE_SIDE_PX,
@@ -74,14 +74,19 @@ class _Prepared(BaseModel):
 
 
 def tool_images(result: ToolResultMessage) -> list[ToolImage]:
-    """The images of a tool result, with those of the calls that a code mode
-    program made, in call order."""
+    """The images of a tool result: the image files of a tool call, or the
+    images that a code mode program showed with image(), in order. The files
+    of the calls that a program made go in only when it shows them."""
+    details = result.details
+    file_ids = (
+        [image.file_id for window in details.windows() for image in window.images]
+        if isinstance(details, CodeModeExecutionResult)
+        else [file.file_id for file in details.files or [] if is_image_file(file)]
+        if isinstance(details, CustomToolCallSummary)
+        else []
+    )
     return [
-        ToolImage(tool_name=part.tool_name, file_id=file.file_id)
-        for part in tool_result_parts(result)
-        if isinstance(part.details, CustomToolCallSummary)
-        for file in part.details.files or []
-        if is_image_file(file)
+        ToolImage(tool_name=result.tool_name, file_id=file_id) for file_id in file_ids
     ]
 
 

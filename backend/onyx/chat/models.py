@@ -154,6 +154,20 @@ class PromptMetadata(CompactionMetadata):
     is_reminder: bool = False
 
 
+class StepReplay(BaseModel):
+    """What a run that binds thinking to the conversation resends: each
+    earlier step's context before that step's message, by message id, and
+    the thinking of `thinking_ids` only."""
+
+    model_config = ConfigDict(frozen=True)
+    # The length of the history the contexts were built from. A shorter
+    # history was compacted, so its messages no longer match the thinking.
+    history_length: int
+    context: list[Message]
+    earlier_context: dict[str, list[Message]]
+    thinking_ids: frozenset[str]
+
+
 class ChatInputMetadata(InputMessageMetadata):
     """A user message accepted between steps, with the records of what it
     picked. The `<skill>` message of each pick follows it in history."""
@@ -605,6 +619,7 @@ class ChatInbox(BaseModel):
 
     branch: ChatBranch
     selected_response_id: int | None
+    selected_response_status: RunStatus | None = None
     # The running selected response and running background agents. Each can
     # have lost its owner; parked runs have none and are not listed.
     running_response_ids: list[int] = Field(default_factory=list)
@@ -1113,6 +1128,9 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
+    # The turn's chat session is an Onyx chat (OTHER_SURFACE_ORIGINS): its root
+    # agent's prompt has the Mermaid line, and it gets the visuals tools.
+    renders_rich_answers: bool
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
     mentions: list[RecordedMention]

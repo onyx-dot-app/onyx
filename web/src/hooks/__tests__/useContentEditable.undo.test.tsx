@@ -252,17 +252,7 @@ describe("useContentEditable undo/redo", () => {
     const tile = input().querySelector("[data-rich-tile]");
     expect(tile).not.toBeNull();
 
-    act(() => {
-      const removeBtn = tile!.querySelector("[data-rich-tile-remove]")!;
-      const event = new MouseEvent("mousedown", {
-        bubbles: true,
-        cancelable: true,
-      });
-      Object.defineProperty(event, "target", { value: removeBtn });
-      api.handleTileMouseDown(
-        event as unknown as React.MouseEvent<HTMLDivElement>
-      );
-    });
+    act(() => api.removeTile(tile as HTMLElement));
     expect(input().querySelector("[data-rich-tile]")).toBeNull();
 
     undo();
@@ -456,7 +446,7 @@ describe("paste tile edits", () => {
         target: tile,
       } as unknown as React.MouseEvent<HTMLDivElement>)
     );
-    act(() => api.updateTileText("edited\nx"));
+    act(() => api.updateTileText(tile, "edited\nx"));
 
     expect(tile).toHaveAttribute("aria-label", "Pasted text: edited, 2 lines");
   });

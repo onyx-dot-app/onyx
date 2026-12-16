@@ -18,6 +18,7 @@ its item as fits. A fold elsewhere only opens and closes.
 | `open`        | `boolean`                | —       | Whether the fold is open                                                                                                |
 | `keepMounted` | `boolean`                | `false` | Keep the children while closed (e.g. to keep form state)                                                                |
 | `id`          | `string`                 | —       | For a control that points at the fold with `aria-controls`                                                              |
+| `peek`        | `Spacing`                | —       | The height that a closed fold keeps, as a spacing step (`N / 4` rem), for long content that shows its start             |
 | `frame`       | `(content) => ReactNode` | —       | Wraps the content in a frame (e.g. a bordered box) that grows with the height and stays visible; only the content fades |
 | `children`    | `ReactNode`              | —       | The folded content                                                                                                      |
 
@@ -66,6 +67,10 @@ its item as fits. A fold elsewhere only opens and closes.
   which `keepMounted` makes always true). Style on `data-visible` for anything
   that must follow the height.
 - While closed or closing, the fold is `inert` and `aria-hidden`.
+- With `peek`, a closed fold is capped, not closed: it keeps the height of
+  its content up to the cap, keeps its children, does not fade, and is not
+  `inert`. Content shorter than the cap shows whole. The fold animates its
+  `max-height` between the cap and the full height.
 - `CardFold` (`Card` and `SelectCard`) passes its bordered body as the `frame`.
 - `Card`, `SelectCard`, `Collapsible`, `Divider` (foldable) and `MessageCard`
   (its bottom section) all fold with it.

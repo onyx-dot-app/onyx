@@ -30,6 +30,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     StubResultType,
 )
 from onyx.tools.tool_implementations.code_mode.sandbox import (
+    IMAGE_STUB,
     PRELUDE_STUBS,
     SANDBOX_NAMES,
     TOOLS_NAMESPACE,
@@ -80,7 +81,7 @@ ANY = "Any"
 _TYPING_NAMES = ("Any", "Literal", "NotRequired", "TypedDict")
 _STUB_HEADER = (
     f"from typing import {', '.join(_TYPING_NAMES)}\n\n\n{STORE_STUBS}\n\n\n"
-    f"{YIELD_CONTROL_STUB}"
+    f"{YIELD_CONTROL_STUB}\n\n\n{IMAGE_STUB}"
 )
 
 # The stub of the `tools` module: a class, so the type checker checks
