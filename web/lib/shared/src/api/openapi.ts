@@ -1799,6 +1799,23 @@ export interface paths {
         patch: operations["update_user_appearance_api"];
         trace?: never;
     };
+    "/user/theme-colors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update User Theme Colors Api */
+        patch: operations["update_user_theme_colors_api"];
+        trace?: never;
+    };
     "/user/chat-background": {
         parameters: {
             query?: never;
@@ -17230,6 +17247,12 @@ export interface components {
          *     NOTE: don't put anything sensitive in here, as this is accessible without auth.
          */
         EnterpriseSettings: {
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
             /** Application Name */
             application_name?: string | null;
             /**
@@ -17269,12 +17292,6 @@ export interface components {
             custom_help_link_url?: string | null;
             /** Custom Help Link Label */
             custom_help_link_label?: string | null;
-            /** Theme Base Color */
-            theme_base_color?: string | null;
-            /** Theme Accent Color */
-            theme_accent_color?: string | null;
-            /** Theme Contrast */
-            theme_contrast?: number | null;
         };
         /**
          * EntitySpecResponse
@@ -26105,6 +26122,18 @@ export interface components {
             heading?: string | null;
         };
         /**
+         * ThemeColors
+         * @description None follows the workspace theme for a user, and the stock theme for the workspace.
+         */
+        ThemeColors: {
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
+        };
+        /**
          * ThemePreference
          * @enum {string}
          */
@@ -27243,6 +27272,12 @@ export interface components {
             language?: string | null;
             /** Chat Background */
             chat_background?: string | null;
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
             default_app_mode: components["schemas"]["DefaultAppMode"];
             default_browser: components["schemas"]["DefaultBrowser"];
             interface_font: components["schemas"]["InterfaceFont"];
@@ -29216,6 +29251,7 @@ export type TestImageGenerationRequest = components['schemas']['TestImageGenerat
 export type TestLlmRequest = components['schemas']['TestLLMRequest'];
 export type TestUpsertRequest = components['schemas']['TestUpsertRequest'];
 export type TextSection = components['schemas']['TextSection'];
+export type ThemeColors = components['schemas']['ThemeColors'];
 export type ThemePreference = components['schemas']['ThemePreference'];
 export type ThemePreferenceRequest = components['schemas']['ThemePreferenceRequest'];
 export type Tier = components['schemas']['Tier'];
@@ -32545,6 +32581,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AppearanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_theme_colors_api: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThemeColors"];
             };
         };
         responses: {

@@ -48,6 +48,15 @@ export function isHexColor(value: string): boolean {
   return HEX_COLOR.test(value);
 }
 
+/** Lowercase, as the backend stores it, so saved and unsaved values compare equal. */
+export function hexColorOrNull(value: string | null): string | null {
+  return value && isHexColor(value) ? value.toLowerCase() : null;
+}
+
+// The stock light-mode page and primary colors, shown when no color is set.
+export const STOCK_BASE_COLOR = "#ffffff";
+export const STOCK_ACCENT_COLOR = "#1c1c1c";
+
 type ThemeSettings = Pick<
   EnterpriseSettings,
   "theme_base_color" | "theme_accent_color" | "theme_contrast"
@@ -60,6 +69,17 @@ export function themeColorsOf(
     base: settings?.theme_base_color || null,
     accent: settings?.theme_accent_color || null,
     contrast: settings?.theme_contrast ?? null,
+  };
+}
+
+export function mergeThemeColors(
+  workspace: ThemeColors,
+  user: ThemeColors
+): ThemeColors {
+  return {
+    base: user.base ?? workspace.base,
+    accent: user.accent ?? workspace.accent,
+    contrast: user.contrast ?? workspace.contrast,
   };
 }
 

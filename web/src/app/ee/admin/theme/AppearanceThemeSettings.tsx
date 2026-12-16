@@ -11,7 +11,6 @@ import {
   InputSwitch,
   Tabs,
   Badge,
-  Popover,
   Text,
 } from "@opal/components";
 import Preview from "@/app/ee/admin/theme/Preview";
@@ -39,12 +38,13 @@ import {
   DEFAULT_CONTRAST,
   MAX_CONTRAST,
   MIN_CONTRAST,
-  isHexColor,
+  STOCK_ACCENT_COLOR,
+  STOCK_BASE_COLOR,
   themeColorsOf,
 } from "@/lib/settings/themeColors";
 import { PaneSlider } from "@/sections/model-selector/setting-controls";
-import { HexColorPicker } from "react-colorful";
-import type { IconProps, RichStr } from "@opal/types";
+import type { RichStr } from "@opal/types";
+import ThemeColorInput from "@/sections/theme/ThemeColorInput";
 
 interface AppearanceThemeSettingsProps {
   selectedLogo: File | null;
@@ -388,7 +388,7 @@ export const AppearanceThemeSettings = forwardRef<
           name="theme_base_color"
           label={t("colors.base.label")}
           description={t("colors.base.description")}
-          placeholder="#ffffff"
+          placeholder={STOCK_BASE_COLOR}
           inputRef={baseColorInputRef}
           enterpriseTier={enterpriseTier}
         />
@@ -396,7 +396,7 @@ export const AppearanceThemeSettings = forwardRef<
           name="theme_accent_color"
           label={t("colors.accent.label")}
           description={t("colors.accent.description")}
-          placeholder="#1c1c1c"
+          placeholder={STOCK_ACCENT_COLOR}
           inputRef={accentColorInputRef}
           enterpriseTier={enterpriseTier}
         />
@@ -879,22 +879,6 @@ export const AppearanceThemeSettings = forwardRef<
   );
 });
 
-function SvgColorSwatch({ size, ...props }: IconProps) {
-  return (
-    <svg viewBox="0 0 16 16" width={size} height={size} {...props}>
-      <rect
-        x="1"
-        y="1"
-        width="14"
-        height="14"
-        rx="3"
-        fill="var(--swatch-color)"
-        stroke="var(--border-02)"
-      />
-    </svg>
-  );
-}
-
 interface ThemeValues {
   theme_base_color: string;
   theme_accent_color: string;
@@ -1012,13 +996,7 @@ function ThemeColorField({
 }: ThemeColorFieldProps) {
   const t = useTranslations("admin.theme");
   const { values, errors, setFieldValue } = useFormikContext<ThemeValues>();
-  const value = values[name];
   const error = errors[name];
-  // An empty or invalid field shows the light-mode stock color.
-  const shownColor = isHexColor(value) ? value : placeholder;
-  const swatchStyle: React.CSSProperties & Record<"--swatch-color", string> = {
-    "--swatch-color": shownColor,
-  };
 
   return (
     <FormField state={error ? "error" : "idle"} className="flex-1">
@@ -1029,44 +1007,16 @@ function ThemeColorField({
         {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
       </FormField.Label>
       <FormField.Control asChild>
-        <InputTypeIn
+        <ThemeColorInput
           ref={inputRef}
           data-label={`${name}-input`}
-          monospace
-          clearButton
           placeholder={placeholder}
+          pickerLabel={t("colors.picker.tooltip")}
           tooltip={enterpriseTier ? undefined : t("colors.enterpriseTooltip")}
-          variant={!enterpriseTier ? "disabled" : error ? "error" : undefined}
-          leftChildren={
-            <div style={swatchStyle}>
-              <Popover>
-                <Popover.Trigger asChild>
-                  <Button
-                    icon={SvgColorSwatch}
-                    prominence="internal"
-                    size="sm"
-                    disabled={!enterpriseTier}
-                    tooltip={t("colors.picker.tooltip")}
-                    aria-label={t("colors.picker.tooltip")}
-                  />
-                </Popover.Trigger>
-                <Popover.Content
-                  align="start"
-                  padding={2}
-                  // A click here bubbles through the portal to the field, which
-                  // would take focus and close the picker mid-drag.
-                  onClick={(event) => event.preventDefault()}
-                >
-                  <HexColorPicker
-                    color={shownColor}
-                    onChange={(color) => setFieldValue(name, color)}
-                  />
-                </Popover.Content>
-              </Popover>
-            </div>
-          }
-          value={value}
-          onChange={(e) => setFieldValue(name, e.target.value.trim())}
+          disabled={!enterpriseTier}
+          variant={error ? "error" : undefined}
+          value={values[name]}
+          onValueChange={(value) => setFieldValue(name, value)}
         />
       </FormField.Control>
       <FormField.Description>

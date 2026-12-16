@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from ee.onyx.db.scim import ScimDAL
 from ee.onyx.db.user_tenant_mapping import resolve_tenant_id
 from ee.onyx.server.enterprise_settings.models import (
-    THEME_FIELDS,
     AnalyticsScriptUpload,
     EnterpriseSettings,
 )
@@ -45,7 +44,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import resolve_inline_disposition
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
-from onyx.server.settings.models import Tier
+from onyx.server.settings.models import THEME_FIELDS, Tier
 from onyx.server.settings.tier_order import tier_at_least
 from onyx.server.utils import BasicAuthenticationError
 from onyx.utils.file import FileWithMimeType

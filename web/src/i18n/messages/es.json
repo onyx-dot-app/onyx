@@ -15780,6 +15780,26 @@
       "dynamicConversations": {
         "title": "Conversaciones dinámicas",
         "description": "Carga y descarga mensajes al desplazarte por conversaciones largas. Esto mejora el rendimiento, pero los lectores de pantalla no pueden acceder a los mensajes descargados. Desactívalo para mantener todos los mensajes cargados."
+      },
+      "colors": {
+        "accent": {
+          "description": "Rellena los botones y el logotipo, y colorea los enlaces y los elementos seleccionados. Onyx lo aclara u oscurece cuando hace falta para que siga siendo legible.",
+          "title": "Color de acento"
+        },
+        "base": {
+          "description": "El fondo de la página. Todas las superficies, bordes y tonos de texto se generan a partir de él. El modo claro muestra una base clara tal como se eligió y el modo oscuro una oscura. El otro modo conserva su tono.",
+          "title": "Color base"
+        },
+        "contrast": {
+          "description": "Cuánto se separa el texto del fondo. El ajuste más bajo mantiene el texto legible.",
+          "title": "Contraste"
+        },
+        "description": "Tus propios colores. Un campo vacío sigue los colores del espacio de trabajo.",
+        "picker": {
+          "tooltip": "Elegir un color"
+        },
+        "reset": "Restablecer",
+        "title": "Colores"
       }
     },
     "chats": {

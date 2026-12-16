@@ -3,9 +3,11 @@
 import { useSettings } from "@/lib/settings/hooks";
 import {
   ThemeColors,
+  mergeThemeColors,
   themeColorsCss,
   themeColorsOf,
 } from "@/lib/settings/themeColors";
+import { useUser } from "@/providers/UserProvider";
 
 interface ThemeColorsStyleProps {
   colors: ThemeColors;
@@ -18,19 +20,22 @@ export function ThemeColorsStyle({ colors, complete }: ThemeColorsStyleProps) {
   return css ? <style>{css}</style> : null;
 }
 
-interface WorkspaceThemeColorsProps {
-  serverColors: ThemeColors;
+interface AppThemeColorsProps {
+  serverWorkspaceColors: ThemeColors;
+  serverUserColors: ThemeColors;
 }
 
-// `serverColors` paints the first render, then the settings fetch takes over
-// so a save shows without a reload.
-export function WorkspaceThemeColors({
-  serverColors,
-}: WorkspaceThemeColorsProps) {
+// The server values paint the first render, then the settings and /me fetches
+// take over so a save shows without a reload.
+export function AppThemeColors({
+  serverWorkspaceColors,
+  serverUserColors,
+}: AppThemeColorsProps) {
   const { enterprise } = useSettings();
-  return (
-    <ThemeColorsStyle
-      colors={enterprise ? themeColorsOf(enterprise) : serverColors}
-    />
-  );
+  const preferences = useUser().user?.preferences;
+  const workspace = enterprise
+    ? themeColorsOf(enterprise)
+    : serverWorkspaceColors;
+  const user = preferences ? themeColorsOf(preferences) : serverUserColors;
+  return <ThemeColorsStyle colors={mergeThemeColors(workspace, user)} />;
 }
