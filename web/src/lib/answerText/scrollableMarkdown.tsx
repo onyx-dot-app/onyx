@@ -91,15 +91,24 @@ export function MarkdownTable({
     let maxScroll = 0;
     const updateFade = () => {
       // RTL reports a negative scrollLeft, LTR a positive one.
-      const faded = Math.abs(el.scrollLeft) < maxScroll - 2;
-      if (wrap.hasAttribute("data-overflows") !== faded) {
-        wrap.toggleAttribute("data-overflows", faded);
-      }
+      const fromStart = Math.abs(el.scrollLeft);
+      wrap.toggleAttribute("data-overflows", fromStart < maxScroll - 2);
+      // The pinned header row and first column take a fill once cells
+      // scroll under them.
+      wrap.toggleAttribute("data-scrolled", fromStart > 0);
+      wrap.toggleAttribute("data-scrolled-down", el.scrollTop > 0);
     };
     const measure = () => {
       const available = el.clientWidth;
       const content = el.scrollWidth;
       maxScroll = content - available;
+      const head = el.querySelector("thead");
+      if (head) {
+        wrap.style.setProperty(
+          "--markdown-table-head-height",
+          `${head.getBoundingClientRect().height}px`
+        );
+      }
       if (maxScroll > 0) {
         // The viewport modal reserves a 1rem margin and a 1px border on each side.
         const rem =
@@ -157,18 +166,25 @@ export function MarkdownTable({
       data-copyable={node ? "" : undefined}
     >
       <Hoverable.Root group="markdownTable">
-        {canExpand && (
-          <div className="markdown-table-toolbar">
-            <Button
-              icon={SvgMaximize2}
-              size="sm"
-              prominence="tertiary"
-              tooltip={t("markdownTable.expandButton.label")}
-              aria-label={t("markdownTable.expandButton.label")}
-              aria-haspopup="dialog"
-              onClick={() => modal.toggle(true)}
-            />
-            {copyButton}
+        {/* Before the scroller, so the keyboard reaches the actions first. */}
+        {(canExpand || copyButton) && (
+          <div className="markdown-table-copy">
+            <Hoverable.Item group="markdownTable" variant="appear-on-hover">
+              <div className="markdown-table-copy-surface">
+                {canExpand && (
+                  <Button
+                    icon={SvgMaximize2}
+                    size="sm"
+                    prominence="tertiary"
+                    tooltip={t("markdownTable.expandButton.label")}
+                    aria-label={t("markdownTable.expandButton.label")}
+                    aria-haspopup="dialog"
+                    onClick={() => modal.toggle(true)}
+                  />
+                )}
+                {copyButton}
+              </div>
+            </Hoverable.Item>
           </div>
         )}
         <div
@@ -181,13 +197,6 @@ export function MarkdownTable({
         >
           {renderedTable}
         </div>
-        {!canExpand && copyButton && (
-          <div className="markdown-table-copy">
-            <Hoverable.Item group="markdownTable" variant="appear-on-hover">
-              <div className="markdown-table-copy-surface">{copyButton}</div>
-            </Hoverable.Item>
-          </div>
-        )}
       </Hoverable.Root>
       <modal.Provider>
         <Modal open={modal.isOpen} onOpenChange={modal.toggle}>
@@ -214,5 +223,31 @@ export function MarkdownTable({
         </Modal>
       </modal.Provider>
     </div>
+  );
+}
+
+/** Table cells hold their text in a block, so the text's own 2px padding
+ * applies to every wrapped line. */
+export function MarkdownTableHeaderCell({
+  node,
+  children,
+  ...props
+}: React.ComponentProps<"th"> & ExtraProps) {
+  return (
+    <th {...props}>
+      <span className="markdown-table-cell-text">{children}</span>
+    </th>
+  );
+}
+
+export function MarkdownTableCell({
+  node,
+  children,
+  ...props
+}: React.ComponentProps<"td"> & ExtraProps) {
+  return (
+    <td {...props}>
+      <span className="markdown-table-cell-text">{children}</span>
+    </td>
   );
 }
