@@ -111,7 +111,7 @@ function ImageFileCard({
   removable,
   uploadProgress,
 }: ImageFileCardProps) {
-  const sizeClass = compact ? "h-11 w-11" : "h-20 w-20";
+  const sizeClass = compact ? "h-9 w-9" : "h-18 w-18";
   const loaderSize = compact ? "h-5 w-5" : "h-8 w-8";
   const iconSize = compact ? "h-5 w-5" : "h-8 w-8";
   const [imgError, setImgError] = useState(false);
@@ -122,12 +122,11 @@ function ImageFileCard({
     >
       <FileThumbnail
         className={cn(
-          sizeClass,
+          // The frame of a file card (`AttachmentItemButton` in a bordered
+          // container): its border, radius and padding. In compact form the
+          // two have one height.
           // `block`: an inline box adds the line's descender space below it.
-          // The box clips the image, so the image follows the inner edge of
-          // the border.
-          "block overflow-hidden rounded-08 border border-border-01",
-          isProcessing && "bg-background-neutral-02",
+          "block rounded-12 border border-border-01 p-1",
           onFileClick && !isProcessing && "cursor-pointer hover:opacity-90"
         )}
         label={file.name}
@@ -135,26 +134,35 @@ function ImageFileCard({
           onFileClick && !isProcessing ? () => onFileClick(file) : undefined
         }
       >
-        {uploadProgress !== undefined ? (
-          <Section>
-            <ProgressRing value={uploadProgress} max={1} />
-          </Section>
-        ) : isProcessing || !imageUrl ? (
-          <div className="h-full w-full flex items-center justify-center">
-            <IconLoader className={loaderSize} />
-          </div>
-        ) : imgError ? (
-          <div className="h-full w-full flex items-center justify-center">
-            <SvgFileText className={iconSize} />
-          </div>
-        ) : (
-          <img
-            src={imageUrl}
-            alt={file.name}
-            className="h-full w-full object-cover"
-            onError={() => setImgError(true)}
-          />
-        )}
+        {/* The tile of a file card: it clips the image to its radius. */}
+        <div
+          className={cn(
+            sizeClass,
+            "overflow-hidden rounded-08",
+            isProcessing && "bg-background-neutral-02"
+          )}
+        >
+          {uploadProgress !== undefined ? (
+            <Section>
+              <ProgressRing value={uploadProgress} max={1} />
+            </Section>
+          ) : isProcessing || !imageUrl ? (
+            <div className="h-full w-full flex items-center justify-center">
+              <IconLoader className={loaderSize} />
+            </div>
+          ) : imgError ? (
+            <div className="h-full w-full flex items-center justify-center">
+              <SvgFileText className={iconSize} />
+            </div>
+          ) : (
+            <img
+              src={imageUrl}
+              alt={file.name}
+              className="h-full w-full object-cover"
+              onError={() => setImgError(true)}
+            />
+          )}
+        </div>
       </FileThumbnail>
     </Removable>
   );
