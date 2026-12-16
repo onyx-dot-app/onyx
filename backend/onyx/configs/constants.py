@@ -137,6 +137,8 @@ KV_TABULAR_RECHUNK_PROGRESS_KEY = "tabular_rechunk_progress"
 KV_SUGGESTED_QUESTIONS_POOL_KEY = "suggested_questions_pool"
 KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
 KV_PLAYGROUND_ONBOARDING_KEY = "playground_onboarding"
+# Formatted with the user id: the lifecycle emails sent to that person.
+KV_LIFECYCLE_EMAILS_KEY = "lifecycle_emails:{}"
 
 # NOTE: we use this timeout / 4 in various places to refresh a lock
 # might be worth separating this timeout into separate timeouts for each situation
@@ -879,6 +881,9 @@ class OnyxCeleryTask:
     # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
     GENERATE_SUGGESTED_QUESTIONS_FOR_USER = "generate_suggested_questions_for_user"
+
+    # Playground emails
+    PLAYGROUND_SEND_DUE_EMAIL = "playground_send_due_email"
 
     # Published file indexing
     CHECK_FOR_CHAT_ARTIFACT_INDEXING = "check_for_chat_artifact_indexing"
