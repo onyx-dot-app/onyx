@@ -261,6 +261,19 @@ describe("toggleMark", () => {
     expect(el.textContent).toBe("***word***");
   });
 
+  it("keeps the direction of a backward selection", () => {
+    const el = mount("word");
+    const text = present(el.firstChild);
+    const selection = present(window.getSelection());
+    selection.setBaseAndExtent(text, 4, text, 0);
+    toggleMark(el, "**");
+    expect(el.textContent).toBe("**word**");
+    expect(selection.toString()).toBe("word");
+    const range = selection.getRangeAt(0);
+    expect(selection.focusNode).toBe(range.startContainer);
+    expect(selection.focusOffset).toBe(range.startOffset);
+  });
+
   it("inserts an empty pair around a caret", () => {
     const el = mount("ab");
     select(el.firstChild, 1);
