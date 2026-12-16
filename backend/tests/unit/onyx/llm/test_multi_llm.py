@@ -513,7 +513,7 @@ def test_claude_only_in_deployment_name_omits_temperature_and_reasons() -> None:
 
         kwargs = mock_completion.call_args.kwargs
         assert "temperature" not in kwargs
-        assert kwargs["thinking"] == {"type": "adaptive"}
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": "high"}
 
 
@@ -549,6 +549,7 @@ def test_openai_only_in_deployment_name_uses_responses_bridge() -> None:
     "model_name",
     [
         "claude-opus-4-7",
+        "claude-opus-5-5",
         "claude-opus-4-8",
         "claude-fable-5",
         "claude-5-fable",
@@ -594,7 +595,7 @@ def test_claude_adaptive_thinking_uses_output_config(
         list(llm.stream_raw(messages, reasoning_effort=reasoning_effort))
 
         kwargs = mock_completion.call_args.kwargs
-        assert kwargs["thinking"] == {"type": "adaptive"}
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": expected_effort}
         assert "budget_tokens" not in kwargs["thinking"]
 
@@ -619,7 +620,7 @@ def test_claude_adaptive_thinking_stays_on_after_tool_call() -> None:
         list(llm.stream_raw(_tool_cycle_prompt(), reasoning_effort=ReasoningEffort.LOW))
 
         kwargs = mock_completion.call_args.kwargs
-        assert kwargs["thinking"] == {"type": "adaptive"}
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": "low"}
 
 
@@ -677,6 +678,7 @@ def test_thinking_bound_to_the_conversation_drops_mismatched_blocks(
     if drops_mismatched_thinking:
         assert kwargs["thinking"] == {
             "type": "adaptive",
+            "display": "summarized",
             "block_binding": {"prefix_mismatch_behavior": "drop_block"},
         }
         assert "thinking-binding-controls-2026-08-01" in beta.split(",")
