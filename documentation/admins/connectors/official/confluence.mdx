@@ -57,6 +57,8 @@ First, complete the authentication steps in the guide for your deployment. Then 
     Keep **Include Attachments** enabled to index files and images attached to the indexed pages. Image attachments also need image processing enabled under **Admin Panel → Index Settings**. Disable attachment processing when you want only page text and comments.
 
     An attachment larger than 10 MB, or whose extracted text is longer than 200,000 characters, is skipped. Set `CONFLUENCE_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD` and `CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD` to change these limits.
+
+    An attachment with no extractable text is also skipped. For example, a scanned PDF, or a PDF whose fonts do not map their characters to Unicode. To index such a PDF, run OCR on it and upload it again.
   </Step>
   <Step title="Choose who can see the pages">
     Under **Document Access**, choose **Everyone in Your Organization**, **Specific Groups**, or **Sync with Confluence**. **Sync with Confluence** mirrors Confluence space permissions, page restrictions, and inherited ancestor restrictions.
