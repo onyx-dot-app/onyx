@@ -32,6 +32,7 @@ from onyx.db.chat import get_selected_branch
 from onyx.db.chat_inputs import (
     agent_waits,
     read_chat_inbox,
+    read_run_inputs,
     withdraw_agent_result__no_commit,
 )
 from onyx.db.chat_subagents import load_session_agent_metadata
@@ -806,10 +807,11 @@ def test_an_agent_that_waits_for_the_user_holds_only_a_wait_call(
     wakes: bool,
 ) -> None:
     """A parked agent waits for a person. A Claude step's finished results
-    start a follow-up without it, and a `wait_agent` call keeps holding them."""
+    start a follow-up without it, which reads them, and a `wait_agent` call
+    keeps holding them."""
     workers = Workers(("alpha", "beta"), family=family)
     _start(chat, owner, workers, monkeypatch)
-    _finish(db_session, chat, workers, "alpha")
+    alpha_id = _finish(db_session, chat, workers, "alpha").chat_session_id
     assert read_chat_inbox(db_session, chat.id).next_turn is None
     # Beta parks only in this transaction, so its live run never sees it.
     beta = _worker_responses(db_session, chat.id)["beta"]
@@ -818,6 +820,15 @@ def test_an_agent_that_waits_for_the_user_holds_only_a_wait_call(
     db_session.flush()
     try:
         woke = read_chat_inbox(db_session, chat.id).next_turn is not None
+        _, branch = get_selected_branch(db_session, chat.id)
+        _, follow_up_reads = read_run_inputs(
+            db_session,
+            str(chat.id),
+            str(branch.message_ids[-1]),
+            branch.message_ids,
+            branch.message_ids,
+            follow_up=True,
+        )
     finally:
         db_session.rollback()
     _finish(db_session, chat, workers, "beta")
@@ -825,6 +836,8 @@ def test_an_agent_that_waits_for_the_user_holds_only_a_wait_call(
     [follow_up] = _follow_ups(db_session, chat.id)
     assert follow_up.message == "Answer with alpha, beta"
     assert woke is wakes
+    finished = [r.agent_id for r in follow_up_reads if r.status.is_terminal]
+    assert finished == ([alpha_id] if wakes else [])
 
 
 @pytest.mark.usefixtures("idle_turn_work")

@@ -625,6 +625,15 @@ def _results_on_branch(branch_ids: Collection[int]) -> ColumnElement[bool]:
     )
 
 
+def _source_parked() -> ColumnElement[bool]:
+    """`AgentResultState.parked` of the joined source response: `SUSPENDED`
+    with a checkpoint."""
+    return and_(
+        ChatMessage.response_status == RunStatus.SUSPENDED,
+        exists().where(ChatResponseCheckpoint.chat_message_id == ChatMessage.id),
+    )
+
+
 def agent_result_states(
     session: Session,
     visible_ids: Collection[int],
@@ -639,16 +648,9 @@ def agent_result_states(
             ChatInput.root_response_id.label("root_response_id"),
             ChatMessage.response_status.label("status"),
             ChatMessage.response_failure.label("failure"),
-            and_(
-                ChatMessage.response_status == RunStatus.SUSPENDED,
-                ChatResponseCheckpoint.chat_message_id.is_not(None),
-            ).label("parked"),
+            _source_parked().label("parked"),
         )
         .join(ChatMessage, ChatMessage.id == ChatInput.source_response_id)
-        .outerjoin(
-            ChatResponseCheckpoint,
-            ChatResponseCheckpoint.chat_message_id == ChatMessage.id,
-        )
         .where(_results_on_branch(visible_ids))
         .order_by(ChatInput.id)
     )
@@ -1007,6 +1009,7 @@ def read_run_inputs(
             ChatMessage.chat_session_id,
             ChatMessage.response_status,
             ChatMessage.response_failure,
+            _source_parked(),
         )
         .outerjoin(ChatMessage, ChatMessage.id == ChatInput.source_response_id)
         .where(ChatInput.recipient_session_id == UUID(agent_id), reads)
@@ -1014,7 +1017,7 @@ def read_run_inputs(
     ).all()
     messages: list[UserMessage] = []
     results: list[AgentResultState] = []
-    for row, source_agent_id, status, failure in rows:
+    for row, source_agent_id, status, failure, parked in rows:
         if row.source == InputSource.AGENT_RESULT:
             if (
                 row.source_response_id is None
@@ -1031,6 +1034,7 @@ def read_run_inputs(
                     root_response_id=row.root_response_id,
                     status=status,
                     failure=failure,
+                    parked=parked,
                 )
             )
             continue
