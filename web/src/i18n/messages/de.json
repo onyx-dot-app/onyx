@@ -17560,8 +17560,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "Prüfung ausstehend",
-        "invalid": "Ungültig"
+        "pending": "Prüfung ausstehend"
       },
       "menu": {
         "label": "Mehr zu {name}",

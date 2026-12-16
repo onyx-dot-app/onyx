@@ -68,8 +68,11 @@ function SplitCard({
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     // A selection, such as one that a double-click leaves, would start a
-    // native drag that ends the resize after a few pixels.
+    // native drag that ends the resize after a few pixels. Cancelling the
+    // default also stops the click from focusing the divider, so focus it
+    // here for the arrow keys.
     event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
     window.getSelection()?.removeAllRanges();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, rem: asideRem };

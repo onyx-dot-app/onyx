@@ -17560,8 +17560,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "검토 대기 중",
-        "invalid": "유효하지 않음"
+        "pending": "검토 대기 중"
       },
       "menu": {
         "label": "{name} 추가 작업",

@@ -1801,6 +1801,31 @@ test("Uninstall on a skill the owner can delete only turns it off", async () => 
   ).toBe(false);
 });
 
+test("keeps Uninstall pending until the server answers, then shows Install", async () => {
+  const answer = deferred<unknown>();
+  const skill = detail({
+    user_permission: "OWNER",
+    owner: { id: "user-me", email: "me@example.com" },
+    enabled: true,
+  });
+  open(skill, undefined, undefined, {
+    "PUT /api/plugins/custom-1/enabled": () => answer.promise,
+  });
+  const copy = messages.customize.skills.menu;
+  const user = setupUser();
+
+  await user.click(await screen.findByRole("button", { name: copy.uninstall }));
+  const uninstall = screen.getByRole("button", { name: copy.uninstall });
+  expect(within(uninstall).getByRole("status")).toBeInTheDocument();
+  expect(uninstall).toBeEnabled();
+
+  answer.resolve({ ...skill, enabled: false });
+  const install = await screen.findByRole("button", { name: copy.install });
+  await waitFor(() =>
+    expect(within(install).queryByRole("status")).not.toBeInTheDocument()
+  );
+});
+
 describe("Install", () => {
   const installCopy = messages.customize.skills.menu;
 
@@ -1839,7 +1864,7 @@ describe("Install", () => {
     return new Response(JSON.stringify(body), { status });
   }
 
-  test("shows the skill installed and pending until the server answers", async () => {
+  test("keeps Install pending until the server answers, then shows Uninstall", async () => {
     const answer = deferred<unknown>();
     const { fetchMock, skill } = openInstallable(() => answer.promise);
     const user = setupUser();
@@ -1847,13 +1872,12 @@ describe("Install", () => {
     await user.click(
       await screen.findByRole("button", { name: installCopy.install })
     );
-    const uninstall = screen.getByRole("button", {
-      name: installCopy.uninstall,
-    });
-    // In flight: the loader, the usual look, and no second request.
-    expect(within(uninstall).getByRole("status")).toBeInTheDocument();
-    expect(uninstall).toBeEnabled();
-    await user.click(uninstall);
+    const install = screen.getByRole("button", { name: installCopy.install });
+    // In flight: the clicked label, the loader, the usual look, and no
+    // second request.
+    expect(within(install).getByRole("status")).toBeInTheDocument();
+    expect(install).toBeEnabled();
+    await user.click(install);
 
     answer.resolve({ ...skill, enabled: true });
     await waitFor(() =>

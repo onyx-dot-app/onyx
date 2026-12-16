@@ -320,11 +320,12 @@
   starts with a row that keeps all of them. The group filter offers the
   groups of the chosen marketplace; the audience filter keys on
   `sections/skills/useSkillAudience.ts:audienceKind`; Name through `AdminNameCell`, with one
-  badge (Not valid, Pending review or Unpublished changes; no Required
-  badge, since Audience says Required),
+  badge (Has errors from `useSkillStatusBadge`, Pending review or
+  Unpublished changes; no Required badge, since Audience says Required),
   Marketplace, Version, Capabilities on Admin Plugins (counts of skills,
   needs and hooks), a hidden Updated column, Audience (the install setting
-  or who has access), row menu (`lib/skills/hooks.ts:useAdminRowMenu`:
+  or who has access; on a phone the column hides and the audience takes
+  the name's description line), row menu (`lib/skills/hooks.ts:useAdminRowMenu`:
   Upload new version and Version history on Admin Plugins, Installation
   for a global `MANAGE_PLUGINS` holder through
   `PATCH /api/plugins/{id}/share`, Copy link) with Share and
@@ -359,8 +360,9 @@
   button; Uninstall, Disconnect or Disconnect my account as a plain
   secondary) or a plain primary action on a list page (Add on the
   marketplace list); `{ reason }` shows text such as "Used by" in its place.
-  In flight, the button shows its loader, keeps its look and ignores clicks,
-  with no disabled state. Then the "…" `overflow` menu, only when it has
+  In flight, the button keeps the label and look of the action that was
+  clicked (an optimistic toggle does not flip it), shows its loader and
+  ignores clicks, with no disabled state. Then the "…" `overflow` menu, only when it has
   items. Labeled buttons never have an icon; only the gear, the trash and
   the "…" do, and the slot types take no icon. An empty slot takes no space.
   A lasting block (Required, Always on)

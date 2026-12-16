@@ -70,13 +70,22 @@ function FactsCard({ facts, footer }: FactsCardProps) {
         .filter((fact): fact is DetailFact => Boolean(fact))
         .map((fact, index) => {
           const font = fact.mono ? "main-ui-mono" : "main-ui-body";
+          // Code, such as @plugin:skill or a URL, reads left to right in a
+          // right-to-left language too.
+          const dir = fact.mono ? "ltr" : undefined;
           const value =
             fact.oneLine && !isRichNodes(fact.value) ? (
-              <Text font={font} color="text-04" maxLines={1} overflowTooltip>
+              <Text
+                font={font}
+                color="text-04"
+                dir={dir}
+                maxLines={1}
+                overflowTooltip
+              >
                 {fact.value}
               </Text>
             ) : (
-              <Text font={font} color="text-04">
+              <Text font={font} color="text-04" dir={dir}>
                 {fact.value}
               </Text>
             );
@@ -117,9 +126,13 @@ function FactsCard({ facts, footer }: FactsCardProps) {
                 </Hoverable.Root>
               ) : (
                 <Section
-                  alignItems="stretch"
+                  // A left-to-right value keeps to the start of the row: a
+                  // full-width one would align left in a right-to-left
+                  // language. It stays within the row, so a one-line value
+                  // is cut.
+                  alignItems={dir ? "start" : "stretch"}
                   height="auto"
-                  className="min-w-0 [overflow-wrap:anywhere]"
+                  className="min-w-0 [overflow-wrap:anywhere] [&>*]:max-w-full"
                 >
                   {value}
                 </Section>

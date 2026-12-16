@@ -17560,8 +17560,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "レビュー待ち",
-        "invalid": "無効な形式"
+        "pending": "レビュー待ち"
       },
       "menu": {
         "label": "{name} のその他の操作",
