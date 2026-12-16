@@ -858,16 +858,6 @@ describe("packetProcessor", () => {
       expect(result.finalAnswerComing).toBe(true);
     });
 
-    test("does not start the answer on IMAGE_GENERATION_TOOL_START", () => {
-      const state = createInitialState(1);
-      const packets = [
-        createPacket(PacketType.IMAGE_GENERATION_TOOL_START, { turn_index: 0 }),
-      ];
-      const result = processPackets(state, packets);
-
-      expect(result.finalAnswerComing).toBe(false);
-    });
-
     test("captures toolProcessingDuration from MESSAGE_START", () => {
       const state = createInitialState(1);
       const packets = [createMessageStartPacket({ turn_index: 0 }, 2.5)];
@@ -1059,26 +1049,6 @@ describe("packetProcessor", () => {
   });
 
   describe("image generation counting", () => {
-    test("categorizes image generation as a tool step", () => {
-      const state = createInitialState(1);
-      const packets = [
-        createPacket(PacketType.IMAGE_GENERATION_TOOL_START, { turn_index: 0 }),
-      ];
-      const result = processPackets(state, packets);
-      expect(result.toolGroupKeys.has("0-0")).toBe(true);
-    });
-
-    test("counts images from IMAGE_GENERATION_TOOL_DELTA", () => {
-      const state = createInitialState(1);
-      const packets = [
-        createPacket(PacketType.IMAGE_GENERATION_TOOL_START, { turn_index: 0 }),
-        createImageDeltaPacket(2, { turn_index: 0 }),
-      ];
-      const result = processPackets(state, packets);
-
-      expect(result.placedOutputs.length).toBe(2);
-    });
-
     test("collects images from nested image calls", () => {
       const state = createInitialState(1);
       const packets = [
@@ -1481,13 +1451,17 @@ describe("packetProcessor", () => {
       const state = createInitialState(1);
       const packets = [
         createPacket(PacketType.IMAGE_GENERATION_TOOL_START, { turn_index: 0 }),
-        createImageDeltaPacket(1, { turn_index: 0 }),
+        createImageDeltaPacket(2, { turn_index: 0 }),
         createPacket(PacketType.SECTION_END, { turn_index: 0 }),
         createStopPacket(),
       ];
-      const result = processPackets(state, packets);
+      const started = processPackets(state, packets.slice(0, 1));
+      expect(started.finalAnswerComing).toBe(false);
+      expect(started.toolGroupKeys.has("0-0")).toBe(true);
 
-      expect(result.placedOutputs.length).toBe(1);
+      const result = processPackets(started, packets);
+
+      expect(result.placedOutputs.length).toBe(2);
       expect(result.finalAnswerComing).toBe(false);
       expect(result.toolGroupKeys.has("0-0")).toBe(true);
     });

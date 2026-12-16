@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import TypeVar
 from urllib.parse import quote
 
 import httpx
@@ -36,7 +37,17 @@ class AgentEntry(BaseModel):
     description: str | None = None
 
 
+class SkillEntry(BaseModel):
+    """Minimal chat skill shape surfaced to MCP clients, projected from the
+    backend's ChatSkill."""
+
+    name: str
+    description: str
+
+
 logger = setup_logger()
+
+EntryT = TypeVar("EntryT", bound=BaseModel)
 
 DOCUMENT_URI_PREFIX = "onyx://documents/"
 
@@ -125,60 +136,65 @@ async def get_indexed_sources(
         raise RuntimeError(f"Failed to fetch indexed sources: {exc}") from exc
 
 
+async def _fetch_entries(
+    access_token: AccessToken,
+    route: str,
+    adapter: TypeAdapter[list[EntryT]],
+    label: str,
+    params: dict[str, str] | None = None,
+) -> list[EntryT]:
+    headers = {"Authorization": f"Bearer {access_token.token}"}
+    try:
+        response = await get_http_client().get(
+            api_url(route), params=params, headers=headers
+        )
+        response.raise_for_status()
+        return adapter.validate_json(response.content)
+    except (httpx.HTTPStatusError, httpx.RequestError, ValueError):
+        logger.error("Onyx MCP Server: Failed to fetch %s", label, exc_info=True)
+        raise
+    except Exception as exc:
+        logger.error(
+            "Onyx MCP Server: Unexpected error fetching %s", label, exc_info=True
+        )
+        raise RuntimeError(f"Failed to fetch {label}: {exc}") from exc
+
+
 _DOCUMENT_SET_ENTRIES_ADAPTER = TypeAdapter(list[DocumentSetEntry])
+_AGENT_ENTRIES_ADAPTER = TypeAdapter(list[AgentEntry])
+_SKILL_ENTRIES_ADAPTER = TypeAdapter(list[SkillEntry])
 
 
 async def get_accessible_document_sets(
     access_token: AccessToken,
 ) -> list[DocumentSetEntry]:
     """Fetch document sets accessible to the current user."""
-    headers = {"Authorization": f"Bearer {access_token.token}"}
-    try:
-        response = await get_http_client().get(
-            api_url("/manage/document-set"),
-            params={"searchable_only": "true"},
-            headers=headers,
-        )
-        response.raise_for_status()
-        return _DOCUMENT_SET_ENTRIES_ADAPTER.validate_json(response.content)
-    except (httpx.HTTPStatusError, httpx.RequestError, ValueError):
-        logger.error(
-            "Onyx MCP Server: Failed to fetch document sets",
-            exc_info=True,
-        )
-        raise
-    except Exception as exc:
-        logger.error(
-            "Onyx MCP Server: Unexpected error fetching document sets",
-            exc_info=True,
-        )
-        raise RuntimeError(f"Failed to fetch document sets: {exc}") from exc
-
-
-_AGENT_ENTRIES_ADAPTER = TypeAdapter(list[AgentEntry])
+    return await _fetch_entries(
+        access_token,
+        "/manage/document-set",
+        _DOCUMENT_SET_ENTRIES_ADAPTER,
+        "document sets",
+        params={"searchable_only": "true"},
+    )
 
 
 async def get_accessible_agents(
     access_token: AccessToken,
 ) -> list[AgentEntry]:
     """Fetch the agents (personas) the current user can search with."""
-    headers = {"Authorization": f"Bearer {access_token.token}"}
-    try:
-        response = await get_http_client().get(
-            api_url("/persona"),
-            headers=headers,
-        )
-        response.raise_for_status()
-        return _AGENT_ENTRIES_ADAPTER.validate_json(response.content)
-    except (httpx.HTTPStatusError, httpx.RequestError, ValueError):
-        logger.error(
-            "Onyx MCP Server: Failed to fetch agents",
-            exc_info=True,
-        )
-        raise
-    except Exception as exc:
-        logger.error(
-            "Onyx MCP Server: Unexpected error fetching agents",
-            exc_info=True,
-        )
-        raise RuntimeError(f"Failed to fetch agents: {exc}") from exc
+    return await _fetch_entries(
+        access_token, "/persona", _AGENT_ENTRIES_ADAPTER, "agents"
+    )
+
+
+async def get_accessible_skills(
+    access_token: AccessToken,
+) -> list[SkillEntry]:
+    """Fetch the chat skills the current user can run, as the chat `/` picker
+    lists them."""
+    return await _fetch_entries(
+        access_token,
+        "/plugins/chat-skills",
+        _SKILL_ENTRIES_ADAPTER,
+        "skills",
+    )

@@ -41,6 +41,8 @@ _ACCESS_ROUTES = frozenset(
         ("GET", "/manage/document-set"),
         ("GET", "/persona"),
         ("GET", "/document/content"),
+        ("GET", "/plugins/chat-skills"),
+        ("POST", "/chat/send-chat-message"),
     }
 )
 _TOKEN_INFO_SCOPE_KEY = "onyx.mcp_oauth"

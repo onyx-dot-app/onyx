@@ -14,7 +14,11 @@ from onyx.integrations.plugin_needs import unavailable_need_names
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import SystemMessage, ToolDefinition, ToolResult
 from onyx.prompts.skill_prompts import SKILLS_UNAVAILABLE_INTEGRATIONS_LINE
-from onyx.skills.chat import render_skills_catalog, truncate_catalog_description
+from onyx.skills.chat import (
+    record_skill_use,
+    render_skills_catalog,
+    truncate_catalog_description,
+)
 from onyx.skills.content import read_chat_skills_md
 from onyx.tools.constants import (
     SKILL_TOOL_NAME,
@@ -190,6 +194,7 @@ class SkillsReadTool(_SkillTool):
                     f"The SKILL.md of skill '{request.name}' cannot be read now."
                 ),
             )
+        record_skill_use(self.user.id, skill)
         end = min(request.start_char + SKILL_READ_MAX_CHARS, len(skill_md))
         content = skill_md[request.start_char : end]
         if end < len(skill_md):

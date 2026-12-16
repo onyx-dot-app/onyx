@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import useSWR, { mutate } from "swr";
+import { mutate } from "swr";
 import {
   Button,
   Card,
@@ -10,28 +10,22 @@ import {
   InputSwitch,
   Text,
 } from "@opal/components";
-import { InputHorizontal, Section, toast, useErrorToast } from "@opal/layouts";
+import { InputHorizontal, Section, toast } from "@opal/layouts";
 import { DropdownLoader } from "@opal/loaders";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import {
   PluginHooksPolicy,
   PluginPublishingPolicy,
 } from "@/lib/settings/types";
 import { updateAdminSettings } from "@/lib/settings/svc";
+import { ORGANIZATION_LIBRARY_POLICIES } from "@/lib/marketplaces/utils";
 import { setOrganizationLibraryDefaultAccess } from "@/lib/skills/api";
-import { usePolicyOptions } from "@/lib/skills/hooks";
-import type {
-  OrganizationLibraryDefaultAccess,
-  OrganizationLibraryDefaultPolicy,
-} from "@/lib/skills/types";
-
-const DEFAULT_ACCESS_POLICIES = [
-  "AVAILABLE",
-  "DEFAULT",
-  "NOT_AVAILABLE",
-] as const satisfies readonly OrganizationLibraryDefaultPolicy[];
+import {
+  useAnnouncedOrganizationLibraryDefault,
+  usePolicyOptions,
+} from "@/lib/skills/hooks";
+import type { OrganizationLibraryDefaultPolicy } from "@/lib/skills/types";
 
 function isPublishingPolicy(value: string): value is PluginPublishingPolicy {
   return Object.values<string>(PluginPublishingPolicy).includes(value);
@@ -44,11 +38,11 @@ function isHooksPolicy(value: string): value is PluginHooksPolicy {
 function isDefaultAccessPolicy(
   value: string
 ): value is OrganizationLibraryDefaultPolicy {
-  return DEFAULT_ACCESS_POLICIES.some((policy) => policy === value);
+  return ORGANIZATION_LIBRARY_POLICIES.some((policy) => policy === value);
 }
 
-/** The admin skill policies: Publishing, Default access of the Organization
- * library, and Sharing. */
+/** The admin policies of skills and plugins: publishing, the default access
+ * of the Organization library, sharing and plugin hooks. */
 export default function SkillPublishingCard() {
   const t = useTranslations("admin.skillPublishing");
   const settings = useSettings();
@@ -59,21 +53,10 @@ export default function SkillPublishingCard() {
     data: defaultAccess,
     error: defaultAccessError,
     mutate: reloadDefaultAccess,
-  } = useSWR<OrganizationLibraryDefaultAccess>(
-    SWR_KEYS.organizationLibraryDefaultAccess,
-    errorHandlingFetcher
-  );
-  useErrorToast(defaultAccessError, {
-    id: "skill-default-access-load-failed",
-    message: t("defaultAccess.loadFailed"),
-    retry: {
-      label: t("defaultAccess.retry"),
-      onRetry: () => void reloadDefaultAccess(),
-    },
-  });
+  } = useAnnouncedOrganizationLibraryDefault(true);
   const [isSaving, setIsSaving] = useState(false);
   const defaultAccessOptions = usePolicyOptions({
-    levels: DEFAULT_ACCESS_POLICIES,
+    levels: ORGANIZATION_LIBRARY_POLICIES,
   });
 
   async function saveSetting(run: () => Promise<void>, key: string) {

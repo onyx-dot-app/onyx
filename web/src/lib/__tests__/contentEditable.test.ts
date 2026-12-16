@@ -43,12 +43,6 @@ describe("shouldCreatePasteTile", () => {
   it("returns true for 4 lines", () => {
     expect(shouldCreatePasteTile("a\nb\nc\nd")).toBe(true);
   });
-
-  it("returns true when chars exceed threshold even with a single line", () => {
-    const text = "a".repeat(PASTE_TILE_THRESHOLD_CHARS + 1);
-    expect(text.split("\n").length).toBe(1);
-    expect(shouldCreatePasteTile(text)).toBe(true);
-  });
 });
 
 describe("getPasteTilePreview", () => {

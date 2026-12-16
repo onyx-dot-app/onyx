@@ -458,6 +458,8 @@ def replace_marketplace_login(
 ) -> MarketplaceDetail:
     manager = _is_manager(user, http_request)
     _authorized_marketplace(marketplace_id, user, manager, db_session)
+    # Replace login starts a sync, and a sync can add plugins.
+    assert_can_create_plugins(user)
     replace_marketplace_login__no_commit(marketplace_id, user.id, db_session)
     _request_sync(marketplace_id, background_tasks, db_session)
     return _detail(

@@ -200,13 +200,6 @@ export interface SkillVersionPreview {
   plugin: PluginDetail | null;
 }
 
-export interface SkillFileChange {
-  path: string;
-  status: "added" | "removed" | "modified";
-  /** The newer size, or the older one for a removed file. */
-  size: number;
-}
-
 export interface SkillReviewRequest {
   skill_id: string;
   name: string | null;

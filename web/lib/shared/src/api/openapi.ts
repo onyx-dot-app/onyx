@@ -8425,6 +8425,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plugin Usage
+         * @description Each plugin of the caller's plugin list that a user used in chat in the
+         *     last ``PLUGIN_USAGE_DAYS`` days.
+         */
+        get: operations["list_plugin_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/organization-library/default-access": {
         parameters: {
             query?: never;
@@ -8664,6 +8685,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/{plugin_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plugin Activity Events
+         * @description The saved versions, publish requests and decisions, newest first. Only
+         *     an organization-wide plugin manager sees who made a decision.
+         */
+        get: operations["list_plugin_activity_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/{plugin_id}/versions/{version_id}": {
         parameters: {
             query?: never;
@@ -8690,7 +8732,8 @@ export interface paths {
         };
         /**
          * Diff Custom Skill Version
-         * @description The files a version adds, removes or modifies from the published one.
+         * @description The files a version adds, removes or modifies from `base_version_id`,
+         *     a version of the same skill. Left out, the base is the published version.
          */
         get: operations["diff_custom_skill_version"];
         put?: never;
@@ -21856,6 +21899,34 @@ export interface components {
          * @enum {string}
          */
         PlaygroundRestrictedFeature: "llm_providers" | "sso" | "scim" | "whitelabel" | "hooks" | "log_export" | "standard_answers" | "spending_limits" | "anonymous_access" | "llm_gateway" | "service_account_keys" | "embedding" | "recursive_crawl";
+        /**
+         * PluginActivityEvent
+         * @description One event in the history of a plugin, from its version and review
+         *     request rows.
+         */
+        PluginActivityEvent: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "version_saved" | "review_requested" | "approved" | "denied";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Version Number */
+            version_number: number;
+            /** By Email */
+            by_email: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
         /** PluginAuthor */
         PluginAuthor: {
             /** Name */
@@ -22064,6 +22135,16 @@ export interface components {
              * @default false
              */
             name_taken: boolean;
+        };
+        /** PluginUsageResponse */
+        PluginUsageResponse: {
+            /**
+             * Plugin Id
+             * Format: uuid
+             */
+            plugin_id: string;
+            /** Users */
+            users: number;
         };
         /**
          * PopupDismissal
@@ -28774,6 +28855,7 @@ export type Placement = components['schemas']['Placement'];
 export type PlanType = components['schemas']['PlanType'];
 export type PlaygroundCaps = components['schemas']['PlaygroundCaps'];
 export type PlaygroundRestrictedFeature = components['schemas']['PlaygroundRestrictedFeature'];
+export type PluginActivityEvent = components['schemas']['PluginActivityEvent'];
 export type PluginAuthor = components['schemas']['PluginAuthor'];
 export type PluginDetail = components['schemas']['PluginDetail'];
 export type PluginHook = components['schemas']['PluginHook'];
@@ -28790,6 +28872,7 @@ export type PluginUploadPreview = components['schemas']['PluginUploadPreview'];
 export type PluginUploadResponse = components['schemas']['PluginUploadResponse'];
 export type PluginUploadSkill = components['schemas']['PluginUploadSkill'];
 export type PluginUploadTarget = components['schemas']['PluginUploadTarget'];
+export type PluginUsageResponse = components['schemas']['PluginUsageResponse'];
 export type PopupDismissal = components['schemas']['PopupDismissal'];
 export type PortActionRequest = components['schemas']['PortActionRequest'];
 export type PortActionResponse = components['schemas']['PortActionResponse'];
@@ -46183,6 +46266,37 @@ export interface operations {
             };
         };
     };
+    list_plugin_usage: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginUsageResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_organization_library_default_access: {
         parameters: {
             query?: {
@@ -46727,6 +46841,39 @@ export interface operations {
             };
         };
     };
+    list_plugin_activity_events: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path: {
+                plugin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginActivityEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preview_custom_skill_version: {
         parameters: {
             query?: {
@@ -46764,6 +46911,7 @@ export interface operations {
     diff_custom_skill_version: {
         parameters: {
             query?: {
+                base_version_id?: string | null;
                 tenant_id?: string | null;
             };
             header?: never;

@@ -407,6 +407,12 @@ class SkillReviewDenyRequest(BaseModel):
         return reason.strip() or None
 
 
+class PluginUsageResponse(BaseModel):
+    plugin_id: UUID
+    # The users who used the plugin in chat in the usage period.
+    users: int
+
+
 class SkillReviewRequestResponse(BaseModel):
     skill_id: UUID
     name: str | None

@@ -408,3 +408,38 @@ describe("Table row click", () => {
     expect(onRowClick).toHaveBeenCalledWith(ROWS[0]);
   });
 });
+
+describe("Table truncate", () => {
+  it("keeps a long text of a display column from widening the table", () => {
+    render(
+      <Table
+        items={ROWS}
+        getRowId={(row) => row.id}
+        columns={[
+          {
+            kind: "display",
+            id: "cut",
+            title: "Cut",
+            width: { weight: 50 },
+            truncate: true,
+            cell: (row) => <span>{`cut ${row.id}`}</span>,
+          },
+          {
+            kind: "display",
+            id: "wide",
+            title: "Wide",
+            width: { weight: 50 },
+            cell: (row) => <span>{`wide ${row.id}`}</span>,
+          },
+        ]}
+      />
+    );
+
+    // A cell with no width of its own takes the width of its column.
+    expect(screen.getByText("cut a").parentElement).toHaveClass(
+      "w-0",
+      "min-w-full"
+    );
+    expect(screen.getByText("wide a").parentElement).not.toHaveClass("w-0");
+  });
+});

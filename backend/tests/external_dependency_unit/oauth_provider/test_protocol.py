@@ -132,6 +132,13 @@ async def protocol_client(
     ) -> dict[str, bool]:
         return {"read_chat": token_allows(request, Permission.READ_CHAT)}
 
+    @app.post("/chat/send-chat-message")
+    def send_chat_message(
+        request: Request,
+        _: User = Depends(require_permission(Permission.WRITE_CHAT)),
+    ) -> dict[str, bool]:
+        return {"basic": token_allows(request, Permission.BASIC_ACCESS)}
+
     @app.get("/unrelated")
     def unrelated(
         user: User = Depends(require_permission(Permission.READ_SEARCH)),
@@ -360,14 +367,18 @@ async def test_complete_consent_exchange_refresh_and_revoke(
         response = await _exchange(protocol_client, client_id, code, verifier)
         assert response.status_code == 200, response.text
         tokens = response.json()
-        assert tokens["scope"] == "read:search read:chat"
+        assert tokens["scope"] == "read:search read:chat write:chat"
         bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
         introspected = await protocol_client.get(
             "/oauth-provider/introspect", headers=bearer
         )
         assert introspected.status_code == 200, introspected.text
         assert introspected.json()["resource"] == _RESOURCE
-        assert introspected.json()["scopes"] == ["read:search", "read:chat"]
+        assert introspected.json()["scopes"] == [
+            "read:search",
+            "read:chat",
+            "write:chat",
+        ]
         assert "token" not in introspected.json()
         searched = await protocol_client.post("/search", headers=bearer)
         assert searched.status_code == 200, searched.text
@@ -375,6 +386,11 @@ async def test_complete_consent_exchange_refresh_and_revoke(
         queried = await protocol_client.post("/search/postgres-query", headers=bearer)
         assert queried.status_code == 200, queried.text
         assert queried.json() == {"read_chat": True}
+        # A skill turn of the token gets no skill authoring tools, which need
+        # the token to allow BASIC_ACCESS.
+        chatted = await protocol_client.post("/chat/send-chat-message", headers=bearer)
+        assert chatted.status_code == 200, chatted.text
+        assert chatted.json() == {"basic": False}
         assert (
             await protocol_client.get("/unrelated", headers=bearer)
         ).status_code == 403
@@ -932,7 +948,7 @@ async def test_private_key_jwt_metadata_client_completes_public_flow(
             protocol_client, client_id, code, verifier, redirect_uri
         )
         assert response.status_code == 200, response.text
-        assert response.json()["scope"] == "read:search read:chat"
+        assert response.json()["scope"] == "read:search read:chat write:chat"
     finally:
         _cimd_fetcher.cache_clear()
 
@@ -1095,3 +1111,34 @@ async def test_client_token_revocation_writes_a_revoke_event(
     assert revoke["actor"]["user_id"] == owner
     assert revoke["actor"]["oauth_client_id"] == client_id
     assert revoke["extra"]["source"] == "token_revocation"
+
+
+async def test_client_registered_with_older_scopes_may_ask_for_new_ones(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    registered = await protocol_client.post(
+        "/oauth-provider/register",
+        json={
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "scope": "read:search read:chat",
+        },
+    )
+    assert registered.status_code == 201, registered.text
+    _, challenge = generate_pkce_pair()
+    response = await protocol_client.get(
+        "/oauth-provider/authorize",
+        params={
+            "client_id": registered.json()["client_id"],
+            "redirect_uri": _REDIRECT,
+            "response_type": "code",
+            "scope": "read:search read:chat write:chat",
+            "resource": _RESOURCE,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "client-state",
+        },
+    )
+    assert response.status_code == 302, response.text
+    assert "error" not in parse_qs(urlsplit(response.headers["location"]).query)

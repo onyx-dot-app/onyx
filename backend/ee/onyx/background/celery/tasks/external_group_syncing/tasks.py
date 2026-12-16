@@ -19,6 +19,7 @@ from ee.onyx.db.external_perm import (
     remove_stale_external_groups,
     upsert_external_groups,
 )
+from ee.onyx.db.scim import fetch_scim_email_aliases
 from ee.onyx.db.sync_attempt_error import create_sync_attempt_error
 from ee.onyx.external_permissions.models import SyncEntityFailure
 from ee.onyx.external_permissions.sync_params import (
@@ -451,6 +452,7 @@ def _timed_perform_external_group_sync(
             raise ValueError(msg)
 
         ext_group_sync_func = sync_config.group_sync_config.group_sync_func
+        email_aliases = fetch_scim_email_aliases(db_session)
 
         # Clean up stale rows from previous cycle BEFORE marking new ones.
         # This ensures cleanup always runs regardless of whether the current
@@ -515,7 +517,7 @@ def _timed_perform_external_group_sync(
                     total_entity_failures += 1
                     continue
 
-                external_user_group = synced_item
+                external_user_group = synced_item.with_email_aliases(email_aliases)
                 external_user_group_batch.append(external_user_group)
 
                 total_groups_processed += 1

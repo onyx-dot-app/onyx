@@ -17,6 +17,7 @@ from tests.integration.common_utils.managers.llm_provider import LLMProviderMana
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.tests.mcp.test_mcp_server_search import (
     auth_headers,
+    call_tool,
     run_with_mcp_session,
 )
 
@@ -26,16 +27,6 @@ READ_ONLY_TOOLS = {
     "search_web",
     "open_urls",
 }
-
-
-def _call(
-    headers: dict[str, str], tool: str, arguments: dict[str, Any]
-) -> CallToolResult:
-    async def _action(session: ClientSession) -> CallToolResult:
-        await session.initialize()
-        return await session.call_tool(tool, arguments)
-
-    return run_with_mcp_session(headers, _action)
 
 
 def _text_payload(result: CallToolResult) -> dict[str, Any]:
@@ -55,7 +46,7 @@ def test_mcp_failures_set_is_error_and_empty_results_do_not(
     DocumentManager.seed_doc_with_content(cc_pair, "MCP error test document", api_key)
     headers = auth_headers(admin_user, "mcp-errors")
 
-    bad_date = _call(
+    bad_date = call_tool(
         headers,
         "search_indexed_documents",
         {"query": "anything", "time_cutoff": "last tuesday"},
@@ -63,7 +54,7 @@ def test_mcp_failures_set_is_error_and_empty_results_do_not(
     assert bad_date.is_error
     assert "time_cutoff" in _text_payload(bad_date)["error"]
 
-    empty = _call(
+    empty = call_tool(
         headers,
         "search_indexed_documents",
         {

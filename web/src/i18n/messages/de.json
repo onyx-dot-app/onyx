@@ -6,7 +6,7 @@
       "account": "Angemeldet als {email}",
       "workspace": "Arbeitsbereich: {workspaceName}",
       "appAddress": "App-Adresse: {origin}",
-      "access": "Suchergebnisse aus Dokumenten lesen, auf die Sie Zugriff haben. Die Websuche nutzen und Webseiten öffnen. Ihren Chatverlauf lesen.",
+      "access": "Suchergebnisse aus Dokumenten lesen, auf die Sie Zugriff haben. Die Websuche nutzen und Webseiten öffnen. Ihren Chatverlauf lesen. Ihre Skills in neuen Chats ausführen.",
       "allow": "Zugriff erlauben",
       "deny": "Ablehnen",
       "pending": "Auswahl wird gespeichert...",
@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Laden Sie Plugins hoch oder synchronisieren Sie sie aus GitHub-Marktplätzen. Ein Plugin fügt Skills hinzu und kann Integrationen benötigen."
+      "description": "Laden Sie Plugins hoch oder synchronisieren Sie sie aus GitHub-Marktplätzen. Ein Plugin fügt Skills hinzu und kann Integrationen benötigen.",
+      "usersLoadFailed": "Die Anzahl der Nutzer je Plugin konnte nicht geladen werden."
     },
     "serviceStatus": {
       "page": {
@@ -16719,7 +16720,8 @@
           "failedToast": "Dieses Update konnte nicht veröffentlicht werden.",
           "sentForReviewToast": "Version {number} wurde einem Admin zur Prüfung gesendet.",
           "offNotice": "Die Veröffentlichung ist deaktiviert. Bitten Sie einen Admin, dieses Update zu veröffentlichen.",
-          "ownerOnly": "Nur der Eigentümer oder ein Admin kann Updates veröffentlichen."
+          "ownerOnly": "Nur der Eigentümer oder ein Admin kann Updates veröffentlichen.",
+          "notPublishedToast": "Version {number} wurde nicht veröffentlicht. Prüfen Sie den Status der Version."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Dieses Plugin wird aus GitHub synchronisiert. Änderungen nehmen Sie daher in GitHub vor.",
@@ -16732,6 +16734,16 @@
         "denied": {
           "notice": "Version {number} wurde nicht genehmigt.",
           "noticeWithReason": "Version {number} wurde nicht genehmigt: {reason}"
+        },
+        "menu": {
+          "label": "Mehr für Version {number}",
+          "viewFiles": "Dateien anzeigen",
+          "compare": "Mit aktueller vergleichen"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} im Vergleich zu v{current} (aktuell)",
+          "compareDescription": "Was v{number} gegenüber v{current}, der aktuellen Version, hinzufügt, ändert und entfernt."
         }
       }
     },
@@ -16865,12 +16877,13 @@
       "title": "Veröffentlichungsanfragen",
       "description": "Genehmigen oder ablehnen Sie Anfragen, Skills für die Organisation zu veröffentlichen.",
       "columns": {
-        "skill": "Skill",
         "version": "Version",
         "author": "Autor",
         "saved": "Gespeichert"
       },
       "unnamedSkill": "Unbenannter Skill",
+      "search": "Anfragen durchsuchen",
+      "noMatches": "Keine passenden Anfragen",
       "review": {
         "label": "Prüfen",
         "ariaLabel": "{name} prüfen"
@@ -16902,7 +16915,8 @@
       "files": {
         "loadError": "Diese Datei konnte nicht geladen werden.",
         "notText": "Diese Datei ist kein Text oder größer als 1 MB. Laden Sie das ZIP herunter, um sie anzusehen.",
-        "removedNote": "Diese Version entfernt diese Datei.",
+        "removedNote": "Diese Datei ist in dieser Version nicht enthalten.",
+        "ariaLabel": "Dateien",
         "truncated": "Die ersten {count, number} Zeilen werden angezeigt. Laden Sie das ZIP herunter, um die ganze Datei zu sehen."
       },
       "changes": {
@@ -16960,7 +16974,11 @@
         "name": "Name",
         "source": "Quelle",
         "version": "Version",
-        "audience": "Zielgruppe"
+        "audience": "Zielgruppe",
+        "marketplace": "Marketplace",
+        "capabilities": "Funktionen",
+        "updated": "Aktualisiert",
+        "users": "Nutzer (30 T.)"
       },
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Nur der Eigentümer",
@@ -16975,7 +16993,31 @@
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
-      "viewDetails": "Details anzeigen"
+      "viewDetails": "Details anzeigen",
+      "capabilities": {
+        "skills": "{count, plural, one {# Skill} other {# Skills}}",
+        "integrations": "{count, plural, one {# Integration} other {# Integrationen}}",
+        "hooks": "{count, plural, one {# Hook} other {# Hooks}}"
+      },
+      "uploadVersion": "Neue Version hochladen",
+      "versionHistory": "Versionsverlauf",
+      "copyLink": {
+        "label": "Link für Mitglieder kopieren",
+        "copied": "Link kopiert.",
+        "failed": "Der Link konnte nicht kopiert werden."
+      },
+      "audienceFilter": {
+        "label": "Nach Zielgruppe filtern",
+        "all": "Alle Zielgruppen",
+        "everyone": "Alle",
+        "specific": "Personen oder Gruppen",
+        "creator": "Nur der Eigentümer",
+        "none": "Nicht verfügbar"
+      },
+      "installation": {
+        "saved": "Die Installationseinstellung von {name} wurde geändert.",
+        "failed": "Die Installationseinstellung von {name} konnte nicht geändert werden."
+      }
     },
     "takenName": {
       "title": "Name",
@@ -16992,7 +17034,9 @@
         "tabs": {
           "overview": "Übersicht",
           "skills": "Skills",
-          "versions": "Versionen"
+          "versions": "Versionen",
+          "files": "Dateien",
+          "activity": "Aktivität"
         },
         "overview": {
           "owner": "Eigentümer",
@@ -17005,7 +17049,8 @@
           "remoteServers": "Remote-MCP-Server, die Onyx nicht verwenden kann ({count})",
           "skippedHooks": "Von Onyx übersprungene Hooks ({count})",
           "inChat": "Im Chat verwenden",
-          "copyChatName": "{name} kopieren"
+          "copyChatName": "{name} kopieren",
+          "showAll": "Alle {count} anzeigen"
         },
         "skills": {
           "readAriaLabel": "Den Skill {name} lesen",
@@ -17014,6 +17059,7 @@
           "editSynced": "Von {repository} auf GitHub synchronisiert. Ändern Sie es dort.",
           "installNotice": "Dieser Skill wird mit dem ganzen Plugin {plugin} installiert und deinstalliert.",
           "editBuiltIn": "Teil von {plugin}, das in Onyx integriert ist. Sie können es nicht ändern.",
+          "chatColumn": "Im Chat verwenden",
           "inChat": "Im Chat: {name}",
           "partOf": "Teil von {plugin}"
         },
@@ -17220,10 +17266,19 @@
         "failedTitle": "Onyx kann dieses Marketplace nicht lesen",
         "version": "v{version}",
         "willInstall": "Wird installiert",
-        "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
-        "showUnusable": "{count, plural, one {# Eintrag anzeigen, den Onyx nicht verwenden kann} other {# Einträge anzeigen, die Onyx nicht verwenden kann}}",
-        "hideUnusable": "Einträge ausblenden, die Onyx nicht verwenden kann",
-        "remoteSource": "Aus {repository}"
+        "remoteSource": "Aus {repository}",
+        "tableLabel": "Plugins",
+        "search": "Plugins durchsuchen",
+        "noMatches": "Keine Plugins passen zu Ihrer Suche.",
+        "pluginColumn": "Plugin",
+        "installsColumn": "Installiert",
+        "installs": "{skills, plural, =0 {} one {# Skill} other {# Skills}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} one {# Integration} other {# Integrationen}}",
+        "withSkippedParts": "Mit übersprungenen Teilen",
+        "cannotUse": "Nicht verwendbar",
+        "checkedDuringSync": "Prüfung bei der Synchronisierung",
+        "openDetails": "Details zu {name} anzeigen",
+        "skippedByOnyx": "Von Onyx übersprungen",
+        "close": "Schließen"
       },
       "add": {
         "menuItem": "Marketplace hinzufügen",
@@ -17274,7 +17329,7 @@
       },
       "sync": {
         "now": "Jetzt synchronisieren",
-        "requested": "Synchronisierung von {name} gestartet.",
+        "requested": "{name} wird synchronisiert.",
         "failed": "Die Synchronisierung konnte nicht gestartet werden.",
         "lastSync": "Zuletzt synchronisiert {date}",
         "never": "Noch nicht synchronisiert",
@@ -17297,7 +17352,8 @@
       "loadFailed": "Die Marketplaces konnten nicht geladen werden.",
       "page": {
         "title": "Marketplaces",
-        "description": "GitHub-Repositorys, die Plugins veröffentlichen. Synchronisieren Sie eines, um seine neuesten Plugins zu erhalten."
+        "description": "GitHub-Repositorys, die Plugins veröffentlichen. Synchronisieren Sie eines, um seine neuesten Plugins zu erhalten.",
+        "descriptionWithLibraries": "Woher Plugins kommen: aus der Bibliothek der Organisation, von ihren Mitgliedern, aus GitHub-Marketplaces und von Onyx."
       },
       "attention": {
         "failedTitle": "Die letzte Synchronisierung von {name} ist fehlgeschlagen"
@@ -17308,14 +17364,18 @@
         "save": "Speichern",
         "cancel": "Abbrechen",
         "saved": "Der Standardzugriff wurde gespeichert.",
-        "failed": "Der Standardzugriff konnte nicht gespeichert werden."
+        "failed": "Der Standardzugriff konnte nicht gespeichert werden.",
+        "libraryDescription": "Die Installationseinstellung jedes veröffentlichten Skills und Plugins ohne eigene Einstellung."
       },
       "replaceLogin": {
         "label": "Anmeldung ersetzen",
         "description": "Das Repository als Sie synchronisieren. Onyx nutzt Ihre GitHub-Verbindung, falls vorhanden.",
         "done": "Onyx synchronisiert {name} jetzt als Sie.",
         "doneWithoutGithub": "Onyx synchronisiert {name} jetzt als Sie, aber Sie haben GitHub nicht verbunden. Onyx kann nur ein öffentliches Repository lesen. Verbinden Sie GitHub unter Integrationen.",
-        "failed": "Die Anmeldung konnte nicht ersetzt werden."
+        "failed": "Die Anmeldung konnte nicht ersetzt werden.",
+        "confirmTitle": "Anmeldung von {name} ersetzen?",
+        "confirmDescription": "Onyx synchronisiert diesen Marketplace als {email}. Wenn Sie fortfahren, synchronisiert Onyx ihn als Sie. Onyx verwendet Ihre GitHub-Verbindung, falls Sie eine haben.",
+        "confirmDescriptionNoLogin": "Wenn Sie fortfahren, synchronisiert Onyx diesen Marketplace als Sie. Onyx verwendet Ihre GitHub-Verbindung, falls Sie eine haben."
       },
       "remove": {
         "label": "Löschen",
@@ -17338,7 +17398,7 @@
         "login": "Synchronisiert als",
         "noLogin": "Keine. Ersetzen Sie die Anmeldung, um erneut zu synchronisieren.",
         "lastSync": "Letzte Synchronisierung",
-        "entries": "Einträge ({count})",
+        "entries": "Einträge · {count}",
         "noEntries": "Die letzte Synchronisierung hat keine Einträge gefunden.",
         "close": "Schließen"
       },
@@ -17364,7 +17424,15 @@
         "notAvailable": "Für Sie nicht verfügbar"
       },
       "search": "Marktplätze durchsuchen",
-      "copyLink": "GitHub-Link kopieren"
+      "copyLink": "GitHub-Link kopieren",
+      "library": {
+        "uploadOnly": "Nur Uploads",
+        "managedByOnyx": "Von Onyx verwaltet"
+      },
+      "viewPlugins": {
+        "label": "In Plugins anzeigen",
+        "row": "Plugins von {name} anzeigen"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {# Plugin aktualisiert} other {# Plugins aktualisiert}}",
@@ -17404,6 +17472,36 @@
       "state": {
         "runs": "Läuft",
         "skipped": "Übersprungen"
+      }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Anfragen} other {Anfragen (#)}}",
+      "description": "Genehmigen oder ablehnen Sie Anfragen, Skills und Plugins für die Organisation zu veröffentlichen.",
+      "loadFailed": "Die Veröffentlichungsanfragen konnten nicht geladen werden.",
+      "empty": {
+        "title": "Keine Veröffentlichungsanfragen",
+        "description": "Eine Anfrage erscheint hier, wenn die Veröffentlichung eines Skills oder Plugins durch ein Mitglied eine Prüfung braucht."
+      }
+    },
+    "policy": {
+      "button": "Richtlinie",
+      "title": "Richtlinie",
+      "description": "Diese Einstellungen gelten für Skills und Plugins: wer sie veröffentlicht und teilt, ihren Standardzugriff und welche Plugin-Hooks laufen."
+    },
+    "activity": {
+      "tableLabel": "Aktivität",
+      "loadFailed": "Die Aktivität dieses Plugins konnte nicht geladen werden.",
+      "anAdmin": "Ein Admin",
+      "columns": {
+        "date": "Datum",
+        "event": "Ereignis",
+        "by": "Von"
+      },
+      "events": {
+        "version_saved": "Version {number} hinzugefügt",
+        "review_requested": "Veröffentlichung von Version {number} beantragt",
+        "approved": "Version {number} genehmigt",
+        "denied": "Version {number} abgelehnt"
       }
     }
   },
@@ -17523,7 +17621,8 @@
       "noMatches": {
         "title": "Keine passenden Plugins",
         "description": "Versuchen Sie eine andere Suche.",
-        "clear": "Suche löschen"
+        "clear": "Suche löschen",
+        "clearAll": "Suche und Filter zurücksetzen"
       },
       "integrations": "{available} von {needed} Integrationen verfügbar",
       "manageMarketplaces": "Marktplätze verwalten",

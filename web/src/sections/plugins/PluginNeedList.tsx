@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Table, Text, type TableColumn } from "@opal/components";
+import { Button, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgPlug, SvgSettings } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
@@ -19,7 +19,7 @@ import { integrationDetailHref } from "@/lib/integrations/utils";
 import { liveNeedAccess, needKey, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeedView } from "@onyx-ai/shared/api";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
-import { AdminNameCell } from "@/sections/customize/AdminTable";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import {
@@ -116,6 +116,9 @@ interface PluginNeedListProps {
    * tab sets it; elsewhere, only the control in each row acts. */
   openRows?: boolean;
   onChanged?: () => void;
+  /** Inside a preview, a dialog or another tab: the footer shows only when
+   * the rows need a second page. */
+  embedded?: boolean;
 }
 
 /** The integrations that a plugin needs, one row for each, with the member
@@ -127,6 +130,7 @@ export default function PluginNeedList({
   interactive,
   openRows = false,
   onChanged,
+  embedded = false,
 }: PluginNeedListProps) {
   const t = useTranslations("plugins.needs");
   const columnsCopy = useTranslations("admin.integrations.columns");
@@ -210,6 +214,7 @@ export default function PluginNeedList({
             font="main-ui-body"
             color={stateCopy.memberColor(access.state)}
             maxLines={1}
+            overflowTooltip
           >
             {stateCopy.memberLabel(access.state)}
           </Text>
@@ -235,16 +240,15 @@ export default function PluginNeedList({
   );
 
   return (
-    <Table
+    <AdminTable
       label={t("label")}
-      appearance="list"
-      pageSize={false}
       items={rows}
       columns={columns}
       getRowId={(row) => needKey(row.need)}
       onRowClick={(row) => row.href && navigation.go(row.href)}
       canClickRow={(row) => interactive && openRows && row.href !== null}
       getRowLabel={(row) => integrationsCopy("open", { name: row.need.name })}
+      {...(embedded && { footer: false })}
     />
   );
 }

@@ -801,6 +801,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     ),
                     self._user.id,
                     session,
+                    tenant_id=self.tenant_id,
                     with_sandbox=self._sandbox_tools,
                 )
                 if any(picks)
