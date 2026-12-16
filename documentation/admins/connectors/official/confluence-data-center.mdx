@@ -90,7 +90,7 @@ These releases do not have the REST space-permissions API. Onyx falls back to th
 ### Check user and group mapping
 
 - Make user email addresses visible to the connector account.
-- Confirm that each Confluence email matches the user's Onyx email.
+- Confirm that each Confluence email matches the user's Onyx email. If it does not, send the Confluence email as another `emails` value through [SCIM](/deployment/authentication/scim#behavior-notes).
 - Test users from internal and external user directories.
 - Test direct user grants, group grants, page restrictions, and inherited restrictions.
 

@@ -1,4 +1,4 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -6,7 +6,7 @@ from sqlalchemy import and_, delete, func, select, union, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from onyx.access.utils import build_ext_group_name_for_onyx
+from onyx.access.utils import build_ext_group_name_for_onyx, resolve_email_aliases
 from onyx.configs.constants import DocumentSource
 from onyx.db.document import later_last_modified
 from onyx.db.models import (
@@ -37,6 +37,15 @@ class ExternalUserGroup(BaseModel):
     # When this is `True`, this `ExternalUserGroup` object doesn't really represent
     # an actual "group" in the source.
     gives_anyone_access: bool = False
+
+    def with_email_aliases(self, aliases: Mapping[str, str]) -> "ExternalUserGroup":
+        if not aliases:
+            return self
+        return self.model_copy(
+            update={
+                "user_emails": sorted(resolve_email_aliases(self.user_emails, aliases))
+            }
+        )
 
 
 def delete_user__ext_group_for_user__no_commit(

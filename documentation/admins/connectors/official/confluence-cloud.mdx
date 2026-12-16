@@ -109,7 +109,7 @@ Before you enable it:
 - Use a Confluence administrator account, or make the connector account a space administrator for every indexed space.
 - Keep the permission-related token scopes from the scoped-token list.
 - Confirm that user email addresses are visible to the connector account. Atlassian users control this under **Manage account > Profile and visibility > Contact**. See Atlassian's [email visibility guide](https://support.atlassian.com/confluence-cloud/docs/configure-user-email-visibility/).
-- Confirm that each Confluence email matches the user's Onyx email.
+- Confirm that each Confluence email matches the user's Onyx email. If it does not, send the Confluence email as another `emails` value through [SCIM](/deployment/authentication/scim#behavior-notes).
 
 <Warning>
   Do not enable permission sync until you test a public space, a restricted space, a restricted page, and a page below a restricted ancestor. Missing emails or incomplete group visibility can prevent expected users from finding content.

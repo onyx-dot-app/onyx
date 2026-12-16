@@ -8,6 +8,7 @@ import sentry_sdk
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
+from onyx.access.access import apply_email_aliases_for_indexing_write
 from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.app_configs import (
     ENABLE_CONTEXTUAL_RAG,
@@ -732,7 +733,12 @@ def index_doc_batch_prepare(
     a connector path passing this would silently stop documents updating.
     `post_index` still writes the row's timestamps and chunk count, and chunk
     enrichment still reads the live rows, so chunks stay correct."""
-    documents = sanitize_documents_for_postgres(documents)
+    documents = apply_email_aliases_for_indexing_write(
+        db_session,
+        index_attempt_metadata.connector_id,
+        index_attempt_metadata.credential_id,
+        sanitize_documents_for_postgres(documents),
+    )
 
     # Create a trimmed list of docs that don't have a newer updated at
     # Shortcuts the time-consuming flow on connector index retries
