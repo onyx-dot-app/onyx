@@ -61,9 +61,15 @@ _MAX_PRIVATE_USE_RATIO = 0.5
 
 
 def _is_unmapped_glyph_text(text: str) -> bool:
-    chars = [char for char in text if not char.isspace()]
-    private_use = sum(1 for char in chars if unicodedata.category(char) == "Co")
-    return private_use > len(chars) * _MAX_PRIVATE_USE_RATIO
+    visible = 0
+    private_use = 0
+    for char in text:
+        if char.isspace():
+            continue
+        visible += 1
+        if unicodedata.category(char) == "Co":
+            private_use += 1
+    return private_use > visible * _MAX_PRIVATE_USE_RATIO
 
 
 # A full collection costs about 0.1 s in a loaded worker. One follows every
@@ -338,14 +344,17 @@ def _read_pdf_pages(
             )
             pages = [page.extract_text() for page in pdf_reader.pages]
 
-        unmapped_page_count = sum(1 for page in pages if _is_unmapped_glyph_text(page))
-        if unmapped_page_count:
+        unmapped = [_is_unmapped_glyph_text(page) for page in pages]
+        if any(unmapped):
             logger.warning(
                 "Dropping the text of %s of %s PDF pages: the fonts have no Unicode map",
-                unmapped_page_count,
+                sum(unmapped),
                 len(pages),
             )
-            pages = ["" if _is_unmapped_glyph_text(page) else page for page in pages]
+            pages = [
+                "" if is_unmapped else page
+                for page, is_unmapped in zip(pages, unmapped, strict=True)
+            ]
 
         if extract_images:
             # Images are best-effort: a failure here must not discard the text.
