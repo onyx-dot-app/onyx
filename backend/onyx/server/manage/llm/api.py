@@ -1855,28 +1855,31 @@ def _page_model_windows(
     providers: list[LLMProviderModel],
     pinned_models: list[ModelConfiguration | None],
     flow_type: LLMModelFlowType | None = None,
+    *,
+    offset: int = 0,
+    name_query: str | None = None,
 ) -> dict[int, ModelConfigurationWindow]:
-    """Each provider's first page of models, for listings whose client pages
-    the rest in. `pinned_models` (the defaults, None where unset) ride along
-    even when they sort past the page, so clients can resolve them."""
-    fixed = (
-        fixed_azure_chat_model_ids(db_session, providers)
-        if flow_type == LLMModelFlowType.CHAT
-        else {}
-    )
+    """All picker pages and searches rank the same eligible rows. The first
+    page can also carry defaults that sort beyond it."""
+    fixed = fixed_azure_chat_model_ids(db_session, providers)
     windows = fetch_model_configurations_page(
         db_session,
         [provider.id for provider in providers],
         flow_type=flow_type,
         fixed_chat_ids=fixed,
+        offset=offset,
+        name_query=name_query,
     )
     for model in pinned_models:
         if model is None or (
             flow_type is not None and flow_type not in model.llm_model_flow_types
         ):
             continue
-        # A fixed provider's only eligible model always fits on page one.
-        if model.llm_provider_id in fixed:
+        if (
+            model.llm_provider_id in fixed
+            and LLMModelFlowType.CHAT in model.llm_model_flow_types
+            and model.id != fixed[model.llm_provider_id]
+        ):
             continue
         window = windows.get(model.llm_provider_id)
         if window is None or any(
@@ -1950,13 +1953,13 @@ def list_llm_provider_models(
             "You don't have access to this LLM provider",
         )
 
-    window = fetch_model_configurations_page(
+    window = _page_model_windows(
         db_session,
-        [provider_id],
+        [provider],
+        pinned_models=[],
         offset=offset,
         name_query=query,
         flow_type=flow_type if can_manage_llms else LLMModelFlowType.CHAT,
-        fixed_chat_ids=fixed_azure_chat_model_ids(db_session, [provider]),
     )[provider_id]
     return ModelConfigurationPage.from_model(
         provider,

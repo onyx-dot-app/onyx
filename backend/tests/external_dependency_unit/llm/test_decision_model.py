@@ -350,6 +350,7 @@ def test_fixed_azure_picker_keeps_search_and_pinned_defaults_bounded(
 ) -> None:
     from onyx.server.manage.llm.api import (
         _build_provider_descriptors,
+        _page_model_windows,
         list_llm_provider_models,
     )
 
@@ -357,7 +358,7 @@ def test_fixed_azure_picker_keeps_search_and_pinned_defaults_bounded(
     request.deployment_name = None
     request.model_configurations[1].is_enabled = True
     request.model_configurations.extend(
-        ModelConfigurationUpsertRequest(name=f"unused-{i}", is_enabled=False)
+        ModelConfigurationUpsertRequest(name=f"alias-{i}", is_enabled=True)
         for i in range(55)
     )
     saved = upsert_llm_provider(request, db_session)
@@ -376,6 +377,9 @@ def test_fixed_azure_picker_keeps_search_and_pinned_defaults_bounded(
         )
     assert not page.model_configurations
     assert "model_configurations" in inspect(provider).unloaded
+    admin = _page_model_windows(db_session, [provider], [other])[provider.id]
+    assert [m.name for m in admin.model_configurations] == ["production"]
+    assert admin.next_offset is None
     descriptor = _build_provider_descriptors(db_session, [provider], [other])[0]
     assert [m.name for m in descriptor.model_configurations] == ["production"]
     assert descriptor.next_model_configuration_offset is None
