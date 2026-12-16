@@ -22,6 +22,8 @@ from onyx.utils.postgres_sanitization import (
 def test_sanitize_string_strips_nul_bytes() -> None:
     assert sanitize_string("hello\x00world") == "helloworld"
     assert sanitize_string("\x00\x00\x00") == ""
+    assert sanitize_string("\x00start") == "start"
+    assert sanitize_string("end\x00") == "end"
     assert sanitize_string("clean") == "clean"
 
 

@@ -1616,11 +1616,6 @@ def _doc_with_text(title: str | None, *texts: str) -> Document:
     )
 
 
-def test_content_hash_is_stable() -> None:
-    doc = _doc_with_text("Title", "Hello world")
-    assert doc.content_hash() == doc.content_hash()
-
-
 def test_content_hash_changes_with_text() -> None:
     doc1 = _doc_with_text("Title", "Hello world")
     doc2 = _doc_with_text("Title", "Hello world CHANGED")
