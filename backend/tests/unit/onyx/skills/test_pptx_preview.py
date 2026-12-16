@@ -554,9 +554,26 @@ def test_unverified_cache_is_regenerated_even_when_slides_are_newer(
     converter.assert_called_once()
 
 
+def _guard_cache_open(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real_open = os.open
+
+    def checked_open(
+        file: str | Path, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+    ) -> int:
+        # Fail before a blocking FIFO open can hang the test worker.
+        if Path(file) == path:
+            assert flags & os.O_NONBLOCK
+            assert flags & os.O_NOFOLLOW
+        return real_open(file, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", checked_open)
+
+
 @pytest.mark.parametrize("lock_kind", ["fifo", "symlink"])
 def test_nonregular_conversion_lock_does_not_block(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     lock_kind: str,
 ) -> None:
     source: Path = tmp_path / "report.pdf"
@@ -570,14 +587,13 @@ def test_nonregular_conversion_lock_does_not_block(
         target: Path = tmp_path / "target"
         target.write_bytes(b"keep")
         lock.symlink_to(target)
-    result: subprocess.CompletedProcess[str] = subprocess.run(
-        [sys.executable, str(_SCRIPT), str(source), str(cache), "--first-page"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=3,
+    _guard_cache_open(lock, monkeypatch)
+    monkeypatch.setattr(
+        sys, "argv", [str(_SCRIPT), str(source), str(cache), "--first-page"]
     )
-    assert result.stdout.strip() == "ERROR_CONVERSION"
+    preview: ModuleType = _load_preview()
+    preview.main()
+    assert capsys.readouterr().out.strip() == "ERROR_CONVERSION"
     assert not list(cache.glob(".render-*"))
 
 
@@ -585,6 +601,7 @@ def test_nonregular_conversion_lock_does_not_block(
 def test_untrusted_cache_metadata_regenerates_without_blocking(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     record_kind: str,
 ) -> None:
     source: Path = tmp_path / "report.pdf"
@@ -599,22 +616,21 @@ def test_untrusted_cache_metadata_regenerates_without_blocking(
         os.mkfifo(record)
     else:
         record.symlink_to(target)
-    binaries: Path = tmp_path / "bin"
-    binaries.mkdir()
-    renderer: Path = binaries / "pdftoppm"
-    renderer.write_text(
-        '#!/bin/sh\nfor argument do prefix="$argument"; done\nprintf JPEG > "$prefix-1.jpg"\n'
+
+    def render(
+        command: list[str], _deadline: float
+    ) -> subprocess.CompletedProcess[str]:
+        Path(f"{command[-1]}-1.jpg").write_bytes(b"JPEG")
+        return subprocess.CompletedProcess(command, 0)
+
+    _guard_cache_open(record, monkeypatch)
+    monkeypatch.setattr(
+        sys, "argv", [str(_SCRIPT), str(source), str(cache), "--first-page"]
     )
-    renderer.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{binaries}:{os.environ['PATH']}")
-    result: subprocess.CompletedProcess[str] = subprocess.run(
-        [sys.executable, str(_SCRIPT), str(source), str(cache), "--first-page"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=3,
-    )
-    assert result.stdout.splitlines()[0] == "GENERATED"
+    preview: ModuleType = _load_preview()
+    monkeypatch.setattr(preview, "_run_conversion", render)
+    preview.main()
+    assert capsys.readouterr().out.splitlines()[0] == "GENERATED"
     assert (cache / "slide-1.jpg").read_bytes() == b"JPEG"
     assert record.is_file() and not record.is_symlink()
     assert target.read_bytes() == b"keep"
