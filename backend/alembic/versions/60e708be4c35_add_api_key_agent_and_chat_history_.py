@@ -6,7 +6,7 @@ user's chats (api_key.can_read_chat_history). Existing keys keep their
 behavior: no restriction, and chat history on.
 
 Revision ID: 60e708be4c35
-Revises: d2149f6e033c
+Revises: c7e3dabc835a
 Create Date: 2026-12-16 12:44:10.410985
 
 ADD COLUMN with a constant default rewrites no row. It takes an ACCESS
@@ -24,7 +24,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "60e708be4c35"
-down_revision = "d2149f6e033c"
+down_revision = "c7e3dabc835a"
 branch_labels = None
 depends_on = None
 
