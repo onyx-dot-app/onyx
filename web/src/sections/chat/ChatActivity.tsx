@@ -13,6 +13,7 @@ import {
   type DropdownRowState,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
+import { cn } from "@opal/utils";
 import {
   SvgActivity,
   SvgAlertCircle,
@@ -55,7 +56,10 @@ import {
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import { getFileIcon } from "@/lib/utils";
-import { useChromeBrowserState } from "@/lib/chat/browser/hooks";
+import {
+  useChromeActivityActions,
+  useChromeBrowserState,
+} from "@/lib/chat/browser/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import {
   ChromeActivityRow,
@@ -340,6 +344,7 @@ export default function ChatActivity({
       (current) => current && { ...current, grant: null, use_chrome: false }
     );
   };
+  const chromeActions = useChromeActivityActions(sessionId, chromeEnded);
   // The menu floats outside the chat page, so a hidden page must not show it.
   const pageShown = useKeptPageShown();
 
@@ -364,19 +369,31 @@ export default function ChatActivity({
           kind: "custom",
           id: "chrome",
           keepOpen: true,
-          render: ({ props }) => (
-            <div {...props}>
+          // The keyboard stays on the menu's button, so the row's buttons
+          // get their keys here: Enter shows the tab, and ArrowRight is the
+          // Stop or the Turn Off. A click on the row itself must not end
+          // the access, so neither of those is the row's own action.
+          onActivate:
+            chromeGrant &&
+            chromeGrant.tabs.some((tab) => tab.id === chromeGrant.current)
+              ? chromeActions.show
+              : undefined,
+          onSecondary: chromeGrant ? chromeActions.stop : chromeActions.turnOff,
+          render: ({ highlighted, props }) => (
+            <div
+              {...props}
+              className={cn(
+                "rounded-08",
+                highlighted && "bg-background-tint-02"
+              )}
+            >
               {chromeGrant ? (
                 <ChromeActivityRow
-                  sessionId={sessionId}
                   grant={chromeGrant}
-                  onChange={chromeEnded}
+                  actions={chromeActions}
                 />
               ) : (
-                <ChromeMissingRow
-                  sessionId={sessionId}
-                  onChange={chromeEnded}
-                />
+                <ChromeMissingRow actions={chromeActions} />
               )}
             </div>
           ),

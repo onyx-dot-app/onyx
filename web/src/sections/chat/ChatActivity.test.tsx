@@ -562,6 +562,23 @@ describe("the user's Chrome", () => {
     );
   });
 
+  test("the keyboard reaches the Chrome row's buttons from the menu", async () => {
+    renderActivity();
+    const trigger = await screen.findByRole("button", { name: "Activity" });
+    fireEvent.click(trigger);
+    expect(await screen.findByText("Wiki")).toBeVisible();
+
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    await waitFor(() =>
+      expect(calls).toContain("POST /api/chat/sessions/s/browser/chrome/show")
+    );
+    fireEvent.keyDown(trigger, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(calls).toContain("DELETE /api/chat/sessions/s/browser/chrome")
+    );
+  });
+
   test("a refusal hides cached Chrome access", async () => {
     // The card has access from an earlier read; the next read is refused
     refuse = true;
