@@ -464,6 +464,10 @@ export default function SecurityHardeningPage() {
                   onCheckedChange={(checked) =>
                     void saveSettings({ password_auth_enabled: !checked })
                   }
+                  disabled={
+                    !pinnedFields ||
+                    pinnedFields.includes("password_auth_enabled")
+                  }
                 />
               )}
             </Section>

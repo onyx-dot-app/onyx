@@ -342,6 +342,10 @@ Read [Deploying Craft](/deployment/local/craft) before enabling Craft in self-ho
 
     `REQUIRE_EMAIL_VERIFICATION`: Require email verification for registration
 
+    `PASSWORD_AUTH_ENABLED`: Set to `false` to turn off password login and password signup, or `true` to keep them on.
+    When set, it wins over **Disable Password Login & Signup** in the admin panel.
+    Onyx does not check for an enabled SSO provider, so configure and test SSO first. Unset by default.
+
     `TRACK_EXTERNAL_IDP_EXPIRY`: Honor the `expires_at` field returned by the external identity provider.
     Disabled be default because many auth providers have very short expiry times.
 
@@ -845,7 +849,7 @@ Read [Deploying Craft](/deployment/local/craft) before enabling Craft in self-ho
 
     `ENV_SEED_CONFIGURATION` accepts a JSON string with the following options:
     - `llms`: List of LLM configurations (name, provider, api_key, api_base, api_version, custom_config, default_model_name, fast_default_model_name)
-    - `admin_user_emails`: List of email addresses for automatic admin role assignment
+    - `admin_user_emails`: List of email addresses for automatic admin role assignment. An SSO user gets admin at first sign-in. A password user gets admin only after they verify their email address, so turn on `REQUIRE_EMAIL_VERIFICATION` or use SSO for these users.
     - `seeded_name`: Pre-set name for your Onyx instance
     - `seeded_logo_path`: Path to your logo within the assets folder
   </Accordion>

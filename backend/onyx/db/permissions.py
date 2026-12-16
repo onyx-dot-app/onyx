@@ -9,9 +9,10 @@ other onyx/db/ modules such as users.py.
 
 from collections import defaultdict
 from collections.abc import Iterable
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, exists, select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import AccountType, Permission
@@ -35,6 +36,22 @@ def parse_permission_values(values: Iterable[str]) -> list[Permission]:
         except ValueError:
             logger.warning("Ignoring unknown permission value %r", value)
     return parsed
+
+
+def holds_granted_permission(
+    user_id: Any, permission: Permission
+) -> ColumnElement[bool]:
+    """Whether a group of the user grants ``permission`` itself. Implied
+    permissions do not count, so use it only for a permission that nothing
+    implies, such as FULL_ADMIN_PANEL_ACCESS."""
+    membership = User__UserGroup.__table__.alias("admin_membership")
+    grant = PermissionGrant.__table__.alias("admin_grant")
+    return exists().where(
+        membership.c.user_id == user_id,
+        grant.c.group_id == membership.c.user_group_id,
+        grant.c.permission == permission,
+        grant.c.is_deleted.is_(False),
+    )
 
 
 def account_derived_permissions(

@@ -6,11 +6,13 @@ sync-to-DB behavior when provider_id is specified.
 """
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import httpx
 import pytest
+import requests
 
 from onyx.db.enums import LLMModelFlowType
 from onyx.error_handling.exceptions import OnyxError
@@ -28,6 +30,29 @@ from onyx.server.manage.llm.models import (
     OpenRouterFinalModelResponse,
     OpenRouterModelsRequest,
 )
+
+
+@contextmanager
+def _patch_discovery() -> Iterator[MagicMock]:
+    """Patch the SSRF-guarded model discovery request. The yielded mock has a
+    ``get`` and a ``post`` child, one per HTTP method."""
+    transport = MagicMock()
+
+    def _send(method: str, url: str, **kwargs: Any) -> Any:
+        send = transport.post if method == "POST" else transport.get
+        return send(url, **kwargs)
+
+    with patch(
+        "onyx.server.manage.llm.api._model_discovery_request", side_effect=_send
+    ):
+        yield transport
+
+
+@contextmanager
+def _patch_discovery_get(side_effect: Any = None) -> Iterator[MagicMock]:
+    with _patch_discovery() as transport:
+        transport.get.side_effect = side_effect
+        yield transport.get
 
 
 class TestGetOllamaAvailableModels:
@@ -66,18 +91,18 @@ class TestGetOllamaAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             # Mock GET for /api/tags
             mock_get_response = MagicMock()
             mock_get_response.json.return_value = mock_ollama_tags_response
             mock_get_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_get_response
+            mock_transport.get.return_value = mock_get_response
 
             # Mock POST for /api/show (called for each model)
             mock_post_response = MagicMock()
             mock_post_response.json.return_value = mock_ollama_show_response
             mock_post_response.raise_for_status = MagicMock()
-            mock_httpx.post.return_value = mock_post_response
+            mock_transport.post.return_value = mock_post_response
 
             request = OllamaModelsRequest(api_base="http://localhost:11434")
             results = get_ollama_available_models(request, MagicMock(), mock_session)
@@ -93,17 +118,12 @@ class TestGetOllamaAvailableModels:
             )
 
     def test_unreachable_server_returns_400(self) -> None:
-        """An unreachable Ollama URL maps to 400, not a 502 gateway fault.
-
-        Patch ``httpx.get``, not the whole module, so the real ``httpx``
-        exception classes remain usable in the handler's except clauses.
-        """
+        """An unreachable Ollama URL maps to 400, not a 502 gateway fault."""
         from onyx.error_handling.error_codes import OnyxErrorCode
         from onyx.server.manage.llm.api import get_ollama_available_models
 
-        with patch(
-            "onyx.server.manage.llm.api.httpx.get",
-            side_effect=httpx.ConnectError("connection refused", request=MagicMock()),
+        with _patch_discovery_get(
+            side_effect=requests.ConnectionError("connection refused"),
         ):
             request = OllamaModelsRequest(api_base="http://localhost:11434")
             with pytest.raises(OnyxError) as exc_info:
@@ -117,14 +137,10 @@ class TestGetOllamaAvailableModels:
         from onyx.error_handling.error_codes import OnyxErrorCode
         from onyx.server.manage.llm.api import get_ollama_available_models
 
-        error_response = httpx.Response(
-            status_code=500, request=httpx.Request("GET", "http://localhost:11434")
-        )
-        with patch(
-            "onyx.server.manage.llm.api.httpx.get",
-            side_effect=httpx.HTTPStatusError(
-                "server error", request=error_response.request, response=error_response
-            ),
+        error_response = requests.Response()
+        error_response.status_code = 500
+        with _patch_discovery_get(
+            side_effect=requests.HTTPError("server error", response=error_response),
         ):
             request = OllamaModelsRequest(api_base="http://localhost:11434")
             with pytest.raises(OnyxError) as exc_info:
@@ -145,7 +161,7 @@ class TestGetOllamaAvailableModels:
         mock_provider.model_configurations = []
 
         with (
-            patch("onyx.server.manage.llm.api.httpx") as mock_httpx,
+            _patch_discovery() as mock_transport,
             patch(
                 "onyx.db.llm.fetch_existing_llm_provider_by_id",
                 return_value=mock_provider,
@@ -154,12 +170,12 @@ class TestGetOllamaAvailableModels:
             mock_get_response = MagicMock()
             mock_get_response.json.return_value = mock_ollama_tags_response
             mock_get_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_get_response
+            mock_transport.get.return_value = mock_get_response
 
             mock_post_response = MagicMock()
             mock_post_response.json.return_value = mock_ollama_show_response
             mock_post_response.raise_for_status = MagicMock()
-            mock_httpx.post.return_value = mock_post_response
+            mock_transport.post.return_value = mock_post_response
 
             # The bulk model insert returns the inserted (id, name) rows.
             mock_session.execute.return_value.all.return_value = [
@@ -186,16 +202,16 @@ class TestGetOllamaAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_get_response = MagicMock()
             mock_get_response.json.return_value = mock_ollama_tags_response
             mock_get_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_get_response
+            mock_transport.get.return_value = mock_get_response
 
             mock_post_response = MagicMock()
             mock_post_response.json.return_value = mock_ollama_show_response
             mock_post_response.raise_for_status = MagicMock()
-            mock_httpx.post.return_value = mock_post_response
+            mock_transport.post.return_value = mock_post_response
 
             request = OllamaModelsRequest(api_base="http://localhost:11434")
             get_ollama_available_models(request, MagicMock(), mock_session)
@@ -223,16 +239,16 @@ class TestGetOllamaAvailableModels:
             ),
         }
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_get_response = MagicMock()
             mock_get_response.json.return_value = mock_ollama_tags_response
             mock_get_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_get_response
+            mock_transport.get.return_value = mock_get_response
 
             mock_post_response = MagicMock()
             mock_post_response.json.return_value = show_response
             mock_post_response.raise_for_status = MagicMock()
-            mock_httpx.post.return_value = mock_post_response
+            mock_transport.post.return_value = mock_post_response
 
             request = OllamaModelsRequest(api_base="http://localhost:11434")
             results = get_ollama_available_models(request, MagicMock(), MagicMock())
@@ -253,16 +269,16 @@ class TestGetOllamaAvailableModels:
             "parameters": "temperature                    0.6",
         }
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_get_response = MagicMock()
             mock_get_response.json.return_value = mock_ollama_tags_response
             mock_get_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_get_response
+            mock_transport.get.return_value = mock_get_response
 
             mock_post_response = MagicMock()
             mock_post_response.json.return_value = show_response
             mock_post_response.raise_for_status = MagicMock()
-            mock_httpx.post.return_value = mock_post_response
+            mock_transport.post.return_value = mock_post_response
 
             request = OllamaModelsRequest(api_base="http://localhost:11434")
             results = get_ollama_available_models(request, MagicMock(), MagicMock())
@@ -283,16 +299,16 @@ class TestGetOllamaAvailableModels:
             "parameters": None,
         }
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_get_response = MagicMock()
             mock_get_response.json.return_value = mock_ollama_tags_response
             mock_get_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_get_response
+            mock_transport.get.return_value = mock_get_response
 
             mock_post_response = MagicMock()
             mock_post_response.json.return_value = show_response
             mock_post_response.raise_for_status = MagicMock()
-            mock_httpx.post.return_value = mock_post_response
+            mock_transport.post.return_value = mock_post_response
 
             request = OllamaModelsRequest(api_base="http://localhost:11434")
             results = get_ollama_available_models(request, MagicMock(), MagicMock())
@@ -336,7 +352,7 @@ class TestGetOpenRouterAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_openrouter_response
             mock_response.raise_for_status = MagicMock()
@@ -362,7 +378,7 @@ class TestGetOpenRouterAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_openrouter_response
             mock_response.raise_for_status = MagicMock()
@@ -409,7 +425,7 @@ class TestGetOpenRouterAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_openrouter_response
             mock_response.raise_for_status = MagicMock()
@@ -442,7 +458,7 @@ class TestGetOpenRouterAvailableModels:
         mock_provider.model_configurations = []
 
         with (
-            patch("onyx.server.manage.llm.api.httpx.get") as mock_get,
+            _patch_discovery_get() as mock_get,
             patch(
                 "onyx.server.manage.llm.api.fetch_existing_llm_provider_by_id",
                 return_value=mock_provider,
@@ -498,7 +514,7 @@ class TestGetOpenRouterAvailableModels:
         mock_provider.model_configurations = [existing_model]
 
         with (
-            patch("onyx.server.manage.llm.api.httpx.get") as mock_get,
+            _patch_discovery_get() as mock_get,
             patch(
                 "onyx.server.manage.llm.api.fetch_existing_llm_provider_by_id",
                 return_value=mock_provider,
@@ -544,7 +560,7 @@ class TestGetOpenRouterAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_openrouter_response
             mock_response.raise_for_status = MagicMock()
@@ -606,11 +622,11 @@ class TestGetLMStudioAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_lm_studio_response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(api_base="http://localhost:1234")
             results = get_lm_studio_available_models(request, MagicMock(), mock_session)
@@ -629,11 +645,11 @@ class TestGetLMStudioAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_lm_studio_response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(api_base="http://localhost:1234")
             results = get_lm_studio_available_models(request, MagicMock(), mock_session)
@@ -668,11 +684,11 @@ class TestGetLMStudioAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(api_base="http://localhost:1234")
             results = get_lm_studio_available_models(request, MagicMock(), mock_session)
@@ -720,11 +736,11 @@ class TestGetLMStudioAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(api_base="http://localhost:1234")
             results = get_lm_studio_available_models(request, MagicMock(), mock_session)
@@ -743,11 +759,11 @@ class TestGetLMStudioAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_lm_studio_response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(api_base="http://localhost:1234")
             results = get_lm_studio_available_models(request, MagicMock(), mock_session)
@@ -773,18 +789,18 @@ class TestGetLMStudioAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(api_base="http://localhost:1234/v1")
             get_lm_studio_available_models(request, MagicMock(), mock_session)
 
             # Should hit /api/v1/models, not /v1/api/v1/models
-            mock_httpx.get.assert_called_once()
-            called_url = mock_httpx.get.call_args[0][0]
+            mock_transport.get.assert_called_once()
+            called_url = mock_transport.get.call_args[0][0]
             assert called_url == "http://localhost:1234/api/v1/models"
 
     def test_falls_back_to_stored_api_key(self) -> None:
@@ -809,7 +825,7 @@ class TestGetLMStudioAvailableModels:
         }
 
         with (
-            patch("onyx.server.manage.llm.api.httpx") as mock_httpx,
+            _patch_discovery() as mock_transport,
             patch(
                 "onyx.server.manage.llm.api.fetch_existing_llm_provider_by_id",
                 return_value=mock_provider,
@@ -818,7 +834,7 @@ class TestGetLMStudioAvailableModels:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(
                 api_base="http://localhost:1234",
@@ -828,7 +844,7 @@ class TestGetLMStudioAvailableModels:
             )
             get_lm_studio_available_models(request, MagicMock(), mock_session)
 
-            headers = mock_httpx.get.call_args[1]["headers"]
+            headers = mock_transport.get.call_args[1]["headers"]
             assert headers["Authorization"] == "Bearer stored-secret"
 
     def test_uses_submitted_api_key_when_changed(self) -> None:
@@ -848,11 +864,11 @@ class TestGetLMStudioAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(
                 api_base="http://localhost:1234",
@@ -862,7 +878,7 @@ class TestGetLMStudioAvailableModels:
             )
             get_lm_studio_available_models(request, MagicMock(), mock_session)
 
-            headers = mock_httpx.get.call_args[1]["headers"]
+            headers = mock_transport.get.call_args[1]["headers"]
             assert headers["Authorization"] == "Bearer new-secret"
 
     def test_raises_on_empty_models(self) -> None:
@@ -872,11 +888,11 @@ class TestGetLMStudioAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = {"models": []}
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(api_base="http://localhost:1234")
             with pytest.raises(OnyxError):
@@ -900,11 +916,11 @@ class TestGetLMStudioAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx") as mock_httpx:
+        with _patch_discovery() as mock_transport:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             request = LMStudioModelsRequest(api_base="http://localhost:1234")
             with pytest.raises(OnyxError):
@@ -933,7 +949,7 @@ class TestGetLMStudioAvailableModels:
         }
 
         with (
-            patch("onyx.server.manage.llm.api.httpx") as mock_httpx,
+            _patch_discovery() as mock_transport,
             patch(
                 "onyx.db.llm.fetch_existing_llm_provider_by_id",
                 return_value=mock_provider,
@@ -942,7 +958,7 @@ class TestGetLMStudioAvailableModels:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
-            mock_httpx.get.return_value = mock_response
+            mock_transport.get.return_value = mock_response
 
             mock_session.execute.return_value.all.return_value = [
                 (1, "lmstudio-community/DeepSeek-R1-8B")
@@ -1018,7 +1034,7 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_litellm_response
             mock_response.raise_for_status = MagicMock()
@@ -1039,7 +1055,7 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_litellm_response
             mock_response.raise_for_status = MagicMock()
@@ -1086,7 +1102,7 @@ class TestGetLitellmAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_http_response = MagicMock()
             mock_http_response.json.return_value = mock_response_data
             mock_http_response.raise_for_status = MagicMock()
@@ -1109,7 +1125,7 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_litellm_response
             mock_response.raise_for_status = MagicMock()
@@ -1151,7 +1167,7 @@ class TestGetLitellmAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
@@ -1184,7 +1200,7 @@ class TestGetLitellmAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
@@ -1222,7 +1238,7 @@ class TestGetLitellmAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
@@ -1257,7 +1273,7 @@ class TestGetLitellmAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
@@ -1277,7 +1293,7 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_litellm_response
             mock_response.raise_for_status = MagicMock()
@@ -1298,7 +1314,7 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = {"data": []}
             mock_response.raise_for_status = MagicMock()
@@ -1317,7 +1333,7 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = {}
             mock_response.raise_for_status = MagicMock()
@@ -1350,7 +1366,7 @@ class TestGetLitellmAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response_with_bad_entry
             mock_response.raise_for_status = MagicMock()
@@ -1377,7 +1393,7 @@ class TestGetLitellmAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response_all_bad
             mock_response.raise_for_status = MagicMock()
@@ -1408,7 +1424,7 @@ class TestGetLitellmAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_litellm_response
             mock_response.raise_for_status = MagicMock()
@@ -1431,10 +1447,8 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
-            mock_get.side_effect = httpx.ConnectError(
-                "Connection refused", request=MagicMock()
-            )
+        with _patch_discovery_get() as mock_get:
+            mock_get.side_effect = requests.ConnectionError("Connection refused")
 
             request = LitellmModelsRequest(
                 api_base="http://localhost:4000",
@@ -1452,11 +1466,11 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.status_code = 401
-            mock_get.side_effect = httpx.HTTPStatusError(
-                "Unauthorized", request=MagicMock(), response=mock_response
+            mock_get.side_effect = requests.HTTPError(
+                "Unauthorized", response=mock_response
             )
 
             request = LitellmModelsRequest(
@@ -1472,11 +1486,11 @@ class TestGetLitellmAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.status_code = 404
-            mock_get.side_effect = httpx.HTTPStatusError(
-                "Not Found", request=MagicMock(), response=mock_response
+            mock_get.side_effect = requests.HTTPError(
+                "Not Found", response=mock_response
             )
 
             request = LitellmModelsRequest(
@@ -1519,7 +1533,7 @@ class TestGetBifrostAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_bifrost_response
             mock_response.raise_for_status = MagicMock()
@@ -1540,7 +1554,7 @@ class TestGetBifrostAvailableModels:
 
         mock_session = MagicMock()
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = mock_bifrost_response
             mock_response.raise_for_status = MagicMock()
@@ -1584,7 +1598,7 @@ class TestGetBifrostAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
@@ -1607,7 +1621,7 @@ class TestGetBifrostAvailableModels:
         mock_session = MagicMock()
         response = {"data": [{"id": "openai/gpt-4o", "name": "GPT-4o"}]}
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
@@ -1641,7 +1655,7 @@ class TestGetBifrostAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
@@ -1663,12 +1677,10 @@ class TestGetBifrostAvailableModels:
         mock_session = MagicMock()
 
         with (
-            patch("onyx.server.manage.llm.api.httpx.get") as mock_get,
+            _patch_discovery_get() as mock_get,
             patch("onyx.server.manage.llm.api.logger.warning") as mock_warning,
         ):
-            mock_get.side_effect = httpx.ConnectError(
-                "Connection refused", request=MagicMock()
-            )
+            mock_get.side_effect = requests.ConnectionError("Connection refused")
 
             request = BifrostModelsRequest(api_base="https://bifrost.example.com")
             with pytest.raises(OnyxError) as exc_info:
@@ -1699,7 +1711,7 @@ class TestGetOpenAICompatibleAvailableModels:
             ]
         }
 
-        with patch("onyx.server.manage.llm.api.httpx.get") as mock_get:
+        with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.json.return_value = response
             mock_response.raise_for_status = MagicMock()
@@ -1934,3 +1946,75 @@ class TestGetBedrockAvailableModels:
             client.list_foundation_models()
 
         assert captured["auth"] == b"Bearer my-secret-bearer-token"
+
+
+class TestModelDiscoverySSRFFloor:
+    """Model discovery reaches local model servers but never link-local,
+    cloud metadata or the cluster API."""
+
+    @pytest.mark.parametrize(
+        "api_base",
+        [
+            "http://169.254.169.254",
+            "http://[::ffff:169.254.169.254]",
+            "http://kubernetes.default.svc",
+            "http://metadata.google.internal",
+        ],
+    )
+    def test_ollama_refuses_floor_hosts(self, api_base: str) -> None:
+        from onyx.error_handling.error_codes import OnyxErrorCode
+        from onyx.server.manage.llm.api import get_ollama_available_models
+
+        with patch("onyx.utils.url._pinned_request") as pinned_request:
+            with pytest.raises(OnyxError) as exc_info:
+                get_ollama_available_models(
+                    OllamaModelsRequest(api_base=api_base), MagicMock(), MagicMock()
+                )
+
+        assert exc_info.value.error_code == OnyxErrorCode.VALIDATION_ERROR
+        assert "Invalid API base URL" in exc_info.value.detail
+        pinned_request.assert_not_called()
+
+    def test_openai_compatible_refuses_link_local(self) -> None:
+        from onyx.error_handling.error_codes import OnyxErrorCode
+        from onyx.server.manage.llm.api import (
+            get_openai_compatible_server_available_models,
+        )
+
+        with patch("onyx.utils.url._pinned_request") as pinned_request:
+            with pytest.raises(OnyxError) as exc_info:
+                get_openai_compatible_server_available_models(
+                    OpenAICompatibleModelsRequest(api_base="http://169.254.170.2/v1"),
+                    MagicMock(),
+                    MagicMock(),
+                )
+
+        assert exc_info.value.error_code == OnyxErrorCode.VALIDATION_ERROR
+        pinned_request.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "url", ["http://localhost:11434/api/tags", "http://10.0.0.5:11434/api/tags"]
+    )
+    def test_self_hosted_allows_loopback_and_private_hosts(self, url: str) -> None:
+        from onyx.server.manage.llm.api import _model_discovery_request
+
+        with (
+            patch("onyx.server.manage.llm.api.MULTI_TENANT", False),
+            patch("onyx.utils.url._pinned_request") as pinned_request,
+        ):
+            _model_discovery_request("GET", url, timeout=1.0)
+
+        pinned_request.assert_called_once()
+
+    def test_multi_tenant_refuses_private_hosts(self) -> None:
+        from onyx.server.manage.llm.api import _model_discovery_request
+        from onyx.utils.url import SSRFException
+
+        with (
+            patch("onyx.server.manage.llm.api.MULTI_TENANT", True),
+            patch("onyx.utils.url._pinned_request") as pinned_request,
+            pytest.raises(SSRFException),
+        ):
+            _model_discovery_request("GET", "http://10.0.0.5/api/tags", timeout=1.0)
+
+        pinned_request.assert_not_called()

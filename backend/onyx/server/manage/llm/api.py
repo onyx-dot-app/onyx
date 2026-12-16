@@ -5,6 +5,7 @@ from typing import Any
 import boto3
 import botocore.session
 import httpx
+import requests
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 from botocore.tokens import FrozenAuthToken, TokenProviderChain
@@ -56,6 +57,7 @@ from onyx.llm.constants import (
     WELL_KNOWN_PROVIDER_NAMES,
     LlmProviderNames,
 )
+from onyx.llm.custom_config_mapping import unsafe_custom_config_problems
 from onyx.llm.decisions.factory import (
     build_decision_client,
     validate_zoom_voice_provider,
@@ -180,6 +182,7 @@ from onyx.utils.audit import (
 )
 from onyx.utils.encryption import mask_string as mask_with_ellipsis
 from onyx.utils.logger import setup_logger
+from onyx.utils.url import SSRFException, ssrf_safe_request
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -414,6 +417,14 @@ def _reject_assume_role_in_multi_tenant(custom_config: dict[str, str] | None) ->
         return
     if any(custom_config.get(key) for key in _BEDROCK_ASSUME_ROLE_CONFIG_KEYS):
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, _ASSUME_ROLE_MULTI_TENANT_ERROR)
+
+
+def _reject_unsafe_custom_config(
+    provider: str, custom_config: dict[str, str] | None
+) -> None:
+    problems = unsafe_custom_config_problems(provider, custom_config)
+    if problems:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, " ".join(problems))
 
 
 def _assume_bedrock_role(
@@ -669,6 +680,7 @@ def test_llm_configuration(
         custom_config=test_custom_config,
     )
     _reject_assume_role_in_multi_tenant(test_custom_config)
+    _reject_unsafe_custom_config(test_llm_request.provider, test_custom_config)
 
     if not model_supports_chat(test_llm_request.provider, test_llm_request.model):
         raise OnyxError(
@@ -1173,6 +1185,9 @@ def put_llm_provider(
         custom_config=llm_provider_upsert_request.custom_config,
     )
     _reject_assume_role_in_multi_tenant(llm_provider_upsert_request.custom_config)
+    _reject_unsafe_custom_config(
+        llm_provider_upsert_request.provider, llm_provider_upsert_request.custom_config
+    )
 
     if (
         llm_provider_upsert_request.provider == LlmProviderNames.TYPESAFE
@@ -2149,6 +2164,31 @@ def get_bedrock_available_models(
         )
 
 
+def _model_discovery_request(
+    method: str,
+    url: str,
+    *,
+    timeout: float,
+    headers: dict[str, str] | None = None,
+    json: dict[str, Any] | None = None,
+) -> requests.Response:
+    """Request an admin-supplied model server URL. Self-hosted allows private
+    and loopback hosts (local model servers); multi-tenant allows only public
+    hosts. Link-local, cloud metadata and the cluster API are always refused.
+    DNS is resolved once and the request goes to the checked address, and
+    redirects are not followed."""
+    return ssrf_safe_request(
+        url,
+        headers=headers,
+        timeout=timeout,
+        allow_private_network=not MULTI_TENANT,
+        block_loopback_and_link_local=MULTI_TENANT,
+        block_link_local_only=not MULTI_TENANT,
+        method=method,
+        json=json,
+    )
+
+
 def _get_ollama_available_model_names(api_base: str) -> set[str]:
     """Fetch available model names from an Ollama server.
 
@@ -2157,16 +2197,23 @@ def _get_ollama_available_model_names(api_base: str) -> set[str]:
     """
     tags_url = f"{api_base}/api/tags"
     try:
-        response = httpx.get(tags_url, timeout=5.0)
+        response = _model_discovery_request("GET", tags_url, timeout=5.0)
         response.raise_for_status()
         response_json = response.json()
-    except httpx.HTTPStatusError as e:
+    except SSRFException as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {e}")
+    except requests.HTTPError as e:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             f"Ollama server at {api_base} returned an error "
             f"({e.response.status_code}).",
         )
-    except httpx.RequestError as e:
+    except ValueError as e:
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY,
+            f"Failed to fetch Ollama models: {e}",
+        )
+    except requests.RequestException as e:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"Could not reach an Ollama server at {api_base}. Check that the URL "
@@ -2215,7 +2262,8 @@ def get_ollama_available_models(
         context_limit: int | None = None
         supports_image_input: bool | None = None
         try:
-            show_response = httpx.post(
+            show_response = _model_discovery_request(
+                "POST",
                 show_url,
                 json={"model": model_name},
                 timeout=5.0,
@@ -2302,9 +2350,11 @@ def _get_openrouter_models_response(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        response = httpx.get(url, headers=headers, timeout=10.0)
+        response = _model_discovery_request("GET", url, headers=headers, timeout=10.0)
         response.raise_for_status()
         return response.json()
+    except SSRFException as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {e}")
     except Exception as e:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
@@ -2523,9 +2573,11 @@ def get_lm_studio_available_models(
         headers["Authorization"] = f"Bearer {api_key}"
 
     try:
-        response = httpx.get(url, headers=headers, timeout=10.0)
+        response = _model_discovery_request("GET", url, headers=headers, timeout=10.0)
         response.raise_for_status()
         response_json = response.json()
+    except SSRFException as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {e}")
     except Exception as e:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
@@ -2710,10 +2762,12 @@ def _get_openai_compatible_models_response(
         headers.pop("Authorization")
 
     try:
-        response = httpx.get(url, headers=headers, timeout=10.0)
+        response = _model_discovery_request("GET", url, headers=headers, timeout=10.0)
         response.raise_for_status()
         return response.json()
-    except httpx.HTTPStatusError as e:
+    except SSRFException as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {e}")
+    except requests.HTTPError as e:
         if e.response.status_code == 401:
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
@@ -2729,17 +2783,6 @@ def _get_openai_compatible_models_response(
                 OnyxErrorCode.BAD_GATEWAY,
                 f"Failed to fetch {source_name} models: {e}",
             )
-    except httpx.RequestError as e:
-        logger.warning(
-            "Could not reach OpenAI-compatible models endpoint",
-            extra={"source": source_name, "url": url, "error": str(e)},
-            exc_info=True,
-        )
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            f"Could not reach {source_name} at {url}. Check that the URL is "
-            f"correct and reachable from Onyx ({type(e).__name__}).",
-        )
     except ValueError as e:
         logger.warning(
             "Received invalid model response from OpenAI-compatible endpoint",
@@ -2749,6 +2792,17 @@ def _get_openai_compatible_models_response(
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             f"Failed to fetch {source_name} models: {e}",
+        )
+    except requests.RequestException as e:
+        logger.warning(
+            "Could not reach OpenAI-compatible models endpoint",
+            extra={"source": source_name, "url": url, "error": str(e)},
+            exc_info=True,
+        )
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            f"Could not reach {source_name} at {url}. Check that the URL is "
+            f"correct and reachable from Onyx ({type(e).__name__}).",
         )
 
 

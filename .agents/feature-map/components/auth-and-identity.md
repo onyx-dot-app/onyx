@@ -121,6 +121,28 @@ in the enterprise settings router, but it is an identity rule: `_caller_owns_sub
 binds the subject in the request body to the caller and to the current tenant
 before `oauth_callback` runs.
 
+**Password login pin.** `PASSWORD_AUTH_ENABLED` (`onyx/configs/app_configs.py`)
+pins "Disable Password Login & Signup" on single-tenant: it wins over the stored
+override in `server/security/store.py:merge_with_env` and in the fallback
+defaults, `env_pinned_active_fields` reports it so the PUT refuses edits and the
+admin toggle is locked, and the no-SSO lockout check skips it.
+
+**First admin and email verification.** Without `REQUIRE_EMAIL_VERIFICATION`,
+the first registered user joins the Admin group at registration
+(`UserManager.on_after_register`). An email in the default admin list joins
+Admin only once it is verified, in every mode: SSO accounts are verified at
+creation, password accounts get admin in `UserManager.on_after_verify`. On
+single-tenant with verification on (`onyx/auth/users.py:ADMIN_WAITS_FOR_VERIFICATION`),
+an unverified registrant gets the Basic group and no access
+(`double_check_user`). A verified user, at verification or at creation through
+SSO, gets admin when no other verified web-login admin exists
+(`onyx/db/users.py:grant_admin_to_verified_user__no_commit`,
+serialized by the group membership lock). Verification only adds Admin; it
+does not change other group memberships. If that grant fails after the
+account is verified, login retries it only while no account holds admin
+access, active or not (`onyx/auth/users.py:grant_first_admin_if_missing`). Verification checks the allowed
+email domains again with a strict settings read.
+
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
 consent routes (`server/oauth_provider/api.py`) bind a pending request to one
@@ -164,7 +186,13 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use
    `utils/url.py:ssrf_safe_get` or `ssrf_safe_request`, which resolve DNS once
    and connect to the checked IP, so a rebinding DNS server cannot swap the
-   target. A client that cannot use them checks the URL with
+   target. Every policy and level refuses the floor in `_is_targeted_blocked_ip`
+   and `is_always_blocked_hostname`: unspecified, link-local and cloud metadata
+   addresses, the Kubernetes API service address (`CLUSTER_API_ADDRESSES`, from
+   `KUBERNETES_SERVICE_HOST`), and the metadata and
+   `kubernetes[.default[.svc...]]` names. LLM model discovery
+   (`server/manage/llm/api.py`) uses `ssrf_safe_request` with this floor.
+   A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
    before it navigates.

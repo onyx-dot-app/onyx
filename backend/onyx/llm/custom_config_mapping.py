@@ -3,9 +3,12 @@
 Recognized keys become explicit kwargs and never touch os.environ. Unrecognized
 keys are env-only: injected into os.environ for the duration of the call when
 the llm_custom_config_env_injection security setting allows it (self-hosted
-only, default on), dropped otherwise.
+only, default on) and the key is a provider credential name (see
+``is_injectable_env_key``), dropped otherwise.
 """
 
+import os
+import re
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -36,6 +39,7 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_LOCATION_KWARG,
     VERTEX_PROJECT_KWARG,
 )
+from onyx.natural_language_processing.vertex_auth import validate_vertex_credentials
 
 # Shared by BEDROCK and BEDROCK_CONVERSE: both authenticate through LiteLLM's
 # BaseAWSLLM, which accepts these params and prefers `api_key` as the Bedrock
@@ -72,6 +76,99 @@ _PROVIDER_CUSTOM_CONFIG_KWARGS: dict[str, dict[str, str]] = {
 UI_ONLY_CONFIG_KEYS = frozenset({"BEDROCK_AUTH_METHOD"}) | SURFACE_SELECTION_CONFIG_KEYS
 
 
+# os.environ is shared by every SDK in the process. An env-only key may only
+# carry a provider credential; it must never redirect a credential chain, an
+# endpoint, a file path, a proxy, TLS trust or the runtime.
+_ENV_KEY_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]*$")
+_INJECTABLE_ENV_KEY_SUFFIXES = (
+    "_API_KEY",
+    "_APIKEY",
+    "_KEY",
+    "_TOKEN",
+    "_SECRET",
+    "_PROJECT",
+    "_PROJECT_ID",
+    "_ACCOUNT_ID",
+    "_TENANT_ID",
+    "_ORG_ID",
+    "_ORGANIZATION",
+    "_REGION",
+    "_LOCATION",
+    "_API_VERSION",
+)
+_DENIED_ENV_KEY_PREFIXES = (
+    "AWS_",
+    "AMAZON_",
+    "BOTO",
+    "AZURE_",
+    "MSI_",
+    "IDENTITY_",
+    "GOOGLE_",
+    "GCLOUD_",
+    "GCE_",
+    "CLOUDSDK_",
+    "KUBERNETES_",
+    "PYTHON",
+    "LD_",
+    "DYLD_",
+    "SSL_",
+    "OPENSSL_",
+    "REQUESTS_",
+    "CURL_",
+    "HTTPX_",
+    "GRPC_",
+    "LITELLM_",
+)
+_DENIED_ENV_KEYS = frozenset(
+    {"HOME", "PATH", "TMPDIR", "TMP", "TEMP", "NETRC", "KUBECONFIG", "SHELL"}
+)
+# Read once: other calls inject their keys at run time, and those must not
+# count as server configuration.
+_PROCESS_ENV_KEYS = frozenset(os.environ)
+_DENIED_ENV_KEY_FRAGMENTS = (
+    "PROXY",
+    "ENDPOINT",
+    "_URL",
+    "_URI",
+    "_BASE",
+    "_HOST",
+    "_PORT",
+    "_FILE",
+    "_PATH",
+    "_DIR",
+    "_CONFIG",
+    "_PROFILE",
+    "_ROLE",
+    "_CA_",
+    "BUNDLE",
+    "CERT",
+    "METADATA",
+)
+
+
+def is_denied_env_key(key: str) -> bool:
+    """Whether setting ``key`` as an environment variable could change the
+    server's credentials, endpoints, files or runtime, or replace a value the
+    server process already has."""
+    upper = key.upper()
+    return (
+        key in _PROCESS_ENV_KEYS
+        or upper in _DENIED_ENV_KEYS
+        or upper.startswith(_DENIED_ENV_KEY_PREFIXES)
+        or any(fragment in upper for fragment in _DENIED_ENV_KEY_FRAGMENTS)
+    )
+
+
+def is_injectable_env_key(key: str) -> bool:
+    """Whether an env-only custom_config ``key`` may be injected into
+    os.environ: an upper-case provider credential name that is not denied."""
+    return (
+        bool(_ENV_KEY_PATTERN.match(key))
+        and key.endswith(_INJECTABLE_ENV_KEY_SUFFIXES)
+        and not is_denied_env_key(key)
+    )
+
+
 class CustomConfigMapping(BaseModel):
     """Result of mapping a custom_config to LiteLLM kwargs.
 
@@ -90,7 +187,9 @@ def _normalize_key(key: str) -> str:
     return key.upper().replace("_", "").replace("-", "")
 
 
-def _map_vertex_config(custom_config: dict[str, str]) -> CustomConfigMapping:
+def _map_vertex_config(
+    custom_config: dict[str, str], *, validate: bool
+) -> CustomConfigMapping:
     kwargs: dict[str, Any] = {}
     consumed: set[str] = set()
 
@@ -109,6 +208,8 @@ def _map_vertex_config(custom_config: dict[str, str]) -> CustomConfigMapping:
             # In Workload Identity mode, omit vertex_credentials so LiteLLM
             # falls back to google.auth.default() (the GKE metadata server).
             if not workload_identity:
+                if validate:
+                    validate_vertex_credentials(value)
                 kwargs[VERTEX_CREDENTIALS_FILE_KWARG] = value
         elif key in (VERTEX_LOCATION_KWARG, VERTEX_PROJECT_KWARG):
             consumed.add(key)
@@ -122,6 +223,7 @@ def map_custom_config_to_model_kwargs(
     custom_config: dict[str, str] | None,
     api_key: str | None,
     api_base: str | None,
+    validate: bool = True,
 ) -> CustomConfigMapping:
     """Translate custom_config entries into litellm.completion kwargs.
 
@@ -129,7 +231,8 @@ def map_custom_config_to_model_kwargs(
     `<PROVIDER>_API_KEY` / `<PROVIDER>_API_BASE` config keys, mirroring
     LiteLLM's param-over-env precedence. Provider-specific keys (e.g.
     Bedrock's bearer token) keep their historical clobber semantics and
-    always produce a kwarg.
+    always produce a kwarg. ``validate`` raises ``ValueError`` for Vertex
+    credentials that ``validate_vertex_credentials`` refuses.
     """
     if not custom_config:
         return CustomConfigMapping(model_kwargs={}, consumed_keys=frozenset())
@@ -137,7 +240,7 @@ def map_custom_config_to_model_kwargs(
     # Vertex AI authenticates via service-account credentials or workload
     # identity, never a bare API key, so it skips the generic matcher below.
     if model_provider == LlmProviderNames.VERTEX_AI:
-        return _map_vertex_config(custom_config)
+        return _map_vertex_config(custom_config, validate=validate)
 
     kwargs: dict[str, Any] = {}
     consumed: set[str] = set()
@@ -178,5 +281,41 @@ def get_unsupported_custom_config_keys(
         custom_config=custom_config,
         api_key=None,
         api_base=None,
+        validate=False,
     )
     return set(custom_config) - set(mapping.consumed_keys) - UI_ONLY_CONFIG_KEYS
+
+
+def unsafe_custom_config_problems(
+    model_provider: str, custom_config: dict[str, str] | None
+) -> list[str]:
+    """Reasons to refuse ``custom_config`` when it is saved or tested."""
+    if not custom_config:
+        return []
+    mapping = map_custom_config_to_model_kwargs(
+        model_provider=model_provider,
+        custom_config=custom_config,
+        api_key=None,
+        api_base=None,
+        validate=False,
+    )
+    problems: list[str] = []
+    denied = sorted(
+        key
+        for key in custom_config
+        if key not in mapping.consumed_keys
+        and key not in UI_ONLY_CONFIG_KEYS
+        and is_denied_env_key(key)
+    )
+    if denied:
+        problems.append(
+            "These custom config keys may not be set, because they could change "
+            "the server's credentials, endpoints or files: " + ", ".join(denied)
+        )
+    vertex_credentials = mapping.model_kwargs.get(VERTEX_CREDENTIALS_FILE_KWARG)
+    if isinstance(vertex_credentials, str):
+        try:
+            validate_vertex_credentials(vertex_credentials)
+        except ValueError as e:
+            problems.append(str(e))
+    return problems

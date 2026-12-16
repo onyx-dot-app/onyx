@@ -19,14 +19,14 @@ from onyx.server.security.models import SecuritySettings, SSRFProtectionLevel
 from onyx.server.security.store import _build_env_defaults
 from onyx.utils.url import SSRFException
 
-# IP literals (and the named host localhost, blocked by name) so validation never
+# IP literals (and a metadata name, blocked by name) so validation never
 # performs real DNS.
-NAMED_BLOCKED = ["http://localhost:9000/mcp"]  # in BLOCKED_HOSTNAMES
+NAMED_BLOCKED = ["http://metadata.google.internal/computeMetadata/v1/"]
 METADATA_AND_UNSPECIFIED = [
     "http://169.254.169.254/latest/meta-data/",  # cloud metadata (link-local)
     "http://0.0.0.0/mcp",  # unspecified
 ]
-LOOPBACK = ["http://127.0.0.1:8010/mcp"]
+LOOPBACK = ["http://127.0.0.1:8010/mcp", "http://localhost:9000/mcp"]
 PRIVATE_HOSTS = [
     "http://10.0.0.5/mcp",
     "http://192.168.1.10:3000/mcp",
