@@ -2,7 +2,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from pydantic import (
     BaseModel,
@@ -1103,6 +1103,45 @@ class ReservedChatResponse(BaseModel):
     display_name: str
 
 
+_MESSAGE_TRACE_NAMESPACE = UUID("5d0f4f0e-5c43-4b0a-9a8e-2f1d6c3b7a91")
+
+
+class MessageTrace(BaseModel):
+    """The trace that a turn records: the trace of the user message that
+    caused the turn's work. The work for a message can run in turns on
+    different pods: the turn that answers the message, then turns that resume
+    its parked response, answer agent results or host its agents. The first
+    turn records the message's trace, and each later turn records a trace
+    that continues it (`Trace.root_trace_id`), so exporters show one trace for
+    the message. Each pod gets the same message trace ID from the message, so
+    nothing keeps it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    message_trace_id: str
+    # False for the message's first turn.
+    continues: bool
+
+    @classmethod
+    def of_message(
+        cls, chat_session_id: UUID, user_message_id: int, *, continues: bool
+    ) -> "MessageTrace":
+        # Message IDs repeat across tenants; chat session IDs do not.
+        seed = f"{chat_session_id}:{user_message_id}"
+        return cls(
+            message_trace_id=f"trace_{uuid5(_MESSAGE_TRACE_NAMESPACE, seed).hex}",
+            continues=continues,
+        )
+
+    @property
+    def trace_id(self) -> str | None:
+        return None if self.continues else self.message_trace_id
+
+    @property
+    def root_trace_id(self) -> str | None:
+        return self.message_trace_id if self.continues else None
+
+
 class ChatTurnSetup(BaseModel):
     """Request values and service references shared by model executions."""
 
@@ -1133,6 +1172,7 @@ class ChatTurnSetup(BaseModel):
     renders_rich_answers: bool
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
+    message_trace: MessageTrace
     mentions: list[RecordedMention]
     user_identity: LLMUserIdentity
     responses: list[ReservedChatResponse]

@@ -41,6 +41,8 @@ def trace(
     metadata: dict[str, Any] | None = None,
     disabled: bool = False,
     content_mode: TraceContentMode = TraceContentMode.FULL,
+    *,
+    root_trace_id: str | None = None,
 ) -> Trace:
     """
     Create a new trace. The trace will not be started automatically; you should either use
@@ -61,6 +63,8 @@ def trace(
             or process. For instance, you might use a chat thread ID.
         metadata: Optional dictionary of additional metadata to attach to the trace.
         disabled: If True, we will return a Trace but the Trace will not be recorded.
+        root_trace_id: The ID of the trace that this trace continues. See
+            `Trace.root_trace_id`.
 
     Returns:
         The newly created trace object.
@@ -78,6 +82,7 @@ def trace(
         metadata=metadata,
         content_mode=content_mode,
         disabled=disabled,
+        root_trace_id=root_trace_id,
     )
 
 

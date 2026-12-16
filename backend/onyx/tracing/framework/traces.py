@@ -121,6 +121,16 @@ class Trace(abc.ABC):
     def content_mode(self) -> TraceContentMode:
         """Set the default model-content policy for child generation spans."""
 
+    @property
+    @abc.abstractmethod
+    def root_trace_id(self) -> str | None:
+        """The ID of the trace that this trace continues, or None for a root.
+
+        Work that pauses and continues later, on any process, records each
+        part as its own trace. Exporters show a continuing trace inside its
+        root, so the work reads as one trace.
+        """
+
     @abc.abstractmethod
     def export(self) -> dict[str, Any] | None:
         """Export the trace data as a serializable dictionary.
@@ -202,6 +212,10 @@ class NoOpTrace(Trace):
     def content_mode(self) -> TraceContentMode:
         return self._content_mode
 
+    @property
+    def root_trace_id(self) -> str | None:
+        return None
+
     def export(self) -> dict[str, Any] | None:
         """Export the trace data as a dictionary.
 
@@ -223,6 +237,7 @@ class TraceImpl(Trace):
         "_name",
         "_trace_id",
         "_content_mode",
+        "_root_trace_id",
         "group_id",
         "metadata",
         "_prev_context_token",
@@ -238,10 +253,14 @@ class TraceImpl(Trace):
         metadata: dict[str, Any] | None,
         processor: TracingProcessor,
         content_mode: TraceContentMode = TraceContentMode.FULL,
+        root_trace_id: str | None = None,
     ):
         self._name = name
         self._trace_id = trace_id or util.gen_trace_id()
+        if root_trace_id == self._trace_id:
+            raise ValueError("A trace cannot continue itself")
         self._content_mode = content_mode
+        self._root_trace_id = root_trace_id
         self.group_id = group_id
         self.metadata = metadata
         self._prev_context_token: contextvars.Token[Trace | None] | None = None
@@ -259,6 +278,10 @@ class TraceImpl(Trace):
     @property
     def content_mode(self) -> TraceContentMode:
         return self._content_mode
+
+    @property
+    def root_trace_id(self) -> str | None:
+        return self._root_trace_id
 
     def start(self, mark_as_current: bool = False) -> None:
         if self._started:
@@ -301,4 +324,5 @@ class TraceImpl(Trace):
             "id": self.trace_id,
             "workflow_name": self.name,
             "metadata": self.metadata,
+            "root_trace_id": self.root_trace_id,
         }

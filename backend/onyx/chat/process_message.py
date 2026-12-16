@@ -65,6 +65,8 @@ from onyx.chat.models import (
     ChatResponseOutcome,
     ChatTurnSetup,
     CreateChatSessionID,
+    MessageTrace,
+    ParkedRun,
     PersonaPromptConfig,
     QueuedChatTurn,
     ReservedChatResponse,
@@ -98,6 +100,7 @@ from onyx.db.chat import (
     get_chat_session_file_descriptors,
     get_chat_session_user_files,
     load_message_branch,
+    nearest_user_message_id,
     reserve_chat_response_ids,
     reserve_stream_id,
     save_chat_session_argument_headers__no_commit,
@@ -205,6 +208,7 @@ from onyx.tools.models import CapabilityEntry, SearchToolUsage
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.skills.skill_tools import SKILL_READ_SHAPES
 from onyx.tracing.framework.scope import Scope
+from onyx.tracing.framework.util import gen_trace_id
 from onyx.utils.fleet_query_telemetry import QueryObservation, telemetry_chat
 from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import mt_cloud_telemetry
@@ -346,7 +350,7 @@ def prepare_chat_turn(
     request_rebuild: bool = False,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
     resumed_response_id: int | None = None,
-    parked_agent_response_id: int | None = None,
+    parked_agent: ParkedRun | None = None,
     handed_admission: ChatTurnAdmission | None = None,
     on_reserved: Callable[
         [CreateChatSessionID | MessageResponseIDInfo | MultiModelMessageResponseIDInfo],
@@ -374,8 +378,8 @@ def prepare_chat_turn(
     again, and streams under a new stream ID.
 
     A parked run continues with the model, tools and search filters that its
-    checkpoint saved: the resumed response, or `parked_agent_response_id`, an
-    agent run that the agent host resumes.
+    checkpoint saved: the resumed response, or `parked_agent`, an agent run
+    that the agent host resumes.
 
     `handed_admission` is the admission that the previous turn handed over
     when it ended (`ChatTurnAdmission.release`); the turn claims none.
@@ -398,6 +402,11 @@ def prepare_chat_turn(
     # conversation is all history.
     parent_is_history = agent_host or request_rebuild
     results_turn = queued_turn is not None and queued_turn.message is None
+    # A turn that answers a user message starts the message's work. Each later
+    # turn of that work continues the message's trace.
+    starts_message = not (
+        results_turn or parent_is_history or resumed_response_id is not None
+    )
     server_started = (
         queued_turn is not None or parent_is_history or resumed_response_id is not None
     )
@@ -466,7 +475,9 @@ def prepare_chat_turn(
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
-                else parked_agent_response_id
+                else parked_agent.response_id
+                if parked_agent is not None
+                else None
             )
             parked_model, parked_options = (
                 parked_response_settings(db_session, parked_response_id)
@@ -1061,10 +1072,29 @@ def prepare_chat_turn(
                 )
             persona = chat_session.persona
             response_parent_id = chat_history[-1].id
-            user_message_id = (
-                None
-                if results_turn or parent_is_history or resumed_response_id is not None
-                else response_parent_id
+            user_message_id = response_parent_id if starts_message else None
+            # The turn's work belongs to the user message that caused it: the
+            # message above the turn in the conversation, or for an agent
+            # host the message above the response that started the agent,
+            # which can be earlier than the selected response.
+            cause_id = (
+                next(
+                    (
+                        message.id
+                        for message in reversed(chat_history)
+                        if message.message_type == MessageType.USER
+                    ),
+                    None,
+                )
+                if parked_agent is None
+                else nearest_user_message_id(db_session, parked_agent.root_response_id)
+            )
+            message_trace = (
+                MessageTrace.of_message(
+                    chat_session.id, cause_id, continues=not starts_message
+                )
+                if cause_id is not None
+                else MessageTrace(message_trace_id=gen_trace_id(), continues=False)
             )
             context_files = resolve_context_user_files(
                 persona, chat_session.project_id, user.id, db_session
@@ -1362,6 +1392,7 @@ def prepare_chat_turn(
             renders_rich_answers=renders_rich_answers,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
+            message_trace=message_trace,
             auto_name=auto_name,
             mentions=mentions,
             user_identity=LLMUserIdentity(
@@ -1651,9 +1682,7 @@ def dispatch_pending_chat_messages(
                             custom_tool_additional_headers=custom_tool_additional_headers,
                             mcp_headers=mcp_headers,
                             agent_host=True,
-                            parked_agent_response_id=host_run.response_id
-                            if host_run is not None
-                            else None,
+                            parked_agent=host_run,
                             handed_admission=admission,
                         )
                     except Exception as error:

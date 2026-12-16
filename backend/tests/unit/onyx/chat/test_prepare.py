@@ -30,6 +30,8 @@ from onyx.chat.models import (
     ContextUserFiles,
     IncognitoAgentResponse,
     IncognitoState,
+    MessageTrace,
+    ParkedRun,
     PendingChatMessage,
     QueuedChatTurn,
     mention_messages,
@@ -2160,3 +2162,150 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
     )
     assert research_check.kwargs["pending_amount"] == 0
     setup.admission.release()
+
+
+def _prepare_with_branch(
+    branch: list[ChatMessage], request: SendMessageRequest, **kwargs: Any
+) -> ChatTurnSetup:
+    """Prepare a turn on `branch`. A hosted agent's root response is under
+    user message 1."""
+    with (
+        patch(
+            "onyx.chat.process_message.load_message_branch",
+            return_value=(branch, branch[-1]),
+        ),
+        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        # A new question, or the hidden message of a results turn.
+        patch(
+            "onyx.chat.process_message.create_new_chat_message",
+            side_effect=lambda **kwargs: ChatMessage(
+                id=2, message_type=kwargs["message_type"]
+            ),
+        ),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise"),
+        patch("onyx.chat.process_message.reserve_stream_id", return_value=1),
+        patch(
+            "onyx.chat.process_message.parked_response_settings",
+            return_value=(None, None),
+        ),
+        patch("onyx.chat.process_message.parked_response_browser", return_value=None),
+        patch(
+            "onyx.chat.process_message.nearest_user_message_id",
+            side_effect=lambda _db_session, response_id: {3: 1}[response_id],
+        ),
+    ):
+        setup = prepare_chat_turn(
+            request,
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            **kwargs,
+        )
+    setup.admission.release()
+    return setup
+
+
+def _message(message_id: int, message_type: MessageType) -> ChatMessage:
+    return ChatMessage(
+        id=message_id, message_type=message_type, is_clarification=False, mentions=[]
+    )
+
+
+def _trace_of(chat_session: ChatSession, user_message_id: int) -> str:
+    return MessageTrace.of_message(
+        chat_session.id, user_message_id, continues=False
+    ).message_trace_id
+
+
+@pytest.mark.parametrize(
+    ("parent", "question_id"),
+    [
+        # A new question after an answer of an earlier message: the fixture
+        # saves the question as message 2.
+        (_message(1, MessageType.ASSISTANT), 2),
+        # A regeneration answers the saved question again.
+        (_message(2, MessageType.USER), 2),
+    ],
+    ids=["question", "regeneration"],
+)
+def test_an_answer_starts_the_trace_of_its_question(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    parent: ChatMessage,
+    question_id: int,
+) -> None:
+    setup = _prepare_with_branch(
+        [parent],
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+    )
+    assert setup.message_trace == MessageTrace(
+        message_trace_id=_trace_of(chat_session, question_id), continues=False
+    )
+
+
+def test_a_results_turn_continues_the_trace_of_the_message_above_it(
+    chat_session: ChatSession, _mock_chat_preparation: None
+) -> None:
+    """The turn answers in the conversation of the latest message, so it
+    belongs to that message, also for results of an earlier message's agents."""
+    setup = _prepare_with_branch(
+        [
+            _message(1, MessageType.USER),
+            _message(3, MessageType.ASSISTANT),
+            _message(4, MessageType.USER),
+            _message(5, MessageType.ASSISTANT),
+        ],
+        SendMessageRequest(message="", chat_session_id=chat_session.id),
+        queued_turn=QueuedChatTurn(parent_response_id=5, message=None),
+    )
+    assert setup.message_trace == MessageTrace(
+        message_trace_id=_trace_of(chat_session, 4), continues=True
+    )
+
+
+def test_a_resume_continues_the_trace_of_its_question(
+    chat_session: ChatSession, _mock_chat_preparation: None
+) -> None:
+    """The second answer of a multi-model turn resumes in the trace that the
+    turn started."""
+    setup = _prepare_with_branch(
+        [_message(2, MessageType.USER), _message(4, MessageType.ASSISTANT)],
+        SendMessageRequest(message="", chat_session_id=chat_session.id),
+        resumed_response_id=4,
+    )
+    assert setup.message_trace == MessageTrace(
+        message_trace_id=_trace_of(chat_session, 2), continues=True
+    )
+
+
+def test_an_agent_host_continues_the_trace_of_the_message_that_started_the_agent(
+    chat_session: ChatSession, _mock_chat_preparation: None
+) -> None:
+    """Not the trace of the selected response, which answers a later message."""
+    setup = _prepare_with_branch(
+        [
+            _message(1, MessageType.USER),
+            _message(3, MessageType.ASSISTANT),
+            _message(4, MessageType.USER),
+            _message(5, MessageType.ASSISTANT),
+        ],
+        SendMessageRequest(message="", chat_session_id=chat_session.id),
+        agent_host=True,
+        parked_agent=ParkedRun(
+            agent_id=str(uuid4()), response_id=9, root_response_id=3
+        ),
+    )
+    assert setup.message_trace == MessageTrace(
+        message_trace_id=_trace_of(chat_session, 1), continues=True
+    )
+
+
+def test_message_traces_differ_across_chats() -> None:
+    """Message IDs repeat across tenants."""
+    first, second = (
+        MessageTrace.of_message(uuid4(), 1, continues=False) for _ in range(2)
+    )
+    assert first.message_trace_id != second.message_trace_id

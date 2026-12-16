@@ -157,6 +157,8 @@ class TraceProvider(ABC):
         metadata: dict[str, Any] | None = None,
         disabled: bool = False,
         content_mode: TraceContentMode = TraceContentMode.FULL,
+        *,
+        root_trace_id: str | None = None,
     ) -> Trace:
         """Create a new trace."""
 
@@ -228,6 +230,8 @@ class DefaultTraceProvider(TraceProvider):
         metadata: dict[str, Any] | None = None,
         disabled: bool = False,
         content_mode: TraceContentMode = TraceContentMode.FULL,
+        *,
+        root_trace_id: str | None = None,
     ) -> Trace:
         """
         Create a new trace.
@@ -247,6 +251,7 @@ class DefaultTraceProvider(TraceProvider):
             metadata=metadata,
             processor=self._multi_processor,
             content_mode=content_mode,
+            root_trace_id=root_trace_id,
         )
 
     def create_span(

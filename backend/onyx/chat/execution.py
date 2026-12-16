@@ -431,6 +431,8 @@ class ChatTurnExecution:
     def run(self, *, startup_error: BaseException | None = None) -> None:
         with trace(
             "chat",
+            trace_id=self.setup.message_trace.trace_id,
+            root_trace_id=self.setup.message_trace.root_trace_id,
             group_id=str(self.setup.chat_session_id),
             metadata=ChatTraceMetadata(
                 chat_session_id=str(self.setup.chat_session_id),
@@ -1129,6 +1131,8 @@ def host_agent_work(
     # The trace makes hosted model calls count toward usage records and limits.
     with trace(
         "chat",
+        trace_id=setup.message_trace.trace_id,
+        root_trace_id=setup.message_trace.root_trace_id,
         group_id=str(setup.chat_session_id),
         metadata=ChatTraceMetadata(
             chat_session_id=str(setup.chat_session_id),
