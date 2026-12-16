@@ -32,7 +32,7 @@ from collections.abc import Iterable, Iterator
 from functools import partial
 from http.client import IncompleteRead
 from itertools import chain, islice
-from typing import Any, NoReturn
+from typing import Any, NoReturn, cast
 from urllib.error import URLError
 
 from pydantic import BaseModel
@@ -67,6 +67,7 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.models import CheckRowText, counted
 from onyx.connectors.slack.config import SlackConnectorConfig
 from onyx.connectors.slack.connector import (
+    channel_in_scope,
     channel_keys,
     get_channels,
     get_channels_across_teams,
@@ -76,6 +77,7 @@ from onyx.connectors.slack.connector import (
 )
 from onyx.connectors.slack.models import (
     ChannelPattern,
+    ChannelType,
     GridTeam,
     HistoryRows,
     Rejection,
@@ -397,19 +399,27 @@ def _find_channel(
     exclude_archived: bool | None,
     *,
     require_grid_sample: bool = False,
+    scope: SlackConnectorConfig | None = None,
 ) -> dict[str, Any] | None:
     """Return a channel visible to the bot, if the bounded sample finds one."""
     pages, grid_scoped = _channel_probe_pages(slack_client, variant, exclude_archived)
     for page in islice(pages, _CHANNEL_SCAN_PAGE_LIMIT):
-        if page.channels:
-            return page.channels[0]
+        for channel in page.channels:
+            if scope is None or channel_in_scope(
+                cast(ChannelType, channel),
+                channels_to_include=scope.channels,
+                include_regex_enabled=scope.channel_regex_enabled,
+                channels_to_exclude=scope.exclude_channels,
+                exclude_regex_enabled=scope.exclude_channel_regex_enabled,
+            ):
+                return channel
     if grid_scoped and require_grid_sample:
         raise InconclusiveValidationError(
-            "The Grid check could not sample a private channel.",
-            summary="No private Grid channel found to test",
+            "The Grid check could not sample an in-scope private channel.",
+            summary="No in-scope private Grid channel found to test",
             description=(
-                "The bounded sample did not find a private channel. "
-                "Access in other workspaces was not verified."
+                "The bounded sample did not find a private channel in the configured "
+                "indexing scope. Access outside the sample was not verified."
             ),
         )
     return None
@@ -433,7 +443,10 @@ _PRIVATE_LISTING_DENIED_ROW = CheckRowText(
 
 
 def _first_private_channel(
-    slack_client: SlackSourceOperations, nothing_to_test: str
+    slack_client: SlackSourceOperations,
+    nothing_to_test: str,
+    *,
+    scope: SlackConnectorConfig | None = None,
 ) -> dict[str, Any]:
     """One private channel the bot is in. None found is nothing to test: the
     bot sees a private channel only once someone invites it.
@@ -444,6 +457,7 @@ def _first_private_channel(
             SlackChannelVariant.PRIVATE,
             exclude_archived=True,
             require_grid_sample=True,
+            scope=scope,
         )
     except SlackApiError as e:
         _raise_for_slack_api_error(
@@ -452,6 +466,12 @@ def _first_private_channel(
             denied_row=_PRIVATE_LISTING_DENIED_ROW,
         )
     if channel is None:
+        if scope is not None and (scope.channels or scope.exclude_channels):
+            raise NothingToCheckError(
+                "The bounded sample found no private channel in the configured indexing scope.",
+                summary="No in-scope private channel found",
+                description="No private messages were sampled for this connector scope.",
+            )
         raise NothingToCheckError(
             "The check found no private channel for the bot in the first "
             f"{_CHANNEL_SCAN_BOUND} channels that Slack scanned.",
@@ -901,6 +921,8 @@ class _PrivateMessageHistoryReadCheck(_SlackCheck):
     It runs after the private listing, which reports a listing failure.
     """
 
+    config_class = SlackConnectorConfig
+
     def __init__(self) -> None:
         super().__init__(
             check_id="slack_private_message_history_read",
@@ -916,6 +938,7 @@ class _PrivateMessageHistoryReadCheck(_SlackCheck):
             _first_private_channel(
                 slack_client,
                 "Invite the bot to a private channel to index its messages.",
+                scope=self.config(context),
             ),
             HistoryRows(
                 history_denied=(

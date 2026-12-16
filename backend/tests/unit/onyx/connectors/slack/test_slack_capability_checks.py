@@ -313,6 +313,59 @@ def test_grid_private_history_empty_sample_is_inconclusive() -> None:
     gateway.fetch_channel_history.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"channels": ["#included"]},
+        {"exclude_channels": ["#excluded"]},
+        {"exclude_channels": ["excluded.*"], "exclude_channel_regex_enabled": True},
+    ],
+)
+def test_grid_private_history_samples_only_configured_channels(
+    config: dict[str, Any],
+) -> None:
+    gateway = _grid_private_history_gateway(second_has_channel=True)
+
+    def channels(
+        *, team_id: str | None = None, **kwargs: Any
+    ) -> Iterator[SlackChannelsPage]:
+        assert kwargs["variant"] is SlackChannelVariant.PRIVATE
+        if team_id is None:
+            raise SlackApiError(
+                "Expected workspace argument",
+                {"ok": False, "error": "missing_argument", "arg": "team_id"},
+            )
+        if team_id == "T1":
+            yield SlackChannelsPage(channels=[{"id": "G1", "name": "excluded"}])
+        else:
+            assert team_id == "T2"
+            yield SlackChannelsPage(channels=[{"id": "G2", "name": "included"}])
+
+    gateway.list_channels.side_effect = channels
+
+    _run(
+        "slack_private_message_history_read",
+        _context(gateway, connector_specific_config=config),
+    )
+
+    gateway.fetch_channel_history.assert_called_once_with(
+        variant=SlackChannelVariant.PRIVATE, channel_id="G2", limit=1
+    )
+
+
+def test_grid_private_history_does_not_call_history_outside_configured_scope() -> None:
+    gateway = _grid_private_history_gateway(second_has_channel=True)
+    config = {"channels": ["#public-only"]}
+
+    with pytest.raises(InconclusiveValidationError, match="could not sample"):
+        _run(
+            "slack_private_message_history_read",
+            _context(gateway, connector_specific_config=config),
+        )
+
+    gateway.fetch_channel_history.assert_not_called()
+
+
 @pytest.mark.parametrize("teams", [[], [{"name": "missing id"}]])
 def test_grid_channel_probe_requires_a_valid_workspace(
     teams: list[dict[str, str]],
@@ -1268,10 +1321,28 @@ def _pop_off_grid_checks(
 def test_full_slack_check_run_happy_path() -> None:
     """Verifies an end-to-end run over all Slack checks with a healthy token."""
     checks = build_slack_indexing_checks() + build_slack_doc_permission_sync_checks()
+    gateway = coherent_gateway()
+    original_listing = gateway.list_channels.side_effect
+
+    def list_channels(**kwargs: Any) -> Iterator[SlackChannelsPage]:
+        if set(kwargs["channel_types"]) == {"public_channel", "private_channel"}:
+            return iter(
+                [
+                    SlackChannelsPage(
+                        channels=[
+                            {"id": "C1", "name": "general", "is_member": True},
+                            {"id": "G1", "name": "secret", "is_member": True},
+                        ]
+                    )
+                ]
+            )
+        return original_listing(**kwargs)
+
+    gateway.list_channels.side_effect = list_channels
     context = _context(
-        coherent_gateway(),
+        gateway,
         connector_specific_config={
-            "channels": ["#general"],
+            "channels": ["#general", "#secret"],
             "exclude_channels": ["^tmp-"],
             "exclude_channel_regex_enabled": True,
         },
