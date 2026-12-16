@@ -1,7 +1,21 @@
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import type { IconFunctionComponent } from "@opal/types";
 import { SvgChevronDown, SvgChevronRight, SvgRefreshCw } from "@opal/icons";
-import { Button, CopyButton, MessageCard, Text } from "@opal/components";
-import { Section } from "@opal/layouts";
+import {
+  Button,
+  CopyButton,
+  Divider,
+  MessageCard,
+  Text,
+} from "@opal/components";
+import { IllustrationContent, Section } from "@opal/layouts";
+import { SvgPlugBroken } from "@opal/illustrations";
 import { Hoverable } from "@opal/core";
 import {
   getErrorIcon,
@@ -183,6 +197,96 @@ function StackTrace({ stackTrace }: { stackTrace: string }) {
   );
 }
 
+interface FailedResponseProps {
+  icon: IconFunctionComponent;
+  title: string;
+  error: string;
+  /** The model and the tool, when known. */
+  details?: ReactNode;
+  stackTrace?: string;
+  /** Sends the message again; without it there is no Retry. */
+  onRetry?: () => void;
+}
+
+/**
+ * A response that stopped on an error: a neutral headline with an
+ * illustration, the error in one quiet card, then the way to try again. The
+ * card's icon sits on the step icon rail and its text on the step text rail.
+ */
+function FailedResponse({
+  icon: Icon,
+  title,
+  error,
+  details,
+  stackTrace,
+  onRetry,
+}: FailedResponseProps) {
+  const t = useTranslations("chat.messages");
+  return (
+    <Section gap={1} alignItems="stretch" height="fit">
+      <IllustrationContent
+        illustration={SvgPlugBroken}
+        title={t("resubmit.responseError.text")}
+      />
+      <div className="rounded-16 border border-border-01 bg-background-neutral-00 p-[calc(0.25rem-1px)]">
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="start"
+          gap={2.5}
+          padding={2}
+          height="fit"
+        >
+          <Section width={1.25} height={1.25} shrink={false}>
+            <Icon aria-hidden size={16} className="stroke-status-error-05" />
+          </Section>
+          <Section
+            justifyContent="start"
+            alignItems="stretch"
+            gap={0}
+            height="fit"
+            grow={1}
+          >
+            <Text as="p" font="main-ui-action" color="text-04">
+              {title}
+            </Text>
+            {error && (
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                wordWrap="wrap-anywhere"
+              >
+                {error}
+              </Text>
+            )}
+            {(details || stackTrace) && (
+              <>
+                <Divider paddingParallel={0} paddingPerpendicular={2} />
+                <Section gap={1} alignItems="stretch" height="fit">
+                  {details && (
+                    <Section gap={0} alignItems="start" height="fit">
+                      {details}
+                    </Section>
+                  )}
+                  {stackTrace && <StackTrace stackTrace={stackTrace} />}
+                </Section>
+              </>
+            )}
+          </Section>
+        </Section>
+      </div>
+      {onRetry && (
+        <Section height="fit" padding={1}>
+          <Button icon={SvgRefreshCw} onClick={onRetry}>
+            {t("resubmit.regenerateButton.label")}
+          </Button>
+        </Section>
+      )}
+    </Section>
+  );
+}
+
 /** What the server says about an error: the rate limit's fields, and the
  *  model's provider and the tool, when known. */
 type ErrorDetails = RateLimitDetails & {
@@ -201,6 +305,8 @@ interface ErrorBannerProps {
   timeSent?: string;
   /** Show the toolbar at rest, as on the latest message. */
   alwaysShowFooter?: boolean;
+  /** True under response text, whose own toolbar comes first. */
+  hideFooter?: boolean;
 }
 
 /**
@@ -218,6 +324,7 @@ export function ErrorBanner({
   resubmit,
   timeSent,
   alwaysShowFooter = false,
+  hideFooter = false,
 }: ErrorBannerProps) {
   const t = useTranslations("chat.messages");
   const title = getErrorTitle(errorCode, {
@@ -291,46 +398,46 @@ export function ErrorBanner({
               {description ? `${title}. ${description}` : title}
             </Text>
           </div>
-          <MessageCard
-            variant="error"
-            outerPadding={1}
-            innerPadding={1}
-            icon={getErrorIcon(errorCode)}
-            title={title}
-            description={description}
-            bottomChildren={
-              hasDetails ? (
-                <Section alignItems="stretch" gap={0.25} height="fit">
-                  {detailLines}
-                  {stackTrace && !rateLimited && (
-                    <StackTrace stackTrace={stackTrace} />
-                  )}
-                </Section>
-              ) : undefined
-            }
-          />
+          {rateLimited ? (
+            <MessageCard
+              variant="error"
+              outerPadding={1}
+              innerPadding={1}
+              icon={getErrorIcon(errorCode)}
+              title={title}
+              description={description}
+              bottomChildren={
+                hasDetails ? (
+                  <Section alignItems="stretch" gap={0.25} height="fit">
+                    {detailLines}
+                    {stackTrace && !rateLimited && (
+                      <StackTrace stackTrace={stackTrace} />
+                    )}
+                  </Section>
+                ) : undefined
+              }
+            />
+          ) : (
+            <FailedResponse
+              icon={getErrorIcon(errorCode)}
+              title={title}
+              error={description}
+              details={hasDetails ? detailLines : undefined}
+              stackTrace={stackTrace ?? undefined}
+              onRetry={canRegenerate ? resubmit : undefined}
+            />
+          )}
         </div>
-        <MessageFooter
-          timeSent={timeSent}
-          alwaysShow={alwaysShowFooter || canRegenerate}
-        >
-          <CopyButton
-            prominence="tertiary"
-            size="sm"
-            getCopyText={() => copyText}
-            data-testid="chat-error-banner/copy-button"
-          />
-          {canRegenerate && (
-            <Button
-              icon={SvgRefreshCw}
+        {!hideFooter && (
+          <MessageFooter timeSent={timeSent} alwaysShow={alwaysShowFooter}>
+            <CopyButton
               prominence="tertiary"
               size="sm"
-              onClick={resubmit}
-            >
-              {t("resubmit.regenerateButton.label")}
-            </Button>
-          )}
-        </MessageFooter>
+              getCopyText={() => copyText}
+              data-testid="chat-error-banner/copy-button"
+            />
+          </MessageFooter>
+        )}
       </div>
     </Hoverable.Root>
   );

@@ -30,7 +30,7 @@ export default function MessageSwitcher({
         icon={SvgChevronLeft}
         onClick={handlePrevious}
         prominence="tertiary"
-        size="sm"
+        size="md"
         tooltip={
           disableForStreaming
             ? disabledTooltip
@@ -39,13 +39,13 @@ export default function MessageSwitcher({
       />
 
       <div className="flex flex-row items-center justify-center">
-        <Text as="p" font="main-ui-body" color="text-03">
+        <Text as="p" font="secondary-body" color="text-03">
           {String(currentPage)}
         </Text>
-        <Text as="p" font="main-ui-body" color="text-03">
+        <Text as="p" font="secondary-body" color="text-03">
           /
         </Text>
-        <Text as="p" font="main-ui-body" color="text-03">
+        <Text as="p" font="secondary-body" color="text-03">
           {String(totalPages)}
         </Text>
       </div>
@@ -56,7 +56,7 @@ export default function MessageSwitcher({
         icon={SvgChevronRight}
         onClick={handleNext}
         prominence="tertiary"
-        size="sm"
+        size="md"
         tooltip={
           disableForStreaming
             ? disabledTooltip

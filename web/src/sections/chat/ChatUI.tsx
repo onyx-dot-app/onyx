@@ -483,22 +483,21 @@ const ChatUI = React.memo(function ChatUI({
                 parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
               }
               onMessageSelection={onMessageSelection}
-              onRegenerate={onSubmit ? createRegenerator : undefined}
+              // A failed response offers Regenerate only when Retry can run.
+              onRegenerate={
+                onSubmit && (message.type !== "error" || chatState === "input")
+                  ? createRegenerator
+                  : undefined
+              }
               parentMessage={previousMessage}
               processingDurationSeconds={message.processingDurationSeconds}
-              // A failed response's time sits in the error's toolbar, under
-              // the error.
+              // A failed response keeps its toolbar under its text; the error
+              // follows the toolbar.
+              // A response that its agents' results continue has no toolbar.
               timeSent={
-                message.type === "error" || pendingFooter
-                  ? undefined
-                  : message.timeSent
+                continued || pendingFooter ? undefined : message.timeSent
               }
-              hideFooter={
-                replaying ||
-                message.type === "error" ||
-                continued ||
-                pendingFooter
-              }
+              hideFooter={replaying || continued || pendingFooter}
               followedByNotice={message.type === "error"}
               alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
@@ -518,7 +517,11 @@ const ChatUI = React.memo(function ChatUI({
               isRetryable={message.isRetryable ?? true}
               details={message.errorDetails ?? undefined}
               stackTrace={message.stackTrace}
-              timeSent={message.timeSent}
+              // With response text above, that text's toolbar has the time.
+              timeSent={
+                message.packets.length > 0 ? undefined : message.timeSent
+              }
+              hideFooter={message.packets.length > 0}
               alwaysShowFooter={i === messages.length - 1}
             />
           )}
