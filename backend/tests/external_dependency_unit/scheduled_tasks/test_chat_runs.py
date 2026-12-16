@@ -2194,15 +2194,18 @@ def test_a_run_resumes_once_each_recorded_integration_works(
     db_session.commit()
     assert _synced(db_session, run).status == ScheduledTaskRunStatus.FAILED
 
-    resume_needs_integration_run__no_commit(
-        db_session, chat_session_id, lambda integration_id: integration_id == 11
-    )
+    with patch(
+        "onyx.db.scheduled_task.signed_in",
+        side_effect=lambda integration_id, *_: integration_id == 11,
+    ):
+        resume_needs_integration_run__no_commit(db_session, chat_session_id, owner)
     db_session.commit()
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.FAILED
     assert sorted(run.missing_integration_ids or []) == [11, 12]
 
-    resume_needs_integration_run__no_commit(db_session, chat_session_id, lambda _: True)
+    with patch("onyx.db.scheduled_task.signed_in", return_value=True):
+        resume_needs_integration_run__no_commit(db_session, chat_session_id, owner)
     db_session.commit()
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.RUNNING
@@ -2236,9 +2239,8 @@ def test_no_follow_up_starts_while_the_run_waits_for_recorded_integrations(
     assert not follow_up_due(db_session, response.id)
 
     assert run.chat_session_id is not None
-    resume_needs_integration_run__no_commit(
-        db_session, run.chat_session_id, lambda _: True
-    )
+    with patch("onyx.db.scheduled_task.signed_in", return_value=True):
+        resume_needs_integration_run__no_commit(db_session, run.chat_session_id, owner)
     db_session.commit()
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.RUNNING
@@ -2263,9 +2265,7 @@ def test_a_run_of_an_earlier_version_resumes_on_any_connect_answer(
     assert run.missing_integration_ids is None
     assert run.chat_session_id is not None
 
-    resume_needs_integration_run__no_commit(
-        db_session, run.chat_session_id, lambda _: False
-    )
+    resume_needs_integration_run__no_commit(db_session, run.chat_session_id, owner)
     db_session.commit()
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.RUNNING

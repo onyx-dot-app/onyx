@@ -12,7 +12,7 @@ that claimed the task so concurrent beat ticks don't double-fire.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -62,6 +62,7 @@ from onyx.db.notification import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.call_credentials import signed_in
 from onyx.integrations.craft import replace_task_integrations__no_commit
 from onyx.scheduled_tasks.schedule import (
     EditorMode,
@@ -928,8 +929,9 @@ def sync_chat_run__no_commit(
     owner when it fails or waits for approval. The response is the source of
     truth; this converges whenever and however often it runs. A response
     that ends while an app that the task needs is not connected (a needed
-    card that is open or answered Not now) fails the run, which records
-    those integrations (`missing_integration_ids`). A run stays in flight
+    card that is open or answered Not now, and its sign-in does not work for
+    the owner: `signed_in`) fails the run, which records those integrations
+    (`missing_integration_ids`). A run stays in flight
     while a Connect answer starts its chat's follow-up turn.
     Returns the new status, or None when nothing changed."""
     # Lock and refresh the run first: the executor or another tick may have
@@ -965,7 +967,11 @@ def sync_chat_run__no_commit(
     )
     needed: list[ConnectTarget] = []
     if status == ScheduledTaskRunStatus.SUCCEEDED and (
-        needed := unmet_needs(db_session, run.chat_session_id)
+        needed := [
+            target
+            for target in unmet_needs(db_session, run.chat_session_id)
+            if not signed_in(target.integration_id, run.task.user, db_session)
+        ]
     ):
         status = ScheduledTaskRunStatus.FAILED
     elif (
@@ -1048,11 +1054,11 @@ def _answered_recently(db_session: Session, chat_session_id: UUID) -> bool:
 
 
 def resume_needs_integration_run__no_commit(
-    db_session: Session, chat_session_id: UUID, works: Callable[[int], bool]
+    db_session: Session, chat_session_id: UUID, owner: User
 ) -> None:
     """A Connect answer in its chat puts a run that failed as needing an
     integration in flight once each integration that it recorded works for
-    the owner (`works`); the connection starts the run chat's follow-up turn,
+    the owner (`signed_in`); the connection starts the run chat's follow-up turn,
     and the record clears. A run of an earlier version, which recorded none,
     resumes on any Connect answer.
 
@@ -1073,7 +1079,10 @@ def resume_needs_integration_run__no_commit(
         or run.error_class != ScheduledTaskErrorClass.NEEDS_INTEGRATION
         or (
             run.missing_integration_ids is not None
-            and not all(works(i) for i in run.missing_integration_ids)
+            and not all(
+                signed_in(integration_id, owner, db_session)
+                for integration_id in run.missing_integration_ids
+            )
         )
     ):
         return

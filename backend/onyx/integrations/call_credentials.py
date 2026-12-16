@@ -13,7 +13,10 @@ from onyx.db.enums import (
     IntegrationAuthMode,
 )
 from onyx.db.integration import get_integration_by_id
-from onyx.db.integration_access import user_can_use_integration
+from onyx.db.integration_access import (
+    load_user_integration_states,
+    user_can_use_integration,
+)
 from onyx.db.integration_connection import (
     delete_connection__no_commit,
     get_connection_by_id,
@@ -127,6 +130,20 @@ def resolve_call_credentials(
             if integration.auth_method in _TOKEN_METHODS
             else None
         ),
+    )
+
+
+def signed_in(integration_id: int, user: User, db_session: Session) -> bool:
+    """Whether the integration works for ``user``: the user has access, and
+    its sign-in resolves."""
+    integration = get_integration_by_id(integration_id, db_session)
+    # An admin made it Not available: no chat gets its tools.
+    return (
+        integration is not None
+        and bool(load_user_integration_states([user.id], db_session, [integration_id]))
+        and not isinstance(
+            resolve_call_credentials(integration, user, db_session), ConnectionProblem
+        )
     )
 
 

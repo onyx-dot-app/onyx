@@ -101,14 +101,13 @@ from onyx.integrations.access import (
     member_access_state,
     set_member_on__no_commit,
 )
-from onyx.integrations.call_credentials import resolve_call_credentials
+from onyx.integrations.call_credentials import signed_in
 from onyx.integrations.connection_models import (
     LEGACY_SIGN_IN_REJECTED_REASON,
     SCOPE_INSUFFICIENT_REASON,
     SIGN_IN_EXPIRED_REASON,
     SIGN_IN_REJECTED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
-    ConnectionProblem,
     ConnectionSecret,
     ConnectionState,
     SignInSettings,
@@ -3093,17 +3092,6 @@ def _has_available_actions(integration_id: int, db_session: Session) -> bool:
     )
 
 
-def signed_in(integration: Integration, user: User, db_session: Session) -> bool:
-    """Whether the integration works for ``user``: the user has access, and
-    its sign-in resolves."""
-    # An admin made it Not available: no chat gets its tools.
-    return bool(
-        load_user_integration_states([user.id], db_session, [integration.id])
-    ) and not isinstance(
-        resolve_call_credentials(integration, user, db_session), ConnectionProblem
-    )
-
-
 def check_chat_can_use(
     integration_id: int, name: str, user: User, db_session: Session
 ) -> None:
@@ -3112,7 +3100,7 @@ def check_chat_can_use(
     has none loads them first, as after a sign-in, so a load that failed then
     gets another try. Commits ``db_session`` when it loads actions."""
     integration = get_integration_by_id(integration_id, db_session)
-    if integration is None or not signed_in(integration, user, db_session):
+    if integration is None or not signed_in(integration_id, user, db_session):
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"{name} is not connected")
     if integration.kind is not IntegrationKind.MCP:
         return
