@@ -12597,6 +12597,15 @@
           },
           "searchingChats": {
             "label": "이전 채팅 검색 중..."
+          },
+          "searchingContext": {
+            "label": "메모리와 이전 채팅 검색 중..."
+          },
+          "listingChats": {
+            "label": "최근 채팅 확인 중..."
+          },
+          "readingChat": {
+            "label": "이전 채팅 읽는 중..."
           }
         },
         "internalSearch": {
@@ -12655,6 +12664,33 @@
           },
           "searchFailed": {
             "status": "이전 채팅을 검색할 수 없음"
+          },
+          "searchingContext": {
+            "status": "메모리와 이전 채팅에서 “{query}” 검색 중"
+          },
+          "searchedContext": {
+            "status": "메모리와 이전 채팅에서 “{query}” 검색함"
+          },
+          "searchContextFailed": {
+            "status": "메모리와 이전 채팅을 검색할 수 없음"
+          },
+          "listingChats": {
+            "status": "최근 채팅 확인 중"
+          },
+          "listedChats": {
+            "status": "최근 채팅 확인함"
+          },
+          "listChatsFailed": {
+            "status": "최근 채팅을 확인할 수 없음"
+          },
+          "readingChat": {
+            "status": "이전 채팅 읽는 중"
+          },
+          "readChat": {
+            "status": "이전 채팅 읽음"
+          },
+          "readChatFailed": {
+            "status": "이전 채팅을 읽을 수 없음"
           },
           "view": {
             "tooltip": "메모리 보기"
@@ -12795,7 +12831,8 @@
           "tool": "{count, plural, other {도구 #개 사용}}",
           "image": "이미지 생성",
           "memory": "메모리 업데이트",
-          "memoryRead": "메모리 확인"
+          "memoryRead": "메모리 확인",
+          "pastChats": "이전 채팅 검색함"
         },
         "stepFailed": {
           "label": "실패"

@@ -315,6 +315,12 @@ class ToolResult(ToolResultFields):
     # (sandbox/spill.py). A recorded ToolResultMessage has no such field, so
     # it is never saved.
     full_value: str | BaseModel | None = Field(default=None, exclude=True, repr=False)
+    # The structured content of the CallToolResult that a code mode program
+    # receives from a tool whose result kind is CALL_TOOL_RESULT
+    # (code_mode/stubs.py:program_value). Live only, like `full_value`.
+    structured_content: dict[str, JsonValue] | None = Field(
+        default=None, exclude=True, repr=False
+    )
 
 
 class ToolResultMessage(ToolResultFields):

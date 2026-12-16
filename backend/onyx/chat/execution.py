@@ -123,7 +123,7 @@ from onyx.tools.tool_constructor import (
     construct_tools,
 )
 from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
-from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserBackend,
@@ -1240,12 +1240,18 @@ def construct_chat_tools(
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
         )
-        # A user's own setting offers chat search, whatever the agent's tool
-        # selection and the memory settings.
+        # A user's own setting offers the past-chat tools, whatever the
+        # agent's tool selection and the memory settings.
         if setup.search_past_chats and not user.is_anonymous:
-            tools.append(
-                SearchChatsTool(user.id, setup.chat_session_id, llm.config.tool_family)
-            )
+            tools += [
+                tool(
+                    user.id,
+                    setup.chat_session_id,
+                    setup.responses[response_index].message_id,
+                    setup.new_msg_req.timezone,
+                )
+                for tool in PAST_CHAT_TOOLS[llm.config.tool_family]
+            ]
         # The prompt lists the chat's files inside its budget; above it, this
         # tool does.
         if not session_files_fit_in_prompt(setup.session_files):

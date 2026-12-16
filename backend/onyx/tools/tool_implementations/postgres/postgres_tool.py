@@ -1,7 +1,8 @@
 """Postgres query tool: structured, ACL-safe queries over a small allowlist
 of metadata tables, as an alternative to semantic search for questions about
-metadata, counting or structure. The user's past chats are searched by the
-`search_chats` tool, behind the user's Search Past Chats preference.
+metadata, counting or structure. The past-chat tools
+(`memory/past_chat_tools.py`) read the user's past chats, behind the user's
+Search Past Chats preference.
 
 The LLM supplies fully-typed filter arguments (no NL-to-filter translation, so
 `run()` makes no LLM call). All queries go through the restricted query layer

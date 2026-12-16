@@ -12597,6 +12597,15 @@
           },
           "searchingChats": {
             "label": "Pesquisando chats anteriores..."
+          },
+          "searchingContext": {
+            "label": "Pesquisando a memória e chats anteriores..."
+          },
+          "listingChats": {
+            "label": "Verificando chats recentes..."
+          },
+          "readingChat": {
+            "label": "Lendo um chat anterior..."
           }
         },
         "internalSearch": {
@@ -12655,6 +12664,33 @@
           },
           "searchFailed": {
             "status": "Não foi possível pesquisar chats anteriores"
+          },
+          "searchingContext": {
+            "status": "Pesquisando “{query}” na memória e em chats anteriores"
+          },
+          "searchedContext": {
+            "status": "Pesquisou “{query}” na memória e em chats anteriores"
+          },
+          "searchContextFailed": {
+            "status": "Não foi possível pesquisar a memória e os chats anteriores"
+          },
+          "listingChats": {
+            "status": "Verificando chats recentes"
+          },
+          "listedChats": {
+            "status": "Verificou chats recentes"
+          },
+          "listChatsFailed": {
+            "status": "Não foi possível verificar chats recentes"
+          },
+          "readingChat": {
+            "status": "Lendo um chat anterior"
+          },
+          "readChat": {
+            "status": "Leu um chat anterior"
+          },
+          "readChatFailed": {
+            "status": "Não foi possível ler o chat anterior"
           },
           "view": {
             "tooltip": "Ver memória"
@@ -12795,7 +12831,8 @@
           "tool": "{count, plural, one {usou uma ferramenta} other {usou # ferramentas}}",
           "image": "criou imagens",
           "memory": "atualizou a memória",
-          "memoryRead": "verificou a memória"
+          "memoryRead": "verificou a memória",
+          "pastChats": "pesquisou chats anteriores"
         },
         "stepFailed": {
           "label": "Falhou"

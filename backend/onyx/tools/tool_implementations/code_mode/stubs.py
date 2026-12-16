@@ -959,7 +959,8 @@ def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
             name,
             tool,
             _mcp_result_type(name, schema, taken)
-            if spec.kind is CodeModeResultKind.MCP
+            if spec.kind
+            in (CodeModeResultKind.MCP, CodeModeResultKind.CALL_TOOL_RESULT)
             else _schema_result_type(name, schema, taken)
             if schema is not None
             else model_types[id(tool)],
@@ -1023,7 +1024,8 @@ def tool_arguments(function: ToolFunction, kwargs: Mapping[str, object]) -> Json
 def program_value(function: ToolFunction, result: ToolResult) -> object:
     """The value a program receives for a tool result, from its full value
     when it has one; raises RuntimeError for errors, except the CallToolResult
-    of an MCP tool that reports `isError`."""
+    of an MCP tool that reports `isError` and every CallToolResult of a
+    CALL_TOOL_RESULT tool."""
     kind = function.result.kind
     full = result.full_value
     text = full if isinstance(full, str) else result.content
@@ -1044,6 +1046,13 @@ def program_value(function: ToolFunction, result: ToolResult) -> object:
     ):
         # The server's CallToolResult, also when it reports `isError`.
         return result.details.call_result
+    if kind is CodeModeResultKind.CALL_TOOL_RESULT:
+        call_result: dict[str, object] = {"content": [{"type": "text", "text": text}]}
+        if result.structured_content is not None:
+            call_result["structuredContent"] = result.structured_content
+        if result.is_error:
+            call_result["isError"] = True
+        return call_result
     value: object
     if isinstance(full, BaseModel):
         value, parsed = full.model_dump(mode="json"), True

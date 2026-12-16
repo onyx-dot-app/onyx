@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import abc
+from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Callable, Literal, Self
 from uuid import UUID
@@ -22,6 +23,7 @@ from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
 )
+from onyx.llm.models import ToolResult
 from onyx.tools.constants import FILE_READER_MAX_CHARS
 from onyx.tools.tool_implementations.sandbox.models import (
     PublishedFile,
@@ -90,8 +92,9 @@ class FileReadResult(BaseModel):
 # The changes of the memory functions, the remember planner and the daily
 # memory pass.
 MemoryCommand = Literal["create", "write", "str_replace", "append", "delete"]
-# A memory step in the timeline: a memory function, a past-chat search, or a
-# command of the single `memory` tool that saved chats hold.
+# A memory step in the timeline: a memory function, a past-chat search, list
+# or read, or what saved chats hold: a command of the single `memory` tool, or
+# a search of the earlier `search_chats` tool.
 MemoryStepCommand = Literal[
     "list",
     "read",
@@ -102,6 +105,10 @@ MemoryStepCommand = Literal[
     "delete",
     "remember",
     "search_chats",
+    "search_past_chats",
+    "search_personal_context",
+    "recent_chats",
+    "read_chat",
     "view",
     "insert",
     "rename",
@@ -176,37 +183,81 @@ class MemoryDeleted(BaseModel):
     path: str
 
 
-class SearchChatsQueryArguments(BaseModel):
-    """OpenAI models: one self-contained query, as ChatGPT's own past-chat
-    search takes."""
+# Past-chat matches a search returns unless the model asks for another count.
+PAST_CHAT_SEARCH_RESULTS = 10
+# Chats that recent_chats lists unless the model asks for another count.
+RECENT_CHATS = 10
+# Turns that read_conversation returns unless the model asks for another count.
+READ_CHAT_TURNS = 10
 
+
+class ConversationSearchArguments(BaseModel):
+    query: str = Field(
+        description=(
+            "A short search query describing what to find, in the words the user "
+            "would have used. Any word can match; put a phrase in quotes."
+        ),
+    )
+    max_results: int = Field(
+        default=PAST_CHAT_SEARCH_RESULTS,
+        ge=1,
+        le=10,
+        description="The number of results to return, between 1-10",
+    )
+    within_conversation_id: UUID | None = Field(
+        default=None,
+        description=(
+            "Optional chat UUID; restricts the search to that one chat. Use it to "
+            "find a spot inside a chat you already have (a recent_chats entry, a "
+            "pasted link, a summary hit), then read_conversation at the returned "
+            "page_token."
+        ),
+    )
+
+
+class RecentChatsArguments(BaseModel):
+    n: int = Field(
+        default=RECENT_CHATS,
+        ge=1,
+        le=20,
+        description="The number of recent chats to return, between 1-20",
+    )
+    after: datetime | None = Field(
+        default=None,
+        description="Return chats updated after this ISO-8601 datetime",
+    )
+    before: datetime | None = Field(
+        default=None,
+        description="Return chats updated before this ISO-8601 datetime",
+    )
+
+
+class ReadConversationArguments(BaseModel):
+    conversation_id: str = Field(
+        description=(
+            "The chat's UUID from a tool result url or a chat link or id the "
+            'person gave, or "current" for this chat. Never guess one.'
+        ),
+    )
+    page_token: str | None = Field(
+        default=None,
+        description=(
+            "The hit's page_token (opens at the match with its lead-in question), "
+            "or next_page_token / prev_page_token for adjacent turns only. Omit "
+            "to read from the beginning."
+        ),
+    )
+    max_turns: int = Field(
+        default=READ_CHAT_TURNS, ge=1, le=50, description="Turns to return (max 50)."
+    )
+
+
+class PersonalContextSearchArguments(BaseModel):
     query: str = Field(
         description=(
             "What to find, in a short self-contained phrase with the words the "
             'user would have used, e.g. "restaurant booked for sister\'s birthday".'
         ),
-    )
-
-
-# Past-chat matches a search returns unless the model asks for another count.
-SEARCH_CHATS_DEFAULT_RESULTS = 12
-
-
-class SearchChatsArguments(BaseModel):
-    """Claude models: keywords and a result count, as claude.ai's
-    conversation_search takes."""
-
-    query: str = Field(
-        description=(
-            "Keywords: the words the user would have used. Any word can match; "
-            "put a phrase in quotes."
-        ),
-    )
-    max_results: int = Field(
-        default=SEARCH_CHATS_DEFAULT_RESULTS,
-        ge=1,
-        le=20,
-        description="How many matches to return.",
     )
 
 
@@ -877,6 +928,10 @@ class CodeModeResultKind(str, Enum):
     # An MCP tool: the program gets the server's CallToolResult
     # (`CustomToolCallSummary.call_result`), also when it reports `isError`.
     MCP = "mcp"
+    # An Onyx tool with an MCP-shaped result: the program gets a CallToolResult
+    # of the tool's text, its `ToolResult.structured_content` and its error
+    # flag, also for a failed call.
+    CALL_TOOL_RESULT = "call_tool_result"
     # The program gets the result details as JSON, as `model` (a class of the
     # details) declares them; the content is for the model only.
     DETAILS = "details"
@@ -914,3 +969,34 @@ class CodeModeResultSpec(BaseModel):
 
 
 DEFAULT_CODE_MODE_RESULT = CodeModeResultSpec(kind=CodeModeResultKind.AUTO)
+
+CALL_TOOL_RESULT_RETURNS = (
+    "A CallToolResult: `structuredContent` holds the result, `content` holds "
+    "the same as JSON text, and `isError` is true when the call failed."
+)
+
+
+class CallToolResultBuilder[M: BaseModel]:
+    """The CallToolResult of an Onyx tool whose result is a `model`: its code
+    mode result (CALL_TOOL_RESULT, with the model's schema) and the
+    ToolResult of each call, which code mode/stubs.py:program_value turns
+    into the program's CallToolResult."""
+
+    def __init__(self, model: type[M], returns: str = CALL_TOOL_RESULT_RETURNS) -> None:
+        self.spec = CodeModeResultSpec(
+            kind=CodeModeResultKind.CALL_TOOL_RESULT,
+            output_schema=model.model_json_schema(),
+            returns=returns,
+        )
+
+    def result(
+        self, value: M, *, is_error: bool = False, details: BaseModel | None = None
+    ) -> ToolResult:
+        """The model reads the value as JSON; a program gets it as
+        `structuredContent`."""
+        return ToolResult(
+            content=value.model_dump_json(),
+            structured_content=value.model_dump(mode="json"),
+            is_error=is_error,
+            details=details,
+        )

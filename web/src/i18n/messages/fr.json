@@ -12597,6 +12597,15 @@
           },
           "searchingChats": {
             "label": "Recherche dans les chats précédents..."
+          },
+          "searchingContext": {
+            "label": "Recherche dans la mémoire et les chats précédents..."
+          },
+          "listingChats": {
+            "label": "Vérification des chats récents..."
+          },
+          "readingChat": {
+            "label": "Lecture d’un chat précédent..."
           }
         },
         "internalSearch": {
@@ -12655,6 +12664,33 @@
           },
           "searchFailed": {
             "status": "Impossible de rechercher dans les chats précédents"
+          },
+          "searchingContext": {
+            "status": "Recherche de « {query} » dans la mémoire et les chats précédents"
+          },
+          "searchedContext": {
+            "status": "« {query} » recherché dans la mémoire et les chats précédents"
+          },
+          "searchContextFailed": {
+            "status": "Impossible de rechercher dans la mémoire et les chats précédents"
+          },
+          "listingChats": {
+            "status": "Vérification des chats récents"
+          },
+          "listedChats": {
+            "status": "Chats récents vérifiés"
+          },
+          "listChatsFailed": {
+            "status": "Impossible de vérifier les chats récents"
+          },
+          "readingChat": {
+            "status": "Lecture d’un chat précédent"
+          },
+          "readChat": {
+            "status": "Chat précédent lu"
+          },
+          "readChatFailed": {
+            "status": "Impossible de lire le chat précédent"
           },
           "view": {
             "tooltip": "Voir la mémoire"
@@ -12795,7 +12831,8 @@
           "tool": "{count, plural, one {a utilisé un outil} other {a utilisé # outils}}",
           "image": "a créé des images",
           "memory": "a mis à jour la mémoire",
-          "memoryRead": "a vérifié la mémoire"
+          "memoryRead": "a vérifié la mémoire",
+          "pastChats": "recherché dans les chats précédents"
         },
         "stepFailed": {
           "label": "Échec"

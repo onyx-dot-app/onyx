@@ -30,11 +30,21 @@ export interface MemoryState {
 export const isMemoryRead = (command: MemoryCommand | null): boolean =>
   command === "list" || command === "read" || command === "view";
 
+/** The steps of the past-chat tools, which read chats, not memory files;
+ * saved chats can hold "search_chats". */
+export const PAST_CHAT_COMMANDS: ReadonlySet<MemoryCommand> = new Set([
+  "search_chats",
+  "search_past_chats",
+  "search_personal_context",
+  "recent_chats",
+  "read_chat",
+]);
+
 /** A call that changed memory. Calls saved before the backend reported it
  * count by their command. */
 export const isMemoryWrite = (change: MemoryChange): boolean =>
   change.changed ??
-  (!isMemoryRead(change.command) && change.command !== "search_chats");
+  (!isMemoryRead(change.command) && !PAST_CHAT_COMMANDS.has(change.command));
 
 /** Constructs the current memory state from memory tool packets. */
 export function constructCurrentMemoryState(

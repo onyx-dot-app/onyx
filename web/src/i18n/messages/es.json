@@ -12597,6 +12597,15 @@
           },
           "searchingChats": {
             "label": "Buscando en chats anteriores..."
+          },
+          "searchingContext": {
+            "label": "Buscando en la memoria y en chats anteriores..."
+          },
+          "listingChats": {
+            "label": "Revisando chats recientes..."
+          },
+          "readingChat": {
+            "label": "Leyendo un chat anterior..."
           }
         },
         "internalSearch": {
@@ -12655,6 +12664,33 @@
           },
           "searchFailed": {
             "status": "No se pudo buscar en los chats anteriores"
+          },
+          "searchingContext": {
+            "status": "Buscando “{query}” en la memoria y en chats anteriores"
+          },
+          "searchedContext": {
+            "status": "Se buscó “{query}” en la memoria y en chats anteriores"
+          },
+          "searchContextFailed": {
+            "status": "No se pudo buscar en la memoria ni en los chats anteriores"
+          },
+          "listingChats": {
+            "status": "Revisando chats recientes"
+          },
+          "listedChats": {
+            "status": "Se revisaron los chats recientes"
+          },
+          "listChatsFailed": {
+            "status": "No se pudieron revisar los chats recientes"
+          },
+          "readingChat": {
+            "status": "Leyendo un chat anterior"
+          },
+          "readChat": {
+            "status": "Se leyó un chat anterior"
+          },
+          "readChatFailed": {
+            "status": "No se pudo leer el chat anterior"
           },
           "view": {
             "tooltip": "Ver memoria"
@@ -12795,7 +12831,8 @@
           "tool": "{count, plural, one {usó una herramienta} other {usó # herramientas}}",
           "image": "creó imágenes",
           "memory": "actualizó la memoria",
-          "memoryRead": "comprobó la memoria"
+          "memoryRead": "comprobó la memoria",
+          "pastChats": "buscó en chats anteriores"
         },
         "stepFailed": {
           "label": "Falló"

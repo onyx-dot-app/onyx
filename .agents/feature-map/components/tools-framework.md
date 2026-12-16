@@ -265,14 +265,46 @@ fills: with the tool's name, or in code mode with its program function
 (`ToolStubs.called_names`); `ChatFeature.called_name` gives the prompt the
 same names.
 
-**Past-chat search.** `chat/execution.py:construct_chat_tools` adds
-`search_chats` (`tools/tool_implementations/memory/search_chats_tool.py`) when
-the user's `search_past_chats` preference is on and the user is not anonymous,
-whatever the agent's tools and the memory settings. It has no tool row. Its
-arguments follow the tool family: Claude models get `query` and an optional
-`max_results`; OpenAI models get only `query`, in strict mode. It renders as a
-memory step (`MemoryToolStart` with `command="search_chats"`). Deep research
-does not get it.
+**Past-chat tools.** `chat/execution.py:construct_chat_tools` adds the
+family's past-chat tools (`tools/tool_implementations/memory/past_chat_tools.py:PAST_CHAT_TOOLS`)
+when the user's `search_past_chats` preference is on and the user is not
+anonymous, whatever the agent's tools and the memory settings. They have no
+tool row. Claude models get `conversation_search`, `recent_chats` and
+`read_conversation`; OpenAI models get `personal_context_search` (strict), which
+also returns memory lines while the user lets the assistant read memories
+(`ToolContext.inject_memories_in_prompt`). In code mode each is a deferred
+function of its family's namespace (`past_chats`, `personal_context`), called by
+its own name. Each holds the user's time zone (`SendMessageRequest.timezone`,
+as the prompt's clock): times without a zone in `recent_chats` are read in it,
+and result times are shown in it. `personal_context_search` returns a
+`CallToolResult` to programs: a tool whose result kind is
+`CodeModeResultKind.CALL_TOOL_RESULT` hands its structured value in
+`ToolResult.structured_content` (`tools/models.py:CallToolResultBuilder` makes
+its result spec and each call's ToolResult), and
+`tools/tool_implementations/code_mode/stubs.py:program_value` builds
+`{content, structuredContent?, isError?}` from its text, that value and its
+error flag, also for a failed call. Hits carry a `page_token` (the message id)
+that `read_conversation` opens at; `"current"`, or this chat's own id, reads
+this chat's branch through the turn's response
+(`db/chat.py:branch_message_ids`), also when incognito; a content-free
+incognito chat has no text in its rows, so it cannot be read or searched. A
+page ends after the turn that passes its characters, and `prev_page_token`
+opens the page that ends right before it, never past it: its token holds the
+first message of this page as an exclusive end
+(`backend/onyx/db/chat_search.py:read_chat_turns`). `read_conversation`'s own
+tokens also carry the last message of the page's branch, so paging stays on
+the branch of a regenerated answer that a hit opened. Search, list and read
+include scheduled task runs. Search returns a short message whole and
+verbatim; a long one comes back as PostgreSQL `ts_headline` excerpts
+(`backend/onyx/db/chat_search.py:search_past_messages`). They render as memory steps (`MemoryToolStart`
+with `command` `search_past_chats`, `search_personal_context`,
+`recent_chats` or `read_chat`); saved calls of the earlier `search_chats` tool
+still render with `search_chats`. A finished run of past-chat steps is
+summarized as "Searched past chats" (`web/src/lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx:runStepKind`).
+A deep research turn's root agent gets them like any
+turn; its researcher agents do not, as their type offers only `internal_search`,
+`web_search` and `open_url`
+(`backend/onyx/skills/builtin/deep-research/agents/researcher.md`).
 
 **Chat skill tools.** `chat/execution.py:construct_chat_tools` adds `skills_list`
 and the family's skill read tool, `skills_read` or `skill`

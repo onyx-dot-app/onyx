@@ -12597,6 +12597,15 @@
           },
           "searchingChats": {
             "label": "正在搜索过往对话..."
+          },
+          "searchingContext": {
+            "label": "正在搜索记忆和过往对话..."
+          },
+          "listingChats": {
+            "label": "正在查看最近的对话..."
+          },
+          "readingChat": {
+            "label": "正在读取一段过往对话..."
           }
         },
         "internalSearch": {
@@ -12655,6 +12664,33 @@
           },
           "searchFailed": {
             "status": "无法搜索过往对话"
+          },
+          "searchingContext": {
+            "status": "正在记忆和过往对话中搜索“{query}”"
+          },
+          "searchedContext": {
+            "status": "已在记忆和过往对话中搜索“{query}”"
+          },
+          "searchContextFailed": {
+            "status": "无法搜索记忆和过往对话"
+          },
+          "listingChats": {
+            "status": "正在查看最近的对话"
+          },
+          "listedChats": {
+            "status": "已查看最近的对话"
+          },
+          "listChatsFailed": {
+            "status": "无法查看最近的对话"
+          },
+          "readingChat": {
+            "status": "正在读取一段过往对话"
+          },
+          "readChat": {
+            "status": "已读取一段过往对话"
+          },
+          "readChatFailed": {
+            "status": "无法读取这段过往对话"
           },
           "view": {
             "tooltip": "查看记忆"
@@ -12795,7 +12831,8 @@
           "tool": "{count, plural, other {使用了 # 个工具}}",
           "image": "生成了图片",
           "memory": "更新了记忆",
-          "memoryRead": "检查了记忆"
+          "memoryRead": "检查了记忆",
+          "pastChats": "搜索了过往对话"
         },
         "stepFailed": {
           "label": "失败"

@@ -266,7 +266,11 @@ export type MemoryCommand =
   | "view"
   | "insert"
   | "rename"
-  | "search_chats";
+  | "search_chats"
+  | "search_past_chats"
+  | "search_personal_context"
+  | "recent_chats"
+  | "read_chat";
 
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";

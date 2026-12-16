@@ -107,7 +107,7 @@ from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryReadTool,
 )
-from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -422,7 +422,7 @@ def calculate_reserved_tokens(
         PostgresTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
         *(tool.DESCRIPTION for tool in MEMORY_TOOLS[tool_family]),
-        SearchChatsTool.description,
+        *(tool.DESCRIPTION for tool in PAST_CHAT_TOOLS[tool_family]),
         WIDGET_GUIDE_DESCRIPTION,
         WIDGET_SHAPES[tool_family].show_description,
         *(

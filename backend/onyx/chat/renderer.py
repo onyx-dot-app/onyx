@@ -63,6 +63,7 @@ from onyx.tools.models import (
     LegacyMemoryResult,
     LlmPythonExecutionResult,
     MemoryResult,
+    MemoryStepCommand,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
@@ -93,7 +94,7 @@ from onyx.tools.tool_implementations.memory.memory_tool import (
     MEMORY_COMMAND_TOOL_NAME,
     memory_step,
 )
-from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.models import (
@@ -225,6 +226,11 @@ _OPTIONAL_STRING = TypeAdapter(str | None)
 _LEGACY_MEMORY_TOOL_NAME = "add_memory"
 # The memory functions, by name; each shows its own memory step.
 _MEMORY_TOOLS = {tool.NAME: tool for tools in MEMORY_TOOLS.values() for tool in tools}
+# The memory step of each past-chat tool, by name. "search_chats" is the
+# earlier past-chat search tool, in saved chats.
+_PAST_CHAT_STEP_COMMANDS: dict[str, MemoryStepCommand] = {
+    tool.NAME: tool.STEP_COMMAND for tools in PAST_CHAT_TOOLS.values() for tool in tools
+} | {"search_chats": "search_chats"}
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
@@ -1038,10 +1044,10 @@ class ToolRenderer:
             objects = [packets.MemoryToolStart(command=command, path=path)]
         elif name == _LEGACY_MEMORY_TOOL_NAME:
             objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
-        elif name == SearchChatsTool.NAME:
+        elif (step_command := _PAST_CHAT_STEP_COMMANDS.get(name)) is not None:
             objects = [
                 packets.MemoryToolStart(
-                    command="search_chats",
+                    command=step_command,
                     query=_OPTIONAL_STRING.validate_python(args.get("query")),
                 )
             ]
@@ -1292,7 +1298,7 @@ class ToolRenderer:
                 *_MEMORY_TOOLS,
                 MEMORY_COMMAND_TOOL_NAME,
                 _LEGACY_MEMORY_TOOL_NAME,
-                SearchChatsTool.NAME,
+                *_PAST_CHAT_STEP_COMMANDS,
                 PostgresTool.NAME,
                 SHOW_WIDGET_TOOL_NAME,
                 *WIDGET_GUIDE_TOOL_NAMES,

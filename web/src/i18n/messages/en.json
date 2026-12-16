@@ -12597,6 +12597,15 @@
           },
           "searchingChats": {
             "label": "Searching past chats..."
+          },
+          "searchingContext": {
+            "label": "Searching memory and past chats..."
+          },
+          "listingChats": {
+            "label": "Checking recent chats..."
+          },
+          "readingChat": {
+            "label": "Reading a past chat..."
           }
         },
         "internalSearch": {
@@ -12655,6 +12664,33 @@
           },
           "searchFailed": {
             "status": "Could not search past chats"
+          },
+          "searchingContext": {
+            "status": "Searching memory and past chats for “{query}”"
+          },
+          "searchedContext": {
+            "status": "Searched memory and past chats for “{query}”"
+          },
+          "searchContextFailed": {
+            "status": "Could not search memory and past chats"
+          },
+          "listingChats": {
+            "status": "Checking recent chats"
+          },
+          "listedChats": {
+            "status": "Checked recent chats"
+          },
+          "listChatsFailed": {
+            "status": "Could not check recent chats"
+          },
+          "readingChat": {
+            "status": "Reading a past chat"
+          },
+          "readChat": {
+            "status": "Read a past chat"
+          },
+          "readChatFailed": {
+            "status": "Could not read the past chat"
           },
           "view": {
             "tooltip": "View memory"
@@ -12795,7 +12831,8 @@
           "tool": "{count, plural, one {used a tool} other {used # tools}}",
           "image": "made images",
           "memory": "updated memory",
-          "memoryRead": "checked memory"
+          "memoryRead": "checked memory",
+          "pastChats": "searched past chats"
         },
         "stepFailed": {
           "label": "Failed"

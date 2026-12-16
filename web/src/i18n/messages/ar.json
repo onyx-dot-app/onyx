@@ -12597,6 +12597,15 @@
           },
           "searchingChats": {
             "label": "جارٍ البحث في المحادثات السابقة..."
+          },
+          "searchingContext": {
+            "label": "جارٍ البحث في الذاكرة والمحادثات السابقة..."
+          },
+          "listingChats": {
+            "label": "جارٍ التحقق من المحادثات الأخيرة..."
+          },
+          "readingChat": {
+            "label": "جارٍ قراءة محادثة سابقة..."
           }
         },
         "internalSearch": {
@@ -12655,6 +12664,33 @@
           },
           "searchFailed": {
             "status": "تعذّر البحث في المحادثات السابقة"
+          },
+          "searchingContext": {
+            "status": "جارٍ البحث في الذاكرة والمحادثات السابقة عن “{query}”"
+          },
+          "searchedContext": {
+            "status": "تم البحث في الذاكرة والمحادثات السابقة عن “{query}”"
+          },
+          "searchContextFailed": {
+            "status": "تعذّر البحث في الذاكرة والمحادثات السابقة"
+          },
+          "listingChats": {
+            "status": "جارٍ التحقق من المحادثات الأخيرة"
+          },
+          "listedChats": {
+            "status": "تم التحقق من المحادثات الأخيرة"
+          },
+          "listChatsFailed": {
+            "status": "تعذّر التحقق من المحادثات الأخيرة"
+          },
+          "readingChat": {
+            "status": "جارٍ قراءة محادثة سابقة"
+          },
+          "readChat": {
+            "status": "تمت قراءة محادثة سابقة"
+          },
+          "readChatFailed": {
+            "status": "تعذّرت قراءة المحادثة السابقة"
           },
           "view": {
             "tooltip": "عرض الذاكرة"
@@ -12795,7 +12831,8 @@
           "tool": "{count, plural, one {استخدم أداة} other {استخدم # أدوات}}",
           "image": "أنشأ صورًا",
           "memory": "حدّث الذاكرة",
-          "memoryRead": "تحقّق من الذاكرة"
+          "memoryRead": "تحقّق من الذاكرة",
+          "pastChats": "بحث في المحادثات السابقة"
         },
         "stepFailed": {
           "label": "فشل"

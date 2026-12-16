@@ -105,12 +105,16 @@ describe("constructCurrentMemoryState", () => {
     }
   );
 
-  it.each(["view", "search_chats"] as const)(
-    "does not count an unreported %s as a write",
-    (command) => {
-      expect(
-        isMemoryWrite({ command, path: null, query: null, changed: null })
-      ).toBe(false);
-    }
-  );
+  it.each([
+    "view",
+    "search_chats",
+    "search_past_chats",
+    "search_personal_context",
+    "recent_chats",
+    "read_chat",
+  ] as const)("does not count an unreported %s as a write", (command) => {
+    expect(
+      isMemoryWrite({ command, path: null, query: null, changed: null })
+    ).toBe(false);
+  });
 });

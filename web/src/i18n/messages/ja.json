@@ -12597,6 +12597,15 @@
           },
           "searchingChats": {
             "label": "過去のチャットを検索中..."
+          },
+          "searchingContext": {
+            "label": "メモリと過去のチャットを検索中..."
+          },
+          "listingChats": {
+            "label": "最近のチャットを確認中..."
+          },
+          "readingChat": {
+            "label": "過去のチャットを読み込み中..."
           }
         },
         "internalSearch": {
@@ -12655,6 +12664,33 @@
           },
           "searchFailed": {
             "status": "過去のチャットを検索できませんでした"
+          },
+          "searchingContext": {
+            "status": "メモリと過去のチャットで「{query}」を検索中"
+          },
+          "searchedContext": {
+            "status": "メモリと過去のチャットで「{query}」を検索しました"
+          },
+          "searchContextFailed": {
+            "status": "メモリと過去のチャットを検索できませんでした"
+          },
+          "listingChats": {
+            "status": "最近のチャットを確認中"
+          },
+          "listedChats": {
+            "status": "最近のチャットを確認しました"
+          },
+          "listChatsFailed": {
+            "status": "最近のチャットを確認できませんでした"
+          },
+          "readingChat": {
+            "status": "過去のチャットを読み込み中"
+          },
+          "readChat": {
+            "status": "過去のチャットを読み込みました"
+          },
+          "readChatFailed": {
+            "status": "過去のチャットを読み込めませんでした"
           },
           "view": {
             "tooltip": "メモリを表示"
@@ -12795,7 +12831,8 @@
           "tool": "{count, plural, other {ツールを#件使用}}",
           "image": "画像を生成",
           "memory": "メモリを更新",
-          "memoryRead": "メモリを確認"
+          "memoryRead": "メモリを確認",
+          "pastChats": "過去のチャットを検索しました"
         },
         "stepFailed": {
           "label": "失敗"
