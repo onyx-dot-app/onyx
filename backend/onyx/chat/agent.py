@@ -156,6 +156,7 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
 )
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_SHAPES,
+    AGENT_START_TOOL_NAMES,
     SPAWN_TOOL_NAMES,
     WAIT_AGENT_TOOL_NAMES,
 )
@@ -384,6 +385,10 @@ class ChatFeature(AgentFeature):
         self._stop_hook_active = False
         # The reason a Stop hook gave, for the next step's input.
         self._stop_hook_reason: str | None = None
+        # A root that started agents can end its response with no text to wait
+        # for them: their results start its next response.
+        self._ends_empty_to_wait = False
+        self._is_subagent = is_subagent
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -1023,21 +1028,26 @@ class ChatFeature(AgentFeature):
         )
 
     def _after_step(self, result: StepResult) -> bool:
-        self.search_context = update_search_context(
-            self.search_context,
-            [part for item in result.tool_results for part in tool_result_parts(item)],
-        )
+        parts = [
+            part for item in result.tool_results for part in tool_result_parts(item)
+        ]
+        self.search_context = update_search_context(self.search_context, parts)
         self._update_tool_context(result.tool_results)
         tool_files = [
             file
-            for response in result.tool_results
-            for part in tool_result_parts(response)
+            for part in parts
             if isinstance(part.details, CustomToolCallSummary)
             for file in part.details.files or []
         ]
         if tool_files and self.sandbox_turn is not None:
             self.sandbox_turn.tool_files.offer(tool_files)
+        self._ends_empty_to_wait = self._ends_empty_to_wait or (
+            not self._is_subagent
+            and any(part.tool_name in AGENT_START_TOOL_NAMES for part in parts)
+        )
         if not result.message.tool_calls and not result.message.text:
+            if self._ends_empty_to_wait:
+                return self._stop_hooks_continue()
             raise build_empty_llm_response_error(
                 llm=self.llm,
                 message=result.message,

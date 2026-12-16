@@ -103,8 +103,11 @@ class Workers:
         wait: bool = True,
         family: ToolFamily = ToolFamily.OPENAI,
         step_per_spawn: bool = False,
+        empty_wait: bool = False,
     ) -> None:
         self.names = names
+        # True ends the first turn with no text at all.
+        self.empty_wait = empty_wait
         # True starts each worker in its own step of the first turn.
         self.step_per_spawn = step_per_spawn
         # The root's tool family; the Claude shape has no wait tool, so its
@@ -152,6 +155,8 @@ class Workers:
                 return _text(WAITING)
             if self.before_wait is not None:
                 self.before_wait()
+            if self.empty_wait:
+                return AssistantMessage(content=[])
             if not self.wait or self.family is ToolFamily.CLAUDE:
                 return _text(WAITING)
             return AssistantMessage(
@@ -753,6 +758,36 @@ def test_a_claude_root_answers_the_agents_of_one_step_together(
     )
     assert _still_running(workers.root_requests[-1]) == [[], [], []]
     assert read_chat_inbox(db_session, chat.id).next_turn is None
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_a_claude_root_that_ends_empty_waits_for_its_agents(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Claude root can end its response with no text after it starts
+    agents. That ends the response, and the agents' results start the next."""
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, empty_wait=True)
+    _start(chat, owner, workers, monkeypatch)
+    _wait_until(
+        lambda: (
+            _root_answers(db_session, chat.id)[0].response_status == RunStatus.COMPLETE
+        ),
+        "the empty answer completes",
+    )
+    for name in workers.names:
+        _finish(db_session, chat, workers, name)
+    _settled(db_session, chat.id, 2)
+    [follow_up] = _follow_ups(db_session, chat.id)
+    assert follow_up.message == "Answer with alpha, beta"
+    # Providers refuse an empty assistant message in the history.
+    assert all(
+        message.content
+        for message in workers.root_requests[-1].messages
+        if isinstance(message, AssistantMessage)
+    )
 
 
 @pytest.mark.usefixtures("idle_turn_work")
