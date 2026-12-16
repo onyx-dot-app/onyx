@@ -8,8 +8,5 @@ openapi: "POST /onyx-api/ingestion"
 </Info>
 
 <Warning>
-  Send `cc_pair_id` in each request. If you omit `cc_pair_id`,
-  Onyx attaches the document to the default connector-credential pair, and every user can find the document.
-  The response then has a message in `warnings`. Requests without `cc_pair_id` are deprecated.
-  A later release will reject them.
+  Send `cc_pair_id` in each request. If you omit `cc_pair_id`, Onyx attaches the document to the default connector-credential pair, and every user can find the document. The response then has a message in `warnings`. Requests without `cc_pair_id` are deprecated. A later release will reject them.
 </Warning>

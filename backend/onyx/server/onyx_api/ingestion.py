@@ -60,7 +60,7 @@ logger = setup_logger()
 _DELETE_WRITE_LOCK_WAIT_S = 30
 
 MISSING_CC_PAIR_ID_WARNING = (
-    "The request has no cc_pair_id. The document went to the default "
+    "The request has no cc_pair_id, so Onyx uses the default "
     "connector-credential pair, which is public to every user. A later release "
     "will require cc_pair_id."
 )
@@ -202,6 +202,15 @@ def upsert_ingestion_doc(
             "Document ID is reserved for a user file",
         )
 
+    # Logged before the writes: a failed secondary write can leave the document
+    # public in the primary index.
+    if uses_default_cc_pair:
+        logger.warning(
+            "Ingestion request without cc_pair_id: writing document %s to the "
+            "default connector-credential pair, which is public.",
+            document.id,
+        )
+
     # On the playground, documents pushed here count against the chunk limit, as
     # connector indexing does. Cloud does not count them yet.
     count_chunks = IS_PLAYGROUND and USAGE_LIMITS_ENABLED
@@ -264,19 +273,10 @@ def upsert_ingestion_doc(
             written_search_settings_id=sec_search_settings.id,
         )
 
-    warnings: list[str] = []
-    if uses_default_cc_pair:
-        logger.warning(
-            "Ingestion request without cc_pair_id: document %s went to the default "
-            "connector-credential pair, which is public.",
-            document.id,
-        )
-        warnings.append(MISSING_CC_PAIR_ID_WARNING)
-
     return IngestionResult(
         document_id=document.id,
         already_existed=indexing_pipeline_result.new_docs == 0,
-        warnings=warnings,
+        warnings=[MISSING_CC_PAIR_ID_WARNING] if uses_default_cc_pair else [],
     )
 
 

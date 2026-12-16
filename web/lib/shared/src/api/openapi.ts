@@ -18752,7 +18752,10 @@ export interface components {
         /** IngestionDocument */
         IngestionDocument: {
             document: components["schemas"]["DocumentBase"];
-            /** Cc Pair Id */
+            /**
+             * Cc Pair Id
+             * @description The connector-credential pair that the document belongs to. Deprecated: if you omit this field, the document goes to the default pair, which is public to every user. A later release will require this field.
+             */
             cc_pair_id?: number | null;
         };
         /** IngestionResult */
@@ -18761,6 +18764,11 @@ export interface components {
             document_id: string;
             /** Already Existed */
             already_existed: boolean;
+            /**
+             * Warnings
+             * @description Problems with a request that Onyx accepted. Empty when there are none.
+             */
+            warnings?: string[];
         };
         /**
          * InputSource
