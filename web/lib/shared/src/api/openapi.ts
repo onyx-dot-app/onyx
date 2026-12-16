@@ -12648,7 +12648,7 @@ export interface components {
             /** Content */
             content: string;
             /** Mentions */
-            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
         };
         /**
          * AccessType
@@ -12874,6 +12874,22 @@ export interface components {
             users_can_save_always_allow: boolean;
             /** Actions */
             actions: components["schemas"]["IntegrationActionView"][];
+        };
+        /**
+         * AgentMention
+         * @description The agent that answers a message's turn, by its id. Extra fields are
+         *     ignored, so a resend can pass back a recorded mention.
+         */
+        AgentMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent";
+            /** Persona Id */
+            persona_id: number;
+            /** Name */
+            name?: string | null;
         };
         /** AgentResponseDelta */
         AgentResponseDelta: {
@@ -14811,7 +14827,7 @@ export interface components {
             /** Files */
             files: components["schemas"]["FileDescriptor"][];
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
             /** Error */
             error?: string | null;
             error_info?: components["schemas"]["StreamingError"] | null;
@@ -14824,6 +14840,14 @@ export interface components {
             preferred_response_id?: number | null;
             /** Model Display Name */
             model_display_name?: string | null;
+            /** Persona Id */
+            persona_id?: number | null;
+            /** Persona Name */
+            persona_name?: string | null;
+            /** Persona Icon Name */
+            persona_icon_name?: string | null;
+            /** Persona Uploaded Image Id */
+            persona_uploaded_image_id?: string | null;
             /**
              * Is Multi Model Response
              * @default false
@@ -21811,7 +21835,7 @@ export interface components {
             deep_research: boolean;
             llm_override?: components["schemas"]["LLMOverride"] | null;
             /** Mentions */
-            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
         };
         /** PendingChatMessageRequest */
         PendingChatMessageRequest: {
@@ -21836,7 +21860,7 @@ export interface components {
              * Mentions
              * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the message is accepted, goes to the model after the message, both when a turn starts with it and when a running response accepts a send. Skills the user cannot use are ignored.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
         };
         /**
          * PendingCheck
@@ -22992,6 +23016,22 @@ export interface components {
          * @enum {string}
          */
         ReconciliationOption: "prune" | "full_reindex" | "both" | "nothing";
+        /**
+         * RecordedAgentMention
+         * @description The agent that answered a message's turn, with its name when the
+         *     message was accepted. Clients see this record.
+         */
+        RecordedAgentMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent";
+            /** Persona Id */
+            persona_id: number;
+            /** Name */
+            name: string;
+        };
         /**
          * RecordedIntegrationMention
          * @description An integration the user picked for a message, with its name and kind
@@ -24621,9 +24661,9 @@ export interface components {
             file_descriptors: components["schemas"]["FileDescriptor"][];
             /**
              * Mentions
-             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything.
+             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything. An `agent` mention names the agent that answers this turn in place of the chat's agent; a message names at most one. Send it again on each message that the agent must answer. An agent the user cannot use returns 403, and a project chat refuses it.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
             /**
              * Deep Research
              * @default false
@@ -27503,7 +27543,7 @@ export interface components {
             /** Message */
             message: string;
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedAgentMention"])[];
         };
         /**
          * UserOAuthStatus
@@ -28876,6 +28916,7 @@ export type AdminSearchRequest = components['schemas']['AdminSearchRequest'];
 export type AdminSearchResponse = components['schemas']['AdminSearchResponse'];
 export type AdvancedPayload = components['schemas']['AdvancedPayload'];
 export type AgentIntegrationOption = components['schemas']['AgentIntegrationOption'];
+export type AgentMention = components['schemas']['AgentMention'];
 export type AgentResponseDelta = components['schemas']['AgentResponseDelta'];
 export type AgentResponseStart = components['schemas']['AgentResponseStart'];
 export type AllUsersResponse = components['schemas']['AllUsersResponse'];
@@ -29596,6 +29637,7 @@ export type ReasoningEffortDefaultRequest = components['schemas']['ReasoningEffo
 export type ReasoningStart = components['schemas']['ReasoningStart'];
 export type ReconciliationChoice = components['schemas']['ReconciliationChoice'];
 export type ReconciliationOption = components['schemas']['ReconciliationOption'];
+export type RecordedAgentMention = components['schemas']['RecordedAgentMention'];
 export type RecordedIntegrationMention = components['schemas']['RecordedIntegrationMention'];
 export type RecordedSkillMention = components['schemas']['RecordedSkillMention'];
 export type ReferenceImagePayload = components['schemas']['ReferenceImagePayload'];
