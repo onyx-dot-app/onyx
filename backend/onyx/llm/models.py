@@ -465,6 +465,11 @@ class TextDeltaEvent(GenerationTextEvent):
     type: Literal["text_delta"] = "text_delta"
 
 
+class ThinkingStartEvent(_Event):
+    type: Literal["thinking_start"] = "thinking_start"
+    content_index: int = Field(ge=0)
+
+
 class ThinkingDeltaEvent(GenerationTextEvent):
     blocks: list[AnyThinkingBlock] | None = None
     type: Literal["thinking_delta"] = "thinking_delta"
@@ -492,6 +497,7 @@ class ToolCallEndEvent(GenerationToolCallEvent):
 
 GenerationContentEvent = Annotated[
     TextDeltaEvent
+    | ThinkingStartEvent
     | ThinkingDeltaEvent
     | ToolCallStartEvent
     | ToolCallDeltaEvent
@@ -505,6 +511,7 @@ GenerationEvent = Annotated[
     | GenerationDoneEvent
     | GenerationErrorEvent
     | TextDeltaEvent
+    | ThinkingStartEvent
     | ThinkingDeltaEvent
     | ToolCallStartEvent
     | ToolCallDeltaEvent
@@ -520,7 +527,7 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
     copied, so later message updates cannot alter the event. Copy the message
     before exposing it as a snapshot.
     """
-    if isinstance(event, GenerationStartEvent):
+    if isinstance(event, (GenerationStartEvent, ThinkingStartEvent)):
         return
     if isinstance(event, (GenerationDoneEvent, GenerationErrorEvent)):
         message.stop_reason = event.stop_reason
