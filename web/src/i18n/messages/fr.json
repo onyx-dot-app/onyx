@@ -6203,7 +6203,7 @@
             "speechEndpoint": "Ceci est un point de terminaison Azure Speech. Ajoutez-le sous Voix avec le fournisseur Azure Speech."
           },
           "models": {
-            "singleDeployment": "Cet URI cible nomme un déploiement, donc chaque modèle l'utilise. Pour utiliser plus de déploiements, collez le point de terminaison de la ressource.",
+            "singleDeployment": "Cet URI cible prend en charge un seul modèle de chat. Pour utiliser plusieurs déploiements, collez le point de terminaison de la ressource.",
             "emptyNeedsCredentials": "Saisissez le point de terminaison et la clé API pour lister vos déploiements, ou ajoutez un déploiement par son nom ci-dessous."
           },
           "imageDeployment": {

@@ -31,6 +31,7 @@ from onyx.db.llm import (
     fetch_persona_with_groups,
     fetch_role_model,
     fetch_user_group_ids,
+    fixed_azure_chat_model_ids,
     mark_model_configuration_enabled,
     remove_llm_provider,
     require_router_model_configuration,
@@ -1854,16 +1855,30 @@ def _page_model_windows(
     providers: list[LLMProviderModel],
     pinned_models: list[ModelConfiguration | None],
     flow_type: LLMModelFlowType | None = None,
+    *,
+    offset: int = 0,
+    name_query: str | None = None,
 ) -> dict[int, ModelConfigurationWindow]:
-    """Each provider's first page of models, for listings whose client pages
-    the rest in. `pinned_models` (the defaults, None where unset) ride along
-    even when they sort past the page, so clients can resolve them."""
+    """All picker pages and searches rank the same eligible rows. The first
+    page can also carry defaults that sort beyond it."""
+    fixed = fixed_azure_chat_model_ids(db_session, providers)
     windows = fetch_model_configurations_page(
-        db_session, [provider.id for provider in providers], flow_type=flow_type
+        db_session,
+        [provider.id for provider in providers],
+        flow_type=flow_type,
+        fixed_chat_ids=fixed,
+        offset=offset,
+        name_query=name_query,
     )
     for model in pinned_models:
         if model is None or (
             flow_type is not None and flow_type not in model.llm_model_flow_types
+        ):
+            continue
+        if (
+            model.llm_provider_id in fixed
+            and LLMModelFlowType.CHAT in model.llm_model_flow_types
+            and model.id != fixed[model.llm_provider_id]
         ):
             continue
         window = windows.get(model.llm_provider_id)
@@ -1938,9 +1953,10 @@ def list_llm_provider_models(
             "You don't have access to this LLM provider",
         )
 
-    window = fetch_model_configurations_page(
+    window = _page_model_windows(
         db_session,
-        [provider_id],
+        [provider],
+        pinned_models=[],
         offset=offset,
         name_query=query,
         flow_type=flow_type if can_manage_llms else LLMModelFlowType.CHAT,
@@ -2037,77 +2053,54 @@ def list_llm_provider_basics(
     return response
 
 
-def get_valid_model_names_for_persona(
-    persona_id: int,
-    user: User,
-    db_session: Session,
-) -> list[str]:
-    """Get all valid model names that a user can access for this persona.
+def _valid_chat_models_for_persona(
+    persona: Persona, user: User, db_session: Session
+) -> list[ModelConfiguration]:
+    can_manage_llms = has_global_permission(user, Permission.MANAGE_LLMS)
+    user_group_ids = (
+        set() if can_manage_llms else fetch_user_group_ids(db_session, user)
+    )
+    providers = [
+        provider
+        for provider in fetch_existing_llm_providers(
+            db_session, [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
+        )
+        if can_user_access_llm_provider(
+            provider, user_group_ids, persona, can_manage_llms=can_manage_llms
+        )
+    ]
+    fixed = fixed_azure_chat_model_ids(db_session, providers)
+    return [
+        model
+        for provider in providers
+        for model in provider.model_configurations
+        if model.is_enabled
+        and LLMModelFlowType.CHAT in model.llm_model_flow_types
+        and (provider.id not in fixed or model.id == fixed[provider.id])
+    ]
 
-    Returns a list of model names (e.g., ["gpt-6-sol", "claude-3-5-sonnet"]) that are
-    available to the user when using this persona, respecting all RBAC restrictions.
-    Public providers are included unless they have persona restrictions that exclude this persona.
-    """
+
+def get_valid_model_names_for_persona(
+    persona_id: int, user: User, db_session: Session
+) -> list[str]:
     persona = fetch_persona_with_groups(db_session, persona_id)
     if not persona:
         return []
-
-    can_manage_llms = has_global_permission(user, Permission.MANAGE_LLMS)
-    all_providers = fetch_existing_llm_providers(
-        db_session, [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
-    )
-    user_group_ids = (
-        set() if can_manage_llms else fetch_user_group_ids(db_session, user)
-    )
-
-    valid_models = []
-    for llm_provider_model in all_providers:
-        # Check access with persona context — respects all RBAC restrictions
-        if can_user_access_llm_provider(
-            llm_provider_model, user_group_ids, persona, can_manage_llms=can_manage_llms
-        ):
-            # Collect all model names from this provider
-            valid_models.extend(
-                model_config.name
-                for model_config in llm_provider_model.model_configurations
-                if model_config.is_enabled
-                and LLMModelFlowType.CHAT in model_config.llm_model_flow_types
-            )
-
-    return valid_models
+    return [
+        model.name
+        for model in _valid_chat_models_for_persona(persona, user, db_session)
+    ]
 
 
 def get_valid_model_configuration_ids_for_persona(
-    persona: Persona,
-    user: User,
-    db_session: Session,
+    persona: Persona, user: User, db_session: Session
 ) -> set[int]:
-    """Get the set of ModelConfiguration IDs that a user can access for this persona.
-
-    Unlike `get_valid_model_names_for_persona`, this check is unambiguous when
-    multiple providers expose a model with the same name.
-    """
-    can_manage_llms = has_global_permission(user, Permission.MANAGE_LLMS)
-    all_providers = fetch_existing_llm_providers(
-        db_session, [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
-    )
-    user_group_ids = (
-        set() if can_manage_llms else fetch_user_group_ids(db_session, user)
-    )
-
-    valid_ids: set[int] = set()
-    for llm_provider_model in all_providers:
-        if can_user_access_llm_provider(
-            llm_provider_model, user_group_ids, persona, can_manage_llms=can_manage_llms
-        ):
-            for model_config in llm_provider_model.model_configurations:
-                if (
-                    model_config.is_enabled
-                    and model_config.id is not None
-                    and LLMModelFlowType.CHAT in model_config.llm_model_flow_types
-                ):
-                    valid_ids.add(model_config.id)
-    return valid_ids
+    """IDs disambiguate models with the same name on different providers."""
+    return {
+        model.id
+        for model in _valid_chat_models_for_persona(persona, user, db_session)
+        if model.id is not None
+    }
 
 
 @basic_router.get("/persona/{persona_id}/providers")

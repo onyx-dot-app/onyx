@@ -6203,7 +6203,7 @@
             "speechEndpoint": "Este es un endpoint de Azure Speech. Agrégalo en Voz con el proveedor Azure Speech."
           },
           "models": {
-            "singleDeployment": "Este URI de destino nombra una implementación, así que todos los modelos la usan. Para usar más implementaciones, pega el endpoint del recurso.",
+            "singleDeployment": "Este URI de destino admite un solo modelo de chat. Para usar varias implementaciones, pega el endpoint del recurso.",
             "emptyNeedsCredentials": "Introduce el endpoint y la clave de API para ver tus implementaciones, o agrega una implementación por nombre abajo."
           },
           "imageDeployment": {

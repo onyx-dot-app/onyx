@@ -127,7 +127,13 @@ reasoning. `LLMConfig.model_provider` is the serving provider, so lookups of
 the saved model go by `model_configuration_id`, never by provider name. The Azure
 form lists a resource's ready deployments, each with its `base_model`, through
 `POST /admin/llm/azure/available-models`; image deployments become opt-in
-image rows. On an edit the listing also refreshes the stored `base_model` of
+image rows. A Target URI with a deployment pins the provider to one chat
+model. The Azure form keeps a sole enabled alias or selects the deployment
+by name. The save rejects multiple enabled chat models, including retained
+rows. For older providers with several enabled chat models, only a match by deployment
+name is available. The picker, agent choices and chat factory share
+`db/llm.py:fixed_azure_chat_model_ids`. The factory checks saved overrides
+and chat defaults before it builds the client. On an edit the listing also refreshes the stored `base_model` of
 existing rows (`db/llm.py:sync_model_configurations`). The Azure image
 catalog (`GET /admin/image-generation/catalog/azure`) lists image models only
 so the form can classify a typed name; none are recommended. `get_llm` calls `policy_fn` with the

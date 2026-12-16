@@ -87,6 +87,15 @@ jest.mock("@/sections/modals/languageModels/OpenAIModal", () => ({
   ),
 }));
 
+jest.mock("@/sections/modals/languageModels/AzureModal", () => ({
+  __esModule: true,
+  default: ({ existingLlmProvider }: LLMProviderFormProps) => (
+    <div data-testid="azure-edit">
+      {existingLlmProvider?.model_configurations.length}
+    </div>
+  ),
+}));
+
 let currentProviders = providers;
 
 const typesafeProvider: LLMProviderView = {
@@ -148,6 +157,14 @@ describe("AIProvidersPage", () => {
           { headers: { "Content-Type": "application/json" } }
         );
       }
+      if (input === SWR_KEYS.adminLlmProvider(7)) {
+        return new Response(
+          JSON.stringify({
+            ...currentProviders[0],
+            model_configurations: providers[0]?.model_configurations,
+          })
+        );
+      }
       if (input === SWR_KEYS.llmRouterModels) return new Response("[]");
       if (input === SWR_KEYS.adminLlmProvidersWithImageModels) {
         return new Response(JSON.stringify({ providers: currentProviders }));
@@ -156,6 +173,27 @@ describe("AIProvidersPage", () => {
     });
   });
   afterEach(() => jest.restoreAllMocks());
+
+  test("editing a fixed Azure provider loads the hidden models even when the picker fits on one page", async () => {
+    const provider = providers[0];
+    if (!provider) throw new Error("Missing provider fixture");
+    currentProviders = [
+      {
+        ...provider,
+        name: "Production",
+        provider: "azure",
+        deployment_name: "production",
+        model_configurations: provider.model_configurations.slice(0, 1),
+        next_model_configuration_offset: null,
+      },
+    ];
+    const user = setupUser();
+    render(<AIProvidersPage />);
+    await user.click(
+      await screen.findByRole("button", { name: "Edit Production" })
+    );
+    expect(await screen.findByTestId("azure-edit")).toHaveTextContent("2");
+  });
 
   test("TypeSafe does not prevent the first chat provider becoming default", async () => {
     currentProviders = [typesafeProvider];
