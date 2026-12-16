@@ -54,6 +54,11 @@
       "src": "logos/dealcloud"
     },
     {
+      "out": "assets/overview/core_features/connectors/directory.svg",
+      "src": "icons/folder",
+      "color": "#6B7280"
+    },
+    {
       "out": "assets/overview/core_features/connectors/discord.svg",
       "src": "logos/discord"
     },
