@@ -51,9 +51,9 @@ export class ChatPage {
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
   readonly agentResultsFollowUps: Locator;
-  /** The chat's activity card, which opens when agents start. */
+  /** The chat's activity menu, which opens when agents start. */
   readonly activityPanel: Locator;
-  /** One Stop button per live agent in the activity card. */
+  /** One Stop button per live agent in the activity menu. */
   readonly stopAgentButtons: Locator;
   /** One row per message; far from the viewport, an empty placeholder. */
   readonly messageRows: Locator;
@@ -94,7 +94,7 @@ export class ChatPage {
     this.agentResultsFollowUps = this.scrollContainer.locator(
       "[data-agent-results]"
     );
-    this.activityPanel = page.getByRole("region", { name: "Activity" });
+    this.activityPanel = page.getByRole("menu", { name: "Activity" });
     this.stopAgentButtons = this.activityPanel.getByRole("button", {
       name: /^Stop /,
     });
@@ -685,7 +685,7 @@ export class ChatPage {
 
   /** With `skills`, also waits until the composer has the user's chat
    * skills, so that `/` opens the picker at once. */
-  /** Stops one live agent, by its name, from the activity card. */
+  /** Stops one live agent, by its name, from the activity menu. */
   async stopAgent(name: string): Promise<void> {
     await this.activityPanel.getByText(name, { exact: true }).hover();
     await this.activityPanel

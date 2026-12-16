@@ -166,13 +166,14 @@ test("a waiting approval leads the menu and its row scrolls to the card", async 
   act(() => screen.getByText("Approve run_command").click());
 
   expect(useToolRequestUi.getState().nudge?.requestId).toBe("run_command");
-  // The row closes the menu, so the request's card is in view
-  expect(screen.queryByText("Needs You")).toBeNull();
+  // The row closes the menu, so the request's card is in view. The closed
+  // menu stays in the page until its exit ends.
+  await waitFor(() => expect(screen.queryByText("Needs You")).toBeNull());
   // The button opens and closes it
   act(() => screen.getByRole("button", { name: "Activity" }).click());
   expect(screen.getByText("Needs You")).toBeVisible();
   act(() => screen.getByRole("button", { name: "Activity" }).click());
-  expect(screen.queryByText("Needs You")).toBeNull();
+  await waitFor(() => expect(screen.queryByText("Needs You")).toBeNull());
 });
 
 test("a request this client already decided leaves the card at once", async () => {

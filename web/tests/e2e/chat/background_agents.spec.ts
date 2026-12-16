@@ -133,7 +133,7 @@ test("separate background results reach an idle chat and survive reload @code-mo
   }
 });
 
-test("Stop on an agent in the activity card ends its work @code-mode", async ({
+test("Stop on an agent in the activity menu ends its work @code-mode", async ({
   api,
   chatPage,
   page,
