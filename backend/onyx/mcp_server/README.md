@@ -32,7 +32,7 @@ Apply the database migrations first. Cloud deployments need both the catalog and
 
 Onyx supports public clients using authorization codes with S256 PKCE. Clients can register dynamically or use an HTTPS client metadata document. Client-secret and private-key authentication are not supported. Redirect URLs must match the registered URL exactly. HTTPS and loopback HTTP callbacks are accepted. Wildcards are not accepted.
 
-Approval requires `read:search` and `create:user_api_keys` permissions. Every grant carries `read:search`, `read:chat` and `write:chat`, whatever scope the client requests. The app can search documents the user can access, query their metadata, use web search, open web pages, and run the user's skills in new chats. Grants made before a scope was added keep their older scopes until the user reconnects. A chat turn of an OAuth token runs with no approver: actions that ask for approval are refused, and the agent cannot ask the user questions. An OAuth token can only start new chats (`chat_session_id` is refused), its turns use the sandbox browser, never the user's Chrome, and they get no skill authoring tools, which need `basic` on the token. Existing document permissions and workspace policy still apply. The token cannot create API keys, approve other apps, or call unrelated Onyx APIs.
+Approval requires `read:search` and `create:user_api_keys` permissions. Every grant carries `read:search`, `read:chat` and `write:chat`, whatever scope the client requests. The app can search documents the user can access, query their metadata, use web search, open web pages, read the user's custom skills, and run the user's skills in new chats. Grants made before a scope was added keep their older scopes until the user reconnects. A chat turn of an OAuth token runs with no approver: actions that ask for approval are refused, and the agent cannot ask the user questions. An OAuth token can only start new chats (`chat_session_id` is refused), its turns use the sandbox browser, never the user's Chrome, and they get no skill authoring tools, which need `basic` on the token. Existing document permissions and workspace policy still apply. The token cannot create API keys, approve other apps, or call unrelated Onyx APIs.
 
 Consent requires a signed-in standard user, not a service account, PAT, or API key. Cloud users must remain active members of the approving workspace.
 
@@ -170,12 +170,17 @@ Lists the Document Sets accessible to the user. Use the returned `name` values w
 Lists the Onyx agents accessible to the user (`id`, `name`, `description`). Use a returned `name` with the `agent` filter of `search_indexed_documents`.
 
 4. `skills`
-Lists the chat skills the user can run (`name`, `description`), from `GET /plugins/chat-skills`. Use a returned `name` as the `skill` of `run_skill`.
+Lists the chat skills that `run_skill` can run (`name`, `description`), built-ins included, from `GET /plugins/chat-skills`. Use a returned `name` as the `skill` of `run_skill`.
 
 5. `document` (template `onyx://documents/{document_id}`)
 The indexed text of one document, as JSON with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content` and `truncated`. Take the URI from the `uri` field of a search result. The `document_id` is percent-encoded, because ids often hold `/`. Content over 100,000 characters is cut, and `truncated` is set.
 
 A read calls `GET /document/content` with the caller's token. It applies the same document permissions as search. A document the user cannot search, a hidden document and an unknown id all return the MCP error `-32002` (resource not found), so a read does not show that a document exists. The server keeps no cache, and each read gets the current indexed text. The server does not support subscriptions, change notifications or argument completion. The template is not in `resources/list`, because the documents of a user are too many to list.
+
+6. Skill files (`skill://<name path>/<file>`)
+The user's custom skills, through the MCP Skills extension (SEP-2640) and `fastmcp.skills.SkillManifestProvider`. A client on protocol `2026-07-28` that declares the extension calls `skills/list` and `skills/get`. Every client also sees the files in `resources/list`. The name path is the skill name with `:` replaced by `/`, and the served `SKILL.md` has its `name` set to the last segment, as the extension requires. Every other file is served as stored, from `GET /plugins/chat-skills/files`, which OAuth tokens can call. Built-ins are not served: they are written for Onyx's agent, and `pptx` has a proprietary license. A skill whose path is inside another skill's path, or that the extension rejects (over 16 MiB or 512 files, or frontmatter outside the Agent Skills rules), is left out.
+
+The server keeps each skill's manifest by version id, path and name, because a version's files do not change. A request still lists the user's skills through `GET /plugins/chat-skills`, so access changes apply at once. The files route returns the version it read: a skill that moved to another version after the listing is left out of that request and not cached, and a file read whose bytes no longer match the listed digest fails. A read of a resource that is not a `skill://` URI does not load skills.
 
 ## Local Development
 

@@ -42,6 +42,7 @@ _ACCESS_ROUTES = frozenset(
         ("GET", "/persona"),
         ("GET", "/document/content"),
         ("GET", "/plugins/chat-skills"),
+        ("GET", "/plugins/chat-skills/files"),
         ("POST", "/chat/send-chat-message"),
     }
 )

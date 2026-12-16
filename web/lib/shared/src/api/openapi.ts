@@ -8374,6 +8374,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/chat-skills/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Chat Skill Files For Current User
+         * @description The files of the user's custom chat skill `name`, or only the file at
+         *     `path`, for an MCP client that runs the skill itself. A built-in runs
+         *     only in Onyx.
+         */
+        get: operations["read_chat_skill_files_for_current_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/bulk": {
         parameters: {
             query?: never;
@@ -14897,6 +14919,22 @@ export interface components {
             built_in_skill_id?: string | null;
             /** Plugin Id */
             plugin_id?: string | null;
+        };
+        /**
+         * ChatSkillFilesResponse
+         * @description The version of a custom chat skill and its files as stored, base64
+         *     encoded, by their path in the skill.
+         */
+        ChatSkillFilesResponse: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Files */
+            files: {
+                [key: string]: string;
+            };
         };
         /**
          * ChatSubagent
@@ -28355,6 +28393,7 @@ export type ChatSessionSummary = components['schemas']['ChatSessionSummary'];
 export type ChatSessionUpdateRequest = components['schemas']['ChatSessionUpdateRequest'];
 export type ChatSessionsResponse = components['schemas']['ChatSessionsResponse'];
 export type ChatSkill = components['schemas']['ChatSkill'];
+export type ChatSkillFilesResponse = components['schemas']['ChatSkillFilesResponse'];
 export type ChatSubagent = components['schemas']['ChatSubagent'];
 export type ChatSubagentHistory = components['schemas']['ChatSubagentHistory'];
 export type CheckAdvisory = components['schemas']['CheckAdvisory'];
@@ -46150,6 +46189,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatSkill"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_chat_skill_files_for_current_user: {
+        parameters: {
+            query: {
+                name: string;
+                path?: string | null;
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSkillFilesResponse"];
                 };
             };
             /** @description Validation Error */

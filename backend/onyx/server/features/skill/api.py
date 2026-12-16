@@ -1,3 +1,4 @@
+from base64 import b64encode
 from collections.abc import Callable, Iterable
 from typing import Annotated, NamedTuple
 from uuid import UUID
@@ -56,6 +57,7 @@ from onyx.db.skill import (
     fetch_editable_skill,
     fetch_new_skill_owner,
     fetch_skill,
+    find_chat_skill,
     list_chat_skills,
     list_review_requests,
     list_skills,
@@ -85,6 +87,7 @@ from onyx.integrations.plugin_needs import (
 from onyx.integrations.service import list_member_integrations
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.skill.models import (
+    ChatSkillFilesResponse,
     GitHubImportedSkill,
     GitHubSkillNotImported,
     GitHubSkillsImportResponse,
@@ -171,6 +174,7 @@ from onyx.skills.models import (
 )
 from onyx.skills.naming import name_error
 from onyx.skills.plugin_bundle import read_plugin_bundle
+from onyx.skills.skill_files import read_custom_skill_files
 
 plugin_router = APIRouter(prefix="/plugins")
 
@@ -373,6 +377,30 @@ def list_chat_skills_for_current_user(
     """The skills that the user's chat agents get, for the `/` picker. The
     built-ins that need the sandbox are in it when the deployment has chat VMs."""
     return list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available())
+
+
+@plugin_router.get("/chat-skills/files")
+def read_chat_skill_files_for_current_user(
+    name: str,
+    path: str | None = None,
+    user: User = Depends(require_permission(Permission.READ_CHAT)),
+    db_session: Session = Depends(get_session),
+) -> ChatSkillFilesResponse:
+    """The files of the user's custom chat skill `name`, or only the file at
+    `path`, for an MCP client that runs the skill itself. A built-in runs
+    only in Onyx."""
+    skill = find_chat_skill(name, db_session, user, with_sandbox=False)
+    if skill is None or skill.built_in_skill_id is not None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"No custom skill is named '{name}'.")
+    files = read_custom_skill_files(skill, user, db_session, path)
+    if not files:
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, f"The files of skill '{name}' cannot be read."
+        )
+    return ChatSkillFilesResponse(
+        version_id=skill.version_id,
+        files={path: b64encode(content).decode() for path, content in files.items()},
+    )
 
 
 @plugin_router.post("/bulk")

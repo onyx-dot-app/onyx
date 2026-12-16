@@ -22,6 +22,11 @@ SKILL_WRITE_MAX_FILES: Final[int] = 5_000
 SKILL_RUNTIME_MAX_BYTES: Final[int] = MAX_BUNDLE_BYTES
 SKILL_RUNTIME_MAX_FILES: Final[int] = 10_000
 
+# The MCP Skills extension (SEP-2640) serves a skill of at most 16 MiB and
+# 512 files.
+SKILL_DOWNLOAD_MAX_BYTES: Final[int] = 16 * 1024 * 1024
+SKILL_DOWNLOAD_MAX_FILES: Final[int] = 512
+
 
 def is_over_write_limit(usage: SkillUsage) -> bool:
     return usage.bytes > SKILL_WRITE_MAX_BYTES or usage.files > SKILL_WRITE_MAX_FILES

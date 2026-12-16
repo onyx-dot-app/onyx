@@ -34,8 +34,9 @@
   (`backend/onyx/mcp_server/tools/skills.py`) checks the name against
   `GET /plugins/chat-skills` (also the `skills` resource), then sends one
   non-streaming `POST /chat/send-chat-message` with a `skill` mention, so the
-  run is a new chat in the user's history. Chat ignores a mention of a skill the
-  user cannot use, so the check fails an unknown name instead. An OAuth token's
+  run is a new chat in the user's history. The check fails an unknown name and
+  names the skills when they are few. Chat also refuses a pick that it cannot
+  apply. An OAuth token's
   chat turn runs with `ApprovalMode.NO_APPROVER`
   (`server/query_and_chat/chat_backend.py:handle_send_chat_message`): Ask
   actions are not built and the question tool is off. The same handler refuses
@@ -44,6 +45,16 @@
   need `BASIC_ACCESS` from the token too (`chat/process_message.py`), which no
   scoped token carries. A PAT turn can stop on pending approvals or
   questions, and the tool fails with the chat URL.
+- **The client's model can follow a custom skill itself.**
+  `mcp_server/resources/skills.py:UserSkills` serves the user's custom skills
+  through the MCP Skills extension (SEP-2640): `skills/list`, `skills/get` and
+  `skill://<name path>/` file resources. The files come from
+  `GET /plugins/chat-skills/files`
+  (`skills/skill_files.py:read_custom_skill_files`), and the frontmatter name
+  of the served skill is the last segment of the skill name. Built-ins are left out and
+  run only through `run_skill`. Manifests are cached in the process by version
+  id, path and name, and the provider lists no task components, because the server lists them
+  at startup with no user token.
 - **A Claude Code or Codex user** installs the plugin in `extensions/agent-plugin/`
   (one directory with a Claude Code manifest in `.claude-plugin/` and a
   Codex manifest in `.codex-plugin/`, listed for Codex by the repo

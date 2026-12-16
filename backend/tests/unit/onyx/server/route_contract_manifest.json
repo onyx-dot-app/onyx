@@ -303,6 +303,7 @@
   "GET /plugins": "basic",
   "GET /plugins/agents/{persona_id}": "basic",
   "GET /plugins/chat-skills": "read:chat",
+  "GET /plugins/chat-skills/files": "read:chat",
   "GET /plugins/organization-library/default-access": "manage:plugins",
   "GET /plugins/review-requests": "manage:plugins",
   "GET /plugins/usage": "manage:plugins",
