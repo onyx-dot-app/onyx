@@ -175,7 +175,11 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
       URL_SOURCE.lastIndex = i;
       const url = URL_SOURCE.exec(line);
       if (url) {
-        const length = url[0].replace(URL_TRAILING, "").length;
+        // `](` ends a label, so it ends a URL that the label holds.
+        const raw = url[0].split("](")[0] ?? "";
+        let length = raw.replace(URL_TRAILING, "").length;
+        // A URL in a link's label ends with the label, not in its target.
+        if (i < linkTailStart) length = Math.min(length, linkTailStart - i);
         set(i, i + length, LINK);
         i += length;
         continue;
