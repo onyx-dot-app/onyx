@@ -33,6 +33,32 @@ describe("userMessageParts", () => {
     ]);
   });
 
+  it("hides the target of a link whose label is a URL", () => {
+    expect(inline("[https://example.com](https://target.com)")).toEqual([
+      {
+        text: "https://example.com",
+        marks: "link",
+        href: "https://target.com",
+      },
+    ]);
+  });
+
+  it("keeps the own target of a URL in an escaped label", () => {
+    expect(inline("\\[see https://good.test now](https://other.test)")).toEqual(
+      [
+        { text: "[see ", marks: "" },
+        { text: "https://good.test", marks: "link", href: "https://good.test" },
+        { text: " now](", marks: "" },
+        {
+          text: "https://other.test",
+          marks: "link",
+          href: "https://other.test",
+        },
+        { text: ")", marks: "" },
+      ]
+    );
+  });
+
   it("does not link a target that is not http(s)", () => {
     expect(inline("[x](javascript:alert)")).toEqual([
       { text: "x", marks: "link" },
