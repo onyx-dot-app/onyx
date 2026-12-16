@@ -6203,7 +6203,7 @@
             "speechEndpoint": "Este é um endpoint do Azure Speech. Adicione-o em Voz com o provedor Azure Speech."
           },
           "models": {
-            "singleDeployment": "Este URI de destino nomeia uma implantação, então todos os modelos a usam. Para usar mais implantações, cole o endpoint do recurso.",
+            "singleDeployment": "Este URI de destino aceita um modelo de chat. Para usar várias implantações, cole o endpoint do recurso.",
             "emptyNeedsCredentials": "Informe o endpoint e a chave de API para listar suas implantações, ou adicione uma implantação pelo nome abaixo."
           },
           "imageDeployment": {
@@ -17560,8 +17560,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "Aguardando revisão",
-        "invalid": "Inválida"
+        "pending": "Aguardando revisão"
       },
       "menu": {
         "label": "Mais opções de {name}",

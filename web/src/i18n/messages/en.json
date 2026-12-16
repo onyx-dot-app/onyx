@@ -6203,7 +6203,7 @@
             "speechEndpoint": "This is an Azure Speech endpoint. Add it under Voice with the Azure Speech provider."
           },
           "models": {
-            "singleDeployment": "This Target URI names one deployment, so every model uses it. To use more deployments, paste the resource endpoint.",
+            "singleDeployment": "This Target URI supports one chat model. To use several deployments, paste the resource endpoint.",
             "emptyNeedsCredentials": "Enter the endpoint and API key to list your deployments, or add a deployment by name below."
           },
           "imageDeployment": {
@@ -17560,8 +17560,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "Pending review",
-        "invalid": "Not valid"
+        "pending": "Pending review"
       },
       "menu": {
         "label": "More for {name}",

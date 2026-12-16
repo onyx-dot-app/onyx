@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { IconLoader } from "@opal/loaders";
@@ -13,18 +14,26 @@ interface HeaderPrimaryButtonProps {
 /** The rightmost button of every page header. A list page's action and a
  * toggle that is off (Install, Connect) are primary; a toggle that is on
  * (Uninstall, Disconnect) is a plain secondary. In flight, the button keeps
- * its look, shows its loader and ignores clicks, so it does not flash. */
+ * the label and look of the action that was clicked, shows its loader and
+ * ignores clicks, so it does not flash. */
 export default function HeaderPrimaryButton({
-  action: { focusRef, pending, ariaLabel, tooltip, onClick, ...kind },
+  action: { focusRef, pending, tooltip, onClick, ...kind },
 }: HeaderPrimaryButtonProps) {
   const t = useTranslations("customize.skills.menu");
-  const on = "on" in kind && kind.on;
+  const toggledOn = "on" in kind && kind.on;
+  // An optimistic update turns the toggle as the request starts. The button
+  // shows the state from before it until the request ends.
+  const [restingOn, setRestingOn] = useState(toggledOn);
+  if (!pending && restingOn !== toggledOn) setRestingOn(toggledOn);
+  const on = pending ? restingOn : toggledOn;
   const label =
     "on" in kind
-      ? kind.on
+      ? on
         ? (kind.onLabel ?? t("uninstall"))
         : (kind.offLabel ?? t("install"))
       : kind.label;
+  const ariaLabel =
+    "on" in kind ? (on ? kind.onAriaLabel : kind.offAriaLabel) : kind.ariaLabel;
   return (
     <span ref={focusRef} className="contents">
       <Button

@@ -601,10 +601,10 @@ export function useSkillLimitCopy(): SkillLimitCopy {
 
 /** The status beside a skill's or plugin's title: Has errors while its
  * version that the user runs has errors, even when it is required; else
- * Required. */
+ * Required. Without a `state`, only Has errors. */
 export function useSkillStatusBadge(): (
   skill: Pick<Skill, "kind" | "is_valid">,
-  state: InstallState
+  state?: InstallState
 ) => BadgeProps | undefined {
   const t = useTranslations("customize.detail.status");
   const stateCopy = useTranslations("customize.catalog.state");

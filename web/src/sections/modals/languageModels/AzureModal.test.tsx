@@ -64,7 +64,7 @@ jest.mock("@/lib/tiers/hooks", () => ({
 }));
 
 const SINGLE_DEPLOYMENT_MESSAGE =
-  "This Target URI names one deployment, so every model uses it. To use more deployments, paste the resource endpoint.";
+  "This Target URI supports one chat model. To use several deployments, paste the resource endpoint.";
 
 const NEEDS_CREDENTIALS_MESSAGE =
   "Enter the endpoint and API key to list your deployments, or add a deployment by name below.";
@@ -124,6 +124,72 @@ describe("Azure deployments listing", () => {
     expect(
       screen.queryByRole("button", { name: "Refresh models" })
     ).not.toBeInTheDocument();
+  });
+
+  test("a fixed deployment disables conflicting rows on save and offers no other chat models", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    fetchSpy.mockResolvedValue(
+      new Response(JSON.stringify({ id: 3 }), { status: 200 })
+    );
+    const row = provider({}).model_configurations[0]!;
+    render(
+      <AzureModal
+        existingLlmProvider={provider({
+          deployment_name: "gpt-4o",
+          model_configurations: [
+            { ...row, is_enabled: false },
+            { ...row, name: "gpt-5" },
+            { ...row, name: "gpt-4.1" },
+          ],
+        })}
+        onOpenChange={() => {}}
+      />
+    );
+    expect(await screen.findByText("gpt-4o")).toBeInTheDocument();
+    expect(screen.queryByText("gpt-5")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add Model" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Select All" })
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /update/i }));
+    await waitFor(() => {
+      const save = fetchSpy.mock.calls.find(
+        ([, init]) => init?.method === "PUT"
+      );
+      expect(save).toBeDefined();
+      const body = JSON.parse(save![1].body);
+      expect(
+        body.model_configurations.filter(
+          (m: { is_enabled: boolean }) => m.is_enabled
+        )
+      ).toEqual([expect.objectContaining({ name: "gpt-4o" })]);
+    });
+  });
+
+  test("switching a custom deployment to a resource restores discovery and manual entry", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    render(
+      <AzureModal
+        existingLlmProvider={provider({ deployment_name: "production" })}
+        onOpenChange={() => {}}
+      />
+    );
+    expect(await screen.findByText("gpt-4o")).toBeInTheDocument();
+    const endpoint = screen.getByPlaceholderText(/your-resource/);
+    await user.clear(endpoint);
+    await user.paste("https://my-resource.services.ai.azure.com");
+    expect(
+      await screen.findByRole("button", { name: "Refresh models" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add Model" })
+    ).toBeInTheDocument();
   });
 
   test("an empty list shows one line, no search, and Fetch models in the header", async () => {
@@ -472,7 +538,7 @@ describe("Azure deployments listing", () => {
     expect(screen.queryByText("Image Deployment")).not.toBeInTheDocument();
   });
 
-  test("an empty single-deployment Target URI asks for a model by name", async () => {
+  test("a single deployment supplies its own model", async () => {
     render(
       <AzureModal
         existingLlmProvider={provider({
@@ -484,9 +550,7 @@ describe("Azure deployments listing", () => {
       />
     );
 
-    expect(
-      await screen.findByText("Add a model by name below.")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("gpt-4o")).toBeInTheDocument();
     expect(
       screen.queryByText(NEEDS_CREDENTIALS_MESSAGE)
     ).not.toBeInTheDocument();
