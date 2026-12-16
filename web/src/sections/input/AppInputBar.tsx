@@ -1090,8 +1090,11 @@ const AppInputBar = React.memo(function AppInputBar({
     if (!wrapper || !content) return;
 
     if (showFiles) {
-      const PADDING = 16;
-      wrapper.style.height = `${content.offsetHeight + PADDING}px`;
+      // The wrapper's own padding (`p-1`), above and below the content.
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      wrapper.style.height = `${content.offsetHeight + 2 * 0.25 * rem}px`;
     } else {
       wrapper.style.height = "0px";
     }
@@ -1545,12 +1548,13 @@ const AppInputBar = React.memo(function AppInputBar({
           data-chat-state={chatState}
           data-accepts-send={acceptsSend}
           className={cn(
-            // The bar clips its content to its rounded box: the scroll shadow
-            // of the input is a rectangle.
-            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16 overflow-hidden",
+            // The bar does not clip its content: the remove control of an
+            // attachment goes out of the bar's corner. The text row clips
+            // itself.
+            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16",
             // Locked: the bar's content blurs inside the bar's own rounded
             // box, which keeps its edge and shadow.
-            disabled && "isolate *:blur-xs"
+            disabled && "isolate overflow-hidden *:blur-xs"
             // # Note (from @raunakab):
             //
             // `shadow-box-01` extends ~14px below the element (2px offset + 12px blur).
@@ -1590,7 +1594,14 @@ const AppInputBar = React.memo(function AppInputBar({
             </div>
           </div>
 
-          <div className="flex flex-row items-center w-full">
+          <div
+            className={cn(
+              "flex flex-row items-center w-full overflow-hidden",
+              // The scroll shadow of the input is a rectangle. At the top of
+              // the bar, the row has the bar's corners.
+              !showFiles && "rounded-t-16"
+            )}
+          >
             {/* The padding scrolls with the text, so a long message runs to
                 the edge of the bar and fades there. */}
             <ShadowDiv
