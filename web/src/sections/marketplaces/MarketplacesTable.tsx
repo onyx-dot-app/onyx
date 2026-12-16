@@ -508,7 +508,12 @@ export default function MarketplacesTable({
       cell: (row) => {
         const items = rowMenu(row);
         return items.length > 0 ? (
-          <MoreMenu label={t("menu", { name: row.title })} items={items} />
+          <MoreMenu
+            label={t("menu", { name: row.title })}
+            width={60}
+            maxHeight="24rem"
+            items={items}
+          />
         ) : null;
       },
     },
