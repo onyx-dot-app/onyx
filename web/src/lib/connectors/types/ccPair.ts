@@ -1,3 +1,4 @@
+import type { CcPairDataAccess } from "@onyx-ai/shared/api";
 import type { ConnectorManageRole } from "@/lib/connectors/accessType";
 import type { UUID } from "crypto";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
@@ -99,11 +100,7 @@ export interface IndexingHold {
   index_attempt_id: number | null;
 }
 
-/** Mirrors `CCPairDataAccess` in `backend/ee/onyx/server/documents/models.py`. */
-export interface CCPairDataAccess {
-  /** Only the groups the caller can see. */
-  groups: { id: number; name: string; is_default: boolean }[];
-}
+export type CCPairDataAccess = CcPairDataAccess;
 
 /** Mirrors `CCPairManageAccessRow` in `backend/ee/onyx/server/documents/manage_access.py`. */
 export interface CCPairManageAccessRow {

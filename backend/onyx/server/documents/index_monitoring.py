@@ -14,7 +14,7 @@ from onyx.auth.permissions import (
     has_permission,
     require_permission,
 )
-from onyx.auth.scoped_permissions import get_visible_user_group_ids
+from onyx.auth.scoped_permissions import get_data_access_visible_user_group_ids
 from onyx.configs.constants import DEFAULT_CC_PAIR_ID, DocumentSource
 from onyx.db.cc_pair_runs import (
     count_matching_runs,
@@ -399,7 +399,7 @@ def get_indexing_connectors(
             for cc_pair in page
             if cc_pair.access_type in AccessType.data_access_types()
         ],
-        get_visible_user_group_ids(user, db_session),
+        get_data_access_visible_user_group_ids(user, db_session),
     )
     docs_indexed = _docs_indexed_by_pair(
         db_session, {cc_pair.id: cc_pair for cc_pair in page}

@@ -1,9 +1,11 @@
 """The access-type rules a pairing must meet, for any flow that sets a pair's
 access type or data-access groups."""
 
+from collections.abc import Collection
+
 from sqlalchemy.orm import Session
 
-from onyx.auth.scoped_permissions import get_visible_user_group_ids
+from onyx.auth.scoped_permissions import get_data_access_visible_user_group_ids
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import AccessType
 from onyx.db.models import User
@@ -24,6 +26,7 @@ def validate_pairing_access(
     access_type: AccessType,
     data_access_group_ids: list[int] | None,
     current_access_type: AccessType | None = None,
+    current_data_access_group_ids: Collection[int] | None = None,
 ) -> None:
     """Raises ``OnyxError`` if ``user`` cannot pair a ``source`` connector with
     this access type and these data-access groups. These rules do not include
@@ -79,9 +82,18 @@ def validate_pairing_access(
                 "Data-access groups can only be set on private or restricted "
                 "connectors.",
             )
-        visible_group_ids = get_visible_user_group_ids(user, db_session)
+        visible_group_ids = get_data_access_visible_user_group_ids(user, db_session)
+        # Preserved hidden groups keep their existing access only when the access
+        # type itself is unchanged (e.g. switching SYNC_RESTRICTED -> PRIVATE
+        # would broaden hidden groups' access and must still be authorized).
+        preserved_group_ids = (
+            set(current_data_access_group_ids)
+            if current_data_access_group_ids and access_type == current_access_type
+            else set()
+        )
+        added_group_ids = set(data_access_group_ids) - preserved_group_ids
         if visible_group_ids is not None and not visible_group_ids.issuperset(
-            data_access_group_ids
+            added_group_ids
         ):
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,

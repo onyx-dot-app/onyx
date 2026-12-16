@@ -119,12 +119,16 @@ export default function SharingSettingsSection({
     errorHandlingFetcher
   );
   const manageKnown = !businessTier || manageRows !== undefined;
-  // The data-access tiles count from the groups list; the manage rows carry their own counts.
-  const memberCountOf = (groupId: number): string | undefined => {
-    const group = userGroups?.find((candidate) => candidate.id === groupId);
-    return group === undefined
-      ? undefined
-      : tGroups("memberCount", { count: group.member_count });
+  // Prefer the group's own count from the data-access response; fall back to
+  // the user-groups list for older responses.
+  const memberCountOf = (
+    groupId: number,
+    memberCount?: number | null
+  ): string | undefined => {
+    const count =
+      memberCount ??
+      userGroups?.find((candidate) => candidate.id === groupId)?.member_count;
+    return count === undefined ? undefined : tGroups("memberCount", { count });
   };
   const isDefaultGroup = (groupId: number): boolean =>
     userGroups?.find((candidate) => candidate.id === groupId)?.is_default ??
@@ -354,7 +358,10 @@ export default function SharingSettingsSection({
                         font="main-ui-action"
                         icon={SvgUsers}
                         title={group.name}
-                        description={memberCountOf(group.id)}
+                        description={memberCountOf(
+                          group.id,
+                          group.member_count
+                        )}
                       />
                     </Card>
                   </div>

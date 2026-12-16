@@ -14,7 +14,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.auth.scoped_permissions import get_visible_user_group_ids
+from onyx.auth.scoped_permissions import get_data_access_visible_user_group_ids
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.edit_plan.models import (
     AppliedConnectorEdit,
@@ -254,7 +254,7 @@ def _write_edit__no_commit(
             cc_pair_id,
             proposed.access_type,
             set(proposed.data_access_group_ids),
-            visible_group_ids=get_visible_user_group_ids(user, db_session),
+            visible_group_ids=get_data_access_visible_user_group_ids(user, db_session),
         )
 
     # The file connector indexes only files staged for this edit; claiming
@@ -391,6 +391,7 @@ def _apply_claimed_plan(
             access_type=proposed.access_type,
             data_access_group_ids=proposed.data_access_group_ids,
             current_access_type=current.access_type,
+            current_data_access_group_ids=current.data_access_group_ids,
         )
     credential = fetch_proposed_credential(
         db_session, user=user, current=current, proposed=proposed

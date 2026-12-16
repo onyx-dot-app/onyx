@@ -838,9 +838,9 @@ def test_a_scoped_reader_sees_only_the_shared_groups_they_can_see(
     managed = private_row(manager)
     assert managed.group_names == group_names[:2]
     assert managed.group_count == 2
-    read_only = private_row(member)
-    assert read_only.group_names == []
-    assert read_only.group_count == 0
+    member_row = private_row(member)
+    assert member_row.group_names == [group_names[2]]
+    assert member_row.group_count == 1
 
 
 def test_a_running_shared_group_sync_marks_every_pair_of_its_source_syncing(
