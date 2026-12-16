@@ -332,7 +332,7 @@ def test_invoke_streams_only_with_actual_env_injection(
 ) -> None:
     llm = make_llm(
         script.api_base,
-        custom_config={"ONYX_TEST_ENV": "value"} if inject_env else None,
+        custom_config={"ONYX_TEST_ENV_TOKEN": "value"} if inject_env else None,
     )
     script.conversation(
         "main", Reply(reasoning="Hmm.", text="Streamed answer."), conditions=TOOL_FREE
