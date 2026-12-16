@@ -395,7 +395,9 @@ def test_same_zip_upload_adds_a_version(user: DATestUser) -> None:
     _replace(user, skill["id"], bundle).raise_for_status()
     state = _state(skill["id"])
     assert [v.number for v in state.versions] == [1, 2, 3]
-    assert len({v.bundle_sha256 for v in state.versions}) == 1
+    assert {v.bundle_sha256 for v in state.versions} == {
+        hashlib.sha256(bundle).hexdigest()
+    }
 
 
 def test_stale_base_version_gets_409(user: DATestUser) -> None:

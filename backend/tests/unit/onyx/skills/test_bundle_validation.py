@@ -288,22 +288,6 @@ def test_validator_rejects_oversized_total() -> None:
         )
 
 
-def test_compute_bundle_sha256_is_deterministic_for_same_bytes() -> None:
-    bundle = _valid_bundle()
-    assert compute_bundle_sha256(bundle) == compute_bundle_sha256(bundle)
-
-
-def test_compute_bundle_sha256_differs_when_bytes_differ() -> None:
-    a = _valid_bundle()
-    b = _build_zip(
-        [
-            ("SKILL.md", VALID_SKILL_MD),
-            ("scripts/run.sh", b"#!/bin/sh\necho different\n"),
-        ]
-    )
-    assert compute_bundle_sha256(a) != compute_bundle_sha256(b)
-
-
 def test_compute_bundle_sha256_differs_for_same_content_different_timestamps() -> None:
     """compute_bundle_sha256 is a raw-bytes hash — same contents repacked with
     different timestamps deliberately hash differently.
