@@ -172,6 +172,13 @@ describe("listBreak", () => {
     expect(listBreak("- [ ] a", 3)).toBeNull();
   });
 
+  it("keeps the next item of a quoted list in the quote", () => {
+    expect(listBreak("> - a", 5)).toEqual({
+      kind: "continue",
+      marker: "> - ",
+    });
+  });
+
   it("is a plain break outside a list or inside the marker", () => {
     expect(listBreak("plain", 2)).toBeNull();
     expect(listBreak("- x", 1)).toBeNull();
@@ -398,6 +405,21 @@ describe("indentListLine", () => {
     expect(indentListLine(el, false)).toBe("kept");
     expect(indentListLine(el, true)).toBe("kept");
     expect(el.textContent).toBe("- a\n- b");
+  });
+
+  it("moves an item of a quoted list after the quote marks", () => {
+    const el = mount("> - a\n> - b");
+    select(el.firstChild, 11);
+    expect(indentListLine(el, false)).toBe("moved");
+    expect(el.textContent).toBe("> - a\n>   - b");
+  });
+
+  it("moves an item that starts a block element in its own block", () => {
+    const el = mount("<div>- a</div><div>- b</div>");
+    select(el.children[1]?.firstChild ?? null, 3);
+    expect(indentListLine(el, false)).toBe("moved");
+    expect(el.children[0]?.textContent).toBe("- a");
+    expect(el.children[1]?.textContent).toBe("  - b");
   });
 
   it("is null outside a list item", () => {

@@ -370,11 +370,14 @@ export type ListBreak =
  * leave the list from an empty item, or null for a plain break. An ordered
  * list starts at any number, and the next item of a task list is not done. */
 export function listBreak(line: string, column: number): ListBreak | null {
-  const item = LIST_ITEM.exec(line);
-  const task = TASK_BOX.exec(line.slice(item?.[0].length ?? 0));
+  // A list in a quote stays in the quote.
+  const quote = QUOTE_MARK.exec(line)?.[0] ?? "";
+  const rest = line.slice(quote.length);
+  const item = LIST_ITEM.exec(rest);
+  const task = TASK_BOX.exec(rest.slice(item?.[0].length ?? 0));
   const box = task && (!item || !task[1]) ? task[0] : "";
   if (!item && !box) return null;
-  const length = (item?.[0].length ?? 0) + box.length;
+  const length = quote.length + (item?.[0].length ?? 0) + box.length;
   if (column < length) return null;
   if (line.slice(length).trim() === "") {
     return { kind: "exit", length: line.length };
@@ -384,7 +387,10 @@ export function listBreak(line: string, column: number): ListBreak | null {
     const [, indent, bullet, number] = item;
     marker = `${indent}${bullet ?? `${Number(number) + 1}.`} `;
   }
-  return { kind: "continue", marker: box ? `${marker}[ ] ` : marker };
+  return {
+    kind: "continue",
+    marker: `${quote}${marker}${box ? "[ ] " : ""}`,
+  };
 }
 
 const MARK_ATTRIBUTE = "data-md";
@@ -693,26 +699,41 @@ export function toggleMark(root: HTMLElement, delimiter: string): boolean {
 interface ShiftedMarker {
   /** The indent and the marker of the item at its new level. */
   marker: string;
+  /** Where the indent starts in the line: after the marks of a quote. */
+  at: number;
   /** The length of the indent and the marker that it replaces. */
   length: number;
+}
+
+/** The list item of `line`, and the quote marks before it. */
+function readItem(
+  line: string
+): { quote: string; item: RegExpExecArray } | null {
+  const quote = QUOTE_MARK.exec(line)?.[0] ?? "";
+  const item = LIST_ITEM.exec(line.slice(quote.length));
+  return item ? { quote, item } : null;
 }
 
 /** The marker of the list item on line `index`, one level in or out. An item
  * goes in below the item before it, and out to the level of its parent. An
  * ordered item takes the next number of its new level. Null when the line
- * has no such level. */
+ * has no such level. A list in a quote is the lines with the same quote
+ * marks. */
 function shiftedMarker(
   text: string,
   lines: FlatLine[],
   index: number,
   outdent: boolean
 ): ShiftedMarker | null {
+  const own = lines[index];
+  const { quote, item } =
+    (own && readItem(text.slice(own.start, own.end))) || {};
+  if (quote === undefined || !item) return null;
   const read = (k: number) => {
     const line = lines[k];
-    return line ? LIST_ITEM.exec(text.slice(line.start, line.end)) : null;
+    const above = line ? readItem(text.slice(line.start, line.end)) : null;
+    return above?.quote === quote ? above.item : null;
   };
-  const item = read(index);
-  if (!item) return null;
   const indent = (item[1] ?? "").length;
   let level = -1;
   let number = 1;
@@ -745,21 +766,35 @@ function shiftedMarker(
     if (level < 0) return null;
   }
   const mark = item[3] !== undefined ? `${number}.` : item[2];
-  return { marker: `${" ".repeat(level)}${mark} `, length: item[0].length };
+  return {
+    marker: `${" ".repeat(level)}${mark} `,
+    at: quote.length,
+    length: item[0].length,
+  };
 }
 
 function replaceMarker(
   root: HTMLElement,
+  flat: FlatText,
   lineStart: number,
-  { marker, length }: ShiftedMarker,
+  { marker, at, length }: ShiftedMarker,
   selection: FlatSelection
 ): void {
-  insertFlat(root, lineStart, marker);
-  const from = lineStart + marker.length;
+  const old = lineStart + at;
+  // A line that a block element starts has the offset of the end of the
+  // block before it. The first text of the line is in the line's block.
+  const first = flat.breaks.includes(old)
+    ? flat.nodes.findLast(({ start }) => start === old)?.node
+    : undefined;
+  if (first) first.before(marker);
+  else insertFlat(root, old, marker);
+  const from = old + marker.length;
   flatRange(root, from, from + length).deleteContents();
   // An offset in the old marker goes to the end of the new one.
-  const move = (offset: number) =>
-    offset - lineStart < length ? from : offset + marker.length - length;
+  const move = (offset: number) => {
+    if (offset < old) return offset;
+    return offset - old < length ? from : offset + marker.length - length;
+  };
   selectOffsets(
     root,
     move(selection.start),
@@ -785,10 +820,10 @@ export function indentListLine(
   const line = lines[index];
   if (!line || selection.end > line.end) return null;
   if ((flatMarks(flat)[line.start] ?? 0) & CODE) return null;
-  if (!LIST_ITEM.test(flat.text.slice(line.start, line.end))) return null;
+  if (!readItem(flat.text.slice(line.start, line.end))) return null;
   const shifted = shiftedMarker(flat.text, lines, index, outdent);
   if (!shifted) return "kept";
-  replaceMarker(root, line.start, shifted, selection);
+  replaceMarker(root, flat, line.start, shifted, selection);
   return "moved";
 }
 
@@ -865,7 +900,7 @@ export function breakListLine(root: HTMLElement): boolean {
   // An empty item of a nested list goes one level out before it leaves.
   const outer = shiftedMarker(text, lines, index, true);
   if (outer) {
-    replaceMarker(root, lineStart, outer, selection);
+    replaceMarker(root, flat, lineStart, outer, selection);
     return true;
   }
   flatRange(root, lineStart, lineStart + result.length).deleteContents();
