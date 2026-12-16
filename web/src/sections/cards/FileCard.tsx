@@ -10,7 +10,7 @@ import { isImageFile } from "@/lib/utils";
 import { cn } from "@opal/utils";
 import { SvgFileText, SvgX } from "@opal/icons";
 import { Interactive, Hoverable } from "@opal/core";
-import { AttachmentItemButton, ProgressRing } from "@opal/components";
+import { AttachmentItemButton, Button, ProgressRing } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { useUploadProgress } from "@/lib/projects/hooks";
 
@@ -29,32 +29,21 @@ function Removable({ onRemove, children }: RemovableProps) {
   return (
     <Hoverable.Root group="fileCard" width="fit">
       <div className="relative">
-        <div
-          className={cn(
-            "absolute -start-1 -top-1 z-10",
-            "pointer-events-none focus-within:pointer-events-auto"
-          )}
-        >
+        {/* Not more than 0.125rem out of the card: a card in the corner of
+            a rounded container, such as the input bar, keeps its button
+            whole. */}
+        <div className="absolute -start-0.5 -top-0.5 z-10">
           <Hoverable.Item group="fileCard" variant="appear-on-hover">
-            <button
-              type="button"
+            <Button
+              icon={SvgX}
+              size="2xs"
+              tooltip={t("file.remove.label")}
+              aria-label={t("file.remove.label")}
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove();
               }}
-              title={t("file.remove.label")}
-              aria-label={t("file.remove.label")}
-              className={cn(
-                "h-4 w-4",
-                "flex items-center justify-center",
-                "rounded-04 border border-border text-[11px]",
-                "bg-background-neutral-inverted-01 text-text-inverted-05 shadow-xs",
-                "pointer-events-auto",
-                "hover:opacity-90"
-              )}
-            >
-              <SvgX className="h-3 w-3 stroke-text-inverted-03" />
-            </button>
+            />
           </Hoverable.Item>
         </div>
         {children}
@@ -111,7 +100,8 @@ function ImageFileCard({
   removable,
   uploadProgress,
 }: ImageFileCardProps) {
-  const sizeClass = compact ? "h-9 w-9" : "h-18 w-18";
+  // Compact, it has the height of a file card: 2.875rem with the border.
+  const sizeClass = compact ? "h-11.5 w-11.5" : "h-20 w-20";
   const loaderSize = compact ? "h-5 w-5" : "h-8 w-8";
   const iconSize = compact ? "h-5 w-5" : "h-8 w-8";
   const [imgError, setImgError] = useState(false);
@@ -122,11 +112,13 @@ function ImageFileCard({
     >
       <FileThumbnail
         className={cn(
-          // The frame of a file card (`AttachmentItemButton` in a bordered
-          // container): its border, radius and padding. In compact form the
-          // two have one height.
+          sizeClass,
+          // The border and the radius of a file card (`AttachmentItemButton`
+          // in a bordered container). The box clips the image, so the image
+          // fills it to the inner edge of the border.
           // `block`: an inline box adds the line's descender space below it.
-          "block rounded-12 border border-border-01 p-1",
+          "block overflow-hidden rounded-12 border border-border-01",
+          isProcessing && "bg-background-neutral-02",
           onFileClick && !isProcessing && "cursor-pointer hover:opacity-90"
         )}
         label={file.name}
@@ -134,35 +126,26 @@ function ImageFileCard({
           onFileClick && !isProcessing ? () => onFileClick(file) : undefined
         }
       >
-        {/* The tile of a file card: it clips the image to its radius. */}
-        <div
-          className={cn(
-            sizeClass,
-            "overflow-hidden rounded-08",
-            isProcessing && "bg-background-neutral-02"
-          )}
-        >
-          {uploadProgress !== undefined ? (
-            <Section>
-              <ProgressRing value={uploadProgress} max={1} />
-            </Section>
-          ) : isProcessing || !imageUrl ? (
-            <div className="h-full w-full flex items-center justify-center">
-              <IconLoader className={loaderSize} />
-            </div>
-          ) : imgError ? (
-            <div className="h-full w-full flex items-center justify-center">
-              <SvgFileText className={iconSize} />
-            </div>
-          ) : (
-            <img
-              src={imageUrl}
-              alt={file.name}
-              className="h-full w-full object-cover"
-              onError={() => setImgError(true)}
-            />
-          )}
-        </div>
+        {uploadProgress !== undefined ? (
+          <Section>
+            <ProgressRing value={uploadProgress} max={1} />
+          </Section>
+        ) : isProcessing || !imageUrl ? (
+          <div className="h-full w-full flex items-center justify-center">
+            <IconLoader className={loaderSize} />
+          </div>
+        ) : imgError ? (
+          <div className="h-full w-full flex items-center justify-center">
+            <SvgFileText className={iconSize} />
+          </div>
+        ) : (
+          <img
+            src={imageUrl}
+            alt={file.name}
+            className="h-full w-full object-cover"
+            onError={() => setImgError(true)}
+          />
+        )}
       </FileThumbnail>
     </Removable>
   );
