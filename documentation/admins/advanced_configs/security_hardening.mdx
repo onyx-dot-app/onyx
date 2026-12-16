@@ -156,6 +156,8 @@ Environment default: `MASK_CREDENTIAL_PREFIX`.
 
 Lets a custom LLM provider configuration set process environment variables for the duration of a call, for provider options that have no LiteLLM parameter. Turn it off to require every provider setting to have a LiteLLM equivalent. There is no environment variable. The default is on for self-hosted deployments. On Onyx Cloud this is always off, because one process serves many workspaces.
 
+Only upper-case credential names can be set, such as names that end in `_API_KEY`, `_TOKEN`, `_SECRET`, `_PROJECT_ID`, `_ACCOUNT_ID` or `_REGION`. Onyx refuses names that can change the server's own credentials, endpoints, files or runtime, for example `AWS_*`, `AZURE_*`, `GOOGLE_*`, names that contain `_URL`, `_BASE`, `_ENDPOINT`, `_FILE`, `_PATH` or `PROXY`, `SSL_*` and `PYTHON*`, and names that the server environment already sets. To change a provider endpoint, use the provider's API base field.
+
 ### SSRF Protection
 
 Self-hosted only. How strictly Onyx validates outbound HTTP requests against private and internal IP ranges, to block server-side request forgery.
