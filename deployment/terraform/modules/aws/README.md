@@ -261,7 +261,8 @@ Inputs (common):
   Redis module enables transit encryption and AWS requires a token in that case
 - `create_vpc` (default true) or existing VPC details and `s3_vpc_endpoint_id`
 - `single_nat_gateway` (default false): one NAT gateway per AZ. Set true to trade AZ independence for cost
-- WAF controls such as `waf_allowed_ip_cidrs`, `waf_common_rule_set_count_rules`, rate limits, geo restrictions, and logging retention
+- WAF controls such as `waf_allowed_ip_cidrs`, `waf_blocked_ip_cidrs`, `waf_common_rule_set_count_rules`, rate limits, geo restrictions, and logging retention
+- `node_imds_hop_limit` (default 1): passed to `eks`. See "Node instance metadata" under `eks`
 - Optional OpenSearch controls such as `enable_opensearch`, sizing, credentials, and log retention
 - `alarm_actions`: SNS topic ARNs for the CloudWatch alarms created by the data-plane modules. Empty (the default) leaves the alarms in place but notifying nothing
 - `manage_core_addons` (default false): set true for a new cluster. See "Core addons on new clusters" under `eks`
@@ -277,6 +278,10 @@ Inputs (common):
 - Builds a VPC sized for EKS with multiple private and public subnets
 - Creates an S3 gateway VPC endpoint (`create_s3_vpc_endpoint`, default true)
 - Publishes VPC flow logs to CloudWatch with a minimal IAM role
+- Manages the default network ACL, which the subnets use. `default_network_acl_ingress` and
+  `default_network_acl_egress` default to the upstream allow-all rules. To block a range at the
+  network edge, add a `deny` rule with a `rule_no` lower than 100 and keep the allow rules.
+  `manage_default_network_acl` (default true) is passed to the upstream module
 - Outputs: `vpc_id`, `private_subnets`, `public_subnets`, `vpc_cidr_block`, `nat_gateway_public_ips`, `s3_vpc_endpoint_id`
 
 ### `eks`
@@ -295,6 +300,17 @@ Key inputs include:
 - `eks_managed_node_groups` (defaults include a main group and a dedicated document-index group, legacy key `vespa`, with GP3 volumes)
 - `s3_bucket_names` (optional list). If set, creates an IRSA role and Kubernetes service account for S3 access
 - `manage_core_addons` (default false). See below
+- `node_imds_hop_limit` (default 1). See "Node instance metadata" below
+
+#### Node instance metadata
+Every node group requires IMDSv2. `node_imds_hop_limit` sets the hop limit on the main,
+document-index, and GPU node groups, and on each group in `eks_managed_node_groups` that does not
+set its own `metadata_options`. With the default of 1, pods on the pod network cannot get the
+node IAM role credentials from IMDS. The sandbox node groups always use 1.
+
+The AWS Load Balancer Controller gets `vpcId` and `region` from the module, so it does not read
+them from IMDS. Pods that use IRSA do not use IMDS for credentials. If one of your pods needs the
+node role, set `node_imds_hop_limit = 2`.
 
 #### Core addons on new clusters
 
@@ -453,9 +469,28 @@ to the renamed upstream inputs:
 | `enable_security_groups_for_pods` | removed; the `eks` module attaches `AmazonEKSVPCResourceController` itself |
 
 **The `eks` module keeps the v20 node group defaults.** Upstream v21 changed
-them, which would roll every node. The module pins the v20 values: IMDS hop
-limit 2, detailed monitoring on, no automatic move to the latest AMI release,
-and no EFA-only network interfaces. The sandbox group keeps hop limit 1.
+them, which would roll every node. The module pins the v20 values: detailed
+monitoring on, no automatic move to the latest AMI release, and no EFA-only
+network interfaces. The sandbox group keeps hop limit 1.
+
+### IMDS hop limit 1 on all node groups
+
+The `eks` module now sets IMDS hop limit 1 on the main, document-index, and GPU
+node groups (was 2), through `node_imds_hop_limit`. This is a security default:
+pods can no longer get the node IAM role credentials. The plan shows:
+- A new launch template version for each of these node groups. EKS replaces
+  their nodes one at a time.
+- An in-place update of the `aws-load-balancer-controller` Helm release, which
+  now sets `vpcId` and `region`. Without these values the controller reads the
+  VPC ID from IMDS at start and fails when the hop limit is 1.
+
+Terraform updates the Helm release after the node groups. On an existing
+cluster, apply in two steps so the controller never starts on a hop limit 1
+node without these values:
+1. Set `node_imds_hop_limit = 2` and apply. Only the Helm release changes.
+2. Remove the setting and apply. The nodes roll.
+
+To keep hop limit 2, leave `node_imds_hop_limit = 2` on the `eks` or `onyx` module.
 
 **Expected plan changes:**
 - One move: the cluster role's `AmazonEKSVPCResourceController` attachment.

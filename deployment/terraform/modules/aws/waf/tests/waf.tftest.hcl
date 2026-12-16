@@ -50,3 +50,49 @@ run "a_counted_query_string_subrule_stays_counted_on_every_path" {
     error_message = "No label rule should block what the deployment counts."
   }
 }
+
+run "blocked_ranges_run_first_without_renumbering_other_rules" {
+  command = plan
+
+  variables {
+    blocked_ip_cidrs = ["198.51.100.7/32", "192.0.2.0/24"]
+  }
+
+  assert {
+    condition     = aws_wafv2_ip_set.blocked_ips[0].addresses == toset(["198.51.100.7/32", "192.0.2.0/24"])
+    error_message = "The blocklist IP set should hold the blocked ranges."
+  }
+
+  assert {
+    condition     = one([for r in aws_wafv2_web_acl.main.rule : r if r.name == "BlockRequestsFromBlockedIPs"]).priority == 0
+    error_message = "The blocklist rule should run before every other rule."
+  }
+
+  assert {
+    condition     = length(one(one([for r in aws_wafv2_web_acl.main.rule : r if r.name == "BlockRequestsFromBlockedIPs"]).action).block) == 1
+    error_message = "The blocklist rule should block."
+  }
+
+  assert {
+    condition     = { for r in aws_wafv2_web_acl.main.rule : r.name => r.priority if r.name != "BlockRequestsFromBlockedIPs" } == { BlockRequestsOutsideAllowedIPs = 1, AWSManagedRulesCommonRuleSet = 2, BlockOversizedQueryStrings = 3, AWSManagedRulesKnownBadInputsRuleSet = 4, RateLimitRule = 5, APIRateLimitRule = 7, AWSManagedRulesSQLiRuleSet = 8, AWSManagedRulesAnonymousIpList = 9 }
+    error_message = "Adding the blocklist should not renumber the other rules."
+  }
+}
+
+run "no_blocklist_by_default" {
+  command = plan
+
+  variables {
+    allowed_ip_cidrs = []
+  }
+
+  assert {
+    condition     = length(aws_wafv2_ip_set.blocked_ips) == 0 && length([for r in aws_wafv2_web_acl.main.rule : r if r.name == "BlockRequestsFromBlockedIPs"]) == 0
+    error_message = "An empty blocked_ip_cidrs should add no IP set and no rule."
+  }
+
+  assert {
+    condition     = !contains([for r in aws_wafv2_web_acl.main.rule : r.priority], 0)
+    error_message = "Priority 0 must stay free without the allowlist, for the blocklist rule."
+  }
+}

@@ -37,6 +37,10 @@ module "vpc" {
   single_nat_gateway   = var.single_nat_gateway
   enable_dns_hostnames = true
 
+  manage_default_network_acl  = var.manage_default_network_acl
+  default_network_acl_ingress = var.default_network_acl_ingress
+  default_network_acl_egress  = var.default_network_acl_egress
+
   public_subnet_tags = {
     "kubernetes.io/role/elb" = "1"
   }
