@@ -90,6 +90,7 @@ from onyx.chat.response import (
 )
 from onyx.chat.restoration import persist_checkpoint_files
 from onyx.chat.tool_approvals import (
+    gated_tool,
     open_tool_approval,
     record_auto_approval,
     tool_answer,
@@ -1695,11 +1696,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         nested_call: ToolCall | None,
         tool: object,
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
-        if not isinstance(tool, Tool):
-            raise TypeError(f"Unknown gated tool: {type(tool).__name__}")
-        scope = tool.approval
-        if scope is None:
-            raise RuntimeError(f"Bug: {tool.name} asks for approval without a policy")
+        tool, scope = gated_tool(tool)
         call = nested_call or tool_call
         # A tool that joined the run after it started, such as a connected
         # integration's, has an action that the store did not record yet.

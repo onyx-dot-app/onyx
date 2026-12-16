@@ -473,7 +473,8 @@ class Tool(abc.ABC):
         with, for the model's ``arguments``: the preset argument values, then
         the PreToolUse plugin hooks' result, with the preset values kept. This
         runs before the user's approval, so the approval shows these
-        arguments. `run_id` is None for a call that no approval step follows.
+        arguments. `run_id` is None for a call that no run's step prepared
+        (`_prepared`).
         Raises ToolCallException when a preset value is not available or a
         hook refuses the call."""
         arguments = self._with_argument_overrides(arguments)

@@ -225,6 +225,14 @@ def record_auto_approval(
     )
 
 
+def gated_tool(tool: object) -> tuple[Tool, ToolApprovalScope]:
+    """The tool that `ToolApprovals.request_approval` gets, which
+    `Tool.approval_tool` gave, and its approval scope."""
+    if not isinstance(tool, Tool) or tool.approval is None:
+        raise TypeError(f"Not a gated tool: {tool!r}")
+    return tool, tool.approval
+
+
 class StorelessAutoApprovals(ToolApprovals):
     """The approvals of a run with no run store (a usage-only incognito
     chat). Nothing can wait and nothing is saved, so the Auto Approve Model
@@ -254,12 +262,8 @@ class StorelessAutoApprovals(ToolApprovals):
         nested_call: ToolCall | None,
         tool: object,
     ) -> ToolResult | ToolProgress | None:
-        if not isinstance(tool, Tool):
-            raise TypeError(f"Unknown gated tool: {type(tool).__name__}")
+        tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        scope = tool.approval
-        if scope is None:
-            raise RuntimeError(f"Bug: {tool.name} asks for approval without a policy")
         details = tool.approval_details(call.arguments)
         if details is None:
             return None
