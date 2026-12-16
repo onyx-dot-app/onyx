@@ -33,14 +33,17 @@ def _searchable_sessions(
     user_id: UUID | None,
     include_deleted: bool,
     include_scheduled_runs: bool = False,
+    include_incognito: bool = False,
 ) -> list[ColumnElement[bool]]:
-    """The user's own chats: no bot, sub-agent or incognito chats, and no
-    scheduled task runs unless `include_scheduled_runs`."""
+    """The user's own chats: no bot or sub-agent chats, no incognito chats
+    unless `include_incognito`, and no scheduled task runs unless
+    `include_scheduled_runs`."""
     conditions: list[ColumnElement[bool]] = [
         ChatSession.onyxbot_flow.is_(False),
         ChatSession.spawned_by_message_id.is_(None),
-        ChatSession.incognito_record_mode.is_(None),
     ]
+    if not include_incognito:
+        conditions.append(ChatSession.incognito_record_mode.is_(None))
     if not include_scheduled_runs:
         conditions.append(not_a_scheduled_run_chat())
     if user_id is not None:
@@ -137,6 +140,17 @@ def search_chat_sessions(
 
 
 _NEGATED_WORD = re.compile(r"(?:^|\s)-\S*")
+# The Markdown markup that an excerpt's cut can split, such as the closing
+# `**` of "**The Sparrow**": emphasis, code, strikethrough, heading and quote
+# marks, and the brackets and targets of links and images. A model that reads
+# half of a pair repeats it, so search excerpts leave out the markup.
+_MARKDOWN_MARKUP = re.compile(
+    # A `*` between digits is multiplication, and a `[` that does not open a
+    # link (one cut off at the end included) is text.
+    r"(?<!\d)\*{1,3}|\*{1,3}(?!\d)|_{2,3}|~~|`+|^\s*#{1,6}\s+|^\s*>\s?"
+    r"|!?\[(?=[^\]\n]*(?:\]\(|$))|\]\([^)\s]*\)?",
+    re.MULTILINE,
+)
 # Shorter messages come back whole; longer ones as excerpts around the match.
 _WHOLE_MESSAGE_CHARS = 300
 
@@ -230,7 +244,10 @@ def search_past_messages(
     elif exclude_chat_session_id is not None:
         stmt = stmt.where(ChatSession.id != exclude_chat_session_id)
     return [
-        OwnChatMessage.model_validate(row._mapping) for row in db_session.execute(stmt)
+        OwnChatMessage.model_validate(
+            {**row._mapping, "text": _MARKDOWN_MARKUP.sub("", row.text)}
+        )
+        for row in db_session.execute(stmt)
     ]
 
 
@@ -260,8 +277,9 @@ def read_chat_turns(
     """Up to `max_turns` turns of one branch of one of the user's own chats,
     from the turn of `at_message_id` (with the question of an answer), else
     from the first turn. The branch goes through `at_message_id`, else through
-    `current_response_id`, else follows the latest answers. The response that
-    the current turn writes (`current_response_id`) is left out. Each message is cut
+    `current_response_id`, else follows the latest answers. With
+    `current_response_id`, the chat is the current turn's, so it is read in
+    any incognito mode, and the response that the turn writes is left out. Each message is cut
     to `max_message_chars`, and the turns end after the one that passes
     `max_chars`. None when the chat is not the user's or `at_message_id` is not
     a question or answer of it."""
@@ -270,7 +288,10 @@ def read_chat_turns(
         .where(ChatSession.id == chat_session_id)
         .where(
             *_searchable_sessions(
-                user_id, include_deleted=False, include_scheduled_runs=True
+                user_id,
+                include_deleted=False,
+                include_scheduled_runs=True,
+                include_incognito=current_response_id is not None,
             )
         )
     ).one_or_none()

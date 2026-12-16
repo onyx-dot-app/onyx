@@ -30,9 +30,12 @@ export interface MemoryState {
 export const isMemoryRead = (command: MemoryCommand | null): boolean =>
   command === "list" || command === "read" || command === "view";
 
-/** The steps of the past-chat tools, which read chats, not memory. */
+/** The steps of the past-chat tools, which read chats, not memory files;
+ * saved chats can hold "search_chats". */
 export const PAST_CHAT_COMMANDS: ReadonlySet<MemoryCommand> = new Set([
   "search_chats",
+  "search_past_chats",
+  "search_personal_context",
   "recent_chats",
   "read_chat",
 ]);

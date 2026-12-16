@@ -21,8 +21,13 @@ from onyx.tools.models import MemoryResult, MemoryStepCommand
     "name, arguments, command, query",
     [
         ("search_chats", {"query": "blazer"}, "search_chats", "blazer"),
-        ("conversation_search", {"query": "blazer"}, "search_chats", "blazer"),
-        ("personal_context_search", {"query": "blazer"}, "search_chats", "blazer"),
+        ("conversation_search", {"query": "blazer"}, "search_past_chats", "blazer"),
+        (
+            "personal_context_search",
+            {"query": "blazer"},
+            "search_personal_context",
+            "blazer",
+        ),
         ("recent_chats", {"n": 3}, "recent_chats", None),
         ("read_conversation", {"conversation_id": "current"}, "read_chat", None),
     ],

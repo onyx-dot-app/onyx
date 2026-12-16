@@ -92,7 +92,8 @@ class FileReadResult(BaseModel):
 # memory pass.
 MemoryCommand = Literal["create", "write", "str_replace", "append", "delete"]
 # A memory step in the timeline: a memory function, a past-chat search, list
-# or read, or a command of the single `memory` tool that saved chats hold.
+# or read, or what saved chats hold: a command of the single `memory` tool, or
+# a search of the earlier `search_chats` tool.
 MemoryStepCommand = Literal[
     "list",
     "read",
@@ -103,6 +104,8 @@ MemoryStepCommand = Literal[
     "delete",
     "remember",
     "search_chats",
+    "search_past_chats",
+    "search_personal_context",
     "recent_chats",
     "read_chat",
     "view",
@@ -181,6 +184,8 @@ class MemoryDeleted(BaseModel):
 
 # Past-chat matches a search returns unless the model asks for another count.
 PAST_CHAT_SEARCH_RESULTS = 10
+# Chats that recent_chats lists unless the model asks for another count.
+RECENT_CHATS = 10
 # Turns that read_conversation returns unless the model asks for another count.
 READ_CHAT_TURNS = 10
 
@@ -211,7 +216,7 @@ class ConversationSearchArguments(BaseModel):
 
 class RecentChatsArguments(BaseModel):
     n: int = Field(
-        default=PAST_CHAT_SEARCH_RESULTS,
+        default=RECENT_CHATS,
         ge=1,
         le=20,
         description="The number of recent chats to return, between 1-20",
@@ -919,10 +924,13 @@ class CodeModeResultKind(str, Enum):
     TEXT = "text"
     # JSON when the content parses, else the string.
     AUTO = "auto"
-    # A CallToolResult: an MCP tool's from its server
-    # (`CustomToolCallSummary.call_result`), also when it reports `isError`;
-    # an Onyx tool's from its content, the JSON of its structured content.
+    # An MCP tool: the program gets the server's CallToolResult
+    # (`CustomToolCallSummary.call_result`), also when it reports `isError`.
     MCP = "mcp"
+    # An Onyx tool with an MCP-shaped result: the program gets a CallToolResult
+    # of the tool's text, its `ToolResult.structured_content` and its error
+    # flag, also for a failed call.
+    CALL_TOOL_RESULT = "call_tool_result"
     # The program gets the result details as JSON, as `model` (a class of the
     # details) declares them; the content is for the model only.
     DETAILS = "details"

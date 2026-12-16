@@ -1248,6 +1248,7 @@ def construct_chat_tools(
                     user.id,
                     setup.chat_session_id,
                     setup.responses[response_index].message_id,
+                    setup.new_msg_req.timezone,
                 )
                 for tool in PAST_CHAT_TOOLS[llm.config.tool_family]
             ]

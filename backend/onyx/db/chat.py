@@ -330,15 +330,21 @@ def get_chat_sessions_by_user(
     include_failed_chats: bool = False,
     exclude_incognito: bool = False,
     exclude_content_free: bool = False,
+    include_scheduled_runs: bool = False,
 ) -> list[ChatSession]:
+    """The user's own root chats, newest update first: at most `limit` (all
+    when 0) after the filters. Failed chats are left out unless
+    `include_failed_chats`, and scheduled task runs unless
+    `include_scheduled_runs`."""
     stmt = (
         select(ChatSession)
         .where(ChatSession.user_id == user_id)
         .where(ChatSession.spawned_by_message_id.is_(None))
         .where(ChatSession.onyxbot_flow.is_(False))
-        .where(not_a_scheduled_run_chat())
-        .order_by(desc(ChatSession.time_updated))
+        .order_by(desc(ChatSession.time_updated), desc(ChatSession.id))
     )
+    if not include_scheduled_runs:
+        stmt = stmt.where(not_a_scheduled_run_chat())
 
     # The two exclusions are independent because the surfaces differ: the owner
     # sees none of their incognito sessions, while a workspace surface keeps the
@@ -363,42 +369,53 @@ def get_chat_sessions_by_user(
     elif only_non_project_chats:
         stmt = stmt.where(ChatSession.project_id.is_(None))
 
-    # When filtering out failed chats, we apply the limit in Python after
-    # filtering rather than in SQL, since the post-filter may remove rows.
-    if limit and include_failed_chats:
-        stmt = stmt.limit(limit)
+    if include_failed_chats or not limit:
+        sessions = list(
+            db_session.execute(stmt.limit(limit) if limit else stmt).scalars().all()
+        )
+        if include_failed_chats:
+            return sessions
+        return _without_failed_chats(sessions, db_session)
+    # A failed chat cannot be left out in SQL without a correlated scan of
+    # chat_message, so read pages until `limit` chats remain.
+    chat_sessions: list[ChatSession] = []
+    offset = 0
+    while len(chat_sessions) < limit:
+        page = list(
+            db_session.execute(stmt.offset(offset).limit(limit)).scalars().all()
+        )
+        chat_sessions += _without_failed_chats(page, db_session)
+        if len(page) < limit:
+            break
+        offset += limit
+    return chat_sessions[:limit]
 
-    result = db_session.execute(stmt)
-    chat_sessions = list(result.scalars().all())
 
-    if not include_failed_chats and chat_sessions:
-        # Filter out "failed" sessions (those with only SYSTEM messages)
-        # using a separate efficient query instead of a correlated EXISTS
-        # subquery, which causes full sequential scans of chat_message.
-        leeway = datetime.now(timezone.utc) - timedelta(minutes=5)
-        session_ids = [cs.id for cs in chat_sessions if cs.time_created < leeway]
-
-        if session_ids:
-            valid_session_ids_stmt = (
-                select(ChatMessage.chat_session_id)
-                .where(ChatMessage.chat_session_id.in_(session_ids))
-                .where(ChatMessage.message_type != MessageType.SYSTEM)
-                .distinct()
-            )
-            valid_session_ids = set(
-                db_session.execute(valid_session_ids_stmt).scalars().all()
-            )
-
-            chat_sessions = [
-                cs
-                for cs in chat_sessions
-                if cs.time_created >= leeway or cs.id in valid_session_ids
-            ]
-
-        if limit:
-            chat_sessions = chat_sessions[:limit]
-
-    return chat_sessions
+def _without_failed_chats(
+    chat_sessions: list[ChatSession], db_session: Session
+) -> list[ChatSession]:
+    """The sessions without failed ones: those older than five minutes with
+    only SYSTEM messages. A separate query, not a correlated EXISTS subquery,
+    which scans all of chat_message."""
+    leeway = datetime.now(timezone.utc) - timedelta(minutes=5)
+    session_ids = [cs.id for cs in chat_sessions if cs.time_created < leeway]
+    if not session_ids:
+        return chat_sessions
+    valid_session_ids = set(
+        db_session.execute(
+            select(ChatMessage.chat_session_id)
+            .where(ChatMessage.chat_session_id.in_(session_ids))
+            .where(ChatMessage.message_type != MessageType.SYSTEM)
+            .distinct()
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        cs
+        for cs in chat_sessions
+        if cs.time_created >= leeway or cs.id in valid_session_ids
+    ]
 
 
 def delete_orphaned_search_docs(db_session: Session) -> None:

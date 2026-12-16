@@ -99,8 +99,14 @@ function stepHeaderText(
         : t("header.executingTool.label");
     }
     case PacketType.MEMORY_TOOL_START:
-      if (obj.command === "search_chats") {
+      if (
+        obj.command === "search_past_chats" ||
+        obj.command === "search_chats"
+      ) {
         return t("header.searchingChats.label");
+      }
+      if (obj.command === "search_personal_context") {
+        return t("header.searchingContext.label");
       }
       if (obj.command === "recent_chats") {
         return t("header.listingChats.label");

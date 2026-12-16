@@ -20397,7 +20397,7 @@ export interface components {
              * Command
              * @enum {string}
              */
-            command: "list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "recent_chats" | "read_chat" | "view" | "insert" | "rename";
+            command: "list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "search_past_chats" | "search_personal_context" | "recent_chats" | "read_chat" | "view" | "insert" | "rename";
             /** Path */
             path?: string | null;
             /** Query */
@@ -20421,7 +20421,7 @@ export interface components {
              */
             type: "memory_tool_start";
             /** Command */
-            command?: ("list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "recent_chats" | "read_chat" | "view" | "insert" | "rename") | null;
+            command?: ("list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "search_past_chats" | "search_personal_context" | "recent_chats" | "read_chat" | "view" | "insert" | "rename") | null;
             /** Path */
             path?: string | null;
             /** Query */

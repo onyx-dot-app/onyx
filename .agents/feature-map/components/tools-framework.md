@@ -274,13 +274,24 @@ tool row. Claude models get `conversation_search`, `recent_chats` and
 also returns memory lines while the user lets the assistant read memories
 (`ToolContext.inject_memories_in_prompt`). In code mode each is a deferred
 function of its family's namespace (`past_chats`, `personal_context`), called by
-its own name. `personal_context_search` returns a `CallToolResult` to programs
-(`CodeModeResultKind.MCP`; `tools/tool_implementations/code_mode/stubs.py:program_value` builds it from the
-JSON content). Hits carry a `page_token` (the message id) that
-`read_conversation` opens at; `"current"` reads this chat's branch through the
-turn's response (`db/chat.py:branch_message_ids`). They render as memory steps
-(`MemoryToolStart` with `command` `search_chats`, `recent_chats` or
-`read_chat`); saved calls of the earlier `search_chats` tool still render.
+its own name. Each holds the user's time zone (`SendMessageRequest.timezone`,
+as the prompt's clock): times without a zone in `recent_chats` are read in it,
+and result times are shown in it. `personal_context_search` returns a
+`CallToolResult` to programs: a tool whose result kind is
+`CodeModeResultKind.CALL_TOOL_RESULT` hands its structured value in
+`ToolResult.structured_content`, and
+`tools/tool_implementations/code_mode/stubs.py:program_value` builds
+`{content, structuredContent?, isError?}` from its text, that value and its
+error flag, also for a failed call. Hits carry a `page_token` (the message id)
+that `read_conversation` opens at; `"current"`, or this chat's own id, reads
+this chat's branch through the turn's response
+(`db/chat.py:branch_message_ids`) in any incognito mode. Search, list and read
+include scheduled task runs. Search excerpts leave out Markdown markup
+(`backend/onyx/db/chat_search.py:_MARKDOWN_MARKUP`), which a cut can split. They render as memory steps (`MemoryToolStart`
+with `command` `search_past_chats`, `search_personal_context`,
+`recent_chats` or `read_chat`); saved calls of the earlier `search_chats` tool
+still render with `search_chats`. A finished run of past-chat steps is
+summarized as "Searched past chats" (`web/src/lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx:runStepKind`).
 Deep research does not get them.
 
 **Chat skill tools.** `chat/execution.py:construct_chat_tools` adds `skills_list`

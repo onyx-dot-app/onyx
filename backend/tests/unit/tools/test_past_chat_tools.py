@@ -1,7 +1,6 @@
 """Each tool family's past-chat functions: names, arguments, code mode
 exposure, stubs and result types."""
 
-import json
 from uuid import uuid4
 
 import pytest
@@ -24,7 +23,7 @@ from onyx.tools.tool_implementations.memory.past_chat_tools import (
 
 
 def _tools(family: ToolFamily) -> list:
-    return [tool(uuid4(), uuid4(), 1) for tool in PAST_CHAT_TOOLS[family]]
+    return [tool(uuid4(), uuid4(), 1, "UTC") for tool in PAST_CHAT_TOOLS[family]]
 
 
 def _parameters(family: ToolFamily) -> dict[str, dict[str, JsonValue]]:
@@ -136,15 +135,27 @@ def test_personal_context_search_returns_a_typed_call_tool_result() -> None:
         messages=[PersonalContextMessage(author_role="memory", content="a: b")]
     )
     content = found.model_dump_json()
-    assert program_value(function, ToolResult(content=content)) == {
+    structured = found.model_dump(mode="json")
+    assert program_value(
+        function, ToolResult(content=content, structured_content=structured)
+    ) == {
         "content": [{"type": "text", "text": content}],
-        "structuredContent": {
-            "error": None,
-            "messages": [{"author_role": "memory", "content": "a: b"}],
-        },
+        "structuredContent": structured,
     }
-    # The model reads its JSON; with code mode off it is the whole result.
-    assert json.loads(content)["messages"][0]["author_role"] == "memory"
+    # A failed call returns its CallToolResult too, with isError set.
+    failed = PersonalContext(error="Too slow", messages=[]).model_dump(mode="json")
+    assert program_value(
+        function,
+        ToolResult(content="Too slow", structured_content=failed, is_error=True),
+    ) == {
+        "content": [{"type": "text", "text": "Too slow"}],
+        "structuredContent": failed,
+        "isError": True,
+    }
+    assert program_value(function, ToolResult(content="Boom", is_error=True)) == {
+        "content": [{"type": "text", "text": "Boom"}],
+        "isError": True,
+    }
 
 
 def test_search_memory_ranks_lines_by_matched_words() -> None:

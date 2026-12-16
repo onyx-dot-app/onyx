@@ -12573,6 +12573,9 @@
           "searchingChats": {
             "label": "Searching past chats..."
           },
+          "searchingContext": {
+            "label": "Searching memory and past chats..."
+          },
           "listingChats": {
             "label": "Checking recent chats..."
           },
@@ -12636,6 +12639,15 @@
           },
           "searchFailed": {
             "status": "Could not search past chats"
+          },
+          "searchingContext": {
+            "status": "Searching memory and past chats for “{query}”"
+          },
+          "searchedContext": {
+            "status": "Searched memory and past chats for “{query}”"
+          },
+          "searchContextFailed": {
+            "status": "Could not search memory and past chats"
           },
           "listingChats": {
             "status": "Checking recent chats"
@@ -12794,7 +12806,8 @@
           "tool": "{count, plural, one {used a tool} other {used # tools}}",
           "image": "made images",
           "memory": "updated memory",
-          "memoryRead": "checked memory"
+          "memoryRead": "checked memory",
+          "pastChats": "searched past chats"
         },
         "stepFailed": {
           "label": "Failed"

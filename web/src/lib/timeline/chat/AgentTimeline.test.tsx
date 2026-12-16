@@ -338,6 +338,25 @@ describe("AgentTimeline's collapsed run card", () => {
     expect(cardHeader().queryByText(/updated memory/i)).toBeNull();
   });
 
+  it("says a run that only read past chats searched them", () => {
+    const commands: MemoryCommand[] = [
+      "search_personal_context",
+      "search_past_chats",
+      "recent_chats",
+      "read_chat",
+    ];
+    const turns = Array.from({ length: MAX_HOISTED_STEPS + 1 }, (_, i) =>
+      // Past-chat calls report no memory change.
+      memoryTurn(i, commands[i % commands.length]!, false)
+    );
+    render(
+      <AgentTimeline turnGroups={turns} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(cardHeader().getByText("Searched past chats")).toBeVisible();
+    expect(cardHeader().queryByText(/memory/i)).toBeNull();
+  });
+
   it("leaves a poll of a running command out of the summary", () => {
     const turnIndex = MAX_HOISTED_STEPS + 1;
     const poll: Packet[] = [

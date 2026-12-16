@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.constants import MessageType
-from onyx.db.chat import create_new_chat_message
+from onyx.db.chat import create_new_chat_message, get_chat_sessions_by_user
 from onyx.db.chat_search import recent_chat_messages
 from onyx.db.enums import IncognitoRecordMode, ScheduledTaskTriggerSource
 from onyx.db.memory import MEMORY_INDEX_PATH, write_memory_file
@@ -75,9 +75,13 @@ def _json(result: ToolResult) -> dict[str, Any]:
 
 
 def _search(
-    user_id: UUID, query: str, current: UUID | None = None, **arguments: JsonValue
+    user_id: UUID,
+    query: str,
+    current: UUID | None = None,
+    zone: str = "UTC",
+    **arguments: JsonValue,
 ) -> list[dict[str, Any]]:
-    tool = ConversationSearchTool(user_id, current or uuid4(), None)
+    tool = ConversationSearchTool(user_id, current or uuid4(), 0, zone)
     return _json(_call(tool, {"query": query, **arguments}))["results"]
 
 
@@ -85,10 +89,10 @@ def _read(
     user_id: UUID,
     conversation_id: str,
     current: UUID | None = None,
-    current_response_id: int | None = None,
+    current_response_id: int = 0,
     **arguments: JsonValue,
 ) -> ToolResult:
-    tool = ReadConversationTool(user_id, current or uuid4(), current_response_id)
+    tool = ReadConversationTool(user_id, current or uuid4(), current_response_id, "UTC")
     return _call(tool, {"conversation_id": conversation_id, **arguments})
 
 
@@ -226,6 +230,28 @@ def test_long_message_is_excerpted(user: User, db_session: Session) -> None:
     assert len(hit["excerpt"]) < 800
 
 
+def test_search_excerpts_leave_out_markdown_markup(
+    user: User, db_session: Session
+) -> None:
+    long = (
+        ("Some filler about other books. " * 30)
+        + "I recommend **The Sparrow** by *Mary Doria Russell* and "
+        + "[Blindsight](https://example.com/blindsight) by `Peter Watts`. "
+        + ("More filler about other topics. " * 30)
+    )
+    create_chat(db_session, user.id, long)
+    create_chat(db_session, user.id, "## Sparrow notes\n> **Sparrow** is 2*3 good")
+
+    excerpts = [hit["excerpt"] for hit in _search(user.id, "Sparrow")]
+
+    assert len(excerpts) == 2
+    for excerpt in excerpts:
+        for markup in ("*", "[", "](", "`", "#", ">"):
+            assert markup not in excerpt.replace("2*3", ""), excerpt
+    assert any("The Sparrow by Mary Doria Russell" in e for e in excerpts)
+    assert any("Sparrow is 2*3 good" in e for e in excerpts)
+
+
 def test_search_finds_scheduled_task_runs_but_dreams_do_not(
     user: User, db_session: Session
 ) -> None:
@@ -238,23 +264,7 @@ def test_search_finds_scheduled_task_runs_but_dreams_do_not(
         (MessageType.ASSISTANT, "The best oboe reed supplier this week is Reedy Co."),
         title="Weekly reeds",
     )
-    task = ScheduledTask(
-        user_id=user.id,
-        name="Weekly reeds",
-        prompt="Summarize the oboe reed suppliers.",
-        rrule="FREQ=WEEKLY",
-        editor_mode="simple",
-    )
-    db_session.add(task)
-    db_session.flush()
-    db_session.add(
-        ScheduledTaskRun(
-            task_id=task.id,
-            chat_session_id=run_chat,
-            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
-        )
-    )
-    db_session.commit()
+    _scheduled_run(db_session, user.id, run_chat)
 
     assert "Reedy Co" in json.dumps(_search(user.id, "oboe reed supplier"))
     since = datetime.now(timezone.utc) - timedelta(days=1)
@@ -466,7 +476,7 @@ def test_recent_chats_lists_newest_first_within_a_range(
             raise RuntimeError("the chat was just made")
         row.time_updated = now - timedelta(days=days)
     db_session.commit()
-    tool = RecentChatsTool(user.id, chats["Current"], None)
+    tool = RecentChatsTool(user.id, chats["Current"], 0, "UTC")
 
     def titles(**arguments: JsonValue) -> list[str]:
         result = _call(tool, arguments)
@@ -483,11 +493,137 @@ def test_recent_chats_lists_newest_first_within_a_range(
         "Older",
         "Oldest",
     ]
-    # A date without a time or zone is midnight UTC.
+    # A date without a time or zone is midnight in the user's zone, here UTC.
     assert titles(before=(now - timedelta(days=2)).date().isoformat()) == ["Oldest"]
     listed = json.dumps(_json(_call(tool, {"n": 20})))
     assert all(str(chat) not in listed for chat in hidden)
     assert _call(tool, {"n": 21}).is_error
+
+
+def _set_time(db_session: Session, chat_id: UUID, at: datetime) -> None:
+    """Move a chat's update time and its messages' sent times to `at`."""
+    row = db_session.get(ChatSession, chat_id)
+    if row is None:
+        raise RuntimeError("the chat was just made")
+    row.time_updated = at
+    for message in db_session.scalars(
+        select(ChatMessage).where(ChatMessage.chat_session_id == chat_id)
+    ):
+        message.time_sent = at
+    db_session.commit()
+
+
+def _scheduled_run(db_session: Session, user_id: UUID, chat_id: UUID) -> None:
+    task = ScheduledTask(
+        user_id=user_id,
+        name="Weekly reeds",
+        prompt="Summarize the oboe reed suppliers.",
+        rrule="FREQ=WEEKLY",
+        editor_mode="simple",
+    )
+    db_session.add(task)
+    db_session.flush()
+    db_session.add(
+        ScheduledTaskRun(
+            task_id=task.id,
+            chat_session_id=chat_id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        )
+    )
+    db_session.commit()
+
+
+def test_times_without_a_zone_and_shown_times_are_in_the_users_zone(
+    user: User, db_session: Session
+) -> None:
+    # 05:00 on Jan 11 in Tokyo, and 21:00 on Jan 10.
+    late = create_chat(db_session, user.id, "The kayak is red.", title="Late")
+    early = create_chat(db_session, user.id, "The canoe is blue.", title="Early")
+    _set_time(db_session, late, datetime(2026, 1, 10, 20, tzinfo=timezone.utc))
+    _set_time(db_session, early, datetime(2026, 1, 10, 12, tzinfo=timezone.utc))
+    tokyo = RecentChatsTool(user.id, uuid4(), 0, "Asia/Tokyo")
+
+    listed = _json(_call(tokyo, {"before": "2026-01-11"}))["chats"]
+
+    # Midnight in Tokyo is 15:00 UTC on Jan 10.
+    assert [chat["title"] for chat in listed] == ["Early"]
+    assert listed[0]["updated_at"] == "2026-01-10T21:00:00+09:00"
+    [hit] = _search(user.id, "kayak", zone="Asia/Tokyo")
+    assert hit["date"] == "2026-01-11"
+    context = PersonalContextSearchTool(user.id, uuid4(), 0, "Asia/Tokyo")
+    [message] = _json(_call(context, {"query": "kayak"}))["messages"]
+    assert message["content"].startswith('2026-01-11 · "Late"')
+
+
+def test_recent_chats_lists_scheduled_task_runs_as_search_and_read_do(
+    user: User, db_session: Session
+) -> None:
+    run_chat = create_chat(
+        db_session, user.id, "Summarize the oboe reed suppliers.", title="Reeds"
+    )
+    _scheduled_run(db_session, user.id, run_chat)
+
+    listed = _json(_call(RecentChatsTool(user.id, uuid4(), 0, "UTC"), {}))
+    assert [chat["conversation_id"] for chat in listed["chats"]] == [str(run_chat)]
+    assert _search(user.id, "oboe")
+    assert not _read(user.id, str(run_chat)).is_error
+
+
+@pytest.mark.parametrize(
+    "incognito", [None, IncognitoRecordMode.USAGE_ONLY], ids=["normal", "incognito"]
+)
+def test_the_current_chat_reads_the_same_by_its_id_or_current(
+    user: User, db_session: Session, incognito: IncognitoRecordMode | None
+) -> None:
+    chat = create_chat(
+        db_session,
+        user.id,
+        "Question 1",
+        (MessageType.ASSISTANT, "Answer 1"),
+        "Question 2",
+        (MessageType.ASSISTANT, "The answer this turn is writing"),
+        incognito=incognito,
+    )
+    response = _message_ids(db_session, chat)[-1]
+
+    by_name = _json(_read(user.id, "current", chat, current_response_id=response))
+    by_id = _json(_read(user.id, str(chat), chat, current_response_id=response))
+
+    assert by_id == by_name
+    assert [m["text"] for m in by_id["messages"]] == [
+        "Question 1",
+        "Answer 1",
+        "Question 2",
+    ]
+    if incognito is not None:
+        # From another chat, an incognito chat stays hidden.
+        assert _read(user.id, str(chat)).is_error
+
+
+def test_recent_sessions_read_a_bounded_page_and_skip_failed_chats(
+    user: User, db_session: Session, executed_sql: list[str]
+) -> None:
+    now = datetime.now(timezone.utc)
+    kept = create_chat(db_session, user.id, "Kept.", title="Kept")
+    _set_time(db_session, kept, now - timedelta(hours=2))
+    # Newer chats that failed: only their system message.
+    for _ in range(3):
+        failed = create_chat(db_session, user.id, title="Failed")
+        row = db_session.get(ChatSession, failed)
+        if row is None:
+            raise RuntimeError("the chat was just made")
+        row.time_created = now - timedelta(hours=1)
+        row.time_updated = now - timedelta(hours=1)
+    db_session.commit()
+    executed_sql.clear()
+
+    sessions = get_chat_sessions_by_user(user.id, False, db_session, limit=2)
+
+    assert [session.id for session in sessions] == [kept]
+    session_reads = [
+        sql for sql in executed_sql if sql.lstrip().startswith("SELECT chat_session.")
+    ]
+    assert session_reads and all("LIMIT" in sql for sql in session_reads)
 
 
 @pytest.mark.parametrize("read_memories", [True, False])
@@ -505,7 +641,7 @@ def test_personal_context_search_merges_memories_and_chats(
         (MessageType.ASSISTANT, "Pick up the blazer on Friday."),
         title="Errands",
     )
-    tool = PersonalContextSearchTool(user.id, uuid4(), None)
+    tool = PersonalContextSearchTool(user.id, uuid4(), 0, "UTC")
 
     result = _call(tool, {"query": "blazer"}, read_memories=read_memories)
 
@@ -527,10 +663,13 @@ def test_personal_context_search_merges_memories_and_chats(
         ("user", f'{today} · "Errands": I left the blazer at the dry cleaner.'),
     ]
     assert result.details == MemoryResult(
-        command="search_chats", path=None, query="blazer"
+        command="search_personal_context", path=None, query="blazer"
     )
-    blank = _json(_call(tool, {"query": " "}))
-    assert blank["messages"] == [] and blank["error"]
+    blank = _call(tool, {"query": " "})
+    failed = json.loads(blank.content)
+    assert blank.is_error
+    assert blank.structured_content == failed
+    assert failed["messages"] == [] and failed["error"]
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))

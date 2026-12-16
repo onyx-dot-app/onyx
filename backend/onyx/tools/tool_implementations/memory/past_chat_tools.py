@@ -10,9 +10,10 @@ timeout."""
 import string
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import ClassVar
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, JsonValue
 from sqlalchemy.orm import Session
@@ -42,11 +43,11 @@ from onyx.tools.interface import (
 from onyx.tools.models import (
     PAST_CHAT_SEARCH_RESULTS,
     CodeModeExposure,
-    CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
     ConversationSearchArguments,
     MemoryResult,
+    MemoryStepCommand,
     PersonalContextSearchArguments,
     ReadConversationArguments,
     RecentChatsArguments,
@@ -165,17 +166,25 @@ class _PastChatTool(Tool):
     # A template: {recent}, {read} and {search} name the other tools.
     DESCRIPTION: ClassVar[str]
     ARGUMENTS: ClassVar[type[BaseModel]]
-    NAMESPACE: ClassVar[str]
-    NAMESPACE_DESCRIPTION: ClassVar[str]
+    # The memory step that a call shows (chat/renderer.py), with the call's
+    # `query` when it has one.
+    STEP_COMMAND: ClassVar[MemoryStepCommand]
     STRICT: ClassVar[bool] = False
 
     def __init__(
-        self, user_id: UUID, chat_session_id: UUID, current_response_id: int | None
+        self,
+        user_id: UUID,
+        chat_session_id: UUID,
+        current_response_id: int,
+        timezone: str,
     ) -> None:
         self._user_id = user_id
         self._chat_session_id = chat_session_id
         # The response that this turn writes: "current" reads the turns before it.
         self._current_response_id = current_response_id
+        # The user's time zone, as the prompt's clock has it: times without a
+        # zone are read in it, and results show their times in it.
+        self._zone = ZoneInfo(timezone)
 
     @property
     def name(self) -> str:
@@ -193,15 +202,6 @@ class _PastChatTool(Tool):
             search=called_name(ConversationSearchTool.NAME),
         )
 
-    @property
-    def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(
-            name=self.NAME,
-            namespace=self.NAMESPACE,
-            namespace_description=self.NAMESPACE_DESCRIPTION,
-            qualified_name=self.NAME,
-        )
-
     @override
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
@@ -210,6 +210,10 @@ class _PastChatTool(Tool):
 
     def _error(self, message: str) -> ToolResult:
         return ToolResult(content=f"Error: {message}", is_error=True)
+
+    def _step(self, query: str | None) -> MemoryResult:
+        """The details of a call that succeeded: its memory step."""
+        return MemoryResult(command=self.STEP_COMMAND, path=None, query=query)
 
     def _read(
         self, arguments: dict[str, JsonValue], context: ToolContext
@@ -228,8 +232,8 @@ class _PastChatTool(Tool):
 
 
 class _ClaudePastChatTool(_PastChatTool):
-    NAMESPACE = "past_chats"
-    NAMESPACE_DESCRIPTION = (
+    code_mode_namespace = "past_chats"
+    code_mode_namespace_description = (
         "Search, list and read the user's earlier chats with you, for anything "
         "about their past that memory does not hold."
     )
@@ -237,6 +241,7 @@ class _ClaudePastChatTool(_PastChatTool):
 
 class ConversationSearchTool(_ClaudePastChatTool):
     NAME = "conversation_search"
+    STEP_COMMAND = "search_past_chats"
     DESCRIPTION = CONVERSATION_SEARCH_DESCRIPTION
     ARGUMENTS = ConversationSearchArguments
     display_name = "Search Past Chats"
@@ -270,7 +275,7 @@ class ConversationSearchTool(_ClaudePastChatTool):
                     conversation_id=match.chat_session_id,
                     title=match.chat_title or _UNTITLED,
                     url=_chat_url(match.chat_session_id),
-                    date=match.sent_at.date(),
+                    date=match.sent_at.astimezone(self._zone).date(),
                     role=match.message_type.value,
                     excerpt=match.text,
                     page_token=str(match.message_id),
@@ -280,12 +285,13 @@ class ConversationSearchTool(_ClaudePastChatTool):
         )
         return ToolResult(
             content=results.model_dump_json(),
-            details=MemoryResult(command="search_chats", path=None, query=args.query),
+            details=self._step(args.query),
         )
 
 
 class RecentChatsTool(_ClaudePastChatTool):
     NAME = "recent_chats"
+    STEP_COMMAND = "recent_chats"
     DESCRIPTION = RECENT_CHATS_DESCRIPTION
     ARGUMENTS = RecentChatsArguments
     display_name = "Recent Chats"
@@ -307,7 +313,7 @@ class RecentChatsTool(_ClaudePastChatTool):
             if value is None
             else value
             if value.tzinfo is not None
-            else value.replace(tzinfo=UTC)
+            else value.replace(tzinfo=self._zone)
             for value in (args.after, args.before)
         )
         with _guarded_read() as db_session:
@@ -320,6 +326,7 @@ class RecentChatsTool(_ClaudePastChatTool):
                 before=before,
                 after=after,
                 exclude_incognito=True,
+                include_scheduled_runs=True,
             )
             chats = RecentChats(
                 chats=[
@@ -327,8 +334,8 @@ class RecentChatsTool(_ClaudePastChatTool):
                         conversation_id=session.id,
                         title=session.description or _UNTITLED,
                         url=_chat_url(session.id),
-                        created_at=session.time_created,
-                        updated_at=session.time_updated,
+                        created_at=session.time_created.astimezone(self._zone),
+                        updated_at=session.time_updated.astimezone(self._zone),
                     )
                     for session in sessions
                     if session.id != self._chat_session_id
@@ -336,12 +343,13 @@ class RecentChatsTool(_ClaudePastChatTool):
             )
         return ToolResult(
             content=chats.model_dump_json(),
-            details=MemoryResult(command="recent_chats", path=None),
+            details=self._step(None),
         )
 
 
 class ReadConversationTool(_ClaudePastChatTool):
     NAME = "read_conversation"
+    STEP_COMMAND = "read_chat"
     DESCRIPTION = READ_CONVERSATION_DESCRIPTION
     ARGUMENTS = ReadConversationArguments
     display_name = "Read Past Chat"
@@ -358,16 +366,18 @@ class ReadConversationTool(_ClaudePastChatTool):
         context: ToolContext,  # noqa: ARG002
     ) -> ToolResult:
         args = parse_tool_arguments(ReadConversationArguments, arguments)
-        current = args.conversation_id.strip().lower() == CURRENT_CHAT
         try:
             chat_session_id = (
-                self._chat_session_id if current else UUID(args.conversation_id)
+                self._chat_session_id
+                if args.conversation_id.strip().lower() == CURRENT_CHAT
+                else UUID(args.conversation_id)
             )
         except ValueError:
             return self._error(
                 f"`{args.conversation_id}` is not a chat UUID. Pass the "
                 'conversation_id of a tool result, or "current" for this chat.'
             )
+        current = chat_session_id == self._chat_session_id
         if args.page_token is not None and not args.page_token.isdigit():
             return self._error(
                 f"`{args.page_token}` is not a page_token. Pass one from "
@@ -397,7 +407,7 @@ class ReadConversationTool(_ClaudePastChatTool):
             messages=[
                 ConversationMessage(
                     role=message.message_type.value,
-                    sent_at=message.sent_at,
+                    sent_at=message.sent_at.astimezone(self._zone),
                     text=message.text,
                     page_token=str(message.message_id),
                 )
@@ -412,7 +422,7 @@ class ReadConversationTool(_ClaudePastChatTool):
         )
         return ToolResult(
             content=result.model_dump_json(),
-            details=MemoryResult(command="read_chat", path=None),
+            details=self._step(None),
         )
 
 
@@ -421,29 +431,34 @@ class PersonalContextSearchTool(_PastChatTool):
     only while the user lets the assistant read memories."""
 
     NAME = "personal_context_search"
+    STEP_COMMAND = "search_personal_context"
     DESCRIPTION = PERSONAL_CONTEXT_SEARCH_DESCRIPTION
     ARGUMENTS = PersonalContextSearchArguments
-    NAMESPACE = "personal_context"
-    NAMESPACE_DESCRIPTION = "Search the user's memories and earlier chats."
+    code_mode_namespace = "personal_context"
+    code_mode_namespace_description = "Search the user's memories and earlier chats."
     STRICT = True
     display_name = "Search Personal Context"
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
         return CodeModeResultSpec(
-            kind=CodeModeResultKind.MCP,
+            kind=CodeModeResultKind.CALL_TOOL_RESULT,
             output_schema=PersonalContext.model_json_schema(),
             returns="A CallToolResult: `structuredContent` holds `messages`, each "
             "with its `author_role` and `content`, and `error` when the search "
-            "failed; `content` holds the same as JSON text.",
+            "failed (then `isError` is true); `content` holds the same as JSON "
+            "text.",
         )
 
     @override
     def _error(self, message: str) -> ToolResult:
-        # The model reads the error in the structured content, as the
-        # function's result type has it.
+        # The error is in the structured content too, as the function's
+        # result type has it.
+        failed = PersonalContext(error=message, messages=[])
         return ToolResult(
-            content=PersonalContext(error=message, messages=[]).model_dump_json()
+            content=failed.model_dump_json(),
+            structured_content=failed.model_dump(mode="json"),
+            is_error=True,
         )
 
     def _read(
@@ -481,7 +496,7 @@ class PersonalContextSearchTool(_PastChatTool):
                 *(
                     PersonalContextMessage(
                         author_role=match.message_type.value,
-                        content=f'{match.sent_at:%Y-%m-%d} · "{match.chat_title or _UNTITLED}": '
+                        content=f'{match.sent_at.astimezone(self._zone):%Y-%m-%d} · "{match.chat_title or _UNTITLED}": '
                         f"{match.text}",
                     )
                     for match in matches
@@ -490,12 +505,13 @@ class PersonalContextSearchTool(_PastChatTool):
         )
         return ToolResult(
             content=found.model_dump_json(),
-            details=MemoryResult(command="search_chats", path=None, query=args.query),
+            structured_content=found.model_dump(mode="json"),
+            details=self._step(args.query),
         )
 
 
-# The past-chat tools of each tool family. Each takes the user, the chat and
-# the response that this turn writes.
+# The past-chat tools of each tool family. Each takes the user, the chat, the
+# response that this turn writes and the user's time zone.
 PAST_CHAT_TOOLS: Mapping[ToolFamily, tuple[type[_PastChatTool], ...]] = {
     ToolFamily.CLAUDE: (ConversationSearchTool, RecentChatsTool, ReadConversationTool),
     ToolFamily.OPENAI: (PersonalContextSearchTool,),

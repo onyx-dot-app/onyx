@@ -3,8 +3,8 @@ import {
   ChatPacket,
   isCodeInterpreterToolType,
   IMAGE_GENERATION_TOOL_TYPE,
-  Packet,
   MemoryToolPacket,
+  Packet,
   PacketType,
   ReasoningPacket,
   SearchToolStart,
@@ -56,6 +56,7 @@ import {
   constructCurrentMemoryState,
   isMemoryRead,
   isMemoryWrite,
+  PAST_CHAT_COMMANDS,
 } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 import { PostgresToolRenderer } from "@/lib/timeline/chat/renderers/postgres/PostgresToolRenderer";
 import { DeepResearchPlanRenderer } from "@/lib/timeline/chat/renderers/deepresearch/DeepResearchPlanRenderer";
@@ -270,7 +271,8 @@ export type RunStepKind =
   | "tool"
   | "image"
   | "memory"
-  | "memoryRead";
+  | "memoryRead"
+  | "pastChats";
 
 // Built on first use: a renderer that draws nested steps imports this
 // module, so not all renderers are defined while it loads.
@@ -302,7 +304,8 @@ function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
 }
 
 /** The kind of a step, or null for one the summary leaves out: thinking, a
- *  research plan, a poll of a command that already runs, or a skill list. */
+ *  research plan, a poll of a command that already runs, or a skill list. A
+ *  memory step that reads past chats is a past-chat step. */
 export function runStepKind(packets: Packet[]): RunStepKind | null {
   const renderer = findRenderer({ packets });
   if (!renderer) return null;
@@ -315,6 +318,9 @@ export function runStepKind(packets: Packet[]): RunStepKind | null {
   if (renderer === SkillToolRenderer && isSkillListCall(packets)) return null;
   if (renderer === MemoryToolRenderer) {
     const state = constructCurrentMemoryState(packets as MemoryToolPacket[]);
+    if (state.command !== null && PAST_CHAT_COMMANDS.has(state.command)) {
+      return "pastChats";
+    }
     // A finished call says whether it changed memory; a running one, or one
     // saved before calls reported it, counts by its command.
     const changed = state.change

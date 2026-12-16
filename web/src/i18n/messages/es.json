@@ -12573,6 +12573,9 @@
           "searchingChats": {
             "label": "Buscando en chats anteriores..."
           },
+          "searchingContext": {
+            "label": "Buscando en la memoria y en chats anteriores..."
+          },
           "listingChats": {
             "label": "Revisando chats recientes..."
           },
@@ -12636,6 +12639,15 @@
           },
           "searchFailed": {
             "status": "No se pudo buscar en los chats anteriores"
+          },
+          "searchingContext": {
+            "status": "Buscando “{query}” en la memoria y en chats anteriores"
+          },
+          "searchedContext": {
+            "status": "Se buscó “{query}” en la memoria y en chats anteriores"
+          },
+          "searchContextFailed": {
+            "status": "No se pudo buscar en la memoria ni en los chats anteriores"
           },
           "listingChats": {
             "status": "Revisando chats recientes"
@@ -12794,7 +12806,8 @@
           "tool": "{count, plural, one {usó una herramienta} other {usó # herramientas}}",
           "image": "creó imágenes",
           "memory": "actualizó la memoria",
-          "memoryRead": "comprobó la memoria"
+          "memoryRead": "comprobó la memoria",
+          "pastChats": "buscó en chats anteriores"
         },
         "stepFailed": {
           "label": "Falló"

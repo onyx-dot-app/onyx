@@ -23,7 +23,21 @@ import {
  * files: users need not know how memory is stored. */
 function useMemoryStatus(state: MemoryState) {
   const t = useTranslations("chat.messages.timeline.memory");
-  if (state.command === "search_chats") {
+  if (state.command === "search_personal_context") {
+    const query = state.query ?? "";
+    if (state.isComplete && !state.change) {
+      const failed = t("searchContextFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
+    return {
+      status: t("searchingContext.status", { query }),
+      doneStatus: t("searchedContext.status", { query }),
+    };
+  }
+  if (
+    state.command === "search_past_chats" ||
+    state.command === "search_chats"
+  ) {
     const query = state.query ?? "";
     if (state.isComplete && !state.change) {
       const failed = t("searchFailed.status");
