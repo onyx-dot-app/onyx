@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi_users.jwt import generate_jwt
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import onyx.auth.users as users_module
@@ -63,6 +64,7 @@ def verification_required(monkeypatch: pytest.MonkeyPatch, emails: list[str]) ->
         return False
 
     monkeypatch.setattr(db_users_module, "verified_admin_exists", verified_admin_exists)
+    monkeypatch.setattr(users_module, "verified_admin_exists", verified_admin_exists)
 
 
 async def _register(
@@ -138,6 +140,34 @@ async def test_first_registrant_is_admin_only_after_verification(
     assert not is_user_admin(_reload(db_session, second))
     await _verify(later)
     assert not is_user_admin(_reload(db_session, second))
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_lost_first_admin_grant_is_repaired_at_login(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    email = f"lost_grant_{uuid4().hex[:8]}@example.com"
+    emails.append(email)
+    registered = await _register(monkeypatch, email, [0, 1])
+
+    # The verify request commits is_verified, then the grant hits a lock
+    # timeout.
+    def lock_times_out(_db_session: Session) -> None:
+        raise OperationalError("SELECT pg_advisory_xact_lock", {}, Exception())
+
+    with monkeypatch.context() as lock_patch:
+        lock_patch.setattr(db_users_module, "lock_group_membership", lock_times_out)
+        with pytest.raises(OperationalError):
+            await _verify(registered)
+    stranded = _reload(db_session, email)
+    assert stranded.is_verified
+    assert not is_user_admin(stranded)
+
+    async with get_async_session_context_manager() as session:
+        manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+        await manager.on_after_login(stranded)
+    assert is_user_admin(_reload(db_session, email))
 
 
 @pytest.mark.usefixtures("tenant_context", "verification_required")

@@ -38,6 +38,7 @@ from onyx.auth.users import (
     anonymous_user_enabled,
     enforce_seat_limit_locked,
     get_anonymous_user,
+    grant_first_admin_if_missing,
     optional_user,
     scope_exempt,
 )
@@ -1149,6 +1150,10 @@ def verify_user_logged_in(
         raise BasicAuthenticationError(
             detail="Access denied. User's OIDC token has expired.",
         )
+
+    if grant_first_admin_if_missing(user):
+        db_session.expire_all()
+        user = fetch_user_by_id(db_session, user.id) or user
 
     token_expires_at = _get_token_expires_at(user, request, db_session)
     track_oidc = get_security_settings().track_external_idp_expiry

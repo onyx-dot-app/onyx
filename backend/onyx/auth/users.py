@@ -167,6 +167,7 @@ from onyx.db.users import (
     promote_placeholder_to_web_login__no_commit,
     reconcile_user_email__no_commit,
     user_is_admin,
+    verified_admin_exists,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import (
@@ -366,6 +367,68 @@ def _assign_default_groups__no_commit(
     )
     assign_user_to_default_groups__no_commit(db_session, user, is_admin=is_admin)
     return is_admin
+
+
+def _grant_verified_admin(
+    user_id: uuid.UUID, *, is_default_admin: bool, source: str
+) -> bool:
+    """Add a verified web-login user to the Admin group if
+    grant_admin_to_verified_user__no_commit allows it, and record the grant."""
+    with get_session_with_current_tenant() as db_session:
+        db_user = fetch_user_by_id(db_session, user_id)
+        if (
+            db_user is None
+            or not db_user.is_verified
+            or db_user.account_type != AccountType.STANDARD
+            or user_is_admin(db_user)
+        ):
+            return False
+        # Grant only: the account already has its groups, and an admin may
+        # have changed them.
+        granted = grant_admin_to_verified_user__no_commit(
+            db_session, db_user, is_default_admin=is_default_admin
+        )
+        db_session.commit()
+        email = db_user.email
+    if not granted:
+        return False
+    logger.notice("Granted admin access to user %s (%s)", user_id, source)
+    # This grant skips the admin-access route, so record it here.
+    emit_audit_event(
+        AuditAction.USER_ROLE_CHANGE,
+        AuditOutcome.SUCCESS,
+        actor=AuditActor(user_id=str(user_id), email=email),
+        resource_type="user",
+        resource_id=str(user_id),
+        extra={"target_email": email, "is_admin": True, "source": source},
+    )
+    return True
+
+
+def grant_first_admin_if_missing(user: User) -> bool:
+    """Retry a first-admin grant that verification did not commit, for
+    example after a lock timeout. With verification required and no verified
+    admin, a verified user gets admin at login or on /me. A seeded admin email
+    is not granted again here, so an admin that another admin removed stays
+    removed."""
+    if (
+        not admin_waits_for_verification()
+        or not user.is_verified
+        or user.account_type != AccountType.STANDARD
+        or user_is_admin(user)
+    ):
+        return False
+    try:
+        with get_session_with_current_tenant() as db_session:
+            if verified_admin_exists(db_session, other_than=user.id):
+                return False
+        return _grant_verified_admin(
+            user.id, is_default_admin=False, source="no_verified_admin"
+        )
+    except Exception:
+        # The next login or /me request tries again.
+        logger.exception("Could not grant the first admin to user %s", user.id)
+        return False
 
 
 def _verify_email_domain_strict(email: str) -> None:
@@ -853,31 +916,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         is_default_admin = user.email in get_default_admin_user_emails()
         if not is_default_admin and not admin_waits_for_verification():
             return
-        with get_session_with_current_tenant() as db_session:
-            db_user = fetch_user_by_id(db_session, user.id)
-            if db_user is None or user_is_admin(db_user):
-                return
-            # Grant only: the account already has its groups, and an admin
-            # may have changed them before verification.
-            granted = grant_admin_to_verified_user__no_commit(
-                db_session, db_user, is_default_admin=is_default_admin
-            )
-            db_session.commit()
-        if not granted:
-            return
-        logger.notice("Granted admin access to user %s after verification", user.id)
-        # This grant skips the admin-access route, so record it here.
-        emit_audit_event(
-            AuditAction.USER_ROLE_CHANGE,
-            AuditOutcome.SUCCESS,
-            actor=AuditActor(user_id=str(user.id), email=user.email),
-            resource_type="user",
-            resource_id=str(user.id),
-            extra={
-                "target_email": user.email,
-                "is_admin": True,
-                "source": "email_verified",
-            },
+        _grant_verified_admin(
+            user.id, is_default_admin=is_default_admin, source="email_verified"
         )
 
     async def create(
@@ -1625,6 +1665,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             email=user.email,
             request=request,
         )
+
+        grant_first_admin_if_missing(user)
 
         emit_audit_event(
             AuditAction.LOGIN,
