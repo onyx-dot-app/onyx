@@ -634,18 +634,7 @@ op.drop_column('persona_label', 'description')
 
 op.drop_index(op.f('idx_project__user_file_user_file_id'), table_name='project__user_file')
 
-op.alter_column('public_external_user_group', 'stale',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
-
-op.drop_index(op.f('ix_public_external_user_group_cc_pair_id_stale'), table_name='public_external_user_group')
-
-op.drop_index(op.f('ix_public_external_user_group_stale'), table_name='public_external_user_group')
-
-op.create_index('ix_public_external_group_cc_pair_stale', 'public_external_user_group', ['cc_pair_id', 'stale'], unique=False)
-
-op.create_index('ix_public_external_group_stale', 'public_external_user_group', ['stale'], unique=False)
+op.drop_column('public_external_user_group', 'stale')
 
 op.alter_column('saml', 'expires_at',
            existing_type=postgresql.TIMESTAMP(timezone=True),
@@ -850,18 +839,7 @@ op.drop_column('user', 'effective_permissions')
 
 op.drop_column('user', 'is_group_manager')
 
-op.alter_column('user__external_user_group_id', 'stale',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
-
-op.drop_index(op.f('ix_user__external_user_group_id_cc_pair_id_stale'), table_name='user__external_user_group_id')
-
-op.drop_index(op.f('ix_user__external_user_group_id_stale'), table_name='user__external_user_group_id')
-
-op.create_index('ix_user_external_group_cc_pair_stale', 'user__external_user_group_id', ['cc_pair_id', 'stale'], unique=False)
-
-op.create_index('ix_user_external_group_stale', 'user__external_user_group_id', ['stale'], unique=False)
+op.drop_column('user__external_user_group_id', 'stale')
 
 op.drop_constraint(op.f('fk_user__external_user_group_id_cc_pair_id'), 'user__external_user_group_id', type_='foreignkey')
 
