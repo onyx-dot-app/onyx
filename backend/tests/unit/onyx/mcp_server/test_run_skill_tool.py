@@ -1,9 +1,3 @@
-"""The MCP `run_skill` tool and `skills` resource.
-
-Chat ignores a mention of a skill the user cannot use, so the tool must check
-the name first and fail instead of running a turn without the skill.
-"""
-
 import json
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field

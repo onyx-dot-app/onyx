@@ -156,7 +156,7 @@ Retrieve the complete text content from specific web URLs. Useful for fetching f
 5. `run_skill`
 Run one of the user's chat skills on a message, as one new chat turn through `POST /chat/send-chat-message` with a `skill` mention and `stream=false`. Pass `agent` to run the chat as that agent, resolved as for `search_indexed_documents`. Returns `answer`, `citations` (`number`, `title`, `url`), `chat_session_id` and `chat_url`, with an output schema. Its annotations are not read-only and not idempotent, because the skill can use the agent's actions.
 
-The skill name is checked against `GET /plugins/chat-skills`, the list of the chat `/` picker, because chat ignores a mention of a skill the user cannot use. An unknown name fails with the available names when there are 10 or fewer. A turn that stops for an approval or a question (a PAT caller) fails with `chat_url`, where the user continues it. The call to the API waits up to `CHAT_RESPONSE_WAIT_TIMEOUT_S` (1 hour), and the tool sends a progress notification every 15 seconds when the client sent a progress token, so a proxy does not close a silent response.
+The skill name is checked against `GET /plugins/chat-skills`, the list of the chat `/` picker, so a wrong name gets the list. Chat also refuses a turn whose picked skill it cannot apply. An unknown name fails with the available names when there are 10 or fewer. A turn that stops for an approval or a question (a PAT caller) fails with `chat_url`, where the user continues it. The call to the API waits up to `CHAT_RESPONSE_WAIT_TIMEOUT_S` (1 hour), and the tool sends a progress notification every 15 seconds when the client sent a progress token, so a proxy does not close a silent response.
 
 ### Resources
 

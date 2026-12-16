@@ -193,7 +193,7 @@ from onyx.skills.chat import (
     regenerated_research_pick,
     render_skills_catalog,
     require_deep_research_available,
-    require_deep_research_pick,
+    require_skill_picks,
     with_deep_research_pick,
 )
 from onyx.tools.constants import (
@@ -918,7 +918,7 @@ def prepare_chat_turn(
                 parent_message.mentions
             )
             if accepts_question or picked:
-                require_deep_research_pick(picked, picks, db_session)
+                require_skill_picks(picked, picks, db_session)
             elif regenerates_research:
                 require_deep_research_available(db_session)
             researching = picks_deep_research(picks.mentions) or regenerates_research

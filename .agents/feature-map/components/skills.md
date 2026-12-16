@@ -336,13 +336,13 @@
   `chat/process_message.py:handle_multi_model_stream`). No model size rule
   applies. A regeneration with the option adds the pick to its response, as a
   regeneration with the pick does. An anonymous user's request is refused,
-  because the user's chat lists no built-in. A question whose deep research
-  pick is left out is
-  refused (`skills/chat.py:require_deep_research_pick`:
+  because the user's chat lists no built-in. A question whose skill pick
+  is left out is
+  refused (`skills/chat.py:require_skill_picks`: for deep research
   `FEATURE_DISABLED` when the setting is off, else `BAD_REQUEST`): a direct
   send before it is saved, a queued or interrupting message as a failed
-  response that shows the refusal's text. Other
-  left-out picks are dropped with no error. A message sent into a running
+  response that shows the refusal's text. Left-out integration picks are
+  dropped with no error. A message sent into a running
   response has its picks accepted against that response's skills
   (`chat/run_store.py:receive_inputs`), and a pick it cannot use is dropped
   with no error. In this catalog, a skill's
