@@ -47,16 +47,15 @@ import {
   showErrorNotification,
 } from "@/lib/sidebar/utils";
 import { handleMoveOperation } from "@/lib/sidebar/svc";
-import { useNowMinute } from "@opal/hooks";
-import { timeAgo } from "@opal/time";
 import ButtonRenaming from "@/refresh-components/buttons/ButtonRenaming";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import {
   SvgAlertCircle,
+  SvgHandStop,
   SvgCheck,
   SvgChevronLeft,
-  SvgHelpCircle,
+  SvgBubbleQuestion,
   SvgEdit,
   SvgFolder,
   SvgFolderIn,
@@ -81,8 +80,8 @@ import UnseenMarker from "@/refresh-components/UnseenMarker";
 const PREFETCH_HOVER_MS = 80;
 
 const RUN_STATUS_ICONS = {
-  approval: { icon: SvgAlertCircle, className: "stroke-status-info-05" },
-  question: { icon: SvgHelpCircle, className: "stroke-status-warning-05" },
+  approval: { icon: SvgHandStop, className: "stroke-theme-amber-05" },
+  question: { icon: SvgBubbleQuestion, className: "stroke-theme-amber-05" },
   failed: { icon: SvgAlertCircle, className: "stroke-status-error-05" },
 } satisfies Record<
   Exclude<ChatRunStatus, "working" | "done">,
@@ -97,14 +96,14 @@ function renderRunStatusMarker(
 ): React.ReactNode {
   if (status === "working") return null;
   if (status === "done")
-    return <UnseenMarker label={label} className="mx-2 block" />;
+    return <UnseenMarker label={label} className="me-1.5 block" />;
   const { icon: Icon, className } = RUN_STATUS_ICONS[status];
   return (
     <Icon
       size={16}
       role="img"
       aria-label={label}
-      className={cn("mx-1 shrink-0", className)}
+      className={cn("me-0.5 shrink-0", className)}
     />
   );
 }
@@ -128,9 +127,6 @@ const ChatButton = memo(
     dragPreview = false,
   }: ChatButtonProps) => {
     const t = useTranslations("sidebar");
-    const locale = useLocale();
-    // Re-renders each minute, so the row's time stays current.
-    const nowMinute = useNowMinute();
     const appPosition = useAppPosition();
     const active = useMemo(
       () => appPosition.isChat() && appPosition.chat() === chatSession.id,
@@ -567,22 +563,8 @@ const ChatButton = memo(
       runStatus && runStatusLabel
         ? renderRunStatusMarker(runStatus, runStatusLabel)
         : null;
-    const updatedDate = new Date(chatSession.time_updated);
-    const hasUpdatedDate = !Number.isNaN(updatedDate.getTime());
-    const timeLabel = hasUpdatedDate ? (
-      <Section width="fit" height="fit" className="me-1">
-        <Text
-          as="p"
-          font="secondary-body"
-          color="text-02"
-          wordWrap="whitespace-nowrap"
-        >
-          {timeAgo(chatSession.time_updated, locale, true, nowMinute) ??
-            t("chatButton.updatedNow.label")}
-        </Text>
-      </Section>
-    ) : null;
-    const restingMarker = runStatusMarker ?? timeLabel;
+    // A row shows no time, only its run state.
+    const restingMarker = runStatusMarker;
     const optionsButton = (
       <Dropdown.Trigger asChild>
         <Button
@@ -702,8 +684,8 @@ const ChatButton = memo(
             rightChildren={renaming ? undefined : (jumpHint ?? rightMenu)}
             rightChildrenAtRest={
               (jumpHint && jumpShortcut?.width) ||
-              (!renaming &&
-                (runStatusMarker ? true : timeLabel ? "2rem" : false))
+              // The 16px marker and 4px before it
+              (!renaming && !!runStatusMarker && "1.25rem")
             }
             nested={!!project}
             labelEditor={

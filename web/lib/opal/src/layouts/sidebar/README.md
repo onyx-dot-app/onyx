@@ -52,15 +52,21 @@ tooltips. The panel's own contents never fold: the column clips the panel
 away whole, so nothing in it fades or hides on its own. Under a rail, `Header` shows the `logo` and the `wordmark` together
 with no fold button: the rail holds it.
 
-**Peek.** With `onPeekChange`, a folded desktop sidebar peeks: hovering a rail
+**Peek.** With `onPeekChange`, a folded sidebar beside the page (desktop and small screens) peeks: hovering a rail
 tab wrapped in `SidebarLayouts.RailPeek` calls `onPeekChange(key)`, and the
-panel shows as a floating card beside the rail, over the page. Render that
+full panel shows beside the rail, over the page, styled the same as the open sidebar. Render that
 tab's content in the panel while `peek` is set. The peek opens after a short
 hover, switches when the pointer rests on another tab, and closes when the
-pointer leaves the rail and the card, on Escape, or when the sidebar unfolds.
-It stays open while a menu opened from the card is open. Touch and the
-small-screen and mobile overlays do not peek. Unfolding while peeking docks
-the card: it stays on screen and settles into the column as it widens, and
+pointer leaves the rail and the panel, on Escape, or when the sidebar unfolds.
+A peek takes the same blurred backdrop as the open overlay. The pointer passes
+through it, so leaving the rail and the panel still closes the peek.
+
+An overlay starts closed when the screen becomes small. One that the user
+opened stays open when a page change mounts another `Root`, such as between
+the app and the admin panel; a plain click on a panel link closes it.
+It stays open while a menu opened from the panel is open. Touch and the
+mobile overlay do not peek. Unfolding while peeking docks
+the panel: it stays on screen and settles into the column as it widens, and
 `peek` stays set until it has settled, so the content does not remount.
 
 On the small-screen and mobile overlays, a plain click on a link in the panel
@@ -89,7 +95,9 @@ the fold button while the sidebar is open. Folded, the corner shows the `logo`
 mark, and hovering or focusing anywhere on the rail (or a peek) shows the open button in its place.
 A touch device has no hover, so there the corner is always the open button.
 With no `logo` (for example, a whitelabel `name_only` style), the folded corner
-is always the open button too. The rail's
+is always the open button too. On a small screen with a `Root` that peeks,
+hover shows the sidebar, so the button only closes: it folds an open overlay
+and dismisses a peek. The rail's
 tabs keep their own spacing and do not line up with the sidebar's rows.
 
 | Prop       | Type        | Default | Description                                       |

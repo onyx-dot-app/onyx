@@ -105,9 +105,9 @@ function openContextMenu() {
   });
 }
 
-test("the row shows the relative time of its last update", () => {
+test("the row shows no time", () => {
   render(<ChatButton chatSession={chatSession} />);
-  expect(screen.getByText("2h")).toBeInTheDocument();
+  expect(screen.queryByText("2h")).toBeNull();
 });
 
 test("right-click opens the row menu", async () => {
