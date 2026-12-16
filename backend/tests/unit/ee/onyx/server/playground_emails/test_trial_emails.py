@@ -228,7 +228,7 @@ def _run_every_step(
     sent: list[tuple[str, timedelta]] = []
     now = start
     while now < end:
-        if lifecycle_emails_due(USER.id, sequence, now):
+        if lifecycle_emails_due(USER.id, sequence, trial, now):
             key = run_lifecycle_emails(DB, USER, sequence, trial, now, fields)
             if key is not None:
                 sent.append((key, now - trial.start))
@@ -276,8 +276,27 @@ def test_a_creator_who_finished_the_nudges_still_gets_the_ending_emails() -> Non
     )
     ending_starts = TRIAL.end - 3 * DAY
     _run_every_step(nudges, TRIAL, TRIAL.start, ending_starts + STEP)
-    assert not lifecycle_emails_due(USER.id, nudges, ending_starts)
+    assert not lifecycle_emails_due(USER.id, nudges, TRIAL, ending_starts)
 
     sent = _run_every_step(TRIAL_EMAILS, TRIAL, ending_starts, TRIAL.end + 8 * DAY)
 
     assert sent == _ending(14)
+
+
+@pytest.mark.usefixtures("facts", "person_data", "in_memory")
+def test_an_extension_after_the_last_email_sends_the_ones_that_never_went() -> None:
+    """A workspace first reached in its read-only week gets only the ended
+    email. When sales then extends the trial, the two earlier ending emails go
+    before the new end."""
+    first_run = TRIAL.end + DAY / 2
+
+    assert _run_every_step(TRIAL_EMAILS, TRIAL, first_run, first_run + STEP) == [
+        ("ended", 14 * DAY + DAY / 2)
+    ]
+
+    extended = Period(start=TRIAL.start, end=TRIAL.end + 14 * DAY)
+    sent = _run_every_step(
+        TRIAL_EMAILS, extended, first_run + STEP, extended.end + 8 * DAY
+    )
+
+    assert sent == [("ends_in_3_days", 25 * DAY), ("ends_tomorrow", 27 * DAY)]

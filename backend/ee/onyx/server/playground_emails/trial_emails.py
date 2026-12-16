@@ -174,8 +174,8 @@ TRIAL_EMAILS = EmailSequence(
         ),
         RangedEmail(
             key="ends_tomorrow",
-            subject="Your Onyx Playground trial ends tomorrow",
-            heading="Your trial ends tomorrow",
+            subject="Your Onyx Playground trial ends within a day",
+            heading="Your trial ends on {end_date}",
             range=BeforeEnd(from_days_before=1, to_days_before=0),
             body=with_footer(
                 Paragraph(
