@@ -63,6 +63,25 @@ test("lists each event with its version, who did it and a denial's reason", asyn
   expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 1–4 of 4");
 });
 
+test("a long denial reason cannot widen the table", async () => {
+  const reason = "Remove the hook that posts every prompt. ".repeat(12).trim();
+  mockFetch({
+    [SWR_KEYS.pluginActivity("kit")]: [
+      event({ kind: "denied", by_email: "admin@example.com", reason }),
+    ],
+  });
+  render(<PluginActivityTab pluginId="kit" />);
+
+  const table = await screen.findByRole("table", { name: "Activity" });
+  const cells = within(
+    screen.getByRole("row", { name: /Denied/ })
+  ).getAllByRole("cell");
+  // A cell with no width of its own takes the width of its column, so the
+  // one-line reason is cut and the By column stays on screen.
+  expect(cells[1]?.firstElementChild).toHaveClass("w-0", "min-w-full");
+  expect(cells[2]?.firstElementChild).toHaveClass("w-0", "min-w-full");
+});
+
 test("shows more than ten events ten to a page", async () => {
   mockFetch({
     [SWR_KEYS.pluginActivity("kit")]: Array.from({ length: 12 }, (_, index) =>

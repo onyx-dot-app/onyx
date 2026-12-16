@@ -61,6 +61,7 @@ export default function PluginActivityTab({
       id: "event",
       title: t("columns.event"),
       width: { weight: 48 },
+      truncate: true,
       cell: (event) => (
         <Section gap={0} alignItems="start" height="auto">
           <Text
@@ -92,6 +93,7 @@ export default function PluginActivityTab({
       id: "by",
       title: t("columns.by"),
       width: { weight: 30 },
+      truncate: true,
       cell: (event) => (
         <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {event.by_email ??
