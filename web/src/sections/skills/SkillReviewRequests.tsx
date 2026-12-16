@@ -1,24 +1,26 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   BasicModalFooter,
   Button,
   InputTextArea,
   MessageCard,
   Modal,
-  Table,
   Text,
   type TableColumn,
 } from "@opal/components";
 import { InputVertical, Section, toast } from "@opal/layouts";
 import { SvgBlocks, SvgCheck, SvgDownload, SvgEye, SvgX } from "@opal/icons";
+import SvgNoResult from "@opal/illustrations/no-result";
 import { downloadPluginVersion, reviewPluginVersion } from "@/lib/skills/api";
 import { useReviewRequests } from "@/lib/skills/hooks";
 import type { SkillReviewRequest } from "@/lib/skills/types";
 import { useVersionFiles } from "@/sections/skills/VersionFiles";
-import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
+import { searchItems } from "@/lib/customize/catalog";
+import AdminTable from "@/sections/customize/AdminTable";
+import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 
 type ReviewDecision = "approve" | "deny";
 
@@ -55,7 +57,50 @@ interface ReviewRequestsTable {
   review: ReactNode;
 }
 
-/** The publish requests as a table, and the review dialog of one of them. */
+interface RequestsTableProps {
+  requests: SkillReviewRequest[];
+  columns: TableColumn<SkillReviewRequest>[];
+}
+
+/** The requests that a search over the name and the author leaves. It holds
+ * the search, so a dialog that closes starts its next search empty. */
+function RequestsTable({ requests, columns }: RequestsTableProps) {
+  const t = useTranslations("skills.reviewRequests");
+  const versionCopy = useTranslations("skills.modals.versions");
+  const emptyCopy = useTranslations("skills.page.empty.noMatches");
+  const locale = useLocale();
+  const [query, setQuery] = useState("");
+  const shown = searchItems(
+    requests,
+    query,
+    locale,
+    (request) =>
+      `${request.name ?? t("unnamedSkill")}\n${request.author_email ?? versionCopy("unknownAuthor")}`
+  );
+  return (
+    <AdminTable
+      label={t("title")}
+      items={[...shown]}
+      columns={columns}
+      getRowId={(row) => row.version_id}
+      search={{
+        value: query,
+        onChange: setQuery,
+        placeholder: t("search"),
+      }}
+      emptyState={
+        <CustomizeEmpty
+          illustration={SvgNoResult}
+          title={t("noMatches")}
+          description={emptyCopy("description")}
+        />
+      }
+    />
+  );
+}
+
+/** The publish requests as a table with a search, and the review dialog of
+ * one of them. */
 export function useReviewRequestsTable({
   requests,
   refresh,
@@ -186,17 +231,7 @@ export function useReviewRequestsTable({
   ];
 
   return {
-    table: (
-      <Table
-        appearance="list"
-        label={t("title")}
-        items={requests}
-        columns={columns}
-        getRowId={(row) => row.version_id}
-        pageSize={LIST_PAGE_SIZE}
-        size={2.25}
-      />
-    ),
+    table: <RequestsTable requests={requests} columns={columns} />,
     review: reviewing && (
       <SkillReviewModal
         request={reviewing}

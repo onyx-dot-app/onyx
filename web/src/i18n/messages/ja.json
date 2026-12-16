@@ -16823,6 +16823,8 @@
         "saved": "保存日時"
       },
       "unnamedSkill": "名前のないスキル",
+      "search": "リクエストを検索",
+      "noMatches": "一致するリクエストがありません",
       "review": {
         "label": "確認",
         "ariaLabel": "{name} を確認"
@@ -16999,6 +17001,7 @@
           "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。",
           "sourceBuiltIn": "{plugin} の一部 · Onyx に組み込み",
           "editBuiltIn": "Onyx に組み込まれている {plugin} の一部です。変更できません。",
+          "chatColumn": "チャットで使う",
           "inChat": "チャットでは: {name}"
         },
         "actions": {
@@ -17330,7 +17333,7 @@
         "login": "同期ユーザー",
         "noLogin": "なし。再度同期するにはログインを置き換えてください。",
         "lastSync": "最終同期",
-        "entries": "エントリ（{count}）",
+        "entries": "エントリ · {count}",
         "noEntries": "前回の同期ではエントリが見つかりませんでした。",
         "close": "閉じる"
       },

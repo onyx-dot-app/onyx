@@ -39,7 +39,7 @@ const REQUEST: SkillReviewRequest = {
 };
 const VERSION_URL = SWR_KEYS.pluginVersion("plugin-1", "version-2");
 
-test("the requests page lists the requests under a Plugins trail and reviews one in place", async () => {
+test("the requests page has a link back to Plugins, lists the requests and reviews one in place", async () => {
   let pending = [REQUEST];
   const fetchMock = mockFetch({
     [SWR_KEYS.pluginReviewRequests]: () => pending,
@@ -69,6 +69,10 @@ test("the requests page lists the requests under a Plugins trail and reviews one
     "href",
     "/admin/plugins"
   );
+  // The link is above the title, and the title row is not a trail.
+  expect(
+    within(screen.getByLabelText("admin-page-title")).queryByRole("link")
+  ).not.toBeInTheDocument();
   const table = await screen.findByRole("table", { name: "Publish Requests" });
   expect(within(table).getByText("review-kit")).toBeVisible();
   expect(within(table).getByText("v2 · Update from v1")).toBeVisible();
@@ -89,6 +93,61 @@ test("the requests page lists the requests under a Plugins trail and reviews one
   // The page stays, with nothing left to review.
   expect(await screen.findByText("No publish requests")).toBeVisible();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("the search of the requests page filters by the name and by the author", async () => {
+  mockFetch({
+    [SWR_KEYS.pluginReviewRequests]: [
+      REQUEST,
+      {
+        ...REQUEST,
+        skill_id: "plugin-2",
+        name: "plan-kit",
+        version_id: "version-9",
+        author_email: "planner@example.com",
+      },
+      {
+        ...REQUEST,
+        skill_id: "plugin-3",
+        name: null,
+        version_id: "version-5",
+        author_email: null,
+      },
+    ],
+  });
+  render(<PluginRequestsPage onReviewed={jest.fn()} />);
+  const user = setupUser();
+
+  const table = await screen.findByRole("table", { name: "Publish Requests" });
+  const shown = () =>
+    within(table)
+      .getAllByRole("button", { name: /^Review / })
+      .map((button) => button.getAttribute("aria-label"));
+  expect(shown()).toEqual([
+    "Review review-kit",
+    "Review plan-kit",
+    "Review Unnamed skill",
+  ]);
+
+  const search = screen.getByRole("searchbox", { name: "Search requests" });
+  await user.type(search, "PLAN-KIT");
+  expect(shown()).toEqual(["Review plan-kit"]);
+
+  await user.clear(search);
+  await user.type(search, "author@");
+  expect(shown()).toEqual(["Review review-kit"]);
+
+  // A request with no name or no author is found by what its row shows.
+  await user.clear(search);
+  await user.type(search, "unnamed unknown");
+  expect(shown()).toEqual(["Review Unnamed skill"]);
+
+  await user.clear(search);
+  await user.type(search, "no such request");
+  expect(within(table).getByText("No matching requests")).toBeVisible();
+  expect(
+    within(table).queryByRole("button", { name: /^Review / })
+  ).not.toBeInTheDocument();
 });
 
 test("the requests page says so when no request waits", async () => {
@@ -267,6 +326,13 @@ test("the policy page shows the publishing, default access, sharing and hook set
   expect(
     await screen.findByRole("heading", { level: 1, name: /^Policy/ })
   ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Plugins" })).toHaveAttribute(
+    "href",
+    "/admin/plugins"
+  );
+  expect(
+    within(screen.getByLabelText("admin-page-title")).queryByRole("link")
+  ).not.toBeInTheDocument();
   expect(
     await screen.findByRole("combobox", { name: "Default Access" })
   ).toHaveValue("Installed");

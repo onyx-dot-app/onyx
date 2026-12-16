@@ -16823,6 +16823,8 @@
         "saved": "Saved"
       },
       "unnamedSkill": "Unnamed skill",
+      "search": "Search requests",
+      "noMatches": "No matching requests",
       "review": {
         "label": "Review",
         "ariaLabel": "Review {name}"
@@ -16999,6 +17001,7 @@
           "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin.",
           "sourceBuiltIn": "Part of {plugin} · Built into Onyx",
           "editBuiltIn": "Part of {plugin}, which is built into Onyx. You cannot change it.",
+          "chatColumn": "Use in Chat",
           "inChat": "In chat: {name}"
         },
         "actions": {
@@ -17330,7 +17333,7 @@
         "login": "Syncs As",
         "noLogin": "None. Replace the login to sync again.",
         "lastSync": "Last Sync",
-        "entries": "Entries ({count})",
+        "entries": "Entries · {count}",
         "noEntries": "The last sync found no entries.",
         "close": "Close"
       },

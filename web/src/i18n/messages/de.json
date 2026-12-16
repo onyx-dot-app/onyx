@@ -16823,6 +16823,8 @@
         "saved": "Gespeichert"
       },
       "unnamedSkill": "Unbenannter Skill",
+      "search": "Anfragen durchsuchen",
+      "noMatches": "Keine passenden Anfragen",
       "review": {
         "label": "Prüfen",
         "ariaLabel": "{name} prüfen"
@@ -16999,6 +17001,7 @@
           "installNotice": "Dieser Skill wird mit dem ganzen Plugin {plugin} installiert und deinstalliert.",
           "sourceBuiltIn": "Teil von {plugin} · In Onyx integriert",
           "editBuiltIn": "Teil von {plugin}, das in Onyx integriert ist. Sie können es nicht ändern.",
+          "chatColumn": "Im Chat verwenden",
           "inChat": "Im Chat: {name}"
         },
         "actions": {
@@ -17330,7 +17333,7 @@
         "login": "Synchronisiert als",
         "noLogin": "Keine. Ersetzen Sie die Anmeldung, um erneut zu synchronisieren.",
         "lastSync": "Letzte Synchronisierung",
-        "entries": "Einträge ({count})",
+        "entries": "Einträge · {count}",
         "noEntries": "Die letzte Synchronisierung hat keine Einträge gefunden.",
         "close": "Schließen"
       },

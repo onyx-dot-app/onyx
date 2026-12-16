@@ -16823,6 +16823,8 @@
         "saved": "Enregistrée"
       },
       "unnamedSkill": "Compétence sans nom",
+      "search": "Rechercher des demandes",
+      "noMatches": "Aucune demande correspondante",
       "review": {
         "label": "Examiner",
         "ariaLabel": "Examiner {name}"
@@ -16999,6 +17001,7 @@
           "installNotice": "Cette compétence s'installe et se désinstalle avec tout le plugin {plugin}.",
           "sourceBuiltIn": "Fait partie de {plugin} · Intégré à Onyx",
           "editBuiltIn": "Fait partie de {plugin}, qui est intégré à Onyx. Vous ne pouvez pas le modifier.",
+          "chatColumn": "Utiliser dans le chat",
           "inChat": "Dans le chat : {name}"
         },
         "actions": {
@@ -17330,7 +17333,7 @@
         "login": "Synchronise en tant que",
         "noLogin": "Aucune. Remplacez la connexion pour synchroniser de nouveau.",
         "lastSync": "Dernière synchronisation",
-        "entries": "Entrées ({count})",
+        "entries": "Entrées · {count}",
         "noEntries": "La dernière synchronisation n’a trouvé aucune entrée.",
         "close": "Fermer"
       },

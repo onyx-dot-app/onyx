@@ -44,7 +44,8 @@ import { needsAttention } from "@/lib/plugins/needs";
 import { isPartlySupported } from "@/lib/plugins/support";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { useListBack } from "@/sections/customize/useListCrumb";
+import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
   CustomizeCatalog,
@@ -117,7 +118,7 @@ export default function CustomizePluginsPage() {
   const showsPolicy =
     hasAdminPages && searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.policy) !== null;
   const [query, setQuery] = useCatalogQuery("plugins");
-  const pluginsCrumb = useListCrumb("plugins");
+  const pluginsBack = useListBack("plugins");
   const openPlugin = (id: string) =>
     navigation.go(pluginHref(id, undefined, panel));
   function openMarketplaces(view: MarketplacesView) {
@@ -208,7 +209,7 @@ export default function CustomizePluginsPage() {
     return (
       <UploadPluginFlow
         onClose={() => navigation.go(pluginsHref(panel))}
-        page={{ trail: [pluginsCrumb] }}
+        page={{ back: <BackLink {...pluginsBack} /> }}
       />
     );
   if (marketplacesView)

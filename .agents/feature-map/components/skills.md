@@ -53,7 +53,8 @@
   is the editor, and `?upload=` the upload form
   (`CreateSkillForm`), whose Continue opens the editor with `?draft=`. Every
   subpage is a `CustomizePanel` with a trail of `Crumb`s back to the pages
-  above it; the editor's `canLeave` makes a breadcrumb click with unsaved
+  above it, or for a page under Plugins a `BackLink` to its parent page
+  (`sections/customize/CustomizeDetailLayout.tsx`); the editor's `canLeave` makes a click on either with unsaved
   changes ask first. GitHub skills come in through a
   marketplace ([[#github-marketplaces]]). A custom skill
   opens at `/app/customize/skills/[id]` as a subpage (the `skills/(list)`
@@ -105,8 +106,10 @@
   header gear opens `/admin/plugins` for an admin) and routed by the `marketplaces` search parameter
   (`lib/customize/paths.ts:marketplacesHref`): empty is the list, `new` the
   add form (`AddMarketplaceForm` in a `CreatePage`), an id one marketplace
-  (Overview and Entries tabs under a Plugins > Marketplaces > name breadcrumb; an entry
-  that became a plugin opens it). After an add the page shows the new
+  (Overview and Entries tabs; the Entries tab is a table,
+  `sections/marketplaces/MarketplaceEntries.tsx`, with a search and a status filter; an entry
+  that became a plugin opens it). The list has a back link to Plugins, and the add form and a
+  marketplace have a back link to the list. After an add the page shows the new
   marketplace. Admin Panel → Plugins uses the same subpages at
   `/admin/plugins?marketplaces=`, with the same button in its header, which
   always shows there: the admin list also has the sources that no one adds
@@ -154,7 +157,7 @@
   plugin.json (`lib/plugins/upload.ts:pluginUploadKind`) goes on to the skill
   flow. Upload New Version on a plugin page
   (`sections/plugins/MemberPluginDetailPage.tsx`) opens the same form at
-  `?upload=` with `pluginId`, under a plugin > Upload New Version breadcrumb, and takes plugin zips only: the form refuses a skill zip, and
+  `?upload=` with `pluginId`, under a back link to the plugin, and takes plugin zips only: the form refuses a skill zip, and
   the server refuses a SKILL.md or a zip with no plugin.json. A dropped folder is zipped in the browser when it has SKILL.md or a
   plugin.json at its top level (`lib/skills/bundleUpload.ts:prepareSkillBundleUpload`
   with `allowPlugin`).
@@ -1070,7 +1073,9 @@ publishes.
     skill page's Contents tab and the plugin page's
     `web/src/sections/modals/skills/SkillVersionsTab.tsx`, both through
     `web/src/sections/skills/useSkillVersionActions.tsx`; a plugin version
-    preview shows its skills and needs. A version row's menu on the plugin
+    preview shows its skills and needs. The plugin page's Versions tab is a
+    table with the version and its badges, the plugin.json version, the
+    author and the save time. A version row's menu on the plugin
     page opens `sections/modals/skills/VersionFilesModal.tsx` (its files, or
     its changes from the current version) and downloads its ZIP. The files
     by folder (`sections/file-preview/FileTree.tsx`, which the memory
@@ -1132,7 +1137,8 @@ publishes.
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
     banner) for **Skills** in the admin sidebar. The Requests button of Admin
     Panel → Plugins shows the same count (`lib/skills/hooks.ts:useReviewRequests`).
-    The requests show in two places from one table and one review dialog
+    The requests show in two places from one table, with a search over the
+    name and the author, and one review dialog
     (`web/src/sections/skills/SkillReviewRequests.tsx:useReviewRequestsTable`):
     the banner and its dialog on the Skills pages, and the Requests page of
     Admin Panel → Plugins.

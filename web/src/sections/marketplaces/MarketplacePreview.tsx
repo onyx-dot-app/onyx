@@ -75,7 +75,11 @@ function PreviewEntry({ entry }: PreviewEntryProps) {
                     </Text>
                   )}
                   {entry.needs.length > 0 && (
-                    <PluginNeedList needs={entry.needs} interactive={false} />
+                    <PluginNeedList
+                      needs={entry.needs}
+                      interactive={false}
+                      embedded
+                    />
                   )}
                 </Section>
               )}

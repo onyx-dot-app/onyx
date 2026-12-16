@@ -1,5 +1,8 @@
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
-import CustomizePanel from "@/sections/customize/CustomizePanel";
+import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
+import CustomizePanel, {
+  CreatePage,
+} from "@/sections/customize/CustomizePanel";
 
 const mockReplace = jest.fn();
 jest.mock("next/navigation", () => {
@@ -111,4 +114,58 @@ test("a trail link opens its page once, at the same scroll, after canLeave", asy
   expect(mockReplace).toHaveBeenCalledWith("/app/customize/skills", {
     scroll: false,
   });
+});
+
+test("a back link in place of a trail sits above the title and asks canLeave first", async () => {
+  const page = "/app/customize/plugins?marketplaces=new";
+  window.history.replaceState(null, "", page);
+  let leave = false;
+  render(
+    <CustomizePanel
+      back={<BackLink to="/app/customize/plugins" label="Plugins" />}
+      title="Add Marketplace"
+      canLeave={() => leave}
+      loading={false}
+      error={false}
+    />
+  );
+  const user = setupUser();
+  const back = screen.getByRole("link", { name: "Plugins" });
+  const title = screen.getByLabelText("admin-page-title");
+  expect(title).not.toContainElement(back);
+  expect(back.compareDocumentPosition(title)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING
+  );
+
+  await user.click(back);
+  expect(window.location.pathname + window.location.search).toBe(page);
+
+  leave = true;
+  await user.click(back);
+  expect(window.location.pathname + window.location.search).toBe(
+    "/app/customize/plugins"
+  );
+});
+
+test("a create page shows its back link in place of a trail", () => {
+  render(
+    <CreatePage
+      back={<BackLink to="/app/customize/plugins" label="Plugins" />}
+      parts={{
+        title: "Upload Plugin",
+        body: <p>Fields</p>,
+        footer: <p>Buttons</p>,
+      }}
+    />
+  );
+
+  expect(screen.getByRole("link", { name: "Plugins" })).toHaveAttribute(
+    "href",
+    "/app/customize/plugins"
+  );
+  const title = screen.getByLabelText("admin-page-title");
+  expect(within(title).queryByRole("link")).not.toBeInTheDocument();
+  expect(
+    within(title).getByRole("heading", { level: 1, name: "Upload Plugin" })
+  ).toBeInTheDocument();
 });

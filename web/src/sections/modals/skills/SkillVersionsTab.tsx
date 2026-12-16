@@ -1,16 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 import { IconLoader } from "@opal/loaders";
-import {
-  Button,
-  MessageCard,
-  Table,
-  Text,
-  type TableColumn,
-} from "@opal/components";
+import { Button, MessageCard, Text, type TableColumn } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import {
   SvgDownload,
@@ -22,10 +16,10 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { downloadPluginVersion } from "@/lib/skills/api";
 import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
+import AdminTable from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import VersionFilesModal from "@/sections/modals/skills/VersionFilesModal";
 import useSkillVersionActions from "@/sections/skills/useSkillVersionActions";
-import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
 
 interface SkillVersionsTabProps {
   skill: CustomSkill;
@@ -42,9 +36,9 @@ interface ShownFiles {
   compareWith?: SkillVersion;
 }
 
-/** A plugin's versions: Restore an older one, or publish the current one.
- * Each row's menu shows its files, compares it with the current version and
- * downloads it. */
+/** A plugin's versions, each with its plugin.json version, author and save
+ * time: Restore an older one, or publish the current one. Each row's menu
+ * shows its files, compares it with the current version and downloads it. */
 export default function SkillVersionsTab({
   skill,
   canPublish,
@@ -52,6 +46,8 @@ export default function SkillVersionsTab({
 }: SkillVersionsTabProps) {
   const t = useTranslations("skills.modals.versions");
   const reviewCopy = useTranslations("skills.reviewRequests");
+  const pluginCopy = useTranslations("plugins.member.detail.overview");
+  const format = useFormatter();
   const [shownFiles, setShownFiles] = useState<ShownFiles | null>(null);
   const {
     data: versions = [],
@@ -76,17 +72,60 @@ export default function SkillVersionsTab({
   const current = versions.find((version) => actions.isCurrent(version));
   const columns: TableColumn<SkillVersion>[] = [
     {
-      kind: "display",
-      id: "version",
-      width: { weight: 100 },
-      cell: (version) => (
+      kind: "data",
+      field: "version_number",
+      title: reviewCopy("columns.version"),
+      weight: 34,
+      cell: (number, version) => (
         <Content
-          title={t("versionLabel", { number: version.version_number })}
+          title={t("versionLabel", { number })}
           titleMaxLines={1}
           badge={actions.badges(version)}
-          description={actions.details(version)}
-          descriptionMaxLines={1}
         />
+      ),
+    },
+    {
+      kind: "data",
+      field: "manifest_version",
+      title: pluginCopy("version"),
+      weight: 18,
+      truncate: true,
+      cell: (manifestVersion) =>
+        manifestVersion !== null && (
+          <Text
+            font="main-ui-body"
+            color="text-03"
+            maxLines={1}
+            overflowTooltip
+          >
+            {manifestVersion}
+          </Text>
+        ),
+    },
+    {
+      kind: "data",
+      field: "created_by_email",
+      title: reviewCopy("columns.author"),
+      weight: 26,
+      truncate: true,
+      cell: (email) => (
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
+          {email ?? t("unknownAuthor")}
+        </Text>
+      ),
+    },
+    {
+      kind: "data",
+      field: "created_at",
+      title: reviewCopy("columns.saved"),
+      weight: 22,
+      cell: (savedAt) => (
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
+          {format.dateTime(new Date(savedAt), {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </Text>
       ),
     },
     {
@@ -186,14 +225,11 @@ export default function SkillVersionsTab({
           {t("locked")}
         </Text>
       )}
-      <Table
-        appearance="list"
-        header={false}
+      <AdminTable
         label={t("tableLabel")}
         items={versions}
         columns={columns}
         getRowId={(version) => version.id}
-        pageSize={LIST_PAGE_SIZE}
       />
       {shownFiles && (
         <VersionFilesModal

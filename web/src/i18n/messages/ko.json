@@ -16823,6 +16823,8 @@
         "saved": "저장됨"
       },
       "unnamedSkill": "이름 없는 스킬",
+      "search": "요청 검색",
+      "noMatches": "일치하는 요청 없음",
       "review": {
         "label": "검토",
         "ariaLabel": "{name} 검토"
@@ -16999,6 +17001,7 @@
           "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다.",
           "sourceBuiltIn": "{plugin}의 일부 · Onyx 기본 제공",
           "editBuiltIn": "Onyx에 기본 제공되는 {plugin}의 일부입니다. 변경할 수 없습니다.",
+          "chatColumn": "채팅에서 사용",
           "inChat": "채팅에서: {name}"
         },
         "actions": {
@@ -17330,7 +17333,7 @@
         "login": "동기화 사용자",
         "noLogin": "없음. 다시 동기화하려면 로그인을 교체하세요.",
         "lastSync": "마지막 동기화",
-        "entries": "항목 ({count})",
+        "entries": "항목 · {count}",
         "noEntries": "마지막 동기화에서 항목을 찾지 못했습니다.",
         "close": "닫기"
       },

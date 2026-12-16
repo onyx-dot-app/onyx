@@ -1,11 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { SvgCheckSquare, SvgSliders } from "@opal/icons";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useReviewRequests } from "@/lib/skills/hooks";
+import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { useListBack } from "@/sections/customize/useListCrumb";
 import SkillPublishingCard from "@/sections/skills/SkillPublishingCard";
 import { useReviewRequestsTable } from "@/sections/skills/SkillReviewRequests";
 
@@ -17,7 +19,7 @@ interface PluginRequestsPageProps {
 export function PluginRequestsPage({ onReviewed }: PluginRequestsPageProps) {
   const t = useTranslations("plugins.requests");
   const listCopy = useTranslations("skills.reviewRequests");
-  const pluginsCrumb = useListCrumb("plugins");
+  const pluginsBack = useListBack("plugins");
   const { data, error, isLoading, mutate } = useReviewRequests();
   const requests = data ?? [];
   const list = useReviewRequestsTable({
@@ -27,7 +29,8 @@ export function PluginRequestsPage({ onReviewed }: PluginRequestsPageProps) {
   });
   return (
     <CustomizePanel
-      trail={[pluginsCrumb]}
+      back={<BackLink {...pluginsBack} />}
+      icon={SvgCheckSquare}
       title={listCopy("title")}
       description={t("description")}
       loading={isLoading}
@@ -50,10 +53,11 @@ export function PluginRequestsPage({ onReviewed }: PluginRequestsPageProps) {
 
 export function PluginPolicyPage() {
   const t = useTranslations("plugins.policy");
-  const pluginsCrumb = useListCrumb("plugins");
+  const pluginsBack = useListBack("plugins");
   return (
     <CustomizePanel
-      trail={[pluginsCrumb]}
+      back={<BackLink {...pluginsBack} />}
+      icon={SvgSliders}
       title={t("title")}
       description={t("description")}
       loading={false}

@@ -223,11 +223,12 @@ Group or user restriction needs EE.
   Created by you do (`lib/customize/catalog.ts:CATALOG_PAGE_SIZE`); the search is `?q=` (`sections/customize/CustomizeList.tsx:useCatalogQuery`).
   The list keeps its query in
   `sections/customize/useListCrumb.ts:customizeListQueries`, so a subpage's list crumb
-  (`sections/customize/useListCrumb.ts`) returns to the list with its filter,
+  (`useListCrumb`) or back link (`useListBack`, for the pages under Plugins that link back to the list) returns to the list with its filter,
   search and opened sections, at its first page; the sidebar and tab links
   open it fresh. The lists on detail pages, previews and confirm dialogs show
-  ten to a page (`lib/customize/catalog.ts:LIST_PAGE_SIZE`): tables through
-  `pageSize`, card and line lists through `sections/customize/PagedList.tsx`. A card has the icon,
+  ten to a page: tables through `sections/customize/AdminTable.tsx` (an Opal
+  `SearchableTable`, with no bar above a list that has no search), card and line lists through
+  `sections/customize/PagedList.tsx` (`lib/customize/catalog.ts:LIST_PAGE_SIZE`). A card has the icon,
   name (a link to the item's page, which is the card's keyboard and
   screen-reader path; the card answers mouse clicks only), description and
   its control. A skill or plugin card has an install state
@@ -258,9 +259,10 @@ Group or user restriction needs EE.
   marketplace, with no Create a skill. On the tab, Upload plugin opens the
   upload form (`sections/plugins/UploadPluginForm.tsx` through `sections/plugins/UploadPluginFlow.tsx`) as a
   subpage at `?create=` (`lib/customize/paths.ts:createPluginHref`) under a
-  Plugins > Create breadcrumb, on both panels. Upload New Version opens the
-  same form at the plugin's `?upload=`, under a plugin > Upload New
-  Version breadcrumb. The list leaves out skill-kind entries (one
+  back link to the Plugins list, on both panels. Upload New Version opens the
+  same form at the plugin's `?upload=`, under a back link to the plugin
+  (`sections/customize/CustomizePanel.tsx:CreatePageChrome` takes a trail or a
+  back link). The list leaves out skill-kind entries (one
   SKILL.md at the bundle root; they are on Skills), and an admin's list
   leaves out the plugins that are not `member_visible`. A card or row opens the plugin
   as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
@@ -278,7 +280,10 @@ Group or user restriction needs EE.
   description, each with a Show all link to its tab, beside short facts
   that stand each under its label with no card. Each skill row shows the skill's chat name with the
   chat trigger (`lib/chat/mentions.ts:MENTION_TRIGGER`), and a plugin
-  with one chat name has it as a fact to copy. When its current
+  with one chat name has it as a fact to copy. The Skills tab is a table
+  with a search over the name and the description, and the chat name in its
+  Use in Chat column; a row opens the skill. The Integrations, Hooks and
+  Versions tabs are tables with no search. When its current
   version has errors (`is_valid` false) or the user cannot install it,
   Overview's first fact, Problem, says
   why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill
@@ -296,9 +301,10 @@ Group or user restriction needs EE.
   marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). For an
   organization-wide plugin manager the header also has Requests, with the
   count of the publish requests that wait, and Policy. Each opens a subpage
-  under a Plugins trail (`?requests=` and `?policy=`,
+  under a back link to the Plugins list (`?requests=` and `?policy=`,
   `lib/customize/paths.ts:pluginAdminPageHref`,
-  `sections/plugins/PluginAdminPages.tsx`): the publish requests with their
+  `sections/plugins/PluginAdminPages.tsx`): the publish requests, with a
+  search over the name and the author and their
   review dialog, and the publishing, default access, sharing and hook
   settings. The admin panel shows the
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the

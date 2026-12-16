@@ -121,6 +121,29 @@ describe("SkillReviewRequests", () => {
     expect(mockFetch).toHaveBeenCalledWith("/api/plugins/review-requests");
   });
 
+  it("finds a request by its name, and opens the list again with no search", async () => {
+    const user = setupUser();
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    const list = await screen.findByRole("dialog");
+
+    await user.type(
+      within(list).getByRole("searchbox", { name: "Search requests" }),
+      "weekly"
+    );
+    expect(within(list).getByText("weekly-report")).toBeVisible();
+    expect(within(list).queryByText("report-writer")).not.toBeInTheDocument();
+
+    await user.click(within(list).getByRole("button", { name: "Close" }));
+    await openRequests();
+
+    const reopened = await screen.findByRole("dialog");
+    expect(
+      within(reopened).getByRole("searchbox", { name: "Search requests" })
+    ).toHaveValue("");
+    expect(within(reopened).getByText("report-writer")).toBeVisible();
+  });
+
   it("lists an update's files beside the selected file's diff", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);

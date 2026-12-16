@@ -10,6 +10,7 @@ import {
   type SettingsTrailItem,
 } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { CanLeaveContext } from "@/sections/customize/CustomizeDetailLayout";
 
 export interface DetailTab<T extends string> {
   value: T;
@@ -30,7 +31,8 @@ type CustomizePanelProps<T extends string> = (
     }
   | { trail?: undefined; icon?: IconFunctionComponent }
 ) & {
-  /** In place of a trail, a link back to the parent page. */
+  /** In place of a trail, a link back to the parent page. A `BackLink` asks
+   * `canLeave` before it opens. */
   back?: ReactNode;
   title: string | RichStr;
   description?: string | RichStr;
@@ -56,7 +58,8 @@ type CustomizePanelProps<T extends string> = (
   children?: ReactNode;
 };
 
-/** A Customize subpage: its title continues the trail from its list. */
+/** A Customize subpage: its title continues the trail from its list, or
+ * sits under a link back to its parent page. */
 export default function CustomizePanel<T extends string = string>({
   trail,
   back,
@@ -108,7 +111,13 @@ export default function CustomizePanel<T extends string = string>({
       <SettingsLayouts.Header
         title={title}
         description={description}
-        back={back}
+        back={
+          back && (
+            <CanLeaveContext.Provider value={canLeave}>
+              {back}
+            </CanLeaveContext.Provider>
+          )
+        }
         // A trail page asks `canLeave` before it opens.
         {...(trail
           ? {
@@ -222,27 +231,28 @@ export function PanelSection({ title, action, children }: PanelSectionProps) {
   );
 }
 
-/** Where a create form's page sits: the pages above it. */
-export interface CreatePageChrome {
-  trail: SettingsTrailItem[];
-  canLeave?: () => boolean;
-}
+/** Where a create form's page sits: under the pages of a trail, or under a
+ * link back to its parent page. */
+export type CreatePageChrome = (
+  | { trail: SettingsTrailItem[]; back?: undefined }
+  | { trail?: undefined; back: ReactNode }
+) & { canLeave?: () => boolean };
 
-interface CreatePageProps extends CreatePageChrome {
+type CreatePageProps = CreatePageChrome & {
   parts: {
     title: string | RichStr;
     description?: string | RichStr;
     body: ReactNode;
     footer: ReactNode;
   };
-}
+};
 
-/** An add or upload form on its own page, under a List > form trail, with
- * its buttons below the fields. */
-export function CreatePage({ trail, parts, canLeave }: CreatePageProps) {
+/** An add or upload form on its own page, under a List > form trail or a
+ * back link, with its buttons below the fields. */
+export function CreatePage({ trail, back, parts, canLeave }: CreatePageProps) {
   return (
     <CustomizePanel
-      trail={trail}
+      {...(trail ? { trail } : { back })}
       title={parts.title}
       description={parts.description}
       canLeave={canLeave}

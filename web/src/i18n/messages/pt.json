@@ -16823,6 +16823,8 @@
         "saved": "Salva"
       },
       "unnamedSkill": "Habilidade sem nome",
+      "search": "Pesquisar solicitações",
+      "noMatches": "Nenhuma solicitação correspondente",
       "review": {
         "label": "Revisar",
         "ariaLabel": "Revisar {name}"
@@ -16999,6 +17001,7 @@
           "installNotice": "Esta habilidade é instalada e desinstalada com todo o plugin {plugin}.",
           "sourceBuiltIn": "Parte de {plugin} · Integrado ao Onyx",
           "editBuiltIn": "Parte de {plugin}, que é integrado ao Onyx. Você não pode alterá-lo.",
+          "chatColumn": "Usar no chat",
           "inChat": "No chat: {name}"
         },
         "actions": {
@@ -17330,7 +17333,7 @@
         "login": "Sincroniza como",
         "noLogin": "Nenhum. Substitua o login para sincronizar de novo.",
         "lastSync": "Última sincronização",
-        "entries": "Entradas ({count})",
+        "entries": "Entradas · {count}",
         "noEntries": "A última sincronização não encontrou entradas.",
         "close": "Fechar"
       },

@@ -225,18 +225,46 @@ describe("SkillVersionsTab", () => {
     expect(mockToast.error).not.toHaveBeenCalled();
   });
 
-  it("lists each version with its plugin.json version and no preview", async () => {
+  it("shows the version, its plugin.json version, the author and the save time in columns, and no preview", async () => {
     mockFetch.mockImplementation(async (url: string) => {
       if (url === "/api/plugins/skill-1/versions")
         return [
-          version({ id: "v2", version_number: 2, is_current: true }),
+          version({
+            id: "v2",
+            version_number: 2,
+            is_current: true,
+            created_by_email: null,
+          }),
           version({ id: "v1", version_number: 1, manifest_version: "1.0.0" }),
         ];
       throw new Error(`unexpected ${url}`);
     });
-    renderTab();
+    renderTab({ skill: { ...SKILL, current_version_id: "v2" } });
 
-    expect(await screen.findByText(/^1\.0\.0 · /)).toBeVisible();
+    const table = await screen.findByRole("table", { name: "Versions" });
+    const [head, ...rows] = within(table).getAllByRole("row");
+    if (!head) throw new Error("No header row");
+    expect(
+      within(head)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+    ).toEqual(["Version", "Version in plugin.json", "Author", "Saved", ""]);
+    const cells = rows.map((row) =>
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent)
+    );
+    // The save time is in the zone of the machine, so only its year is sure.
+    expect(cells).toEqual([
+      ["v2Current", "", "Unknown", expect.stringContaining("2026"), ""],
+      [
+        "v1",
+        "1.0.0",
+        "owner@example.com",
+        expect.stringContaining("2026"),
+        "Restore",
+      ],
+    ]);
     expect(
       screen.queryByRole("button", { name: /^Preview version/ })
     ).not.toBeInTheDocument();

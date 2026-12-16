@@ -16823,6 +16823,8 @@
         "saved": "保存时间"
       },
       "unnamedSkill": "未命名技能",
+      "search": "搜索请求",
+      "noMatches": "没有匹配的请求",
       "review": {
         "label": "审核",
         "ariaLabel": "审核 {name}"
@@ -16999,6 +17001,7 @@
           "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。",
           "sourceBuiltIn": "属于 {plugin} · Onyx 内置",
           "editBuiltIn": "属于 Onyx 内置的 {plugin}。你无法更改。",
+          "chatColumn": "在聊天中使用",
           "inChat": "在聊天中：{name}"
         },
         "actions": {
@@ -17330,7 +17333,7 @@
         "login": "同步身份",
         "noLogin": "无。请替换登录以再次同步。",
         "lastSync": "上次同步",
-        "entries": "条目（{count}）",
+        "entries": "条目 · {count}",
         "noEntries": "上次同步未发现条目。",
         "close": "关闭"
       },

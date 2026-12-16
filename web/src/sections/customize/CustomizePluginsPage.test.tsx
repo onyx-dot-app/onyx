@@ -229,7 +229,7 @@ test("the empty state offers add marketplace only once the marketplaces load", a
   ).not.toBeInTheDocument();
 });
 
-test("Manage marketplaces opens the marketplaces page under a Plugins trail", async () => {
+test("Manage marketplaces opens the marketplaces page, which links back to Plugins", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
     "/api/plugins": { builtins: [], customs: [] },
@@ -247,9 +247,14 @@ test("Manage marketplaces opens the marketplaces page under a Plugins trail", as
     await screen.findByRole("button", { name: "Manage marketplaces" })
   );
   expect(window.location.search).toBe("?marketplaces=");
+  expect(await screen.findByRole("link", { name: "Plugins" })).toHaveAttribute(
+    "href",
+    "/app/customize/plugins"
+  );
+  // The link is above the title, and the title row is not a trail.
   expect(
-    await screen.findByRole("link", { name: "Plugins" })
-  ).toBeInTheDocument();
+    within(screen.getByLabelText("admin-page-title")).queryByRole("link")
+  ).not.toBeInTheDocument();
   const table = await screen.findByRole("table", { name: "Marketplaces" });
   expect(within(table).getAllByText("acme/plugins").length).toBeGreaterThan(0);
   expect(within(table).getAllByRole("row")).toHaveLength(2);
@@ -263,6 +268,14 @@ test("Manage marketplaces opens the marketplaces page under a Plugins trail", as
     await screen.findByRole("textbox", { name: "Repository" })
   ).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  // The add page links back to the marketplaces, not to Plugins.
+  expect(screen.getByRole("link", { name: "Marketplaces" })).toHaveAttribute(
+    "href",
+    "/app/customize/plugins?marketplaces="
+  );
+  expect(
+    screen.queryByRole("link", { name: "Plugins" })
+  ).not.toBeInTheDocument();
 });
 
 test("the Add menu opens the add marketplace page and has no Create a skill", async () => {
@@ -289,7 +302,7 @@ test("the Add menu opens the add marketplace page and has no Create a skill", as
   ).toBeInTheDocument();
 });
 
-test("a marketplace opens on its own page under a Marketplaces trail", async () => {
+test("a marketplace opens on its own page, which links back to Marketplaces", async () => {
   window.history.replaceState(
     null,
     "",
@@ -308,7 +321,12 @@ test("a marketplace opens on its own page under a Marketplaces trail", async () 
       name: new RegExp(`^${detailFixture().name}`),
     })
   ).toBeInTheDocument();
-  await setupUser().click(screen.getByRole("button", { name: "Marketplaces" }));
+  expect(
+    within(screen.getByLabelText("admin-page-title")).queryByRole("link")
+  ).not.toBeInTheDocument();
+  const back = screen.getByRole("link", { name: "Marketplaces" });
+  expect(back).toHaveAttribute("href", "/app/customize/plugins?marketplaces=");
+  await setupUser().click(back);
   expect(window.location.search).toBe("?marketplaces=");
 });
 
@@ -969,7 +987,7 @@ test("a search finds a plugin by its skills' descriptions", async () => {
   expect(screen.queryByText("notes-kit")).not.toBeInTheDocument();
 });
 
-test("the marketplaces page's Plugins crumb returns to the search", async () => {
+test("the marketplaces page's link back to Plugins returns to the search", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
     "/api/plugins": { builtins: [], customs: [plugin("kit", "finance-kit")] },
