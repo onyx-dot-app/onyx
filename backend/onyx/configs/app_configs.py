@@ -449,6 +449,9 @@ DOCUMENT_INDEX_NAME = "danswer_index"
 
 OPENSEARCH_HOST = os.environ.get("OPENSEARCH_HOST") or "localhost"
 OPENSEARCH_REST_API_PORT = int(os.environ.get("OPENSEARCH_REST_API_PORT") or 9200)
+# Starts the name of each index and search pipeline that Onyx uses, so that
+# several deployments can keep separate data in one cluster.
+OPENSEARCH_INDEX_PREFIX = os.environ.get("OPENSEARCH_INDEX_PREFIX", "")
 # TODO(andrei): 60 seconds is too much, we're just setting a high default
 # timeout for now to examine why queries are slow.
 # NOTE: This timeout applies to all requests the client makes, including bulk

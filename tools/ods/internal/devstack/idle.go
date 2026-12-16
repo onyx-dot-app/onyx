@@ -141,7 +141,7 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 // worktree with no activity since cutoff. Shared stacks serve several
 // worktrees, so they are never idle by this rule.
 func Idle(row StackRow, cutoff time.Time, activity func(StackRow) time.Time) bool {
-	if row.Mode != Isolated || row.state == nil || !row.Running() || !row.RootExists || !row.Worktree {
+	if (row.Mode != Isolated && row.Mode != OwnData) || row.state == nil || !row.Running() || !row.RootExists || !row.Worktree {
 		return false
 	}
 	switch row.Status {

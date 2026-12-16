@@ -118,6 +118,13 @@ type fakeProvider struct {
 	// modelServerPorts are the ports of the running shared model servers.
 	modelServerPorts     map[string]int
 	modelServerUnhealthy bool
+	// serversPorts are the port requests of the shared servers; ServersUp
+	// fixes them to the ports it starts the servers on.
+	serversPorts []PortRequest
+	serversUps   int
+	databases    []string
+	flushed      []string
+	prepareErr   error
 }
 
 func (p *fakeProvider) Prepare(context.Context) error {
@@ -127,7 +134,39 @@ func (p *fakeProvider) Prepare(context.Context) error {
 	return nil
 }
 
-func (p *fakeProvider) InfraPorts() ([]PortRequest, error) { return p.infra, nil }
+func (p *fakeProvider) InfraPorts(project string) ([]PortRequest, error) {
+	if project == ServersProject {
+		return p.serversPorts, nil
+	}
+	return p.infra, nil
+}
+
+// ServersUp records the start and runs the servers on ports.
+func (p *fakeProvider) ServersUp(_ context.Context, _ string, ports map[string]int) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.serversUps++
+	p.serversPorts = nil
+	for name, port := range ports {
+		p.serversPorts = append(p.serversPorts, PortRequest{Name: name, Preferred: port, Fixed: port})
+	}
+	return nil
+}
+
+// PrepareData records the database of each call and the Redis databases it
+// empties.
+func (p *fakeProvider) PrepareData(_ context.Context, _ string, data map[string]string, flushRedis bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.prepareErr != nil {
+		return p.prepareErr
+	}
+	p.databases = append(p.databases, data["POSTGRES_DB"])
+	if flushRedis {
+		p.flushed = append(p.flushed, data["REDIS_DB_NUMBER"])
+	}
+	return nil
+}
 
 func (p *fakeProvider) AppPorts(Options) []PortRequest {
 	var reqs []PortRequest
