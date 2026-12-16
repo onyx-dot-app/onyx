@@ -313,3 +313,44 @@ def test_source_prune_honors_indexing_start(
     source: DocumentSource, expected: bool
 ) -> None:
     assert source_prune_honors_indexing_start(source) is expected
+
+
+class TestPruningRateLimitSkipsEmptyBatches:
+    def test_empty_heartbeat_batches_do_not_consume_the_request_budget(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """CodeRabbit Runde 5 (Minor): an empty batch is a heartbeat frame
+        without document ids (e.g. the directory connector's slim preflight).
+        With MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE=1 it must not consume
+        the document-retrieval budget, while the stop check and the progress
+        callback keep running for it."""
+        import onyx.background.celery.celery_utils as celery_utils
+
+        rate_limited_calls: list[dict[str, str | None]] = []
+
+        def recording_rate_limit_builder(max_calls: int, period: float):  # noqa: ARG001
+            def decorate(func: Any) -> Any:
+                def wrapped(value: dict[str, str | None]) -> Any:
+                    rate_limited_calls.append(dict(value))
+                    return func(value)
+
+                return wrapped
+
+            return decorate
+
+        monkeypatch.setattr(
+            celery_utils, "MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE", 1
+        )
+        monkeypatch.setattr(
+            celery_utils, "rate_limit_builder", recording_rate_limit_builder
+        )
+
+        connector = MagicMock(spec=SlimConnector)
+        connector.retrieve_all_slim_docs.return_value = iter(
+            [[], [SlimDocument(id="doc1")], [], [SlimDocument(id="doc2")], []]
+        )
+
+        result = extract_ids_from_runnable_connector(connector)
+
+        assert list(result.raw_id_to_parent) == ["doc1", "doc2"]
+        assert rate_limited_calls == [{"doc1": None}, {"doc2": None}]
