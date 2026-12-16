@@ -177,7 +177,7 @@ Returns the chat's title and url, its messages in order (each with its role, sen
 """.strip()
 
 PERSONAL_CONTEXT_SEARCH_DESCRIPTION = f"""
-Retrieve personal context: search the user's memories and their earlier chats with you. Returns matching memory entries (author_role "memory", with the memory file's path) and the best-matching messages of the user's other chats (author_role "user" or "assistant", with the date and chat title).
+Retrieve personal context: search the user's memories and their earlier chats with you. Returns matching memory entries (author_role "memory", with the memory file's path) while the user lets you use their memories, and the best-matching messages of the user's other chats (author_role "user" or "assistant", with the date and chat title).
 {_PAST_CHAT_SEARCH_GUIDANCE.format(what="memories and chats")}
 {_PAST_CHAT_RECORDS}
 """.strip()

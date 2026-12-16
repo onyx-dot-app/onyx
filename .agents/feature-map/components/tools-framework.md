@@ -294,14 +294,17 @@ first message of this page as an exclusive end
 (`backend/onyx/db/chat_search.py:read_chat_turns`). `read_conversation`'s own
 tokens also carry the last message of the page's branch, so paging stays on
 the branch of a regenerated answer that a hit opened. Search, list and read
-include scheduled task runs. Search returns short messages whole and long
-ones as excerpts, both verbatim
+include scheduled task runs. Search returns a short message whole and
+verbatim; a long one comes back as PostgreSQL `ts_headline` excerpts
 (`backend/onyx/db/chat_search.py:search_past_messages`). They render as memory steps (`MemoryToolStart`
 with `command` `search_past_chats`, `search_personal_context`,
 `recent_chats` or `read_chat`); saved calls of the earlier `search_chats` tool
 still render with `search_chats`. A finished run of past-chat steps is
 summarized as "Searched past chats" (`web/src/lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx:runStepKind`).
-Deep research does not get them.
+A deep research turn's root agent gets them like any
+turn; its researcher agents do not, as their type offers only `internal_search`,
+`web_search` and `open_url`
+(`backend/onyx/skills/builtin/deep-research/agents/researcher.md`).
 
 **Chat skill tools.** `chat/execution.py:construct_chat_tools` adds `skills_list`
 and the family's skill read tool, `skills_read` or `skill`

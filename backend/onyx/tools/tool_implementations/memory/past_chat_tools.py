@@ -52,6 +52,7 @@ from onyx.tools.models import (
     PersonalContextSearchArguments,
     ReadConversationArguments,
     RecentChatsArguments,
+    ToolCallException,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
@@ -445,7 +446,11 @@ class PersonalContextSearchTool(_PastChatTool):
     def _read(
         self, arguments: dict[str, JsonValue], context: ToolContext
     ) -> ToolResult:
-        args = parse_tool_arguments(PersonalContextSearchArguments, arguments)
+        # Invalid arguments get the structured error too.
+        try:
+            args = parse_tool_arguments(PersonalContextSearchArguments, arguments)
+        except ToolCallException as error:
+            return self._error(error.llm_facing_message)
         if not args.query.strip():
             return self._error("Give a `query` with the words to look for.")
         with _guarded_read() as db_session:

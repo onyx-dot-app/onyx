@@ -7,6 +7,8 @@ from uuid import uuid4
 import pytest
 from pydantic import JsonValue
 
+from onyx.agents.tools import ToolInvocation
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.tools.models import (
@@ -14,6 +16,7 @@ from onyx.tools.models import (
     CallToolResultBuilder,
     CodeModeExposure,
     CodeModeResultKind,
+    ToolContext,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.code_mode.stubs import (
@@ -164,6 +167,25 @@ def test_personal_context_search_returns_a_typed_call_tool_result() -> None:
         "content": [{"type": "text", "text": "Boom"}],
         "isError": True,
     }
+
+
+def test_personal_context_search_without_a_query_returns_its_structured_error() -> None:
+    [tool] = _tools(ToolFamily.OPENAI)
+
+    result = tool.run(
+        invocation=ToolInvocation(
+            call_id="call",
+            arguments={},
+            cancellation=CancellationSignal(),
+            update=lambda _progress: None,
+        ),
+        context=ToolContext(),
+    )
+
+    assert isinstance(result, ToolResult) and result.is_error
+    assert result.structured_content is not None
+    assert result.structured_content["messages"] == []
+    assert "query" in str(result.structured_content["error"])
 
 
 def test_search_memory_ranks_lines_by_matched_words() -> None:
