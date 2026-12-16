@@ -79,14 +79,16 @@ def resolve_call_credentials(
     acting_user: User | None,
     db_session: Session,
     *,
+    refresh: bool = True,
     connections: Mapping[tuple[int, UUID | None], IntegrationConnection] | None = None,
 ) -> CallCredentials | ConnectionProblem:
     """The headers for a call by ``acting_user`` (None or the anonymous user
-    for a caller with no user), or why the call cannot authenticate."""
+    for a caller with no user), or why the call cannot authenticate. With
+    ``refresh=False`` it only reads and never calls the service."""
     if acting_user is not None and acting_user.is_anonymous:
         acting_user = None
     resolved = resolve_connection(
-        integration, acting_user, db_session, connections=connections
+        integration, acting_user, db_session, refresh=refresh, connections=connections
     )
     if isinstance(resolved, ConnectionProblem):
         return resolved
@@ -135,14 +137,16 @@ def resolve_call_credentials(
 
 def signed_in(integration_id: int, user: User, db_session: Session) -> bool:
     """Whether the integration works for ``user``: the user has access, and
-    its sign-in resolves."""
+    its sign-in resolves. It only reads: a renewable token counts, and the
+    call renews it."""
     integration = get_integration_by_id(integration_id, db_session)
     # An admin made it Not available: no chat gets its tools.
     return (
         integration is not None
         and bool(load_user_integration_states([user.id], db_session, [integration_id]))
         and not isinstance(
-            resolve_call_credentials(integration, user, db_session), ConnectionProblem
+            resolve_call_credentials(integration, user, db_session, refresh=False),
+            ConnectionProblem,
         )
     )
 
