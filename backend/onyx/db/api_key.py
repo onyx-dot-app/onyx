@@ -186,14 +186,15 @@ def _set_allowed_personas__no_commit(
 def _replace_allowed_personas__no_commit(
     db_session: Session, api_key_id: int, persona_ids: set[int]
 ) -> None:
+    # Only new agents must exist: an update that resends the list keeps an
+    # agent deleted since it was allowed, which no chat can use anyway.
+    added = persona_ids - set(_allowed_persona_ids(db_session, api_key_id))
     found = set(
         db_session.scalars(
-            select(Persona.id).where(
-                Persona.id.in_(persona_ids), Persona.deleted.is_(False)
-            )
+            select(Persona.id).where(Persona.id.in_(added), Persona.deleted.is_(False))
         ).all()
     )
-    if missing := sorted(persona_ids - found):
+    if missing := sorted(added - found):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, f"These agents do not exist: {missing}"
         )

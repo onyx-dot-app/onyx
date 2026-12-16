@@ -7629,7 +7629,10 @@
           },
           "select": {
             "title": "Allowed Agents",
-            "placeholder": "Pick agents"
+            "placeholder": "Pick agents",
+            "loading": "Loading agents…",
+            "loadError": "The agents did not load.",
+            "retry": "Retry"
           },
           "required": "Pick at least one agent"
         },

@@ -7629,7 +7629,10 @@
           },
           "select": {
             "title": "Agents autorisés",
-            "placeholder": "Choisir des agents"
+            "placeholder": "Choisir des agents",
+            "loading": "Chargement des agents…",
+            "loadError": "Les agents ne se sont pas chargés.",
+            "retry": "Réessayer"
           },
           "required": "Choisissez au moins un agent"
         },

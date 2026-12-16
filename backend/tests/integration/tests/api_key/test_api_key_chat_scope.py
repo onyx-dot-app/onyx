@@ -525,3 +525,45 @@ def test_key_with_private_history_shows_and_saves_no_memories(
     me = client.get(f"{API_SERVER_URL}/me", headers=api_key.headers)
     me.raise_for_status()
     assert bool(me.json()["personalization"]["memories"]) is not private
+
+
+def test_update_keeps_an_allowed_agent_deleted_since(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    kept = _agent(admin_user)
+    deleted = _agent(admin_user)
+    api_key = APIKeyManager.create(
+        user_performing_action=admin_user,
+        group_ids=[],
+        allowed_persona_ids=[kept.id, deleted.id],
+    )
+    PersonaManager.delete(deleted, user_performing_action=admin_user)
+
+    # The form resends the stored list when the admin only renames the key.
+    renamed = APIKeyManager.update(
+        api_key,
+        admin_user,
+        APIKeyArgs(
+            name="renamed",
+            group_ids=[],
+            restrict_personas=True,
+            allowed_persona_ids=[kept.id, deleted.id],
+        ),
+    )
+    assert renamed.api_key_name == "renamed"
+
+    # A deleted agent cannot be added.
+    other_deleted = _agent(admin_user)
+    PersonaManager.delete(other_deleted, user_performing_action=admin_user)
+    refused = client.patch(
+        f"{API_SERVER_URL}/admin/api-key/{api_key.api_key_id}",
+        json=APIKeyArgs(
+            name="renamed",
+            group_ids=[],
+            restrict_personas=True,
+            allowed_persona_ids=[deleted.id, other_deleted.id],
+        ).model_dump(),
+        headers=admin_user.headers,
+    )
+    assert refused.status_code == 400, refused.text

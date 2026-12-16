@@ -7629,7 +7629,10 @@
           },
           "select": {
             "title": "允许的智能体",
-            "placeholder": "选择智能体"
+            "placeholder": "选择智能体",
+            "loading": "正在加载智能体…",
+            "loadError": "智能体未能加载。",
+            "retry": "重试"
           },
           "required": "请至少选择一个智能体"
         },

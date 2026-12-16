@@ -102,9 +102,9 @@ scheduled task tools (`bind_run_store`, `build_chat_agent`). The
 pending-messages route runs the same `ApiKeyChatScope` checks as a turn; a new
 path that takes chat input must too. A key that keeps its history private
 (`keeps_history_private`: restricted, or no chat history) gets no memories or
-past-chat tools, `/me` shows it no memories, the memory job skips its chats
-(`users_with_recent_chats`), and `get-user-chat-sessions` and `/chat/search`
-refuse it.
+past-chat tools, `/me` shows it no memories, and the memory job skips its chats
+(`users_with_recent_chats`). Only `can_read_chat_history` off makes
+`get-user-chat-sessions` and `/chat/search` refuse it.
 
 Each branch sets `request.state.usage_credential`, which usage limits and audit
 read. `optional_user` then commits its read transaction, so a streamed chat

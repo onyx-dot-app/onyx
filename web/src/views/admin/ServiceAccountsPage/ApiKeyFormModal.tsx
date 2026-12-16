@@ -40,7 +40,12 @@ export default function ApiKeyFormModal({
   const isUpdate = apiKey !== undefined;
   // A key's access is whatever groups it lands in, so Admin/Basic must be offered too.
   const { data: allGroups, isLoading: groupsLoading } = useGroups(true);
-  const { agents } = useAdminAgents();
+  const {
+    agents,
+    isLoading: agentsLoading,
+    error: agentsError,
+    refresh: refreshAgents,
+  } = useAdminAgents();
   const agentOptions = useMemo(
     () =>
       agents.map((agent) => ({
@@ -344,9 +349,31 @@ export default function ApiKeyFormModal({
                       <InputMultiSelectField
                         name="allowed_persona_ids"
                         options={agentOptions}
-                        placeholder={t("formModal.agents.select.placeholder")}
+                        placeholder={
+                          agentsLoading
+                            ? t("formModal.agents.select.loading")
+                            : t("formModal.agents.select.placeholder")
+                        }
                         search
                       />
+                      {agentsError && (
+                        <Section
+                          flexDirection="row"
+                          justifyContent="between"
+                          alignItems="center"
+                        >
+                          <Text font="secondary-body" color="status-error-05">
+                            {t("formModal.agents.select.loadError")}
+                          </Text>
+                          <Button
+                            prominence="tertiary"
+                            type="button"
+                            onClick={() => refreshAgents()}
+                          >
+                            {t("formModal.agents.select.retry")}
+                          </Button>
+                        </Section>
+                      )}
                     </InputVertical>
                   )}
 

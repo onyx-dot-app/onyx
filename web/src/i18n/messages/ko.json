@@ -7629,7 +7629,10 @@
           },
           "select": {
             "title": "허용된 에이전트",
-            "placeholder": "에이전트 선택"
+            "placeholder": "에이전트 선택",
+            "loading": "에이전트를 불러오는 중…",
+            "loadError": "에이전트를 불러오지 못했습니다.",
+            "retry": "다시 시도"
           },
           "required": "에이전트를 하나 이상 선택하세요"
         },
