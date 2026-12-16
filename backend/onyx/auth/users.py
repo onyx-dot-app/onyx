@@ -926,8 +926,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         is_default_admin = user.email in get_default_admin_user_emails()
         if not is_default_admin and not admin_waits_for_verification():
             return
-        _grant_verified_admin(
-            user.id, is_default_admin=is_default_admin, source="email_verified"
+        # The grant can wait on the membership lock.
+        await asyncio.to_thread(
+            _grant_verified_admin,
+            user.id,
+            is_default_admin=is_default_admin,
+            source="email_verified",
         )
 
     async def create(
