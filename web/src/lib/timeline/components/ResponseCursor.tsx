@@ -15,7 +15,6 @@ interface ResponseCursorAnchorProps {
    * two, and follows text at once.
    */
   kind?: "slot" | "text";
-  addMargin?: boolean;
 }
 
 /**
@@ -24,17 +23,12 @@ interface ResponseCursorAnchorProps {
  */
 export function ResponseCursorAnchor({
   kind = "text",
-  addMargin = false,
 }: ResponseCursorAnchorProps) {
   return (
     <span
       aria-hidden
       {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: kind }}
-      className={cn(
-        STREAMING_CURSOR_CLASS_NAME,
-        "invisible",
-        addMargin && "ms-1"
-      )}
+      className={cn(STREAMING_CURSOR_CLASS_NAME, "invisible")}
     />
   );
 }

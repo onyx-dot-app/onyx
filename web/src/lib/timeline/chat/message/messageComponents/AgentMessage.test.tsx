@@ -2996,3 +2996,94 @@ test.each([
     ).not.toBeInTheDocument();
   }
 );
+
+function streamingAnswer(packets: Packet[]) {
+  return (
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+}
+
+test("the waiting cursor has no entrance offset", () => {
+  seedSessionAwaitingAnswer();
+  const { container } = render(streamingAnswer([]));
+  const slot = container.querySelector("[data-response-cursor='slot']");
+  expect(slot?.closest("[data-presence-from]")).toHaveAttribute(
+    "data-presence-from",
+    "none"
+  );
+});
+
+test("the cursor waits in the same slot until the first visible text", () => {
+  seedSessionAwaitingAnswer();
+  const view = render(streamingAnswer([]));
+  const markers = () =>
+    Array.from(
+      view.container.querySelectorAll("[data-response-cursor]"),
+      (marker) => marker.getAttribute("data-response-cursor")
+    );
+  expect(markers()).toEqual(["slot"]);
+  const packets = answerPackets.slice(0, 1);
+  view.rerender(streamingAnswer(packets));
+  expect(markers()).toEqual(["slot"]);
+  for (const content of ["  ", "[[1"]) {
+    packets.push({
+      placement,
+      obj: { type: PacketType.MESSAGE_DELTA, content },
+    });
+    view.rerender(streamingAnswer(packets));
+    expect(markers()).toEqual(["slot"]);
+  }
+  packets.push({
+    placement,
+    obj: {
+      type: PacketType.MESSAGE_DELTA,
+      content: "]](https://example.com) Answer",
+    },
+  });
+  view.rerender(streamingAnswer(packets));
+  expect(markers()).toEqual(["text"]);
+});
+
+test("an empty section releases its waiting slot when it ends", () => {
+  seedSessionAwaitingAnswer();
+  const packets = answerPackets.slice(0, 1);
+  const view = render(streamingAnswer(packets));
+  packets.push({ placement, obj: { type: PacketType.SECTION_END } });
+  view.rerender(streamingAnswer(packets));
+  expect(view.container.querySelector("[data-response-cursor]")).toBeNull();
+});
+
+test("a finished section keeps its slot until the typewriter shows buffered text", () => {
+  jest.useFakeTimers();
+  const matchMedia = window.matchMedia;
+  window.matchMedia = (query) => ({ ...matchMedia(query), matches: false });
+  seedSessionAwaitingAnswer();
+  const view = render(streamingAnswer(answerPackets.slice(0, 1)));
+  try {
+    view.rerender(
+      streamingAnswer([
+        ...answerPackets.slice(0, 2),
+        { placement, obj: { type: PacketType.SECTION_END } },
+      ])
+    );
+    expect(
+      view.container.querySelector("[data-response-cursor='slot']")
+    ).toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(100));
+    expect(
+      view.container.querySelector("[data-response-cursor='text']")
+    ).toBeInTheDocument();
+  } finally {
+    view.unmount();
+    window.matchMedia = matchMedia;
+    jest.useRealTimers();
+  }
+});
