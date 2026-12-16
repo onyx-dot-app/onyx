@@ -399,8 +399,10 @@ export const AppearanceThemeSettings = forwardRef<
           enterpriseTier={enterpriseTier}
         />
       </Section>
-      <ThemeContrastField enterpriseTier={enterpriseTier} />
-      <ThemeModePreviewField />
+      <Section flexDirection="row" alignItems="start" gap={2}>
+        <ThemeContrastField enterpriseTier={enterpriseTier} />
+        <ThemeModePreviewField />
+      </Section>
 
       <Divider />
 
@@ -941,7 +943,7 @@ function ThemeModePreviewField() {
   const mode: ThemeMode =
     preview ?? (resolvedTheme === "dark" ? "dark" : "light");
   return (
-    <FormField state="idle">
+    <FormField state="idle" className="flex-1">
       <FormField.Label>{t("colors.previewMode.label")}</FormField.Label>
       <FormField.Control>
         <Tabs
@@ -975,7 +977,7 @@ function ThemeContrastField({ enterpriseTier }: ThemeContrastFieldProps) {
   const t = useTranslations("admin.theme");
   const { values, setFieldValue } = useFormikContext<ThemeValues>();
   return (
-    <FormField state="idle">
+    <FormField state="idle" className="flex-1">
       <FormField.Label>
         {t("colors.contrast.label")}
         {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
