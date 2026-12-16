@@ -10,9 +10,10 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.audit import AuditEventCategory
 from onyx.utils.url import (
-    BLOCKED_HOSTNAMES,
+    CLUSTER_API_ADDRESSES,
     OutboundSSRFParams,
     SSRFException,
+    is_always_blocked_hostname,
     validate_outbound_http_url,
 )
 from shared_configs.configs import MULTI_TENANT
@@ -36,7 +37,8 @@ class SSRFProtectionLevel(str, Enum):
     # RFC1918 LAN hosts. Loopback (the app host itself) and cloud-metadata stay
     # blocked; open_url and web connectors behave exactly as at VALIDATE_LLM.
     ALLOW_PRIVATE_NETWORK = "allow_private_network"
-    # Allow all outbound requests (trusted networks / local LLM backends).
+    # Allow private and loopback targets (trusted networks / local LLM
+    # backends). Link-local, cloud metadata and the cluster API stay blocked.
     DISABLED = "disabled"
 
 
@@ -85,24 +87,25 @@ def ssrf_error_hint(url: str, error: Exception) -> str:
     """Suffix steering the operator to the remedy for a blocked host. A private
     LAN target is reachable at Allow Private Network (or Disabled); loopback needs
     Disabled (it hits the app host itself), and so does the name localhost.
-    Link-local/metadata, unspecified, and the other BLOCKED_HOSTNAMES are never
-    reachable, so suggest a different address; scheme errors get no hint. Only
-    literal IPs and those names are classified — a hostname is not resolved here."""
+    Link-local/metadata, unspecified, the cluster API and the other always-blocked
+    names are never reachable, so suggest a different address; scheme errors get
+    no hint. Only literal IPs and those names are classified — a hostname is not
+    resolved here."""
     if "scheme" in str(error).lower():
         return ""
     try:
         host = (urlparse(url).hostname or "").lower()
     except ValueError:
         return ""
-    if host == "localhost":
+    if host.rstrip(".") == "localhost":
         return _SSRF_HINT_SET_DISABLED
-    if host in BLOCKED_HOSTNAMES:
+    if is_always_blocked_hostname(host):
         return _SSRF_HINT_NEVER_ALLOWED
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return ""
-    if ip.is_unspecified or ip.is_link_local:
+    if ip.is_unspecified or ip.is_link_local or ip in CLUSTER_API_ADDRESSES:
         return _SSRF_HINT_NEVER_ALLOWED
     # Loopback reaches the app host itself, so it needs the Disabled level; other
     # private/reserved targets open one notch lower, at Allow Private Network.

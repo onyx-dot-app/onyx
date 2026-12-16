@@ -7,6 +7,7 @@ A local HTTP server stands in for every host. The resolver is faked, and a
 connection to any address goes to the local server."""
 
 import asyncio
+import ipaddress
 import socket
 import threading
 from collections.abc import Iterator
@@ -35,7 +36,10 @@ _HOSTS: dict[str, str] = {
     "jira.tools.svc.cluster.local": "10.96.0.12",
     "metadata.test": "169.254.169.254",
     "localhost": "127.0.0.1",
+    "api.cluster.test": "10.100.0.1",
+    "kubernetes.default.svc.cluster.local": "10.100.0.1",
 }
+_CLUSTER_API_IP = "10.100.0.1"
 _STRICT = OutboundSSRFParams(
     allow_private_network=False,
     block_loopback_and_link_local=True,
@@ -234,6 +238,71 @@ def test_cloud_metadata_is_refused_when_the_policy_allows_loopback(
         send(_LOOPBACK_ALLOWED, f"http://metadata.test:{server.port}/latest/meta-data/")
 
     assert connected == []
+
+
+@pytest.fixture
+def cluster_api() -> Iterator[None]:
+    with patch(
+        "onyx.utils.url.CLUSTER_API_ADDRESSES",
+        frozenset({ipaddress.ip_address(_CLUSTER_API_IP)}),
+    ):
+        yield
+
+
+_CLUSTER_TARGETS = [
+    "https://10.100.0.1:{port}/api/v1/namespaces",
+    "http://api.cluster.test:{port}/api/v1/namespaces",
+    "http://kubernetes.default.svc.cluster.local:{port}/api",
+    "http://[fe80::1]:{port}/",
+]
+
+
+@pytest.mark.usefixtures("cluster_api")
+@pytest.mark.parametrize("send", [_get, _aget])
+@pytest.mark.parametrize("target", _CLUSTER_TARGETS)
+def test_the_cluster_api_is_refused_when_the_policy_allows_loopback(
+    server: _Server, connected: list[str], target: str, send: Any
+) -> None:
+    with pytest.raises(SSRFException):
+        send(_LOOPBACK_ALLOWED, target.format(port=server.port))
+
+    assert connected == []
+
+
+@pytest.mark.usefixtures("cluster_api")
+@pytest.mark.parametrize("send", [_get, _aget])
+def test_a_redirect_to_the_cluster_api_is_refused_when_the_policy_allows_loopback(
+    server: _Server, connected: list[str], send: Any
+) -> None:
+    start = httpx.URL(
+        f"http://public.test:{server.port}/start",
+        params={"to": f"http://{_CLUSTER_API_IP}:{server.port}/api"},
+    )
+    with pytest.raises(SSRFException):
+        send(_LOOPBACK_ALLOWED, str(start))
+
+    assert connected == [_PUBLIC_IP]
+
+
+@pytest.mark.usefixtures("cluster_api")
+def test_a_rebound_answer_to_the_cluster_api_is_refused(
+    server: _Server, connected: list[str]
+) -> None:
+    answers = iter([_PUBLIC_IP, _CLUSTER_API_IP])
+
+    def rebinding_getaddrinfo(host: str, port: Any, *args: Any, **kwargs: Any) -> list:
+        if host != "public.test":
+            return _fake_getaddrinfo(host, port, *args, **kwargs)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (next(answers), port))]
+
+    with patch("onyx.utils.url.socket.getaddrinfo", side_effect=rebinding_getaddrinfo):
+        assert (
+            _get(_LOOPBACK_ALLOWED, f"http://public.test:{server.port}/ok").text == "ok"
+        )
+        with pytest.raises(SSRFException):
+            _get(_LOOPBACK_ALLOWED, f"http://public.test:{server.port}/ok")
+
+    assert connected == [_PUBLIC_IP]
 
 
 @pytest.mark.usefixtures("connected")
