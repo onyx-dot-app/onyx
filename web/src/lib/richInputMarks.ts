@@ -50,6 +50,21 @@ const LINK_SOURCE = /\[([^[\]]+)\]\(([^()\s]+)\)/y;
 const LINK_SOURCES = new RegExp(LINK_SOURCE.source, "g");
 const URL_SOURCE = /https?:\/\/[^\s<>]+/y;
 const URL_TRAILING = /[.,;:!?)\]'"*_~]+$/;
+
+/** Where the label that holds `url` ends in it, or the length of `url`.
+ * `](` ends a label, so it ends a URL that the label holds. A `]` that
+ * closes a `[` of the URL is part of the URL. */
+function labelEnd(url: string): number {
+  let open = 0;
+  for (let i = 0; i < url.length; i++) {
+    if (url[i] === "[") open++;
+    else if (url[i] === "]") {
+      if (open === 0 && url[i + 1] === "(") return i;
+      if (open > 0) open--;
+    }
+  }
+  return url.length;
+}
 const ESCAPABLE = /[\\`*_~[\]()#+\-.!]/;
 
 /** The `data-md` value for one character's marks, or `""` for plain text. */
@@ -222,8 +237,7 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
       URL_SOURCE.lastIndex = i;
       const url = URL_SOURCE.exec(line);
       if (url) {
-        // `](` ends a label, so it ends a URL that the label holds.
-        const raw = url[0].split("](")[0] ?? "";
+        const raw = url[0].slice(0, labelEnd(url[0]));
         let length = raw.replace(URL_TRAILING, "").length;
         // A `)` that closes a `(` of the URL is part of the URL, as in a
         // Wikipedia title.

@@ -61,10 +61,13 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
   let offset = 0;
   for (const run of runs) {
     if (typeof run !== "string") {
-      const quoted = markName(flags[offset] ?? 0)
-        .split(" ")
-        .includes("quote");
-      inline.push(quoted ? { ...run, quoted } : run);
+      const names = markName(flags[offset] ?? 0).split(" ");
+      // A mention in the target of a link does not show, as the target
+      // does not. The link's `href` holds its text.
+      if (!names.includes("delimiter")) {
+        const quoted = names.includes("quote");
+        inline.push(quoted ? { ...run, quoted } : run);
+      }
       offset += TILE_PLACEHOLDER.length;
       continue;
     }
