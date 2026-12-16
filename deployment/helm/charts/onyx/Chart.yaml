@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.15.3
+version: 0.15.4
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,10 +20,9 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: added
-      description: The light Celery worker also consumes the playground_emails
-        queue, which carries the Onyx Playground's emails. The queue stays
-        empty on other deployments.
+    - kind: changed
+      description: The chart install test runs the edge images built from main
+        instead of the latest release. No change to installed resources.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
