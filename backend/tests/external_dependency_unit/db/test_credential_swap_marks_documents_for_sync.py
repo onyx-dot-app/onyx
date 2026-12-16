@@ -133,3 +133,20 @@ def test_swap_between_credentials_of_one_owner_marks_no_documents(
 
     assert not _needs_metadata_sync(db_session, doc_id)
     assert _owner_emails(db_session, doc_id) == [old_owner.email]
+
+
+def test_swap_on_a_perm_synced_pair_marks_no_documents(
+    db_session: Session,
+    users: tuple[User, User],
+    private_pair: ConnectorCredentialPair,
+) -> None:
+    _, new_owner = users
+    private_pair.access_type = AccessType.SYNC
+    db_session.commit()
+    doc_id = _add_synced_document(db_session, private_pair)
+    new_credential = _add_credential(db_session, new_owner)
+
+    swap_cc_pair_credential__no_commit(db_session, private_pair, new_credential)
+    db_session.commit()
+
+    assert not _needs_metadata_sync(db_session, doc_id)

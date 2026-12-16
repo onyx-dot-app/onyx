@@ -23,6 +23,7 @@ from onyx.connectors.credential_families import (
 from onyx.connectors.credential_family_base import CredentialFamily
 from onyx.db.connector_alerts import clear_connector_alerts__no_commit
 from onyx.db.enums import (
+    AccessType,
     ConnectorCredentialPairStatus,
     Permission,
     PermissionAuthority,
@@ -337,9 +338,9 @@ def swap_cc_pair_credential__no_commit(
     """Moves the pair and its indexed documents to ``new_credential``. Rows
     are keyed by (connector, credential), so another pair of the connector
     that already uses the credential is a CONFLICT. Hierarchy rows follow the
-    pair by their ON UPDATE CASCADE key. When the credential owner changes, the
-    documents are marked for metadata sync, because their access holds the
-    owner's email."""
+    pair by their ON UPDATE CASCADE key. When the credential owner changes on a
+    pair without perm sync, the documents are marked for metadata sync, because
+    their access holds the owner's email."""
     if (
         db_session.scalar(
             select(ConnectorCredentialPair.id).where(
@@ -358,7 +359,11 @@ def swap_cc_pair_credential__no_commit(
     # onyx.db.document imports the pair module, which imports this one.
     from onyx.db.document import mark_cc_pair_documents_for_sync__no_commit
 
-    owner_changed = cc_pair.credential.user_id != new_credential.user_id
+    # A perm-synced pair's access does not hold the owner's email.
+    owner_changed = (
+        cc_pair.access_type not in AccessType.perm_synced_types()
+        and cc_pair.credential.user_id != new_credential.user_id
+    )
     db_session.execute(
         update(DocumentByConnectorCredentialPair)
         .where(
