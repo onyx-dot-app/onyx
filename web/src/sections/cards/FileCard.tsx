@@ -210,6 +210,18 @@ export function FileCard({
     );
   }
 
+  const description =
+    uploadProgress !== undefined
+      ? format.number(Math.floor(uploadProgress * 100) / 100, {
+          style: "percent",
+          maximumFractionDigits: 0,
+        })
+      : isUploading
+        ? t("file.uploading.description")
+        : isProcessing
+          ? t("file.processing.description")
+          : typeLabel;
+
   return (
     <Removable
       onRemove={removeFile && removable ? () => removeFile(file.id) : undefined}
@@ -217,21 +229,13 @@ export function FileCard({
       <div className="min-w-0 max-w-48">
         <Interactive.Container border size="fit" width="full">
           <AttachmentItemButton
-            presentational
+            // A card that cannot open its file is not a control.
+            {...(onFileClick && !isProcessing
+              ? { onClick: () => onFileClick(file) }
+              : { presentational: true })}
             icon={isProcessing ? IconLoader : SvgFileText}
             title={file.name}
-            description={
-              uploadProgress !== undefined
-                ? format.number(Math.floor(uploadProgress * 100) / 100, {
-                    style: "percent",
-                    maximumFractionDigits: 0,
-                  })
-                : isUploading
-                  ? t("file.uploading.description")
-                  : isProcessing
-                    ? t("file.processing.description")
-                    : typeLabel
-            }
+            description={description}
           />
         </Interactive.Container>
       </div>
