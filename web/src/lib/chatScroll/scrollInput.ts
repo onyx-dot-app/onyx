@@ -21,6 +21,7 @@ export function listenForScrollInput(
   const listeners = new AbortController();
   const options = { passive: true, signal: listeners.signal };
   let held = false;
+  let scrollbar: { y: number; range: number; top: number } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let moved = false;
   const scrolling = () => timer !== undefined;
@@ -45,8 +46,19 @@ export function listenForScrollInput(
     arm();
     interrupt();
   };
-  const release = () => {
+  const release = (event: Event) => {
     if (!held) return;
+    if (scrollbar) {
+      // Native drags can omit pointermove. A track click can also scroll
+      // without moving the pointer, but reflow changes the scroll range.
+      const dragged =
+        event instanceof MouseEvent && event.clientY !== scrollbar.y;
+      const clicked =
+        view.scrollTop !== scrollbar.top &&
+        view.scrollHeight - view.clientHeight === scrollbar.range;
+      if (dragged || clicked) arm();
+      scrollbar = undefined;
+    }
     onScroll(scrolling());
     held = false;
     if (scrolling()) arm();
@@ -55,6 +67,7 @@ export function listenForScrollInput(
   view.addEventListener(
     "scroll",
     () => {
+      if (scrollbar && !scrolling()) return;
       const user = scrolling();
       if (onScroll(user) && user) {
         moved = true;
@@ -97,12 +110,17 @@ export function listenForScrollInput(
       held = true;
       reset();
       interrupt();
-      // Native scrollbar drags may never dispatch pointermove. clientLeft
-      // includes a left-side scrollbar in right-to-left layouts.
+      // clientLeft includes a left-side scrollbar in right-to-left layouts.
       if (event.target === view) {
         const x =
           event.clientX - view.getBoundingClientRect().left - view.clientLeft;
-        if (x < 0 || x >= view.clientWidth) arm();
+        if (x < 0 || x >= view.clientWidth) {
+          scrollbar = {
+            y: event.clientY,
+            range: view.scrollHeight - view.clientHeight,
+            top: view.scrollTop,
+          };
+        }
       }
     },
     options

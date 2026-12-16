@@ -602,21 +602,28 @@ test("returning to the end after a collapse and expansion resumes following", as
   expect(container.scrollTop).toBe(630);
 });
 
-test("reflow that clamps a held view to a new end preserves reading", async () => {
-  const { container, grow, userScroll, settleInput } = renderChat();
-  userScroll(588);
-  settleInput();
-  fireEvent.pointerDown(container);
-  // Content above grows by 100px and content below shrinks by 50px.
-  // Chromium exposes the new maximum before it dispatches scroll.
-  container.scrollTop = 650;
-  await grow(50);
-  fireEvent.pointerUp(window);
-  fireEvent.scroll(container);
-  settleInput();
-  await grow(100);
-  expect(container.scrollTop).toBe(650);
-});
+test.each([100, 490])(
+  "a stationary press at x=%i cannot resume following on reflow",
+  async (clientX) => {
+    const { container, grow, userScroll, settleInput } = renderChat();
+    userScroll(588);
+    settleInput();
+    Object.defineProperty(container, "clientWidth", { value: 480 });
+    fireEvent(
+      container,
+      new MouseEvent("pointerdown", { clientX, clientY: 350, bubbles: true })
+    );
+    // Content above grows by 100px and content below shrinks by 50px.
+    // Chromium exposes the new maximum before it dispatches scroll.
+    container.scrollTop = 650;
+    await grow(50);
+    fireEvent(window, new MouseEvent("pointerup", { clientX, clientY: 350 }));
+    fireEvent.scroll(container);
+    settleInput();
+    await grow(100);
+    expect(container.scrollTop).toBe(650);
+  }
+);
 
 test.each([
   { clientLeft: 0, clientX: 490 },
@@ -637,9 +644,22 @@ test.each([
     );
     await grow(100, 300);
     expect(container.scrollTop).toBe(700);
-    fireEvent.pointerUp(window);
+    fireEvent(window, new MouseEvent("pointerup", { clientX, clientY: 150 }));
     settleInput();
     await grow(40);
     expect(container.scrollTop).toBe(740);
   }
 );
+
+test("clicking the scrollbar track releases following without a drag", async () => {
+  const { container, grow, settleInput } = renderChat();
+  Object.defineProperty(container, "clientWidth", { value: 480 });
+  const point = { clientX: 490, clientY: 30, bubbles: true };
+  fireEvent(container, new MouseEvent("pointerdown", point));
+  container.scrollTop = 200;
+  fireEvent.scroll(container);
+  fireEvent(window, new MouseEvent("pointerup", point));
+  settleInput();
+  await grow(100);
+  expect(container.scrollTop).toBe(200);
+});

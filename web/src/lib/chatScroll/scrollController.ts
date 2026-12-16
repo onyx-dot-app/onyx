@@ -1,12 +1,11 @@
 import { smoothScroll } from "@opal/utils";
 import { revealRow } from "@/lib/chatScroll/reveal";
 import {
-  anchorCorrection,
+  retainAnchorChanges,
   atEnd,
   measure,
   observeChatLayout,
   observeRowHeights,
-  type RowChange,
   showJumpButton,
   TURN_TOP_OFFSET_PX,
 } from "@/lib/chatScroll/scrollGeometry";
@@ -39,7 +38,7 @@ export function createScrollController(
   let mode: Mode = "following";
   let previous = measure(view);
   let width = view.clientWidth;
-  const pendingAnchors = new Map<HTMLElement, RowChange>();
+  const pendingAnchors = new Map<HTMLElement, number>();
   let glide: AbortController | undefined;
   let reveal: { cancel?: () => void } | undefined;
   let frame: number | undefined;
@@ -76,7 +75,7 @@ export function createScrollController(
     const anchorDelta =
       scrolling && (mode !== "following" || options.autoScroll)
         ? 0
-        : anchorCorrection(view, pendingAnchors);
+        : retainAnchorChanges(view, pendingAnchors);
     // The browser already clamps a shrinking range at the end.
     const anchoredTop =
       anchorDelta < 0 && atEnd(position)
@@ -126,13 +125,11 @@ export function createScrollController(
 
   const rows = observeRowHeights((changes) => {
     if (glide) return;
-    const scrollTop = view.scrollTop;
     for (const [row, delta] of changes) {
-      const pending = pendingAnchors.get(row);
-      if (pending) pending.delta += delta;
-      else pendingAnchors.set(row, { delta, scrollTop });
+      pendingAnchors.set(row, (pendingAnchors.get(row) ?? 0) + delta);
     }
-    if (!input.active()) reconcile();
+    if (input.active()) retainAnchorChanges(view, pendingAnchors);
+    else reconcile();
   });
 
   function onScroll(user: boolean) {

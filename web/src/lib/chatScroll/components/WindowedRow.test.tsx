@@ -163,6 +163,26 @@ test("simultaneous resizes preserve an idle reader regardless of observer order"
   expect(view.scrollTop).toBe(650);
 });
 
+test("only growth after passing a row contributes to the correction", () => {
+  const { view, resize, release } = renderResizingChat();
+  view.scrollTop = 500;
+  resize("Third", 20);
+  view.scrollTop = 700;
+  resize("Third", 50);
+  release(700);
+  expect(view.scrollTop).toBe(730);
+});
+
+test("visible growth cannot shift the reference for later batches", () => {
+  const { view, resize, release } = renderResizingChat();
+  view.scrollTop = 100;
+  resize("First", 100);
+  view.scrollTop = 350;
+  resize("Second", 20);
+  release(350);
+  expect(view.scrollTop).toBe(350);
+});
+
 function renderResizingChat() {
   jest.spyOn(CSS, "supports").mockReturnValue(false);
   const heights = new Map<string, number>();

@@ -51,37 +51,28 @@ export function observeRowHeights(
   };
 }
 
-export interface RowChange {
-  delta: number;
-  scrollTop: number;
-}
-
-/** Compare the reader and the rows in the same, pre-resize coordinates.
- * Each row's new bottom includes its own growth and that of all earlier rows. */
-export function anchorCorrection(
+// Keep only the changes that belong to the reader's anchor. A visible
+// resize is already part of the layout for the next batch, even if the
+// reader scrolls past that row before the gesture ends.
+export function retainAnchorChanges(
   view: HTMLElement,
-  changes: ReadonlyMap<HTMLElement, RowChange>
+  pending: Map<HTMLElement, number>
 ): number {
-  if (!changes.size) return 0;
-  const currentTop = view.scrollTop;
-  const origin = view.getBoundingClientRect().top - currentTop;
+  if (!pending.size) return 0;
+  const top = view.getBoundingClientRect().top;
   const rows = [];
-  for (const [row, change] of changes) {
-    if (view.contains(row)) {
-      rows.push({
-        ...change,
-        bottom: row.getBoundingClientRect().bottom - origin,
-      });
-    }
+  for (const [row, delta] of pending) {
+    if (!delta || !view.contains(row)) pending.delete(row);
+    else rows.push({ row, delta, bottom: row.getBoundingClientRect().bottom });
   }
-  // ResizeObserver delivery order need not match visual order.
+  // Undo all preceding shifts in visual order to recover each old bottom.
   rows.sort((a, b) => a.bottom - b.bottom);
   let shift = 0;
   let correction = 0;
-  for (const { bottom, delta, scrollTop } of rows) {
+  for (const { row, bottom, delta } of rows) {
     shift += delta;
-    const originalBottom = bottom - shift;
-    if (originalBottom <= Math.min(scrollTop, currentTop)) correction += delta;
+    if (bottom - shift <= top) correction += delta;
+    else pending.delete(row);
   }
   return correction;
 }

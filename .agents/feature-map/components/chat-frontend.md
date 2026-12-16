@@ -1836,16 +1836,16 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     `lib/chatScroll/scrollController.ts` per session. The controller owns
     three modes. In `following`, it keeps the view at the end as content
     grows. In `reading`, native anchoring keeps a row in place. Where the
-    browser lacks anchoring, one observer reports all row height changes in each layout. The
-    controller uses the rows' original positions to keep the reader's
-    place. Changes to rows the reader scrolled past no longer count.
+    browser lacks anchoring, one observer reports all row height changes
+    per layout. The controller retains only changes above the reader in
+    each batch. It checks the rows again when input ends.
     In `gliding`, an explicit send or jump runs
     `@opal/utils:smoothScroll`. Input aborts the glide. A send to a turn
     taller than the view stops at the user message and enters `reading`.
     `lib/chatScroll/scrollInput.ts` tracks wheel, touch, scroll keys, focus and pointer
     input through momentum until `scrollend`, with an idle fallback.
-    A press pauses writes. A scrollbar press or a vertical drag also
-    signals scroll intent. The chat must move before input changes following. A move away from
+    A press pauses writes. A scrollbar drag can report movement only on
+    release. The chat must move before input changes following. A move away from
     the end releases following. Returning to the end resumes it. Allow
     less than one pixel for rounding. The jump button has its own threshold.
     A layout clamp or native anchor adjustment preserves the mode.
