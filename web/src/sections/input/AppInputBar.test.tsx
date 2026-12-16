@@ -391,6 +391,13 @@ test("an attached file opens in the viewer, and a file in processing does not", 
   });
 });
 
+test("an attached file is not a control when the composer has no viewer", () => {
+  mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+  render(<Composer />);
+
+  expect(screen.getByText("notes.txt").closest("[role='button']")).toBeNull();
+});
+
 test("a composer for another chat drops the files a left composer kept", async () => {
   mockChatId = "chat-a";
   mockProjectsContext.currentMessageFiles = [projectFile("chat-a-file")];

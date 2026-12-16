@@ -1587,7 +1587,10 @@ const AppInputBar = React.memo(function AppInputBar({
                   file={file}
                   removeFile={handleRemoveMessageFile}
                   removableWhileUploading
-                  onFileClick={handleFileClick}
+                  // With no viewer, a card is not a control.
+                  onFileClick={
+                    setPresentingDocument ? handleFileClick : undefined
+                  }
                   compactImages={shouldCompactImages}
                 />
               ))}
