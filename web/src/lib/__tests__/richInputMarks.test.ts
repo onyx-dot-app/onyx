@@ -254,6 +254,13 @@ describe("toggleMark", () => {
     expect(el.textContent).toBe("***word***");
   });
 
+  it("keeps a bold pair that the selection holds", () => {
+    const el = mount("**word**");
+    select(el.firstChild, 0, 8);
+    toggleMark(el, "*");
+    expect(el.textContent).toBe("***word***");
+  });
+
   it("inserts an empty pair around a caret", () => {
     const el = mount("ab");
     select(el.firstChild, 1);
@@ -281,6 +288,13 @@ describe("breakListLine", () => {
     select(el.lastChild, 2);
     expect(breakListLine(el)).toBe(true);
     expect(el.innerHTML).toBe("- a<br><br>");
+  });
+
+  it("changes nothing on a list line inside a code fence", () => {
+    const el = mount("```<br>- command<br>```");
+    select(el.childNodes[2] ?? null, 9);
+    expect(breakListLine(el)).toBe(false);
+    expect(el.textContent).toBe("```- command```");
   });
 
   it("changes nothing on a plain line", () => {
