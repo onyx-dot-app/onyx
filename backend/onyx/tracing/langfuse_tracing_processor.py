@@ -61,6 +61,9 @@ class LangfuseTracingProcessor(TracingProcessor):
         self._langfuse_span_ids: dict[
             str, str
         ] = {}  # framework_span_id -> langfuse_span.id
+        # A span's Langfuse ID stays until its trace ends: a background agent's
+        # spans start under the tool call that started it, which ends first.
+        self._trace_span_ids: dict[str, set[str]] = {}
         self._suppressed_traces: set[str] = set()
 
     def _get_client(self) -> Langfuse:
@@ -198,6 +201,8 @@ class LangfuseTracingProcessor(TracingProcessor):
                 self._langfuse_span_ids.pop(
                     trace.trace_id, None
                 )  # Clean up root span ID
+                for span_id in self._trace_span_ids.pop(trace.trace_id, set()):
+                    self._langfuse_span_ids.pop(span_id, None)
                 trace_first_input = self._first_input.pop(trace.trace_id, None)
                 trace_last_output = self._last_output.pop(trace.trace_id, None)
 
@@ -307,6 +312,11 @@ class LangfuseTracingProcessor(TracingProcessor):
                 self._spans[span.span_id] = langfuse_span
                 # Store Langfuse span ID for future children to reference
                 self._langfuse_span_ids[span.span_id] = langfuse_span.id
+                # Only a live trace's end clears the kept ID.
+                if span.trace_id in self._langfuse_trace_ids:
+                    self._trace_span_ids.setdefault(span.trace_id, set()).add(
+                        span.span_id
+                    )
         except Exception as e:
             logger.error("Error starting Langfuse span: %s", e)
 
@@ -315,7 +325,8 @@ class LangfuseTracingProcessor(TracingProcessor):
         try:
             with self._lock:
                 langfuse_span = self._spans.pop(span.span_id, None)
-                self._langfuse_span_ids.pop(span.span_id, None)  # Clean up ID mapping
+                if span.span_id not in self._trace_span_ids.get(span.trace_id, set()):
+                    self._langfuse_span_ids.pop(span.span_id, None)
 
             if not langfuse_span:
                 return

@@ -76,6 +76,9 @@ class BraintrustTracingProcessor(TracingProcessor):
         # Traces suppressed at start. Membership decides every later callback,
         # so an incognito flag change mid-trace cannot mismatch start/end state.
         self._suppressed_traces: set[str] = set()
+        # Ended spans by trace, kept until the trace ends: a background agent's
+        # spans start under the tool call that started it, which ends first.
+        self._ended_spans: Dict[str, Dict[str, Any]] = {}
 
     def on_trace_start(self, trace: Trace) -> None:
         # Incognito turns must leave no content in external tracing, so the
@@ -115,6 +118,7 @@ class BraintrustTracingProcessor(TracingProcessor):
             self._suppressed_traces.discard(trace.trace_id)
             return
         span: Any = self._spans.pop(trace.trace_id)
+        self._ended_spans.pop(trace.trace_id, None)
         self._trace_metadata.pop(trace.trace_id, None)
         self._span_names.pop(trace.trace_id, None)
         # Get the first input and last output for this specific trace
@@ -240,14 +244,18 @@ class BraintrustTracingProcessor(TracingProcessor):
         else:
             return {}
 
+    def _parent_span(self, span: Span[SpanData]) -> Any:
+        if span.parent_id is None:
+            return self._spans[span.trace_id]
+        parent = self._spans.get(span.parent_id)
+        if parent is None:
+            parent = self._ended_spans[span.trace_id][span.parent_id]
+        return parent
+
     def on_span_start(self, span: Span[SpanData]) -> None:
         if span.trace_id in self._suppressed_traces:
             return
-        parent: Any = (
-            self._spans[span.parent_id]
-            if span.parent_id is not None
-            else self._spans[span.trace_id]
-        )
+        parent = self._parent_span(span)
         trace_metadata = self._trace_metadata.get(span.trace_id)
         if isinstance(span.span_data, GenerationSpanData):
             flow = (span.span_data.model_config or {}).get("flow")
@@ -276,7 +284,11 @@ class BraintrustTracingProcessor(TracingProcessor):
     def on_span_end(self, span: Span[SpanData]) -> None:
         if span.trace_id in self._suppressed_traces:
             return
-        s: Any = self._spans.pop(span.span_id)
+        s: Any = self._spans[span.span_id]
+        # Kept before the removal, so a child that starts meanwhile finds it.
+        if span.trace_id in self._spans:
+            self._ended_spans.setdefault(span.trace_id, {})[span.span_id] = s
+        del self._spans[span.span_id]
         self._span_names.pop(span.span_id, None)
         event = dict(error=span.error, **self._log_data(span))
         s.log(**event)

@@ -231,3 +231,34 @@ def test_on_span_end_masks_a_bearer_token_in_the_error() -> None:
     update: dict[str, Any] = observation.update.call_args.kwargs
     assert update["level"] == "ERROR"
     assert "SECRET" not in update["status_message"]
+
+
+def test_a_span_starts_under_its_parent_after_the_parent_ended() -> None:
+    """A background agent's spans start under the tool call that started the
+    agent, which ends first."""
+    root, spawn_observation = MagicMock(), MagicMock()
+    root.trace_id = spawn_observation.trace_id = "lf-trace-1"
+    root.id, spawn_observation.id = "lf-root", "lf-spawn"
+    client = MagicMock()
+    client.start_observation.side_effect = [root, spawn_observation, MagicMock()]
+    processor = LangfuseTracingProcessor(client=client)
+    trace = _make_trace({})
+    spawn = _make_span("trace-123", "spawn")
+    child = _make_span("trace-123", "child")
+    child.parent_id = "spawn"
+
+    with patch(
+        "onyx.tracing.langfuse_tracing_processor.propagate_attributes"
+    ) as propagate:
+        propagate.return_value = nullcontext()
+        processor.on_trace_start(trace)
+        processor.on_span_start(spawn)
+        processor.on_span_end(spawn)
+        processor.on_span_start(child)
+
+    assert client.start_observation.call_args.kwargs["trace_context"] == {
+        "trace_id": "lf-trace-1",
+        "parent_span_id": "lf-spawn",
+    }
+    processor.on_trace_end(trace)
+    assert processor._langfuse_span_ids == {}
