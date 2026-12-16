@@ -92,6 +92,27 @@ def test_ses_request_has_configuration_set_and_archive_bcc(
         stubber.assert_no_pending_responses()
 
 
+def test_ses_request_omits_archive_bcc_when_archive_is_false(
+    ses_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(email_utils, "SES_CONFIGURATION_SET", None)
+    monkeypatch.setattr(
+        email_utils, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@example.com",)
+    )
+    with Stubber(ses_client) as stubber:
+        stubber.add_response(
+            "send_email",
+            {"MessageId": "id-3"},
+            {
+                "FromEmailAddress": "noreply@example.com",
+                "Destination": {"ToAddresses": ["user@example.com"]},
+                "Content": {"Raw": {"Data": ANY}},
+            },
+        )
+        _send(archive=False)
+        stubber.assert_no_pending_responses()
+
+
 def test_ses_error_is_raised(ses_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(email_utils, "SES_CONFIGURATION_SET", None)
     with Stubber(ses_client) as stubber:

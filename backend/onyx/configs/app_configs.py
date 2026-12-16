@@ -468,8 +468,9 @@ if EMAIL_PROVIDER is not None and EMAIL_PROVIDER != EMAIL_PROVIDER_SES:
         _EMAIL_PROVIDER_RAW,
     )
     EMAIL_PROVIDER = None
-# Unset lets botocore use AWS_REGION / AWS_DEFAULT_REGION.
-SES_REGION = os.environ.get("SES_REGION") or None
+# botocore reads AWS_DEFAULT_REGION but not AWS_REGION, so read it here. Unset
+# lets botocore use AWS_DEFAULT_REGION or the profile region.
+SES_REGION = os.environ.get("SES_REGION") or os.environ.get("AWS_REGION") or None
 SES_CONFIGURATION_SET = os.environ.get("SES_CONFIGURATION_SET") or None
 
 if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
