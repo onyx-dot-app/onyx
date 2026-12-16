@@ -75,5 +75,5 @@ def test_search_runs_whatever_the_memory_settings(
     assert not result.is_error
     search.assert_called_once_with("dry cleaning", user_id, chat_id, max_results)
     assert result.details == MemoryResult(
-        command="search_chats", path=None, query="dry cleaning"
+        command="search_chats", path=None, query="dry cleaning", changed=False
     )
