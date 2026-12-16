@@ -10,7 +10,10 @@ from onyx.connectors.capability_checks.models import (
     CapabilityCheckContext,
     CredentialCapability,
 )
-from onyx.connectors.capability_checks.registry import get_capability_checks
+from onyx.connectors.capability_checks.registry import (
+    get_capability_checks,
+    validate_repeated_check_ids,
+)
 from onyx.connectors.factory import source_has_settings_probe
 from onyx.connectors.source_operations import SourceOperations
 from tests.unit.onyx.connectors.source_operation_harnesses import (
@@ -167,4 +170,25 @@ def test_every_source_resolves_checks_with_ee_enabled() -> None:
         assert has_indexing_check == (
             source in registry._INDEXING_CHECKS_BY_SOURCE
             or source_has_settings_probe(source)
+        )
+
+
+def test_a_check_id_applies_to_the_same_access_types_under_each_capability() -> None:
+    def named(capability: CredentialCapability) -> _NamedCheck:
+        return _NamedCheck(
+            capability=capability, check_id="listing", display_name="List users"
+        )
+
+    validate_repeated_check_ids(
+        [
+            named(CredentialCapability.DOC_PERMISSION_SYNC),
+            named(CredentialCapability.EXTERNAL_GROUP_SYNC),
+        ]
+    )
+    with pytest.raises(RuntimeError, match="applies to different access types"):
+        validate_repeated_check_ids(
+            [
+                named(CredentialCapability.INDEXING),
+                named(CredentialCapability.DOC_PERMISSION_SYNC),
+            ]
         )

@@ -900,11 +900,9 @@ def test_calendar_check_is_skipped_on_a_credential_only_run() -> None:
 
 
 def test_perm_sync_check_proves_the_user_listing_under_its_own_capability() -> None:
-    """The same check id as indexing's listing check, so the runner probes
-    once and mirrors the outcome onto both capabilities."""
     (check,) = build_outlook_doc_permission_sync_checks()
     assert check.capability is CredentialCapability.DOC_PERMISSION_SYNC
-    assert check.check_id == _CHECKS_BY_ID["outlook_mailbox_listing"].check_id
+    assert check.check_id == "outlook_perm_sync_user_listing"
     gateway = healthy_gateway()
 
     check.run(check_context(gateway))
