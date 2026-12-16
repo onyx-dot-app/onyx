@@ -1,10 +1,10 @@
+import type { ChangedSkill } from "@onyx-ai/shared/api";
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
 import { NextIntlClientProvider } from "next-intl";
 import koreanMessages from "@/i18n/messages/ko.json";
 import { Message } from "@/app/app/types";
 import { upsertMessages } from "@/app/app/services/messageTree";
 import {
-  ChangedSkill,
   FileToolName,
   ObjTypes,
   Packet,

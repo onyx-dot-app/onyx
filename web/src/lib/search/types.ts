@@ -1,3 +1,4 @@
+import type { SearchQueryResponse } from "@onyx-ai/shared/api";
 import { InputDateRangePickerValue } from "@opal/components";
 import { Tag } from "@/lib/types";
 import type {
@@ -167,21 +168,6 @@ export interface ValidQuestionResponse {
 }
 
 /**
- * Request to classify a query as search or chat flow
- * POST /api/search/search-flow-classification
- */
-export interface SearchFlowClassificationRequest {
-  user_query: string;
-}
-
-/**
- * Response from query classification
- */
-export interface SearchFlowClassificationResponse {
-  is_search_flow: boolean;
-}
-
-/**
  * Base filters for search queries
  * Matches backend/onyx/context/search/models.py BaseFilters
  */
@@ -243,15 +229,6 @@ export interface SearchFullResponse {
   doc_selection_reasoning?: string | null;
   llm_selected_doc_ids?: string[] | null;
   error?: string | null;
-}
-
-/**
- * Single search query in history
- */
-export interface SearchQueryResponse {
-  query: string;
-  query_expansions: string[] | null;
-  created_at: string; // ISO date string
 }
 
 /**

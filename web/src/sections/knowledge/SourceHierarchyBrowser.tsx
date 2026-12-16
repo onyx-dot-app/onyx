@@ -1,5 +1,10 @@
 "use client";
 
+import type {
+  DocumentPageCursor,
+  DocumentSummary,
+  HierarchyNodeSummary,
+} from "@onyx-ai/shared/api";
 import { Section } from "@opal/layouts";
 import React, {
   useState,
@@ -35,9 +40,6 @@ import {
 } from "@opal/icons";
 import { ValidSources } from "@/lib/connectors/types/source";
 import {
-  HierarchyNodeSummary,
-  DocumentSummary,
-  DocumentPageCursor,
   HierarchyItem,
   HierarchyBreadcrumbProps,
   DocumentSortField,

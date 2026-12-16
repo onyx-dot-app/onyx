@@ -1,3 +1,4 @@
+import type { CustomToolErrorInfo } from "@onyx-ai/shared/api";
 import type { OnyxDocument } from "@/lib/search/types";
 import {
   expandCodeModeSteps,
@@ -14,7 +15,6 @@ import {
   CODE_MODE_TOOL_TYPE,
   type CodeModeStatus,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
-  type CustomToolErrorInfo,
   type ExecEnd,
   Packet,
   PacketType,

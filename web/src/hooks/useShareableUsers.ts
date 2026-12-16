@@ -1,9 +1,10 @@
 "use client";
 
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { MinimalUserSnapshot, Permission } from "@/lib/types";
+import type { Permission } from "@/lib/types";
 
 export interface UseShareableUsersParams {
   includeApiKeys: boolean;

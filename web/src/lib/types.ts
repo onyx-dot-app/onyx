@@ -1,3 +1,8 @@
+import type {
+  IndexAttemptProgress,
+  SourceSummary,
+  StandardAnswerCategory,
+} from "@onyx-ai/shared/api";
 import { Agent } from "@/lib/agents/types";
 import type { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import type { Locale } from "@/i18n/config";
@@ -194,15 +199,6 @@ export interface AcceptedUserSnapshot {
   is_active: boolean;
 }
 
-export interface InvitedUserSnapshot {
-  email: string;
-}
-
-export interface MinimalUserSnapshot {
-  id: string;
-  email: string;
-}
-
 export type ValidInputTypes =
   | "load_state"
   | "poll"
@@ -236,15 +232,6 @@ export interface DocumentBoostStatus {
   hidden: boolean;
 }
 
-export interface FailedConnectorIndexingStatus {
-  cc_pair_id: number;
-  name: string;
-  error_msg: string | null;
-  is_deletable: boolean;
-  connector_id: number;
-  credential_id: number;
-}
-
 export interface IndexAttemptSnapshot {
   id: number;
   status: ValidStatuses | null;
@@ -269,23 +256,6 @@ export interface IndexAttemptSnapshot {
   is_backfill: boolean;
   /** Set for an attempt that lists, converts and indexes in separate stages. */
   progress?: IndexAttemptProgress | null;
-}
-
-/** Mirror of `onyx.server.documents.models.IndexAttemptProgress`. */
-export interface IndexAttemptProgress {
-  /** False while the listing runs. The totals are then not final. */
-  listing_done: boolean;
-  docs_listed: number;
-  docs_skipped: number;
-  docs_indexed: number;
-  docs_failed: number;
-  batches_listed: number;
-  batches_converted: number;
-  batches_indexed: number;
-  /** Set when the listing is done. */
-  batches_total: number | null;
-  /** Seconds until the slowest stage finishes at its rate so far. */
-  eta_seconds: number | null;
 }
 
 // Mirror of `onyx.db.index_attempt_metrics_models.IndexAttemptStage`. The
@@ -393,13 +363,6 @@ export interface FederatedConnectorStatus {
   id: number;
   source: ValidSources;
   name: string;
-}
-
-export interface SourceSummary {
-  total_connectors: number;
-  active_connectors: number;
-  public_connectors: number;
-  total_docs_indexed: number;
 }
 
 export interface ConnectorIndexingStatusLiteResponse {
@@ -537,11 +500,6 @@ export interface Tag {
   tag_key: string;
   tag_value: string;
   source: ValidSources;
-}
-
-export interface StandardAnswerCategory {
-  id: number;
-  name: string;
 }
 
 export interface StandardAnswer {

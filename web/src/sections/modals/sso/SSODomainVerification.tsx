@@ -1,5 +1,6 @@
 "use client";
 
+import type { SsoLoginDomainStatus } from "@onyx-ai/shared/api";
 import { IconLoader } from "@opal/loaders";
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -12,7 +13,6 @@ import {
   fetchDomainRecords,
   verifyDomainViaDns,
   type SSOLoginDomains,
-  type SSOLoginDomainStatus,
 } from "@/lib/sso/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
@@ -61,7 +61,7 @@ function RecordRow({ label, value, copyable }: RecordRowProps) {
 }
 
 interface DomainCardProps {
-  status: SSOLoginDomainStatus;
+  status: SsoLoginDomainStatus;
   busy: boolean;
   onVerify: () => void;
 }

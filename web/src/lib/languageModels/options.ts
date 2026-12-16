@@ -1,3 +1,4 @@
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import type { FunctionComponent } from "react";
 import { modelTitle } from "@/lib/languageModels/names";
 import type {
@@ -10,7 +11,6 @@ import { getModelIcon, getProvider } from "@/lib/languageModels/utils";
 import type { ProviderNames } from "@/lib/languageModels/useProviderNames";
 import { AGGREGATOR_PROVIDERS } from "@/lib/languageModels/svc";
 import type {
-  DefaultModel,
   FilterModelConfigurationsOptions,
   LLMOption,
   LLMOptionGroup,

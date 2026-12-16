@@ -1,3 +1,4 @@
+import type { FileUploadResponse } from "@onyx-ai/shared/api";
 import type { ManageAccessEntry } from "@/lib/connectors/accessType";
 import { mutate } from "swr";
 import { toast } from "@opal/layouts";
@@ -8,7 +9,7 @@ import {
   parseErrorDetail,
   type ErrorResponseBody,
 } from "@/lib/fetcher";
-import type { FileUploadResponse } from "@/lib/fileConnector";
+
 import { buildCCPairInfoUrl } from "@/lib/connectors/utils";
 import type { FileConfig, GoogleSitesConfig } from "@/lib/connectors/types";
 import { AccessType } from "@/lib/types";

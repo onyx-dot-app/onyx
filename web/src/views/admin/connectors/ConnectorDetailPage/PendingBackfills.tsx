@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Card, Badge } from "@opal/components";
 import { Content, ContentAction, Section } from "@opal/layouts";
 import { SvgHistory } from "@opal/icons";
-import type { PendingBackfillSnapshot } from "@/lib/connectors/types";
+import type { PendingBackfillSnapshot } from "@onyx-ai/shared/api";
 
 export interface PendingBackfillsProps {
   backfills: PendingBackfillSnapshot[];

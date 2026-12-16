@@ -1,5 +1,6 @@
 "use client";
 
+import type { UnviewedTaskCountResponse } from "@onyx-ai/shared/api";
 import { useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
@@ -11,7 +12,6 @@ import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import type {
   TaskIntegrationProblem,
   TaskIntegrationView,
-  UnviewedTaskCountResponse,
 } from "@/lib/scheduledTasks/taskTypes";
 import type {
   ScheduledRunContext,

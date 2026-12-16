@@ -16,12 +16,6 @@ export interface ConnectorFilesResponse {
 /** Files per page wherever a connector's file list is listed. */
 export const CONNECTOR_FILES_PAGE_SIZE = 20;
 
-export interface FileUploadResponse {
-  file_paths: string[];
-  file_names: string[];
-  zip_metadata_file_id: string | null;
-}
-
 export async function updateConnectorFiles(
   connectorId: number,
   fileIdsToRemove: string[],

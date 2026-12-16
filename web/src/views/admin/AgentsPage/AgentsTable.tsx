@@ -1,5 +1,6 @@
 "use client";
 
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Text, Table, type TableColumn } from "@opal/components";
@@ -7,7 +8,7 @@ import { Content, IllustrationContent, toast, Section } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { PageLoader } from "@opal/loaders";
 import { InputTypeIn } from "@opal/components";
-import type { MinimalUserSnapshot } from "@/lib/types";
+
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import type { Agent } from "@/lib/agents/types";
 import { useAdminAgents } from "@/lib/agents/hooks";

@@ -1,5 +1,4 @@
-import type { FileUploadResponse } from "@/lib/fileConnector";
-
+import type { FileUploadResponse } from "@onyx-ai/shared/api";
 /** The files of a file connector, as its config lists them. */
 export interface ConnectorFileList {
   fileIds: string[];

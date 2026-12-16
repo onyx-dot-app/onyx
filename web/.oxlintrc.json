@@ -196,6 +196,7 @@
     {
       "files": ["src/**"],
       "rules": {
+        "style/no-duplicate-api-type": "error",
         "i18n/no-raw-jsx-text": "error"
       }
     },

@@ -233,25 +233,3 @@ export interface LLMContextualCost {
   model_name: string;
   cost: number;
 }
-
-/** Mirrors backend `ReindexProgress`; buckets partition `total`. */
-export interface ReindexProgress {
-  total: number;
-  waiting: number;
-  in_progress: number;
-  completed: number;
-  failed: number;
-  paused: number;
-  /** False when the port copies the stored vectors instead of re-embedding. */
-  reembeds: boolean;
-}
-
-/** Mirrors backend `ReindexErrorRow`; exactly one of cc_pair_id / user_id set. */
-export interface ReindexErrorRow {
-  scope: "connector" | "user_file";
-  cc_pair_id: number | null;
-  user_id: string | null;
-  name: string;
-  error_msg: string | null;
-  paused: boolean;
-}
