@@ -1,5 +1,6 @@
 "use client";
 
+import GoogleWorkspaceNotice from "@/sections/integrations/GoogleWorkspaceNotice";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslations } from "next-intl";
@@ -308,6 +309,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
                 title={signInWith}
                 description={t("ownSignIn", { name: entry.name })}
               />
+              {entry.key === "google_workspace" && <GoogleWorkspaceNotice />}
               {signInError && (
                 <MessageCard variant="warning" title={signInError} />
               )}

@@ -36,6 +36,7 @@ function IntegrationOAuthCallbackContent() {
     if (started.current) return;
     started.current = true;
     const code = searchParams.get("code");
+    const ticket = searchParams.get("ticket");
     const attempt = searchParams.get("state");
     const providerError = searchParams.get("error");
 
@@ -45,13 +46,18 @@ function IntegrationOAuthCallbackContent() {
       setState({ phase: "error", description: t("cancelled") });
       return;
     }
-    if (!attempt || (!code && !providerError)) {
+    if (
+      !attempt ||
+      (!code && !ticket && !providerError) ||
+      (ticket && (code || providerError))
+    ) {
       setState({ phase: "error", description: t("invalidLink") });
       return;
     }
 
     completeIntegrationOAuth({
       state: attempt,
+      ticket: ticket ?? undefined,
       code,
       iss: searchParams.get("iss"),
       error: providerError,

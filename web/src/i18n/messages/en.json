@@ -17157,6 +17157,7 @@
         }
       },
       "connection": {
+        "googleWorkspacePrivacy": "Onyx uses your Google permissions to read or change data when an agent runs an action. Results may go to your AI provider. [Privacy policy]({url})",
         "connected": "Connected {name}.",
         "disconnected": "Disconnected {name}.",
         "failed": "Could not connect. Try again.",

@@ -909,6 +909,7 @@ class OnyxCeleryTask:
     CLEANUP_OAUTH_PROVIDER_GRANTS = "cleanup_oauth_provider_grants"
     CHECK_FOR_UNWRITTEN_API_ACTIONS = "check_for_unwritten_api_actions"
     CLEANUP_OAUTH_PROVIDER_CLIENTS = "cleanup_oauth_provider_clients"
+    RECONCILE_BROKER_GRANTS = "reconcile_broker_grants"
 
     # Old-index reclamation (post-reindex deletion of the now-PAST index)
     CHECK_FOR_OLD_INDEX_RECLAIM = "check_for_old_index_reclaim"

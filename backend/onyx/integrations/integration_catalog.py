@@ -19,6 +19,9 @@ from onyx.configs.app_configs import (
     ONYX_OAUTH_GITHUB_CLIENT_SECRET,
     ONYX_OAUTH_GOOGLE_CLIENT_ID,
     ONYX_OAUTH_GOOGLE_CLIENT_SECRET,
+    ONYX_OAUTH_GOOGLE_PAID_TENANT_IDS,
+    ONYX_OAUTH_GOOGLE_PILOT_TENANT_IDS,
+    ONYX_OAUTH_GOOGLE_PROFILE,
     ONYX_OAUTH_HUBSPOT_CLIENT_ID,
     ONYX_OAUTH_HUBSPOT_CLIENT_SECRET,
     ONYX_OAUTH_SLACK_CLIENT_ID,
@@ -27,7 +30,9 @@ from onyx.configs.app_configs import (
 )
 from onyx.db.enums import IntegrationOAuthProviderMode
 from onyx.db.integration import list_mcp_servers
+from onyx.db.integration_connection import get_oauth_client
 from onyx.db.models import Integration, MCPServer
+from onyx.integrations import broker_config
 from onyx.integrations.models import (
     CatalogIntegration,
     CatalogMatch,
@@ -37,7 +42,9 @@ from onyx.integrations.models import (
     McpServerConfig,
 )
 from onyx.utils.url import mcp_server_match_key
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
+from shared_configs.contextvars import get_current_tenant_id
 
 
 def _load_catalog() -> IntegrationCatalog:
@@ -113,6 +120,32 @@ _ONYX_CLIENTS: dict[str, tuple[str, str]] = {
 }
 
 
+def _workspace_profile_enabled() -> bool:
+    return MULTI_TENANT and ONYX_OAUTH_GOOGLE_PROFILE == "workspace"
+
+
+def _workspace_subscription_access() -> bool:
+    tenant_id = get_current_tenant_id()
+    if tenant_id not in ONYX_OAUTH_GOOGLE_PILOT_TENANT_IDS:
+        return False
+    eligible = fetch_ee_implementation_or_noop(
+        "onyx.server.billing.billing_cache", "has_workspace_subscription", False
+    )
+    return (
+        eligible(
+            tenant_id, payment_confirmed=tenant_id in ONYX_OAUTH_GOOGLE_PAID_TENANT_IDS
+        )
+        is True
+    )
+
+
+def onyx_client_scopes(product: CatalogProduct) -> tuple[str, ...] | None:
+    return product.managed_scopes(
+        workspace=ONYX_OAUTH_GOOGLE_PROFILE == "workspace"
+        or broker_config.CLIENT is not None
+    )
+
+
 def onyx_client(entry: CatalogIntegration) -> tuple[str, str] | None:
     """Onyx's own client ID and secret for the vendor of the catalog entry.
     Only cloud has one, only when the deployment sets it, and only for an
@@ -122,11 +155,45 @@ def onyx_client(entry: CatalogIntegration) -> tuple[str, str] | None:
         not MULTI_TENANT
         or not client_id
         or not client_secret
-        or not any(product.onyx_client for product in entry.products)
+        or not any(
+            onyx_client_scopes(product) is not None for product in entry.products
+        )
+        or (
+            entry.vendor == "google"
+            and _workspace_profile_enabled()
+            and not _workspace_subscription_access()
+        )
         or entry.authorization_server is None
     ):
         return None
     return client_id, client_secret
+
+
+def managed_client_available(entry: CatalogIntegration) -> bool:
+    """A broker installation has no Google client credentials of its own."""
+    return (
+        broker_config.CLIENT is not None and entry.key == "google_workspace"
+    ) or onyx_client(entry) is not None
+
+
+def managed_mcp_access_denied(integration_id: int, db_session: Session) -> bool:
+    """A cached grant can outlive the subscription that authorized it."""
+    if not _workspace_profile_enabled():
+        return False
+    client = get_oauth_client(db_session, integration_id)
+    if client is None or client.provider_mode is not IntegrationOAuthProviderMode.ONYX:
+        return False
+    servers = list_mcp_servers(integration_id, db_session)
+    entry = catalog_entry_of(server.server_url for server in servers)
+    return entry is None or (
+        entry.vendor == "google"
+        and (
+            onyx_client(entry) is None
+            or not onyx_client_serves(
+                entry, [server.server_url for server in servers if server.enabled]
+            )
+        )
+    )
 
 
 def uses_onyx_client(
@@ -138,7 +205,7 @@ def uses_onyx_client(
     return (
         entry is not None
         and provider_mode is IntegrationOAuthProviderMode.ONYX
-        and onyx_client(entry) is not None
+        and managed_client_available(entry)
     )
 
 
@@ -148,7 +215,8 @@ def onyx_client_serves(entry: CatalogIntegration, server_urls: Iterable[str]) ->
     return all(
         (match := catalog_product_of(url)) is not None
         and match.entry.key == entry.key
-        and match.product.onyx_client
+        and (broker_config.CLIENT is None or match.product.url == url)
+        and onyx_client_scopes(match.product) is not None
         for url in server_urls
     )
 
@@ -156,7 +224,7 @@ def onyx_client_serves(entry: CatalogIntegration, server_urls: Iterable[str]) ->
 def product_allowed(product: CatalogProduct, onyx: bool) -> bool:
     """Whether the product can be on: with Onyx's own client, only a product
     that it serves."""
-    return not onyx or product.onyx_client
+    return not onyx or onyx_client_scopes(product) is not None
 
 
 def mcp_server_config(servers: Sequence[MCPServer]) -> McpServerConfig:

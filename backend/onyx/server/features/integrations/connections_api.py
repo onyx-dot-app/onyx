@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission, token_allows
+from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
@@ -39,6 +40,7 @@ def start_oauth(
             user,
             db_session,
             request.return_path,
+            session_id=http_request.cookies.get(FASTAPI_USERS_AUTH_COOKIE_NAME),
             token_may_manage=token_allows(http_request, Permission.MANAGE_ACTIONS),
         )
     )
@@ -57,7 +59,9 @@ def oauth_callback(
         user,
         db_session,
         iss=request.iss,
+        ticket=request.ticket,
         error=request.error,
         error_description=request.error_description,
+        session_id=http_request.cookies.get(FASTAPI_USERS_AUTH_COOKIE_NAME),
         token_may_manage=token_allows(http_request, Permission.MANAGE_ACTIONS),
     )

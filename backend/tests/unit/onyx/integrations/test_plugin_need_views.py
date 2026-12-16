@@ -419,7 +419,7 @@ def test_with_onyx_s_client_a_member_sets_up_only_the_products_it_serves(
     monkeypatch: pytest.MonkeyPatch, products: list[str], can_set_up: bool
 ) -> None:
     entry = CATALOG["google_workspace"]
-    monkeypatch.setattr(service, "onyx_client", lambda _entry: ("id", "secret"))
+    monkeypatch.setattr(service, "managed_client_available", lambda _entry: True)
     urls = {product.key: product.url for product in entry.products}
     needs = [PluginNeed(name=key, url=urls[key], transport="http") for key in products]
 

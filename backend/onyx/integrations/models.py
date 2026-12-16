@@ -286,6 +286,7 @@ class CallCredentials(BaseModel):
     connection_id: int | None
     # The user of that connection; None for the organization connection.
     connection_user_id: UUID | None
+    broker_managed: bool = False
     headers: dict[str, str]
     # The fingerprint of the stored secret of that connection, so a late
     # rejection does not mark a key that replaced it.
@@ -470,8 +471,16 @@ class CatalogProduct(BaseModel):
     # that it accepts, often far more than its tools need, so a sign-in asks
     # for these instead. None: the scopes that the server asks for.
     scopes: tuple[str, ...] | None = None
+    # Scope overrides for the paid Workspace client only. Other clients
+    # continue to use the original permissions above.
+    workspace_scopes: tuple[str, ...] | None = None
     # By tool name.
     file_fields: dict[str, McpToolFileFields] = {}
+
+    def managed_scopes(self, *, workspace: bool) -> tuple[str, ...] | None:
+        if workspace and self.workspace_scopes is not None:
+            return self.workspace_scopes
+        return self.scopes if self.onyx_client else None
 
     @model_validator(mode="after")
     def _onyx_client_scopes_are_declared(self) -> "CatalogProduct":

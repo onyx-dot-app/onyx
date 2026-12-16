@@ -1,10 +1,12 @@
 from collections.abc import Iterator, Sequence
+from itertools import combinations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2
 import pytest
 from mcp.shared.auth import ProtectedResourceMetadata
 
+from onyx.db.enums import IntegrationOAuthProviderMode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations import integration_catalog
 from onyx.integrations.connections import mcp_sign_in_scopes
@@ -245,3 +247,111 @@ def test_an_empty_scope_list_that_the_server_publishes_is_kept() -> None:
         "onyx.server.features.mcp.oauth_discovery._discover_metadata", published_empty
     ):
         assert catalog_sign_in_scopes(ADMIN, "google_workspace", ["gmail"]) == []
+
+
+def test_workspace_profile_isolates_managed_and_customer_permissions() -> None:
+
+    products = CATALOG["google_workspace"].products
+    scopes = {
+        "gmail": ["gmail.modify", "gmail.settings.filters"],
+        "drive": ["drive.readonly", "drive.file"],
+        "docs": ["documents"],
+        "sheets": ["spreadsheets"],
+        "slides": ["presentations"],
+        "calendar": ["calendar.calendarlist.readonly", "calendar.events"],
+    }
+    with patch.object(integration_catalog, "ONYX_OAUTH_GOOGLE_PROFILE", "workspace"):
+        assert {
+            p.key for p in products if integration_catalog.product_allowed(p, True)
+        } == set(scopes)
+        for size in range(1, len(scopes) + 1):
+            for chosen in combinations(scopes, size):
+                urls = [GOOGLE_URLS[key] for key in chosen]
+                assert integration_catalog.onyx_client_serves(
+                    CATALOG["google_workspace"], urls
+                )
+                assert mcp_sign_in_scopes(urls, onyx=True) == (
+                    [
+                        f"https://www.googleapis.com/auth/{scope}"
+                        for key in chosen
+                        for scope in scopes[key]
+                    ],
+                    True,
+                )
+        with pytest.raises(OnyxError, match="client"):
+            mcp_sign_in_scopes([GOOGLE_URLS["tasks"]], onyx=True)
+        assert catalog_sign_in_scopes(
+            ADMIN, "google_workspace", ["gmail", "drive", "calendar", "tasks"]
+        ) == [
+            f"https://www.googleapis.com/auth/{scope}"
+            for scope in (
+                "gmail.modify",
+                "gmail.settings.basic",
+                "drive",
+                "calendar.calendarlist.readonly",
+                "calendar.freebusy",
+                "calendar.events",
+                "tasks",
+            )
+        ]
+
+
+def test_workspace_client_requires_cloud_credentials_and_paid_access() -> None:
+    google = CATALOG["google_workspace"]
+    with (
+        patch.dict(integration_catalog._ONYX_CLIENTS, {"google": ("client", "secret")}),
+        patch.object(integration_catalog, "MULTI_TENANT", True),
+        patch.object(integration_catalog, "ONYX_OAUTH_GOOGLE_PROFILE", "workspace"),
+        patch.object(
+            integration_catalog, "get_current_tenant_id", return_value="tenant_a"
+        ) as tenant,
+        patch.object(
+            integration_catalog,
+            "ONYX_OAUTH_GOOGLE_PILOT_TENANT_IDS",
+            frozenset({"tenant_a"}),
+        ),
+        patch.object(
+            integration_catalog,
+            "fetch_ee_implementation_or_noop",
+            return_value=MagicMock(return_value=False),
+        ) as fetch_paid,
+    ):
+        assert integration_catalog.onyx_client(google) is None
+        paid = fetch_paid.return_value
+        paid.assert_called_once_with("tenant_a", payment_confirmed=False)
+        paid.return_value = True
+        tenant.return_value = "tenant_b"
+        assert integration_catalog.onyx_client(google) is None
+        tenant.return_value = "tenant_a"
+        assert integration_catalog.onyx_client(google) == ("client", "secret")
+        with patch.object(integration_catalog, "MULTI_TENANT", False):
+            assert integration_catalog.onyx_client(google) is None
+        with patch.dict(integration_catalog._ONYX_CLIENTS, {"google": ("client", "")}):
+            assert integration_catalog.onyx_client(google) is None
+        paid.return_value = False
+        with patch.object(integration_catalog, "ONYX_OAUTH_GOOGLE_PROFILE", "default"):
+            assert integration_catalog.onyx_client(google) == ("client", "secret")
+
+
+def test_existing_workspace_grant_cannot_outlive_paid_access() -> None:
+    client = MagicMock(provider_mode=IntegrationOAuthProviderMode.ONYX)
+    with (
+        patch.object(integration_catalog, "MULTI_TENANT", True),
+        patch.object(integration_catalog, "ONYX_OAUTH_GOOGLE_PROFILE", "workspace"),
+        patch.dict(integration_catalog._ONYX_CLIENTS, {"google": ("client", "secret")}),
+        patch.object(
+            integration_catalog,
+            "list_mcp_servers",
+            return_value=[MagicMock(server_url=GOOGLE_URLS["gmail"], enabled=True)],
+        ),
+        patch.object(integration_catalog, "get_oauth_client", return_value=client),
+        patch.object(
+            integration_catalog, "_workspace_subscription_access", return_value=True
+        ) as paid,
+    ):
+        db = MagicMock()
+        assert not integration_catalog.managed_mcp_access_denied(1, db)
+        paid.return_value = False
+        assert integration_catalog.managed_mcp_access_denied(1, db)
+        client.provider_mode = IntegrationOAuthProviderMode.DISCOVERY
+        assert not integration_catalog.managed_mcp_access_denied(1, db)

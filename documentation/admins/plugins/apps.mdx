@@ -14,7 +14,7 @@ Admins set up apps in **Admin Panel → Integrations**. Users connect their acco
 
 | App | Products | What you set up in the vendor's console |
 | --- | --- | --- |
-| **Google Workspace** | Gmail, Drive, Docs, Sheets, Slides, Calendar, Tasks | An OAuth client in Google Cloud |
+| **Google Workspace** | Gmail, Drive, Docs, Sheets, Slides, Calendar, Tasks | An OAuth client in Google Cloud, or [managed sign-in](#managed-google-sign-in-on-self-hosted-onyx) for enrolled installations |
 | **GitHub** | GitHub | An OAuth app in GitHub |
 | **HubSpot** | HubSpot | An MCP connector in HubSpot |
 | **Slack** | Slack | A Slack app |
@@ -37,6 +37,25 @@ To connect an application that is not in the catalog, add its MCP server (see [M
 - **Customize → Integrations** always sets up a private app for the user who adds it, also for an admin. To share it later, an admin opens it in **Admin Panel → Integrations**. To set up an app for your organization, use **Admin Panel → Integrations**.
 - An app that needs an OAuth app of your organization, such as Slack, does not show in **Customize → Integrations** for any user. An admin sets it up in **Admin Panel → Integrations**.
 - You can set up an app of the catalog more than once. Each setup is its own integration.
+
+## Managed Google sign-in on self-hosted Onyx
+
+This pilot requires enrollment with Onyx and a paid subscription or an active trial. You can also use your own Google OAuth client. Use your own client if you need Tasks.
+
+Set `WEB_DOMAIN` to your public HTTPS origin. Enable [credential encryption](/deployment/configuration/configuration) on the API server and workers.
+
+1. In the backend environment, run `python -m onyx.integrations.broker_config TENANT_ID /secure/onyx-google.json`. Use the tenant ID from Onyx and a new file in a private directory.
+2. Ask Onyx to verify the tenant ID and HTTPS address for the pilot. Keep the file private. It contains the installation signing key.
+3. Mount the same file read-only on the API server and workers. Set `ONYX_GOOGLE_BROKER_FILE` to its path in each container. Restart the API server and workers.
+4. After Onyx approves the address, follow [Set up an app](#set-up-an-app). Select **Google Workspace** and **Onyx's client**. Choose Gmail, Drive, Docs, Sheets, Slides, or Calendar. Skip the Google Cloud client setup.
+
+At first sign-in, Onyx registers the public key automatically. The installation uses its current license to sign a proof. The license stays on the installation during this step. If you replace the signing key, contact Onyx to reset the registration.
+
+When you connect, check the installation address before you continue to Google. Your installation stores an encrypted refresh credential and temporary Google access tokens. To renew access, it sends the encrypted credential to the Onyx service. The service decrypts it in memory and exchanges it with Google. The service does not save the refresh token. Its operator can use the permissions you grant. Connect only to an installation you trust.
+
+On a self-hosted installation with managed sign-in, members must reconnect after you add or remove a Google Workspace product.
+
+If your subscription or trial ends, Onyx stops issuing new tokens. An existing token can work until it expires. Disconnecting stops renewal for that connection. To remove access across connections, review the permissions in your Google Account.
 
 ## Set up an app
 
@@ -212,12 +231,16 @@ On Onyx Cloud, admins set up each app in **Admin Panel → Integrations**, as on
 
 | App | Products | Sign-in |
 | --- | --- | --- |
-| **Google Workspace** | Calendar, Docs, Sheets, Slides | The OAuth app of Onyx |
+| **Google Workspace** | Calendar, Docs, Sheets, Slides. Enrolled paid and trial workspaces can also use Gmail and Drive. | The OAuth app of Onyx |
 | **GitHub** | GitHub | The OAuth app of Onyx |
 | **Linear** | Linear | The sign-in registers Onyx with Linear |
 | **Notion** | Notion | The sign-in registers Onyx with Notion |
 
-Gmail, Drive and Tasks need the Google OAuth client of your organization. They show **Needs your own OAuth app.** To use them, go to the sign-in of the setup page of Google Workspace, select **Enter client ID and secret** under **OAuth Client**, and do the [Google Workspace steps](#vendor-console-steps).
+For **Google Workspace**, expand **Apps** to check which products your workspace can use with **Onyx's client**. Tasks requires your own client. If a product shows **Needs your own OAuth app**, select **Enter client ID and secret** under **OAuth Client**. Follow the [Google Workspace steps](#vendor-console-steps) for all products you select.
+
+When available, **Onyx's client** can search and read existing Drive files. Drive actions can change only files the app created or that you explicitly authorized for the app. Finding a file in search does not grant write access. The Docs, Sheets, and Slides permissions separately allow edits to existing files.
+
+When you connect, review the permissions on the Google consent screen. Onyx uses these permissions to run actions and can send results to the AI provider. See the [Onyx privacy policy](https://onyx.app/legal/privacy-policy).
 
 Slack and HubSpot also need the OAuth app of your organization on Onyx Cloud. Set them up as on self-hosted Onyx.
 

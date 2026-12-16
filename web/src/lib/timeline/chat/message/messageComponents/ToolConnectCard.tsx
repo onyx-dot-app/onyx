@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import GoogleWorkspaceNotice from "@/sections/integrations/GoogleWorkspaceNotice";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { Button, Text } from "@opal/components";
@@ -189,7 +190,11 @@ export default function ToolConnectCard({
         title={title}
         announcement={title}
         subtitle={subtitle}
-        body={null}
+        body={
+          !connected && integration?.catalog_key === "google_workspace" ? (
+            <GoogleWorkspaceNotice />
+          ) : null
+        }
         // In the footer, so that a failure shows on a folded card too.
         footerSummary={
           failure && (

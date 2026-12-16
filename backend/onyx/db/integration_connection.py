@@ -12,7 +12,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import IntegrationConnectionStatus
-from onyx.db.models import IntegrationConnection, IntegrationOAuthClient
+from onyx.db.models import (
+    IntegrationBrokerGrant,
+    IntegrationConnection,
+    IntegrationOAuthClient,
+)
 
 
 def get_connection(
@@ -158,6 +162,19 @@ def upsert_connection__no_commit(
         },
     ).returning(IntegrationConnection.id)
     connection_id = db_session.execute(stmt).scalar_one()
+    # Upserts reuse the connection ID. Detach the previous grant even when
+    # replacing it with a customer-managed credential.
+    db_session.execute(
+        update(IntegrationBrokerGrant)
+        .where(IntegrationBrokerGrant.connection_id == connection_id)
+        .values(connection_id=None, retry_at=func.now())
+    )
+    if grant_id := secret.get("broker_grant_id"):
+        db_session.execute(
+            insert(IntegrationBrokerGrant).values(
+                connection_id=connection_id, grant_id=grant_id, activated=False
+            )
+        )
     db_session.flush()
     connection = db_session.get(IntegrationConnection, connection_id)
     if connection is None:
@@ -273,3 +290,59 @@ def set_oauth_client_credentials__no_commit(
     oauth_client.registration = registration  # ty: ignore[invalid-assignment]
     oauth_client.legacy_format = None
     db_session.flush()
+
+
+def claimable_broker_grant(
+    db_session: Session, connection_id: int | None
+) -> tuple[IntegrationBrokerGrant, bool] | None:
+    # ON DELETE SET NULL also covers removal by user or integration cascade.
+    stale = or_(
+        IntegrationBrokerGrant.connection_id.is_(None),
+        IntegrationConnection.status == IntegrationConnectionStatus.NEEDS_RECONNECT,
+    )
+    stmt = (
+        select(IntegrationBrokerGrant, stale)
+        .outerjoin(IntegrationConnection)
+        .where(
+            or_(stale, IntegrationBrokerGrant.activated.is_(False)),
+            IntegrationBrokerGrant.retry_at <= func.now(),
+        )
+        .order_by(IntegrationBrokerGrant.retry_at)
+        .limit(1)
+        .with_for_update(of=IntegrationBrokerGrant, skip_locked=True)
+    )
+    if connection_id is not None:
+        stmt = stmt.where(IntegrationBrokerGrant.connection_id == connection_id)
+    return db_session.execute(stmt).tuples().one_or_none()
+
+
+def finish_broker_grant__no_commit(
+    db_session: Session, record_id: int, *, release: bool
+) -> None:
+    current = db_session.get(IntegrationBrokerGrant, record_id, with_for_update=True)
+    if current is None:
+        return
+    if release:
+        db_session.delete(current)
+    else:
+        current.activated = True
+        current.retry_at = func.now()
+
+
+def reject_broker_activation__no_commit(
+    db_session: Session,
+    record_id: int,
+    connection_id: int,
+    reason: str,
+) -> None:
+    # A reconnect can replace the grant while the network request runs.
+    connection = get_connection_by_id(db_session, connection_id, for_update=True)
+    current = db_session.get(IntegrationBrokerGrant, record_id, with_for_update=True)
+    if (
+        connection is not None
+        and current is not None
+        and current.connection_id == connection_id
+        and not current.activated
+    ):
+        mark_connection_needs_reconnect__no_commit(db_session, connection, reason)
+        current.retry_at = func.now()

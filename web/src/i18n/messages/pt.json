@@ -17157,6 +17157,7 @@
         }
       },
       "connection": {
+        "googleWorkspacePrivacy": "O Onyx usa suas permissões do Google para ler ou alterar dados quando um agente executa uma ação. Seu provedor de IA pode receber os resultados. [Política de privacidade]({url})",
         "connected": "{name} conectada.",
         "disconnected": "{name} desconectada.",
         "failed": "Não foi possível conectar. Tente novamente.",

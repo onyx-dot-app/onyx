@@ -17157,6 +17157,7 @@
         }
       },
       "connection": {
+        "googleWorkspacePrivacy": "当智能体执行操作时，Onyx 会使用您授予的 Google 权限读取或修改数据。您的 AI 提供商可能会收到操作结果。[隐私政策]({url})",
         "connected": "已连接 {name}。",
         "disconnected": "已断开 {name}。",
         "failed": "无法连接。请重试。",

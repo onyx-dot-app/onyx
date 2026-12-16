@@ -900,6 +900,10 @@ test("a personal setup of an app with more than one app adds only the chosen app
   const u = user();
 
   await u.click(await screen.findByRole("button", { name: /2 apps/ }));
+  expect(screen.getByRole("link", { name: "Privacy policy" })).toHaveAttribute(
+    "href",
+    "https://onyx.app/legal/privacy-policy"
+  );
   const drive = await screen.findByRole("checkbox", { name: "Drive" });
   expect(drive).toHaveAttribute("aria-disabled", "true");
   expect(

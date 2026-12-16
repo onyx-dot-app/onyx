@@ -57,6 +57,7 @@ from onyx.db.models import (
 from onyx.db.users import fetch_user_by_id, reload_oauth_account
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations import broker_client, broker_flow
 from onyx.integrations.connection_models import (
     ONYX_LOGIN_UNAVAILABLE_REASON,
     SIGN_IN_EXPIRED_REASON,
@@ -81,6 +82,8 @@ from onyx.integrations.integration_catalog import (
     catalog_entry_of,
     catalog_product_of,
     load_mcp_server_config,
+    managed_mcp_access_denied,
+    onyx_client_scopes,
     uses_onyx_client,
 )
 from onyx.integrations.models import CatalogIntegration, McpServerConfig
@@ -174,6 +177,31 @@ def _signed_in(user: User | None) -> User | None:
     return None if user is None or user.is_anonymous else user
 
 
+def broker_binding(
+    client: broker_client.BrokerClient, server_urls: frozenset[str]
+) -> str:
+    return canonical_json_fingerprint(
+        [client.tenant_id, client.origin, client.thumbprint, sorted(server_urls)]
+    )
+
+
+def _bound_broker(
+    integration: Integration, record: ConnectionRecord, db_session: Session
+) -> tuple[broker_client.BrokerClient, frozenset[str]]:
+    client = broker_flow.for_integration(integration, db_session)
+    if (
+        client is None
+        or record.expires_at is None
+        or record.secret.refresh_token is not None
+        or not record.secret.broker_credential
+    ):
+        raise broker_client.BrokerRejected
+    urls = broker_flow.urls(integration, db_session)
+    if broker_binding(client, urls) != record.secret.broker_binding:
+        raise broker_client.BrokerRejected
+    return client, urls
+
+
 def _connection_or_problem(
     integration: Integration,
     connection: IntegrationConnection | None,
@@ -194,6 +222,14 @@ def _connection_or_problem(
             code=ConnectionState.NEEDS_RECONNECT,
             reason=_needs_reconnect_reason(integration, record),
         )
+    if record.secret.broker_grant_id is not None:
+        try:
+            _bound_broker(integration, record, db_session)
+        except broker_client.BrokerRejected:
+            return ConnectionProblem(
+                code=ConnectionState.NEEDS_RECONNECT,
+                reason=SIGN_IN_SETTINGS_CHANGED_REASON,
+            )
     # After a refresh attempt, a token that is still expired is not usable.
     if (
         record.expires_at is not None
@@ -224,6 +260,15 @@ def resolve_connection(
     The caller always gives the acting user: the chat user, the sandbox
     owner, the owner of a scheduled task, or the user a bot resolves. With
     ``refresh=False`` it only reads and never calls the service."""
+    if (
+        integration.kind is IntegrationKind.MCP
+        and integration.auth_method is IntegrationAuthMethod.OAUTH2
+        and managed_mcp_access_denied(integration.id, db_session)
+    ):
+        return ConnectionProblem(
+            code=ConnectionState.NOT_SET_UP,
+            reason=not_set_up_reason(integration),
+        )
     user = _signed_in(acting_user)
     legacy = _may_have_legacy_defaults(integration)
     if integration.auth_mode is IntegrationAuthMode.NONE and not legacy:
@@ -633,7 +678,14 @@ def _still_holds(
         if record.status is IntegrationConnectionStatus.CONNECTED and (
             record.secret.access_token,
             record.secret.refresh_token,
-        ) == (secret.access_token, secret.refresh_token):
+            record.secret.broker_grant_id,
+            record.secret.broker_credential,
+        ) == (
+            secret.access_token,
+            secret.refresh_token,
+            secret.broker_grant_id,
+            secret.broker_credential,
+        ):
             return True
     logger.info(
         "integration_connection.refresh.superseded connection_id=%s", connection.id
@@ -696,6 +748,7 @@ def _refresh_connection(
         update={
             "access_token": grant.secret.access_token,
             "refresh_token": grant.secret.refresh_token or secret.refresh_token,
+            "broker_credential": grant.secret.broker_credential,
             "token_type": grant.secret.token_type or secret.token_type,
             "fields": {**secret.fields, **grant.secret.fields},
         }
@@ -722,6 +775,34 @@ def _request_refreshed_grant(
     db_session: Session,
 ) -> RefreshedGrant:
     secret = record.secret
+    if secret.broker_grant_id is not None:
+        try:
+            client, urls = _bound_broker(integration, record, db_session)
+            _, scopes = broker_flow.selection(urls)
+            grant = broker_client.refresh(
+                client,
+                secret.broker_grant_id,
+                credential=secret.broker_credential or "",
+                scopes=scopes,
+            )
+        except broker_client.BrokerUnavailable:
+            raise _RefreshTemporaryError(
+                "Google sign-in is temporarily unavailable"
+            ) from None
+        except broker_client.PaidAccessRequired:
+            raise _RefreshPermanentError(
+                "Managed Google sign-in requires a paid subscription or an active trial."
+            ) from None
+        except broker_client.BrokerRejected:
+            raise _RefreshPermanentError(SIGN_IN_EXPIRED_REASON) from None
+        return RefreshedGrant(
+            secret=ConnectionSecret(
+                access_token=grant.access_token.get_secret_value(),
+                broker_credential=grant.credential.get_secret_value(),
+                token_type="Bearer",
+            ),
+            expires_in=grant.expires_at - datetime.now(timezone.utc).timestamp(),
+        )
     oauth_client = get_oauth_client(db_session, integration.id)
     if oauth_client is None:
         raise _RefreshTemporaryError("the integration has no OAuth client")
@@ -911,8 +992,10 @@ def _client_credentials_grant(oauth_client: IntegrationOAuthClient) -> Refreshed
 
 
 def _can_renew(integration: Integration, secret: ConnectionSecret) -> bool:
-    return bool(secret.refresh_token) or (
-        integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
+    return (
+        secret.broker_grant_id is not None
+        or bool(secret.refresh_token)
+        or (integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS)
     )
 
 
@@ -1039,7 +1122,7 @@ def onyx_client_entry_of(
 
 
 def mcp_sign_in_scopes(
-    server_urls: Sequence[str], *, strict: bool = False
+    server_urls: Sequence[str], *, strict: bool = False, onyx: bool = False
 ) -> tuple[list[str], bool]:
     """The scopes that a discovery sign-in of an MCP integration asks for:
     for each server that is on, the scopes that its catalog product declares,
@@ -1052,7 +1135,15 @@ def mcp_sign_in_scopes(
     undeclared: list[str] = []
     for url in server_urls:
         match = catalog_product_of(url)
-        if match is not None and match.product.scopes is not None:
+        if onyx:
+            scopes = onyx_client_scopes(match.product) if match is not None else None
+            if scopes is None:
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    "Onyx's OAuth client cannot connect this product.",
+                )
+            declared.extend(scopes)
+        elif match is not None and match.product.scopes is not None:
             declared.extend(match.product.scopes)
         else:
             undeclared.append(url)

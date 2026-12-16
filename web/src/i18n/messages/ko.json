@@ -17157,6 +17157,7 @@
         }
       },
       "connection": {
+        "googleWorkspacePrivacy": "에이전트가 작업을 실행하면 Onyx가 Google 권한을 사용하여 데이터를 읽거나 변경합니다. 결과가 AI 제공업체에 전송될 수 있습니다. [개인정보 처리방침]({url})",
         "connected": "{name}을(를) 연결했습니다.",
         "disconnected": "{name} 연결을 해제했습니다.",
         "failed": "연결할 수 없습니다. 다시 시도하세요.",

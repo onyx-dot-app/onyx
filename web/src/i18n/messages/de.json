@@ -17157,6 +17157,7 @@
         }
       },
       "connection": {
+        "googleWorkspacePrivacy": "Onyx nutzt Ihre Google-Berechtigungen, um bei Aktionen eines Agenten Daten zu lesen oder zu ändern. Ihr KI-Anbieter kann die Ergebnisse erhalten. [Datenschutzerklärung]({url})",
         "connected": "{name} verbunden.",
         "disconnected": "{name} getrennt.",
         "failed": "Verbindung fehlgeschlagen. Versuchen Sie es erneut.",

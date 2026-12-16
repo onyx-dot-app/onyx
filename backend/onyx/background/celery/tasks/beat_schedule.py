@@ -548,6 +548,16 @@ if not MULTI_TENANT:
     tasks_to_schedule.extend(
         [
             {
+                "name": "reconcile-broker-grants",
+                "task": OnyxCeleryTask.RECONCILE_BROKER_GRANTS,
+                "schedule": timedelta(seconds=30),
+                "options": {
+                    "queue": OnyxCeleryQueues.PRIMARY,
+                    "priority": OnyxCeleryPriority.MEDIUM,
+                    "expires": 30,
+                },
+            },
+            {
                 "name": "cleanup-oauth-provider-clients",
                 "task": OnyxCeleryTask.CLEANUP_OAUTH_PROVIDER_CLIENTS,
                 "schedule": timedelta(days=1),
