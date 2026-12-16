@@ -17,7 +17,7 @@ interface HeaderPrimaryButtonProps {
  * the label and look of the action that was clicked, shows its loader and
  * ignores clicks, so it does not flash. */
 export default function HeaderPrimaryButton({
-  action: { focusRef, pending, ariaLabel, tooltip, onClick, ...kind },
+  action: { focusRef, pending, tooltip, onClick, ...kind },
 }: HeaderPrimaryButtonProps) {
   const t = useTranslations("customize.skills.menu");
   const toggledOn = "on" in kind && kind.on;
@@ -32,6 +32,8 @@ export default function HeaderPrimaryButton({
         ? (kind.onLabel ?? t("uninstall"))
         : (kind.offLabel ?? t("install"))
       : kind.label;
+  const ariaLabel =
+    "on" in kind ? (on ? kind.onAriaLabel : kind.offAriaLabel) : kind.ariaLabel;
   return (
     <span ref={focusRef} className="contents">
       <Button

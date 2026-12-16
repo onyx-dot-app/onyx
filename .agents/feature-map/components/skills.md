@@ -361,7 +361,7 @@
   secondary) or a plain primary action on a list page (Add on the
   marketplace list); `{ reason }` shows text such as "Used by" in its place.
   In flight, the button keeps the label and look of the action that was
-  clicked (an optimistic toggle does not flip it), shows its loader and
+  clicked (an optimistic toggle or the refresh after Connect does not flip it), shows its loader and
   ignores clicks, with no disabled state. Then the "…" `overflow` menu, only when it has
   items. Labeled buttons never have an icon; only the gear, the trash and
   the "…" do, and the slot types take no icon. An empty slot takes no space.

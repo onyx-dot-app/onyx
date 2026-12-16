@@ -831,7 +831,9 @@ export interface MyAccountConnect {
 }
 
 /** The user's own connection to an integration: nothing Connect can do,
- * connected, or not connected with Connect as the next step. */
+ * connected, or not connected with Connect as the next step. `busy` is true
+ * while a Connect or a Disconnect is in flight: its refresh can change the
+ * kind before the request ends. */
 export type OwnConnection =
   | { kind: "none" }
   | {
@@ -839,7 +841,7 @@ export type OwnConnection =
       required: boolean;
       /** The installed plugins that need the integration. */
       usedByPlugins: string[];
-      disconnecting: boolean;
+      busy: boolean;
       disconnect: () => void;
     }
   | { kind: "connect"; busy: boolean; connect: () => void };
@@ -913,14 +915,14 @@ export function useMyAccountConnection(
         kind: "connected",
         required: integration.access.required,
         usedByPlugins: integration.used_by_plugins,
-        disconnecting,
+        busy: busy || disconnecting,
         disconnect,
       },
     };
   }
   if (connectStep(integration) !== "sign_in") return none;
   return {
-    account: { kind: "connect", busy, connect },
+    account: { kind: "connect", busy: busy || disconnecting, connect },
     connectAction: {
       icon: SvgPlus,
       label: t("connect"),

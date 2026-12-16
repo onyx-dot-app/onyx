@@ -47,7 +47,6 @@ type HeaderEditAction =
   | (Omit<HeaderIconAction, "onClick"> & { href: string; onClick?: never });
 
 interface HeaderPendingAction {
-  ariaLabel?: string;
   /** More about what the button does, such as that it installs a whole
    * plugin. */
   tooltip?: string;
@@ -68,11 +67,14 @@ export interface HeaderToggleAction extends HeaderPendingAction {
   onLabel?: string | RichStr;
   /** The label while off. @default "Install" */
   offLabel?: string | RichStr;
+  onAriaLabel?: string;
+  offAriaLabel?: string;
 }
 
 /** A primary action that is not a toggle, such as Add on a list page. */
 export interface HeaderPlainAction extends HeaderPendingAction {
   label: string | RichStr;
+  ariaLabel?: string;
 }
 
 export type HeaderPrimaryAction = HeaderToggleAction | HeaderPlainAction;
