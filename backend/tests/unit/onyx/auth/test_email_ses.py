@@ -113,6 +113,49 @@ def test_ses_request_omits_archive_bcc_when_archive_is_false(
         stubber.assert_no_pending_responses()
 
 
+def test_ses_request_uses_punycode_for_non_ascii_domains(
+    ses_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(email_utils, "SES_CONFIGURATION_SET", None)
+    monkeypatch.setattr(
+        email_utils, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@bücher.de",)
+    )
+    with Stubber(ses_client) as stubber:
+        stubber.add_response(
+            "send_email",
+            {"MessageId": "id-4"},
+            {
+                "FromEmailAddress": "Onyx <noreply@xn--mnchen-3ya.de>",
+                "Destination": {
+                    "ToAddresses": ["user@xn--bcher-kva.de"],
+                    "BccAddresses": ["archive@xn--bcher-kva.de"],
+                },
+                "Content": {"Raw": {"Data": ANY}},
+            },
+        )
+        captured: dict[str, Any] = {}
+        original = ses_client.send_email
+
+        def capture(**request: Any) -> Any:
+            captured.update(request)
+            return original(**request)
+
+        with patch.object(ses_client, "send_email", side_effect=capture):
+            email_utils.send_email_with_ses(
+                user_email="user@bücher.de",
+                subject="Welcome",
+                html_body="<p>Hi</p>",
+                text_body="Hi",
+                mail_from="Onyx <noreply@münchen.de>",
+                reply_to="sam@bücher.de",
+            )
+        stubber.assert_no_pending_responses()
+
+    message = message_from_bytes(captured["Content"]["Raw"]["Data"])
+    assert message["To"] == "user@xn--bcher-kva.de"
+    assert message["Reply-To"] == "sam@xn--bcher-kva.de"
+
+
 def test_ses_error_is_raised(ses_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(email_utils, "SES_CONFIGURATION_SET", None)
     with Stubber(ses_client) as stubber:

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from typing import Any
 
 import sendgrid
@@ -424,6 +424,17 @@ def _get_ses_client() -> Any:
         return _ses_client
 
 
+def _to_ses_address(address: str) -> str:
+    """SES needs Punycode for a non-ASCII domain. The stored address keeps
+    its Unicode form."""
+    name, addr = parseaddr(address)
+    local, at, domain = addr.rpartition("@")
+    if not at or domain.isascii():
+        return address
+    ascii_addr = f"{local}@{domain.encode('idna').decode('ascii')}"
+    return formataddr((name, ascii_addr)) if name else ascii_addr
+
+
 def send_email_with_ses(
     user_email: str,
     subject: str,
@@ -439,15 +450,25 @@ def send_email_with_ses(
     A raw MIME message keeps the inline logo that the HTML references."""
     if not mail_from:
         raise ValueError("EMAIL_FROM must be set to send email through SES")
-    msg = _build_mime_message(
-        user_email, subject, html_body, text_body, mail_from, inline_png, reply_to
-    )
-    destination: dict[str, Any] = {"ToAddresses": [user_email]}
     archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
+    to_address = _to_ses_address(user_email)
+    from_address = _to_ses_address(mail_from)
+    msg = _build_mime_message(
+        to_address,
+        subject,
+        html_body,
+        text_body,
+        from_address,
+        inline_png,
+        _to_ses_address(reply_to) if reply_to else None,
+    )
+    destination: dict[str, Any] = {"ToAddresses": [to_address]}
     if archive_bcc_addresses:
-        destination["BccAddresses"] = list(archive_bcc_addresses)
+        destination["BccAddresses"] = [
+            _to_ses_address(address) for address in archive_bcc_addresses
+        ]
     request: dict[str, Any] = {
-        "FromEmailAddress": mail_from,
+        "FromEmailAddress": from_address,
         "Destination": destination,
         "Content": {"Raw": {"Data": msg.as_bytes()}},
     }
