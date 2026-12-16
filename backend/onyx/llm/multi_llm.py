@@ -1463,11 +1463,15 @@ class LitellmLLM(LLM):
                             model_identity_names
                         )
                     )
-                    optional_kwargs["thinking"] = (
-                        {"type": "adaptive", "block_binding": _DROP_MISMATCHED_THINKING}
-                        if drops_mismatched_thinking
-                        else {"type": "adaptive"}
-                    )
+                    # Newer Claude models hide both summaries and tool progress by default.
+                    optional_kwargs["thinking"] = {
+                        "type": "adaptive",
+                        "display": "summarized",
+                    }
+                    if drops_mismatched_thinking:
+                        optional_kwargs["thinking"]["block_binding"] = (
+                            _DROP_MISMATCHED_THINKING
+                        )
                 else:
                     budget_tokens: int | None = ANTHROPIC_REASONING_EFFORT_BUDGET.get(
                         reasoning_effort
