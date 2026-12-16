@@ -245,6 +245,9 @@ func TestRunInstallFreshLiteNoPrompt(t *testing.T) {
 	if len(Var(envStr, "USER_AUTH_SECRET")) != 64 {
 		t.Errorf("USER_AUTH_SECRET not generated: %q", Var(envStr, "USER_AUTH_SECRET"))
 	}
+	if len(Var(envStr, codeInterpreterAPIKey)) != 64 {
+		t.Errorf("%s not generated: %q", codeInterpreterAPIKey, Var(envStr, codeInterpreterAPIKey))
+	}
 	if Var(envStr, "FILE_STORE_BACKEND") != "postgres" || Var(envStr, "COMPOSE_PROFILES") != "" {
 		t.Error("lite .env adjustments missing")
 	}
@@ -1128,5 +1131,28 @@ func TestInstallMissingFileAtRefDoesNotDisableFetching(t *testing.T) {
 	}
 	if string(craft) == upstream {
 		t.Error("craft overlay should have come from the embedded copy")
+	}
+}
+
+func TestEnsureCodeInterpreterAPIKey(t *testing.T) {
+	// An install from before the key gets one, in place of the template's
+	// commented placeholder.
+	got := ensureCodeInterpreterAPIKey("IMAGE_TAG=v1.0.0\n# CODE_INTERPRETER_API_KEY=\n")
+	if key := Var(got, codeInterpreterAPIKey); len(key) != 64 {
+		t.Errorf("key not generated: %q", got)
+	}
+	if strings.Count(got, codeInterpreterAPIKey+"=") != 1 {
+		t.Errorf("placeholder not replaced: %q", got)
+	}
+
+	// A .env without the placeholder gets the key appended.
+	if key := Var(ensureCodeInterpreterAPIKey("IMAGE_TAG=v1.0.0\n"), codeInterpreterAPIKey); len(key) != 64 {
+		t.Errorf("key not appended: %q", key)
+	}
+
+	// A key that is set stays, so Onyx and the service keep the same one.
+	kept := "CODE_INTERPRETER_API_KEY=user-chosen-key\n"
+	if got := ensureCodeInterpreterAPIKey(kept); got != kept {
+		t.Errorf("existing key changed: %q", got)
 	}
 }

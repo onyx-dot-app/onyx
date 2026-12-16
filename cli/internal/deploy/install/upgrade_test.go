@@ -69,6 +69,9 @@ func TestUpgradeRewritesOnlyImageTag(t *testing.T) {
 	if Var(gotStr, "USER_AUTH_SECRET") != Var(customized, "USER_AUTH_SECRET") {
 		t.Error("USER_AUTH_SECRET changed on upgrade")
 	}
+	if key := Var(gotStr, codeInterpreterAPIKey); key == "" || key != Var(customized, codeInterpreterAPIKey) {
+		t.Errorf("%s changed on upgrade: %q", codeInterpreterAPIKey, key)
+	}
 
 	// Managed files refreshed to the target ref.
 	compose, _ := os.ReadFile(filepath.Join(root, "deployment", "docker-compose.yml"))

@@ -1734,6 +1734,9 @@ DEFAULT_LLM_OUTPUT_COST_PER_MTOK = max(
 CODE_INTERPRETER_BASE_URL = os.environ.get(
     "CODE_INTERPRETER_BASE_URL", "http://localhost:8000"
 )
+# Sent as "Authorization: Bearer <key>" on every request. Code Interpreter
+# 0.5.0+ requires it on /v1; older servers ignore the header.
+CODE_INTERPRETER_API_KEY = os.environ.get("CODE_INTERPRETER_API_KEY") or None
 
 CODE_INTERPRETER_DEFAULT_TIMEOUT_MS = int(
     os.environ.get("CODE_INTERPRETER_DEFAULT_TIMEOUT_MS") or 60_000

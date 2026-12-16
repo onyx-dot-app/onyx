@@ -177,6 +177,47 @@ Inject metrics auth only into pods that expose the protected endpoint.
 {{- end }}
 
 {{/*
+Code Interpreter API key for the pods that call the code-interpreter service.
+The Secret name and key follow the code-interpreter subchart (0.5.0+): its
+auth.existingSecret, else the Secret it generates, <subchart fullname>-api-key.
+The generated Secret is optional, because subchart releases before 0.5.0 do
+not create it. Without the key, the client sends no Authorization header.
+*/}}
+{{- define "onyx.codeInterpreterApiKeyEnv" -}}
+{{- if dig "enabled" false (.Values.codeInterpreter | default dict) }}
+{{- $ci := index .Values "code-interpreter" | default dict }}
+{{- $auth := $ci.auth | default dict }}
+{{- if not $auth.allowUnauthenticated }}
+{{- $secretName := $auth.existingSecret }}
+{{- $secretKey := $auth.existingSecretKey | default "api-key" }}
+{{- $optional := false }}
+{{- if not $secretName }}
+{{- $fullname := "" }}
+{{- if $ci.fullnameOverride }}
+{{- $fullname = $ci.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := $ci.nameOverride | default "code-interpreter" }}
+{{- if contains $name .Release.Name }}
+{{- $fullname = .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $fullname = printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- $secretName = printf "%s-api-key" $fullname }}
+{{- $secretKey = "api-key" }}
+{{- $optional = true }}
+{{- end }}
+- name: CODE_INTERPRETER_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secretName | quote }}
+      key: {{ $secretKey | quote }}
+      optional: {{ $optional }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Helpers for mounting a psql convenience script into pods.
 */}}
 {{- define "onyx.pgInto.enabled" -}}

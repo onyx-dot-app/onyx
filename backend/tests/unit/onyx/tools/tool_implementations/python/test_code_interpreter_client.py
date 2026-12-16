@@ -8,6 +8,7 @@ convert the batch response into the same stream-event interface.
 
 from __future__ import annotations
 
+import io
 import time
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -16,6 +17,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
+from requests.adapters import HTTPAdapter
 
 from onyx.tools.tool_implementations.python import code_interpreter_client as cic
 from onyx.tools.tool_implementations.python.code_interpreter_client import (
@@ -947,3 +949,108 @@ def test_execute_gives_up_when_wake_up_is_past_the_budget() -> None:
 
     # Budget ends at t=140; waking at t=139 leaves 1s, below the 5s minimum.
     assert post.call_count == 1
+
+
+# ---------------------------------------------------------------------------
+# API key header
+# ---------------------------------------------------------------------------
+
+_BASE_URL = "http://ci.test"
+_API_KEY = "k" * 48
+
+
+def _capture_sent_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[requests.PreparedRequest]:
+    """Answer every request at the transport layer and record what was sent,
+    so the test sees the headers that ``requests`` puts on the wire."""
+    sent: list[requests.PreparedRequest] = []
+
+    def fake_send(
+        _adapter: HTTPAdapter,
+        request: requests.PreparedRequest,
+        **_kwargs: object,
+    ) -> requests.Response:
+        sent.append(request)
+        response = requests.Response()
+        response.status_code = 200
+        response.request = request
+        response.url = request.url or ""
+        url = request.url or ""
+        if url.endswith("/health"):
+            body = b'{"status": "ok", "version": "0.5.0"}'
+        elif url.endswith("/v1/files"):
+            body = b'{"file_id": "f1"}'
+        elif url.endswith("/v1/sessions"):
+            body = b'{"session_id": "s1", "expires_at": 0}'
+        elif url.endswith(("/bash", "/v1/execute")):
+            body = (
+                b'{"stdout": "", "stderr": "", "exit_code": 0, "timed_out": false,'
+                b' "duration_ms": 1, "files": []}'
+            )
+        elif url.endswith("/v1/execute/stream"):
+            body = (
+                b"event: result\n"
+                b'data: {"exit_code": 0, "timed_out": false, "duration_ms": 1,'
+                b' "files": []}\n\n'
+            )
+        else:
+            body = b"{}"
+        response.raw = io.BytesIO(body)
+        response.encoding = "utf-8"
+        return response
+
+    monkeypatch.setattr(HTTPAdapter, "send", fake_send)
+    return sent
+
+
+def _call_every_endpoint() -> None:
+    with CodeInterpreterClient(base_url=_BASE_URL) as client:
+        client.health()
+        client.execute("print(1)")
+        list(client.execute_streaming("print(1)"))
+        client.upload_file(b"data", "a.txt")
+        client.download_file("f1")
+        client.delete_file("f1")
+        session = client.create_session()
+        client.execute_bash_in_session(session.session_id, "ls")
+        client.delete_session(session.session_id)
+
+
+def test_every_request_sends_bearer_key_when_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cic, "CODE_INTERPRETER_API_KEY", _API_KEY)
+    sent = _capture_sent_requests(monkeypatch)
+
+    _call_every_endpoint()
+
+    paths = {request.path_url for request in sent}
+    assert {
+        "/health",
+        "/v1/execute",
+        "/v1/execute/stream",
+        "/v1/files",
+        "/v1/files/f1",
+        "/v1/sessions",
+        "/v1/sessions/s1",
+        "/v1/sessions/s1/bash",
+    } <= paths
+    for request in sent:
+        assert request.headers["Authorization"] == f"Bearer {_API_KEY}", (
+            request.path_url
+        )
+
+
+@pytest.mark.parametrize("unset_value", [None, ""])
+def test_no_authorization_header_when_key_unset(
+    monkeypatch: pytest.MonkeyPatch, unset_value: str | None
+) -> None:
+    monkeypatch.setattr(cic, "CODE_INTERPRETER_API_KEY", unset_value)
+    sent = _capture_sent_requests(monkeypatch)
+
+    _call_every_endpoint()
+
+    assert sent
+    for request in sent:
+        assert "Authorization" not in request.headers, request.path_url

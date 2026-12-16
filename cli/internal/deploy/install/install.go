@@ -855,6 +855,7 @@ func (in *installer) createFreshEnv(envPath, tag string) (string, int, error) {
 	}
 
 	env = SetVar(env, "USER_AUTH_SECRET", `"`+randomHex(32)+`"`)
+	env = ensureCodeInterpreterAPIKey(env)
 	// A pinned older tag runs MinIO from MINIO_ROOT_* alone, so both pairs match.
 	accessKey, secretKey := randomHex(16), randomHex(32)
 	env = SetVar(env, "MINIO_ROOT_USER", accessKey)
@@ -1014,10 +1015,25 @@ func (in *installer) reconfigureExistingEnv(envPath, updateTag string) (string, 
 			Var(env, "COMPOSE_PROFILES"), Var(env, "FILE_STORE_BACKEND"))
 	}
 
+	env = ensureCodeInterpreterAPIKey(env)
+
 	if err := os.WriteFile(envPath, []byte(env), 0600); err != nil {
 		return "", 0, fmt.Errorf("failed to write .env: %w", err)
 	}
 	return effectiveTag, hostPort, nil
+}
+
+// codeInterpreterAPIKey is the key Onyx and the code-interpreter service share.
+// code-interpreter 0.5.0+ does not start without it; older releases ignore it.
+const codeInterpreterAPIKey = "CODE_INTERPRETER_API_KEY"
+
+// ensureCodeInterpreterAPIKey generates the key when .env has none, and keeps
+// a key that is already set.
+func ensureCodeInterpreterAPIKey(env string) string {
+	if Var(env, codeInterpreterAPIKey) != "" {
+		return env
+	}
+	return SetVarUncomment(env, codeInterpreterAPIKey, randomHex(32))
 }
 
 // guardRunningServices reports whether the deployment's services are up, and

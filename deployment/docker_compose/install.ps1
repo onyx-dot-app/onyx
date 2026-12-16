@@ -1016,6 +1016,12 @@ function Main {
         Print-Info "You can customize .env later for AI models, domain settings, and Craft."
     }
 
+    # New and existing installs: code-interpreter 0.5.0+ does not start without this key.
+    if (-not (Get-EnvFileValue -Path $envFile -Key "CODE_INTERPRETER_API_KEY")) {
+        Set-EnvFileValue -Path $envFile -Key "CODE_INTERPRETER_API_KEY" -Value (New-SecureSecret) -Uncomment
+        Print-Success "Generated CODE_INTERPRETER_API_KEY"
+    }
+
     # Clean up stale lite overlay if standard mode was selected
     if (-not $script:LiteMode -and (Test-Path $liteOverlayPath)) {
         Remove-Item -Force $liteOverlayPath
