@@ -308,13 +308,21 @@ class DirectoryConnector(
         self._validate_relative_path(relative_path)
         return f"directory://{self.source_id}/{quote(relative_path, safe='/')}"
 
-    def _source_link(self, normalized_relative_path: str) -> str | None:
-        """Link for an already display-normalized path (see
-        _normalize_relative_path). It is not a native path, so it is not
-        normalized or validated again."""
+    def _source_link(self, relative_path: str) -> str | None:
+        """Link into the directory tree served at ``link_base_url``.
+
+        Contract: ``link_base_url`` is a URL base for the NATIVE directory
+        tree (the names the filesystem stores), so the link is built from the
+        native relative path and percent-encoded per segment: ``/`` stays the
+        URL path separator, a literal backslash becomes ``%5C`` and is never
+        rewritten into a separator. Building the link from the
+        display-normalized path instead would turn a native ``\\notes.txt``
+        into an empty path segment (``.../docs//notes.txt``), which
+        identifies a different resource. The caller already validated the
+        native path (see _absolute_path); it is not validated again here."""
         if self.link_base_url is None:
             return None
-        return f"{self.link_base_url}/{quote(normalized_relative_path, safe='/')}"
+        return f"{self.link_base_url}/{quote(relative_path, safe='/')}"
 
     def _relative_path_from_failure(self, failure: ConnectorFailure) -> str | None:
         if failure.failed_document is None or not failure.failed_document.document_link:
@@ -397,7 +405,7 @@ class DirectoryConnector(
         normalized = self._normalize_relative_path(relative_path)
         absolute_path = self._absolute_path(relative_path)
         document_id = self._document_id(relative_path)
-        source_link = self._source_link(normalized)
+        source_link = self._source_link(relative_path)
 
         def no_follow_opener(path: str, flags: int) -> int:
             fd = os.open(path, flags | os.O_NOFOLLOW)
