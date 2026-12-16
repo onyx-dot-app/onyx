@@ -13,7 +13,8 @@ ADD COLUMN with a constant default rewrites no row. It takes an ACCESS
 EXCLUSIVE lock on api_key for an instant, and the lock lasts until this
 schema's migration transaction commits. Each add runs with a short
 lock_timeout and retries, so authentication reads do not queue long behind a
-waiting ALTER TABLE.
+waiting ALTER TABLE. Creating api_key__persona locks api_key and persona
+for its foreign keys, so it waits the same way.
 """
 
 import sqlalchemy as sa
@@ -55,22 +56,34 @@ def upgrade() -> None:
         ),
         "Adding can_read_chat_history to api_key",
     )
-    op.create_table(
-        "api_key__persona",
-        sa.Column("api_key_id", sa.Integer(), nullable=False),
-        sa.Column("persona_id", sa.Integer(), nullable=False),
-        sa.ForeignKeyConstraint(["api_key_id"], ["api_key.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["persona_id"], ["persona.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("api_key_id", "persona_id"),
-    )
-    op.create_index(
-        "ix_api_key__persona_persona_id", "api_key__persona", ["persona_id"]
+
+    def create_api_key__persona() -> None:
+        op.create_table(
+            "api_key__persona",
+            sa.Column("api_key_id", sa.Integer(), nullable=False),
+            sa.Column("persona_id", sa.Integer(), nullable=False),
+            sa.ForeignKeyConstraint(["api_key_id"], ["api_key.id"], ondelete="CASCADE"),
+            sa.ForeignKeyConstraint(["persona_id"], ["persona.id"], ondelete="CASCADE"),
+            sa.PrimaryKeyConstraint("api_key_id", "persona_id"),
+        )
+        op.create_index(
+            "ix_api_key__persona_persona_id", "api_key__persona", ["persona_id"]
+        )
+
+    # The foreign keys lock api_key and persona.
+    with_bounded_lock_wait(
+        op.get_bind(), create_api_key__persona, "Creating api_key__persona"
     )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_api_key__persona_persona_id", table_name="api_key__persona")
-    op.drop_table("api_key__persona")
+    def drop_api_key__persona() -> None:
+        op.drop_index("ix_api_key__persona_persona_id", table_name="api_key__persona")
+        op.drop_table("api_key__persona")
+
+    with_bounded_lock_wait(
+        op.get_bind(), drop_api_key__persona, "Dropping api_key__persona"
+    )
     with_bounded_lock_wait(
         op.get_bind(),
         lambda: op.drop_column("api_key", "can_read_chat_history"),

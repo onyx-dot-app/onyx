@@ -35,13 +35,14 @@ Add these few lines to your website:
 <onyx-chat-widget
   backend-url="https://cloud.onyx.app/api"
   api-key="your_api_key_here"
+  agent-id="42"
   mode="launcher"
 >
 </onyx-chat-widget>
 ```
 
 <Warning>
-  **The widget's API key is visible in client-side code.** Give the key no groups, restrict it to the widget's agent, and turn its chat history off. See [API Key Security](/deployment/configuration/website_widget#api-key-security).
+  **The widget's API key is visible in client-side code.** Give the key no groups, restrict it to the widget's agent, and turn its chat history off. Set `agent-id` to that agent's ID. See [API Key Security](/deployment/configuration/website_widget#api-key-security).
 </Warning>
 
 <Info>
@@ -125,7 +126,8 @@ Before the first message, inline mode shows a compact input bar. Add `start-expa
 ```html
 <onyx-chat-widget
   backend-url="https://cloud.onyx.app/api"
-  api-key="on_abc123">
+  api-key="on_abc123"
+  agent-id="42">
 </onyx-chat-widget>
 ```
 

@@ -1105,7 +1105,9 @@ def bind_run_store(
             use_memories=setup.use_memories,
             on_root_drained=on_root_drained,
             on_root_restored=on_root_restored,
-            question_tool=lambda response_id, shape: QuestionTool(
+            question_tool=None
+            if setup.search_only
+            else lambda response_id, shape: QuestionTool(
                 shape,
                 tenant_id=tenant_id,
                 chat_session_id=setup.chat_session_id,
@@ -1114,10 +1116,12 @@ def bind_run_store(
             has_unread_agent_result=partial(
                 _has_unread_agent_result, tenant_id, setup.chat_session_id
             ),
-            schedule_tools=_schedule_tools(setup, user),
+            schedule_tools=None if setup.search_only else _schedule_tools(setup, user),
             chat_skills=setup.chat_skills,
             attach_tool_hooks=attach_tool_hooks,
             connections=connections,
+            # A run saved before its key was restricted continues restricted.
+            with_subagents=not setup.search_only,
             subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
                 llm=llm,

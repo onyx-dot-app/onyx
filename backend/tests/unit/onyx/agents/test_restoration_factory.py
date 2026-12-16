@@ -802,3 +802,53 @@ def test_a_resumed_chat_reads_memory_only_while_this_turn_allows_it(
     ).feature
     assert isinstance(rebuilt, ChatFeature)
     assert rebuilt.inject_memories is use_memories
+
+
+def test_a_root_restored_for_a_restricted_key_gets_no_agent_or_scheduled_tools() -> (
+    None
+):
+    """A run saved before its API key was restricted continues restricted:
+    the turn passes no scheduled task tools and no agent tools."""
+    llm = ScriptedLLM([Delta(content="done")])
+    original = ChatFeature(
+        create_subagent=lambda: _chat_feature(llm).agent(AgentState()),
+        messages=[],
+        tools=[EchoTool()],
+        code_mode=False,
+        custom_agent_prompt=None,
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=None,
+        llm=llm,
+        schedule_tools=partial(scheduled_task_tools, user_id=uuid4(), can_ask=True),
+    )
+    saved = {tool.name for tool in callable_tools(original.application_tools)}
+    assert "list_agents" in saved
+    assert saved & SCHEDULE_TOOL_NAMES
+    state = original.capture_state().model_dump(mode="json")
+
+    rebuilt = restore_chat_agent(
+        _suspended(original.agent(AgentState()), state),
+        0,
+        llm=llm,
+        tools=[EchoTool()],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        agent_types=lambda _depth: pytest.fail("No agent types"),
+        schedule_tools=None,
+        with_subagents=False,
+    )
+
+    rebuilt_feature = rebuilt.feature
+    assert isinstance(rebuilt_feature, ChatFeature)
+    assert {
+        tool.name for tool in callable_tools(rebuilt_feature.application_tools)
+    } == {EchoTool().name}

@@ -7,7 +7,7 @@ An embeddable, lightweight chat widget that brings AI-powered conversations to a
 The widget runs in the browser, so whatever credential it holds is visible to the visitor. Pick one of the two modes below.
 
 - **JWT passthrough** — the host page supplies the visitor's own identity-provider token, and each visitor acts as their own Onyx user. No shared secret goes in the page. Use this when the host page already signs the visitor in with the same IdP as Onyx. Single-tenant (self-hosted) deployments only. See [JWT passthrough](https://docs.onyx.app/deployment/configuration/website_widget#jwt-passthrough-self-hosted-only).
-- **API key** — ⚠️ the key is visible in client-side code, so every visitor can use it. Create a service account key with no groups, restrict it to the widget's agent ("Restrict to Specific Agents"), and turn "Can Read Chat History" off. Do not give the widget's agent the Open URL action, and set usage limits.
+- **API key** — ⚠️ the key is visible in client-side code, so every visitor can use it. Create a service account key with no groups, restrict it to the widget's agent ("Restrict to Specific Agents"), and turn "Can Read Chat History" off. Set `agent-id` to that agent's ID. Do not give the widget's agent the Open URL action, and set a spending limit. A restricted key gets only the agent's internal search tool, so other actions, and the headers that `headersProvider` sends to them, do not apply.
 
 ## Features
 
@@ -37,12 +37,13 @@ Add these two lines to your website:
 <onyx-chat-widget
   backend-url="https://cloud.onyx.app/api"
   api-key="your_api_key_here"
+  agent-id="42"
   mode="launcher"
 >
 </onyx-chat-widget>
 ```
 
-That's it! The widget will appear as a floating button in the bottom-right corner.
+Set `agent-id` to an agent that the key allows; without it, the widget uses the default agent. That's it! The widget will appear as a floating button in the bottom-right corner.
 
 ## How It Works
 
@@ -143,7 +144,11 @@ Citations are off by default. While they are off, Onyx strips the citation marke
 **Basic Setup:**
 
 ```html
-<onyx-chat-widget backend-url="https://cloud.onyx.app/api" api-key="on_abc123">
+<onyx-chat-widget
+  backend-url="https://cloud.onyx.app/api"
+  api-key="on_abc123"
+  agent-id="42"
+>
 </onyx-chat-widget>
 ```
 
@@ -171,6 +176,7 @@ Citations are off by default. While they are off, Onyx strips the citation marke
   <onyx-chat-widget
     backend-url="https://cloud.onyx.app/api"
     api-key="on_abc123"
+    agent-id="42"
     mode="inline"
   >
   </onyx-chat-widget>
@@ -183,7 +189,7 @@ The widget sends a bearer credential on every backend call. It gets that credent
 
 ### API key
 
-Set the `api-key` attribute. The same key is used for every visitor, so all conversations run as one Onyx service account. Restrict the key to the widget's agent and turn its chat history off; otherwise any visitor can use other agents or read other visitors' chats.
+Set the `api-key` attribute. The same key is used for every visitor, so all conversations run as one Onyx service account. Restrict the key to the widget's agent and turn its chat history off; otherwise any visitor can use other agents or read other visitors' chats. The history setting does not block reading a chat by its ID, so use `tokenProvider` when chats must stay separate between visitors.
 
 ### JWT passthrough (`tokenProvider`)
 
@@ -224,6 +230,8 @@ Assign a `headersProvider` function to send more headers with each request. An O
 ```
 
 The widget calls it before every request. It leaves out a header whose value is empty or not a string, and it does not let the function replace `Authorization` or `Content-Type`.
+
+A key restricted to agents runs only the agent's internal search, and Onyx ignores these headers for it.
 
 Any visitor can change a header that the page sets, so do not use one to control access. To lock a value to the signed-in visitor, set it in a server-side proxy such as [`examples/widget-proxy`](../examples/widget-proxy).
 

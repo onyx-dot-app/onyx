@@ -35,12 +35,21 @@ For how groups and permissions fit together, see [Understanding Permissions](/ad
 
 ## Restricting a Key to Agents
 
-Turn on **Restrict to Specific Agents** and select one or more agents. The key then:
+Turn on **Restrict to Specific Agents** and select one or more agents.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/user_management/api_key_agent_settings.webp"
+  alt="The Create Service Account form with Restrict to Specific Agents on, the Website Widget agent selected, and Can Read Chat History off"
+/>
+
+The key then:
 
 - Can chat only with the selected agents. A chat with another agent, the default agent included, is refused. This also applies to chats that the key started before the restriction.
 - Reaches only the chat API, whatever its groups.
 - Uses the agent's model. A request that names another model is refused.
 - Gets only the agent's internal search tool. The agent's other actions, skills, memories and the code sandbox are not available to the key.
+- Searches only the agent's knowledge. Search filters in the request, such as document sets, are ignored.
 
 Use this for a key that other people can read, such as the key of a [website widget](/deployment/configuration/website_widget#api-key-security).
 
@@ -48,7 +57,11 @@ Use this for a key that other people can read, such as the key of a [website wid
 
 **Can Read Chat History** is on by default, so an application can list its earlier chats and continue one.
 
-Turn it off for a key that many people share. Without chat history, the key cannot list or search its chats, and its chats do not read or save memories. The key can still read and continue a chat when it has the chat's ID.
+Turn it off for a key that many people share. Without chat history, the key cannot list or search its chats, and its chats do not read or save memories. A key that is restricted to agents also keeps its history private in this way.
+
+<Warning>
+  The history setting does not block reading a chat by its ID. Anyone who has the key and a chat's ID can read and continue that chat. Chat IDs are random and cannot be guessed, but a key in public HTML is visible to every visitor. When chats must stay separate between visitors, give each visitor their own credential.
+</Warning>
 
 ## Who Can Manage Service Accounts
 

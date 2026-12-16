@@ -101,7 +101,7 @@ from onyx.db.access import (
     user_can_read_chat_session,
 )
 from onyx.db.action_approval import get_chat_action_approval_for_user
-from onyx.db.api_key import require_api_key_chat_history
+from onyx.db.api_key import fetch_api_key_chat_scope, require_api_key_chat_history
 from onyx.db.approval_request import (
     approval_scope,
     approvals_version,
@@ -2382,6 +2382,14 @@ def submit_pending_chat_message(
 ) -> PendingChatMessage:
     """Submit text for the next step, normal completion, or interruption."""
     chat_session = get_human_input_session(db_session, session_id, user)
+    # A running response takes a sent message without a new turn's checks.
+    key_scope = fetch_api_key_chat_scope(db_session, user)
+    if key_scope is not None:
+        key_scope.check_persona(chat_session.persona_id)
+        key_scope.check_message_input(
+            overrides_model=body.llm_override is not None,
+            has_mentions=bool(body.mentions) or body.deep_research,
+        )
     _reject_while_user_input_waits(db_session, session_id)
     cache = get_cache_backend()
     pending = submit_human_message__no_commit(

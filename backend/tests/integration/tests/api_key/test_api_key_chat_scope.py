@@ -8,12 +8,17 @@ widget does after a page reload.
 """
 
 import re
-from uuid import UUID
+from datetime import datetime, timedelta, timezone
+from uuid import UUID, uuid4
 
 import pytest
 
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DocumentSource
+from onyx.context.search.models import BaseFilters
+from onyx.db.chat_search import users_with_recent_chats
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.memory import write_memory_file
 from onyx.llm.override_models import LLMOverride
 from onyx.server.api_key.models import APIKeyArgs
 from onyx.server.query_and_chat.models import (
@@ -21,6 +26,7 @@ from onyx.server.query_and_chat.models import (
     SendMessageRequest,
 )
 from onyx.tools.constants import OPEN_URL_TOOL_ID, SEARCH_TOOL_ID
+from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.code_mode.shapes import (
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
@@ -30,7 +36,11 @@ from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.api_key import APIKeyManager
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MockLLMScript,
+    program_call_result,
+    tool_call_reply,
+)
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.tool import ToolManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
@@ -40,9 +50,46 @@ from tests.integration.common_utils.test_models import (
     DATestUser,
     StreamedResponse,
 )
-from tests.integration.mock_services.mock_llm_server.models import Reply
+from tests.integration.conftest import DocumentBuilderType
+from tests.integration.mock_services.mock_llm_server.models import (
+    Reply,
+    RequestConditions,
+    ToolCall,
+)
 
 _SEARCH_TOOL_NAME = "internal_search"
+_PAST_CHATS_CALL = ToolCall(
+    id="call_past_chats",
+    name="personal_context_search",
+    arguments={"query": "hello"},
+)
+
+
+def _script_reply_that_reads_past_chats(mock_llm: MockLLMScript) -> None:
+    """With code mode on, the past-chat tools are deferred functions that no
+    offered tool names, so the reply's program calls one; the program prints
+    the result or the error. Without code mode, the reply is plain text."""
+    if not CODE_MODE_ENABLED:
+        mock_llm.conversation("chat", Reply(text="hi"))
+        return
+    mock_llm.conversation(
+        "chat",
+        tool_call_reply(_PAST_CHATS_CALL, print_results=True),
+        Reply(
+            text="hi",
+            conditions=RequestConditions(has_results_for=[_PAST_CHATS_CALL.id]),
+        ),
+    )
+
+
+def _assert_turn_cannot_read_past_chats(mock_llm: MockLLMScript) -> None:
+    requests = mock_llm.requests_in("chat")
+    assert _PAST_CHATS_CALL.name not in requests[0].tools
+    assert not any(tool.startswith("memory") for tool in requests[0].tools)
+    if CODE_MODE_ENABLED:
+        result = program_call_result(requests[-1], _PAST_CHATS_CALL.id)
+        assert result is not None
+        assert _PAST_CHATS_CALL.name in result, result
 
 
 def _create_session(api_key: DATestAPIKey, persona_id: int) -> int:
@@ -217,7 +264,7 @@ def test_restricted_key_turn_offers_only_the_search_tool(
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
 ) -> None:
-    mock_llm.conversation("chat", Reply(text="hi"))
+    _script_reply_that_reads_past_chats(mock_llm)
     agent = _search_agent(admin_user, _tool_id(admin_user, OPEN_URL_TOOL_ID))
     api_key = APIKeyManager.create(
         user_performing_action=admin_user,
@@ -231,7 +278,8 @@ def test_restricted_key_turn_offers_only_the_search_tool(
     )
 
     assert response.error is None
-    [request] = mock_llm.requests_in("chat")
+    _assert_turn_cannot_read_past_chats(mock_llm)
+    request = mock_llm.requests_in("chat")[0]
     if not CODE_MODE_ENABLED:
         assert set(request.tools) == {_SEARCH_TOOL_NAME}
         return
@@ -280,7 +328,7 @@ def test_key_without_chat_history_reads_chats_only_by_id(
     mock_llm: MockLLMScript,
     restricted: bool,
 ) -> None:
-    mock_llm.conversation("chat", Reply(text="hi"))
+    _script_reply_that_reads_past_chats(mock_llm)
     # A restricted turn with no tools at all would skip the tool-using reply.
     agent = _search_agent(admin_user)
     api_key = APIKeyManager.create(
@@ -314,9 +362,7 @@ def test_key_without_chat_history_reads_chats_only_by_id(
         == 200
     )
     # The turn could not read earlier chats or memories.
-    [request] = mock_llm.requests_in("chat")
-    assert "personal_context_search" not in request.tools
-    assert not any(tool.startswith("memory") for tool in request.tools)
+    _assert_turn_cannot_read_past_chats(mock_llm)
 
 
 def test_new_key_keeps_its_chat_history(
@@ -359,3 +405,123 @@ def test_restriction_needs_at_least_one_agent(
     )
     assert updated.status_code == 400
     assert _create_session(api_key, _agent(admin_user).id) == 200
+
+
+def test_restricted_key_search_ignores_request_filters(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    document_builder: DocumentBuilderType,
+    mock_llm: MockLLMScript,
+) -> None:
+    # The search index keeps documents of earlier tests, so the document and
+    # the query share a unique term.
+    term = f"widget{uuid4().hex[:12]}"
+    [document] = document_builder([f"{term} public pricing"])
+    search = ToolCall(
+        id="call_search", name=_SEARCH_TOOL_NAME, arguments={"queries": [term]}
+    )
+    mock_llm.conversation(
+        "chat",
+        tool_call_reply(search),
+        Reply(text="done", conditions=RequestConditions(has_results_for=[search.id])),
+    )
+    agent = _search_agent(admin_user)
+    api_key = APIKeyManager.create(
+        user_performing_action=admin_user,
+        group_ids=[],
+        allowed_persona_ids=[agent.id],
+    )
+    session_id = _session_id(api_key, agent.id)
+
+    # The request's filters would hide the document: it is not a web page.
+    # The agent's knowledge is the key's only search scope, so they do not
+    # apply.
+    response = _send(
+        api_key,
+        SendMessageRequest(
+            message=term,
+            chat_session_id=session_id,
+            tool_options=ToolOptions(
+                internal_search_filters=BaseFilters(
+                    source_type=[DocumentSource.WEB], document_set=[]
+                )
+            ),
+        ),
+    )
+
+    assert response.error is None
+    assert document.id in {doc.document_id for doc in response.top_documents}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"llm_override": {"model_version": "any-model"}},
+        {"deep_research": True},
+    ],
+)
+def test_restricted_key_pending_message_keeps_the_turn_basic(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    body: dict[str, object],
+) -> None:
+    agent = _agent(admin_user)
+    api_key = APIKeyManager.create(
+        user_performing_action=admin_user,
+        group_ids=[],
+        allowed_persona_ids=[agent.id],
+    )
+    session_id = _session_id(api_key, agent.id)
+
+    response = client.post(
+        f"{API_SERVER_URL}/chat/chat-session/{session_id}/pending-messages",
+        json={"message": "hello", "delivery": "queue", **body},
+        headers=api_key.headers,
+    )
+
+    assert response.status_code == 400, response.text
+
+
+@pytest.mark.parametrize(
+    ("restricted", "can_read_chat_history", "private"),
+    [(False, True, False), (False, False, True), (True, True, True)],
+)
+def test_key_with_private_history_shows_and_saves_no_memories(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+    restricted: bool,
+    can_read_chat_history: bool,
+    private: bool,
+) -> None:
+    mock_llm.conversation("chat", Reply(text="hi"))
+    agent = _search_agent(admin_user)
+    api_key = APIKeyManager.create(
+        user_performing_action=admin_user,
+        group_ids=[],
+        allowed_persona_ids=[agent.id] if restricted else None,
+        can_read_chat_history=can_read_chat_history,
+    )
+    session_id = _session_id(api_key, agent.id)
+    since = datetime.now(timezone.utc) - timedelta(minutes=1)
+    response = _send(
+        api_key, SendMessageRequest(message="hello", chat_session_id=session_id)
+    )
+    assert response.error is None
+    # A memory from before the key kept its history private.
+    with get_session_with_current_tenant() as db_session:
+        write_memory_file(
+            api_key.user_id,
+            "notes.md",
+            "- a visitor's question",
+            session_id,
+            db_session,
+        )
+
+        # The daily memory job reads only the chats of users that it lists.
+        listed = api_key.user_id in users_with_recent_chats(since, db_session)
+    assert listed is not private
+
+    me = client.get(f"{API_SERVER_URL}/me", headers=api_key.headers)
+    me.raise_for_status()
+    assert bool(me.json()["personalization"]["memories"]) is not private

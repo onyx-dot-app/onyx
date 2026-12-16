@@ -4,7 +4,7 @@ from typing import NamedTuple
 
 from fastapi_users.password import PasswordHelper
 from pydantic import BaseModel
-from sqlalchemy import delete, or_, select
+from sqlalchemy import Select, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
@@ -66,10 +66,39 @@ class ApiKeyChatScope(BaseModel):
         only the agent's search tool."""
         return self.allowed_persona_ids is not None
 
+    @property
+    def keeps_history_private(self) -> bool:
+        """The key's chats read and leave no memories, and it cannot list or
+        search them."""
+        return self.is_restricted or not self.can_read_chat_history
+
     def allows_persona(self, persona_id: int | None) -> bool:
         return self.allowed_persona_ids is None or (
             persona_id is not None and persona_id in self.allowed_persona_ids
         )
+
+    def check_persona(self, persona_id: int | None) -> None:
+        if not self.allows_persona(persona_id):
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                f"This API key cannot use agent {persona_id}.",
+            )
+
+    def check_message_input(self, *, overrides_model: bool, has_mentions: bool) -> None:
+        """Refuse what a restricted key's message cannot carry: another model,
+        or mentions of skills or deep research."""
+        if not self.is_restricted:
+            return
+        if overrides_model:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "This API key uses the agent's model; remove the model override.",
+            )
+        if has_mentions:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "This API key cannot use skills or deep research.",
+            )
 
 
 def fetch_api_key_chat_scope(db_session: Session, user: User) -> ApiKeyChatScope | None:
@@ -90,14 +119,19 @@ def fetch_api_key_chat_scope(db_session: Session, user: User) -> ApiKeyChatScope
     )
 
 
+def history_private_service_account_ids() -> Select[tuple[uuid.UUID]]:
+    """The service accounts of the keys whose chats stay private, as
+    `ApiKeyChatScope.keeps_history_private` decides."""
+    return select(ApiKey.user_id).where(
+        or_(ApiKey.restrict_personas.is_(True), ApiKey.can_read_chat_history.is_(False))
+    )
+
+
 def require_api_key_persona(db_session: Session, user: User, persona_id: int) -> None:
     """Refuse an agent that the key behind `user` may not chat with."""
     scope = fetch_api_key_chat_scope(db_session, user)
-    if scope is not None and not scope.allows_persona(persona_id):
-        raise OnyxError(
-            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-            f"This API key cannot use agent {persona_id}.",
-        )
+    if scope is not None:
+        scope.check_persona(persona_id)
 
 
 def require_api_key_chat_history(db_session: Session, user: User) -> None:
@@ -111,13 +145,22 @@ def require_api_key_chat_history(db_session: Session, user: User) -> None:
 
 
 def _allowed_persona_ids(db_session: Session, api_key_id: int) -> list[int]:
-    return sorted(
-        db_session.scalars(
-            select(ApiKey__Persona.persona_id).where(
-                ApiKey__Persona.api_key_id == api_key_id
-            )
-        ).all()
+    return _allowed_persona_ids_by_key(db_session, [api_key_id]).get(api_key_id, [])
+
+
+def _allowed_persona_ids_by_key(
+    db_session: Session, api_key_ids: Sequence[int]
+) -> dict[int, list[int]]:
+    """The agents of each key that has any, in one query."""
+    allowed: dict[int, list[int]] = {}
+    rows = db_session.execute(
+        select(ApiKey__Persona.api_key_id, ApiKey__Persona.persona_id)
+        .where(ApiKey__Persona.api_key_id.in_(api_key_ids))
+        .order_by(ApiKey__Persona.api_key_id, ApiKey__Persona.persona_id)
     )
+    for api_key_id, persona_id in rows:
+        allowed.setdefault(api_key_id, []).append(persona_id)
+    return allowed
 
 
 def _set_allowed_personas__no_commit(
@@ -170,7 +213,10 @@ def _api_key_descriptor(
     groups: list[UserGroupInfo],
     *,
     api_key_value: str | None = None,
+    allowed_persona_ids: list[int] | None = None,
 ) -> ApiKeyDescriptor:
+    """`allowed_persona_ids`: the key's agents when the caller loaded them;
+    None reads them."""
     return ApiKeyDescriptor(
         api_key_id=api_key.id,
         api_key_display=api_key.api_key_display,
@@ -179,7 +225,9 @@ def _api_key_descriptor(
         user_id=api_key.user_id,
         groups=groups,
         restrict_personas=api_key.restrict_personas,
-        allowed_persona_ids=_allowed_persona_ids(db_session, api_key.id),
+        allowed_persona_ids=allowed_persona_ids
+        if allowed_persona_ids is not None
+        else _allowed_persona_ids(db_session, api_key.id),
         can_read_chat_history=api_key.can_read_chat_history,
     )
 
@@ -199,6 +247,9 @@ def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
         [api_key.user_id for api_key in api_keys],
         include_default=True,
     )
+    personas_by_key = _allowed_persona_ids_by_key(
+        db_session, [api_key.id for api_key in api_keys]
+    )
     return [
         _api_key_descriptor(
             db_session,
@@ -207,6 +258,7 @@ def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
                 UserGroupInfo(id=gid, name=gname)
                 for gid, gname in groups_by_user.get(api_key.user_id, [])
             ],
+            allowed_persona_ids=personas_by_key.get(api_key.id, []),
         )
         for api_key in api_keys
     ]

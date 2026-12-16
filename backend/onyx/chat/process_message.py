@@ -466,29 +466,19 @@ def prepare_chat_turn(
             # The key behind a service account decides its agents, and
             # whether its chats may read what earlier chats left.
             key_scope = fetch_api_key_chat_scope(db_session, user)
-            if key_scope is not None and not key_scope.allows_persona(
-                chat_session.persona_id
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                    f"This API key cannot use agent {chat_session.persona_id}.",
+            if key_scope is not None:
+                key_scope.check_persona(chat_session.persona_id)
+                key_scope.check_message_input(
+                    overrides_model=bool(llm_overrides)
+                    or new_msg_req.llm_override is not None,
+                    has_mentions=bool(new_msg_req.mentions),
                 )
             # A restricted key's turn is a basic chat with the agent's search
             # tool: the agent's model, no other tool, and no request headers.
             search_only = key_scope is not None and key_scope.is_restricted
-            keeps_history_private = key_scope is not None and (
-                search_only or not key_scope.can_read_chat_history
+            keeps_history_private = (
+                key_scope is not None and key_scope.keeps_history_private
             )
-            if search_only and (llm_overrides or new_msg_req.llm_override is not None):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    "This API key uses the agent's model; remove the model override.",
-                )
-            if search_only and new_msg_req.mentions:
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    "This API key cannot use skills or deep research.",
-                )
             if search_only:
                 litellm_additional_headers = None
                 custom_tool_additional_headers = None
@@ -585,6 +575,11 @@ def prepare_chat_turn(
                         )
                     }
                 )
+            # The agent's knowledge is the only search scope of a restricted
+            # key: request filters (document sets included) and tool choices
+            # do not apply.
+            if search_only:
+                new_msg_req = new_msg_req.model_copy(update={"tool_options": None})
             chat_history, parent_message = load_message_branch(
                 chat_session.id,
                 new_msg_req.parent_message_id,
