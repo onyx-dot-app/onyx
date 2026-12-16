@@ -426,13 +426,21 @@ interface FlatText {
   nodes: { node: Text; start: number }[];
   /** Offsets where a block element starts a line with no unit of its own. */
   breaks: number[];
+  /** The block element of each of `breaks`. */
+  blocks: Element[];
   /** Inline elements that are not ours, such as the `<b>` or styled `<span>`
    * a browser adds when it merges lines. */
   strays: Element[];
 }
 
 function flatten(root: HTMLElement): FlatText {
-  const flat: FlatText = { text: "", nodes: [], breaks: [], strays: [] };
+  const flat: FlatText = {
+    text: "",
+    nodes: [],
+    breaks: [],
+    blocks: [],
+    strays: [],
+  };
   function walk(parent: Node) {
     parent.childNodes.forEach((child, index) => {
       if (child.nodeType === Node.TEXT_NODE) {
@@ -448,7 +456,10 @@ function flatten(root: HTMLElement): FlatText {
         flat.text += "\n";
       } else {
         if (BLOCK_TAGS.has(element.tagName)) {
-          if (index > 0) flat.breaks.push(flat.text.length);
+          if (index > 0) {
+            flat.breaks.push(flat.text.length);
+            flat.blocks.push(element);
+          }
         } else if (!isMarkSpan(element)) {
           flat.strays.push(element);
         }
@@ -489,6 +500,21 @@ function lineIndexAt(lines: FlatLine[], offset: number): number {
   let index = 0;
   while ((lines[index + 1]?.start ?? Infinity) <= offset) index++;
   return index;
+}
+
+/** The index of the line that holds the start of the selection. An offset
+ * between two lines of block elements is the end of the first and the start
+ * of the second: the place of the selection in the page says which. */
+function selectionLineIndex(
+  flat: FlatText,
+  lines: FlatLine[],
+  offset: number
+): number {
+  const index = lineIndexAt(lines, offset);
+  if (!flat.breaks.includes(offset) || lines[index - 1]?.end !== offset) {
+    return index;
+  }
+  return startsInBlockAt(flat, offset) ? index : index - 1;
 }
 
 function flatMarks({ text, breaks }: FlatText): Uint16Array {
@@ -652,6 +678,31 @@ function insertFlat(root: HTMLElement, offset: number, text: string): void {
   flatRange(root, offset, offset).insertNode(document.createTextNode(text));
 }
 
+/** Inserts `text` at `offset`, before the first text of the line. A line
+ * that a block element starts has the offset of the end of the block before
+ * it, and `insertFlat` puts the text there. */
+function insertAtLineStart(
+  root: HTMLElement,
+  flat: FlatText,
+  offset: number,
+  text: string
+): void {
+  const first = flat.breaks.includes(offset)
+    ? flat.nodes.findLast(({ start }) => start === offset)?.node
+    : undefined;
+  if (first) first.before(text);
+  else insertFlat(root, offset, text);
+}
+
+/** The selection starts in the block element that starts a line at
+ * `offset`, and not at the end of the block before it. */
+function startsInBlockAt(flat: FlatText, offset: number): boolean {
+  const block = flat.blocks[flat.breaks.indexOf(offset)];
+  const selection = window.getSelection();
+  if (!block || !selection?.rangeCount) return false;
+  return block.contains(selection.getRangeAt(0).startContainer);
+}
+
 function runLength(text: string, from: number, step: 1 | -1, char: string) {
   let length = 0;
   for (let k = from; text[k] === char; k += step) length++;
@@ -666,9 +717,13 @@ function runLength(text: string, from: number, step: 1 | -1, char: string) {
 export function toggleMark(root: HTMLElement, delimiter: string): boolean {
   const selection = selectionOffsets(root);
   if (!selection) return false;
-  const { text } = flatten(root);
+  const flat = flatten(root);
+  const { text } = flat;
   let { start, end } = selection;
   const { backward } = selection;
+  // Text after the start of a selection is in the line that starts there.
+  // A caret is in the line that holds it.
+  const atLineStart = start < end || startsInBlockAt(flat, start);
   // A delimiter beside a space does not open or close a mark.
   while (start < end && /\s/.test(text.charAt(start))) start++;
   while (end > start && /\s/.test(text.charAt(end - 1))) end--;
@@ -704,8 +759,14 @@ export function toggleMark(root: HTMLElement, delimiter: string): boolean {
     selectOffsets(root, start, end - 2 * size, backward);
     return true;
   }
-  insertFlat(root, end, delimiter);
-  insertFlat(root, start, delimiter);
+  if (atLineStart) {
+    if (start === end) insertAtLineStart(root, flat, end, delimiter);
+    else insertFlat(root, end, delimiter);
+    insertAtLineStart(root, flat, start, delimiter);
+  } else {
+    insertFlat(root, end, delimiter);
+    insertFlat(root, start, delimiter);
+  }
   selectOffsets(root, start + size, end + size, backward);
   return true;
 }
@@ -795,13 +856,7 @@ function replaceMarker(
   selection: FlatSelection
 ): void {
   const old = lineStart + at;
-  // A line that a block element starts has the offset of the end of the
-  // block before it. The first text of the line is in the line's block.
-  const first = flat.breaks.includes(old)
-    ? flat.nodes.findLast(({ start }) => start === old)?.node
-    : undefined;
-  if (first) first.before(marker);
-  else insertFlat(root, old, marker);
+  insertAtLineStart(root, flat, old, marker);
   const from = old + marker.length;
   flatRange(root, from, from + length).deleteContents();
   // An offset in the old marker goes to the end of the new one.
@@ -830,7 +885,7 @@ export function indentListLine(
   if (!selection) return null;
   const flat = flatten(root);
   const lines = flatLines(flat);
-  const index = lineIndexAt(lines, selection.start);
+  const index = selectionLineIndex(flat, lines, selection.start);
   const line = lines[index];
   if (!line || selection.end > line.end) return null;
   if ((flatMarks(flat)[line.start] ?? 0) & CODE) return null;
@@ -1041,7 +1096,13 @@ export function linkTarget(
     ({ start, end }) => offset >= start && offset < end
   );
   // A bare URL can be in more than one span, so read the whole run of it.
-  const href = label ? label.href : flat.text.slice(...linkRun(flags, offset));
+  // A block element ends the URL, with no unit in the text.
+  const [start, end] = linkRun(flags, offset);
+  const from = flat.breaks.findLast((at) => at <= offset) ?? 0;
+  const to = flat.breaks.find((at) => at > offset) ?? flat.text.length;
+  const href = label
+    ? label.href
+    : flat.text.slice(Math.max(start, from), Math.min(end, to));
   // A tile in the target has no text here, so the target is not whole.
   if (href.includes(TILE_PLACEHOLDER)) return null;
   return /^https?:\/\//i.test(href) ? href : null;
@@ -1059,7 +1120,7 @@ export function breakListLine(root: HTMLElement): boolean {
   const flat = flatten(root);
   const { text } = flat;
   const lines = flatLines(flat);
-  const index = lineIndexAt(lines, caret);
+  const index = selectionLineIndex(flat, lines, caret);
   const { start: lineStart, end: lineEnd } = lines[index] ?? {
     start: 0,
     end: text.length,

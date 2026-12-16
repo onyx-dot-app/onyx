@@ -337,6 +337,18 @@ describe("toggleMark", () => {
     expect(el.textContent).toBe("a____b");
     expect(caretOffset(el)).toBe(3);
   });
+
+  it("inserts the pair in the block element that holds the caret", () => {
+    const el = mount("<div>a</div><div>b</div>");
+    select(el.children[1]?.firstChild ?? null, 0);
+    toggleMark(el, "**");
+    expect(el.children[0]?.textContent).toBe("a");
+    expect(el.children[1]?.textContent).toBe("****b");
+    select(el.children[0]?.firstChild ?? null, 1);
+    toggleMark(el, "**");
+    expect(el.children[0]?.textContent).toBe("a****");
+    expect(el.children[1]?.textContent).toBe("****b");
+  });
 });
 
 describe("breakListLine", () => {
@@ -357,6 +369,14 @@ describe("breakListLine", () => {
     select(el.lastChild, 2);
     expect(breakListLine(el)).toBe(true);
     expect(el.innerHTML).toBe("- a<br><br>");
+  });
+
+  it("continues the item of a caret at the end of a block element", () => {
+    const el = mount("<div>- a</div><div>- b</div>");
+    select(el.children[0]?.firstChild ?? null, 3);
+    expect(breakListLine(el)).toBe(true);
+    expect(el.children[0]?.textContent).toBe("- a\n- ");
+    expect(el.children[1]?.textContent).toBe("- b");
   });
 
   it("changes nothing on a list line inside a code fence", () => {
@@ -422,6 +442,17 @@ describe("indentListLine", () => {
   it("moves an item that starts a block element in its own block", () => {
     const el = mount("<div>- a</div><div>- b</div>");
     select(el.children[1]?.firstChild ?? null, 3);
+    expect(indentListLine(el, false)).toBe("moved");
+    expect(el.children[0]?.textContent).toBe("- a");
+    expect(el.children[1]?.textContent).toBe("  - b");
+  });
+
+  it("reads a caret at the end of a block element as in that block", () => {
+    const el = mount("<div>- a</div><div>- b</div>");
+    select(el.children[0]?.firstChild ?? null, 3);
+    expect(indentListLine(el, false)).toBe("kept");
+    expect(el.children[1]?.textContent).toBe("- b");
+    select(el.children[1]?.firstChild ?? null, 0);
     expect(indentListLine(el, false)).toBe("moved");
     expect(el.children[0]?.textContent).toBe("- a");
     expect(el.children[1]?.textContent).toBe("  - b");
@@ -525,6 +556,16 @@ describe("linkTarget", () => {
     const [first, second] = el.querySelectorAll('[data-md~="link"]');
     expect(linkTarget(el, first ?? null)).toBe("https://example.com");
     expect(linkTarget(el, second ?? null)).toBe("https://example.com");
+  });
+
+  it("ends a bare URL at a block element", () => {
+    const el = mount(
+      "<div>https://one.example</div><div>https://two.example</div>"
+    );
+    decorateMarks(el);
+    const [first, second] = el.querySelectorAll('[data-md~="link"]');
+    expect(linkTarget(el, first ?? null)).toBe("https://one.example");
+    expect(linkTarget(el, second ?? null)).toBe("https://two.example");
   });
 
   it("is null for text that is not a link, or a target that is not http(s)", () => {
