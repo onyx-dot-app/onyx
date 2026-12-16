@@ -129,9 +129,20 @@ def _set_allowed_personas__no_commit(
         api_key.can_read_chat_history = api_key_args.can_read_chat_history
     if api_key_args.restrict_personas is not None:
         api_key.restrict_personas = api_key_args.restrict_personas
-    if api_key_args.allowed_persona_ids is None:
-        return
-    persona_ids = set(api_key_args.allowed_persona_ids)
+    if api_key_args.allowed_persona_ids is not None:
+        _replace_allowed_personas__no_commit(
+            db_session, api_key.id, set(api_key_args.allowed_persona_ids)
+        )
+    if api_key.restrict_personas and not _allowed_persona_ids(db_session, api_key.id):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "A key restricted to agents needs at least one agent",
+        )
+
+
+def _replace_allowed_personas__no_commit(
+    db_session: Session, api_key_id: int, persona_ids: set[int]
+) -> None:
     found = set(
         db_session.scalars(
             select(Persona.id).where(
@@ -144,12 +155,13 @@ def _set_allowed_personas__no_commit(
             OnyxErrorCode.INVALID_INPUT, f"These agents do not exist: {missing}"
         )
     db_session.execute(
-        delete(ApiKey__Persona).where(ApiKey__Persona.api_key_id == api_key.id)
+        delete(ApiKey__Persona).where(ApiKey__Persona.api_key_id == api_key_id)
     )
     db_session.add_all(
-        ApiKey__Persona(api_key_id=api_key.id, persona_id=persona_id)
+        ApiKey__Persona(api_key_id=api_key_id, persona_id=persona_id)
         for persona_id in sorted(persona_ids)
     )
+    db_session.flush()
 
 
 def _api_key_descriptor(

@@ -7,10 +7,12 @@ cannot list or search its chats, but it still reads a chat by its ID, as the
 widget does after a page reload.
 """
 
+import re
 from uuid import UUID
 
 import pytest
 
+from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DocumentSource
 from onyx.llm.override_models import LLMOverride
 from onyx.server.api_key.models import APIKeyArgs
@@ -19,15 +21,16 @@ from onyx.server.query_and_chat.models import (
     SendMessageRequest,
 )
 from onyx.tools.constants import OPEN_URL_TOOL_ID, SEARCH_TOOL_ID
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    RUN_TOOL_NAMES,
+    WAIT_TOOL_NAMES,
+)
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.api_key import APIKeyManager
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.mock_llm import (
-    MockLLMScript,
-    requires_code_mode,
-)
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.tool import ToolManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
@@ -200,22 +203,22 @@ def test_restricted_key_reaches_only_the_chat_routes(
     )
 
 
-@requires_code_mode(False)
+def _search_agent(admin_user: DATestUser, *more_tool_ids: int) -> DATestPersona:
+    """An agent with the search tool. The tool is offered only when a
+    connector exists, so this makes one."""
+    CCPairManager.create_from_scratch(
+        source=DocumentSource.INGESTION_API, user_performing_action=admin_user
+    )
+    return _agent(admin_user, _tool_id(admin_user, SEARCH_TOOL_ID), *more_tool_ids)
+
+
 def test_restricted_key_turn_offers_only_the_search_tool(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
 ) -> None:
-    # The search tool is offered only when a connector exists.
-    CCPairManager.create_from_scratch(
-        source=DocumentSource.INGESTION_API, user_performing_action=admin_user
-    )
     mock_llm.conversation("chat", Reply(text="hi"))
-    agent = _agent(
-        admin_user,
-        _tool_id(admin_user, SEARCH_TOOL_ID),
-        _tool_id(admin_user, OPEN_URL_TOOL_ID),
-    )
+    agent = _search_agent(admin_user, _tool_id(admin_user, OPEN_URL_TOOL_ID))
     api_key = APIKeyManager.create(
         user_performing_action=admin_user,
         group_ids=[],
@@ -229,7 +232,19 @@ def test_restricted_key_turn_offers_only_the_search_tool(
 
     assert response.error is None
     [request] = mock_llm.requests_in("chat")
-    assert set(request.tools) == {_SEARCH_TOOL_NAME}
+    if not CODE_MODE_ENABLED:
+        assert set(request.tools) == {_SEARCH_TOOL_NAME}
+        return
+    # In code mode, a program calls the tools; `class tools` in the run
+    # tool's description lists them.
+    assert set(request.tools) <= RUN_TOOL_NAMES | WAIT_TOOL_NAMES
+    [run_tool] = [
+        tool["function"]
+        for tool in request.body["tools"]
+        if tool["function"]["name"] in RUN_TOOL_NAMES
+    ]
+    tool_functions = run_tool["description"].split("class tools:", 1)[1]
+    assert set(re.findall(r"async def (\w+)\(", tool_functions)) == {_SEARCH_TOOL_NAME}
 
 
 def test_restricted_key_cannot_override_the_model(
@@ -266,7 +281,8 @@ def test_key_without_chat_history_reads_chats_only_by_id(
     restricted: bool,
 ) -> None:
     mock_llm.conversation("chat", Reply(text="hi"))
-    agent = _agent(admin_user)
+    # A restricted turn with no tools at all would skip the tool-using reply.
+    agent = _search_agent(admin_user)
     api_key = APIKeyManager.create(
         user_performing_action=admin_user,
         group_ids=[],
@@ -316,3 +332,30 @@ def test_new_key_keeps_its_chat_history(
 
     response.raise_for_status()
     assert len(response.json()["sessions"]) == 1
+
+
+def test_restriction_needs_at_least_one_agent(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    created = client.post(
+        f"{API_SERVER_URL}/admin/api-key",
+        json=APIKeyArgs(
+            name="no-agents",
+            group_ids=[],
+            restrict_personas=True,
+            allowed_persona_ids=[],
+        ).model_dump(),
+        headers=admin_user.headers,
+    )
+    assert created.status_code == 400
+
+    api_key = APIKeyManager.create(user_performing_action=admin_user, group_ids=[])
+    # Turning the restriction on without a list keeps the empty list.
+    updated = client.patch(
+        f"{API_SERVER_URL}/admin/api-key/{api_key.api_key_id}",
+        json=APIKeyArgs(name=api_key.api_key_name, restrict_personas=True).model_dump(),
+        headers=admin_user.headers,
+    )
+    assert updated.status_code == 400
+    assert _create_session(api_key, _agent(admin_user).id) == 200
