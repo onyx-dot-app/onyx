@@ -258,8 +258,11 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    client (the MCP SDK uses httpx2) is `utils/url_httpx2.py:SSRFGuardAsyncClient`,
    a copy of the async guard with the same rules. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
-   The name `localhost` follows the loopback flags; the other
-   `BLOCKED_HOSTNAMES` stay refused at every level.
+   The name `localhost` follows the loopback flags. Every policy and level
+   refuses the floor in `_is_targeted_blocked_ip` and `is_always_blocked_hostname`:
+   unspecified, link-local and cloud metadata addresses, the Kubernetes API
+   service address (`CLUSTER_API_ADDRESSES`, from `KUBERNETES_SERVICE_HOST`), and
+   the metadata and `kubernetes[.default[.svc...]]` names.
    A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
