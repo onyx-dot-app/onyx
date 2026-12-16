@@ -269,7 +269,7 @@ test("turning on a plugin refreshes the states of its integration rows", async (
     )
   ).toBeInTheDocument();
 
-  const row = await screen.findByRole("row", { name: /^search / });
+  const row = await screen.findByRole("row", { name: "Open search" });
   expect(await within(row).findByText("Not connected")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Install" }));
 

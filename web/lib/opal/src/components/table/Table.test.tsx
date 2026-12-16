@@ -379,3 +379,32 @@ describe("Table cells", () => {
     expect(button).toBeInTheDocument();
   });
 });
+
+describe("Table row click", () => {
+  const withButton: TableColumn<Row>[] = [
+    ...COLUMNS,
+    {
+      kind: "display",
+      id: "action",
+      title: "",
+      width: { weight: 20 },
+      cell: (row) => <button type="button">Act on {row.name}</button>,
+    },
+  ];
+
+  it("opens a row on a click on the row but not on a control in it", async () => {
+    const onRowClick = jest.fn();
+    renderTable({
+      columns: withButton,
+      onRowClick,
+      getRowLabel: (row) => `Open ${row.name}`,
+    });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Act on Row a" }));
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    await user.click(screen.getByText("Row a"));
+    expect(onRowClick).toHaveBeenCalledWith(ROWS[0]);
+  });
+});

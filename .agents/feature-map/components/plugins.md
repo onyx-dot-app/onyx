@@ -823,7 +823,12 @@ user cannot use
 matching does not. Each row has the one member control, or for a server
 that no integration or catalog entry serves, Set up (the prefilled add form) or the reason line.
 A product_off row offers a user who can set it up Set up, which opens the
-integration's Configuration tab. The add form
+integration's Configuration tab. A click on a row opens its integration in the
+panel (`usePanel`): on Admin, the admin detail page of an integration that the
+viewer can set up (`can_set_up`); on Customize, the member page of an
+integration in the member list. Other rows are passive. The opal `Table` does
+not open a row on a click on a control in it (the `ROW_CONTROLS` selector) or
+on content that the control portals out. The add form
 opened from a need (`start.kind: "prefill"`) shows
 `sections/integrations/UseExistingSuggestion.tsx` when an integration the user
 manages has the same brand logo as the server

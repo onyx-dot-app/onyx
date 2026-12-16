@@ -38,6 +38,10 @@ jest.mock("@/lib/integrations/connect", () => ({
     mockConnectWithOAuth(start, returnPath),
 }));
 
+beforeEach(() => {
+  window.history.replaceState(null, "", "/app/customize/plugins/p1");
+});
+
 afterEach(() => {
   jest.restoreAllMocks();
   authority.isGlobalHolder = false;
@@ -120,7 +124,7 @@ test("each need shows its state and the one action the member can take", async (
   expect(
     await screen.findByRole("columnheader", { name: "State" })
   ).toBeInTheDocument();
-  const github = screen.getByRole("row", { name: /^github / });
+  const github = screen.getByRole("row", { name: "Open github" });
   expect(within(github).getByText("Not available")).toBeInTheDocument();
   expect(
     await within(github).findByText("Ask your admin for access.")
@@ -137,7 +141,7 @@ test("each need shows its state and the one action the member can take", async (
   expect(
     within(local).getByText("Onyx cannot use this server.")
   ).toBeInTheDocument();
-  const docs = screen.getByRole("row", { name: /^docs / });
+  const docs = screen.getByRole("row", { name: "Open docs" });
   expect(await within(docs).findByText("Not connected")).toBeInTheDocument();
   expect(
     within(docs).getByRole("button", { name: "Connect Integration 8" })
@@ -166,7 +170,7 @@ test("a need on a product that is off in its integration says so under its name"
       ]}
     />
   );
-  const row = await screen.findByRole("row", { name: /^Google / });
+  const row = await screen.findByRole("row", { name: "Open Google" });
   expect(
     await within(row).findByText("A product that this plugin uses is off.")
   ).toBeInTheDocument();
@@ -390,7 +394,7 @@ test("Connect turns the matching integration on and the row reads Connected", as
   await user.click(
     await screen.findByRole("button", { name: "Connect Integration 3" })
   );
-  const row = screen.getByRole("row", { name: /^search / });
+  const row = screen.getByRole("row", { name: "Open search" });
   await waitFor(() =>
     expect(within(row).getByText("Connected")).toBeInTheDocument()
   );
@@ -461,4 +465,98 @@ test("a sign-in returns to the page as it shows, with its query", async () => {
       "/app/customize/skills?filter=mine&q=notes"
     )
   );
+});
+
+test("on Admin, a row of an integration that the viewer can set up opens its admin page", async () => {
+  window.history.replaceState(null, "", "/admin/plugins/p1");
+  mockFetch({ "/api/integrations": [] });
+  const user = setupUser();
+  render(
+    <PluginNeedList
+      interactive
+      needs={[
+        need("github", {
+          integration_id: 7,
+          ...NOT_CONNECTED,
+          can_set_up: true,
+        }),
+      ]}
+    />
+  );
+  await user.click(await screen.findByRole("row", { name: "Open github" }));
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/7")
+  );
+});
+
+test("on Customize, a row of the member's integration opens its member page", async () => {
+  mockFetch({ "/api/integrations": [integration(7, NOT_CONNECTED)] });
+  const user = setupUser();
+  render(
+    <PluginNeedList
+      interactive
+      needs={[need("github", { integration_id: 7, ...NOT_CONNECTED })]}
+    />
+  );
+  await user.click(await screen.findByRole("row", { name: "Open github" }));
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/customize/integrations/7")
+  );
+});
+
+test("a row with no integration to open is not clickable", async () => {
+  window.history.replaceState(null, "", "/admin/plugins/p1");
+  mockFetch({ "/api/integrations": [] });
+  render(
+    <PluginNeedList
+      interactive
+      needs={[
+        need("Notion", { catalog_key: "notion", can_set_up: true }),
+        need("linear", { can_set_up: true }),
+      ]}
+    />
+  );
+  await screen.findByRole("button", { name: "Set up linear" });
+  expect(screen.queryByRole("row", { name: /^Open / })).not.toBeInTheDocument();
+  for (const name of [/^Notion/, /^linear/])
+    expect(screen.getByRole("row", { name })).toHaveAttribute(
+      "data-passive",
+      "true"
+    );
+});
+
+test("Connect in a row connects without opening the integration", async () => {
+  let enabled = false;
+  const fetchMock = mockFetch({
+    "/api/integrations": () => [
+      integration(
+        3,
+        enabled
+          ? { state: "connected", reason: null }
+          : { reason: "turned_off", user_enabled: false }
+      ),
+    ],
+    "PUT /api/integrations/3/enabled": () => {
+      enabled = true;
+      return integration(3, { state: "connected", reason: null });
+    },
+  });
+  const user = setupUser();
+  render(
+    <PluginNeedList
+      interactive
+      needs={[need("search", { integration_id: 3, ...NOT_CONNECTED })]}
+    />
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Connect Integration 3" })
+  );
+  const row = screen.getByRole("row", { name: "Open search" });
+  await waitFor(() =>
+    expect(within(row).getByText("Connected")).toBeInTheDocument()
+  );
+  expect(requestBody(fetchMock, "PUT", "/api/integrations/3/enabled")).toEqual({
+    enabled: true,
+  });
+  expect(window.location.pathname).toBe("/app/customize/plugins/p1");
 });

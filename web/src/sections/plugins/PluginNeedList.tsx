@@ -7,7 +7,12 @@ import { Section } from "@opal/layouts";
 import { SvgPlug, SvgSettings } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { locationKey } from "@/lib/routes";
-import { isPluginPagePath, newIntegrationHref } from "@/lib/customize/paths";
+import {
+  integrationHref,
+  isPluginPagePath,
+  newIntegrationHref,
+} from "@/lib/customize/paths";
+import { usePanel } from "@/lib/customize/hooks";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
@@ -26,6 +31,11 @@ interface Row {
   need: PluginNeedView;
   integration: MemberIntegration | undefined;
   access: ReturnType<typeof liveNeedAccess>;
+  /** The integration's page in the panel, when the viewer can open it. */
+  href:
+    | ReturnType<typeof integrationDetailHref>
+    | ReturnType<typeof integrationHref>
+    | null;
 }
 
 interface NeedControlProps {
@@ -116,8 +126,11 @@ export default function PluginNeedList({
 }: PluginNeedListProps) {
   const t = useTranslations("plugins.needs");
   const columnsCopy = useTranslations("admin.integrations.columns");
+  const integrationsCopy = useTranslations("admin.integrations");
   const stateCopy = useIntegrationStateCopy();
   const integrations = useMemberIntegrations();
+  const panel = usePanel();
+  const navigation = useNavigation();
   const rows = useMemo((): Row[] => {
     const byId = new Map(
       (integrations.data ?? []).map((integration) => [
@@ -130,9 +143,24 @@ export default function PluginNeedList({
         need.integration_id === null
           ? undefined
           : byId.get(need.integration_id);
-      return { need, integration, access: liveNeedAccess(need, integration) };
+      // Admin opens each integration that the viewer can set up, as Set up
+      // does; Customize opens each integration in the member list.
+      const href =
+        panel === "admin"
+          ? need.integration_id !== null && need.can_set_up
+            ? integrationDetailHref(need.integration_id)
+            : null
+          : integration
+            ? integrationHref(integration.id)
+            : null;
+      return {
+        need,
+        integration,
+        access: liveNeedAccess(need, integration),
+        href,
+      };
     });
-  }, [needs, integrations.data]);
+  }, [needs, integrations.data, panel]);
 
   // The table remounts its cells when the columns change, so they are kept
   // between renders.
@@ -210,6 +238,9 @@ export default function PluginNeedList({
       items={rows}
       columns={columns}
       getRowId={(row) => needKey(row.need)}
+      onRowClick={(row) => row.href && navigation.go(row.href)}
+      canClickRow={(row) => interactive && row.href !== null}
+      getRowLabel={(row) => integrationsCopy("open", { name: row.need.name })}
     />
   );
 }
