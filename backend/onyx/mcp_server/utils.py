@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from base64 import b64decode
 from typing import TypeVar
 from urllib.parse import quote
+from uuid import UUID
 
 import httpx
 from fastmcp.server.auth.auth import AccessToken
@@ -43,6 +45,17 @@ class SkillEntry(BaseModel):
 
     name: str
     description: str
+
+
+class ChatSkillEntry(SkillEntry):
+    version_id: UUID
+    path: str
+    built_in_skill_id: str | None = None
+
+
+class _ChatSkillFiles(BaseModel):
+    version_id: UUID
+    files: dict[str, str]
 
 
 logger = setup_logger()
@@ -163,6 +176,7 @@ async def _fetch_entries(
 _DOCUMENT_SET_ENTRIES_ADAPTER = TypeAdapter(list[DocumentSetEntry])
 _AGENT_ENTRIES_ADAPTER = TypeAdapter(list[AgentEntry])
 _SKILL_ENTRIES_ADAPTER = TypeAdapter(list[SkillEntry])
+_CHAT_SKILL_ENTRIES_ADAPTER = TypeAdapter(list[ChatSkillEntry])
 
 
 async def get_accessible_document_sets(
@@ -198,3 +212,29 @@ async def get_accessible_skills(
         _SKILL_ENTRIES_ADAPTER,
         "skills",
     )
+
+
+async def get_chat_skills(access_token: AccessToken) -> list[ChatSkillEntry]:
+    return await _fetch_entries(
+        access_token,
+        "/plugins/chat-skills",
+        _CHAT_SKILL_ENTRIES_ADAPTER,
+        "skills",
+    )
+
+
+async def get_chat_skill_files(
+    access_token: AccessToken, name: str
+) -> tuple[UUID, dict[str, bytes]]:
+    """The version of the user's custom skill `name` and its files, by their
+    path in the skill."""
+    response = await get_http_client().get(
+        api_url("/plugins/chat-skills/files"),
+        params={"name": name},
+        headers={"Authorization": f"Bearer {access_token.token}"},
+    )
+    response.raise_for_status()
+    payload = _ChatSkillFiles.model_validate_json(response.content)
+    return payload.version_id, {
+        path: b64decode(content) for path, content in payload.files.items()
+    }

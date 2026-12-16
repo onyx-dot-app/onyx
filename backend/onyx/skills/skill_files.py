@@ -15,6 +15,8 @@ from onyx.db.skill import (
     RuntimeSkillFolder,
     list_runtime_skills_for_user,
 )
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.server.features.sandbox.image.sandbox_daemon.extract import (
     MAX_FILE_BYTES,
@@ -33,6 +35,8 @@ from onyx.skills.bundle import (
     open_bundle_zip,
 )
 from onyx.skills.limits import (
+    SKILL_DOWNLOAD_MAX_BYTES,
+    SKILL_DOWNLOAD_MAX_FILES,
     SKILL_RUNTIME_MAX_BYTES,
     SKILL_RUNTIME_MAX_FILES,
 )
@@ -282,6 +286,54 @@ def build_chat_skill_files(
             skill.built_in_skill_id, skill.path, skill.name
         )
         return ChatSkillFiles(folder=skill.folder, version=digest, files=dict(files))
+    runtime_skill = _runtime_skill(skill, user, db_session)
+    if runtime_skill is None:
+        return None
+    files = _assemble_skills([runtime_skill], CHAT_SKILLS_PATH).files
+    if not files:
+        return None
+    return ChatSkillFiles(
+        folder=skill_folder(runtime_skill.folders[0].name),
+        version=f"{skill.version_id}:{skill.path}",
+        files=files,
+    )
+
+
+def read_custom_skill_files(
+    skill: ChatSkill, user: User, db_session: Session
+) -> dict[str, bytes] | None:
+    """A custom skill's files at the version the user runs, as stored, by
+    their path in the skill, or None when they cannot be read. Raises
+    PAYLOAD_TOO_LARGE for a skill over the download limits."""
+    runtime_skill = _runtime_skill(skill, user, db_session)
+    if runtime_skill is None:
+        return None
+    bundle = _load_custom_bundle(runtime_skill, get_default_file_store())
+    if bundle is None:
+        return None
+    prefix = f"{skill.path}/" if skill.path else ""
+    with open_bundle_zip(bundle) as zf:
+        infos = [
+            info
+            for info in zf.infolist()
+            if not info.is_dir() and info.filename.startswith(prefix)
+        ]
+        if (
+            len(infos) > SKILL_DOWNLOAD_MAX_FILES
+            or sum(info.file_size for info in infos) > SKILL_DOWNLOAD_MAX_BYTES
+        ):
+            raise OnyxError(
+                OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                f"Skill '{skill.name}' is too large to download.",
+            )
+        return {info.filename.removeprefix(prefix): zf.read(info) for info in infos}
+
+
+def _runtime_skill(
+    skill: ChatSkill, user: User, db_session: Session
+) -> RuntimeSkill | None:
+    """The custom skill's runtime row with only its own folder, or None when
+    the user no longer runs that version."""
     runtime_skill = next(
         (
             runtime_skill
@@ -295,23 +347,12 @@ def build_chat_skill_files(
     )
     if runtime_skill is None:
         return None
-    runtime_skill = runtime_skill.model_copy(
-        update={
-            "folders": tuple(
-                folder for folder in runtime_skill.folders if folder.path == skill.path
-            )
-        }
+    folders = tuple(
+        folder for folder in runtime_skill.folders if folder.path == skill.path
     )
-    if not runtime_skill.folders:
+    if not folders:
         return None
-    files = _assemble_skills([runtime_skill], CHAT_SKILLS_PATH).files
-    if not files:
-        return None
-    return ChatSkillFiles(
-        folder=skill_folder(runtime_skill.folders[0].name),
-        version=f"{skill.version_id}:{skill.path}",
-        files=files,
-    )
+    return runtime_skill.model_copy(update={"folders": folders})
 
 
 @cache

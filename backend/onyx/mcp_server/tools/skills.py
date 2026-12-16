@@ -136,7 +136,11 @@ async def run_skill(
 
     The skill runs as a new Onyx chat: the user sees it in their Onyx chat
     history, and the skill can use the agent's tools, such as search, actions
-    and the sandbox, which can change data outside Onyx.
+    and the sandbox, which can change data outside Onyx. Use this tool when
+    the user asks Onyx to run the skill, wants the answer saved in Onyx, or
+    names a skill that has no `skill://` resource, such as a built-in. To
+    follow one of the user's custom skills yourself, read it from its
+    `skill://` resource.
 
     `skill` is a skill name from the `skills` resource. Pass the name the user
     gave you; no lookup call is needed first. A name that does not resolve

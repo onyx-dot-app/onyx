@@ -367,6 +367,14 @@ class SkillFileResponse(BaseModel):
     text: str | None
 
 
+class ChatSkillFilesResponse(BaseModel):
+    """The version of a custom chat skill and its files as stored, base64
+    encoded, by their path in the skill."""
+
+    version_id: UUID
+    files: dict[str, str]
+
+
 class SkillVersionFileResponse(SkillFileResponse):
     """`published_text` is the published version's text at the same path,
     when it differs."""
