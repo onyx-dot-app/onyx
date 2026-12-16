@@ -220,6 +220,7 @@ from onyx.llm.models import (
     ReasoningEffort,
     parse_user_selectable_reasoning_effort,
 )
+from onyx.oauth_provider.auth import get_oauth_provider_token_info
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
 )
@@ -298,6 +299,7 @@ from onyx.server.usage_limits import (
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -1011,6 +1013,23 @@ def _reject_while_user_input_waits(db_session: Session, chat_session_id: UUID) -
         raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
 
 
+def _limit_mcp_oauth_turn(
+    chat_message_req: SendMessageRequest, request: Request
+) -> bool:
+    """Whether an OAuth provider token, an MCP client, sends the message. The
+    consent screen grants such an app new chats only, and never the user's own
+    Chrome."""
+    if get_oauth_provider_token_info(request) is None:
+        return False
+    if chat_message_req.chat_session_id is not None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "An app connected through OAuth can only start new chats.",
+        )
+    chat_message_req.browser = BrowserTarget.SANDBOX
+    return True
+
+
 # NOTE: This endpoint is extremely central to the application, any changes to it should be reviewed and approved by an experienced
 # team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
 @router.post(
@@ -1105,17 +1124,24 @@ def handle_send_chat_message(
     discord_bot = getattr(  # ods: ignore[getattr]
         request.state, "discord_bot_api_key", False
     )
-    # Override origin to API when authenticated via API key or PAT
-    # to prevent clients from polluting telemetry data
-    if get_hashed_api_key_from_request(request) or get_hashed_pat_from_request(request):
+    mcp_oauth_client = _limit_mcp_oauth_turn(chat_message_req, request)
+    # Override origin to API when authenticated via API key, PAT or OAuth
+    # token to prevent clients from polluting telemetry data
+    if (
+        get_hashed_api_key_from_request(request)
+        or get_hashed_pat_from_request(request)
+        or mcp_oauth_client
+    ):
         chat_message_req.origin = (
             MessageOrigin.DISCORDBOT if discord_bot else MessageOrigin.API
         )
 
-    # Discord cannot show approval requests, so a turn of the Discord bot's
-    # service API key is not offered an action that would ask.
+    # Discord and MCP clients cannot show approval requests, so their turns
+    # are not offered an action that would ask.
     approval_mode = (
-        ApprovalMode.NO_APPROVER if discord_bot else ApprovalMode.INTERACTIVE
+        ApprovalMode.NO_APPROVER
+        if discord_bot or mcp_oauth_client
+        else ApprovalMode.INTERACTIVE
     )
 
     # Multi-model streaming path: 2-3 LLMs in parallel (streaming only)

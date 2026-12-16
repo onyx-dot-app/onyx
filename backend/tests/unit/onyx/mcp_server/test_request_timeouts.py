@@ -14,8 +14,8 @@ import pytest_asyncio
 from fastmcp.server.auth.auth import AccessToken
 from pydantic import BaseModel
 
-import onyx.mcp_server.tools.search as search_module
-from onyx.mcp_server.tools.search import _post_model
+import onyx.mcp_server.tools.common as common_module
+from onyx.mcp_server.tools.common import post_model
 from onyx.mcp_server.utils import get_http_client, shutdown_http_client
 
 _RESPONSE_DELAY_S = 2.0
@@ -60,9 +60,9 @@ async def test_tool_call_times_out_at_configured_value(
     slow_server_url: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(search_module, "MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr(common_module, "MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS", 1)
     with pytest.raises(httpx.ReadTimeout):
-        await _post_model(slow_server_url, _EmptyBody(), _TOKEN)
+        await post_model(slow_server_url, _EmptyBody(), _TOKEN)
 
 
 @pytest.mark.asyncio
@@ -71,8 +71,8 @@ async def test_tool_call_succeeds_within_configured_value(
     slow_server_url: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(search_module, "MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS", 10)
-    response = await _post_model(slow_server_url, _EmptyBody(), _TOKEN)
+    monkeypatch.setattr(common_module, "MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS", 10)
+    response = await post_model(slow_server_url, _EmptyBody(), _TOKEN)
     assert response.status_code == 200
 
 

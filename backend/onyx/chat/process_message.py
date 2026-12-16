@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.compaction import is_input_context
 from onyx.agents.models import RunStatus
-from onyx.auth.permissions import has_global_permission
+from onyx.auth.permissions import has_global_permission, request_token_allows
 from onyx.browser_extension.relay import (
     bind_chat,
     connected_installations,
@@ -194,7 +194,7 @@ from onyx.skills.chat import (
     regenerated_research_pick,
     render_skills_catalog,
     require_deep_research_available,
-    require_deep_research_pick,
+    require_skill_picks,
     with_deep_research_pick,
 )
 from onyx.tools.constants import (
@@ -857,11 +857,13 @@ def prepare_chat_turn(
             # owner's own turn gets them (as the sandbox tools), and the chat
             # of a scheduled run, which no person watches, does not. Chat
             # needs only WRITE_CHAT; the skill editor (server/features/skill/
-            # api.py) needs BASIC_ACCESS, and so do the tools.
+            # api.py) needs BASIC_ACCESS from the user and the request's token,
+            # and so do the tools.
             skill_authoring = (
                 owned_turn
                 and not scheduled_run_chat
                 and has_global_permission(user, Permission.BASIC_ACCESS)
+                and request_token_allows(Permission.BASIC_ACCESS)
             )
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
             # A question records its picks when it is accepted, after the
@@ -918,7 +920,7 @@ def prepare_chat_turn(
                 parent_message.mentions
             )
             if accepts_question or picked:
-                require_deep_research_pick(picked, picks, db_session)
+                require_skill_picks(picked, picks, db_session)
             elif regenerates_research:
                 require_deep_research_available(db_session)
             researching = picks_deep_research(picks.mentions) or regenerates_research

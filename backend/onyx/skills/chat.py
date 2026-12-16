@@ -421,17 +421,28 @@ def with_deep_research_pick(mentions: Sequence[Mention]) -> list[Mention]:
     return [SkillMention(name=DEEP_RESEARCH_SKILL_NAME), *mentions]
 
 
-def require_deep_research_pick(
+def require_skill_picks(
     picked: Sequence[Mention], accepted: AcceptedPicks, db_session: Session
 ) -> None:
-    """Refuse a question whose pick of the deep research skill was left out.
-    The user asked for research, so a plain answer is not what they sent."""
-    if not picks_deep_research(picked) or picks_deep_research(accepted.mentions):
+    """Refuse a question whose skill pick was left out. The user asked for that
+    skill, so an answer without it is not what they sent."""
+    kept = {mention.name for mention in accepted.mentions}
+    dropped = [
+        mention.name
+        for mention in picked
+        if isinstance(mention, SkillMention) and mention.name not in kept
+    ]
+    if not dropped:
         return
-    require_deep_research_available(db_session)
+    if DEEP_RESEARCH_SKILL_NAME in dropped:
+        require_deep_research_available(db_session)
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST,
+            "Deep research cannot run for this message.",
+        )
     raise OnyxError(
         OnyxErrorCode.BAD_REQUEST,
-        "Deep research cannot run for this message.",
+        f"Skill '{dropped[0]}' cannot run for this message.",
     )
 
 
