@@ -262,7 +262,18 @@ lock after connection setup. Lock waits count against the call deadline.
 `server/security/store.py:llm_custom_config_env_injection_enabled` is always
 false on multi-tenant: process-wide env vars are safe only when one admin owns
 the deployment. With injection off, the keys are dropped with a warning and no
-call takes the lock.
+call takes the lock. Only provider credential names pass
+`llm/custom_config_mapping.py:is_injectable_env_key`: names that change a
+credential chain, an endpoint, a file path, a proxy, TLS trust or the runtime
+(`AWS_*`, `AZURE_*`, `GOOGLE_*`, `*_URL`, `*_FILE`, `SSL_*`, `PYTHON*`, ...)
+or that the server process already sets are dropped at call time, refused by
+`temporary_env_and_lock`, and refused with a 400 on provider save and test
+(`unsafe_custom_config_problems`). The same check refuses Vertex credentials
+that read a local file, run a program, or send a request to a host other than
+Google or the AWS instance metadata service
+(`natural_language_processing/vertex_auth.py:validate_vertex_credentials`).
+The Vertex image provider and Vertex embeddings run the same check before they
+use the credentials.
 
 **Model catalog.** `llm/model_catalog.py` is the source for prices, limits and
 capabilities. It fetches each provider's `price_table/<provider>.json` from the
