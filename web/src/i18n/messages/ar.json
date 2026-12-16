@@ -12572,6 +12572,12 @@
           },
           "searchingChats": {
             "label": "جارٍ البحث في المحادثات السابقة..."
+          },
+          "listingChats": {
+            "label": "جارٍ التحقق من المحادثات الأخيرة..."
+          },
+          "readingChat": {
+            "label": "جارٍ قراءة محادثة سابقة..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12636,24 @@
           },
           "searchFailed": {
             "status": "تعذّر البحث في المحادثات السابقة"
+          },
+          "listingChats": {
+            "status": "جارٍ التحقق من المحادثات الأخيرة"
+          },
+          "listedChats": {
+            "status": "تم التحقق من المحادثات الأخيرة"
+          },
+          "listChatsFailed": {
+            "status": "تعذّر التحقق من المحادثات الأخيرة"
+          },
+          "readingChat": {
+            "status": "جارٍ قراءة محادثة سابقة"
+          },
+          "readChat": {
+            "status": "تمت قراءة محادثة سابقة"
+          },
+          "readChatFailed": {
+            "status": "تعذّرت قراءة المحادثة السابقة"
           },
           "view": {
             "tooltip": "عرض الذاكرة"

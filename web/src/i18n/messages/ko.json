@@ -12572,6 +12572,12 @@
           },
           "searchingChats": {
             "label": "이전 채팅 검색 중..."
+          },
+          "listingChats": {
+            "label": "최근 채팅 확인 중..."
+          },
+          "readingChat": {
+            "label": "이전 채팅 읽는 중..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12636,24 @@
           },
           "searchFailed": {
             "status": "이전 채팅을 검색할 수 없음"
+          },
+          "listingChats": {
+            "status": "최근 채팅 확인 중"
+          },
+          "listedChats": {
+            "status": "최근 채팅 확인함"
+          },
+          "listChatsFailed": {
+            "status": "최근 채팅을 확인할 수 없음"
+          },
+          "readingChat": {
+            "status": "이전 채팅 읽는 중"
+          },
+          "readChat": {
+            "status": "이전 채팅 읽음"
+          },
+          "readChatFailed": {
+            "status": "이전 채팅을 읽을 수 없음"
           },
           "view": {
             "tooltip": "메모리 보기"

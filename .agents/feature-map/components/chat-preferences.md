@@ -45,15 +45,18 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   below the memory window (`sections/settings/MemoryEditInput.tsx`) opens a
   new chat that sends the request.
 - **A user** asks about an earlier chat. Every signed-in user's turn has the
-  `search_chats` tool
-  (`backend/onyx/tools/tool_implementations/memory/search_chats_tool.py`), which
-  returns ranked, dated excerpts of the user's other chats. It is the only
-  tool that reads past chats: `postgres_query` has no chat tables. Its read
+  past-chat tools
+  (`backend/onyx/tools/tool_implementations/memory/past_chat_tools.py`): ranked,
+  dated excerpts of the user's other chats, a list of recent chats, and a read
+  of the turns of one chat (Claude models), or one search over memories and
+  chats (other models). They are the only tools that read past chats:
+  `postgres_query` has no chat tables. Each read
   runs in `postgres_query`'s read guard (`backend/onyx/db/postgres_tool.py:tool_transaction`:
   one snapshot under the statement timeout). The user's own
-  "Search Past Chats" switch (`user_preferences.search_past_chats`) turns it
-  off; there is no admin control, and the memory switches do not affect it. It
-  shows as a memory step.
+  "Search Past Chats" switch (`user_preferences.search_past_chats`) turns them
+  off; there is no admin control, and the memory switches do not affect them,
+  except that memory lines in a personal context search need reading
+  memories on. Each call shows as a memory step.
 - **A user** can turn off "reference memories". Saved memories then stay out
   of the prompt, but the memory tool can still write them. To stop new
   memories, the user turns off the memory tool.

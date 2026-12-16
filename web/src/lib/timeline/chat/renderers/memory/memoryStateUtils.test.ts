@@ -105,7 +105,7 @@ describe("constructCurrentMemoryState", () => {
     }
   );
 
-  it.each(["view", "search_chats"] as const)(
+  it.each(["view", "search_chats", "recent_chats", "read_chat"] as const)(
     "does not count an unreported %s as a write",
     (command) => {
       expect(

@@ -1037,13 +1037,23 @@ def program_value(function: ToolFunction, result: ToolResult) -> object:
                 result.content or f"{function.function_name} returned no details"
             )
         return as_base(details, model).model_dump(mode="json")
-    if (
-        kind is CodeModeResultKind.MCP
-        and isinstance(result.details, CustomToolCallSummary)
-        and result.details.call_result is not None
+    if kind is CodeModeResultKind.MCP and isinstance(
+        result.details, CustomToolCallSummary
     ):
-        # The server's CallToolResult, also when it reports `isError`.
-        return result.details.call_result
+        if result.details.call_result is not None:
+            # The server's CallToolResult, also when it reports `isError`.
+            return result.details.call_result
+    elif kind is CodeModeResultKind.MCP and not result.is_error:
+        # An Onyx tool's CallToolResult: its content is the JSON of its
+        # structured content, as an MCP server sends both.
+        call_result: dict[str, object] = {"content": [{"type": "text", "text": text}]}
+        try:
+            structured = json.loads(text)
+        except ValueError:
+            structured = None
+        if isinstance(structured, dict):
+            call_result["structuredContent"] = structured
+        return call_result
     value: object
     if isinstance(full, BaseModel):
         value, parsed = full.model_dump(mode="json"), True

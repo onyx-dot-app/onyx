@@ -12572,6 +12572,12 @@
           },
           "searchingChats": {
             "label": "正在搜索过往对话..."
+          },
+          "listingChats": {
+            "label": "正在查看最近的对话..."
+          },
+          "readingChat": {
+            "label": "正在读取一段过往对话..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12636,24 @@
           },
           "searchFailed": {
             "status": "无法搜索过往对话"
+          },
+          "listingChats": {
+            "status": "正在查看最近的对话"
+          },
+          "listedChats": {
+            "status": "已查看最近的对话"
+          },
+          "listChatsFailed": {
+            "status": "无法查看最近的对话"
+          },
+          "readingChat": {
+            "status": "正在读取一段过往对话"
+          },
+          "readChat": {
+            "status": "已读取一段过往对话"
+          },
+          "readChatFailed": {
+            "status": "无法读取这段过往对话"
           },
           "view": {
             "tooltip": "查看记忆"

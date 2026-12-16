@@ -67,11 +67,9 @@ class _FamilyTools(BaseModel):
     agents: list[str]
     question: str
     scheduled_tasks: list[str]
+    # Code mode defers them, so the run tool lists none of them.
+    past_chats: list[str]
 
-
-# Past-chat search stays a direct call in code mode, so each search shows as
-# its own step.
-_DIRECT_MEMORY_TOOLS = ["search_chats"]
 
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
@@ -96,6 +94,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
             "automations_run_now",
             "automations_update",
         ],
+        past_chats=["personal_context_search"],
     ),
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
@@ -114,6 +113,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
         question="ask_user_question",
         scheduled_tasks=["CronCreate", "CronDelete", "CronList"],
+        past_chats=["conversation_search", "read_conversation", "recent_chats"],
     ),
 }
 
@@ -213,7 +213,7 @@ def test_the_model_reads_the_tools_in_rank_order(
                 *family.visuals,
                 *family.memory,
                 *family.deferred_memory,
-                *_DIRECT_MEMORY_TOOLS,
+                *family.past_chats,
                 *family.skills,
                 *family.skill_authoring,
                 *family.agents,
@@ -225,7 +225,6 @@ def test_the_model_reads_the_tools_in_rank_order(
         assert offered == [
             *family.code_mode,
             *family.visuals,
-            *_DIRECT_MEMORY_TOOLS,
             *family.agents,
             family.question,
             *family.scheduled_tasks,
@@ -245,5 +244,5 @@ def test_the_model_reads_the_tools_in_rank_order(
         # the description only notes that more functions exist.
         assert "More functions are available through the search" in description
         assert custom_name not in description
-        for function in family.deferred_memory:
-            assert f"async def {function}(" not in description
+        for function in [*family.deferred_memory, *family.past_chats]:
+            assert f"def {function}(" not in description

@@ -12572,6 +12572,12 @@
           },
           "searchingChats": {
             "label": "Recherche dans les chats précédents..."
+          },
+          "listingChats": {
+            "label": "Vérification des chats récents..."
+          },
+          "readingChat": {
+            "label": "Lecture d’un chat précédent..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12636,24 @@
           },
           "searchFailed": {
             "status": "Impossible de rechercher dans les chats précédents"
+          },
+          "listingChats": {
+            "status": "Vérification des chats récents"
+          },
+          "listedChats": {
+            "status": "Chats récents vérifiés"
+          },
+          "listChatsFailed": {
+            "status": "Impossible de vérifier les chats récents"
+          },
+          "readingChat": {
+            "status": "Lecture d’un chat précédent"
+          },
+          "readChat": {
+            "status": "Chat précédent lu"
+          },
+          "readChatFailed": {
+            "status": "Impossible de lire le chat précédent"
           },
           "view": {
             "tooltip": "Voir la mémoire"

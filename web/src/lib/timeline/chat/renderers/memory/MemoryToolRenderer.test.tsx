@@ -226,3 +226,25 @@ test("a failed write offers no memory window", () => {
     screen.queryByRole("button", { name: "View memory" })
   ).not.toBeInTheDocument();
 });
+
+test.each<{ command: MemoryCommand; done: string }>([
+  { command: "recent_chats", done: "Checked recent chats" },
+  { command: "read_chat", done: "Read a past chat" },
+])("a $command step reads chats, not memory", ({ command, done }) => {
+  renderStep(savedCall(command, null));
+  expect(screen.getByText(done)).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "View memory" })
+  ).not.toBeInTheDocument();
+});
+
+test.each<{ command: MemoryCommand; failed: string }>([
+  { command: "recent_chats", failed: "Could not check recent chats" },
+  { command: "read_chat", failed: "Could not read the past chat" },
+])("a $command step without a result says it failed", ({ command, failed }) => {
+  renderStep([
+    { placement, obj: { type: PacketType.MEMORY_TOOL_START, command } },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ]);
+  expect(screen.getByText(failed)).toBeInTheDocument();
+});

@@ -102,6 +102,12 @@ function stepHeaderText(
       if (obj.command === "search_chats") {
         return t("header.searchingChats.label");
       }
+      if (obj.command === "recent_chats") {
+        return t("header.listingChats.label");
+      }
+      if (obj.command === "read_chat") {
+        return t("header.readingChat.label");
+      }
       return isMemoryRead(obj.command ?? null)
         ? t("header.readingMemory.label")
         : t("header.updatingMemory.label");

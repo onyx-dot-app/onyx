@@ -1,4 +1,4 @@
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import IO, Literal, NoReturn, Tuple
@@ -324,6 +324,7 @@ def get_chat_sessions_by_user(
     db_session: Session,
     limit: int = 50,
     before: datetime | None = None,
+    after: datetime | None = None,
     project_id: int | None = None,
     only_non_project_chats: bool = False,
     include_failed_chats: bool = False,
@@ -353,6 +354,9 @@ def get_chat_sessions_by_user(
 
     if before is not None:
         stmt = stmt.where(ChatSession.time_updated < before)
+
+    if after is not None:
+        stmt = stmt.where(ChatSession.time_updated > after)
 
     if project_id is not None:
         stmt = stmt.where(ChatSession.project_id == project_id)
@@ -1174,6 +1178,48 @@ def get_chat_messages_by_session(
     return list(result)
 
 
+def branch_message_ids(
+    parent_by_id: Mapping[int, int | None],
+    latest_child_by_id: Mapping[int, int | None],
+    through: int | None = None,
+) -> list[int]:
+    """The ids of one branch of a session's messages, root first: the chain
+    of `latest_child_message_id` from the root, or the ancestors of `through`
+    and the chain of latest children below it. Empty when `through` is not one
+    of the messages."""
+    if through is None:
+        start = next(
+            (
+                message_id
+                for message_id, parent in parent_by_id.items()
+                if parent is None
+            ),
+            None,
+        )
+    elif through in parent_by_id:
+        start = through
+    else:
+        return []
+    ancestors: list[int] = []
+    # A corrupt chain that repeats an id ends the walk.
+    seen: set[int] = set() if start is None else {start}
+    ancestor = None if start is None else parent_by_id[start]
+    while ancestor is not None and ancestor in parent_by_id and ancestor not in seen:
+        seen.add(ancestor)
+        ancestors.append(ancestor)
+        ancestor = parent_by_id[ancestor]
+    branch = ancestors[::-1]
+    next_id = start
+    while next_id is not None and next_id in latest_child_by_id:
+        branch.append(next_id)
+        next_id = latest_child_by_id[next_id]
+        if next_id in seen:
+            break
+        if next_id is not None:
+            seen.add(next_id)
+    return branch
+
+
 def get_chat_message_page_ids(
     chat_session_id: UUID,
     db_session: Session,
@@ -1208,20 +1254,13 @@ def get_chat_message_page_ids(
     latest_child_by_id: dict[int, int | None] = {}
     parent_by_id: dict[int, int | None] = {}
     children_by_parent: dict[int, list[int]] = {}
-    root_id: int | None = None
     for message_id, parent_id, latest_child_id in rows:
         latest_child_by_id[message_id] = latest_child_id
         parent_by_id[message_id] = parent_id
-        if parent_id is None:
-            root_id = message_id
-        else:
+        if parent_id is not None:
             children_by_parent.setdefault(parent_id, []).append(message_id)
 
-    branch: list[int] = []
-    next_id = root_id
-    while next_id is not None and next_id in latest_child_by_id:
-        branch.append(next_id)
-        next_id = latest_child_by_id[next_id]
+    branch = branch_message_ids(parent_by_id, latest_child_by_id)
 
     if before_message_id is not None:
         # The branch changed since the client loaded this message.

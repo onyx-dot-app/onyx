@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import abc
+from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Callable, Literal, Self
 from uuid import UUID
@@ -90,8 +91,8 @@ class FileReadResult(BaseModel):
 # The changes of the memory functions, the remember planner and the daily
 # memory pass.
 MemoryCommand = Literal["create", "write", "str_replace", "append", "delete"]
-# A memory step in the timeline: a memory function, a past-chat search, or a
-# command of the single `memory` tool that saved chats hold.
+# A memory step in the timeline: a memory function, a past-chat search, list
+# or read, or a command of the single `memory` tool that saved chats hold.
 MemoryStepCommand = Literal[
     "list",
     "read",
@@ -102,6 +103,8 @@ MemoryStepCommand = Literal[
     "delete",
     "remember",
     "search_chats",
+    "recent_chats",
+    "read_chat",
     "view",
     "insert",
     "rename",
@@ -176,37 +179,79 @@ class MemoryDeleted(BaseModel):
     path: str
 
 
-class SearchChatsQueryArguments(BaseModel):
-    """OpenAI models: one self-contained query, as ChatGPT's own past-chat
-    search takes."""
+# Past-chat matches a search returns unless the model asks for another count.
+PAST_CHAT_SEARCH_RESULTS = 10
+# Turns that read_conversation returns unless the model asks for another count.
+READ_CHAT_TURNS = 10
 
+
+class ConversationSearchArguments(BaseModel):
+    query: str = Field(
+        description=(
+            "A short search query describing what to find, in the words the user "
+            "would have used. Any word can match; put a phrase in quotes."
+        ),
+    )
+    max_results: int = Field(
+        default=PAST_CHAT_SEARCH_RESULTS,
+        ge=1,
+        le=10,
+        description="The number of results to return, between 1-10",
+    )
+    within_conversation_id: UUID | None = Field(
+        default=None,
+        description=(
+            "Optional chat UUID; restricts the search to that one chat. Use it to "
+            "find a spot inside a chat you already have (a recent_chats entry, a "
+            "pasted link, a summary hit), then read_conversation at the returned "
+            "page_token."
+        ),
+    )
+
+
+class RecentChatsArguments(BaseModel):
+    n: int = Field(
+        default=PAST_CHAT_SEARCH_RESULTS,
+        ge=1,
+        le=20,
+        description="The number of recent chats to return, between 1-20",
+    )
+    after: datetime | None = Field(
+        default=None,
+        description="Return chats updated after this ISO-8601 datetime",
+    )
+    before: datetime | None = Field(
+        default=None,
+        description="Return chats updated before this ISO-8601 datetime",
+    )
+
+
+class ReadConversationArguments(BaseModel):
+    conversation_id: str = Field(
+        description=(
+            "The chat's UUID from a tool result url or a chat link or id the "
+            'person gave, or "current" for this chat. Never guess one.'
+        ),
+    )
+    page_token: str | None = Field(
+        default=None,
+        description=(
+            "The hit's page_token (opens at the match with its lead-in question), "
+            "or next_page_token / prev_page_token for adjacent turns only. Omit "
+            "to read from the beginning."
+        ),
+    )
+    max_turns: int = Field(
+        default=READ_CHAT_TURNS, ge=1, le=50, description="Turns to return (max 50)."
+    )
+
+
+class PersonalContextSearchArguments(BaseModel):
     query: str = Field(
         description=(
             "What to find, in a short self-contained phrase with the words the "
             'user would have used, e.g. "restaurant booked for sister\'s birthday".'
         ),
-    )
-
-
-# Past-chat matches a search returns unless the model asks for another count.
-SEARCH_CHATS_DEFAULT_RESULTS = 12
-
-
-class SearchChatsArguments(BaseModel):
-    """Claude models: keywords and a result count, as claude.ai's
-    conversation_search takes."""
-
-    query: str = Field(
-        description=(
-            "Keywords: the words the user would have used. Any word can match; "
-            "put a phrase in quotes."
-        ),
-    )
-    max_results: int = Field(
-        default=SEARCH_CHATS_DEFAULT_RESULTS,
-        ge=1,
-        le=20,
-        description="How many matches to return.",
     )
 
 
@@ -874,8 +919,9 @@ class CodeModeResultKind(str, Enum):
     TEXT = "text"
     # JSON when the content parses, else the string.
     AUTO = "auto"
-    # An MCP tool: the program gets the server's CallToolResult
-    # (`CustomToolCallSummary.call_result`), also when it reports `isError`.
+    # A CallToolResult: an MCP tool's from its server
+    # (`CustomToolCallSummary.call_result`), also when it reports `isError`;
+    # an Onyx tool's from its content, the JSON of its structured content.
     MCP = "mcp"
     # The program gets the result details as JSON, as `model` (a class of the
     # details) declares them; the content is for the model only.

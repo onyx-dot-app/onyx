@@ -265,14 +265,23 @@ fills: with the tool's name, or in code mode with its program function
 (`ToolStubs.called_names`); `ChatFeature.called_name` gives the prompt the
 same names.
 
-**Past-chat search.** `chat/execution.py:construct_chat_tools` adds
-`search_chats` (`tools/tool_implementations/memory/search_chats_tool.py`) when
-the user's `search_past_chats` preference is on and the user is not anonymous,
-whatever the agent's tools and the memory settings. It has no tool row. Its
-arguments follow the tool family: Claude models get `query` and an optional
-`max_results`; OpenAI models get only `query`, in strict mode. It renders as a
-memory step (`MemoryToolStart` with `command="search_chats"`). Deep research
-does not get it.
+**Past-chat tools.** `chat/execution.py:construct_chat_tools` adds the
+family's past-chat tools (`tools/tool_implementations/memory/past_chat_tools.py:PAST_CHAT_TOOLS`)
+when the user's `search_past_chats` preference is on and the user is not
+anonymous, whatever the agent's tools and the memory settings. They have no
+tool row. Claude models get `conversation_search`, `recent_chats` and
+`read_conversation`; OpenAI models get `personal_context_search` (strict), which
+also returns memory lines while the user lets the assistant read memories
+(`ToolContext.inject_memories_in_prompt`). In code mode each is a deferred
+function of its family's namespace (`past_chats`, `personal_context`), called by
+its own name. `personal_context_search` returns a `CallToolResult` to programs
+(`CodeModeResultKind.MCP`; `tools/tool_implementations/code_mode/stubs.py:program_value` builds it from the
+JSON content). Hits carry a `page_token` (the message id) that
+`read_conversation` opens at; `"current"` reads this chat's branch through the
+turn's response (`db/chat.py:branch_message_ids`). They render as memory steps
+(`MemoryToolStart` with `command` `search_chats`, `recent_chats` or
+`read_chat`); saved calls of the earlier `search_chats` tool still render.
+Deep research does not get them.
 
 **Chat skill tools.** `chat/execution.py:construct_chat_tools` adds `skills_list`
 and the family's skill read tool, `skills_read` or `skill`

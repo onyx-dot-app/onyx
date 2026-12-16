@@ -16,6 +16,7 @@ import {
   isMemoryRead,
   isMemoryWrite,
   MemoryState,
+  PAST_CHAT_COMMANDS,
 } from "./memoryStateUtils";
 
 /** The step's status while running and once done. Memory steps do not name
@@ -31,6 +32,26 @@ function useMemoryStatus(state: MemoryState) {
     return {
       status: t("searching.status", { query }),
       doneStatus: t("searched.status", { query }),
+    };
+  }
+  if (state.command === "recent_chats") {
+    if (state.isComplete && !state.change) {
+      const failed = t("listChatsFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
+    return {
+      status: t("listingChats.status"),
+      doneStatus: t("listedChats.status"),
+    };
+  }
+  if (state.command === "read_chat") {
+    if (state.isComplete && !state.change) {
+      const failed = t("readChatFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
+    return {
+      status: t("readingChat.status"),
+      doneStatus: t("readChat.status"),
     };
   }
   if (isMemoryRead(state.command)) {
@@ -110,7 +131,7 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
   ) : null;
   // A deleted file is gone, so the window opens at the index.
   const viewButton =
-    change && change.command !== "search_chats" && !state.noAccess ? (
+    change && !PAST_CHAT_COMMANDS.has(change.command) && !state.noAccess ? (
       <ViewMemoryButton
         path={
           change.command === "delete" ? undefined : (change.path ?? undefined)

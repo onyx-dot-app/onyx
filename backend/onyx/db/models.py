@@ -828,7 +828,7 @@ class UserPreferences(Base):
     enable_memory_tool: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
-    # Offers the search_chats tool.
+    # Offers the past-chat tools (tools/tool_implementations/memory/past_chat_tools.py).
     search_past_chats: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )

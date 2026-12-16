@@ -1,7 +1,6 @@
-"""The memory operations and past-chat search against real Postgres."""
+"""The memory operations against real Postgres."""
 
 import json
-from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 from uuid import UUID
 
@@ -10,9 +9,6 @@ from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
-from onyx.configs.constants import MessageType
-from onyx.db.chat_search import recent_chat_messages
-from onyx.db.enums import IncognitoRecordMode, ScheduledTaskTriggerSource
 from onyx.db.memory import (
     MAX_MEMORY_FILE_CHARS,
     MAX_MEMORY_FILES,
@@ -23,7 +19,7 @@ from onyx.db.memory import (
     memory_version,
     write_memory_file,
 )
-from onyx.db.models import ChatSession, ScheduledTask, ScheduledTaskRun, User
+from onyx.db.models import User
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
@@ -41,10 +37,8 @@ from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryToolError,
     change_memory,
 )
-from onyx.tools.tool_implementations.memory.search_chats_tool import search_chats
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.tools.conftest import (
-    create_chat,
     current_memory_version,
     memory_content,
 )
@@ -398,155 +392,3 @@ def test_leaked_chat_format_is_not_saved(
     with pytest.raises(MemoryToolError, match="chat-format"):
         _run(user.id, "str_replace", "MEMORY.md", old_str="- a", new_str=text)
     assert memory_content(user.id, "MEMORY.md", db_session) == "- a"
-
-
-def test_search_chats_finds_earlier_messages(
-    user: User, make_test_user: MakeTestUser, db_session: Session
-) -> None:
-    create_chat(
-        db_session,
-        user.id,
-        "I still need to pick up the navy blazer from dry cleaning.",
-        (MessageType.ASSISTANT, "Add the pickup to your list so you do not forget."),
-        title="Closet cleanup",
-    )
-    create_chat(db_session, user.id, "My blazer has a stain.", title="Laundry")
-    create_chat(
-        db_session,
-        user.id,
-        "The blazer receipt is in my drawer.",
-        title="Private",
-        incognito=IncognitoRecordMode.USAGE_ONLY,
-    )
-    deleted = db_session.get(
-        ChatSession,
-        create_chat(db_session, user.id, "My blazer locker is behind the clock."),
-    )
-    if deleted is None:
-        raise RuntimeError("the chat was just made")
-    deleted.deleted = True
-    db_session.commit()
-    current = create_chat(db_session, user.id, "Which blazer did I leave?", title="Now")
-    other = make_test_user("memory_search_other")
-    create_chat(
-        db_session, other.id, "My blazer is at the dry cleaning shop.", title="Theirs"
-    )
-
-    text = search_chats("blazer dry cleaning", user.id, current, 8)
-    lines = text.splitlines()
-    assert lines[0] == "2 best matches from the user's earlier chats:"
-    # Any word can match; the message that matches more words comes first.
-    assert '"Closet cleanup" · user: I still need to pick up' in lines[1]
-    assert lines[2].endswith('"Laundry" · user: My blazer has a stain.')
-    # Incognito, deleted, current and other users' chats never match.
-    for hidden in ("receipt", "locker", "Which blazer", "shop"):
-        assert hidden not in text
-
-    limited = search_chats("blazer", user.id, current, 1).splitlines()
-    assert limited[0].startswith("1 best") and len(limited) == 2
-    assert search_chats("kayak", user.id, None, 8).startswith("No earlier chat matches")
-
-
-@pytest.mark.parametrize(
-    "chats, query, text, found",
-    [
-        # A negated word does not match everything.
-        (
-            [
-                ("Closet", "Pick up the navy blazer from dry cleaning."),
-                ("Garden", "Water the tomatoes on Sunday."),
-            ],
-            "blazer -receipt",
-            "tomatoes",
-            False,
-        ),
-        ([("Trips", "We went CAMPING in Yosemite.")], "camp", "Yosemite", True),
-        ([("Kayak plans", "Let us meet at noon.")], "kayak", "noon", False),
-    ],
-    ids=["negated_word", "stemming_and_case", "titles_alone"],
-)
-def test_search_query_rules(
-    user: User,
-    db_session: Session,
-    chats: list[tuple[str, str]],
-    query: str,
-    text: str,
-    found: bool,
-) -> None:
-    for title, message in chats:
-        create_chat(db_session, user.id, message, title=title)
-    assert (text in search_chats(query, user.id, None, 8)) is found
-
-
-@pytest.mark.parametrize(
-    "query",
-    [
-        'blazer & | ! ( ) : * <-> "',
-        '"dry cleaning',
-        "'; DROP TABLE chat_message; --",
-        "the and of a",
-        "🎉",
-        "x" * 5_000,
-        "OR",
-        "-",
-    ],
-)
-def test_odd_queries_never_fail(user: User, db_session: Session, query: str) -> None:
-    create_chat(db_session, user.id, "Pick up the navy blazer from dry cleaning.")
-    text = search_chats(query, user.id, None, 8)
-    assert text.startswith(("No earlier chat matches", "1 best matches"))
-
-
-def test_long_message_is_excerpted(user: User, db_session: Session) -> None:
-    long = (
-        ("filler words here. " * 200)
-        + "The secret word is pineapple. "
-        + ("more filler. " * 200)
-    )
-    create_chat(db_session, user.id, long)
-    text = search_chats("pineapple", user.id, None, 8)
-    assert "pineapple" in text
-    assert len(text) < 800
-
-
-def test_past_chat_search_finds_scheduled_task_runs_but_dreams_do_not(
-    user: User, db_session: Session
-) -> None:
-    """A scheduled task's runs are the user's chats, so search finds them. A
-    dream skips them: a run's user message is the task's prompt."""
-    run_chat = create_chat(
-        db_session,
-        user.id,
-        "Summarize the oboe reed suppliers.",
-        (MessageType.ASSISTANT, "The best oboe reed supplier this week is Reedy Co."),
-        title="Weekly reeds",
-    )
-    task = ScheduledTask(
-        user_id=user.id,
-        name="Weekly reeds",
-        prompt="Summarize the oboe reed suppliers.",
-        rrule="FREQ=WEEKLY",
-        editor_mode="simple",
-    )
-    db_session.add(task)
-    db_session.flush()
-    db_session.add(
-        ScheduledTaskRun(
-            task_id=task.id,
-            chat_session_id=run_chat,
-            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
-        )
-    )
-    db_session.commit()
-
-    assert "Reedy Co" in search_chats("oboe reed supplier", user.id, None, 8)
-    since = datetime.now(timezone.utc) - timedelta(days=1)
-    dreamed = recent_chat_messages(
-        user.id,
-        since,
-        until=datetime.now(timezone.utc),
-        limit=50,
-        max_chars=500,
-        db_session=db_session,
-    )
-    assert all(m.chat_session_id != run_chat for m in dreamed)

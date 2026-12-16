@@ -12572,6 +12572,12 @@
           },
           "searchingChats": {
             "label": "過去のチャットを検索中..."
+          },
+          "listingChats": {
+            "label": "最近のチャットを確認中..."
+          },
+          "readingChat": {
+            "label": "過去のチャットを読み込み中..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12636,24 @@
           },
           "searchFailed": {
             "status": "過去のチャットを検索できませんでした"
+          },
+          "listingChats": {
+            "status": "最近のチャットを確認中"
+          },
+          "listedChats": {
+            "status": "最近のチャットを確認しました"
+          },
+          "listChatsFailed": {
+            "status": "最近のチャットを確認できませんでした"
+          },
+          "readingChat": {
+            "status": "過去のチャットを読み込み中"
+          },
+          "readChat": {
+            "status": "過去のチャットを読み込みました"
+          },
+          "readChatFailed": {
+            "status": "過去のチャットを読み込めませんでした"
           },
           "view": {
             "tooltip": "メモリを表示"

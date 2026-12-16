@@ -63,6 +63,7 @@ from onyx.tools.models import (
     LegacyMemoryResult,
     LlmPythonExecutionResult,
     MemoryResult,
+    MemoryStepCommand,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
@@ -93,7 +94,12 @@ from onyx.tools.tool_implementations.memory.memory_tool import (
     MEMORY_COMMAND_TOOL_NAME,
     memory_step,
 )
-from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.past_chat_tools import (
+    ConversationSearchTool,
+    PersonalContextSearchTool,
+    ReadConversationTool,
+    RecentChatsTool,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.models import (
@@ -225,6 +231,15 @@ _OPTIONAL_STRING = TypeAdapter(str | None)
 _LEGACY_MEMORY_TOOL_NAME = "add_memory"
 # The memory functions, by name; each shows its own memory step.
 _MEMORY_TOOLS = {tool.NAME: tool for tools in MEMORY_TOOLS.values() for tool in tools}
+# The memory step of each past-chat tool, by name; saved chats also hold the
+# earlier search tool, search_chats.
+_PAST_CHAT_STEPS: dict[str, MemoryStepCommand] = {
+    ConversationSearchTool.NAME: "search_chats",
+    PersonalContextSearchTool.NAME: "search_chats",
+    "search_chats": "search_chats",
+    RecentChatsTool.NAME: "recent_chats",
+    ReadConversationTool.NAME: "read_chat",
+}
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
@@ -1038,10 +1053,10 @@ class ToolRenderer:
             objects = [packets.MemoryToolStart(command=command, path=path)]
         elif name == _LEGACY_MEMORY_TOOL_NAME:
             objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
-        elif name == SearchChatsTool.NAME:
+        elif (command := _PAST_CHAT_STEPS.get(name)) is not None:
             objects = [
                 packets.MemoryToolStart(
-                    command="search_chats",
+                    command=command,
                     query=_OPTIONAL_STRING.validate_python(args.get("query")),
                 )
             ]
@@ -1292,7 +1307,7 @@ class ToolRenderer:
                 *_MEMORY_TOOLS,
                 MEMORY_COMMAND_TOOL_NAME,
                 _LEGACY_MEMORY_TOOL_NAME,
-                SearchChatsTool.NAME,
+                *_PAST_CHAT_STEPS,
                 PostgresTool.NAME,
                 SHOW_WIDGET_TOOL_NAME,
                 *WIDGET_GUIDE_TOOL_NAMES,

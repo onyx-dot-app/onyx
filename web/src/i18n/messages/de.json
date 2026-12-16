@@ -12572,6 +12572,12 @@
           },
           "searchingChats": {
             "label": "Durchsucht frühere Chats..."
+          },
+          "listingChats": {
+            "label": "Letzte Chats werden geprüft..."
+          },
+          "readingChat": {
+            "label": "Liest einen früheren Chat..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12636,24 @@
           },
           "searchFailed": {
             "status": "Frühere Chats konnten nicht durchsucht werden"
+          },
+          "listingChats": {
+            "status": "Letzte Chats werden geprüft"
+          },
+          "listedChats": {
+            "status": "Letzte Chats geprüft"
+          },
+          "listChatsFailed": {
+            "status": "Letzte Chats konnten nicht geprüft werden"
+          },
+          "readingChat": {
+            "status": "Liest einen früheren Chat"
+          },
+          "readChat": {
+            "status": "Früheren Chat gelesen"
+          },
+          "readChatFailed": {
+            "status": "Der frühere Chat konnte nicht gelesen werden"
           },
           "view": {
             "tooltip": "Erinnerungen ansehen"
