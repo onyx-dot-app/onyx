@@ -10,7 +10,6 @@ from onyx.agents.tools import ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.memory import edit_memory, list_memory_files, memory_version
 from onyx.llm.cancellation import check_cancelled
-from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.prompts.memory_dreaming import (
@@ -20,7 +19,6 @@ from onyx.prompts.memory_dreaming import (
 )
 from onyx.prompts.tool_prompts import BIO_DESCRIPTION
 from onyx.secondary_llm_flows.memory_dreaming import (
-    MAX_MEMORY_CHARS,
     memory_prompt_text,
     room_tokens,
 )
@@ -81,15 +79,11 @@ class BioTool(MemoryTool):
                 memory_prompt_text(
                     files,
                     {},
-                    min(
-                        MAX_MEMORY_CHARS,
-                        room_tokens(
-                            self._llm,
-                            REMEMBER_SYSTEM_PROMPT,
-                            REMEMBER_USER_PROMPT,
-                            args.new_information,
-                        )
-                        * APPROX_CHARS_PER_TOKEN,
+                    room_tokens(
+                        self._llm,
+                        REMEMBER_SYSTEM_PROMPT,
+                        REMEMBER_USER_PROMPT,
+                        args.new_information,
                     ),
                 )
                 if self._can_read

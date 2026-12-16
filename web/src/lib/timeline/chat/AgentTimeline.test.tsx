@@ -258,7 +258,11 @@ describe("AgentTimeline's collapsed run card", () => {
   });
 
   // A memory step of `command`, as its own turn.
-  function memoryTurn(turnIndex: number, command: MemoryCommand): TurnGroup {
+  function memoryTurn(
+    turnIndex: number,
+    command: MemoryCommand,
+    changed?: boolean
+  ): TurnGroup {
     const placement = { turn_index: turnIndex, tab_index: 0 };
     const packets: Packet[] = [
       {
@@ -267,7 +271,12 @@ describe("AgentTimeline's collapsed run card", () => {
       },
       {
         placement,
-        obj: { type: PacketType.MEMORY_TOOL_DELTA, command, path: null },
+        obj: {
+          type: PacketType.MEMORY_TOOL_DELTA,
+          command,
+          path: null,
+          changed,
+        },
       },
       { placement, obj: { type: PacketType.SECTION_END } },
     ];
@@ -314,6 +323,19 @@ describe("AgentTimeline's collapsed run card", () => {
     // The title, and the last step's status beside it.
     expect(cardHeader().getAllByText("Updated memory")[0]).toBeVisible();
     expect(cardHeader().queryByText(/checked memory/i)).toBeNull();
+  });
+
+  it("says a run whose memory call changed nothing checked memory", () => {
+    // A bio call that found the fact already saved reports no change.
+    const turns = Array.from({ length: MAX_HOISTED_STEPS + 1 }, (_, i) =>
+      memoryTurn(i, "remember", false)
+    );
+    render(
+      <AgentTimeline turnGroups={turns} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(cardHeader().getAllByText("Checked memory")[0]).toBeVisible();
+    expect(cardHeader().queryByText(/updated memory/i)).toBeNull();
   });
 
   it("leaves a poll of a running command out of the summary", () => {

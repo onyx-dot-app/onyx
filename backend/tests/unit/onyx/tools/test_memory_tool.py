@@ -13,6 +13,8 @@ from onyx.agents.tools import ToolInvocation, ToolResult
 from onyx.db.enums import IncognitoRecordMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.utils import check_number_of_tokens
+from onyx.secondary_llm_flows.memory_dreaming import memory_prompt_text
 from onyx.server.query_and_chat.streaming_models import MemoryToolDelta
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -395,3 +397,26 @@ def test_only_a_change_to_existing_text_needs_its_version(
         return
     with pytest.raises(MemoryToolError, match=refusal):
         check_memory_change(request, "MEMORY.md", current, can_read)
+
+
+# About one token per character, so the old estimate of four characters per
+# token let this file into an 8K model's input.
+_CJK_TOPIC = "\n".join("- 用户喜欢在周末去山里徒步和露营" for _ in range(400))
+
+
+@pytest.mark.parametrize(
+    "max_tokens, shown", [(20_000, True), (2_700, False)], ids=["fits", "overflows"]
+)
+def test_memory_for_a_planner_fits_its_token_room_in_any_language(
+    max_tokens: int, shown: bool
+) -> None:
+    """bio and the daily memory pass both pick files with this."""
+    assert len(_CJK_TOPIC) < max_tokens * 4
+    files = [
+        _memory_file("MEMORY.md", "- 喜欢喝茶"),
+        _memory_file("hobbies/hiking.md", _CJK_TOPIC),
+    ]
+    memory, listed = memory_prompt_text(files, {}, max_tokens)
+    assert (_CJK_TOPIC in memory) is shown
+    assert listed == ([] if shown else ["hobbies/hiking.md"])
+    assert check_number_of_tokens(memory) <= max_tokens

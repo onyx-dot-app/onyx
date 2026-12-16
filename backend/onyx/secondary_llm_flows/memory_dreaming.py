@@ -28,7 +28,6 @@ from onyx.db.memory import (
     memory_hash,
 )
 from onyx.db.models import Memory
-from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.models import (
     GenerationOptions,
@@ -186,33 +185,53 @@ def _without_added_notes(command: DreamCommand) -> DreamCommand:
     )
 
 
+_OTHER_FILES_HEADING = (
+    "## Other topic files (not shown; add to them only by a new entry)"
+)
+
+
 def memory_prompt_text(
-    files: Sequence[Memory], added: dict[str, dict[str, datetime]], max_chars: int
+    files: Sequence[Memory], added: dict[str, dict[str, datetime]], max_tokens: int
 ) -> tuple[str, list[str]]:
-    """The memory files that a planner reads, within `max_chars`: MEMORY.md,
-    then the most recently updated files, each entry with the day it was
-    saved when `added` has it. The rest are listed by path, and returned
-    with the text."""
+    """The memory files that a planner reads, within `max_tokens` counted
+    with the tokenizer and MAX_MEMORY_CHARS: MEMORY.md, then the most
+    recently updated files, each entry with the day it was saved when
+    `added` has it. The rest are listed by path, and returned with the
+    text."""
     ordered = sorted(
         files,
         key=lambda f: (f.path != MEMORY_INDEX_PATH, -f.updated_at.timestamp()),
     )
+    # Room for the list of files left out, as if every topic file were.
+    room = max_tokens - _tokens(
+        "\n".join(
+            [_OTHER_FILES_HEADING]
+            + [f"- {f.path}" for f in files if f.path != MEMORY_INDEX_PATH]
+        )
+    )
     shown: list[str] = []
     listed: list[str] = []
-    total = 0
+    chars = 0
     for f in ordered:
         block = (
             f"## {f.path}\n{_with_added_dates(f.memory_text, added.get(f.path, {}))}"
         )
-        if f.path == MEMORY_INDEX_PATH or total + len(block) <= max_chars:
+        index = f.path == MEMORY_INDEX_PATH
+        # The tokenizer runs only when the cheaper character check passes.
+        tokens = (
+            _tokens(block)
+            if index or chars + len(block) <= MAX_MEMORY_CHARS
+            else room + 1
+        )
+        if index or tokens <= room:
             shown.append(block)
-            total += len(block)
+            chars += len(block)
+            room -= tokens
         else:
             listed.append(f.path)
     if listed:
         shown.append(
-            "## Other topic files (not shown; add to them only by a new entry)\n"
-            + "\n".join(f"- {path}" for path in listed)
+            f"{_OTHER_FILES_HEADING}\n" + "\n".join(f"- {path}" for path in listed)
         )
     return "\n\n".join(shown) or "(The user has no memory files yet.)", listed
 
@@ -344,11 +363,8 @@ def dream_user_memory(
             for path, sources in list_memory_line_sources(user_id, db_session).items()
         }
         room = room_tokens(llm, DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT)
-        memory, _listed = memory_prompt_text(
-            memory_files,
-            added,
-            min(MAX_MEMORY_CHARS, room * APPROX_CHARS_PER_TOKEN // 2),
-        )
+        # Memory gets at most half the room; the chats get the rest.
+        memory, _listed = memory_prompt_text(memory_files, added, room // 2)
     if not any(m.message_type == MessageType.USER for m in messages):
         return DreamResult()
     chats, has_user = _chats_text(messages, MAX_CHAT_CHARS, room - _tokens(memory))

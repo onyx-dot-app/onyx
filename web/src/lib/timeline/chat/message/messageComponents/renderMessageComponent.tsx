@@ -4,7 +4,7 @@ import {
   isCodeInterpreterToolType,
   IMAGE_GENERATION_TOOL_TYPE,
   Packet,
-  MemoryToolStart,
+  MemoryToolPacket,
   PacketType,
   ReasoningPacket,
   SearchToolStart,
@@ -52,7 +52,11 @@ import {
 import { FileReaderToolRenderer } from "@/lib/timeline/chat/renderers/filereader/FileReaderToolRenderer";
 import { FetchToolRenderer } from "@/lib/timeline/chat/renderers/fetch/FetchToolRenderer";
 import { MemoryToolRenderer } from "@/lib/timeline/chat/renderers/memory/MemoryToolRenderer";
-import { isMemoryRead } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
+import {
+  constructCurrentMemoryState,
+  isMemoryRead,
+  isMemoryWrite,
+} from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 import { PostgresToolRenderer } from "@/lib/timeline/chat/renderers/postgres/PostgresToolRenderer";
 import { DeepResearchPlanRenderer } from "@/lib/timeline/chat/renderers/deepresearch/DeepResearchPlanRenderer";
 import { ResearchAgentRenderer } from "@/lib/timeline/chat/renderers/deepresearch/ResearchAgentRenderer";
@@ -310,13 +314,13 @@ export function runStepKind(packets: Packet[]): RunStepKind | null {
   }
   if (renderer === SkillToolRenderer && isSkillListCall(packets)) return null;
   if (renderer === MemoryToolRenderer) {
-    const start = packets
-      .map(({ obj }) => obj)
-      .find(
-        (obj): obj is MemoryToolStart =>
-          obj.type === PacketType.MEMORY_TOOL_START
-      );
-    return isMemoryRead(start?.command ?? null) ? "memoryRead" : "memory";
+    const state = constructCurrentMemoryState(packets as MemoryToolPacket[]);
+    // A finished call says whether it changed memory; a running one, or one
+    // saved before calls reported it, counts by its command.
+    const changed = state.change
+      ? isMemoryWrite(state.change)
+      : !isMemoryRead(state.command);
+    return changed ? "memory" : "memoryRead";
   }
   return getRunStepKinds().get(renderer) ?? null;
 }
