@@ -42,6 +42,7 @@ from onyx.db.chat import (
     delete_chat_session,
     get_chat_sessions_by_user,
 )
+from onyx.db.chat_connections import offer_apps__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ApprovalDecision,
@@ -60,6 +61,7 @@ from onyx.db.enums import (
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
+    ChatSession,
     Integration,
     IntegrationActionPolicy,
     Notification,
@@ -316,7 +318,8 @@ def _connect_card(
 
 
 def _subagent_response(db_session: Session, response: ChatMessage) -> ChatMessage:
-    """A response of a subagent that a call of `response` started."""
+    """A response of a subagent that a call of `response` started, in the
+    subagent's own chat, as production stores it."""
     call = ToolCallRow(
         chat_session_id=response.chat_session_id,
         parent_chat_message_id=response.id,
@@ -329,9 +332,18 @@ def _subagent_response(db_session: Session, response: ChatMessage) -> ChatMessag
         ),
     )
     db_session.add(call)
+    root = db_session.get_one(ChatSession, response.chat_session_id)
+    child_chat = ChatSession(
+        id=uuid4(),
+        spawned_by_message_id=response.id,
+        user_id=root.user_id,
+        persona_id=root.persona_id,
+        description="",
+    )
+    db_session.add(child_chat)
     db_session.flush()
     question = ChatMessage(
-        chat_session_id=response.chat_session_id,
+        chat_session_id=child_chat.id,
         message="Find the issues",
         token_count=3,
         message_type=MessageType.USER,
@@ -340,7 +352,7 @@ def _subagent_response(db_session: Session, response: ChatMessage) -> ChatMessag
     db_session.add(question)
     db_session.flush()
     child = ChatMessage(
-        chat_session_id=response.chat_session_id,
+        chat_session_id=child_chat.id,
         parent_message_id=question.id,
         message="",
         token_count=3,
@@ -1678,7 +1690,15 @@ def test_only_an_unanswered_needed_card_fails_a_finished_run(
         db_session, task, RunStatus.COMPLETE, message="ok"
     )
     db_session.flush()
-    _connect_card(db_session, _subagent_response(db_session, delegated_response))
+    # The subagent's card belongs to the run's chat, on the subagent's
+    # response.
+    offer_apps__no_commit(
+        db_session,
+        chat_session_id=delegated_response.chat_session_id,
+        response_id=_subagent_response(db_session, delegated_response).id,
+        tool_call_id="offer",
+        targets=[ConnectTarget(integration_id=1, name="Linear")],
+    )
     db_session.commit()
     for run in (proactive, answered, delegated):
         sync_chat_run__no_commit(db_session, run)
