@@ -1569,7 +1569,7 @@ const AppInputBar = React.memo(function AppInputBar({
             className={cn(
               "transition-all duration-150",
               showFiles
-                ? "opacity-100 p-2"
+                ? "opacity-100 p-1.5"
                 : "opacity-0 p-0 overflow-hidden pointer-events-none"
             )}
           >
