@@ -289,14 +289,14 @@ this chat's branch through the turn's response
 (`db/chat.py:branch_message_ids`), also when incognito; a content-free
 incognito chat has no text in its rows, so it cannot be read or searched. A
 page ends after the turn that passes its characters, and `prev_page_token`
-opens the page that ends right before it
+opens the page that ends right before it, never past it: its token holds the
+first message of this page as an exclusive end
 (`backend/onyx/db/chat_search.py:read_chat_turns`). `read_conversation`'s own
 tokens also carry the last message of the page's branch, so paging stays on
 the branch of a regenerated answer that a hit opened. Search, list and read
-include scheduled task runs. Search returns whole messages verbatim; in an
-excerpt it leaves out only an emphasis or code marker whose pair the cut left
-out: one that the whole message pairs
-(`backend/onyx/db/chat_search.py:_without_cut_markers`). They render as memory steps (`MemoryToolStart`
+include scheduled task runs. Search returns short messages whole and long
+ones as excerpts, both verbatim
+(`backend/onyx/db/chat_search.py:search_past_messages`). They render as memory steps (`MemoryToolStart`
 with `command` `search_past_chats`, `search_personal_context`,
 `recent_chats` or `read_chat`); saved calls of the earlier `search_chats` tool
 still render with `search_chats`. A finished run of past-chat steps is

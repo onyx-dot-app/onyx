@@ -172,7 +172,7 @@ Use it for questions about recent activity ("what did we work on yesterday", "co
 
 READ_CONVERSATION_DESCRIPTION = f"""
 Open one past chat at a {{search}} hit and return a few turns around it. Not for skimming whole chats. Pass conversation_id "current" to re-read earlier turns of this chat once they are no longer in your context.
-Returns the chat's title and url, its messages in order (each with its role, date, text and page_token), and next_page_token / prev_page_token for the adjacent turns. Long messages are cut.
+Returns the chat's title and url, its messages in order (each with its role, sent_at, text and page_token), and next_page_token / prev_page_token for the adjacent turns. Long messages are cut.
 {_PAST_CHAT_RECORDS}
 """.strip()
 

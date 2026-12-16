@@ -75,9 +75,12 @@ MEMORY_SEARCH_RESULTS = 10
 READ_MESSAGE_CHARS = 4_000
 READ_PAGE_CHARS = 30_000
 _UNTITLED = "Untitled chat"
-# A page_token: a message id, and for read_conversation's tokens the last
-# message of the branch that the page is on.
-_PAGE_TOKEN = re.compile(r"(?P<message>\d+)(?:\.(?P<branch>\d+))?")
+# A page_token: a message id; read_conversation's tokens add the last message
+# of the page's branch, and a previous page's token the first message of the
+# page after it, which ends it. 18 digits fit a database id.
+_PAGE_TOKEN = re.compile(
+    r"(?P<message>\d{1,18})(?:\.(?P<branch>\d{1,18})(?:\.(?P<end>\d{1,18}))?)?"
+)
 
 
 def _chat_url(chat_session_id: UUID) -> str:
@@ -345,19 +348,26 @@ class ReadConversationTool(_ClaudePastChatTool):
                 f"`{args.page_token}` is not a page_token. Pass one from "
                 "conversation_search or read_conversation, or omit it."
             )
+        at, branch, end = (
+            (None, None, None)
+            if token is None
+            else (
+                None if part is None else int(part)
+                for part in token.group("message", "branch", "end")
+            )
+        )
         with _guarded_read() as db_session:
             page = read_chat_turns(
                 self._user_id,
                 chat_session_id,
-                None if token is None else int(token["message"]),
+                at,
                 args.max_turns,
                 db_session,
                 max_message_chars=READ_MESSAGE_CHARS,
                 max_chars=READ_PAGE_CHARS,
                 current_response_id=self._current_response_id if current else None,
-                branch_message_id=None
-                if token is None or token["branch"] is None
-                else int(token["branch"]),
+                branch_message_id=branch,
+                end_message_id=end,
             )
         if page is None:
             return self._error(
@@ -385,9 +395,10 @@ class ReadConversationTool(_ClaudePastChatTool):
                 )
                 for message in page.messages
             ],
+            # The previous page ends before this page's first message.
             prev_page_token=None
             if page.previous_message_id is None
-            else page_token(page.previous_message_id),
+            else f"{page_token(page.previous_message_id)}.{page.first_message_id}",
             next_page_token=None
             if page.next_message_id is None
             else page_token(page.next_message_id),

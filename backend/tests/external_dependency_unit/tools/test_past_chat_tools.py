@@ -235,7 +235,7 @@ def test_long_message_is_excerpted(user: User, db_session: Session) -> None:
     assert len(hit["excerpt"]) < 800
 
 
-def test_search_keeps_whole_messages_verbatim_and_cleans_cut_markers(
+def test_search_returns_messages_and_excerpts_verbatim(
     user: User, db_session: Session
 ) -> None:
     short = (
@@ -243,8 +243,8 @@ def test_search_keeps_whole_messages_verbatim_and_cleans_cut_markers(
         "a * b holds, see [Sparrow](https://example.com/sparrow)"
     )
     create_chat(db_session, user.id, short)
-    # A bold span longer than an excerpt: the excerpt keeps its opening `**`
-    # and cuts off its closing one.
+    # A bold span longer than an excerpt: the excerpt keeps the text as it is,
+    # its opening `**` included.
     long = (
         ("Some filler about other books. " * 30)
         + "**Sparrow "
@@ -257,8 +257,7 @@ def test_search_keeps_whole_messages_verbatim_and_cleans_cut_markers(
 
     assert short in excerpts
     [cut] = [excerpt for excerpt in excerpts if excerpt != short]
-    assert "Sparrow" in cut
-    assert "**" not in cut
+    assert "**Sparrow is a long bold passage" in cut
 
 
 def test_search_finds_scheduled_task_runs_but_dreams_do_not(
@@ -389,6 +388,23 @@ def test_read_conversation_follows_the_branch_of_its_page_token(
     assert [m["text"] for m in latest["messages"]] == ["Name a fruit.", "Banana."]
     earlier = _json(_read(user.id, str(chat), page_token=str(first_answer)))
     assert [m["text"] for m in earlier["messages"]] == ["Name a fruit.", "Apple."]
+
+
+def test_the_previous_page_ends_before_this_page(
+    user: User, db_session: Session
+) -> None:
+    chat = create_chat(db_session, user.id, *_turns(2))
+    ids = _message_ids(db_session, chat)
+
+    page = _json(_read(user.id, str(chat), page_token=str(ids[2])))
+    assert [m["text"] for m in page["messages"]] == ["Question 2", "Answer 2"]
+    previous = _json(_read(user.id, str(chat), page_token=page["prev_page_token"]))
+
+    assert [m["text"] for m in previous["messages"]] == ["Question 1", "Answer 1"]
+    assert _message_of(previous["next_page_token"]) == str(ids[2])
+    too_long = _read(user.id, str(chat), page_token="9" * 40)
+    assert too_long.is_error
+    assert "is not a page_token" in too_long.content
 
 
 def test_page_tokens_stay_on_the_branch_of_the_page(
@@ -727,13 +743,14 @@ def test_personal_context_search_merges_memories_and_chats(
         user.id, MEMORY_INDEX_PATH, "- Keeps bees\n- Blazer size 40", None, db_session
     )
     write_memory_file(user.id, "closet.md", "- Navy blazer: wool", None, db_session)
-    create_chat(
+    errands = create_chat(
         db_session,
         user.id,
         "I left the blazer at the dry cleaner.",
         (MessageType.ASSISTANT, "Pick up the blazer on Friday."),
         title="Errands",
     )
+    _set_time(db_session, errands, datetime(2026, 3, 4, 12, tzinfo=timezone.utc))
     tool = PersonalContextSearchTool(user.id, uuid4(), 0, "UTC")
 
     result = _call(tool, {"query": "blazer"}, read_memories=read_memories)
@@ -750,10 +767,9 @@ def test_personal_context_search_merges_memories_and_chats(
         if read_memories
         else []
     )
-    today = datetime.now(timezone.utc).date().isoformat()
     assert sorted((m["author_role"], m["content"]) for m in chats) == [
-        ("assistant", f'{today} · "Errands": Pick up the blazer on Friday.'),
-        ("user", f'{today} · "Errands": I left the blazer at the dry cleaner.'),
+        ("assistant", '2026-03-04 · "Errands": Pick up the blazer on Friday.'),
+        ("user", '2026-03-04 · "Errands": I left the blazer at the dry cleaner.'),
     ]
     assert result.details == MemoryResult(
         command="search_personal_context", path=None, query="blazer"

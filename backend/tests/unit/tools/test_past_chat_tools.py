@@ -7,7 +7,6 @@ from uuid import uuid4
 import pytest
 from pydantic import JsonValue
 
-from onyx.db.chat_search import _without_cut_markers
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.tools.models import (
@@ -182,60 +181,6 @@ def test_search_memory_ranks_lines_by_matched_words() -> None:
     ]
     assert search_memory("the and of", files, 10) == []
     assert search_memory("kayak", files, 10) == []
-
-
-@pytest.mark.parametrize(
-    "fragment, message, cleaned",
-    [
-        # A cut left one marker of a pair: the closing one at the start, the
-        # opening one at the end.
-        (
-            "Sparrow** by Mary Doria Russell",
-            "Read **The Sparrow** by Mary Doria Russell",
-            "Sparrow by Mary Doria Russell",
-        ),
-        (
-            "I recommend **The Spar",
-            "I recommend **The Sparrow**",
-            "I recommend The Spar",
-        ),
-        (
-            "Mary* by **Peter** Watts",
-            "*Not Mary* by **Peter** Watts",
-            "Mary by **Peter** Watts",
-        ),
-        ("ends with `cod", "ends with `code`", "ends with cod"),
-        # Code, math, names and links stay verbatim.
-        ("2**10 is big", "2**10 is big", "2**10 is big"),
-        ("`__init__` and a * b", "`__init__` and a * b", "`__init__` and a * b"),
-        ("x = my_var + 1", "x = my_var + 1", "x = my_var + 1"),
-        (
-            "[Sparrow](https://example.com/a_b)",
-            "[Sparrow](https://example.com/a_b)",
-            "[Sparrow](https://example.com/a_b)",
-        ),
-        (
-            "**The Sparrow** by *Mary*",
-            "**The Sparrow** by *Mary*",
-            "**The Sparrow** by *Mary*",
-        ),
-        # A marker with no pair in the message is text, not a cut.
-        (
-            "def f(*args, **kwargs):",
-            "Use `def f(*args, **kwargs):` here",
-            "def f(*args, **kwargs):",
-        ),
-        (
-            "`git restore -- *.py` resets them",
-            "Run `git restore -- *.py` resets them",
-            "`git restore -- *.py` resets them",
-        ),
-    ],
-)
-def test_an_excerpt_loses_only_the_markers_its_cut_left_unpaired(
-    fragment: str, message: str, cleaned: str
-) -> None:
-    assert _without_cut_markers(fragment, message) == cleaned
 
 
 def test_the_call_tool_result_builder_makes_the_spec_and_each_result() -> None:
