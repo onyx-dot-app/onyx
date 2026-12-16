@@ -297,11 +297,16 @@ Group or user restriction needs EE.
   for the Organization library and what others shared with the user, then
   one section per company marketplace by name, From your plugins, From Onyx),
   each with its first 8 cards and an in-place Show all (`?expanded=`, the
-  opened section ids); the search is `?q=` (`sections/customize/CustomizeList.tsx:useCatalogQuery`).
+  opened section ids) that pages the cards 12 at a time, as a search and
+  Created by you do (`lib/customize/catalog.ts:CATALOG_PAGE_SIZE`); the search is `?q=` (`sections/customize/CustomizeList.tsx:useCatalogQuery`).
   The list keeps its query in
   `sections/customize/useListCrumb.ts:customizeListQueries`, so a subpage's list crumb
-  (`sections/customize/useListCrumb.ts`) returns to the list as the user left
-  it; the sidebar and tab links open it fresh. A card has the icon,
+  (`useListCrumb`) or back link (`useListBack`, for the pages under Plugins that link back to the list) returns to the list with its filter,
+  search and opened sections, at its first page; the sidebar and tab links
+  open it fresh. The lists on detail pages, previews and confirm dialogs show
+  ten to a page: tables through `sections/customize/AdminTable.tsx` (an Opal
+  `SearchableTable`, with no bar above a list that has no search), card and line lists through
+  `sections/customize/PagedList.tsx` (`lib/customize/catalog.ts:LIST_PAGE_SIZE`). A card has the icon,
   name (a link to the item's page, which is the card's keyboard and
   screen-reader path; the card answers mouse clicks only), description and
   its control. A skill or plugin card has an install state
@@ -337,15 +342,16 @@ Group or user restriction needs EE.
   marketplace, with no Create a skill. On the tab, Upload plugin opens the
   upload form (`sections/plugins/UploadPluginForm.tsx` through `sections/plugins/UploadPluginFlow.tsx`) as a
   subpage at `?create=` (`lib/customize/paths.ts:createPluginHref`) under a
-  Plugins > Create breadcrumb, on both panels. Upload New Version opens the
-  same form at the plugin's `?upload=`, under a plugin > Upload New
-  Version breadcrumb. The list leaves out skill-kind entries (one
+  back link to the Plugins list, on both panels. Upload New Version opens the
+  same form at the plugin's `?upload=`, under a back link to the plugin
+  (`sections/customize/CustomizePanel.tsx:CreatePageChrome` takes a trail or a
+  back link). The list leaves out skill-kind entries (one
   SKILL.md at the bundle root; they are on Skills), and an admin's list
   leaves out the plugins that are not `member_visible`. A card or row opens the plugin
   as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
   mounted, `[pluginId]/page.tsx` renders nothing, and the page renders
   `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
-  `CustomizeDetailLayout` draws in `CustomizePanel` under Plugins > plugin
+  `CustomizeDetailLayout` draws in `CustomizePanel` under a back link to the Plugins list
   (also for a synced one, whose Overview names its marketplace as its Source
   fact, `sections/skills/useSkillAudience.ts`). Its detail header has the
   gear ("Manage in Admin", on the Customize panel only, for whoever can open
@@ -353,7 +359,23 @@ Group or user restriction needs EE.
   trash (Delete plugin), Share and Install or Uninstall. Upload New Version
   (through `sections/plugins/UploadPluginFlow.tsx`) is on the Versions tab
   (`sections/modals/skills/SkillVersionsTab.tsx` `onUpload`), for an
-  uploaded plugin that the user can edit. A plugin's skill subpage has a
+  uploaded plugin that the user can edit. An owner or editor also gets a
+  Files tab: the files of a version picked from a list, the current one at
+  first, in the tree and viewer of the skill page's Contents tab, as tall
+  as the window (`sections/skills/VersionFiles.tsx`). An owner or editor
+  also gets an Activity tab (`sections/plugins/PluginActivityTab.tsx`,
+  `GET /plugins/{id}/activity`): the saved versions, the publish requests
+  and the decisions that the version and review request rows record,
+  newest first. Only a user with global `MANAGE_PLUGINS` gets the email
+  of the admin who made a decision. The Overview lists
+  the first five skills and the first three needs under the description,
+  each with a Show all link to its tab. Each skill row shows the skill's
+  chat name with the chat trigger (`lib/chat/mentions.ts:MENTION_TRIGGER`),
+  and a plugin with one chat name has it as a fact to copy. The Skills tab
+  is a table with a search over the name and the description, and the chat
+  name in its Use in Chat column; a row opens the skill. The Integrations,
+  Hooks, Versions and Activity tabs are tables with no search. A plugin's
+  skill subpage has a back link to the plugin's Skills tab, a
   one-line subtitle, "Part of {plugin}" linked to the plugin, its "Use in
   chat" name as an Overview fact, and the "installs with the whole plugin"
   note as the tooltip of Install plugin / Uninstall plugin. A detail header
@@ -373,11 +395,21 @@ Group or user restriction needs EE.
   Admin Panel → Plugins (`/admin/plugins`, full admin panel access) renders the
   same page (`CustomizePluginsPage`): the Customize header
   (`sections/customize/CustomizeLayout.tsx`) with Add and Manage marketplaces,
-  the shared admin table with the search, the source and group filters and the
+  the shared admin table with the search, the marketplace, group and audience filters, a
+  Users (30d) column for an organization-wide plugin manager
+  (`lib/skills/hooks.ts:usePluginUserCounts`, `GET /plugins/usage`) and the
   bulk "…" menu in its bar, every plugin, also the ones that are
   not `member_visible`, except the plugins of another user's personal GitHub
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
-  marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). The admin panel shows the
+  marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). For an
+  organization-wide plugin manager the header also has Requests, with the
+  count of the publish requests that wait, and Policy. Each opens a subpage
+  under a back link to the Plugins list (`?requests=` and `?policy=`,
+  `lib/customize/paths.ts:pluginAdminPageHref`,
+  `sections/plugins/PluginAdminPages.tsx`): the publish requests, with a
+  search over the name and the author and their
+  review dialog, and the publishing, default access, sharing and hook
+  settings. The admin panel shows the
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
   marketplace filter groups its options by owner
   (`lib/customize/sources.ts:marketplaceFilterGroups`): From your
@@ -791,11 +823,14 @@ needs with their state for the user ([[skills#plugin-upload]]). The plugin page'
 integrations available" (the list row shows the description); a `kind: plugin` page reads `GET /plugins/{id}`
 (`lib/plugins/hooks.ts:usePluginDetail`) for its Skills, Integrations and Hooks tabs
 (the Hooks tab and the upload preview list the hook entries with
-`sections/plugins/PluginHookList.tsx`)
+`sections/plugins/PluginHookList.tsx`; the upload preview and the entry
+dialog of the marketplace confirm step list a bundle's warnings, what Onyx
+skips, as plain muted lines with `PluginWarningList` under a
+`PreviewSection` heading, both in `sections/plugins/`)
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
 SKILL.md and supporting files (`GET /plugins/{id}/preview?path=`, each file
-through `GET /plugins/{id}/file`) under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
+through `GET /plugins/{id}/file`) under a back link to its plugin, in both panels. The admin skills table leaves out
 `kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
 shows each integration that a plugin needs, one row for each integration or

@@ -24,10 +24,12 @@ from onyx.db.plugin import (
     get_user_uploads_id,
     get_versions_manifests,
     get_versions_needs,
+    list_plugin_activity,
     list_plugin_versions,
     lock_plugin,
     next_version_number,
     plugin_name_taken,
+    plugin_user_counts,
     refuse_if_synced,
     set_marketplace_default__no_commit,
     unchanged_current_version,
@@ -91,6 +93,7 @@ from onyx.server.features.skill.models import (
     PluginUploadResponse,
     PluginUploadSkill,
     PluginUploadTarget,
+    PluginUsageResponse,
     SkillBulkActionRequest,
     SkillBulkFailure,
     SkillBulkResponse,
@@ -161,6 +164,7 @@ from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     ChatSkill,
     FileChange,
+    PluginActivityEvent,
     PluginBundle,
     PluginManifest,
     SkillBundleFile,
@@ -363,7 +367,7 @@ def list_skills_for_current_user(
 
 @plugin_router.get("/chat-skills")
 def list_chat_skills_for_current_user(
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    user: User = Depends(require_permission(Permission.READ_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> list[ChatSkill]:
     """The skills that the user's chat agents get, for the `/` picker. The
@@ -457,6 +461,19 @@ def list_skill_review_requests(
     return [
         SkillReviewRequestResponse.model_validate(row, from_attributes=True)
         for row in list_review_requests(db_session)
+    ]
+
+
+@plugin_router.get("/usage")
+def list_plugin_usage(
+    user: User = Depends(require_permission(Permission.MANAGE_PLUGINS)),
+    db_session: Session = Depends(get_session),
+) -> list[PluginUsageResponse]:
+    """Each plugin of the caller's plugin list that a user used in chat in the
+    last ``PLUGIN_USAGE_DAYS`` days."""
+    return [
+        PluginUsageResponse(plugin_id=plugin_id, users=users)
+        for plugin_id, users in plugin_user_counts(user, db_session).items()
     ]
 
 
@@ -967,6 +984,22 @@ def list_custom_skill_versions(
     ]
 
 
+@plugin_router.get("/{plugin_id}/activity")
+def list_plugin_activity_events(
+    plugin_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[PluginActivityEvent]:
+    """The saved versions, publish requests and decisions, newest first. Only
+    an organization-wide plugin manager sees who made a decision."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    return list_plugin_activity(
+        skill.id,
+        db_session,
+        with_deciders=has_global_permission(user, Permission.MANAGE_PLUGINS),
+    )
+
+
 @plugin_router.get("/{plugin_id}/versions/{version_id}")
 def preview_custom_skill_version(
     plugin_id: UUID,
@@ -1003,16 +1036,21 @@ def preview_custom_skill_version(
 def diff_custom_skill_version(
     plugin_id: UUID,
     version_id: UUID,
+    base_version_id: UUID | None = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[FileChange]:
-    """The files a version adds, removes or modifies from the published one."""
+    """The files a version adds, removes or modifies from `base_version_id`,
+    a version of the same skill. Left out, the base is the published version."""
     skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     get_plugin_version(skill.id, version_id, db_session)
-    if skill.published_version_id is None:
+    if base_version_id is not None:
+        get_plugin_version(skill.id, base_version_id, db_session)
+    base_id = base_version_id or skill.published_version_id
+    if base_id is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "The skill has no published version.")
     return diff_file_manifests(
-        read_version_manifest(skill.published_version_id, db_session),
+        read_version_manifest(base_id, db_session),
         read_version_manifest(version_id, db_session),
     )
 

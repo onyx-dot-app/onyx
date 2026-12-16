@@ -38,6 +38,17 @@ def grant_through_group(
     return group
 
 
+def grant_only(
+    db_session: Session, user: User, permissions: list[Permission]
+) -> UserGroup:
+    """Take ``user`` out of every group, the default ones too, and grant only
+    ``permissions``. Remove the group with ``delete_grant_group``."""
+    db_session.execute(
+        delete(User__UserGroup).where(User__UserGroup.user_id == user.id)
+    )
+    return grant_through_group(db_session, user, permissions)
+
+
 def manage_default_groups(db_session: Session, user: User) -> None:
     """Make ``user`` a manager of its default groups, flush, and reload the user's
     permissions. The user then passes the manager route gate, but manages no

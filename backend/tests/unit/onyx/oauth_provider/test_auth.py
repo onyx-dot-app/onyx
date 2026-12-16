@@ -83,6 +83,8 @@ async def test_oauth_verifier_preserves_validated_identity(
 @pytest.mark.parametrize(
     "scopes",
     [
+        ["read:search", "read:chat", "write:chat"],
+        # Grants made before write:chat was added.
         ["read:search", "read:chat"],
         # Grants made before read:chat was added.
         ["read:search"],
@@ -308,7 +310,7 @@ async def test_insufficient_scope_has_discovery_challenge(
     assert "www-authenticate" in exposed
     challenge = response.headers["www-authenticate"]
     assert 'error="insufficient_scope"' in challenge
-    assert 'scope="read:search read:chat"' in challenge
+    assert 'scope="read:search read:chat write:chat"' in challenge
     assert (
         'resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource/mcp/"'
         in challenge

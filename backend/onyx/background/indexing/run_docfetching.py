@@ -10,6 +10,7 @@ from celery import Celery
 from sqlalchemy.orm import Session
 
 from onyx.access.access import (
+    apply_email_aliases_for_indexing_write,
     source_fetches_permissions_on_every_index,
     source_should_fetch_permissions_during_indexing,
 )
@@ -1603,6 +1604,9 @@ def cache_and_upsert_hierarchy_nodes(
         hierarchy_node_batch
     )
     with get_session_with_current_tenant() as db_session:
+        hierarchy_node_batch_cleaned = apply_email_aliases_for_indexing_write(
+            db_session, db_connector.id, db_credential.id, hierarchy_node_batch_cleaned
+        )
         upserted_nodes = persist_hierarchy_nodes_for_cc_pair(
             db_session=db_session,
             nodes=hierarchy_node_batch_cleaned,

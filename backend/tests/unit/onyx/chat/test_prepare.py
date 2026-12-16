@@ -958,14 +958,32 @@ def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
     assert setup.has_chat_skills
 
 
+def test_a_question_with_a_dropped_skill_pick_is_refused_before_it_is_saved(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    create_message = Mock()
+    monkeypatch.setattr(
+        "onyx.chat.process_message.create_new_chat_message", create_message
+    )
+
+    with pytest.raises(OnyxError) as raised:
+        _prepare_deep_research(
+            monkeypatch,
+            chat_session,
+            listed=True,
+            mentions=[_DEEP_RESEARCH_PICK, SkillMention(name="review")],
+        )
+
+    assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
+    assert raised.value.detail == "Skill 'review' cannot run for this message."
+    create_message.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "mentions",
-    [
-        [],
-        [_DEEP_RESEARCH_PICK],
-        [SkillMention(name="review"), _DEEP_RESEARCH_PICK],
-        [SkillMention(name="review")],
-    ],
+    [[], [_DEEP_RESEARCH_PICK]],
 )
 def test_the_deep_research_option_picks_the_skill_once(
     monkeypatch: pytest.MonkeyPatch,
@@ -1131,30 +1149,6 @@ def test_deep_research_that_cannot_run_is_refused_before_it_is_saved(
 
     assert raised.value.error_code == error_code
     create_message.assert_not_called()
-
-
-def test_another_dropped_pick_does_not_refuse_the_question(
-    monkeypatch: pytest.MonkeyPatch,
-    chat_session: ChatSession,
-    _mock_chat_preparation: None,
-) -> None:
-    monkeypatch.setattr(
-        "onyx.chat.process_message.accept_picks",
-        lambda *_args, **_kwargs: [AcceptedPicks()],
-    )
-
-    setup = prepare_chat_turn(
-        SendMessageRequest(
-            message="Review it.",
-            chat_session_id=chat_session.id,
-            mentions=[SkillMention(name="review")],
-        ),
-        User(id=uuid4(), email="reader@example.com"),
-        llm_overrides=None,
-    )
-    setup.admission.release()
-
-    assert setup.mentions == []
 
 
 def test_incognito_regeneration_reserves_room_for_the_questions_skills(

@@ -48,7 +48,6 @@ import {
 import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
 import type {
   CustomSkill,
-  OrganizationLibraryDefaultAccess,
   SkillSharePermission,
   SkillInstallationPolicy,
 } from "@/lib/skills/types";
@@ -78,7 +77,11 @@ import {
 } from "@opal/icons";
 import { markdown } from "@opal/utils";
 import useUserSkills from "@/hooks/useUserSkills";
-import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
+import {
+  useOrganizationLibraryDefault,
+  usePolicyOptions,
+  useSharingAllowed,
+} from "@/lib/skills/hooks";
 import {
   INHERIT,
   fromPolicyChoice,
@@ -287,11 +290,8 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     data: libraryDefault,
     error: libraryDefaultError,
     mutate: refreshLibraryDefault,
-  } = useSWR<OrganizationLibraryDefaultAccess>(
+  } = useOrganizationLibraryDefault(
     open && hydrated && isOrganizationManager && !isPublished
-      ? SWR_KEYS.organizationLibraryDefaultAccess
-      : null,
-    errorHandlingFetcher
   );
   const defaultPolicy = isPublishing
     ? (libraryDefault?.installation_policy ?? null)

@@ -28,12 +28,6 @@ test.describe("Core Text Input & Submission", () => {
     await mockChatEndpoint(chatPage.page, buildMockStream("Mock response"));
   });
 
-  test("typing and pressing Enter sends the message", async ({ chatPage }) => {
-    await chatPage.inputBar.fill("hello");
-    await chatPage.inputBar.send();
-    await chatPage.expectHumanMessage("hello");
-  });
-
   test("typing and clicking send button sends the message", async ({
     chatPage,
   }) => {
@@ -60,7 +54,7 @@ test.describe("Core Text Input & Submission", () => {
     await chatPage.expectNoHumanMessages();
   });
 
-  test("input is cleared after sending a message", async ({ chatPage }) => {
+  test("Enter sends the message and clears the input", async ({ chatPage }) => {
     await chatPage.inputBar.fill("hello");
     await chatPage.inputBar.send();
     await chatPage.expectHumanMessage("hello");
@@ -437,13 +431,6 @@ test.describe("Paste Tiles", () => {
     await chatPage.inputBar.expectFocused();
   });
 
-  test("ArrowLeft into tile highlights it", async ({ chatPage }) => {
-    await chatPage.inputBar.paste(LARGE_TEXT);
-    await chatPage.page.keyboard.press("End");
-    await chatPage.page.keyboard.press("ArrowLeft");
-    await chatPage.inputBar.expectTileSelected();
-  });
-
   test("ArrowRight into tile highlights it", async ({ chatPage }) => {
     await chatPage.inputBar.typeText("abc");
     await chatPage.inputBar.paste(LARGE_TEXT);
@@ -474,7 +461,9 @@ test.describe("Paste Tiles", () => {
     await chatPage.expectNoHumanMessages();
   });
 
-  test("typing deselects highlighted tile", async ({ chatPage }) => {
+  test("ArrowLeft selects a tile and typing deselects it", async ({
+    chatPage,
+  }) => {
     await chatPage.inputBar.paste(LARGE_TEXT);
     await chatPage.page.keyboard.press("End");
     await chatPage.page.keyboard.press("ArrowLeft");

@@ -173,11 +173,13 @@ function SettingsRoot({
         >
           <div
             {...props}
-            // The header row takes its height and the body row the rest. A
-            // grid row stretches the body to a size it can resolve, and grows
-            // with content taller than the window.
+            // The header row takes its height and the body row the rest, which a
+            // grid row can resolve and grow past the window. The one column is as
+            // wide as the page, so a line that cuts its text cannot widen it.
             className={
-              fill ? "min-h-full grid grid-rows-[auto_1fr]" : undefined
+              fill
+                ? "min-h-full grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr]"
+                : undefined
             }
           />
         </div>

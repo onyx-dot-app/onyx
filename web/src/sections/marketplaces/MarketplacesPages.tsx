@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { MessageCard } from "@opal/components";
-import { Section, type SettingsTrailItem } from "@opal/layouts";
+import { Section } from "@opal/layouts";
+import { SvgPackage } from "@opal/icons";
+import { SvgGitHub } from "@opal/logos";
+import { usePanel } from "@/lib/customize/hooks";
+import { marketplacesHref } from "@/lib/customize/paths";
 import {
   useMarketplace,
   useMarketplaceTitle,
@@ -14,11 +18,14 @@ import {
   useInstallationPolicyCopy,
   useRefreshPluginLists,
 } from "@/lib/skills/hooks";
-import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import {
+  BackLink,
+  DetailOverview,
+} from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { useListBack } from "@/sections/customize/useListCrumb";
 import { AddMarketplaceForm } from "@/sections/marketplaces/AddMarketplaceForm";
 import MarketplaceEntries from "@/sections/marketplaces/MarketplaceEntries";
 import MarketplaceSyncStatus, {
@@ -56,29 +63,42 @@ interface MarketplacesPagesProps {
   onView: (view: MarketplacesView) => void;
   onOpenPlugin: (pluginId: string) => void;
   onAdded: (marketplace: MarketplaceDetail) => void;
+  /** How many plugins the Plugins table lists for each value of its
+   * marketplace filter, for a list that also has the marketplaces that no one
+   * adds. `"loading"` while the plugins load. */
+  pluginCounts?: ReadonlyMap<string, number> | "loading";
+  /** Opens the Plugins table on one value of its marketplace filter. */
+  onViewPlugins?: (filter: string) => void;
 }
 
-/** The marketplaces of a Plugins page, each view a subpage under Plugins >
- * Marketplaces: the list, the add form, or one marketplace. */
+/** The marketplaces of a Plugins page, each view a subpage: the list, with a
+ * link back to Plugins, and the add form or one marketplace, with a link
+ * back to the list. */
 export default function MarketplacesPages({
   view,
   list,
   onView,
   onOpenPlugin,
   onAdded,
+  pluginCounts,
+  onViewPlugins,
 }: MarketplacesPagesProps) {
   const canCreate = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
-  const pluginsCrumb = useListCrumb("plugins");
+  const pluginsBack = useListBack("plugins");
+  const panel = usePanel();
   const toList = () => onView({ kind: "list" });
-  const trail: SettingsTrailItem[] = [
-    pluginsCrumb,
-    { label: t("page.title"), onClick: toList },
-  ];
+  const listBack = (
+    <BackLink to={marketplacesHref(panel)} label={t("page.title")} />
+  );
 
   if (view.kind === "add" && canCreate)
     return (
-      <AddMarketplaceForm onClose={toList} onAdded={onAdded} page={{ trail }} />
+      <AddMarketplaceForm
+        onClose={toList}
+        onAdded={onAdded}
+        page={{ back: listBack }}
+      />
     );
 
   if (view.kind === "detail")
@@ -86,7 +106,7 @@ export default function MarketplacesPages({
       <MarketplaceDetailView
         id={view.id}
         list={list}
-        trail={trail}
+        back={listBack}
         onRemoved={toList}
         onOpenPlugin={onOpenPlugin}
       />
@@ -94,9 +114,12 @@ export default function MarketplacesPages({
 
   return (
     <CustomizePanel
-      trail={[pluginsCrumb]}
+      back={<BackLink {...pluginsBack} />}
+      icon={SvgPackage}
       title={t("page.title")}
-      description={t("page.description")}
+      description={t(
+        pluginCounts ? "page.descriptionWithLibraries" : "page.description"
+      )}
       header={{
         primary: canCreate
           ? {
@@ -105,12 +128,14 @@ export default function MarketplacesPages({
             }
           : undefined,
       }}
-      loading={false}
+      loading={pluginCounts === "loading"}
       error={false}
     >
       <MarketplacesTable
         list={list}
         onOpen={(row) => onView({ kind: "detail", id: row.id })}
+        pluginCounts={pluginCounts === "loading" ? undefined : pluginCounts}
+        onViewPlugins={onViewPlugins}
       />
     </CustomizePanel>
   );
@@ -121,7 +146,8 @@ type DetailTabValue = "overview" | "entries";
 interface MarketplaceDetailViewProps {
   id: string;
   list: MarketplacesState;
-  trail: SettingsTrailItem[];
+  /** The link back to the marketplaces list. */
+  back: ReactNode;
   onRemoved: () => void;
   onOpenPlugin: (pluginId: string) => void;
 }
@@ -129,7 +155,7 @@ interface MarketplaceDetailViewProps {
 function MarketplaceDetailView({
   id,
   list,
-  trail,
+  back,
   onRemoved,
   onOpenPlugin,
 }: MarketplaceDetailViewProps) {
@@ -227,7 +253,8 @@ function MarketplaceDetailView({
   ];
   return (
     <CustomizePanel
-      trail={trail}
+      back={back}
+      icon={SvgGitHub}
       title={name}
       status={
         marketplace && <MarketplaceSyncStatus marketplace={marketplace} />

@@ -6,7 +6,7 @@
       "account": "当前登录账号：{email}",
       "workspace": "工作区：{workspaceName}",
       "appAddress": "应用地址：{origin}",
-      "access": "读取你有权访问的文档的搜索结果。使用网页搜索并打开网页。读取你的聊天记录。",
+      "access": "读取你有权访问的文档的搜索结果。使用网页搜索并打开网页。读取你的聊天记录。在新聊天中运行你的技能。",
       "allow": "允许访问",
       "deny": "拒绝",
       "pending": "正在保存你的选择...",
@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "插件",
-      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。"
+      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。",
+      "usersLoadFailed": "无法加载每个插件的用户数。"
     },
     "serviceStatus": {
       "page": {
@@ -16719,7 +16720,8 @@
           "failedToast": "无法发布此更新。",
           "sentForReviewToast": "版本 {number} 已提交给管理员审核。",
           "offNotice": "发布已关闭。请让管理员发布此更新。",
-          "ownerOnly": "只有所有者或管理员可以发布更新。"
+          "ownerOnly": "只有所有者或管理员可以发布更新。",
+          "notPublishedToast": "版本 {number} 未发布。请检查该版本的状态。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "此插件从 GitHub 同步，因此请在 GitHub 中更改。",
@@ -16732,6 +16734,16 @@
         "denied": {
           "notice": "版本 {number} 未获批准。",
           "noticeWithReason": "版本 {number} 未获批准：{reason}"
+        },
+        "menu": {
+          "label": "版本 {number} 的更多操作",
+          "viewFiles": "查看文件",
+          "compare": "与当前版本比较"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} 与 v{current}（当前）的比较",
+          "compareDescription": "相对于当前版本 v{current}，v{number} 添加、更改和删除的内容。"
         }
       }
     },
@@ -16865,12 +16877,13 @@
       "title": "发布请求",
       "description": "批准或拒绝将技能发布到组织的请求。",
       "columns": {
-        "skill": "技能",
         "version": "版本",
         "author": "作者",
         "saved": "保存时间"
       },
       "unnamedSkill": "未命名技能",
+      "search": "搜索请求",
+      "noMatches": "没有匹配的请求",
       "review": {
         "label": "审核",
         "ariaLabel": "审核 {name}"
@@ -16902,7 +16915,8 @@
       "files": {
         "loadError": "无法加载此文件。",
         "notText": "此文件不是文本，或大于 1 MB。请下载 ZIP 查看。",
-        "removedNote": "此版本删除了此文件。",
+        "removedNote": "此版本中没有此文件。",
+        "ariaLabel": "文件",
         "truncated": "显示前 {count, number} 行。下载 ZIP 查看完整文件。"
       },
       "changes": {
@@ -16960,7 +16974,11 @@
         "name": "名称",
         "source": "来源",
         "version": "版本",
-        "audience": "受众"
+        "audience": "受众",
+        "marketplace": "市场",
+        "capabilities": "能力",
+        "updated": "更新时间",
+        "users": "用户（30 天）"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 已上线}}",
       "private": "仅所有者",
@@ -16975,7 +16993,31 @@
         "pluginSkill": "属于 {plugin} 插件。请在“插件”页面选择该插件。",
         "noEditAccess": "{kind, select, plugin {你只能更改你拥有或可编辑的插件。} other {你只能更改你拥有或可编辑的技能。}}"
       },
-      "viewDetails": "查看详情"
+      "viewDetails": "查看详情",
+      "capabilities": {
+        "skills": "{count, plural, other {# 个技能}}",
+        "integrations": "{count, plural, other {# 个集成}}",
+        "hooks": "{count, plural, other {# 个钩子}}"
+      },
+      "uploadVersion": "上传新版本",
+      "versionHistory": "版本历史",
+      "copyLink": {
+        "label": "复制成员链接",
+        "copied": "链接已复制。",
+        "failed": "无法复制链接。"
+      },
+      "audienceFilter": {
+        "label": "按受众筛选",
+        "all": "所有受众",
+        "everyone": "所有人",
+        "specific": "人员或群组",
+        "creator": "仅所有者",
+        "none": "不可用"
+      },
+      "installation": {
+        "saved": "已更改 {name} 的安装设置。",
+        "failed": "无法更改 {name} 的安装设置。"
+      }
     },
     "takenName": {
       "title": "名称",
@@ -16992,7 +17034,9 @@
         "tabs": {
           "overview": "概览",
           "skills": "技能",
-          "versions": "版本"
+          "versions": "版本",
+          "files": "文件",
+          "activity": "活动"
         },
         "overview": {
           "owner": "所有者",
@@ -17005,7 +17049,8 @@
           "remoteServers": "Onyx 无法使用的远程 MCP 服务器（{count}）",
           "skippedHooks": "Onyx 跳过的钩子（{count}）",
           "inChat": "在聊天中使用",
-          "copyChatName": "复制 {name}"
+          "copyChatName": "复制 {name}",
+          "showAll": "显示全部 ({count})"
         },
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
@@ -17014,6 +17059,7 @@
           "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。",
           "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。",
           "editBuiltIn": "属于 Onyx 内置的 {plugin}。你无法更改。",
+          "chatColumn": "在聊天中使用",
           "inChat": "在聊天中：{name}",
           "partOf": "{plugin} 的一部分"
         },
@@ -17220,10 +17266,19 @@
         "failedTitle": "Onyx 无法读取此市场",
         "version": "v{version}",
         "willInstall": "将安装",
-        "skills": "{count, plural, one {技能} other {技能}}：{names}",
-        "showUnusable": "{count, plural, one {显示 # 个 Onyx 无法使用的条目} other {显示 # 个 Onyx 无法使用的条目}}",
-        "hideUnusable": "隐藏 Onyx 无法使用的条目",
-        "remoteSource": "来自 {repository}"
+        "remoteSource": "来自 {repository}",
+        "tableLabel": "插件",
+        "search": "搜索插件",
+        "noMatches": "没有与搜索匹配的插件。",
+        "pluginColumn": "插件",
+        "installsColumn": "安装内容",
+        "installs": "{skills, plural, =0 {} other {# 个技能}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} other {# 个集成}}",
+        "withSkippedParts": "有跳过的部分",
+        "cannotUse": "无法使用",
+        "checkedDuringSync": "同步时检查",
+        "openDetails": "显示 {name} 的详情",
+        "skippedByOnyx": "Onyx 跳过的内容",
+        "close": "关闭"
       },
       "add": {
         "menuItem": "添加市场",
@@ -17274,7 +17329,7 @@
       },
       "sync": {
         "now": "立即同步",
-        "requested": "已开始同步 {name}。",
+        "requested": "正在同步 {name}。",
         "failed": "无法开始同步。",
         "lastSync": "上次同步 {date}",
         "never": "尚未同步",
@@ -17297,7 +17352,8 @@
       "loadFailed": "无法加载市场。",
       "page": {
         "title": "市场",
-        "description": "发布插件的 GitHub 仓库。同步一个仓库即可获取其最新插件。"
+        "description": "发布插件的 GitHub 仓库。同步一个仓库即可获取其最新插件。",
+        "descriptionWithLibraries": "插件的来源：组织库、组织成员、GitHub 市场，以及 Onyx。"
       },
       "attention": {
         "failedTitle": "{name} 上次同步失败"
@@ -17308,14 +17364,18 @@
         "save": "保存",
         "cancel": "取消",
         "saved": "已保存默认访问权限。",
-        "failed": "无法保存默认访问权限。"
+        "failed": "无法保存默认访问权限。",
+        "libraryDescription": "每个没有自己设置的已发布技能和插件的安装设置。"
       },
       "replaceLogin": {
         "label": "替换登录",
         "description": "以你的身份同步该仓库。如果你有 GitHub 连接，Onyx 会使用它。",
         "done": "Onyx 现在以你的身份同步 {name}。",
         "doneWithoutGithub": "Onyx 现在以你的身份同步 {name}，但你尚未连接 GitHub。Onyx 只能读取公开仓库。请在集成中连接 GitHub。",
-        "failed": "无法替换登录。"
+        "failed": "无法替换登录。",
+        "confirmTitle": "替换 {name} 的登录？",
+        "confirmDescription": "Onyx 目前以 {email} 的身份同步此市场。如果继续，Onyx 将以您的身份同步它。如果您有 GitHub 连接，Onyx 会使用该连接。",
+        "confirmDescriptionNoLogin": "如果继续，Onyx 将以您的身份同步此市场。如果您有 GitHub 连接，Onyx 会使用该连接。"
       },
       "remove": {
         "label": "删除",
@@ -17338,7 +17398,7 @@
         "login": "同步身份",
         "noLogin": "无。请替换登录以再次同步。",
         "lastSync": "上次同步",
-        "entries": "条目（{count}）",
+        "entries": "条目 · {count}",
         "noEntries": "上次同步未发现条目。",
         "close": "关闭"
       },
@@ -17364,7 +17424,15 @@
         "notAvailable": "对你不可用"
       },
       "search": "搜索市场",
-      "copyLink": "复制 GitHub 链接"
+      "copyLink": "复制 GitHub 链接",
+      "library": {
+        "uploadOnly": "仅上传",
+        "managedByOnyx": "由 Onyx 管理"
+      },
+      "viewPlugins": {
+        "label": "在插件中查看",
+        "row": "查看 {name} 的插件"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {已更新 # 个插件} other {已更新 # 个插件}}",
@@ -17404,6 +17472,36 @@
       "state": {
         "runs": "运行",
         "skipped": "已跳过"
+      }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {请求} other {请求 (#)}}",
+      "description": "批准或拒绝将技能和插件发布到组织的请求。",
+      "loadFailed": "无法加载发布请求。",
+      "empty": {
+        "title": "没有发布请求",
+        "description": "成员发布技能或插件需要审核时，请求会显示在这里。"
+      }
+    },
+    "policy": {
+      "button": "策略",
+      "title": "策略",
+      "description": "这些设置适用于技能和插件：谁可以发布和共享它们、它们的默认访问权限，以及运行哪些插件钩子。"
+    },
+    "activity": {
+      "tableLabel": "活动",
+      "loadFailed": "无法加载此插件的活动。",
+      "anAdmin": "管理员",
+      "columns": {
+        "date": "日期",
+        "event": "事件",
+        "by": "操作者"
+      },
+      "events": {
+        "version_saved": "已添加版本 {number}",
+        "review_requested": "已申请发布版本 {number}",
+        "approved": "已批准版本 {number}",
+        "denied": "已拒绝版本 {number}"
       }
     }
   },
@@ -17523,7 +17621,8 @@
       "noMatches": {
         "title": "没有匹配的插件",
         "description": "请尝试其他搜索。",
-        "clear": "清除搜索"
+        "clear": "清除搜索",
+        "clearAll": "清除搜索和筛选"
       },
       "integrations": "{needed} 个集成中有 {available} 个可用",
       "manageMarketplaces": "管理市场",

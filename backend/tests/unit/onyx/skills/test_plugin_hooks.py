@@ -10,6 +10,7 @@ from onyx.skills.bundle import SKILL_MD_NAME
 from onyx.skills.metadata import parse_skill_document
 from onyx.skills.models import PluginHook, PluginUnusedPart
 from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER, read_plugin_bundle
+from onyx.skills.plugin_commands import command_skill_files
 
 
 def _zip(files: dict[str, str]) -> bytes:
@@ -385,6 +386,59 @@ def test_a_command_that_uses_plugin_files_is_skipped() -> None:
     assert bundle.warnings == [
         "Onyx skips the command 'review'. It uses the plugin's files through "
         "CLAUDE_PLUGIN_ROOT, and Onyx does not give commands those files."
+    ]
+
+
+def test_commands_that_use_plugin_files_share_one_warning() -> None:
+    generated, warnings = command_skill_files(
+        {
+            "commands/modernize.md": b"Run ${CLAUDE_PLUGIN_ROOT}/run.sh.",
+            "commands/plain.md": b"Say hello.",
+            "commands/team/modernize-assess.md": b"Run $CLAUDE_PLUGIN_ROOT/assess.py.",
+            "commands/z/modernize-brief.md": b"Read ${CLAUDE_PLUGIN_ROOT}/brief.md.",
+        },
+        "guard",
+    )
+    assert list(generated) == ["onyx-commands/command-plain/SKILL.md"]
+    assert warnings == [
+        "Onyx skips 3 commands that use the plugin's files through "
+        "CLAUDE_PLUGIN_ROOT, because Onyx does not give commands those files: "
+        "modernize, modernize-assess, modernize-brief."
+    ]
+
+
+def test_one_command_that_uses_plugin_files_keeps_its_own_sentence() -> None:
+    generated, warnings = command_skill_files(
+        {"commands/review.md": b"Run ${CLAUDE_PLUGIN_ROOT}/scripts/review.py."},
+        "guard",
+    )
+    assert generated == {}
+    assert warnings == [
+        "Onyx skips the command 'review'. It uses the plugin's files through "
+        "CLAUDE_PLUGIN_ROOT, and Onyx does not give commands those files."
+    ]
+
+
+def test_a_command_skipped_for_another_reason_keeps_its_own_warning() -> None:
+    _, warnings = command_skill_files(
+        {
+            "commands/Bad Name.md": b"Say hello.",
+            "commands/binary.md": b"\xff\xfe",
+            "commands/list.md": b"---\n- review\n---\n\nReview.\n",
+            "commands/one.md": b"Run ${CLAUDE_PLUGIN_ROOT}/one.sh.",
+            "commands/two.md": b"Run ${CLAUDE_PLUGIN_ROOT}/two.sh.",
+        },
+        "guard",
+    )
+    assert warnings == [
+        "Onyx skips commands/Bad Name.md. The command name 'Bad Name' must use "
+        "only lowercase letters, numbers and single hyphens, and at most 64 "
+        "characters.",
+        "Onyx skips the command 'binary'. It is not UTF-8 text.",
+        "Onyx skips the command 'list'. SKILL.md frontmatter must be a mapping",
+        "Onyx skips 2 commands that use the plugin's files through "
+        "CLAUDE_PLUGIN_ROOT, because Onyx does not give commands those files: "
+        "one, two.",
     ]
 
 

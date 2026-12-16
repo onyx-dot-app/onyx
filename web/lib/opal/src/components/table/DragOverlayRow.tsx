@@ -87,7 +87,10 @@ function DragOverlayRowInner<TData>({
               <TableCell
                 key={cell.id}
                 alignment={colDef?.alignment}
-                truncate={colDef?.kind === "data" && colDef.truncate}
+                truncate={
+                  (colDef?.kind === "data" || colDef?.kind === "display") &&
+                  colDef.truncate
+                }
               >
                 {renderCell(cell)}
               </TableCell>

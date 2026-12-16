@@ -6,7 +6,7 @@
       "account": "로그인 계정: {email}",
       "workspace": "워크스페이스: {workspaceName}",
       "appAddress": "앱 주소: {origin}",
-      "access": "접근 권한이 있는 문서의 검색 결과를 읽습니다. 웹 검색을 사용하고 웹 페이지를 엽니다. 채팅 기록을 읽습니다.",
+      "access": "접근 권한이 있는 문서의 검색 결과를 읽습니다. 웹 검색을 사용하고 웹 페이지를 엽니다. 채팅 기록을 읽습니다. 새 채팅에서 스킬을 실행합니다.",
       "allow": "접근 허용",
       "deny": "거부",
       "pending": "선택을 저장하는 중...",
@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "플러그인",
-      "description": "플러그인을 업로드하거나 GitHub 마켓플레이스에서 동기화하세요. 플러그인은 스킬을 추가하며 통합이 필요할 수 있습니다."
+      "description": "플러그인을 업로드하거나 GitHub 마켓플레이스에서 동기화하세요. 플러그인은 스킬을 추가하며 통합이 필요할 수 있습니다.",
+      "usersLoadFailed": "각 플러그인의 사용자 수를 불러오지 못했습니다."
     },
     "serviceStatus": {
       "page": {
@@ -16719,7 +16720,8 @@
           "failedToast": "이 업데이트를 게시할 수 없습니다.",
           "sentForReviewToast": "버전 {number}을(를) 관리자에게 검토 요청했습니다.",
           "offNotice": "게시가 꺼져 있습니다. 관리자에게 이 업데이트 게시를 요청하세요.",
-          "ownerOnly": "소유자 또는 관리자만 업데이트를 게시할 수 있습니다."
+          "ownerOnly": "소유자 또는 관리자만 업데이트를 게시할 수 있습니다.",
+          "notPublishedToast": "버전 {number}이(가) 게시되지 않았습니다. 버전의 상태를 확인하세요."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "이 플러그인은 GitHub에서 동기화되므로 GitHub에서 변경합니다.",
@@ -16732,6 +16734,16 @@
         "denied": {
           "notice": "버전 {number}이(가) 승인되지 않았습니다.",
           "noticeWithReason": "버전 {number}이(가) 승인되지 않았습니다: {reason}"
+        },
+        "menu": {
+          "label": "버전 {number} 더 보기",
+          "viewFiles": "파일 보기",
+          "compare": "현재 버전과 비교"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number}과(와) v{current}(현재) 비교",
+          "compareDescription": "현재 버전 v{current} 대비 v{number}이(가) 추가, 변경, 삭제하는 내용입니다."
         }
       }
     },
@@ -16865,12 +16877,13 @@
       "title": "게시 요청",
       "description": "조직에 스킬을 게시하는 요청을 승인하거나 거부합니다.",
       "columns": {
-        "skill": "스킬",
         "version": "버전",
         "author": "작성자",
         "saved": "저장됨"
       },
       "unnamedSkill": "이름 없는 스킬",
+      "search": "요청 검색",
+      "noMatches": "일치하는 요청 없음",
       "review": {
         "label": "검토",
         "ariaLabel": "{name} 검토"
@@ -16902,7 +16915,8 @@
       "files": {
         "loadError": "이 파일을 불러올 수 없습니다.",
         "notText": "이 파일은 텍스트가 아니거나 1MB보다 큽니다. 보려면 ZIP을 다운로드하세요.",
-        "removedNote": "이 버전에서 이 파일이 제거됩니다.",
+        "removedNote": "이 파일은 이 버전에 없습니다.",
+        "ariaLabel": "파일",
         "truncated": "처음 {count, number}줄을 표시합니다. 전체 파일을 보려면 ZIP을 다운로드하세요."
       },
       "changes": {
@@ -16960,7 +16974,11 @@
         "name": "이름",
         "source": "출처",
         "version": "버전",
-        "audience": "대상"
+        "audience": "대상",
+        "marketplace": "마켓플레이스",
+        "capabilities": "기능",
+        "updated": "업데이트",
+        "users": "사용자 (30일)"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 게시됨}}",
       "private": "소유자만",
@@ -16975,7 +16993,31 @@
         "pluginSkill": "{plugin} 플러그인의 일부입니다. 플러그인 페이지에서 플러그인을 선택하세요.",
         "noEditAccess": "{kind, select, plugin {소유하거나 편집할 수 있는 플러그인만 변경할 수 있습니다.} other {소유하거나 편집할 수 있는 스킬만 변경할 수 있습니다.}}"
       },
-      "viewDetails": "세부 정보 보기"
+      "viewDetails": "세부 정보 보기",
+      "capabilities": {
+        "skills": "{count, plural, other {스킬 #개}}",
+        "integrations": "{count, plural, other {통합 #개}}",
+        "hooks": "{count, plural, other {훅 #개}}"
+      },
+      "uploadVersion": "새 버전 업로드",
+      "versionHistory": "버전 기록",
+      "copyLink": {
+        "label": "구성원용 링크 복사",
+        "copied": "링크를 복사했습니다.",
+        "failed": "링크를 복사하지 못했습니다."
+      },
+      "audienceFilter": {
+        "label": "대상으로 필터링",
+        "all": "모든 대상자",
+        "everyone": "모든 사용자",
+        "specific": "사용자 또는 그룹",
+        "creator": "소유자만",
+        "none": "사용 불가"
+      },
+      "installation": {
+        "saved": "{name}의 설치 설정을 변경했습니다.",
+        "failed": "{name}의 설치 설정을 변경하지 못했습니다."
+      }
     },
     "takenName": {
       "title": "이름",
@@ -16992,7 +17034,9 @@
         "tabs": {
           "overview": "개요",
           "skills": "스킬",
-          "versions": "버전"
+          "versions": "버전",
+          "files": "파일",
+          "activity": "활동"
         },
         "overview": {
           "owner": "소유자",
@@ -17005,7 +17049,8 @@
           "remoteServers": "Onyx에서 사용할 수 없는 원격 MCP 서버 ({count})",
           "skippedHooks": "Onyx가 건너뛰는 훅 ({count})",
           "inChat": "채팅에서 사용",
-          "copyChatName": "{name} 복사"
+          "copyChatName": "{name} 복사",
+          "showAll": "모두 보기 ({count})"
         },
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
@@ -17014,6 +17059,7 @@
           "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요.",
           "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다.",
           "editBuiltIn": "Onyx에 기본 제공되는 {plugin}의 일부입니다. 변경할 수 없습니다.",
+          "chatColumn": "채팅에서 사용",
           "inChat": "채팅에서: {name}",
           "partOf": "{plugin}의 일부"
         },
@@ -17219,11 +17265,20 @@
         "empty": "이 마켓플레이스에는 항목이 없습니다.",
         "failedTitle": "Onyx에서 이 마켓플레이스를 읽을 수 없습니다",
         "version": "v{version}",
-        "willInstall": "설치될 항목",
-        "skills": "{count, plural, one {스킬} other {스킬}}: {names}",
-        "showUnusable": "{count, plural, one {Onyx가 사용할 수 없는 항목 #개 표시} other {Onyx가 사용할 수 없는 항목 #개 표시}}",
-        "hideUnusable": "Onyx가 사용할 수 없는 항목 숨기기",
-        "remoteSource": "{repository}에서 가져옴"
+        "willInstall": "설치 예정",
+        "remoteSource": "{repository}에서 가져옴",
+        "tableLabel": "플러그인",
+        "search": "플러그인 검색",
+        "noMatches": "검색과 일치하는 플러그인이 없습니다.",
+        "pluginColumn": "플러그인",
+        "installsColumn": "설치 항목",
+        "installs": "{skills, plural, =0 {} other {스킬 #개}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} other {통합 #개}}",
+        "withSkippedParts": "건너뛴 부분 있음",
+        "cannotUse": "사용할 수 없음",
+        "checkedDuringSync": "동기화 시 확인",
+        "openDetails": "{name} 세부 정보 보기",
+        "skippedByOnyx": "Onyx가 건너뛴 항목",
+        "close": "닫기"
       },
       "add": {
         "menuItem": "마켓플레이스 추가",
@@ -17274,7 +17329,7 @@
       },
       "sync": {
         "now": "지금 동기화",
-        "requested": "{name} 동기화를 시작했습니다.",
+        "requested": "{name}을(를) 동기화하고 있습니다.",
         "failed": "동기화를 시작할 수 없습니다.",
         "lastSync": "마지막 동기화 {date}",
         "never": "아직 동기화되지 않음",
@@ -17297,7 +17352,8 @@
       "loadFailed": "마켓플레이스를 불러올 수 없습니다.",
       "page": {
         "title": "마켓플레이스",
-        "description": "플러그인을 게시하는 GitHub 저장소입니다. 동기화하면 최신 플러그인을 가져옵니다."
+        "description": "플러그인을 게시하는 GitHub 저장소입니다. 동기화하면 최신 플러그인을 가져옵니다.",
+        "descriptionWithLibraries": "플러그인이 오는 곳입니다. 조직 라이브러리, 구성원, GitHub 마켓플레이스, Onyx가 있습니다."
       },
       "attention": {
         "failedTitle": "{name}의 마지막 동기화에 실패했습니다"
@@ -17308,14 +17364,18 @@
         "save": "저장",
         "cancel": "취소",
         "saved": "기본 액세스를 저장했습니다.",
-        "failed": "기본 액세스를 저장할 수 없습니다."
+        "failed": "기본 액세스를 저장할 수 없습니다.",
+        "libraryDescription": "자체 설정이 없는 게시된 각 스킬과 플러그인의 설치 설정입니다."
       },
       "replaceLogin": {
         "label": "로그인 교체",
         "description": "사용자 본인으로 저장소를 동기화합니다. GitHub 연결이 있으면 그 연결을 사용합니다.",
         "done": "이제 Onyx가 {name}을(를) 사용자 본인으로 동기화합니다.",
         "doneWithoutGithub": "이제 Onyx가 {name}을(를) 사용자 계정으로 동기화하지만 GitHub가 연결되어 있지 않습니다. Onyx는 공개 저장소만 읽을 수 있습니다. 통합에서 GitHub를 연결하세요.",
-        "failed": "로그인을 교체할 수 없습니다."
+        "failed": "로그인을 교체할 수 없습니다.",
+        "confirmTitle": "{name}의 로그인을 교체할까요?",
+        "confirmDescription": "Onyx는 이 마켓플레이스를 {email}(으)로 동기화합니다. 계속하면 Onyx가 사용자 본인으로 동기화합니다. GitHub 연결이 있으면 Onyx가 그 연결을 사용합니다.",
+        "confirmDescriptionNoLogin": "계속하면 Onyx가 이 마켓플레이스를 사용자 본인으로 동기화합니다. GitHub 연결이 있으면 Onyx가 그 연결을 사용합니다."
       },
       "remove": {
         "label": "삭제",
@@ -17338,7 +17398,7 @@
         "login": "동기화 사용자",
         "noLogin": "없음. 다시 동기화하려면 로그인을 교체하세요.",
         "lastSync": "마지막 동기화",
-        "entries": "항목 ({count})",
+        "entries": "항목 · {count}",
         "noEntries": "마지막 동기화에서 항목을 찾지 못했습니다.",
         "close": "닫기"
       },
@@ -17364,7 +17424,15 @@
         "notAvailable": "사용할 수 없음"
       },
       "search": "마켓플레이스 검색",
-      "copyLink": "GitHub 링크 복사"
+      "copyLink": "GitHub 링크 복사",
+      "library": {
+        "uploadOnly": "업로드 전용",
+        "managedByOnyx": "Onyx가 관리"
+      },
+      "viewPlugins": {
+        "label": "플러그인에서 보기",
+        "row": "{name}의 플러그인 보기"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {플러그인 #개 업데이트됨} other {플러그인 #개 업데이트됨}}",
@@ -17404,6 +17472,36 @@
       "state": {
         "runs": "실행",
         "skipped": "건너뜀"
+      }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {요청} other {요청 (#)}}",
+      "description": "조직에 스킬과 플러그인을 게시하는 요청을 승인하거나 거부합니다.",
+      "loadFailed": "게시 요청을 불러올 수 없습니다.",
+      "empty": {
+        "title": "게시 요청이 없습니다",
+        "description": "구성원의 스킬 또는 플러그인 게시에 검토가 필요하면 여기에 요청이 표시됩니다."
+      }
+    },
+    "policy": {
+      "button": "정책",
+      "title": "정책",
+      "description": "이 설정은 스킬과 플러그인에 적용됩니다. 게시하고 공유하는 사용자, 기본 액세스, 실행할 플러그인 훅을 정합니다."
+    },
+    "activity": {
+      "tableLabel": "활동",
+      "loadFailed": "이 플러그인의 활동을 불러올 수 없습니다.",
+      "anAdmin": "관리자",
+      "columns": {
+        "date": "날짜",
+        "event": "이벤트",
+        "by": "수행자"
+      },
+      "events": {
+        "version_saved": "버전 {number} 추가",
+        "review_requested": "버전 {number} 게시를 요청함",
+        "approved": "버전 {number} 승인",
+        "denied": "버전 {number} 거부"
       }
     }
   },
@@ -17523,7 +17621,8 @@
       "noMatches": {
         "title": "일치하는 플러그인이 없습니다",
         "description": "다른 검색어를 사용해 보세요.",
-        "clear": "검색 지우기"
+        "clear": "검색 지우기",
+        "clearAll": "검색 및 필터 지우기"
       },
       "integrations": "{needed}개 중 {available}개 통합 사용 가능",
       "manageMarketplaces": "마켓플레이스 관리",

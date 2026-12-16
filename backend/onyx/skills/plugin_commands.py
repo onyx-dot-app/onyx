@@ -46,19 +46,10 @@ def command_skill_folder(folder: str) -> str:
 
 
 def _command_skill_parts(
-    name: str, raw: bytes, plugin_name: str
+    name: str, text: str, plugin_name: str
 ) -> tuple[str, str] | str:
     """The description and instructions of a command, or the warning when
     Onyx skips it."""
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return f"Onyx skips the command '{name}'. It is not UTF-8 text."
-    if _PLUGIN_ROOT_VARIABLE in text:
-        return (
-            f"Onyx skips the command '{name}'. It uses the plugin's files through "
-            f"{_PLUGIN_ROOT_VARIABLE}, and Onyx does not give commands those files."
-        )
     frontmatter: dict[object, object] = {}
     body = text
     argument_hint: str | None = None
@@ -111,14 +102,32 @@ def _frontmatter(text: str) -> tuple[dict[object, object], str, str | None]:
     return frontmatter, body, hint or None
 
 
+def _plugin_root_warning(names: list[str]) -> str:
+    """The one warning of a plugin for the commands that Onyx skips because
+    they use the plugin's files."""
+    if len(names) == 1:
+        return (
+            f"Onyx skips the command '{names[0]}'. It uses the plugin's files "
+            f"through {_PLUGIN_ROOT_VARIABLE}, and Onyx does not give commands "
+            "those files."
+        )
+    return (
+        f"Onyx skips {len(names)} commands that use the plugin's files through "
+        f"{_PLUGIN_ROOT_VARIABLE}, because Onyx does not give commands those "
+        f"files: {', '.join(sorted(names))}."
+    )
+
+
 def command_skill_files(
     files: Mapping[str, bytes], plugin_name: str
 ) -> tuple[dict[str, bytes], list[str]]:
     """The generated SKILL.md files for the commands in ``files``, by bundle
-    path, and a warning for each command Onyx skips. Each skill folder has
-    the name of its skill."""
+    path, and the warnings for the commands Onyx skips: one for all the
+    commands that use the plugin's files, and one for each other command.
+    Each skill folder has the name of its skill."""
     commands: list[tuple[str, str, str, str]] = []
     warnings: list[str] = []
+    plugin_root_commands: list[str] = []
     for path in sorted(files):
         if not path.startswith(f"{COMMANDS_DIR}/") or not path.endswith(".md"):
             continue
@@ -126,11 +135,21 @@ def command_skill_files(
         if (error := name_error(name, f"command name '{name}'")) is not None:
             warnings.append(f"Onyx skips {path}. {error}")
             continue
-        parts = _command_skill_parts(name, files[path], plugin_name)
+        try:
+            text = files[path].decode("utf-8")
+        except UnicodeDecodeError:
+            warnings.append(f"Onyx skips the command '{name}'. It is not UTF-8 text.")
+            continue
+        if _PLUGIN_ROOT_VARIABLE in text:
+            plugin_root_commands.append(name)
+            continue
+        parts = _command_skill_parts(name, text, plugin_name)
         if isinstance(parts, str):
             warnings.append(parts)
             continue
         commands.append((path, name, *parts))
+    if plugin_root_commands:
+        warnings.append(_plugin_root_warning(plugin_root_commands))
     skill_names = unique_names(
         [(f"{_COMMAND_SKILL_PREFIX}{name}", path) for path, name, _, _ in commands]
     )

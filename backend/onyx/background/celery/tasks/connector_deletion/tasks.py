@@ -631,6 +631,11 @@ def monitor_connector_deletion_taskset(
                 "delete_doc_sync_checkpoint",
                 noop_fallback,
             )(cc_pair_id)
+            fetch_versioned_implementation_with_fallback(
+                "onyx.external_permissions.email_aliases",
+                "delete_email_aliases_sync_state",
+                noop_fallback,
+            )(cc_pair_id)
 
             if deleted_raw_ids or reparented_nodes:
                 for attempt in range(3):

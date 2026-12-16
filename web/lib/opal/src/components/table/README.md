@@ -87,7 +87,7 @@ function UsersTable({ users }: { users: User[] }) {
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `selectLabel?(row)`, `selectDisabledReason?(row)`, `background?`, `avatar?` |
 | `"data"`      | `field` (a key of the row) or `id` + `value(row)`; `title`, `cell?(value, row)`, `sortable?`, `resizable?`, `hideable?`, `sortIcon?`, `weight?`, `minWidth?`, `alignment?`, `truncate?` |
-| `"display"`   | `id`, `title?`, `cell(row)`, `width` (`{ weight, minWidth? }` or `{ fixed }`), `hideable?`, `alignment?`                                                                   |
+| `"display"`   | `id`, `title?`, `cell(row)`, `width` (`{ weight, minWidth? }` or `{ fixed }`), `hideable?`, `alignment?`, `truncate?`                                                                 |
 | `"actions"`   | `cell?(row)`, `showColumnVisibility?`, `showSorting?`, `sortingFooterText?`                                                                                                |
 
 Each `cell` is a render function, not a component: the table calls it on

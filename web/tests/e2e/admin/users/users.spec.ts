@@ -100,14 +100,9 @@ test.describe("Users page: search", () => {
     expect(rowCount).toBeGreaterThanOrEqual(1);
   });
 
-  test("search with no results shows empty state", async ({ usersPage }) => {
-    await usersPage.goto();
-    await usersPage.search("zzz-no-match-exists-xyz@nowhere.invalid");
-
-    await expect(usersPage.page.getByText("No users found")).toBeVisible();
-  });
-
-  test("clearing search restores all results", async ({ usersPage }) => {
+  test("an unmatched search shows the empty state until cleared", async ({
+    usersPage,
+  }) => {
     await usersPage.goto();
 
     await usersPage.search("zzz-no-match-exists-xyz@nowhere.invalid");

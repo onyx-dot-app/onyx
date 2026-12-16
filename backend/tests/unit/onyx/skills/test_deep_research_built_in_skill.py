@@ -23,7 +23,7 @@ from onyx.skills.chat import (
     DEEP_RESEARCH_SKILL_NAME,
     MAX_SKILL_PROMPT_BYTES,
     accept_picks,
-    require_deep_research_pick,
+    require_skill_picks,
 )
 from onyx.skills.content import read_builtin_skill_instructions
 from onyx.skills.metadata import parse_skill_document
@@ -79,6 +79,7 @@ def _accept_pick(db_session: Session, user: User) -> AcceptedPicks:
             {},
             user.id,
             db_session,
+            tenant_id="public",
             with_sandbox=False,
         )[0]
 
@@ -162,7 +163,7 @@ def test_a_question_keeps_its_accepted_pick(db_session: Session) -> None:
     assert DEEP_RESEARCH_SKILL_NAME == _SKILL_NAME
     user = User(id=uuid4())
 
-    require_deep_research_pick(_PICK, _accept_pick(db_session, user), db_session)
+    require_skill_picks(_PICK, _accept_pick(db_session, user), db_session)
 
 
 @pytest.mark.parametrize(
@@ -181,18 +182,19 @@ def test_a_question_with_a_dropped_pick_is_refused(
     load_settings.return_value = Settings(deep_research_enabled=enabled)
 
     with pytest.raises(OnyxError) as raised:
-        require_deep_research_pick(_PICK, AcceptedPicks(), db_session)
+        require_skill_picks(_PICK, AcceptedPicks(), db_session)
 
     assert raised.value.error_code == error_code
 
 
-def test_a_question_with_another_dropped_pick_is_not_refused(
+def test_a_question_with_another_dropped_pick_is_refused(
     db_session: Session, load_settings: Mock
 ) -> None:
-    require_deep_research_pick(
-        [SkillMention(name="review")], AcceptedPicks(), db_session
-    )
+    with pytest.raises(OnyxError) as raised:
+        require_skill_picks([SkillMention(name="review")], AcceptedPicks(), db_session)
 
+    assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
+    assert raised.value.detail == "Skill 'review' cannot run for this message."
     load_settings.assert_not_called()
 
 
