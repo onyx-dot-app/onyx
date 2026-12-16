@@ -133,6 +133,8 @@ _CALENDAR_GRANT = grant_line("Calendars.Read").replace(" to the app registration
 
 _SIGN_IN_CHECK_ID = "outlook_token_auth"
 _LISTING_CHECK_ID = "outlook_mailbox_listing"
+# Not the indexing listing's id: this one applies only to synced access types.
+_PERM_SYNC_LISTING_CHECK_ID = "outlook_perm_sync_user_listing"
 _CONFIGURED_MAILBOXES_CHECK_ID = "outlook_configured_mailboxes"
 _CONFIGURED_GROUPS_CHECK_ID = "outlook_configured_groups"
 # The selected mailboxes and groups too, so one unreachable scope fails one
@@ -147,6 +149,7 @@ _SAMPLE_DEPENDS_ON: tuple[str, ...] = (
 # check_id to the checks it runs after, in run order.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _LISTING_CHECK_ID: (_SIGN_IN_CHECK_ID,),
+    _PERM_SYNC_LISTING_CHECK_ID: (_SIGN_IN_CHECK_ID,),
     "outlook_mailbox_count": (_LISTING_CHECK_ID,),
     _CONFIGURED_MAILBOXES_CHECK_ID: (_LISTING_CHECK_ID,),
     _CONFIGURED_GROUPS_CHECK_ID: (_LISTING_CHECK_ID,),
@@ -521,11 +524,13 @@ class _MailboxListingCheck(_OutlookCheck):
     """Lists one user. Proves ``User.Read.All``."""
 
     def __init__(
-        self, capability: CredentialCapability = CredentialCapability.INDEXING
+        self,
+        capability: CredentialCapability = CredentialCapability.INDEXING,
+        check_id: str = _LISTING_CHECK_ID,
     ) -> None:
         super().__init__(
             capability=capability,
-            check_id=_LISTING_CHECK_ID,
+            check_id=check_id,
             display_name="List mailboxes",
             remediation=(
                 "Grant the `User.Read.All` application permission to the app "
@@ -1033,6 +1038,10 @@ def build_outlook_indexing_checks() -> list[CapabilityCheck]:
 def build_outlook_doc_permission_sync_checks() -> list[CapabilityCheck]:
     """The permission walk shares indexing's mail and calendar grants, proven by
     its checks in the same run, so this capability proves only the user listing
-    every owner address comes from. The runner executes a check id once and
-    mirrors the outcome onto each capability that registers it."""
-    return [_MailboxListingCheck(CredentialCapability.DOC_PERMISSION_SYNC)]
+    every owner address comes from."""
+    return [
+        _MailboxListingCheck(
+            CredentialCapability.DOC_PERMISSION_SYNC,
+            check_id=_PERM_SYNC_LISTING_CHECK_ID,
+        )
+    ]
