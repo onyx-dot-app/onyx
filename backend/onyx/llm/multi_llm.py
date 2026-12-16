@@ -43,6 +43,7 @@ from onyx.llm.cancellation import (
 from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
 from onyx.llm.custom_config_mapping import (
     UI_ONLY_CONFIG_KEYS,
+    is_injectable_env_key,
     map_custom_config_to_model_kwargs,
 )
 from onyx.llm.exceptions import (
@@ -1026,13 +1027,26 @@ class LitellmLLM(LLM):
         # Keys with no LiteLLM kwarg equivalent. Injected into os.environ during
         # the call on deployments that allow it; dropped (with a warning at call
         # time) otherwise. UI-only form-state keys are neither injected nor
-        # warned about.
-        self._env_only_custom_config: dict[str, str] = {
+        # warned about. Only provider credential names are ever injected.
+        env_only_custom_config = {
             k: v
             for k, v in (custom_config or {}).items()
             if k not in custom_config_mapping.consumed_keys
             and k not in UI_ONLY_CONFIG_KEYS
         }
+        self._env_only_custom_config: dict[str, str] = {
+            k: v for k, v in env_only_custom_config.items() if is_injectable_env_key(k)
+        }
+        refused_env_keys = sorted(
+            env_only_custom_config.keys() - self._env_only_custom_config.keys()
+        )
+        if refused_env_keys:
+            logger.warning(
+                "Ignoring custom_config key(s) for provider %s that may not be "
+                "set as environment variables: %s",
+                model_provider,
+                refused_env_keys,
+            )
 
         # LM Studio: LiteLLM defaults to "fake-api-key" when no key is provided,
         # which LM Studio rejects. Ensure we always pass an explicit key (or empty
@@ -2525,6 +2539,9 @@ def temporary_env_and_lock(
     concurrently with each other and only block while a writer has env vars
     injected.
     """
+    refused = sorted(key for key in env_variables if not is_injectable_env_key(key))
+    if refused:
+        raise RuntimeError(f"Bug: refusing to set environment variables {refused}")
     lock = _env_rwlock.gen_wlock() if env_variables else _env_rwlock.gen_rlock()
     timeout = -1 if deadline is None else max(0, deadline - time.monotonic())
     if not lock.acquire(timeout=timeout):
