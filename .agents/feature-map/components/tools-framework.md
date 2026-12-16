@@ -259,8 +259,8 @@ names the arguments that other code reads by name, as fields: the shell
 card's `command_argument` and `workdir_argument`, and the spawn errors'
 `spawn_name_argument` and `spawn_task_argument`. A sandbox turn carries its
 `ShellShape` (`SandboxTurn.shell`). The agent shape tells whether the root has
-a wait tool (no `wait_name` in the Claude shape, whose root reads each result
-as its agent finishes; [[chat-persistence]]); `ChatFeature` picks the root's
+a wait tool (no `wait_name` in the Claude shape, whose root reads the results
+of the agents that one step started together; [[chat-persistence]]); `ChatFeature` picks the root's
 instructions from it. A call of another family's name for a tool that the agent offers gets a
 result that names the agent's own (`unknown_tool_hint`). A description
 that names another tool is a template that `Tool.describe(called_name)`

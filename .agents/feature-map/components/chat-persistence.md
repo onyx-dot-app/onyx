@@ -263,11 +263,14 @@ stopped (`db/chat_inputs.py:wakes_for_results`).
 
 The root's `wait_agent` call ends its turn when it is the step's only call and a named
 agent, or any agent, still runs. A shape without a wait tool (`AgentShape.wait_name` is
-None, the Claude shape) holds no results: each finished result wakes the idle root at once.
+None, the Claude shape) gets a wait for each step that started several agents with its spawn
+tool (`db/chat_inputs.py:_spawn_step_waits`, from each child question's
+`invoking_tool_call_id` and that call's `turn_number`), so their results wake the idle root
+together. Other results of that shape wake it at once.
 An agent reads each result as an `<agent_notification>` user message whose JSON holds the
 agent's path, status, answer, error when it failed, and `still_running`: the paths of the
 agents that it started and that still run (`chat/run_store.py:agent_result_message`, from the
-unread results of unfinished runs), so a root of any shape knows what it still waits for. A wait call's saved `tool_call` result (`AgentWaitDetails`) is the only record of the wait. It holds
+unread results of unfinished runs), so a root of any shape knows what it still waits for. A wait call's saved `tool_call` result (`AgentWaitDetails`) is the only record of the call's wait. A wait holds
 the root's unread results from those agents' runs that belong to its root response or an
 earlier one. `wakes_for_results` applies one rule to an idle root: a finished result that no
 wait holds wakes it at once; held results wake it together once none of their wait's runs is

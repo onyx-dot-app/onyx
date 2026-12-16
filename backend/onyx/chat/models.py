@@ -604,7 +604,8 @@ class AgentResultState(BaseModel):
 
 
 class AgentWait(BaseModel):
-    """A root's wait call on a branch, as `AgentWaitDetails` records it."""
+    """A root's wait on a branch: a wait call, as `AgentWaitDetails` records
+    it, or a step that started several agents in a shape without a wait tool."""
 
     response_id: int
     agent_ids: frozenset[UUID] | None

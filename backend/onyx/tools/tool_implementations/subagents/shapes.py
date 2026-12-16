@@ -120,8 +120,8 @@ class AgentShape(NamedTuple):
     spawn_task_argument: str
     send_arguments: type[ToolArguments[SendRequest]]
     # The root's tool that ends its response until its agents finish
-    # (db/chat_inputs.py:agent_waits). None: the shape has none, and each
-    # result reaches the root as its agent finishes.
+    # (db/chat_inputs.py:agent_waits). None: the shape has none, and the
+    # results of the agents that one step starts reach the root together.
     wait_name: str | None
     wait_line: str
 
@@ -147,11 +147,14 @@ AGENT_SHAPES: Mapping[ToolFamily, AgentShape] = {
         spawn_task_argument="prompt",
         send_arguments=SendMessageToArguments,
         wait_name=None,
-        wait_line="End your response to wait; the next notification starts a new "
-        "response.",
+        wait_line="End your response to wait. The results of the agents that you "
+        "start in one step arrive together, in one new response.",
     ),
 }
 SPAWN_TOOL_NAMES = frozenset(shape.spawn_name for shape in AGENT_SHAPES.values())
+STEP_WAIT_SPAWN_NAMES = frozenset(
+    shape.spawn_name for shape in AGENT_SHAPES.values() if shape.wait_name is None
+)
 AGENT_START_TOOL_NAMES = SPAWN_TOOL_NAMES | {SEND_MESSAGE_TOOL_NAME}
 WAIT_AGENT_TOOL_NAMES = frozenset(
     shape.wait_name for shape in AGENT_SHAPES.values() if shape.wait_name is not None

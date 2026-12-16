@@ -347,16 +347,17 @@ def _finished_children(session_id: UUID) -> int:
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))
-def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
+def test_each_family_answers_the_results_of_its_agents(
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     mock_llm_of_family: Callable[[ToolFamily], DATestLLMProvider | None],
     family: ToolFamily,
 ) -> None:
     """A root that ends its response while its agents run, without a wait
-    call (the Claude shape has no wait tool), answers each result as its agent
-    finishes: three agents that finish at different times give three
-    responses, and each result names the agents that still run."""
+    call, answers their results. An OpenAI root answers each result as its
+    agent finishes, and each result names the agents that still run. The
+    Claude shape has no wait tool, so the three agents that one step started
+    give one response, after the last one finishes."""
     nonce = uuid4().hex
     tasks = [f"Task {index}. {uuid4().hex}" for index in range(3)]
     results = [f"Result {index} {uuid4().hex}" for index in range(3)]
@@ -372,20 +373,32 @@ def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
             for index, task in enumerate(tasks)
         ]
     )
-    statuses = [
-        '"still_running": ["/root/worker1", "/root/worker2"]',
-        '"still_running": ["/root/worker2"]',
-        '"still_running": []',
-    ]
-    follow_ups = [
-        Reply(
-            text=f"Agent {index} finished.",
-            conditions=RequestConditions(
-                prompt_contains=[*results[: index + 1], statuses[index]]
-            ),
-        )
-        for index in range(3)
-    ]
+    if family is ToolFamily.CLAUDE:
+        expected_answers = ["Agents finished."]
+        follow_ups = [
+            Reply(
+                text=expected_answers[0],
+                conditions=RequestConditions(
+                    prompt_contains=[*results, '"still_running": []']
+                ),
+            )
+        ]
+    else:
+        expected_answers = [f"Agent {index} finished." for index in range(3)]
+        statuses = [
+            '"still_running": ["/root/worker1", "/root/worker2"]',
+            '"still_running": ["/root/worker2"]',
+            '"still_running": []',
+        ]
+        follow_ups = [
+            Reply(
+                text=expected_answers[index],
+                conditions=RequestConditions(
+                    prompt_contains=[*results[: index + 1], statuses[index]]
+                ),
+            )
+            for index in range(3)
+        ]
     mock_llm.conversation(
         nonce,
         Reply(
@@ -432,10 +445,15 @@ def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
                 lambda finished=index + 1: _finished_children(session.id) >= finished,
                 f"agent {index} finishes",
             )
-            _wait_until(
-                _answered(session.id, admin_user, f"Agent {index} finished."),
-                f"the result of agent {index} is answered",
-            )
+            if family is not ToolFamily.CLAUDE:
+                _wait_until(
+                    _answered(session.id, admin_user, expected_answers[index]),
+                    f"the result of agent {index} is answered",
+                )
+        _wait_until(
+            _answered(session.id, admin_user, expected_answers[-1]),
+            "the last result is answered",
+        )
         answers = [
             message.message
             for message in _detail(session.id, admin_user).messages
@@ -446,12 +464,7 @@ def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
             mock_llm.release_gate(task)
         assert ChatSessionManager.delete(session, admin_user)
 
-    assert answers == [
-        "Started three agents.",
-        "Agent 0 finished.",
-        "Agent 1 finished.",
-        "Agent 2 finished.",
-    ]
+    assert answers == ["Started three agents.", *expected_answers]
     assert {request.body["model"] for request in mock_llm.requests_in(nonce)} == {
         MOCK_LLM_MODEL_NAME if provider is None else CLAUDE_MOCK_LLM_MODEL_NAME
     }

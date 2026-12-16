@@ -3,6 +3,7 @@
 A row is pending until a step or a new run consumes it; consuming deletes it.
 """
 
+from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable
 from uuid import UUID, uuid4
 
@@ -72,6 +73,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import UserMessage
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.tool_implementations.subagents.models import AgentWaitDetails
+from onyx.tools.tool_implementations.subagents.shapes import STEP_WAIT_SPAWN_NAMES
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
 
@@ -666,9 +668,11 @@ def agent_result_states(
 def agent_waits(
     session: Session, chat_session_id: UUID, branch: ChatBranch
 ) -> list[AgentWait]:
-    """The root's wait calls on the branch that can hold unread results.
+    """The root's waits on the branch that can hold unread results: its wait
+    calls, and in a shape without a wait tool, each step that started
+    several agents.
 
-    Calls before the oldest unread result's root response hold nothing, so
+    Waits before the oldest unread result's root response hold nothing, so
     they are skipped.
     """
     oldest_result_root = (
@@ -688,7 +692,29 @@ def agent_waits(
             == AgentWaitDetails.model_fields["type"].default,
         )
     ).all()
-    if not calls:
+    waits: list[AgentWait] = []
+    for response_id, result in calls:
+        if (
+            response_id is None
+            or result is None
+            or not isinstance(result.details, AgentWaitDetails)
+        ):
+            continue
+        waits.append(
+            AgentWait(
+                response_id=response_id,
+                agent_ids=frozenset(
+                    UUID(agent_id) for agent_id in result.details.agent_ids
+                )
+                if result.details.agent_ids is not None
+                else None,
+                queued=False,
+            )
+        )
+    waits.extend(
+        _spawn_step_waits(session, chat_session_id, branch, oldest_result_root)
+    )
+    if not waits:
         return []
     # Messages to the root's agents; those that dispatch would start hold a wait.
     spawner = aliased(ChatMessage)
@@ -715,26 +741,50 @@ def agent_waits(
         for recipient, root_id, delivery, target_id in messages
         if _dispatch_would_start(delivery, target_id, latest.get(str(recipient)))
     ]
-    waits: list[AgentWait] = []
-    for response_id, result in calls:
-        if (
-            response_id is None
-            or result is None
-            or not isinstance(result.details, AgentWaitDetails)
-        ):
-            continue
-        wait = AgentWait(
-            response_id=response_id,
-            agent_ids=frozenset(UUID(agent_id) for agent_id in result.details.agent_ids)
-            if result.details.agent_ids is not None
-            else None,
-            queued=False,
-        )
+    for wait in waits:
         wait.queued = any(
             wait.holds(recipient, root_id) for recipient, root_id in starting
         )
-        waits.append(wait)
     return waits
+
+
+def _spawn_step_waits(
+    session: Session,
+    chat_session_id: UUID,
+    branch: ChatBranch,
+    oldest_result_root: ColumnElement[int],
+) -> list[AgentWait]:
+    """A wait for each step that started several agents with a spawn tool
+    whose shape has no wait tool. Such a root ends its response to wait, so
+    those agents' results start one follow-up."""
+    # Each run of a child records the call that started it on its question.
+    question = aliased(ChatMessage)
+    spawns = session.execute(
+        select(
+            ToolCall.parent_chat_message_id,
+            ToolCall.turn_number,
+            question.chat_session_id,
+        )
+        .join(question, question.invoking_tool_call_id == ToolCall.id)
+        .where(
+            ToolCall.chat_session_id == chat_session_id,
+            ToolCall.parent_chat_message_id.in_(branch.message_ids),
+            ToolCall.parent_chat_message_id >= oldest_result_root,
+            type_coerce(ToolCall.result, JSONB)["tool_name"].astext.in_(
+                STEP_WAIT_SPAWN_NAMES
+            ),
+        )
+    ).all()
+    steps: dict[tuple[int, int], set[UUID]] = defaultdict(set)
+    for response_id, step_index, agent_id in spawns:
+        if response_id is None:
+            continue
+        steps[(response_id, step_index)].add(agent_id)
+    return [
+        AgentWait(response_id=response_id, agent_ids=frozenset(agents), queued=False)
+        for (response_id, _), agents in steps.items()
+        if len(agents) > 1
+    ]
 
 
 def active_agent_response_ids(
