@@ -4,7 +4,7 @@ import { parseCodeFence, type CodeFence } from "@/lib/answerText/codeFence";
 import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
 import { TILE_PLACEHOLDER } from "@/lib/contentEditable";
-import { inlineMarks, markRuns } from "@/lib/richInputMarks";
+import { inlineMarks, markName, markRuns } from "@/lib/richInputMarks";
 
 type UserCode = { kind: "code"; text: string } & CodeFence;
 type Prose = { kind: "text"; start: number; text: string };
@@ -29,11 +29,20 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
     .map((run) => (typeof run === "string" ? run : TILE_PLACEHOLDER))
     .join("");
   const flags = inlineMarks(source);
-  const labels = Array.from(source.matchAll(LINK_SOURCE), (match) => ({
-    start: match.index + 1,
-    end: match.index + 1 + (match[1] ?? "").length,
-    href: match[2] ?? "",
-  }));
+  // Only a link that the marks read as one: its `[` is a delimiter. An
+  // escaped `\[` or a label across lines is text, and a URL in it keeps
+  // its own target.
+  const labels = Array.from(source.matchAll(LINK_SOURCE))
+    .filter((match) =>
+      markName(flags[match.index] ?? 0)
+        .split(" ")
+        .includes("delimiter")
+    )
+    .map((match) => ({
+      start: match.index + 1,
+      end: match.index + 1 + (match[1] ?? "").length,
+      href: match[2] ?? "",
+    }));
 
   const inline: Inline[] = [];
   let offset = 0;
