@@ -64,6 +64,55 @@ test("in a right-to-left page, Left opens a folder and Right closes it", async (
   expect(folder).toHaveAttribute("aria-expanded", "false");
 });
 
+test("Left on an item moves focus to its own folder, not an earlier folder at that level", async () => {
+  const user = userEvent.setup();
+  render(
+    <FileTree
+      aria-label="Files"
+      paths={["docs/guides/setup.md", "docs/notes/todo.md"]}
+      selected="docs/notes/todo.md"
+      onSelect={jest.fn()}
+    />
+  );
+  act(() => screen.getByRole("treeitem", { name: "todo.md" }).focus());
+  await user.keyboard("{ArrowLeft}");
+  expect(screen.getByRole("treeitem", { name: "notes" })).toHaveFocus();
+});
+
+test("a file name with a line break stays one file", async () => {
+  const user = userEvent.setup();
+  const onSelect = jest.fn();
+  render(
+    <FileTree
+      aria-label="Files"
+      paths={["SKILL.md", "notes\nextra.md"]}
+      selected="SKILL.md"
+      onSelect={onSelect}
+    />
+  );
+  expect(screen.getAllByRole("treeitem")).toHaveLength(2);
+  await user.click(screen.getByRole("treeitem", { name: /notes/ }));
+  expect(onSelect).toHaveBeenCalledWith("notes\nextra.md");
+});
+
+test("a folder closed from the keyboard keeps the Tab stop", async () => {
+  const user = userEvent.setup();
+  render(
+    <FileTree
+      aria-label="Files"
+      paths={many}
+      selected="home.md"
+      onSelect={jest.fn()}
+    />
+  );
+  const folder = screen.getByRole("treeitem", { name: "travel" });
+  act(() => folder.focus());
+  await user.keyboard("{ArrowRight}");
+  await user.keyboard("{ArrowLeft}");
+  expect(folder).toHaveAttribute("aria-expanded", "false");
+  expect(folder).toHaveAttribute("tabindex", "0");
+});
+
 test("a pinned top-level file comes first, and a file of that name in a folder keeps its place", () => {
   render(
     <FileTree

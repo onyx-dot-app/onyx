@@ -51,9 +51,10 @@ function buildTree(paths: readonly string[], prefix: string): FileTreeNode[] {
     .concat(files.sort(byName));
 }
 
-/** The folders that hold `path`, each with a trailing slash. */
+/** The folders that hold `path`, each with a trailing slash. A folder's path
+ * ends in a slash, which is not a folder inside it. */
 function foldersOf(path: string | undefined): string[] {
-  const parts = (path ?? "").split("/").slice(0, -1);
+  const parts = (path ?? "").replace(/\/$/, "").split("/").slice(0, -1);
   return parts.map((_, index) => `${parts.slice(0, index + 1).join("/")}/`);
 }
 
@@ -110,10 +111,11 @@ function FileTree({
   const isOpen = (folder: string) => folderOpen.get(folder) ?? few ?? false;
   const shows = (path: string) => foldersOf(path).every(isOpen);
   // Callers pass a new array each render, so the build keys on the paths'
-  // text: typing elsewhere on the page does not rebuild the tree.
-  const pathsKey = paths.join("\n");
+  // text: typing elsewhere on the page does not rebuild the tree. A file name
+  // can hold any character, so the key is JSON, not joined text.
+  const pathsKey = JSON.stringify(paths);
   const nodes = useMemo(() => {
-    const sorted = buildTree(pathsKey ? pathsKey.split("\n") : [], "");
+    const sorted = buildTree(JSON.parse(pathsKey) as string[], "");
     return [
       ...sorted.filter((node) => node.path === pinned),
       ...sorted.filter((node) => node.path !== pinned),
@@ -167,7 +169,8 @@ function FileTree({
     else if (key === "ArrowLeft")
       target = items
         .slice(0, index)
-        .findLast(
+        .reverse()
+        .find(
           (other) => Number(other.getAttribute("aria-level")) === level - 1
         );
     else if (key !== "ArrowRight") return;

@@ -1,7 +1,9 @@
 @reference "#reference.css";
 
+/* Never shrinks below its lines: in a column that scrolls, a smaller panel
+   would hide its last lines instead of letting the column scroll. */
 .opal-code-panel {
-  @apply w-full overflow-hidden rounded-08 border-[0.5px] border-border-01;
+  @apply w-full shrink-0 overflow-hidden rounded-08 border-[0.5px] border-border-01;
   @apply bg-background-tint-00;
   direction: ltr;
 }
