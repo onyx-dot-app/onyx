@@ -767,8 +767,14 @@ const AppInputBar = React.memo(function AppInputBar({
 
   function submitMessage(composed: ComposedMessage) {
     if (!composed.message.trim()) return;
-    // Only the end: a mention's index counts from the start of the text.
-    const submitted = { ...composed, message: composed.message.trimEnd() };
+    // The editor reads the browser's filler line break as a newline, and
+    // the bubble would show it as an empty line. Only the end goes: a
+    // mention's index counts from the start of the text. The space after a
+    // mention at the end stays.
+    const submitted = {
+      ...composed,
+      message: composed.message.replace(/\s*\n\s*$/, ""),
+    };
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
       ? chatState === "input"
