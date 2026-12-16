@@ -1132,7 +1132,7 @@ integrations/chat_tools.py:build_integration_chat_tools   once per model respons
     Auto acts as Ask
 built-in tool: tool.approval = ToolApprovalScope(builtin_action="onyx:<operation>"), set
   where the tool is built; no policy covers it
-  Tool.bind -> AgentTool.approval_required
+  Tool.bind -> AgentTool.approval_tool (Tool.approval_tool, read per call)
 PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
   chat/execution.py:_attach_plugin_hooks): AgentTool.prepare_arguments applies
   argument overrides (agent and preset hooks), runs the command hooks, and
@@ -1992,7 +1992,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 - [[agents-personas]]: `Persona__Tool` attaches these tools to agents.
 - [[sandbox-egress-proxy]]: action policies (`IntegrationActionPolicy`, by
   integration, MCP server, action and user scope) and their resolution, which the chat gate calls.
-- [[agent-runtime]]: `AgentTool.approval_required`, `ToolApprovals`,
+- [[agent-runtime]]: `AgentTool.approval_tool`, `ToolApprovals`,
   `NestedCallGate`, `Agent.resume(answers=...)`, which continues a parked
   run with its saved decisions, and `Run.submit`, which gives a live run a
   Stop's rejection.

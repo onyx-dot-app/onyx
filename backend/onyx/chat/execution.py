@@ -763,7 +763,7 @@ class ChatTurnExecution:
             def adopt_root(feature: ChatFeature) -> None:
                 """Adopt a new or restored root, once its run store is bound."""
                 if store is not None:
-                    store.add_gated_tools(callable_tools(feature.application_tools))
+                    store.add_tool_identities(callable_tools(feature.application_tools))
                 # Persistence saves only the calls of the tools the root offers.
                 persistence.tool_ids = {
                     tool.name: tool.id for tool in feature.application_tools
@@ -826,7 +826,6 @@ class ChatTurnExecution:
                         tenant_id=get_current_tenant_id(),
                         user_id=self.user.id,
                         chat_session_id=self.setup.chat_session_id,
-                        tools=tools,
                         auto_approval_llm=partial(
                             get_auto_approval_client,
                             additional_headers=self.setup.litellm_additional_headers,

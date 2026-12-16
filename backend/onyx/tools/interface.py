@@ -410,6 +410,12 @@ class Tool(abc.ABC):
     def is_available(cls, db_session: Session) -> bool:  # noqa: ARG003
         return True
 
+    def approval_tool(self, name: str) -> "Tool | None":
+        """The gated tool of a call of `name`, this tool's own call or one
+        that it makes for the model; None for a call that runs without
+        approval."""
+        return self if name == self.name and self.approval is not None else None
+
     def approval_details(
         self,
         arguments: dict[str, JsonValue],  # noqa: ARG002
@@ -680,11 +686,7 @@ class Tool(abc.ABC):
             continue_open_input=continue_open_input,
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,
-            approval_required=[
-                tool.name
-                for tool in (self, *self.inner_tools)
-                if tool.approval is not None
-            ],
+            approval_tool=self.approval_tool,
             binding=(
                 f"integration_action:{self.integration_action.action_id}"
                 if self.integration_action is not None

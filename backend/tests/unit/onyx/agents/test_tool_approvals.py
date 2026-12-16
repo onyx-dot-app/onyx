@@ -64,6 +64,7 @@ class Approvals(ToolApprovals):
         run: Run,  # noqa: ARG002
         tool_call: ToolCall,
         nested_call: ToolCall | None,
+        tool: object,  # noqa: ARG002
     ) -> Outcome:
         call = nested_call or tool_call
         with self._lock:
@@ -73,6 +74,11 @@ class Approvals(ToolApprovals):
     def withdraw_input(self, request: PendingToolInput) -> None:
         with self._lock:
             self.withdrawn.append(request.request_id)
+
+
+def _gates(*names: str) -> Callable[[str], str | None]:
+    """An approval lookup that gates the calls of `names`."""
+    return lambda name: name if name in names else None
 
 
 def _request(request_id: str) -> PendingToolInput:
@@ -136,7 +142,7 @@ def _recording_tool(
     return AgentTool(
         definition=ToolDefinition(name=name, description="", parameters={}),
         execute=execute,
-        approval_required=[name] if approval_required else [],
+        approval_tool=_gates(name) if approval_required else None,
     )
 
 
@@ -188,7 +194,7 @@ def _program_tool(
         definition=ToolDefinition(name="program", description="", parameters={}),
         execute=program,
         resume_with_input=resume_with_input,
-        approval_required=["send"],
+        approval_tool=_gates("send"),
     )
 
 
@@ -255,7 +261,7 @@ def test_an_approved_call_gets_the_id_of_its_request(asks: bool) -> None:
             AgentTool(
                 definition=ToolDefinition(name="send", description="", parameters={}),
                 execute=execute,
-                approval_required=["send"],
+                approval_tool=_gates("send"),
             )
         ],
         Approvals({"send": _request("send-request") if asks else None}),
@@ -288,9 +294,13 @@ def test_calls_that_require_approval_are_not_merged() -> None:
 
     class PerCallApprovals(Approvals):
         def request_approval(
-            self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+            self,
+            run: Run,
+            tool_call: ToolCall,
+            nested_call: ToolCall | None,
+            tool: object,
         ) -> Outcome:
-            super().request_approval(run, tool_call, nested_call)
+            super().request_approval(run, tool_call, nested_call, tool)
             return _request(f"{tool_call.id}-request")
 
     def execute(invocation: ToolInvocation) -> ToolResult:
@@ -308,7 +318,7 @@ def test_calls_that_require_approval_are_not_merged() -> None:
                 definition=ToolDefinition(name="search", description="", parameters={}),
                 execute=execute,
                 merge_arguments=partial(merge_tool_arguments, field="queries"),
-                approval_required=["search"],
+                approval_tool=_gates("search"),
             )
         ],
         approvals,
@@ -350,7 +360,7 @@ def _blocking_program_tool(opened: threading.Event) -> AgentTool:
     return AgentTool(
         definition=ToolDefinition(name="program", description="", parameters={}),
         execute=program,
-        approval_required=["send"],
+        approval_tool=_gates("send"),
     )
 
 
@@ -496,9 +506,13 @@ def test_an_open_request_stays_open_while_the_run_suspends(restored: bool) -> No
 
     class OneRequestEach(Approvals):
         def request_approval(
-            self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+            self,
+            run: Run,
+            tool_call: ToolCall,
+            nested_call: ToolCall | None,
+            tool: object,
         ) -> Outcome:
-            super().request_approval(run, tool_call, nested_call)
+            super().request_approval(run, tool_call, nested_call, tool)
             return _request(f"{(nested_call or tool_call).id}-request")
 
     approvals = OneRequestEach({"send": None})
@@ -528,7 +542,7 @@ def test_an_open_request_stays_open_while_the_run_suspends(restored: bool) -> No
                 ),
                 execute=background,
                 continue_open_input=continue_open,
-                approval_required=["send"],
+                approval_tool=_gates("send"),
             ),
             _recording_tool("send", [], approval_required=True),
         ]
@@ -684,10 +698,14 @@ class ArgumentApprovals(Approvals):
         self.arguments: list[dict[str, JsonValue]] = []
 
     def request_approval(
-        self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
     ) -> Outcome:
         self.arguments.append((nested_call or tool_call).arguments)
-        return super().request_approval(run, tool_call, nested_call)
+        return super().request_approval(run, tool_call, nested_call, tool)
 
 
 def _preparing_send_tool(
@@ -721,7 +739,7 @@ def _preparing_send_tool(
             name="send", description="", parameters={"type": "object"}
         ),
         execute=execute,
-        approval_required=["send"] if approval_required else [],
+        approval_tool=_gates("send") if approval_required else None,
         prepare_arguments=prepare,
     )
 
@@ -844,7 +862,7 @@ def test_a_tool_that_lost_prepare_arguments_while_its_call_waited_runs_as_shown(
             name="send", description="", parameters={"type": "object"}
         ),
         execute=execute,
-        approval_required=["send"],
+        approval_tool=_gates("send"),
     )
     run = _agent([], [plain], state=history).resume(
         saved,
@@ -877,7 +895,7 @@ def test_a_program_call_request_keeps_that_its_arguments_are_prepared() -> None:
                 ),
                 execute=program,
                 resume_with_input=lambda _invocation, _answers: ToolResult(content=""),
-                approval_required=["send"],
+                approval_tool=_gates("send"),
             )
         ],
         approvals,
@@ -928,7 +946,7 @@ def test_a_continued_call_keeps_its_prepared_arguments(restored: bool) -> None:
             definition=ToolDefinition(name="program", description="", parameters={}),
             execute=program,
             resume_with_input=resume_with_input,
-            approval_required=["send"],
+            approval_tool=_gates("send"),
             prepare_arguments=prepare,
         )
 

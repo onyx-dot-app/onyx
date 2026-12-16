@@ -444,8 +444,8 @@ class Agent:
             defaults=self._step_defaults(),
             tools=tools,
             tool_phases=self._tool_phases,
-            approval_required=frozenset(
-                name for tool in tools for name in tool.approval_required
+            approval_tools=tuple(
+                tool.approval_tool for tool in tools if tool.approval_tool is not None
             ),
             generation_context=self.generation_context.model_copy(
                 update={

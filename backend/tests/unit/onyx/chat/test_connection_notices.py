@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from onyx.agents.agent_coordination import AgentCoordinator, ToolApprovals
 from onyx.agents.models import (
     AgentState,
     AgentStep,
@@ -19,6 +20,7 @@ from onyx.agents.models import (
     InputSource,
     StepInput,
 )
+from onyx.agents.runtime import Run
 from onyx.agents.tools import ToolInvocation, ToolOutcome
 from onyx.chat.agent import ChatFeature
 from onyx.chat.connections import ChatConnections
@@ -30,11 +32,11 @@ from onyx.llm.model_response import (
     Delta,
     ResponseFunctionCall,
 )
-from onyx.llm.models import ToolResult, UserMessage
+from onyx.llm.models import ToolCall, ToolResult, UserMessage
 from onyx.skills.models import AgentDefinition
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
 from onyx.tools.interface import Tool
-from onyx.tools.models import ToolContext
+from onyx.tools.models import ToolApprovalScope, ToolContext
 from tests.unit.onyx.agents.fakes import EchoTool, ScriptedLLM, run_agent
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
 
@@ -181,6 +183,64 @@ def test_a_connection_mid_turn_adds_the_tools_and_tells_the_model_once() -> None
     assert "hi" in _texts(third)[-1]
     assert _texts(third).count(NOTICE) == 1
     assert connections.loads == [{1}]
+
+
+class _RefusingApprovals(ToolApprovals):
+    """Records each call that asks for approval, and refuses it."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, object]] = []
+
+    def request_approval(
+        self,
+        run: Run,  # noqa: ARG002
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
+    ) -> ToolResult:
+        self.asked.append(((nested_call or tool_call).name, tool))
+        return ToolResult(content="The user refused the call.", is_error=True)
+
+    def withdraw_input(self, request: object) -> None:  # noqa: ARG002
+        return None
+
+
+def test_a_gated_tool_connected_mid_turn_asks_for_approval_in_a_program() -> None:
+    """The approval policy of a tool that joins the run applies to its calls,
+    as it does for the tools that the run started with."""
+    ran: list[str] = []
+
+    def hello(invocation: ToolInvocation, context: ToolContext) -> ToolOutcome:
+        ran.append(invocation.call_id)
+        return _hello(invocation, context)
+
+    acme = FakeMCPTool("hello", hello, _PARAMETERS, server_description="Acme.")
+    acme.approval = ToolApprovalScope(integration_id=1, integration_action_id=1)
+    connections = _Connections([acme])
+    llm = ScriptedLLM(
+        [
+            _program("call-0", "print('waiting')"),
+            _program("call-1", "print(await tools.mcp__acme__hello())"),
+            Delta(content="Done."),
+        ],
+        family=ToolFamily.OPENAI,
+    )
+    feature = _feature([EchoTool()], connections, llm=llm)
+
+    def connect_after_first_step(_event: object) -> None:
+        if llm.requests and not connections.answers:
+            connections.answers.append(ANSWER)
+
+    approvals = _RefusingApprovals()
+    run_agent(
+        feature.agent(AgentState(), agent_id=str(uuid4())),
+        messages=[UserMessage(content="Check my tickets")],
+        max_steps=4,
+        listener=connect_after_first_step,
+        coordinator=AgentCoordinator(approvals=approvals),
+    )
+    assert approvals.asked == [("mcp__acme__hello", acme)]
+    assert ran == []
 
 
 def test_a_reconnect_of_a_loaded_integration_tells_the_model_and_loads_nothing(

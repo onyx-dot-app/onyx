@@ -64,10 +64,10 @@ INTERRUPTED_PROGRAM_RESULT = ToolResult(content=RESTORED_RUNNING_MESSAGE, is_err
 
 
 class CodeModeFunctions(NamedTuple):
-    """The functions of a run tool's programs: their tools, stubs and the
-    order of sequential calls, replaced together."""
+    """The functions of a run tool's programs: their tools, by name, stubs
+    and the order of sequential calls, replaced together."""
 
-    tools: list[Tool]
+    tools: dict[str, Tool]
     stubs: ToolStubs
     sequential_calls: dict[str, SequentialCalls]
 
@@ -100,7 +100,7 @@ class CodeModeTool(Tool):
         # Each sequence group's order, which the functions added later share.
         self._sequences: dict[str, SequentialCalls] = {}
         self.functions = CodeModeFunctions(
-            tools=list(inner_tools),
+            tools={tool.name: tool for tool in inner_tools},
             stubs=build_tool_stubs(self.shape, inner_tools),
             sequential_calls=self._sequential(inner_tools),
         )
@@ -132,11 +132,10 @@ class CodeModeTool(Tool):
         require_deferred(tools)
         with self._adding:
             current = self.functions
-            present = {tool.name for tool in current.tools}
-            added = [tool for tool in tools if tool.name not in present]
+            added = [tool for tool in tools if tool.name not in current.tools]
             if not added:
                 return
-            inner_tools = [*current.tools, *added]
+            inner_tools = [*current.tools.values(), *added]
             stubs = build_tool_stubs(self.shape, inner_tools)
             renamed = sorted(
                 name
@@ -151,7 +150,7 @@ class CodeModeTool(Tool):
             # One assignment, so a program that starts reads the stubs and
             # the call order of the same functions, and keeps them.
             self.functions = CodeModeFunctions(
-                tools=inner_tools,
+                tools={tool.name: tool for tool in inner_tools},
                 stubs=stubs,
                 sequential_calls={
                     **current.sequential_calls,
@@ -171,7 +170,13 @@ class CodeModeTool(Tool):
 
     @property
     def inner_tools(self) -> list[Tool]:
-        return self.functions.tools
+        return list(self.functions.tools.values())
+
+    def approval_tool(self, name: str) -> Tool | None:
+        function = self.functions.tools.get(name)
+        if function is None:
+            return super().approval_tool(name)
+        return function.approval_tool(name)
 
     def operation_names(self, preference: ToolPreference) -> list[str]:
         return [

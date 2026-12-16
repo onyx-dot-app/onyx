@@ -166,7 +166,7 @@ from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.skills.built_in import skills_for_tools
 from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
-from onyx.tools.models import ToolApprovalScope, ToolOptions
+from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import FormRequest
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
@@ -571,9 +571,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # first poll scans, which also finds inbox work left by earlier turns.
         self._has_running_children = True
         self._next_input_poll = 0.0
-        self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {}
         self._tool_identities: dict[str, int] = {}
-        self.add_gated_tools(tools)
+        self.add_tool_identities(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
         # one, releasing a run closes none.
@@ -1679,15 +1678,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             status == RunStatus.SUSPENDED or status.is_terminal for status in waited
         )
 
-    def add_gated_tools(self, tools: Sequence[Tool]) -> None:
-        """Gate the calls of `tools` that wait for approval: the configured
-        tools, and the tools that only a root agent offers. A saved approval
-        applies only to a tool of the action it names."""
-        self._gated_tools |= {
-            tool.name: (tool, scope)
-            for tool in tools
-            if (scope := tool.approval) is not None
-        }
+    def add_tool_identities(self, tools: Sequence[Tool]) -> None:
+        """Record the action of each integration tool of `tools`: the
+        configured tools, and the tools that only a root agent offers. A
+        saved approval applies only to a tool of the action it names."""
         self._tool_identities |= {
             tool.name: action.action_id
             for tool in tools
@@ -1695,10 +1689,21 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         }
 
     def request_approval(
-        self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
+        if not isinstance(tool, Tool):
+            raise TypeError(f"Unknown gated tool: {type(tool).__name__}")
+        scope = tool.approval
+        if scope is None:
+            raise RuntimeError(f"Bug: {tool.name} asks for approval without a policy")
         call = nested_call or tool_call
-        tool, scope = self._gated_tools[call.name]
+        # A tool that joined the run after it started, such as a connected
+        # integration's, has an action that the store did not record yet.
+        self.add_tool_identities([tool])
         # Before any database work: a call that needs no approval runs.
         details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:

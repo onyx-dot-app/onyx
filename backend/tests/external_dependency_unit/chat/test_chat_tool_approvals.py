@@ -487,7 +487,7 @@ def _sending(tool: MCPTool) -> AgentTool:
     return AgentTool(
         definition=tool.tool_definition(),
         execute=lambda _invocation: ToolResult(content="sent"),
-        approval_required=[tool.name],
+        approval_tool=tool.approval_tool,
         binding=tool.bind(ToolContext).binding,
     )
 
@@ -530,7 +530,7 @@ def _recording(tool: MCPTool, sent: list[str]) -> AgentTool:
     return AgentTool(
         definition=tool.tool_definition(),
         execute=execute,
-        approval_required=[tool.name],
+        approval_tool=tool.approval_tool,
         binding=tool.bind(ToolContext).binding,
     )
 
@@ -2306,7 +2306,7 @@ def test_the_hook_decides_on_the_arguments_that_the_call_runs_with(
     ):
         assert (
             _store(chat, [tool]).request_approval(
-                MagicMock(spec=Run, id=str(chat.response_id)), call, None
+                MagicMock(spec=Run, id=str(chat.response_id)), call, None, tool
             )
             is None
         )
