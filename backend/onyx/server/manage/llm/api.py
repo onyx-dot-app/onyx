@@ -160,7 +160,6 @@ from onyx.server.manage.llm.models import (
     VercelAIGatewayModelsRequest,
     VisionProviderResponse,
     VoiceOption,
-    enabled_chat_models,
 )
 from onyx.server.manage.llm.provider_cache import (
     cache_provider_listing,
@@ -2051,71 +2050,54 @@ def list_llm_provider_basics(
     return response
 
 
-def get_valid_model_names_for_persona(
-    persona_id: int,
-    user: User,
-    db_session: Session,
-) -> list[str]:
-    """Get all valid model names that a user can access for this persona.
+def _valid_chat_models_for_persona(
+    persona: Persona, user: User, db_session: Session
+) -> list[ModelConfiguration]:
+    can_manage_llms = has_global_permission(user, Permission.MANAGE_LLMS)
+    user_group_ids = (
+        set() if can_manage_llms else fetch_user_group_ids(db_session, user)
+    )
+    providers = [
+        provider
+        for provider in fetch_existing_llm_providers(
+            db_session, [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
+        )
+        if can_user_access_llm_provider(
+            provider, user_group_ids, persona, can_manage_llms=can_manage_llms
+        )
+    ]
+    fixed = fixed_azure_chat_model_ids(db_session, providers)
+    return [
+        model
+        for provider in providers
+        for model in provider.model_configurations
+        if model.is_enabled
+        and LLMModelFlowType.CHAT in model.llm_model_flow_types
+        and (provider.id not in fixed or model.id == fixed[provider.id])
+    ]
 
-    Returns a list of model names (e.g., ["gpt-6-sol", "claude-3-5-sonnet"]) that are
-    available to the user when using this persona, respecting all RBAC restrictions.
-    Public providers are included unless they have persona restrictions that exclude this persona.
-    """
+
+def get_valid_model_names_for_persona(
+    persona_id: int, user: User, db_session: Session
+) -> list[str]:
     persona = fetch_persona_with_groups(db_session, persona_id)
     if not persona:
         return []
-
-    can_manage_llms = has_global_permission(user, Permission.MANAGE_LLMS)
-    all_providers = fetch_existing_llm_providers(
-        db_session, [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
-    )
-    user_group_ids = (
-        set() if can_manage_llms else fetch_user_group_ids(db_session, user)
-    )
-
-    valid_models = []
-    for llm_provider_model in all_providers:
-        # Check access with persona context — respects all RBAC restrictions
-        if can_user_access_llm_provider(
-            llm_provider_model, user_group_ids, persona, can_manage_llms=can_manage_llms
-        ):
-            valid_models.extend(
-                model.name for model in enabled_chat_models(llm_provider_model)
-            )
-
-    return valid_models
+    return [
+        model.name
+        for model in _valid_chat_models_for_persona(persona, user, db_session)
+    ]
 
 
 def get_valid_model_configuration_ids_for_persona(
-    persona: Persona,
-    user: User,
-    db_session: Session,
+    persona: Persona, user: User, db_session: Session
 ) -> set[int]:
-    """Get the set of ModelConfiguration IDs that a user can access for this persona.
-
-    Unlike `get_valid_model_names_for_persona`, this check is unambiguous when
-    multiple providers expose a model with the same name.
-    """
-    can_manage_llms = has_global_permission(user, Permission.MANAGE_LLMS)
-    all_providers = fetch_existing_llm_providers(
-        db_session, [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
-    )
-    user_group_ids = (
-        set() if can_manage_llms else fetch_user_group_ids(db_session, user)
-    )
-
-    valid_ids: set[int] = set()
-    for llm_provider_model in all_providers:
-        if can_user_access_llm_provider(
-            llm_provider_model, user_group_ids, persona, can_manage_llms=can_manage_llms
-        ):
-            valid_ids.update(
-                model.id
-                for model in enabled_chat_models(llm_provider_model)
-                if model.id is not None
-            )
-    return valid_ids
+    """IDs disambiguate models with the same name on different providers."""
+    return {
+        model.id
+        for model in _valid_chat_models_for_persona(persona, user, db_session)
+        if model.id is not None
+    }
 
 
 @basic_router.get("/persona/{persona_id}/providers")

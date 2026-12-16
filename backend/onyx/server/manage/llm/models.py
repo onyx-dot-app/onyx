@@ -190,23 +190,6 @@ class TestLLMRequest(BaseModel):
         return value.strip().lower()
 
 
-def enabled_chat_models(provider: LLMProviderModel) -> list[ModelConfigurationModel]:
-    """Keep a sole alias. Older Azure providers can have several labels for
-    one deployment, in which case only its own name is unambiguous."""
-    selected = [
-        model
-        for model in provider.model_configurations
-        if model.is_enabled and LLMModelFlowType.CHAT in model.llm_model_flow_types
-    ]
-    if (
-        provider.provider == LlmProviderNames.AZURE
-        and provider.deployment_name
-        and len(selected) > 1
-    ):
-        return [model for model in selected if model.name == provider.deployment_name]
-    return selected
-
-
 def build_model_configuration_views(
     llm_provider_model: "LLMProviderModel",
     model_configurations: list["ModelConfigurationModel"],

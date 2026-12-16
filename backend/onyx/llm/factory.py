@@ -15,6 +15,7 @@ from onyx.db.llm import (
     fetch_model_configuration_by_id,
     fetch_role_model,
     fetch_user_group_ids,
+    fixed_azure_chat_model_ids,
 )
 from onyx.db.model_configuration import (
     fetch_model_configuration_by_provider_id_and_name,
@@ -180,6 +181,21 @@ def _resolve_provider_and_model(
     )
 
 
+def _chat_provider_view(
+    db_session: Session, provider: LLMProviderModel, model: ModelConfiguration | None
+) -> LLMProviderView:
+    # Saved chat overrides and defaults can outlive the picker's model list.
+    fixed = fixed_azure_chat_model_ids(db_session, [provider])
+    if provider.id in fixed and (model is None or model.id != fixed[provider.id]):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "The selected model is unavailable on this Azure deployment. Choose another chat model.",
+        )
+    return LLMProviderView.from_model(
+        provider, model_configurations=[model] if model else []
+    )
+
+
 def get_llm_for_persona(
     persona: Persona | None,
     user: User,
@@ -265,10 +281,7 @@ def get_llm_for_persona(
                 f"Model '{model}' is not configured on this provider.",
             )
 
-        llm_provider = LLMProviderView.from_model(
-            provider_model,
-            model_configurations=[model_config] if model_config else [],
-        )
+        llm_provider = _chat_provider_view(db_session, provider_model, model_config)
 
     return llm_from_provider(
         model_name=model,
@@ -465,9 +478,7 @@ def get_default_llm(
 
         return llm_from_provider(
             model_name=model.name,
-            llm_provider=LLMProviderView.from_model(
-                model.llm_provider, model_configurations=[model]
-            ),
+            llm_provider=_chat_provider_view(db_session, model.llm_provider, model),
             temperature=temperature,
             additional_headers=additional_headers,
             policy_fn=policy_fn,
