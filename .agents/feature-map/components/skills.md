@@ -378,10 +378,11 @@
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx). A built-in whose provider sets `tool_family` is only in the chats of
-  that model family (`db/skill.py:list_chat_skills`), and in no picker:
-  `plugin-management`, for OpenAI models, says when to offer apps with the
-  connector directory functions ([[mcp-and-custom-tools]]).
+  pptx). A built-in whose provider sets `requires_tool` comes only to an
+  agent with that tool (`skills/built_in.py:skills_for_tools`, used by the
+  catalog and both skill tools), and is in no picker: `plugin-management`
+  requires `search_plugins`, the OpenAI connector directory function, and
+  says when to offer apps ([[mcp-and-custom-tools]]).
   A chat built-in whose provider sets `needs_sandbox=False` is in every
   signed-in user's chat, with or without the sandbox tools: deep-research
   (`onyx:deep-research:run`, a built-in in the plugin layout

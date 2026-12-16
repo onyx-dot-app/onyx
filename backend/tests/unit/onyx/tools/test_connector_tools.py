@@ -36,7 +36,7 @@ from onyx.llm.models import (
     ToolResultMessage,
 )
 from onyx.skills.built_in import BUILT_IN_SKILLS, PLUGIN_MANAGEMENT_SKILL_ID
-from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
+from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, SEARCH_PLUGINS_TOOL_NAME
 from onyx.tools.interface import parse_tool_arguments
 from onyx.tools.models import (
     CONNECTION_OFFER_RESPONSE_TYPE,
@@ -475,8 +475,11 @@ def test_an_auth_failure_names_the_ids_of_each_familys_functions() -> None:
     assert 'SuggestConnectors(uuids=["integration:4"])' in claude
 
 
-def test_the_plugin_management_skill_is_for_openai_models_only() -> None:
-    assert BUILT_IN_SKILLS[PLUGIN_MANAGEMENT_SKILL_ID].tool_family is ToolFamily.OPENAI
+def test_the_plugin_management_skill_requires_the_plugin_search() -> None:
+    assert (
+        BUILT_IN_SKILLS[PLUGIN_MANAGEMENT_SKILL_ID].requires_tool
+        == SEARCH_PLUGINS_TOOL_NAME
+    )
 
 
 class _ResponseIds(FakeRunOwnership):

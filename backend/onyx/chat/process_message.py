@@ -189,7 +189,7 @@ from onyx.server.usage_limits import (
     check_usage_and_raise,
     limited_user_id,
 )
-from onyx.skills.built_in import built_in_agent_definitions, skill_tool_family
+from onyx.skills.built_in import built_in_agent_definitions, skills_for_tools
 from onyx.skills.chat import (
     accept_picks,
     picks_deep_research,
@@ -886,21 +886,11 @@ def prepare_chat_turn(
                 and has_global_permission(user, Permission.BASIC_ACCESS)
                 and request_token_allows(Permission.BASIC_ACCESS)
             )
-            # The turn's skills, with the built-ins for the connector
-            # functions of each selected model's family; each model run gets
-            # only its own family's (chat/execution.py). The pickers and
-            # mentions list only the built-ins for every family.
-            turn_skills = list_chat_skills(
-                db_session,
-                user,
-                with_sandbox=sandbox_tools,
-                tool_families={llm.config.tool_family for llm, _ in selected_models}
-                if connector_tools
-                else (),
-            )
-            chat_skills = [
-                skill for skill in turn_skills if skill_tool_family(skill) is None
-            ]
+            # The turn's skills; each model run keeps those that its tools
+            # can use (chat/execution.py). The pickers and mentions take only
+            # the skills that every run can use.
+            turn_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
+            chat_skills = skills_for_tools(turn_skills, ())
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
             accepts_question = queued_turn is not None or (

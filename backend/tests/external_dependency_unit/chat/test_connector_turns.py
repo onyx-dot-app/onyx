@@ -73,6 +73,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionRequest,
     ToolQuestionResolved,
 )
+from onyx.skills.built_in import skills_for_tools
 from onyx.tools.tool_implementations.code_mode.shapes import CLAUDE_CODE_MODE
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
@@ -215,11 +216,11 @@ def test_each_model_run_of_a_turn_gets_its_familys_built_in_skills(
         with get_session_with_current_tenant() as run_session:
             listed[family] = {
                 skill.name
-                for skill in list_chat_skills(
-                    run_session,
-                    user,
-                    with_sandbox=list_tool.with_sandbox,
-                    tool_families=list_tool.tool_families,
+                for skill in skills_for_tools(
+                    list_chat_skills(
+                        run_session, user, with_sandbox=list_tool.with_sandbox
+                    ),
+                    list_tool.tool_names,
                 )
             }
         return result

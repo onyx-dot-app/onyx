@@ -36,7 +36,7 @@ from onyx.skills.chat import (
 )
 from onyx.skills.models import ChatSkill
 from onyx.skills.naming import skill_folder
-from onyx.tools.constants import SKILLS_READ_TOOL_NAME
+from onyx.tools.constants import SEARCH_PLUGINS_TOOL_NAME, SKILLS_READ_TOOL_NAME
 from onyx.tools.models import ToolCallException, ToolContext
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
@@ -267,20 +267,10 @@ def test_the_catalog_lists_the_skills_that_the_turn_loaded() -> None:
         )
         skills = [_skill("notes"), plugin_management]
         catalog = skills_catalog([tool], skills, 200_000)
-        family_catalog = skills_catalog(
-            [
-                SkillsListTool(
-                    User(id=uuid4()),
-                    SKILL_READ_SHAPES[ToolFamily.OPENAI],
-                    with_sandbox=False,
-                    tool_families=(ToolFamily.OPENAI,),
-                )
-            ],
-            skills,
-            200_000,
-        )
-    # A built-in for one family's functions lists only with that family's
-    # list tool.
+        search_plugins = MagicMock()
+        search_plugins.name = SEARCH_PLUGINS_TOOL_NAME
+        family_catalog = skills_catalog([tool, search_plugins], skills, 200_000)
+    # A built-in that requires a tool lists only for an agent with that tool.
     assert catalog is not None and family_catalog is not None
     assert [entry.name for entry in catalog.skills] == ["notes"]
     assert [entry.name for entry in family_catalog.skills] == [
@@ -323,6 +313,68 @@ def test_every_signed_in_code_mode_chat_has_the_skill_tools(
     assert ({SkillsListTool.name, shape.name} & offered) == (
         {SkillsListTool.name, shape.name} if code_mode and not anonymous else set()
     )
+
+
+@pytest.mark.parametrize(
+    ("family", "connector_tools", "listed"),
+    [
+        (ToolFamily.OPENAI, True, True),
+        (ToolFamily.CLAUDE, True, False),
+        (ToolFamily.OPENAI, False, False),
+    ],
+)
+def test_a_run_lists_plugin_management_only_with_the_plugin_search(
+    family: ToolFamily, connector_tools: bool, listed: bool
+) -> None:
+    """The turn's skills hold plugin-management; a model run's catalog and
+    skill tools give it only when the run has search_plugins, the OpenAI
+    connector function."""
+    plugin_management = _skill("plugin-management").model_copy(
+        update={"built_in_skill_id": PLUGIN_MANAGEMENT_SKILL_ID}
+    )
+    skills = [_skill("notes"), plugin_management]
+    setup = MagicMock()
+    setup.responses[0].llm.config.tool_family = family
+    setup.chat_skills = skills
+    setup.connector_tools = connector_tools
+    setup.skill_authoring = False
+    setup.sandbox_tools = False
+    setup.search_past_chats = False
+    setup.session_files = []
+    setup.browser_target = None
+    skill_store = "onyx.tools.tool_implementations.skills.skill_tools"
+    with (
+        patch.object(execution, "construct_tools", return_value=[]),
+        patch.object(execution, "SearchToolConfig"),
+        patch.object(execution, "CustomToolConfig"),
+        patch.object(execution, "FileReaderToolConfig"),
+        patch.object(execution, "_plugin_hook_attacher", return_value=None),
+        patch(f"{skill_store}.get_session_with_current_tenant"),
+        patch(f"{skill_store}.list_chat_skills", return_value=skills),
+        patch(f"{skill_store}.unavailable_need_names", return_value=[]),
+    ):
+        tools, _, _ = execution.construct_chat_tools(
+            setup, User(id=uuid4()), 0, CancellationSignal(), False
+        )
+        [list_tool] = [tool for tool in tools if isinstance(tool, SkillsListTool)]
+        listing = list_tool._run(
+            ToolInvocation(
+                call_id="list",
+                arguments={},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(),
+        ).content
+        catalog = skills_catalog(tools, skills, 200_000)
+
+    assert catalog is not None
+    assert [entry.name for entry in catalog.skills] == [
+        "notes",
+        *(["plugin-management"] if listed else []),
+    ]
+    assert ("plugin-management" in str(listing)) == listed
+    assert "notes" in str(listing)
 
 
 def test_chat_skill_descriptions_are_one_line() -> None:

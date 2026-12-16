@@ -26,7 +26,7 @@ Callers normally control the transaction boundary so multi-step operations can
 roll back atomically.
 """
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -113,7 +113,6 @@ from onyx.db.utils import UNSET, UnsetType, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
-from onyx.llm.model_capabilities import ToolFamily
 from onyx.server.settings.store import load_settings
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
@@ -442,12 +441,10 @@ def list_chat_skills(
     user: User,
     *,
     with_sandbox: bool,
-    tool_families: Collection[ToolFamily] = (),
 ) -> list[ChatSkill]:
     """Without the sandbox tools (``with_sandbox`` False), only the built-ins
-    that need none. A built-in for one model family's chats only is listed
-    when ``tool_families`` has that family; with none, as in the user's own
-    pickers, it is not. Sorted by name."""
+    that need none. A built-in that requires a tool is listed too: an agent
+    keeps the skills it can use with ``skills_for_tools``. Sorted by name."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
@@ -455,9 +452,7 @@ def list_chat_skills(
     for built_in in list_chat_built_in_skills(db_session):
         built_in_skill_id = built_in.built_in_skill_id or ""
         definition = BUILT_IN_SKILLS[built_in_skill_id]
-        if (with_sandbox or not definition.needs_sandbox) and (
-            definition.tool_family is None or definition.tool_family in tool_families
-        ):
+        if with_sandbox or not definition.needs_sandbox:
             skills += _built_in_chat_skills(built_in.id, built_in_skill_id)
     plugin_by_version = {
         state.version_id: state.plugin_id for state in selection.loaded()
@@ -496,16 +491,13 @@ def find_chat_skill(
     user: User,
     *,
     with_sandbox: bool,
-    tool_families: Collection[ToolFamily] = (),
 ) -> ChatSkill | None:
     """The user's chat skill with this name (``onyx.skills.naming``), as
     ``list_chat_skills`` lists it."""
     return next(
         (
             skill
-            for skill in list_chat_skills(
-                db_session, user, with_sandbox=with_sandbox, tool_families=tool_families
-            )
+            for skill in list_chat_skills(db_session, user, with_sandbox=with_sandbox)
             if skill.name == name
         ),
         None,

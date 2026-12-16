@@ -100,7 +100,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.server.settings.store import load_settings
-from onyx.skills.built_in import skill_tool_family
+from onyx.skills.built_in import skills_for_tools
 from onyx.skills.hook_runtime import (
     active_plugin_hooks,
     plugin_servers,
@@ -1313,28 +1313,23 @@ def construct_chat_tools(
         # tools, whatever the agent's tool selection; each call reads the
         # user's current skills. In code mode every signed-in user's chat has
         # them, so a first skill does not change the functions that the run
-        # tool lists. An anonymous user never has skills.
-        family_skills = (llm.config.tool_family,) if setup.connector_tools else ()
-        # The skills of this run: a built-in for one family's connector
-        # functions, such as plugin-management, comes only with those
-        # functions.
-        run_has_skills = any(
-            skill_tool_family(skill) in (None, *family_skills)
-            for skill in setup.chat_skills
-        )
+        # tool lists. An anonymous user never has skills. A built-in that
+        # requires a tool, such as plugin-management, comes with that tool.
+        tool_names = frozenset(tool.name for tool in tools)
+        run_has_skills = bool(skills_for_tools(setup.chat_skills, tool_names))
         if run_has_skills or (CODE_MODE_ENABLED and not user.is_anonymous):
             tools += [
                 SkillsListTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
-                    tool_families=family_skills,
+                    tool_names=tool_names,
                 ),
                 SkillsReadTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
-                    tool_families=family_skills,
+                    tool_names=tool_names,
                 ),
             ]
         # The user's own turn can create and change the user's skills, in the

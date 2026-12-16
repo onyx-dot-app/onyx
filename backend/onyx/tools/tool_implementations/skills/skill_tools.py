@@ -14,7 +14,7 @@ from onyx.integrations.plugin_needs import unavailable_need_names
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.skill_prompts import SKILLS_UNAVAILABLE_INTEGRATIONS_LINE
-from onyx.skills.built_in import skill_tool_family
+from onyx.skills.built_in import skills_for_tools
 from onyx.skills.chat import (
     record_skill_use,
     render_skills_catalog,
@@ -113,15 +113,14 @@ class _SkillTool(Tool):
         read_shape: SkillReadShape,
         *,
         with_sandbox: bool,
-        tool_families: Collection[ToolFamily] = (),
+        tool_names: Collection[str] = (),
     ) -> None:
-        """`tool_families`: the families whose built-ins the tools list, in a
-        turn with those families' connector functions
-        (BuiltInSkillDefinition.tool_family); none lists none of them."""
+        """`tool_names`: the names of the agent's tools, which decide the
+        built-ins that the tools give (`skills_for_tools`)."""
         self.user = user
         self.with_sandbox = with_sandbox
         self.read_shape = read_shape
-        self.tool_families = tool_families
+        self.tool_names = tool_names
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
@@ -148,11 +147,9 @@ class SkillsListTool(_SkillTool):
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         request = parse_tool_arguments(SkillsListArguments, invocation.arguments)
         with get_session_with_current_tenant() as db_session:
-            skills = list_chat_skills(
-                db_session,
-                self.user,
-                with_sandbox=self.with_sandbox,
-                tool_families=self.tool_families,
+            skills = skills_for_tools(
+                list_chat_skills(db_session, self.user, with_sandbox=self.with_sandbox),
+                self.tool_names,
             )
         if not skills:
             return ToolResult(content="The user has no skills yet.")
@@ -186,10 +183,10 @@ class SkillsReadTool(_SkillTool):
         read_shape: SkillReadShape,
         *,
         with_sandbox: bool,
-        tool_families: Collection[ToolFamily] = (),
+        tool_names: Collection[str] = (),
     ) -> None:
         super().__init__(
-            user, read_shape, with_sandbox=with_sandbox, tool_families=tool_families
+            user, read_shape, with_sandbox=with_sandbox, tool_names=tool_names
         )
         self.arguments = read_shape.arguments
 
@@ -203,13 +200,9 @@ class SkillsReadTool(_SkillTool):
         ).request()
         with get_session_with_current_tenant() as db_session:
             skill = find_chat_skill(
-                request.name,
-                db_session,
-                self.user,
-                with_sandbox=self.with_sandbox,
-                tool_families=self.tool_families,
+                request.name, db_session, self.user, with_sandbox=self.with_sandbox
             )
-            if skill is None:
+            if skill is None or not skills_for_tools([skill], self.tool_names):
                 raise ToolCallException(
                     message=f"Unknown skill: {request.name}",
                     llm_facing_message=(
@@ -247,18 +240,14 @@ def skills_catalog(
 ) -> SkillsCatalog | None:
     """The catalog of `skills`, the user's skills that the turn loaded, for
     the prompt of an agent that has `skills_list`, naming the skill tools by
-    `called_name`. A built-in for one model family lists only with that
-    family's list tool. Each chat agent builds it once, when the agent is
+    `called_name`. It lists the skills that an agent with `tools` can use
+    (`skills_for_tools`). Each chat agent builds it once, when the agent is
     built; the chat context snapshot (chat/context_snapshot.py) keeps the
     prompt's catalog the same while a cached prompt can be reused."""
     list_tool = next((tool for tool in tools if isinstance(tool, SkillsListTool)), None)
     if list_tool is None:
         return None
-    skills = [
-        skill
-        for skill in skills
-        if skill_tool_family(skill) in (None, *list_tool.tool_families)
-    ]
+    skills = skills_for_tools(skills, {tool.name for tool in tools})
     text = render_skills_catalog(
         skills,
         context_window_tokens,

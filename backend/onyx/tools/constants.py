@@ -18,6 +18,7 @@ MEMORY_TOOL_ID = "MemoryTool"
 FILE_READER_TOOL_NAME = "read_file"
 
 EXECUTE_CODE_TOOL_NAME = "execute_code"
+SEARCH_PLUGINS_TOOL_NAME = "search_plugins"
 WAIT_TOOL_NAME = "wait"
 POLL_TOOL_NAME = "poll"
 EXEC_COMMAND_TOOL_NAME = "exec_command"
