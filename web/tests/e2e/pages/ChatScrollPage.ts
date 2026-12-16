@@ -11,9 +11,7 @@ function buildFixture() {
       "tests/e2e/chat/scrollFixture.tsx",
       "--loader",
       ".css:text",
-      "--minify",
-      "--define",
-      'process.env.NODE_ENV="production"',
+      "--production",
     ],
     { encoding: "utf8" }
   );
