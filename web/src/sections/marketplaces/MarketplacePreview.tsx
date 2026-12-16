@@ -13,6 +13,7 @@ import type {
 } from "@/lib/marketplaces/types";
 import { useMarketplaceCopy } from "@/lib/marketplaces/hooks";
 import { sortMarketplaceEntries } from "@/lib/marketplaces/utils";
+import PagedList from "@/sections/customize/PagedList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 
 export const ENTRY_STATUS_COLOR = {
@@ -169,9 +170,13 @@ export default function MarketplacePreview({
             </Text>
           ) : (
             <>
-              {[...ready, ...deferred].map((entry) => (
-                <PreviewEntry key={entry.key} entry={entry} />
-              ))}
+              <PagedList items={[...ready, ...deferred]}>
+                {(shown) =>
+                  shown.map((entry) => (
+                    <PreviewEntry key={entry.key} entry={entry} />
+                  ))
+                }
+              </PagedList>
               {unusable.length > 0 && (
                 <Section height="auto" alignItems="start">
                   <Button
@@ -185,10 +190,15 @@ export default function MarketplacePreview({
                   </Button>
                 </Section>
               )}
-              {showUnusable &&
-                unusable.map((entry) => (
-                  <PreviewEntry key={entry.key} entry={entry} />
-                ))}
+              {showUnusable && (
+                <PagedList items={unusable}>
+                  {(shown) =>
+                    shown.map((entry) => (
+                      <PreviewEntry key={entry.key} entry={entry} />
+                    ))
+                  }
+                </PagedList>
+              )}
             </>
           )}
         </Section>

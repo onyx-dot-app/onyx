@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Table, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { PluginHook } from "@/lib/plugins/types";
+import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
 
 interface Row {
   id: string;
@@ -110,7 +111,7 @@ export default function PluginHookList({ hooks }: PluginHookListProps) {
     <Table
       label={t("label")}
       appearance="list"
-      pageSize={false}
+      pageSize={LIST_PAGE_SIZE}
       items={rows}
       columns={columns}
       getRowId={(row) => row.id}

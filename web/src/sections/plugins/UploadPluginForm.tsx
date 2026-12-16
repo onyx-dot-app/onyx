@@ -36,6 +36,7 @@ import {
   CreatePage,
   type CreatePageChrome,
 } from "@/sections/customize/CustomizePanel";
+import PagedList from "@/sections/customize/PagedList";
 
 type UploadStep =
   | { step: "pick"; bundle: PreparedSkillBundle | null }
@@ -150,25 +151,29 @@ function PluginPreview({
         <PreviewSection
           title={t("sections.skills", { count: preview.skills.length })}
         >
-          {preview.skills.map((skill) => (
-            <Card key={skill.path} padding={2}>
-              <Content
-                font="main-ui-action"
-                title={skill.name}
-                description={skill.description}
-              />
-              {skill.warnings.map((warning) => (
-                <Text
-                  key={warning}
-                  as="p"
-                  font="secondary-body"
-                  color="status-warning-05"
-                >
-                  {warning}
-                </Text>
-              ))}
-            </Card>
-          ))}
+          <PagedList items={preview.skills}>
+            {(shown) =>
+              shown.map((skill) => (
+                <Card key={skill.path} padding={2}>
+                  <Content
+                    font="main-ui-action"
+                    title={skill.name}
+                    description={skill.description}
+                  />
+                  {skill.warnings.map((warning) => (
+                    <Text
+                      key={warning}
+                      as="p"
+                      font="secondary-body"
+                      color="status-warning-05"
+                    >
+                      {warning}
+                    </Text>
+                  ))}
+                </Card>
+              ))
+            }
+          </PagedList>
         </PreviewSection>
       )}
       {preview.needs.length > 0 && (

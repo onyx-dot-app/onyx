@@ -191,6 +191,35 @@ test("GitHub's rate limit says when it resets", async () => {
   ).toBeInTheDocument();
 });
 
+test("the preview shows the plugins to add ten to a page", async () => {
+  const [first] = previewFixture().entries;
+  if (first === undefined) throw new Error("the fixture has no entry");
+  const keys = Array.from(
+    { length: 25 },
+    (_, index) => `kit-${String(index + 1).padStart(2, "0")}`
+  );
+  mockFetch({
+    "POST /api/marketplaces/preview": previewFixture({
+      entries: keys.map((key) => ({ ...first, key, needs: [] })),
+    }),
+  });
+  render(
+    <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
+  );
+  const user = await resolveSource();
+
+  expect(
+    screen.getByText("acme-plugins: 25 plugins to add")
+  ).toBeInTheDocument();
+  expect(screen.getByText("kit-10")).toBeInTheDocument();
+  expect(screen.queryByText("kit-11")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Next page" }));
+  expect(screen.getByText("kit-11")).toBeInTheDocument();
+  expect(screen.getByText("kit-20")).toBeInTheDocument();
+  expect(screen.queryByText("kit-10")).not.toBeInTheDocument();
+});
+
 test("the preview lists a plugin from another repository as checked during sync", async () => {
   const preview = previewFixture();
   mockFetch({
