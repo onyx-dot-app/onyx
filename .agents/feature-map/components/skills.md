@@ -225,11 +225,12 @@
   Contents > Edit opens the editor at `?edit=1`), the trash, Share and Install
   or Uninstall (`skillToggle`); tabs
   Overview and Contents (an unknown `?tab=` opens Overview). The title badge
-  (`useSkillStatusBadge`) is Required, or Has errors while the current
-  version has errors: the header then has no Install or Uninstall
-  (`can_toggle` is false), and a user with `can_delete` deletes it with the
-  trash. On Customize, a skill that `catalogShows` leaves out (a manager
-  sees it outside its audience) shows the not-available page; the admin
+  (`useSkillStatusBadge`) is Has errors while the version that the user
+  runs has errors, also for a required skill, else Required: with errors,
+  the header has no Install or Uninstall (`can_toggle` is false), and a
+  user with `can_delete` deletes it with the trash. On Customize, a skill
+  with `member_visible` false (a manager sees it outside its audience)
+  shows the not-available page; the admin
   page manages it with no install state. For owners and
   editors, Contents holds the versions: a picker (number, Current and status
   badges, among them Not approved, author and date) opens `?tab=contents&version=<id>`, and Publish

@@ -64,14 +64,14 @@ interface HeaderPendingAction {
 export interface HeaderToggleAction extends HeaderPendingAction {
   on: boolean;
   /** The label while on. @default "Uninstall" */
-  onLabel?: string;
+  onLabel?: string | RichStr;
   /** The label while off. @default "Install" */
-  offLabel?: string;
+  offLabel?: string | RichStr;
 }
 
 /** A primary action that is not a toggle, such as Add on a list page. */
 export interface HeaderPlainAction extends HeaderPendingAction {
-  label: string;
+  label: string | RichStr;
 }
 
 export type HeaderPrimaryAction = HeaderToggleAction | HeaderPlainAction;

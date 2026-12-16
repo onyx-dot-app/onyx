@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { IconLoader } from "@opal/loaders";
+import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { HeaderPrimaryAction } from "@/sections/customize/CustomizePanel";
 
 interface HeaderPrimaryButtonProps {
@@ -31,7 +32,7 @@ export default function HeaderPrimaryButton({
         // A labeled button has no icon; only the loader shows in flight.
         icon={pending ? IconLoader : undefined}
         // The loader's own name never joins the button's.
-        aria-label={ariaLabel ?? label}
+        aria-label={ariaLabel ?? toPlainString(label)}
         aria-busy={pending || undefined}
         tooltip={tooltip}
         onClick={() => {

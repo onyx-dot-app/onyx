@@ -354,8 +354,9 @@ Group or user restriction needs EE.
   holds only the title, the badge, one short subtitle line and the actions;
   facts go on the Overview. The title badge
   (`lib/skills/hooks.ts:useSkillStatusBadge`, shared with the skill page)
-  is Required, or Has errors while the current version has errors
-  (`is_valid` false), with no toggle. On Customize, a plugin that the user
+  is Has errors while the version that the user runs has errors
+  (`is_valid` false), also for a required plugin, with no toggle; else
+  Required. On Customize, a plugin that the user
   was not given (`member_visible` false: a manager sees it outside its
   audience; `lib/plugins/directory.ts:panelShowsSkill`) shows the
   not-available page, its skills too;
@@ -1025,9 +1026,11 @@ only the configuration of a chat that does not exist yet.
     decide an admin Ask. It reads and writes
     `/action-policies/integration/{id}` (`server/features/integrations/api.py`),
     which checks plugin visibility. Task choices cover the integrations that
-    the user has on (`integrations/craft.py:list_task_integration_views`). The
-    plugin UI must not show
-    read or write badges to members.
+    the user has on (`integrations/craft.py:list_task_integration_views`).
+    The admin and member Actions tabs render
+    `sections/integrations/IntegrationActionsTable.tsx`:
+    search, the read or write type filter and badges, and a description
+    hidden when it only repeats the name (the search still matches it).
 
 ---
 

@@ -530,9 +530,9 @@ export function useSkillLimitCopy(): SkillLimitCopy {
   return { describeError };
 }
 
-/** The status beside a skill's or plugin's title, when the user cannot turn
- * it on or off: Required, or Has errors while its current version does not
- * run. */
+/** The status beside a skill's or plugin's title: Has errors while its
+ * version that the user runs has errors, even when it is required; else
+ * Required. */
 export function useSkillStatusBadge(): (
   skill: Pick<Skill, "kind" | "is_valid">,
   state: InstallState
@@ -541,14 +541,14 @@ export function useSkillStatusBadge(): (
   const stateCopy = useTranslations("customize.catalog.state");
   return useCallback(
     (skill, state) => {
-      if (state === "required")
-        return { title: stateCopy("required"), color: "info" };
       if (skill.is_valid === false)
         return {
           title: t("invalid"),
           color: "warning",
           tooltip: t("invalidTooltip", { kind: skill.kind }),
         };
+      if (state === "required")
+        return { title: stateCopy("required"), color: "info" };
       return undefined;
     },
     [t, stateCopy]

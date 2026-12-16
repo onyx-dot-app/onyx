@@ -149,6 +149,38 @@ test("lists the actions in one table with no group heading, marks read-only and 
   expect(screen.getAllByText("List orders.")).toHaveLength(1);
 });
 
+test("the search finds an action by the words of a description that is hidden because it repeats the name", async () => {
+  mockFetch({
+    [URL_ACTIONS]: {
+      default_policy: null,
+      actions: [
+        ...actions,
+        makeAction({
+          id: 4,
+          key: "reset_cache",
+          display_name: "reset_cache",
+          description: "Reset cache",
+        }),
+      ],
+    },
+  });
+  const u = user();
+  render(
+    <IntegrationActionsTab
+      integration={makeDetail()}
+      onOpenConfiguration={jest.fn()}
+    />
+  );
+  await waitFor(() => rowOf("reset_cache"));
+  expect(screen.queryByText("Reset cache")).not.toBeInTheDocument();
+
+  await u.type(screen.getByLabelText("Search 4 actions"), "reset cache");
+  expect(rowOf("reset_cache")).toBeVisible();
+  expect(
+    screen.queryByRole("group", { name: "Get issue" })
+  ).not.toBeInTheDocument();
+});
+
 test("a long action name and description stay on one line each in a table of the window's width", async () => {
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(768);
   const name = `Batch update ${"spreadsheet ".repeat(20)}`.trim();

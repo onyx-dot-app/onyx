@@ -1544,6 +1544,27 @@ test("an installed skill whose current version has errors has the Has errors bad
   ).not.toBeInTheDocument();
 });
 
+test("a required skill whose current version has errors shows Has errors, not Required, beside its title", async () => {
+  open(
+    detail({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "other@example.com" },
+      enabled: true,
+      can_toggle: false,
+      required_for_user: true,
+      is_valid: false,
+    })
+  );
+
+  const title = await screen.findByLabelText("admin-page-title");
+  expect(
+    await within(title).findByText(messages.customize.detail.status.invalid)
+  ).toBeVisible();
+  expect(
+    within(title).queryByText(messages.customize.catalog.state.required)
+  ).not.toBeInTheDocument();
+});
+
 test("an editor who is not the owner sees the page of a skill whose version has errors, with Has errors", async () => {
   open(
     detail({

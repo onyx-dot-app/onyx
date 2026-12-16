@@ -97,26 +97,6 @@ export default function SkillVersionsTab({
     },
   ];
 
-  if (isLoading) {
-    return (
-      <Section height="auto" className="min-h-40">
-        <IconLoader />
-      </Section>
-    );
-  }
-
-  if (error) {
-    return (
-      <MessageCard
-        outerPadding={1}
-        innerPadding={1}
-        variant="error"
-        title={t("loadError.title")}
-        description={t("loadError.description")}
-      />
-    );
-  }
-
   return (
     <Section gap={4} height="auto" alignItems="stretch">
       {actions.staleNotice}
@@ -126,6 +106,8 @@ export default function SkillVersionsTab({
           {t("locked")}
         </Text>
       )}
+      {/* An upload does not need the history, so it stays while the history
+          loads or fails. */}
       {onUpload && (
         <Section flexDirection="row" justifyContent="end" height="auto">
           <Button
@@ -138,15 +120,29 @@ export default function SkillVersionsTab({
           </Button>
         </Section>
       )}
-      <Table
-        appearance="list"
-        header={false}
-        label={t("tableLabel")}
-        items={versions}
-        columns={columns}
-        getRowId={(version) => version.id}
-        pageSize={false}
-      />
+      {isLoading ? (
+        <Section height="auto" className="min-h-40">
+          <IconLoader />
+        </Section>
+      ) : error ? (
+        <MessageCard
+          outerPadding={1}
+          innerPadding={1}
+          variant="error"
+          title={t("loadError.title")}
+          description={t("loadError.description")}
+        />
+      ) : (
+        <Table
+          appearance="list"
+          header={false}
+          label={t("tableLabel")}
+          items={versions}
+          columns={columns}
+          getRowId={(version) => version.id}
+          pageSize={false}
+        />
+      )}
     </Section>
   );
 }

@@ -18,8 +18,9 @@ const words = (text: string) =>
     .trim()
     .toLowerCase();
 
+// The full description, so a search still finds the words of a hidden one.
 const searchText = (row: ActionRow<IntegrationActionView>) =>
-  `${row.name} ${row.description}`;
+  `${row.name} ${row.action.description ?? ""}`;
 
 export interface ActionRow<T extends IntegrationActionView> {
   action: T;
