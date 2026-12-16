@@ -18,6 +18,7 @@ MEMORY_TOOL_ID = "MemoryTool"
 FILE_READER_TOOL_NAME = "read_file"
 
 EXECUTE_CODE_TOOL_NAME = "execute_code"
+SEARCH_PLUGINS_TOOL_NAME = "search_plugins"
 WAIT_TOOL_NAME = "wait"
 POLL_TOOL_NAME = "poll"
 EXEC_COMMAND_TOOL_NAME = "exec_command"
@@ -86,6 +87,13 @@ AGENT_DEFINITION_TOOL_NAMES = frozenset(
 )
 
 FILE_READER_MAX_CHARS = 16000
+
+# The code mode group of read_file and list_files.
+CHAT_FILES_NAMESPACE = "chat_files"
+CHAT_FILES_NAMESPACE_DESCRIPTION = (
+    "List the files of this chat and read them: files that the user attached "
+    "and files that tools returned."
+)
 
 DEFAULT_MAX_OUTPUT_CHARS = 40_000
 MAX_OUTPUT_CHARS = 160_000

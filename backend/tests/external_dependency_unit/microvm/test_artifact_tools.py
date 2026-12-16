@@ -1488,7 +1488,7 @@ def test_a_program_finds_the_artifact_tools_with_tool_search(
         for message in llm.requests[0]["prompt"]
         if message.role == "system"
     )
-    assert f"\n- library: {LibraryListTool.CODE_MODE_NAMESPACE_DESCRIPTION}" in system
+    assert f"\n- library: {LibraryListTool.code_mode_namespace_description}" in system
     assert "library__prepare_materialize" not in description
     text = last_tool_text(llm, "code")
     assert "'library__prepare_materialize'" in text

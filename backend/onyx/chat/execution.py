@@ -52,6 +52,7 @@ from onyx.chat.models import (
 from onyx.chat.persistence import ChatResponsePersistence
 from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.chat.presentation import ResponsePresenter, overall_stop
+from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent, restore_subagent
 from onyx.chat.run_store import (
     RETRYABLE_START_ERRORS,
@@ -65,6 +66,7 @@ from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
 from onyx.chat.tool_approvals import StorelessAutoApprovals
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
+    CODE_MODE_ENABLED,
     MAX_LLM_CYCLES,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
@@ -98,6 +100,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.server.settings.store import load_settings
+from onyx.skills.built_in import skills_for_tools
 from onyx.skills.hook_runtime import (
     active_plugin_hooks,
     plugin_servers,
@@ -760,7 +763,7 @@ class ChatTurnExecution:
             def adopt_root(feature: ChatFeature) -> None:
                 """Adopt a new or restored root, once its run store is bound."""
                 if store is not None:
-                    store.add_gated_tools(feature.application_tools)
+                    store.add_gated_tools(callable_tools(feature.application_tools))
                 # Persistence saves only the calls of the tools the root offers.
                 persistence.tool_ids = {
                     tool.name: tool.id for tool in feature.application_tools
@@ -1098,6 +1101,7 @@ def bind_run_store(
                 response_id=response_id,
             ),
             schedule_tools=_schedule_tools(setup, user),
+            chat_skills=setup.chat_skills,
             attach_tool_hooks=attach_tool_hooks,
             connections=connections,
             subagent_factory=lambda depth: chat_subagent_factory(
@@ -1307,23 +1311,25 @@ def construct_chat_tools(
             tools += [WidgetGuideTool(widget_shape), ShowWidgetTool(widget_shape)]
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
-        # user's current skills.
-        if setup.has_chat_skills:
-            # A built-in for one family's connector functions, such as
-            # plugin-management, comes only with those functions.
-            family_skills = llm.config.tool_family if setup.connector_tools else None
+        # user's current skills. In code mode every signed-in user's chat has
+        # them, so a first skill does not change the functions that the run
+        # tool lists. An anonymous user never has skills. A built-in that
+        # requires a tool, such as plugin-management, comes with that tool.
+        tool_names = frozenset(tool.name for tool in tools)
+        run_has_skills = bool(skills_for_tools(setup.chat_skills, tool_names))
+        if run_has_skills or (CODE_MODE_ENABLED and not user.is_anonymous):
             tools += [
                 SkillsListTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
-                    tool_family=family_skills,
+                    tool_names=tool_names,
                 ),
                 SkillsReadTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
-                    tool_family=family_skills,
+                    tool_names=tool_names,
                 ),
             ]
         # The user's own turn can create and change the user's skills, in the
@@ -1365,7 +1371,7 @@ def construct_chat_tools(
             for tool in sandbox_tools:
                 tool.approval = None
         tools += sandbox_tools
-        if setup.has_chat_skills and turn is not None:
+        if run_has_skills and turn is not None:
             tools.append(LoadSkillTool(turn))
         attach = _plugin_hook_attacher(user, turn, setup.argument_headers)
         if attach is not None:
@@ -1450,7 +1456,7 @@ def _attach_plugin_hooks(
 
 def _schedule_tools(
     setup: ChatTurnSetup, user: User
-) -> Callable[[int, ScheduleShape, str], list[Tool]]:
+) -> Callable[[ScheduleShape, str], list[Tool]]:
     """Builds the scheduled task tools of the user's root agent in a root
     response. The tools whose calls can ask always ask, so only a turn with a
     person to ask gets them."""
@@ -1507,11 +1513,7 @@ def create_chat_agent(
         )
         if setup.question_tool
         else None,
-        schedule_tools=partial(
-            _schedule_tools(setup, user), setup.responses[response_index].message_id
-        )
-        if setup.schedule_tools
-        else None,
+        schedule_tools=_schedule_tools(setup, user) if setup.schedule_tools else None,
         preferred_tool=preferred_tool,
         attach_tool_hooks=attach_tool_hooks,
         connections=_chat_connections(

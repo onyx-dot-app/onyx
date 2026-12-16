@@ -384,9 +384,7 @@ class MemoryTool(Tool):
     def id(self) -> int:
         return self._id
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -614,9 +612,7 @@ class MemoryDeleteTool(MemoryChangeTool):
     code_mode_namespace = "memory"
     code_mode_namespace_description = MEMORY_NAMESPACE_DESCRIPTION
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DEFERRED
+    code_mode_exposure = CodeModeExposure.DEFERRED
 
 
 CLAUDE_MEMORY_TOOLS: tuple[type[MemoryTool], ...] = (

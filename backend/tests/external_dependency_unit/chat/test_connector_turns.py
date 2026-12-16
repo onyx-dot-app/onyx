@@ -52,6 +52,7 @@ from onyx.db.question_request import (
     create_question_request__no_commit,
     resolve_question_requests__no_commit,
 )
+from onyx.db.skill import list_chat_skills
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.models import ChatApps
@@ -72,6 +73,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionRequest,
     ToolQuestionResolved,
 )
+from onyx.skills.built_in import skills_for_tools
 from onyx.tools.tool_implementations.code_mode.shapes import CLAUDE_CODE_MODE
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
@@ -185,46 +187,63 @@ def test_an_interactive_turn_gets_its_familys_connector_functions(
     assert not others & set(built)
 
 
+@pytest.mark.parametrize("code_mode", [True, False])
 def test_each_model_run_of_a_turn_gets_its_familys_built_in_skills(
-    chat: tuple[User, ChatSession],
+    chat: tuple[User, ChatSession], code_mode: bool
 ) -> None:
-    """In a turn that compares a Claude and an OpenAI model, only the OpenAI
-    run lists plugin-management, an OpenAI-only built-in, even when the turn
-    has no other skill: the turn offers the skill tools for that run."""
+    """In a turn that compares a Claude and an OpenAI model, the turn lists
+    its skills once, plugin-management (an OpenAI-only built-in) included.
+    Only the OpenAI run's skill tools list it."""
     user, session = chat
     claude = ChatLLM([Delta(content="Done.")], family=ToolFamily.CLAUDE)
     openai = ChatLLM([Delta(content="Done.")], family=ToolFamily.OPENAI)
-    lists: dict[ToolFamily, ToolFamily | None] = {}
+    turn_skills: list[str] = []
+    # The skills that each run's list tool lists; None: the run has none.
+    listed: dict[ToolFamily, set[str] | None] = {}
 
     def construct(setup: Any, *args: Any, **kwargs: Any) -> Any:
         result = original(setup, *args, **kwargs)
         family = setup.responses[args[1]].llm.config.tool_family
-        lists[family] = next(
-            (
-                tool.tool_family
-                for tool in result[0]
-                if isinstance(tool, SkillsListTool)
-            ),
-            None,
+        turn_skills[:] = [skill.name for skill in setup.chat_skills]
+        list_tool = next(
+            (tool for tool in result[0] if isinstance(tool, SkillsListTool)), None
         )
+        if list_tool is None:
+            listed[family] = None
+            return result
+        # Each model run builds its tools on its own thread, so each lists
+        # the skills in its own session.
+        with get_session_with_current_tenant() as run_session:
+            listed[family] = {
+                skill.name
+                for skill in skills_for_tools(
+                    list_chat_skills(
+                        run_session, user, with_sandbox=list_tool.with_sandbox
+                    ),
+                    list_tool.tool_names,
+                )
+            }
         return result
 
     original = execution.construct_chat_tools
     with (
         patch.object(execution, "construct_chat_tools", construct),
-        # The turn has no skill for every family.
-        patch("onyx.chat.process_message.list_chat_skills", return_value=[]),
         patch(
             "onyx.chat.process_message._select_models",
             return_value=[(claude, "Claude"), (openai, "GPT")],
         ),
     ):
-        send(session.id, user, claude, "Hi")
-    # Each run lists the built-ins of its own family only.
-    assert lists == {
-        ToolFamily.CLAUDE: ToolFamily.CLAUDE,
-        ToolFamily.OPENAI: ToolFamily.OPENAI,
-    }
+        send(session.id, user, claude, "Hi", code_mode=code_mode)
+
+    plugin_management = {name for name in turn_skills if "plugin-management" in name}
+    assert plugin_management
+    openai_listed = listed[ToolFamily.OPENAI]
+    assert openai_listed is not None and plugin_management <= openai_listed
+    claude_listed = listed[ToolFamily.CLAUDE]
+    assert claude_listed is None or not plugin_management & claude_listed
+    # In code mode every signed-in chat has the skill tools.
+    if code_mode:
+        assert claude_listed is not None
 
 
 def _request() -> Request:

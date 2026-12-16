@@ -121,22 +121,21 @@ def approval_scope(approval: ApprovalRequest) -> ToolApprovalScope | None:
     )
 
 
-def approved_call_request(
-    db_session: Session, response_id: int, tool_call_id: str, scope: ToolApprovalScope
+def approved_request(
+    db_session: Session, approval_id: str | None, scope: ToolApprovalScope
 ) -> ApprovalRequest | None:
-    """The approved request of a call of the response for the action, with
-    the card that the user approved; None when the call has no approved
-    request."""
+    """The request `approval_id` with the card that the user approved, when
+    the user approved it for the action; else None, also for no ID. A call
+    gets the ID of its approved request in `ToolInvocation.approval_id`, also
+    a call that a code mode program makes."""
+    if approval_id is None:
+        return None
     return db_session.scalars(
-        select(ApprovalRequest)
-        .where(
-            ApprovalRequest.chat_message_id == response_id,
-            ApprovalRequest.tool_call_id == tool_call_id,
+        select(ApprovalRequest).where(
+            ApprovalRequest.id == UUID(approval_id),
             _same_action(scope),
             ApprovalRequest.decision == ApprovalDecision.APPROVED,
         )
-        .order_by(ApprovalRequest.created_at.desc())
-        .limit(1)
     ).first()
 
 

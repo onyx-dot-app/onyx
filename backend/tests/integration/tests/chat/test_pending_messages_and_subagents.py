@@ -36,6 +36,7 @@ from tests.integration.common_utils.managers.mock_llm import (
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
+    RecordedRequest,
     Reply,
     RequestConditions,
     ToolCall,
@@ -668,11 +669,28 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     finally:
         assert PersonaManager.delete(persona, user_performing_action=admin_user)
         IntegrationManager.delete(integration_id, admin_user).raise_for_status()
-    assert [
-        tool_name in request.tools
-        or "tool_search(" in json.dumps(request.body.get("tools", []))
-        for request in mock_llm.requests_in(nonce)
-    ] == [False, True, False]
+    namespace = model_tool_name(f"options-{nonce}", "").removesuffix("__")
+
+    def offers_tool(request: RecordedRequest) -> bool:
+        # Code mode defers integration functions: the last namespace list
+        # that names the integration says whether the turn has it.
+        offered = tool_name in request.tools
+        heading = ""
+        for message in request.messages:
+            if message.role == "tool":
+                continue
+            for line in message.content.splitlines():
+                if line.endswith("namespaces:"):
+                    heading = line
+                elif line == f"- {namespace}" or line.startswith(f"- {namespace}: "):
+                    offered = not heading.startswith("Removed")
+        return offered
+
+    assert [offers_tool(request) for request in mock_llm.requests_in(nonce)] == [
+        False,
+        True,
+        False,
+    ]
 
 
 @pytest.fixture

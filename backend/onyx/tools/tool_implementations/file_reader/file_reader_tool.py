@@ -13,7 +13,11 @@ from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_store.models import ChatFileType, InMemoryChatFile, UserFileMetadata
 from onyx.file_store.utils import load_chat_file_by_id, load_user_file_content
 from onyx.llm.models import ToolDefinition, ToolResult
-from onyx.tools.constants import FILE_READER_MAX_CHARS
+from onyx.tools.constants import (
+    CHAT_FILES_NAMESPACE,
+    CHAT_FILES_NAMESPACE_DESCRIPTION,
+    FILE_READER_MAX_CHARS,
+)
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
@@ -39,6 +43,10 @@ PREVIEW_CHARS = 500
 class FileReaderTool(Tool):
     rank = ToolRank.READ_FILE
     NAME = "read_file"
+    # A chat can get files, and so this tool, after it starts.
+    code_mode_exposure = CodeModeExposure.DEFERRED
+    code_mode_namespace = CHAT_FILES_NAMESPACE
+    code_mode_namespace_description = CHAT_FILES_NAMESPACE_DESCRIPTION
     DISPLAY_NAME = "File Reader"
     DESCRIPTION = (
         "Read a section of a user-uploaded file, or of a text file that a "
@@ -63,10 +71,6 @@ class FileReaderTool(Tool):
     @property
     def id(self) -> int:
         return self._id
-
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
 
     @property
     def name(self) -> str:

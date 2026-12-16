@@ -605,9 +605,12 @@ def test_chat_names_the_integrations_a_loaded_plugin_cannot_use(
     catalog = skills_catalog(
         [
             SkillsListTool(
-                author, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+                author,
+                SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                with_sandbox=False,
             )
         ],
+        list_chat_skills(db_session, author, with_sandbox=False),
         200_000,
     )
 

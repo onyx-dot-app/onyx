@@ -86,7 +86,7 @@ from onyx.prompts.chat_prompts import (
 )
 from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
-from onyx.skills.models import AgentDefinition
+from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -248,6 +248,7 @@ class ChatFeature(AgentFeature):
         shows_command_approvals: bool = False,
         renders_diagrams: bool = False,
         timezone: str = "UTC",
+        chat_skills: Sequence[ChatSkill] = (),
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
         agent_types: Sequence[AgentType] = (),
         definition: AgentDefinition | None = None,
@@ -263,7 +264,8 @@ class ChatFeature(AgentFeature):
         task tools. `shows_command_approvals`: a client streams this agent's
         progress (`ToolContext`). `renders_diagrams`: that client renders
         Mermaid code blocks, so the prompt says so. `timezone` is the user's IANA time zone,
-        for the date in the prompt and for new tasks. `agent_types`: the
+        for the date in the prompt and for new tasks. `chat_skills`: the
+        user's skills that the turn loaded, for the skills catalog. `agent_types`: the
         typed agents the spawn tool can start. `definition`: the agent's own
         type, which bounds its tools and steps and gives its prompt. Its
         children are not bounded by it. `chat_session_id`: the chat whose
@@ -305,18 +307,30 @@ class ChatFeature(AgentFeature):
         # them, and code mode applies per agent.
         self.configured_tools = list(tools)
         self.code_mode = code_mode
+        # Only the root gets the scheduled task tools; code mode offers them
+        # as it offers the configured tools.
+        schedule = (
+            schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone)
+            if schedule_tools is not None and not is_subagent
+            else []
+        )
+        self.has_schedule_tools = bool(schedule)
+        # Before code mode builds the program stubs, which leave out the
+        # arguments that the plugins' presets set.
+        if attach_tool_hooks is not None:
+            attach_tool_hooks(schedule)
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
         self.application_tools, self.code_cells = (
             with_code_mode(
-                self.configured_tools,
+                [*self.configured_tools, *schedule],
                 CODE_MODE_SHAPES[tool_family],
                 None
                 if chat_session_id is None
                 else partial(image_file, chat_session_id, MAX_MCP_IMAGE_BYTES),
             )
             if code_mode
-            else (list(self.configured_tools), None)
+            else ([*self.configured_tools, *schedule], None)
         )
         code_tool = next(
             (t for t in self.application_tools if isinstance(t, CodeModeTool)), None
@@ -325,7 +339,10 @@ class ChatFeature(AgentFeature):
             str if code_tool is None else code_tool.called_name
         )
         self.skills_catalog = skills_catalog(
-            self.configured_tools, llm.config.max_input_tokens, self.called_name
+            self.configured_tools,
+            chat_skills,
+            llm.config.max_input_tokens,
+            self.called_name,
         )
         # An integration's authentication failure names the ids that the
         # agent's connector functions take to show the user a connect card.
@@ -456,11 +473,6 @@ class ChatFeature(AgentFeature):
             self.application_tools = [
                 *self.application_tools,
                 question_tool(QUESTION_SHAPES[tool_family]),
-            ]
-        if schedule_tools is not None and not is_subagent:
-            self.application_tools = [
-                *self.application_tools,
-                *schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone),
             ]
         # The PreToolUse plugin hooks also cover the tools added here, and
         # the agents that this turn restores get them too.
@@ -729,6 +741,7 @@ class ChatFeature(AgentFeature):
             reminders_enabled=self.reminders_enabled,
             renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
+            schedule_tools=self.has_schedule_tools,
             elapsed_seconds=max(0.0, time.monotonic() - self.started),
             citation_sources=self.citation_processor.citation_to_doc,
             citation_mapping=self.citation_mapping,
@@ -1148,6 +1161,7 @@ def build_chat_agent(
         question_tool=question_tool,
         schedule_tools=schedule_tools,
         timezone=setup.new_msg_req.timezone,
+        chat_skills=setup.chat_skills,
         attach_tool_hooks=attach_tool_hooks,
         # A background agent's progress reaches no client, a non-streaming
         # caller reads only the final response, and the desktop launcher

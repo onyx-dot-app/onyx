@@ -396,11 +396,13 @@ def _construct_tools_impl(
         and not DISABLE_VECTOR_DB
     ):
         search_tool_db_model = get_builtin_tool(db_session, SearchTool)
-
-        if not search_tool_config:
-            search_tool_config = SearchToolConfig()
-
-        tools.append(_build_search_tool(search_tool_db_model.id, search_tool_config))
+        # The chat's tool toggles still turn the search off.
+        if tool_options is None or tool_options.allows_tool(search_tool_db_model.id):
+            tools.append(
+                _build_search_tool(
+                    search_tool_db_model.id, search_tool_config or SearchToolConfig()
+                )
+            )
 
     # The memory functions come whenever the user has the memory tool
     # enabled, bypassing persona tool associations and the tool options.

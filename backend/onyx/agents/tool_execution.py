@@ -204,6 +204,7 @@ class ToolBatch:
         calls: list[ToolCall],
         *,
         approved: bool = False,
+        approval_id: str | None = None,
         children: list[RunState] | None = None,
         nested_answers: list[NestedInputAnswer] | None = None,
         merged_arguments: dict[str, JsonValue] | None = None,
@@ -213,6 +214,7 @@ class ToolBatch:
             outcome = self._execute_tool(
                 calls=calls,
                 approved=approved,
+                approval_id=approval_id,
                 children=children,
                 nested_answers=nested_answers,
                 merged_arguments=merged_arguments,
@@ -376,7 +378,11 @@ class ToolBatch:
                 ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True), [call]
             )
         elif isinstance(pending, PendingToolInput):
-            self._start([call], approved=True)
+            self._start(
+                [call],
+                approved=True,
+                approval_id=pending.request_id if pending.approval else None,
+            )
         else:
             self._start(
                 [call],
@@ -528,11 +534,13 @@ class ToolBatch:
         *,
         calls: list[ToolCall],
         approved: bool = False,
+        approval_id: str | None = None,
         children: list[RunState] | None = None,
         nested_answers: list[NestedInputAnswer] | None = None,
         merged_arguments: dict[str, JsonValue] | None = None,
     ) -> ToolOutcome:
-        """`approved` starts a call whose request the user approved.
+        """`approved` starts a call whose request the user approved;
+        `approval_id` names that request when the run's approvals opened it.
         `nested_answers` continue a call that waited for the requests of calls
         that its tool made.
 
@@ -634,6 +642,7 @@ class ToolBatch:
             run_work=self.run.work,
             input_requests=_InputRequests(self, call, self.message_id, self.step.index),
             run_id=self.run.id,
+            approval_id=approval_id,
         )
         try:
             if children is not None:

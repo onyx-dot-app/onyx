@@ -41,6 +41,7 @@ from onyx.prompts.connector_tools import (
     SUGGEST_CONNECTORS_DESCRIPTION,
     SUGGEST_PLUGINS_DESCRIPTION,
 )
+from onyx.tools.constants import SEARCH_PLUGINS_TOOL_NAME
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
@@ -72,7 +73,6 @@ from onyx.tools.tool_implementations.connectors.models import (
 )
 from onyx.tools.tool_implementations.question.models import ConnectTarget
 
-SEARCH_PLUGINS_TOOL_NAME = "search_plugins"
 SUGGEST_PLUGINS_TOOL_NAME = "suggest_plugins"
 REQUEST_CONNECTOR_AUTH_TOOL_NAME = "request_connector_auth"
 SEARCH_MCP_REGISTRY_TOOL_NAME = "SearchMcpRegistry"

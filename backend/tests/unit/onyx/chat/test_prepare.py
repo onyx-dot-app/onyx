@@ -980,7 +980,7 @@ def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
 
     assert accept.call_args.args[1] == [_DEEP_RESEARCH_SKILL]
     assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
-    assert setup.has_chat_skills
+    assert setup.chat_skills
 
 
 def test_a_question_with_a_dropped_skill_pick_is_refused_before_it_is_saved(

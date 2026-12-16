@@ -84,7 +84,7 @@ from onyx.chat.run_store import (
     resume_failure,
 )
 from onyx.chat.stream_buffer import ChatStream
-from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S
+from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S, CODE_MODE_ENABLED
 from onyx.configs.constants import (
     DEFAULT_PERSONA_ID,
     MessageType,
@@ -189,7 +189,7 @@ from onyx.server.usage_limits import (
     check_usage_and_raise,
     limited_user_id,
 )
-from onyx.skills.built_in import BUILT_IN_SKILLS, built_in_agent_definitions
+from onyx.skills.built_in import built_in_agent_definitions, skills_for_tools
 from onyx.skills.chat import (
     accept_picks,
     picks_deep_research,
@@ -886,10 +886,11 @@ def prepare_chat_turn(
                 and has_global_permission(user, Permission.BASIC_ACCESS)
                 and request_token_allows(Permission.BASIC_ACCESS)
             )
-            # A built-in for one family's connector functions comes with each
-            # model run of that family (chat/execution.py), so the turn lists
-            # only the built-ins for every family.
-            chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
+            # The turn's skills; each model run keeps those that its tools
+            # can use (chat/execution.py). The pickers and mentions take only
+            # the skills that every run can use.
+            turn_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
+            chat_skills = skills_for_tools(turn_skills, ())
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
             accepts_question = queued_turn is not None or (
@@ -1303,7 +1304,9 @@ def prepare_chat_turn(
             ),
         )
         refresh_admission()
-        search_params = determine_search_params(persona_id, project_id, extracted_files)
+        search_params = determine_search_params(
+            persona_id, project_id, extracted_files, code_mode=CODE_MODE_ENABLED
+        )
         preferred_tool = (
             new_msg_req.tool_options.preferred if new_msg_req.tool_options else None
         )
@@ -1421,15 +1424,7 @@ def prepare_chat_turn(
             use_memories=use_memories,
             enable_memory_tool=enable_memory_tool,
             search_past_chats=preferences.search_past_chats,
-            has_chat_skills=bool(chat_skills)
-            or (
-                connector_tools
-                and any(
-                    definition.tool_family is llm.config.tool_family
-                    for definition in BUILT_IN_SKILLS.values()
-                    for llm, _ in selected_models
-                )
-            ),
+            chat_skills=turn_skills,
             skill_authoring=skill_authoring,
             agent_definitions=built_in_agent_definitions(
                 skill.built_in_skill_id

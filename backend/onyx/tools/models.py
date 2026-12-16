@@ -901,7 +901,15 @@ class SearchResults(BaseModel):
 
 
 class CodeModeExposure(str, Enum):
-    """How code mode offers a tool to the model."""
+    """How code mode offers a tool to the model.
+
+    Only the code mode operations and the tools that suspend the turn for the
+    user, control child agents, or render their arguments to the user as the
+    model writes them are DIRECT; every other tool is an IMMEDIATE
+    or DEFERRED function. Tool definitions open the cached prompt, so the
+    DIRECT tools and the IMMEDIATE set stay the same for the whole chat, and a
+    tool that can appear during a chat is DEFERRED. The rule: backend/AGENTS.md,
+    "Tool exposure and the prompt cache"."""
 
     # Its own tool beside the code mode run tool, never a function inside programs. Tools
     # that wait for child runs must use this: a program cannot wait for them.

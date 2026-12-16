@@ -232,6 +232,8 @@ class Agents:
         self.steps = steps
         self.reply = reply
         self.sent: list[JsonValue] = []
+        # The approved request of each `send` call.
+        self.approval_ids: list[str | None] = []
         self.sent_once = threading.Event()
         self.parameters = parameters
         # Builds agents without the `send` tool, as after its server is removed.
@@ -260,6 +262,7 @@ class Agents:
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
+        self.approval_ids.append(invocation.approval_id)
         self.sent_once.set()
         return ToolResult(content=json.dumps({"sent": invocation.arguments["value"]}))
 
@@ -376,6 +379,8 @@ def test_a_program_parks_and_another_agent_continues_it(approved: bool) -> None:
     assert "before" in output
     if approved:
         assert agents.sent == ["x"]
+        # A hook's request is no approval, so the call has no approved card.
+        assert agents.approval_ids == [None]
         assert "sent {'sent': 'x'}" in output
     else:
         assert agents.sent == []
@@ -460,6 +465,25 @@ def test_a_call_that_asks_while_an_image_is_read_gets_its_approval() -> None:
     assert isinstance(saved.progress.pending_tool_calls["program"], NestedInputWait)
     run.cancel()
     assert run.wait_for_idle(10)
+
+
+def test_an_approved_program_call_gets_the_id_of_its_approval() -> None:
+    """The tool reads the card that the user approved by the request's ID."""
+    agents = Agents(_execute("program", 'r = await tools.send(value="bg2")\nprint(r)'))
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Send")])
+    saved = _suspended(run)
+    checkpoint = _transferred(run)
+
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state,
+        answers=[_answer(InputDecision.APPROVE, SECOND_BACKGROUND_REQUEST_ID)],
+    )
+    resumed.result(timeout=20)
+    assert resumed.wait_for_idle(10)
+
+    assert saved.status == RunStatus.SUSPENDED
+    assert agents.sent == ["bg2"]
+    assert agents.approval_ids == [SECOND_BACKGROUND_REQUEST_ID]
 
 
 def test_parking_waits_for_a_running_call_of_the_program() -> None:

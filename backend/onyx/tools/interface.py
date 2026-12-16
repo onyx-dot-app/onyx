@@ -303,6 +303,9 @@ class Tool(abc.ABC):
     # (`code_mode_function_name`).
     code_mode_namespace: ClassVar[str | None] = None
     code_mode_namespace_description: ClassVar[str | None] = None
+    # The function's name in its namespace, for a tool that programs call as
+    # `<namespace>__<function>` instead of by its own name.
+    code_mode_function: ClassVar[str | None] = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -352,15 +355,15 @@ class Tool(abc.ABC):
     def code_mode_function_name(self) -> CodeModeFunctionName:
         """The tool's name; with `code_mode_namespace`, the namespace groups
         it for the deferred functions' list, and programs still call it by
-        its own name. A tool whose namespace depends on the instance
-        overrides this."""
+        its own name, or as `<namespace>__<code_mode_function>` when that is
+        set. A tool whose namespace depends on the instance overrides this."""
         if self.code_mode_namespace is None:
             return CodeModeFunctionName(name=self.name)
         return CodeModeFunctionName(
-            name=self.name,
+            name=self.code_mode_function or self.name,
             namespace=self.code_mode_namespace,
             namespace_description=self.code_mode_namespace_description,
-            qualified_name=self.name,
+            qualified_name=None if self.code_mode_function else self.name,
         )
 
     @property

@@ -63,7 +63,8 @@ from onyx.integrations.registry import get_kind_handler
 from onyx.integrations.service import save_connection_fields__no_commit
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM
-from onyx.llm.model_capabilities import ToolFamily
+from onyx.skills.built_in import skills_for_tools
+from onyx.tools.constants import SEARCH_PLUGINS_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     IntegrationChatRequest,
@@ -76,7 +77,10 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_constructor import CustomToolConfig, construct_tools
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
-from onyx.tools.tool_implementations.connectors.connector_tools import ConnectorTurn
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    SEARCH_MCP_REGISTRY_TOOL_NAME,
+    ConnectorTurn,
+)
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
@@ -1190,21 +1194,19 @@ def test_a_chat_offers_an_app_unprompted_once_and_only_one_it_loads(
     )
 
 
-def test_the_plugin_management_skill_is_listed_for_openai_chats_only(
+def test_the_plugin_management_skill_comes_with_the_plugin_search(
     db_session: Session, user: User
 ) -> None:
-    def names(family: ToolFamily | None) -> set[str]:
-        return {
-            skill.name
-            for skill in list_chat_skills(
-                db_session, user, with_sandbox=False, tool_family=family
-            )
-            if skill.built_in_skill_id is not None
-        }
+    skills = list_chat_skills(db_session, user, with_sandbox=False)
+
+    def names(tool_names: tuple[str, ...]) -> set[str]:
+        return {skill.name for skill in skills_for_tools(skills, tool_names)}
 
     plugin_management = {
-        name for name in names(ToolFamily.OPENAI) if "plugin-management" in name
+        name
+        for name in names((SEARCH_PLUGINS_TOOL_NAME,))
+        if "plugin-management" in name
     }
     assert plugin_management
-    assert not plugin_management & names(ToolFamily.CLAUDE)
-    assert not plugin_management & names(None)
+    assert not plugin_management & names((SEARCH_MCP_REGISTRY_TOOL_NAME,))
+    assert not plugin_management & names(())

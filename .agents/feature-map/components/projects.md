@@ -83,7 +83,10 @@ leaves room for chat history.
 
 **Search usage.** `determine_search_params` sets the filters only when files
 overflow. For the default assistant in a project, search is on when files
-overflow, and off when the files fit or the project has no files. A custom
+overflow, and off when the files fit or the project has no files. In code
+mode the default assistant's project chat always searches its project, so
+its tools stay the same for the whole chat; whether the files fit decides
+only what the prompt carries. A custom
 agent keeps its own search setting. Overflow adds the project and agent
 filters to the agent's own knowledge; it does not add a tool the agent lacks.
 When this policy turns search off, preparation omits a configured and allowed Search preference for

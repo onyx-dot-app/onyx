@@ -163,6 +163,7 @@ from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancelReason
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
+from onyx.skills.built_in import skills_for_tools
 from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolApprovalScope, ToolOptions
@@ -786,8 +787,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             accepted = (
                 accept_picks(
                     picks,
-                    list_chat_skills(
-                        session, self._user, with_sandbox=self._sandbox_tools
+                    skills_for_tools(
+                        list_chat_skills(
+                            session, self._user, with_sandbox=self._sandbox_tools
+                        ),
+                        (),
                     ),
                     mentionable_integrations(
                         self._user, self._persona_id, picks, session

@@ -128,7 +128,7 @@ from onyx.server.features.skill.response_helpers import (
     skills_list_response_for_user,
 )
 from onyx.server.settings.store import load_settings
-from onyx.skills.built_in import BuiltInSkillDefinition
+from onyx.skills.built_in import BuiltInSkillDefinition, skills_for_tools
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -376,7 +376,9 @@ def list_chat_skills_for_current_user(
 ) -> list[ChatSkill]:
     """The skills that the user's chat agents get, for the `/` picker. The
     built-ins that need the sandbox are in it when the deployment has chat VMs."""
-    return list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available())
+    return skills_for_tools(
+        list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available()), ()
+    )
 
 
 @plugin_router.get("/chat-skills/files")

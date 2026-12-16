@@ -1911,6 +1911,13 @@ class CodeCell:
             and answered.answer.decision != InputDecision.APPROVE
             else None
         )
+        approval_id = (
+            answered.request.request.request_id
+            if isinstance(answered, NestedInputAnswer)
+            and answered.request.request.approval
+            and answer is None
+            else None
+        )
         function = self._program.stubs.functions.get(external.function_name)
         if function is None:
             # Only a resumed call can name a tool that is gone; `resume`
@@ -2053,6 +2060,7 @@ class CodeCell:
                 decided,
                 arguments_prepared=prepared,
                 resumed=resumed,
+                approval_id=approval_id,
             )
         except AgentCancelled as error:
             # The program sees an error; the cell's end records the call as
@@ -2093,6 +2101,7 @@ class CodeCell:
         *,
         arguments_prepared: bool = False,
         resumed: NestedInputAnswer | None = None,
+        approval_id: str | None = None,
     ) -> object:
         cites = function.result.cites and decided is None
         start = (
@@ -2114,6 +2123,7 @@ class CodeCell:
                     start,
                     arguments_prepared=arguments_prepared,
                     resumed=resumed,
+                    approval_id=approval_id,
                 )
                 if isinstance(outcome, NestedInputRequest):
                     with self._lock:
@@ -2166,6 +2176,7 @@ class CodeCell:
         *,
         arguments_prepared: bool = False,
         resumed: NestedInputAnswer | None = None,
+        approval_id: str | None = None,
     ) -> ToolResult | NestedInputRequest:
         inner_tool = function.tool
         inner_context = context.model_copy(
@@ -2184,6 +2195,7 @@ class CodeCell:
             arguments=arguments,
             arguments_prepared=arguments_prepared,
             in_program=True,
+            approval_id=approval_id,
             input_requests=source.input_requests,
             run_id=source.run_id,
             cancellation=self._stopping,

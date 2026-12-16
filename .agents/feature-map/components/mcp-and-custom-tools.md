@@ -736,9 +736,9 @@ see, with the missing scopes; it changes no connection, since only a
 server's refusal of a call sets Needs reconnect (`scope_step_up`,
 `mark_credential_rejected`). MCP and API app tools carry
 their app as code mode namespace, and the Claude namespace list names the
-`server_id`. The OpenAI family also gets the `plugin-management` built-in
-skill (`BuiltInSkillDefinition.tool_family`) in turns with the connector
-functions.
+`server_id`. An agent with `search_plugins` (OpenAI family) also gets the
+`plugin-management` built-in skill (`BuiltInSkillDefinition.requires_tool`,
+`skills/built_in.py:skills_for_tools`).
 Once the card sees the sign-in, it answers Connect
 (`server/query_and_chat/chat_backend.py:answer_questions`,
 `chat/connections.py:answer_connect_card__no_commit`). The answer is

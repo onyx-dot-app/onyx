@@ -274,9 +274,7 @@ class MCPTool(Tool):
     def id(self) -> int | None:
         return None
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DEFERRED
+    code_mode_exposure = CodeModeExposure.DEFERRED
 
     @property
     def name(self) -> str:
