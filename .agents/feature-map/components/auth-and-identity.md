@@ -197,6 +197,17 @@ session has expired (`oidc_expiry`) is sent to SSO with `MAGIC_LINK_USE_SSO`. A
 used or expired token is `MAGIC_LINK_INVALID`. The playground adds its sign-up
 rules through EE hooks; see [[multi-tenancy]].
 
+**First admin and email verification.** Without `REQUIRE_EMAIL_VERIFICATION`,
+the first registered user, or an email in the default admin list, joins the
+Admin group at registration (`UserManager.on_after_register`). On single-tenant
+with verification on (`onyx/auth/users.py:admin_waits_for_verification`), a
+registrant gets the Basic group and no access (`double_check_user`) until they
+verify. `UserManager.on_after_verify` then grants admin to a default admin
+email, or when no other verified web-login admin exists
+(`onyx/db/users.py:grant_admin_after_verification__no_commit`, serialized by
+the group membership lock). Verification checks the allowed email domains
+again. A magic link click that verifies an account runs the same hook.
+
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
 consent routes (`server/oauth_provider/api.py`) bind a pending request to one

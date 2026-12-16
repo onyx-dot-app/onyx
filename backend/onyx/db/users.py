@@ -950,6 +950,42 @@ def assign_user_to_default_groups__no_commit(
     )
 
 
+def verified_admin_exists(db_session: Session, *, other_than: UUID) -> bool:
+    """Whether a verified, active web-login admin other than ``other_than``
+    exists."""
+    return bool(
+        db_session.scalar(
+            select(
+                select(User.id)  # ty: ignore[no-matching-overload]
+                .where(
+                    User.id != other_than,
+                    User.is_verified == True,  # noqa: E712
+                    User.is_active == True,  # noqa: E712
+                    User.account_type == AccountType.STANDARD,
+                    holds_granted_permission(
+                        User.id, Permission.FULL_ADMIN_PANEL_ACCESS
+                    ),
+                )
+                .exists()
+            )
+        )
+    )
+
+
+def grant_admin_after_verification__no_commit(
+    db_session: Session, user: User, *, is_default_admin: bool
+) -> bool:
+    """Make a user who just verified their email an admin when they are a
+    configured default admin, or when no verified admin exists yet. Returns
+    whether admin access was granted. Does NOT commit; the membership lock
+    serializes two verifications that race for the first admin."""
+    lock_group_membership(db_session)
+    if not is_default_admin and verified_admin_exists(db_session, other_than=user.id):
+        return False
+    assign_user_to_default_groups__no_commit(db_session, user, is_admin=True)
+    return True
+
+
 def promote_placeholder_to_web_login__no_commit(
     db_session: Session, user: User, is_verified: bool
 ) -> None:

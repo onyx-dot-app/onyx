@@ -162,6 +162,7 @@ from onyx.db.users import (
     get_user_by_email,
     get_user_by_oauth_account,
     get_user_from_async_session,
+    grant_admin_after_verification__no_commit,
     is_limited_user,
     promote_placeholder_to_web_login__no_commit,
     reconcile_user_email__no_commit,
@@ -335,6 +336,13 @@ def generate_password() -> str:
     )
     secrets.SystemRandom().shuffle(password)
     return "".join(password)
+
+
+def admin_waits_for_verification() -> bool:
+    """Single-tenant with REQUIRE_EMAIL_VERIFICATION: an account becomes an
+    admin only after it proves its email address (see on_after_verify), so a
+    registrant cannot claim the first admin with an address they do not own."""
+    return not MULTI_TENANT and user_needs_to_be_verified()
 
 
 def user_needs_to_be_verified() -> bool:
@@ -720,6 +728,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         # Single-tenant: inherit fastapi-users default; the injected
         # self.user_db is already bound to the correct schema.
         if not MULTI_TENANT:
+            self._check_verify_token_domain(token)
             return await super().verify(token, request)
 
         # Multi-tenant: the verify request has no auth cookie yet, so the
@@ -772,12 +781,70 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 if user.is_verified:
                     raise exceptions.UserAlreadyVerified()
 
+                verify_email_domain(
+                    email,
+                    valid_email_domains=get_security_settings().valid_email_domains,
+                )
                 verified_user = await tenant_user_db.update(user, {"is_verified": True})
 
                 await self.on_after_verify(verified_user, request)
                 return verified_user
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(contextvar_token)
+
+    def _check_verify_token_domain(self, token: str) -> None:
+        """The allowed email domains can change after registration, so check
+        them again before an address counts as verified. A token that does not
+        decode is left to the fastapi-users check."""
+        try:
+            data = decode_jwt(
+                token,
+                self.verification_token_secret,
+                [self.verification_token_audience],
+            )
+        except jwt.PyJWTError:
+            return
+        email = data.get("email")
+        if isinstance(email, str):
+            verify_email_domain(
+                email,
+                valid_email_domains=get_security_settings().valid_email_domains,
+            )
+
+    async def on_after_verify(
+        self,
+        user: User,
+        request: Optional[Request] = None,  # noqa: ARG002
+    ) -> None:
+        # Verification proves the address: a seeded admin email gets admin
+        # now, and with verification required so does the first verified user.
+        is_default_admin = user.email in get_default_admin_user_emails()
+        if not is_default_admin and not admin_waits_for_verification():
+            return
+        with get_session_with_current_tenant() as db_session:
+            db_user = fetch_user_by_id(db_session, user.id)
+            if db_user is None:
+                return
+            granted = grant_admin_after_verification__no_commit(
+                db_session, db_user, is_default_admin=is_default_admin
+            )
+            db_session.commit()
+        if not granted:
+            return
+        logger.notice("Granted admin access to user %s after verification", user.id)
+        # This grant skips the admin-access route, so record it here.
+        emit_audit_event(
+            AuditAction.USER_ROLE_CHANGE,
+            AuditOutcome.SUCCESS,
+            actor=AuditActor(user_id=str(user.id), email=user.email),
+            resource_type="user",
+            resource_id=str(user.id),
+            extra={
+                "target_email": user.email,
+                "is_admin": True,
+                "source": "email_verified",
+            },
+        )
 
     async def create(
         self,
@@ -889,10 +956,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     self.user_db = tenant_user_db
 
                 user_count = await get_user_count()
+                # An unproven address claims neither the first admin (when
+                # verification is required) nor a seeded admin email; those
+                # grants wait for on_after_verify.
+                proven = not safe and bool(user_create.is_verified)
                 is_admin = (
-                    user_count == 0
-                    or user_create.email in get_default_admin_user_emails()
-                )
+                    user_count == 0 and (proven or not admin_waits_for_verification())
+                ) or (proven and user_create.email in get_default_admin_user_emails())
 
                 # Lock + check on the same session that does the insert.
                 existing = await self.user_db.session.run_sync(
@@ -1501,6 +1571,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             elif not user.is_verified:
                 # The click proved the inbox, which is all verification asks.
                 user = await self.user_db.update(user, {"is_verified": True})
+                await self.on_after_verify(user)
 
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
             return user
@@ -1571,7 +1642,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             # Assign user to the appropriate default group (Admin or Basic).
             # Must happen inside the try block while tenant context is active,
             # otherwise get_session_with_current_tenant() targets the wrong schema.
-            is_admin = user_count == 1 or user.email in get_default_admin_user_emails()
+            is_admin = (
+                user_count == 1
+                and (user.is_verified or not admin_waits_for_verification())
+            ) or (user.is_verified and user.email in get_default_admin_user_emails())
             with get_session_with_current_tenant() as db_session:
                 assign_user_to_default_groups__no_commit(
                     db_session, user, is_admin=is_admin
