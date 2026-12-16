@@ -382,35 +382,28 @@ export const AppearanceThemeSettings = forwardRef<
       </div>
 
       <LiveThemePreview />
-      <Disabled
-        disabled={!enterpriseTier}
-        tooltip={t("colors.enterpriseTooltip")}
-      >
-        <Section alignItems="stretch" gap={1}>
-          <Section flexDirection="row" alignItems="start" gap={2}>
-            <ThemeColorField
-              name="theme_base_color"
-              label={t("colors.base.label")}
-              description={t("colors.base.description")}
-              placeholder="#ffffff"
-              inputRef={baseColorInputRef}
-              enterpriseTier={enterpriseTier}
-            />
-            <ThemeColorField
-              name="theme_accent_color"
-              label={t("colors.accent.label")}
-              description={t("colors.accent.description")}
-              placeholder="#1c1c1c"
-              inputRef={accentColorInputRef}
-              enterpriseTier={enterpriseTier}
-            />
-          </Section>
-          <Section flexDirection="row" alignItems="start" gap={2}>
-            <ThemeContrastField enterpriseTier={enterpriseTier} />
-            <ThemeModePreviewField />
-          </Section>
-        </Section>
-      </Disabled>
+      <Section flexDirection="row" alignItems="start" gap={2}>
+        <ThemeColorField
+          name="theme_base_color"
+          label={t("colors.base.label")}
+          description={t("colors.base.description")}
+          placeholder="#ffffff"
+          inputRef={baseColorInputRef}
+          enterpriseTier={enterpriseTier}
+        />
+        <ThemeColorField
+          name="theme_accent_color"
+          label={t("colors.accent.label")}
+          description={t("colors.accent.description")}
+          placeholder="#1c1c1c"
+          inputRef={accentColorInputRef}
+          enterpriseTier={enterpriseTier}
+        />
+      </Section>
+      <Section flexDirection="row" alignItems="start" gap={2}>
+        <ThemeContrastField enterpriseTier={enterpriseTier} />
+        <ThemeModePreviewField />
+      </Section>
 
       <Divider />
 
@@ -916,32 +909,33 @@ function LiveThemePreview() {
 
 type ThemeMode = "light" | "dark";
 
-// Previews either mode without changing the admin's own setting. next-themes
-// rewrites the class only on a setting or OS scheme change, so the override
-// holds until this field unmounts.
+function applyMode(mode: ThemeMode) {
+  const root = document.documentElement;
+  root.classList.toggle("dark", mode === "dark");
+  root.classList.toggle("light", mode === "light");
+  root.style.colorScheme = mode;
+}
+
+// Previews either mode without changing the admin's own setting. A change of
+// the admin's mode (such as an OS switch) reapplies the preview over it.
 function ThemeModePreviewField() {
   const t = useTranslations("admin.theme");
   const { resolvedTheme } = useTheme();
   const [preview, setPreview] = useState<ThemeMode | null>(null);
+  const userMode: ThemeMode = resolvedTheme === "dark" ? "dark" : "light";
+  // Declared before the preview effect so cleanup restores the latest mode.
+  const userModeRef = useRef(userMode);
+  useEffect(() => {
+    userModeRef.current = userMode;
+  }, [userMode]);
 
   useEffect(() => {
     if (!preview) return;
-    const root = document.documentElement;
-    const wasDark = root.classList.contains("dark");
-    const wasLight = root.classList.contains("light");
-    const scheme = root.style.colorScheme;
-    root.classList.toggle("dark", preview === "dark");
-    root.classList.toggle("light", preview === "light");
-    root.style.colorScheme = preview;
-    return () => {
-      root.classList.toggle("dark", wasDark);
-      root.classList.toggle("light", wasLight);
-      root.style.colorScheme = scheme;
-    };
-  }, [preview]);
+    applyMode(preview);
+    return () => applyMode(userModeRef.current);
+  }, [preview, userMode]);
 
-  const mode: ThemeMode =
-    preview ?? (resolvedTheme === "dark" ? "dark" : "light");
+  const mode: ThemeMode = preview ?? userMode;
   return (
     <FormField state="idle" className="flex-1">
       <FormField.Label>{t("colors.previewMode.label")}</FormField.Label>
@@ -1038,6 +1032,7 @@ function ThemeColorField({
           monospace
           clearButton
           placeholder={placeholder}
+          tooltip={enterpriseTier ? undefined : t("colors.enterpriseTooltip")}
           variant={!enterpriseTier ? "disabled" : error ? "error" : undefined}
           leftChildren={
             <div style={swatchStyle}>

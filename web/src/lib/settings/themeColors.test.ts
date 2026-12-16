@@ -38,6 +38,18 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+// `color` at `opacity` over `page`, as the browser paints it.
+function paint(color: string, page: string, opacity: number): string {
+  const channel = (i: number) => {
+    const c = parseInt(color.slice(i, i + 2), 16);
+    const p = parseInt(page.slice(i, i + 2), 16);
+    return Math.round(p + (c - p) * opacity)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
+
 // The page and text colors each mode ends up with.
 function modeColors(css: string, selector: string) {
   const vars = varsIn(css, selector);
@@ -93,7 +105,7 @@ describe("themeColorsCss", () => {
     expect(relativeLuminance(modeColors(css, LIGHT).page)).toBeGreaterThan(0.6);
   });
 
-  it("keeps text readable on any base at any contrast", () => {
+  it("keeps body text at AAA on any base at any contrast", () => {
     for (const base of [
       "#990000",
       "#ffcc00",
@@ -105,7 +117,9 @@ describe("themeColorsCss", () => {
         const css = themeColorsCss({ ...NONE, base, contrast: level }) ?? "";
         for (const selector of [LIGHT, DARK]) {
           const { page, text } = modeColors(css, selector);
-          expect(contrast(page, text)).toBeGreaterThanOrEqual(9.9);
+          expect(
+            contrast(page, paint(text, page, 0.75))
+          ).toBeGreaterThanOrEqual(6.9);
         }
       }
     }
@@ -120,6 +134,19 @@ describe("themeColorsCss", () => {
     expect(at(100)).toBeCloseTo(21, 0);
     expect(at(0)).toBeLessThan(at(50));
     expect(at(50)).toBeLessThan(at(100));
+  });
+
+  it("keeps button text readable on every primary fill", () => {
+    const light = varsIn(
+      themeColorsCss({ ...NONE, accent: "#777777" }) ?? "",
+      LIGHT
+    );
+    const fg = light["--theme-primary-foreground"] ?? "";
+    for (const step of ["04", "05", "06"]) {
+      expect(
+        contrast(light[`--theme-primary-${step}`] ?? "", fg)
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("drives primary, selection and links from the accent in both modes", () => {

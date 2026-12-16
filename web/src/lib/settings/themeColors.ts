@@ -26,9 +26,10 @@ const BLACK: Rgb = [0, 0, 0];
 const MIN_TEXT_CONTRAST = 4.5;
 // WCAG AA for graphics such as the logo.
 const MIN_GRAPHIC_CONTRAST = 3;
-// Muted text steps are the text color at 20-75% opacity, so the lowest setting
-// needs far more than AA to keep them legible.
-const LOWEST_NEUTRAL_CONTRAST = 10;
+// Chat text is text-04, the text color at 75% opacity. The lowest setting keeps
+// it at WCAG AAA as painted.
+const LOWEST_NEUTRAL_CONTRAST = 7;
+const BODY_TEXT_OPACITY = 0.75;
 // Page lightness bounds (OKLab L) per mode, chosen so every page can reach
 // LOWEST_NEUTRAL_CONTRAST.
 const LIGHT_PAGE_MIN_L = 0.9;
@@ -181,14 +182,19 @@ function pagesFor(base: Rgb) {
   };
 }
 
-// The text color nearest the page that reaches the contrast setting. 0 gives
-// LOWEST_NEUTRAL_CONTRAST and 100 gives the most the page allows.
+// The text color nearest the page that reaches the contrast setting, measured on
+// body text as painted. 0 gives LOWEST_NEUTRAL_CONTRAST, 100 the most possible.
 function textOn(page: Rgb, dark: boolean, contrast: number): Rgb {
   const lab = toOklab(page);
   const chroma = Math.hypot(lab[1], lab[2]);
   const tint = chroma > 0 ? Math.min(1, TEXT_MAX_CHROMA / chroma) : 0;
   const end = dark ? 1 : 0;
-  const best = contrastRatio(page, atLightness(lab, end, tint));
+  const painted = (L: number) =>
+    contrastRatio(
+      page,
+      mix(page, atLightness(lab, L, tint), BODY_TEXT_OPACITY)
+    );
+  const best = painted(end);
   const share =
     Math.min(MAX_CONTRAST, Math.max(MIN_CONTRAST, contrast)) / MAX_CONTRAST;
   const target =
@@ -197,7 +203,7 @@ function textOn(page: Rgb, dark: boolean, contrast: number): Rgb {
   let far = end;
   for (let i = 0; i < 24; i++) {
     const mid = (near + far) / 2;
-    if (contrastRatio(page, atLightness(lab, mid, tint)) >= target) far = mid;
+    if (painted(mid) >= target) far = mid;
     else near = mid;
   }
   return atLightness(lab, far, tint);
@@ -240,17 +246,44 @@ function neutralVars(paper: Rgb, ink: Rgb) {
   return Object.fromEntries(vars);
 }
 
+function fillsOf(primary: Rgb): Rgb[] {
+  return [mix(primary, WHITE, 0.15), primary, mix(primary, BLACK, 0.15)];
+}
+
+// One foreground serves the rest, hover and pressed fills, so primary shifts
+// away from it until every fill reads. The logo also needs primary on the page.
+function primaryFills(start: Rgb, page: Rgb, text: Rgb) {
+  let best = { steps: Infinity, primary: start, foreground: page };
+  for (const [foreground, away] of [
+    [page, text],
+    [text, page],
+  ] as const) {
+    for (let step = 0; step <= 20 && step < best.steps; step++) {
+      const primary = mix(start, away, step * 0.05);
+      const reads = fillsOf(primary).every(
+        (fill) => contrastRatio(fill, foreground) >= MIN_TEXT_CONTRAST
+      );
+      if (reads && contrastRatio(primary, page) >= MIN_GRAPHIC_CONTRAST) {
+        best = { steps: step, primary, foreground };
+      }
+    }
+  }
+  return { ...best, fills: fillsOf(best.primary) };
+}
+
 // Primary moves toward the text color until the logo stands out on the page.
 // Selection runs from the page with a faint accent tint (00) to the link (05).
 function accentVars(accent: Rgb, page: Rgb, text: Rgb) {
-  const primary = readableOn(accent, page, text, MIN_GRAPHIC_CONTRAST);
-  const foreground =
-    contrastRatio(primary, page) >= contrastRatio(primary, text) ? page : text;
+  const { primary, fills, foreground } = primaryFills(
+    readableOn(accent, page, text, MIN_GRAPHIC_CONTRAST),
+    page,
+    text
+  );
   const link = readableOn(accent, page, text);
   return {
-    "--theme-primary-04": toHex(mix(primary, WHITE, 0.15)),
+    "--theme-primary-04": toHex(fills[0] ?? primary),
     "--theme-primary-05": toHex(primary),
-    "--theme-primary-06": toHex(mix(primary, BLACK, 0.15)),
+    "--theme-primary-06": toHex(fills[2] ?? primary),
     "--theme-primary-foreground": toHex(foreground),
     "--action-selection-00": toHex(mix(accent, page, 0.96)),
     "--action-selection-01": toHex(mix(accent, page, 0.92)),

@@ -179,7 +179,7 @@ welcome and auth pages); and the theme page's preview
     `web/src/lib/settings/themeColors.ts:themeColorsCss` builds a page color
     per mode from the base color in OKLab (a light base shows as picked in
     light mode, a dark base in dark mode, and the other mode mirrors the
-    lightness and keeps the hue). Contrast sets the text color, from 10:1 at 0
+    lightness and keeps the hue). Contrast sets the text color so chat text (text-04, painted) is 7:1 at 0
     to the most the page allows at 100. Page and text rebuild the neutral
     primitives (`grey`, `tint`, `alpha-grey`, `onyx-ink`, `onyx-chrome`)
     that every background, border and text token resolves through, separately
