@@ -20,7 +20,7 @@ interface ScrollContainerContextType {
     onChange: (near: boolean) => void
   ) => () => void;
   /** Compensate for a row above the viewport where native anchoring is unavailable. */
-  adjustAnchor: (delta: number) => void;
+  adjustAnchor: (row: HTMLElement, delta: number) => void;
   /** Stops idle following before the fold expands. Returns the scroll to run after expansion. */
   prepareReveal: (row: Element) => ((cancelled?: boolean) => void) | undefined;
   /** Stops following and any glide, so a scroll the app makes stays put. */

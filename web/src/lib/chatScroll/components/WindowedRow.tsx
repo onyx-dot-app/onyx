@@ -96,8 +96,7 @@ export default function WindowedRow({
 
     const nativeAnchoring = CSS.supports("overflow-anchor", "auto");
     let previousHeight = row.offsetHeight;
-    // Resize callbacks run after layout and before paint, so the correction
-    // is never painted.
+    // Measure before paint. The controller defers corrections during input.
     const observer = new ResizeObserver(() => {
       const height = row.offsetHeight;
       const delta = height - previousHeight;
@@ -107,7 +106,7 @@ export default function WindowedRow({
 
       const previousBottom = row.getBoundingClientRect().bottom - delta;
       if (previousBottom <= root.getBoundingClientRect().top) {
-        adjustAnchor?.(delta);
+        adjustAnchor?.(row, delta);
       }
     });
     observer.observe(row);

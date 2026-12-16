@@ -189,7 +189,8 @@ const ChatScrollContainer = React.memo(
     );
 
     const adjustAnchor = useCallback(
-      (delta: number) => controller.current?.adjustAnchor(delta),
+      (row: HTMLElement, delta: number) =>
+        controller.current?.adjustAnchor(row, delta),
       []
     );
 

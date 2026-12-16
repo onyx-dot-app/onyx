@@ -604,7 +604,11 @@ test("returning to the end after a collapse and expansion resumes following", as
 
 function ResizingRow() {
   const scroll = useOptionalScrollContainer();
-  return <button onClick={() => scroll?.adjustAnchor(30)}>Resize row</button>;
+  return (
+    <button onClick={(event) => scroll?.adjustAnchor(event.currentTarget, 30)}>
+      Resize row
+    </button>
+  );
 }
 
 test("manual anchoring above a reader waits for a scrollbar drag to finish", async () => {

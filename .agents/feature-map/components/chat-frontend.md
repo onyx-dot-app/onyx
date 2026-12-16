@@ -1837,7 +1837,8 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     three modes. In `following`, it keeps the view at the end as content
     grows. In `reading`, native anchoring keeps a row in place. Where the
     browser lacks anchoring, `WindowedRow` reports changes above the view
-    to the controller. In `gliding`, an explicit send or jump runs
+    to the controller. When input ends, it applies only the changes
+    from rows still above the viewport. In `gliding`, an explicit send or jump runs
     `@opal/utils:smoothScroll`. Input aborts the glide. A send to a turn
     taller than the view stops at the user message and enters `reading`.
     `lib/chatScroll/scrollInput.ts` tracks wheel, touch, scroll keys, focus and pointer

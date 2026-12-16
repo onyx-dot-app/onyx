@@ -36,7 +36,7 @@ export function createScrollController(
   let mode: Mode = "following";
   let previous = measure(view);
   let width = view.clientWidth;
-  let anchorDelta = 0;
+  const pendingAnchors = new Map<HTMLElement, number>();
   let glide: AbortController | undefined;
   let reveal: { cancel?: () => void } | undefined;
   let frame: number | undefined;
@@ -63,12 +63,27 @@ export function createScrollController(
   }
 
   // Every automatic correction, including a deferred resize, passes here.
-  function reconcile(completedJump = false) {
+  function reconcile({ completedJump = false, anchorDelta = 0 } = {}) {
     const position = measure(view);
     const resized = width !== view.clientWidth;
     // Growth below a reader changes the distance to the end without a
     // scroll event. Keep the baseline current for their next gesture.
     if (position.top === previous.top) previous = position;
+    const scrolling = input.active();
+    if (pendingAnchors.size && (!scrolling || !options.autoScroll)) {
+      // The reader may have passed a resized row before the gesture ended.
+      // Only measure rows at settlement, never on each step of a fling.
+      const viewportTop = scrolling ? null : view.getBoundingClientRect().top;
+      for (const [row, delta] of pendingAnchors) {
+        if (
+          viewportTop === null ||
+          (content.contains(row) &&
+            row.getBoundingClientRect().bottom <= viewportTop)
+        ) {
+          anchorDelta += delta;
+        }
+      }
+    }
     const anchoredTop = Math.max(
       0,
       Math.min(position.end, position.top + anchorDelta)
@@ -79,9 +94,9 @@ export function createScrollController(
     // auto-scroll preference applies to subsequent growth.
     const followEnabled = completedJump || options.autoScroll || resized;
     if (needsFollow && !followEnabled) mode = "reading";
-    if (!input.active()) {
+    if (!scrolling) {
       width = view.clientWidth;
-      anchorDelta = 0;
+      pendingAnchors.clear();
       const target =
         needsFollow &&
         followEnabled &&
@@ -185,7 +200,7 @@ export function createScrollController(
   function navigate(behavior: ScrollBehavior, selector?: string) {
     cancelMotion();
     input.reset();
-    anchorDelta = 0;
+    pendingAnchors.clear();
     const { end, top } = measure(view);
     const anchor = selector ? view.querySelector<HTMLElement>(selector) : null;
     const target = anchor
@@ -215,7 +230,7 @@ export function createScrollController(
       glide = undefined;
       mode = destination;
       previous = measure(view);
-      reconcile(destination === "following");
+      reconcile({ completedJump: destination === "following" });
     });
   }
 
@@ -262,14 +277,18 @@ export function createScrollController(
     prepareReveal,
     scrollToBottom: (behavior: ScrollBehavior = "smooth") => navigate(behavior),
     scrollToNewTurn: () => navigate("smooth", options.anchorSelector),
-    adjustAnchor(delta: number) {
+    adjustAnchor(row: HTMLElement, delta: number) {
       // A shrink at the end has already been clamped by the browser.
       if (glide || (delta < 0 && atEnd(measure(view)))) return;
-      anchorDelta += delta;
-      if (!input.active()) reconcile();
+      if (input.active()) {
+        pendingAnchors.set(row, (pendingAnchors.get(row) ?? 0) + delta);
+      } else {
+        reconcile({ anchorDelta: delta });
+      }
     },
     releaseFollowing() {
       cancelMotion();
+      pendingAnchors.clear();
       mode = "reading";
     },
     dispose() {
