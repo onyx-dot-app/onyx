@@ -8577,6 +8577,12 @@
         "enterpriseTooltip": "テーマカラーは Enterprise プランの機能です。",
         "picker": {
           "tooltip": "色を選択"
+        },
+        "previewMode": {
+          "dark": "ダーク",
+          "description": "このページをライトモードまたはダークモードで表示します。ご自身のモード設定は変わりません。",
+          "label": "プレビューモード",
+          "light": "ライト"
         }
       },
       "consent": {

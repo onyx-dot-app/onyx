@@ -8577,6 +8577,12 @@
         "enterpriseTooltip": "主题颜色是 Enterprise 方案的功能。",
         "picker": {
           "tooltip": "选择颜色"
+        },
+        "previewMode": {
+          "dark": "深色",
+          "description": "以浅色或深色模式显示此页面。您自己的模式设置不会改变。",
+          "label": "预览模式",
+          "light": "浅色"
         }
       },
       "consent": {

@@ -8577,6 +8577,12 @@
         "enterpriseTooltip": "Designfarben sind eine Funktion des Enterprise-Plans.",
         "picker": {
           "tooltip": "Farbe auswählen"
+        },
+        "previewMode": {
+          "dark": "Dunkel",
+          "description": "Zeigt diese Seite im hellen oder dunklen Modus. Ihre eigene Moduseinstellung ändert sich nicht.",
+          "label": "Vorschaumodus",
+          "light": "Hell"
         }
       },
       "consent": {

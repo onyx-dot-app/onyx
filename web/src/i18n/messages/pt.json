@@ -8577,6 +8577,12 @@
         "enterpriseTooltip": "As cores do tema são um recurso do plano Enterprise.",
         "picker": {
           "tooltip": "Escolher uma cor"
+        },
+        "previewMode": {
+          "dark": "Escuro",
+          "description": "Mostra esta página no modo claro ou escuro. Sua própria configuração de modo não muda.",
+          "label": "Modo de visualização",
+          "light": "Claro"
         }
       },
       "consent": {

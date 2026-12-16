@@ -8577,6 +8577,12 @@
         "enterpriseTooltip": "Les couleurs du thème sont une fonctionnalité du forfait Enterprise.",
         "picker": {
           "tooltip": "Choisir une couleur"
+        },
+        "previewMode": {
+          "dark": "Sombre",
+          "description": "Affiche cette page en mode clair ou sombre. Votre propre réglage de mode ne change pas.",
+          "label": "Mode d'aperçu",
+          "light": "Clair"
         }
       },
       "consent": {

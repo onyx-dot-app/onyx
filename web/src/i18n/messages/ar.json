@@ -8577,6 +8577,12 @@
         "enterpriseTooltip": "ألوان السمة ميزة في خطة Enterprise.",
         "picker": {
           "tooltip": "اختر لونًا"
+        },
+        "previewMode": {
+          "dark": "داكن",
+          "description": "يعرض هذه الصفحة في الوضع الفاتح أو الداكن. لا يتغير إعداد الوضع الخاص بك.",
+          "label": "وضع المعاينة",
+          "light": "فاتح"
         }
       },
       "consent": {

@@ -18,6 +18,7 @@ import CharacterCount from "@/refresh-components/CharacterCount";
 import { InputImage } from "@opal/components";
 import { Disabled } from "@opal/core";
 import { useFormikContext } from "formik";
+import { useTheme } from "next-themes";
 import {
   forwardRef,
   useEffect,
@@ -27,7 +28,7 @@ import {
   useState,
 } from "react";
 import type { PreviewHighlightTarget } from "./Preview";
-import { SvgEdit } from "@opal/icons";
+import { SvgEdit, SvgMoon, SvgSun } from "@opal/icons";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { PlanTag } from "@/lib/tiers/components";
@@ -399,6 +400,7 @@ export const AppearanceThemeSettings = forwardRef<
         />
       </Section>
       <ThemeContrastField enterpriseTier={enterpriseTier} />
+      <ThemeModePreviewField />
 
       <Divider />
 
@@ -907,6 +909,61 @@ function LiveThemePreview() {
         contrast: values.theme_contrast,
       }}
     />
+  );
+}
+
+type ThemeMode = "light" | "dark";
+
+// Shows this page in the other mode without touching the admin's own theme
+// setting. next-themes only writes the class when the setting changes, so the
+// override holds until the page unmounts and puts the classes back.
+function ThemeModePreviewField() {
+  const t = useTranslations("admin.theme");
+  const { resolvedTheme } = useTheme();
+  const [preview, setPreview] = useState<ThemeMode | null>(null);
+
+  useEffect(() => {
+    if (!preview) return;
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    const wasLight = root.classList.contains("light");
+    const scheme = root.style.colorScheme;
+    root.classList.toggle("dark", preview === "dark");
+    root.classList.toggle("light", preview === "light");
+    root.style.colorScheme = preview;
+    return () => {
+      root.classList.toggle("dark", wasDark);
+      root.classList.toggle("light", wasLight);
+      root.style.colorScheme = scheme;
+    };
+  }, [preview]);
+
+  const mode: ThemeMode =
+    preview ?? (resolvedTheme === "dark" ? "dark" : "light");
+  return (
+    <FormField state="idle">
+      <FormField.Label>{t("colors.previewMode.label")}</FormField.Label>
+      <FormField.Control>
+        <Tabs
+          value={mode}
+          onValueChange={(value) =>
+            setPreview(value === "dark" ? "dark" : "light")
+          }
+        >
+          <Tabs.List>
+            <Tabs.Trigger value="light" icon={SvgSun}>
+              {t("colors.previewMode.light")}
+            </Tabs.Trigger>
+            <Tabs.Trigger value="dark" icon={SvgMoon}>
+              {t("colors.previewMode.dark")}
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs>
+      </FormField.Control>
+      <FormField.Description>
+        {t("colors.previewMode.description")}
+      </FormField.Description>
+    </FormField>
   );
 }
 
