@@ -15,10 +15,10 @@
    State dimension: `data-interactive-state` = "empty" | "filled" | "selected"
    Variant dimension: `data-interactive-variant` = "select-light" | "select-heavy" | "select-card" | "select-input" | "select-filter" | "sidebar-heavy" | "sidebar-light"
    Prominence dimension: `data-interactive-prominence` = "primary" | "secondary" | "tertiary"
-     Only the select-heavy family defines prominence cells, and only for the
-     at-rest (no interaction) empty/filled backgrounds; hover, active,
-     selected and disabled cells are shared across prominences. Other
-     variants ignore prominence.
+     Only the select-heavy family and select-card (secondary, empty) define
+     prominence cells, and only for the at-rest (no interaction)
+     backgrounds; hover, active, selected and disabled cells are shared
+     across prominences. Other variants ignore prominence.
 
    Interaction override: `data-interaction="hover"` and `data-interaction="active"`
    allow JS-controlled visual state overrides.
@@ -176,6 +176,9 @@
   @apply bg-transparent;
   --interactive-foreground: var(--text-04);
   --interactive-foreground-icon: var(--text-03);
+}
+.interactive[data-interactive-variant="select-card"][data-interactive-prominence="secondary"][data-interactive-state="empty"] {
+  @apply bg-background-tint-01;
 }
 .interactive[data-interactive-variant="select-card"][data-interactive-state="empty"]:hover:not(
   [data-disabled],
@@ -433,6 +436,13 @@
   @apply bg-background-tint-01;
   --interactive-foreground: var(--text-02);
   --interactive-foreground-icon: var(--text-02);
+}
+/* Secondary sits on a tint-01 surface, one step lighter. */
+.interactive[data-interactive-variant="select-filter"][data-interactive-prominence="secondary"]:is(
+  [data-interactive-state="empty"],
+  [data-interactive-state="filled"]
+) {
+  @apply bg-background-tint-00;
 }
 .interactive[data-interactive-variant="select-filter"]:is(
   [data-interactive-state="empty"],
