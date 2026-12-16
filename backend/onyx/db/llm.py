@@ -762,6 +762,26 @@ def _provider_model_capabilities(
                 f"'{mc_request.name}' is a voice model. Add it to a voice provider.",
             )
         capabilities[mc_request.name] = merged
+    if request.provider == LlmProviderNames.AZURE and request.deployment_name:
+        selected = {
+            name
+            for name, flows in capabilities.items()
+            if enabled[name] and LLMModelFlowType.CHAT in flows
+        }
+        if request.keep_existing_models:
+            selected.update(
+                name
+                for name, model in existing_by_name.items()
+                if name not in enabled
+                and model.is_enabled
+                and LLMModelFlowType.CHAT in model.llm_model_flow_types
+            )
+        if len(selected) > 1:
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR,
+                "An Azure deployment URI supports only one chat model. "
+                "Use the resource endpoint for multiple deployments.",
+            )
     return capabilities, enabled
 
 

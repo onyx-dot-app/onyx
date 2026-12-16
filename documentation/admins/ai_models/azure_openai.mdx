@@ -59,8 +59,8 @@ One **Azure** provider serves the GPT and Claude deployments of an Azure OpenAI 
 
     Paste the endpoint or Target URI into **Endpoint**, for example `https://onyxazureai.services.ai.azure.com`.
 
-    A deployment's Target URI sends every model to that deployment. To use several deployments,
-    paste the resource endpoint.
+    To use one chat model, paste its deployment Target URI. Onyx selects the model for you.
+    To use several chat models, paste the resource endpoint.
 
     Paste your **API Key**.
 
@@ -72,7 +72,10 @@ One **Azure** provider serves the GPT and Claude deployments of an Azure OpenAI 
   </Step>
 
   <Step title="Add Your Models">
-    In the **Models** section, click **Fetch models** to list the resource's ready deployments by deployment name.
+    For a chat deployment Target URI, check the model under **Models**. If the provider had several chat models,
+    saving disables the other chat models. To keep them, switch to the resource endpoint and check your selections before you save.
+
+    For a resource endpoint, click **Fetch models** to list the ready deployments by name.
     Image generation deployments show as **Image** models that you can turn on.
 
     If the list fails, for example behind an API gateway, type the deployment name (for example,

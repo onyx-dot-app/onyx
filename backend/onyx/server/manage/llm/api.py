@@ -159,6 +159,7 @@ from onyx.server.manage.llm.models import (
     VercelAIGatewayModelsRequest,
     VisionProviderResponse,
     VoiceOption,
+    enabled_chat_models,
 )
 from onyx.server.manage.llm.provider_cache import (
     cache_provider_listing,
@@ -2066,12 +2067,8 @@ def get_valid_model_names_for_persona(
         if can_user_access_llm_provider(
             llm_provider_model, user_group_ids, persona, can_manage_llms=can_manage_llms
         ):
-            # Collect all model names from this provider
             valid_models.extend(
-                model_config.name
-                for model_config in llm_provider_model.model_configurations
-                if model_config.is_enabled
-                and LLMModelFlowType.CHAT in model_config.llm_model_flow_types
+                model.name for model in enabled_chat_models(llm_provider_model)
             )
 
     return valid_models
@@ -2100,13 +2097,11 @@ def get_valid_model_configuration_ids_for_persona(
         if can_user_access_llm_provider(
             llm_provider_model, user_group_ids, persona, can_manage_llms=can_manage_llms
         ):
-            for model_config in llm_provider_model.model_configurations:
-                if (
-                    model_config.is_enabled
-                    and model_config.id is not None
-                    and LLMModelFlowType.CHAT in model_config.llm_model_flow_types
-                ):
-                    valid_ids.add(model_config.id)
+            valid_ids.update(
+                model.id
+                for model in enabled_chat_models(llm_provider_model)
+                if model.id is not None
+            )
     return valid_ids
 
 

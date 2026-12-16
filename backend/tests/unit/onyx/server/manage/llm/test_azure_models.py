@@ -7,8 +7,10 @@ import httpx
 import pytest
 from sqlalchemy.orm import Session
 
-from onyx.db.models import User
+from onyx.db.enums import LLMModelFlowType
+from onyx.db.models import LLMModelFlow, LLMProvider, ModelConfiguration, Persona, User
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.manage.llm import api
 from onyx.server.manage.llm.api import get_azure_available_models
 from onyx.server.manage.llm.models import (
     OpenAICompatibleFinalModelResponse,
@@ -162,3 +164,35 @@ def test_an_edit_refreshes_the_base_model_of_saved_deployments() -> None:
 
 def test_a_fetch_from_an_unsaved_endpoint_leaves_the_saved_rows_alone() -> None:
     assert _synced_entries("https://other-resource.openai.azure.com") == []
+
+
+def test_agent_model_choices_only_include_the_fixed_deployment() -> None:
+    provider = LLMProvider(
+        id=1,
+        provider="azure",
+        deployment_name="gpt-5",
+        model_configurations=[
+            ModelConfiguration(
+                id=index,
+                name=name,
+                is_enabled=True,
+                llm_model_flows=[
+                    LLMModelFlow(llm_model_flow_type=LLMModelFlowType.CHAT)
+                ],
+            )
+            for index, name in enumerate(["gpt-5", "gpt-4o"], start=1)
+        ],
+    )
+    persona = Persona(id=1)
+    with (
+        patch.object(api, "fetch_persona_with_groups", return_value=persona),
+        patch.object(api, "has_global_permission", return_value=True),
+        patch.object(api, "fetch_existing_llm_providers", return_value=[provider]),
+        patch.object(api, "can_user_access_llm_provider", return_value=True),
+    ):
+        assert api.get_valid_model_names_for_persona(1, MagicMock(), MagicMock()) == [
+            "gpt-5"
+        ]
+        assert api.get_valid_model_configuration_ids_for_persona(
+            persona, MagicMock(), MagicMock()
+        ) == {1}
