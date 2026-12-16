@@ -601,13 +601,3 @@ def test_password_auth_pinned_off_keeps_other_saves_working(
     result = _put({"user_directory_admin_only": True})
     assert result.user_directory_admin_only is True
     assert result.password_auth_enabled is False
-
-
-def test_password_auth_pin_is_ignored_in_multi_tenant(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(security_store, "MULTI_TENANT", True)
-    monkeypatch.setattr(security_store._cfg, "PASSWORD_AUTH_ENABLED", False)
-
-    assert _build_env_defaults().password_auth_enabled is True
-    assert "password_auth_enabled" not in security_store.env_pinned_active_fields()

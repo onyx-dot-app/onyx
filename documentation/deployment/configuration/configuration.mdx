@@ -297,7 +297,7 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `REQUIRE_EMAIL_VERIFICATION`: Require email verification for registration
 
-    `PASSWORD_AUTH_ENABLED`: Set to `false` to turn off password login and registration, or `true` to keep them on. When set, it wins over **Disable Password Login & Signup** in the admin panel. Unset by default.
+    `PASSWORD_AUTH_ENABLED`: Set to `false` to turn off password login and registration, or `true` to keep them on. When set, it wins over **Disable Password Login & Signup** in the admin panel. Onyx does not check for an enabled SSO provider, so configure and test SSO first. Unset by default.
 
     `MAGIC_LINK_ENABLED`: Add "Get a link by email" to the sign-in page. Needs SMTP or SendGrid. See [Basic Auth](/deployment/authentication/basic#sign-in-with-an-email-link).
 

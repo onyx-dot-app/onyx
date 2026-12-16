@@ -70,7 +70,16 @@ Environment default: `VALID_EMAIL_DOMAINS`, comma-separated. The older singular 
 
 Self-hosted only. Refuses password login and public registration so everyone signs in through SSO. Admins can still create password users from the Users page. Onyx refuses to save this while no SSO provider is enabled, so you cannot lock yourself out.
 
-Environment pin: `PASSWORD_AUTH_ENABLED`. Set it to `false` to turn password login and registration off at deploy time, before the first start, or to `true` to keep them on. While it is set, it wins over the saved value, admins cannot change this setting, and the SSO provider check does not apply. A value other than `true` or `false` turns password login off.
+Environment pin: `PASSWORD_AUTH_ENABLED`. Set it to `false` to turn password login and registration off at deploy time, before the first start, or to `true` to keep them on. While it is set, it wins over the saved value and admins cannot change this setting.
+
+- `true`, `1` or `yes`: password login and registration stay on.
+- `false`, `0` or `no`: password login and registration are off.
+- Empty or not set: no pin. Admins control this setting.
+- Any other value: password login and registration are off, and Onyx logs an error.
+
+<Warning>
+  The SSO provider check does not apply to the environment pin. Configure an SSO provider and test sign-in through it before you set `PASSWORD_AUTH_ENABLED=false`. If no SSO provider is enabled, no user can sign in.
+</Warning>
 
 ## Password Policy
 

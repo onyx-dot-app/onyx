@@ -417,6 +417,9 @@ REQUIRE_EMAIL_VERIFICATION = (
 
 
 def _load_password_auth_enabled() -> bool | None:
+    # Multi-tenant has no password lockdown, so the pin is single-tenant only.
+    if MULTI_TENANT:
+        return None
     raw = (os.environ.get("PASSWORD_AUTH_ENABLED") or "").strip().lower()
     if not raw:
         return None
@@ -433,7 +436,7 @@ def _load_password_auth_enabled() -> bool | None:
 
 
 # Single-tenant deploy-time pin for password login and password signup. Set, it
-# wins over the Admin > Security setting. Unset, admins control it there.
+# wins over the Admin > Security setting. Unset (or multi-tenant), admins control it there.
 PASSWORD_AUTH_ENABLED = _load_password_auth_enabled()
 SMTP_SERVER = os.environ.get("SMTP_SERVER") or ""
 SMTP_PORT = int(os.environ.get("SMTP_PORT") or "587")

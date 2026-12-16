@@ -503,7 +503,7 @@ export default function SecurityHardeningPage() {
                 </>
               )}
 
-              {showPasswordLockdown && (
+              {showPasswordLockdown && pinnedFields && (
                 <ToggleRow
                   title={t("authentication.passwordLockdown.title")}
                   description={t("authentication.passwordLockdown.description")}
@@ -511,9 +511,9 @@ export default function SecurityHardeningPage() {
                   onCheckedChange={(checked) =>
                     void saveSettings({ password_auth_enabled: !checked })
                   }
-                  disabled={pinnedFields?.includes("password_auth_enabled")}
+                  disabled={pinnedFields.includes("password_auth_enabled")}
                   disabledTooltip={
-                    pinnedFields?.includes("password_auth_enabled")
+                    pinnedFields.includes("password_auth_enabled")
                       ? t("jwt.pinnedField.description")
                       : undefined
                   }

@@ -100,12 +100,6 @@ def _derive_ssrf_level_from_env() -> SSRFProtectionLevel:
     return SSRFProtectionLevel.VALIDATE_ALL
 
 
-def _password_auth_pin() -> bool | None:
-    """The PASSWORD_AUTH_ENABLED pin, or None when unset. Multi-tenant has no
-    password lockdown, so the pin applies to single-tenant only."""
-    return None if MULTI_TENANT else _cfg.PASSWORD_AUTH_ENABLED
-
-
 def _build_env_defaults() -> SecuritySettings:
     """Builds from env constants at call time so tests can monkeypatch them."""
     return SecuritySettings(
@@ -133,7 +127,7 @@ def _build_env_defaults() -> SecuritySettings:
         password_require_lowercase=_cfg.PASSWORD_REQUIRE_LOWERCASE,
         password_require_digit=_cfg.PASSWORD_REQUIRE_DIGIT,
         password_require_special_char=_cfg.PASSWORD_REQUIRE_SPECIAL_CHAR,
-        password_auth_enabled=_password_auth_pin() is not False,
+        password_auth_enabled=_cfg.PASSWORD_AUTH_ENABLED is not False,
         jwt_public_key_url=_cfg.JWT_PUBLIC_KEY_URL,
         jwt_expected_audience=_cfg.JWT_EXPECTED_AUDIENCE,
         jwt_expected_issuer=_cfg.JWT_EXPECTED_ISSUER,
@@ -162,9 +156,8 @@ def merge_with_env(overrides: SecuritySettingsOverrides) -> SecuritySettings:
             merged[name] = env_value
         else:
             merged[name] = override_value
-    password_auth_pin = _password_auth_pin()
-    if password_auth_pin is not None:
-        merged["password_auth_enabled"] = password_auth_pin
+    if _cfg.PASSWORD_AUTH_ENABLED is not None:
+        merged["password_auth_enabled"] = _cfg.PASSWORD_AUTH_ENABLED
     # Process-wide env vars are a cross-tenant risk: force injection off on
     # multi-tenant no matter what any stored or env-derived value says.
     if MULTI_TENANT:
@@ -239,7 +232,7 @@ def _apply_present_keys(
 def _assert_login_path_survives(effective: SecuritySettings) -> None:
     """Refuse turning password auth off with no enabled SSO provider left.
     A deploy-time pin is the operator's decision, so it is not checked."""
-    if effective.password_auth_enabled or _password_auth_pin() is not None:
+    if effective.password_auth_enabled or _cfg.PASSWORD_AUTH_ENABLED is not None:
         return
     with get_session_with_current_tenant() as db_session:
         if not fetch_sso_providers(db_session, enabled_only=True):
@@ -325,7 +318,7 @@ def env_pinned_active_fields() -> frozenset[str]:
     """Env-pinned fields whose env var is currently set, i.e. not editable."""
     env_values = _build_env_defaults().model_dump()
     pinned = {name for name in ENV_PINNED_FIELDS if env_values[name] is not None}
-    if _password_auth_pin() is not None:
+    if _cfg.PASSWORD_AUTH_ENABLED is not None:
         pinned.add("password_auth_enabled")
     return frozenset(pinned)
 
