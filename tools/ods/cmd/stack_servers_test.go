@@ -137,3 +137,20 @@ func TestStackCommandWarnsWhenOwnDataIsMissing(t *testing.T) {
 		t.Fatalf("no warning about the own-data stack:\n%s", logs.String())
 	}
 }
+
+func TestProjectInCheckoutFindsAnOwnDataStackByItsCanonicalName(t *testing.T) {
+	root, _ := stackTestRepo(t)
+	original := rootOwnData
+	t.Cleanup(func() { rootOwnData = original })
+	rootOwnData = true
+	stack, err := devstack.Open(root, "my_stack", devstack.OwnData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stack.WriteState(&devstack.State{}); err != nil {
+		t.Fatal(err)
+	}
+	if !projectInCheckout("my_stack") {
+		t.Fatal("--project my_stack does not select the own-data stack my-stack of this checkout")
+	}
+}

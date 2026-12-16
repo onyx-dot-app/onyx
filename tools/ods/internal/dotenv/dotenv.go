@@ -48,8 +48,8 @@ func assignment(line string) (key, value string, ok bool) {
 	return key, value, ok && key != ""
 }
 
-// Upsert sets each key to its value in the file. An existing assignment of
-// a key, in a form that Load reads, is replaced in place; other keys are
+// Upsert sets each key to its value in the file. Each existing assignment
+// of a key, in a form that Load reads, is replaced in place; other keys are
 // appended. The file is created when missing.
 func Upsert(path string, values map[string]string) error {
 	data, err := os.ReadFile(path)
@@ -69,7 +69,7 @@ func Upsert(path string, values map[string]string) error {
 
 	for i, line := range lines {
 		key, _, ok := assignment(line)
-		if val, found := remaining[key]; ok && found {
+		if val, found := values[key]; ok && found {
 			lines[i] = key + "=" + val
 			delete(remaining, key)
 		}

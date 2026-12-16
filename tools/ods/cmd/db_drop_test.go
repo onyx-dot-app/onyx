@@ -290,6 +290,11 @@ func TestDBCommandsRefuseAnOwnDataStackWithoutItsData(t *testing.T) {
 			t.Errorf("%s without the stack's data: %v", name, err)
 		}
 	}
+	t.Setenv("POSTGRES_HOST", "localhost")
+	t.Setenv("POSTGRES_PORT", "5600")
+	if err := runDBUpgrade("head", &MigrateOptions{}); err == nil || !strings.Contains(err.Error(), "ods --own-data stack up") {
+		t.Errorf("upgrade through the servers' loopback port without the stack's data: %v", err)
+	}
 	if execs := dbDockerExecs(calls()); len(execs) != 0 {
 		t.Fatalf("database statements ran without the stack's data: %v", execs)
 	}

@@ -540,11 +540,19 @@ func (s *Stack) serviceEnv(p Provider, st *State, opts Options) (Env, []string, 
 		}
 		redisDB, _ := strconv.Atoi(EnvValue(current, "REDIS_DB_NUMBER"))
 		written := ownDataEnv(own.Project, redisDB)
-		ownDatabase := EnvValue(current, "POSTGRES_DB") == written["POSTGRES_DB"]
+		// The Redis numbers are the stack's only as a range that it can take,
+		// next to the stack's database. A user's edit breaks the range, so
+		// the edit stays.
+		ownRedis := EnvValue(current, "POSTGRES_DB") == written["POSTGRES_DB"] &&
+			redisDB >= redisFirstDB && (redisDB-redisFirstDB)%redisDBsPerStack == 0
+		for _, key := range ownDataKeys {
+			if strings.HasPrefix(key, "REDIS_") && EnvValue(current, key) != written[key] {
+				ownRedis = false
+			}
+		}
 		var stale []string
 		for _, key := range ownDataKeys {
-			// A Redis number is the stack's only next to the stack's database.
-			if EnvValue(current, key) == written[key] && (ownDatabase || !strings.HasPrefix(key, "REDIS_")) {
+			if EnvValue(current, key) == written[key] && (ownRedis || !strings.HasPrefix(key, "REDIS_")) {
 				stale = append(stale, key)
 			}
 		}

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,7 +89,7 @@ func runDBDump(opts *DBDumpOptions) error {
 
 	// Own-data stacks share one container, and a project lock serializes
 	// only the commands of one database.
-	containerTmpFile := "/tmp/onyx_dump_" + config.Database
+	containerTmpFile := "/tmp/onyx_dump_" + url.PathEscape(config.Database)
 	args = append(args, "-f", containerTmpFile)
 
 	env := config.Env()

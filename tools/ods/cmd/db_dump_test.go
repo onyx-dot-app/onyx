@@ -14,18 +14,31 @@ import (
 func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 	cases := []struct {
 		name       string
+		database   string
 		opts       DBDumpOptions
 		wantPgDump []string
+		wantFile   string
 	}{
 		{
 			name:       "custom format with a schema",
+			database:   "onyx",
 			opts:       DBDumpOptions{Format: "custom", Schema: "public"},
 			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fc", "-n", "public", "-f", "/tmp/onyx_dump_onyx"},
+			wantFile:   "/tmp/onyx_dump_onyx",
 		},
 		{
 			name:       "plain SQL",
+			database:   "onyx",
 			opts:       DBDumpOptions{Format: "sql"},
 			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "onyx", "-Fp", "-f", "/tmp/onyx_dump_onyx"},
+			wantFile:   "/tmp/onyx_dump_onyx",
+		},
+		{
+			name:       "a database name with a slash",
+			database:   "tenant/archive",
+			opts:       DBDumpOptions{Format: "sql"},
+			wantPgDump: []string{"pg_dump", "-U", "alice", "-d", "tenant/archive", "-Fp", "-f", "/tmp/onyx_dump_tenant%2Farchive"},
+			wantFile:   "/tmp/onyx_dump_tenant%2Farchive",
 		},
 	}
 	for _, c := range cases {
@@ -33,7 +46,7 @@ func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 			binDir := dbSetup(t)
 			t.Setenv("POSTGRES_USER", "alice")
 			t.Setenv("POSTGRES_PASSWORD", "s3cret")
-			t.Setenv("POSTGRES_DB", "onyx")
+			t.Setenv("POSTGRES_DB", c.database)
 			container, calls := dbFakeDocker(t, binDir, `if [ "$1" = cp ]; then printf 'dump-bytes' > "$3"; fi`)
 			logs := dbCaptureLog(t)
 			output := filepath.Join(t.TempDir(), "nested", "backup.out")
@@ -46,8 +59,8 @@ func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 
 			dbAssertCalls(t, dbDockerExecs(calls()), [][]string{
 				append([]string{"exec", "-i", "-e", "PGPASSWORD=s3cret", container}, c.wantPgDump...),
-				{"cp", container + ":/tmp/onyx_dump_onyx", output},
-				{"exec", "-i", container, "rm", "-f", "/tmp/onyx_dump_onyx"},
+				{"cp", container + ":" + c.wantFile, output},
+				{"exec", "-i", container, "rm", "-f", c.wantFile},
 			})
 			data, err := os.ReadFile(output)
 			if err != nil {

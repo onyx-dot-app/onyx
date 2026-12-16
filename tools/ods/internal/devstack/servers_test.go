@@ -176,6 +176,14 @@ func TestOtherModesDropOnlyTheOwnDataSettingsThatTheStackWrote(t *testing.T) {
 			t.Errorf("%s = %q, want the value that no own-data stack wrote kept", key, got)
 		}
 	}
+	edited := ownDataEnv(own.Project, redisFirstDB)
+	edited["REDIS_DB_NUMBER"] = "2"
+	env = write(edited)
+	for _, key := range []string{"REDIS_DB_NUMBER", "REDIS_DB_NUMBER_CELERY_RESULT_BACKEND", "REDIS_DB_NUMBER_CELERY"} {
+		if got := EnvValue(env, key); got != edited[key] {
+			t.Errorf("%s = %q, want %q: an edited Redis range stays whole", key, got, edited[key])
+		}
+	}
 }
 
 func TestOwnDataNamesAreValidForEachServer(t *testing.T) {
@@ -415,7 +423,7 @@ func TestPruneNeverDeletesTheServersVolumesAndReportsKeptData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.KeptData || len(compose.projects) != 1 {
+	if !result.KeptData || result.RemovedVolumes || len(compose.projects) != 1 {
 		t.Fatalf("prune of an orphaned own-data stack: %+v, downs %v", result, compose.projects)
 	}
 }

@@ -58,3 +58,16 @@ func TestRemoveDropsOnlyTheKeys(t *testing.T) {
 		t.Error("remove from a missing file succeeded")
 	}
 }
+
+func TestUpsertReplacesEveryAssignmentOfAKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("export A=old\nA=old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Upsert(path, map[string]string{"A": "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "A=new\nA=new\n" {
+		t.Errorf("after upsert: %q", data)
+	}
+}

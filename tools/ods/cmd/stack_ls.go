@@ -16,7 +16,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
-	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/prompt"
 )
 
@@ -272,7 +271,7 @@ func projectInCheckout(project string) bool {
 		return false
 	}
 	st, err := stack.ReadState()
-	if err != nil || st == nil || st.Project != docker.NormalizeProjectName(project) {
+	if err != nil || st == nil || st.Project != stack.Project {
 		return false
 	}
 	return mode != devstack.Shared || st.Root == stack.Root

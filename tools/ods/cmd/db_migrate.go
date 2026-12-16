@@ -40,6 +40,9 @@ func resolveDBMigrationTarget() (devstack.Target, error) {
 			// Own-data stacks share one Postgres port, so the port does not
 			// select one of them, but the checkout does.
 			target, err := resolveRuntimeTarget()
+			if err == nil {
+				err = requireOwnData(target)
+			}
 			if err != nil || (target.Managed && target.Ports["POSTGRES_HOST_PORT"] == port) {
 				return target, err
 			}

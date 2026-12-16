@@ -220,7 +220,7 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 	}
 	// The volumes of the shared servers hold the data of every own-data
 	// stack, so they are never removed here.
-	volumes := opts.Volumes && row.Mode != SharedServers
+	volumes := opts.Volumes && row.Mode != SharedServers && row.Mode != OwnData
 	if infra && !elsewhere {
 		// An own-data stack has no containers; its data stays on the
 		// shared servers.
