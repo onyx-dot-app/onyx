@@ -45,8 +45,8 @@ import {
   regenerateApiKey,
   updateApiKey,
 } from "@/views/admin/ServiceAccountsPage/svc";
-import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
-import { DISCORD_SERVICE_API_KEY_NAME } from "@/views/admin/ServiceAccountsPage/interfaces";
+import type { APIKey } from "@/views/admin/ServiceAccountsPage/types";
+import { DISCORD_SERVICE_API_KEY_NAME } from "@/views/admin/ServiceAccountsPage/types";
 import ApiKeyFormModal from "@/views/admin/ServiceAccountsPage/ApiKeyFormModal";
 import EditServiceAccountModal from "@/views/admin/ServiceAccountsPage/EditServiceAccountModal";
 

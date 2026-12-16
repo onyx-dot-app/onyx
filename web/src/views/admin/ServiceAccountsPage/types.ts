@@ -1,4 +1,5 @@
 import type { UserGroupInfo } from "@onyx-ai/shared/api";
+
 export const DISCORD_SERVICE_API_KEY_NAME = "discord-bot-service";
 
 export interface APIKey {
