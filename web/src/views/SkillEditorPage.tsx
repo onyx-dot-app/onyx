@@ -268,6 +268,7 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
     >
       <CreatePage
         trail={[skillsCrumb]}
+        fill
         parts={{
           title: name || t("editor.header.createTitle"),
           description: t("editor.header.createDescription"),

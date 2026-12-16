@@ -15883,11 +15883,12 @@
           "description": "後の変更で削除されました。",
           "title": "{path} はもう存在しません"
         },
-        "resize": "ファイル一覧のサイズを変更",
+        "resize": "ファイルツリーのサイズを変更",
         "loadFailed": {
           "title": "メモリを読み込めませんでした",
           "description": "このウィンドウを閉じて、もう一度お試しください。"
-        }
+        },
+        "files": "メモリファイル"
       },
       "referenceStoredMemories": {
         "description": "チャットで保存済みのメモリを {appName} が参照できるようにします。",
@@ -17602,7 +17603,9 @@
         "currentVersion": "v{number} · 現在",
         "download": "ZIP をダウンロード",
         "olderVersion": "バージョン {number} を表示中",
-        "backToCurrent": "現在のバージョンに戻る"
+        "backToCurrent": "現在のバージョンに戻る",
+        "files": "スキルのファイル",
+        "resize": "ファイルツリーのサイズを変更"
       }
     },
     "integrationPage": {

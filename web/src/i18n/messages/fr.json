@@ -15883,11 +15883,12 @@
           "description": "Une modification ultérieure l'a supprimé.",
           "title": "{path} n'existe plus"
         },
-        "resize": "Redimensionner la liste des fichiers",
+        "resize": "Redimensionner l’arborescence des fichiers",
         "loadFailed": {
           "title": "Impossible de charger votre mémoire",
           "description": "Fermez cette fenêtre et réessayez."
-        }
+        },
+        "files": "Fichiers de mémoire"
       },
       "referenceStoredMemories": {
         "description": "Autorisez {appName} à faire référence aux souvenirs enregistrés dans les chats.",
@@ -17602,7 +17603,9 @@
         "currentVersion": "v{number} · actuelle",
         "download": "Télécharger le ZIP",
         "olderVersion": "Affichage de la version {number}",
-        "backToCurrent": "Revenir à la version actuelle"
+        "backToCurrent": "Revenir à la version actuelle",
+        "files": "Fichiers de la compétence",
+        "resize": "Redimensionner l’arborescence des fichiers"
       }
     },
     "integrationPage": {

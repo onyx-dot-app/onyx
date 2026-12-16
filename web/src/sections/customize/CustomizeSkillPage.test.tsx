@@ -1,6 +1,7 @@
 import {
   cleanup,
   deferred,
+  expectFillsPage,
   render,
   screen,
   setupUser,
@@ -448,9 +449,9 @@ test("a built-in skill opens read-only, with its SKILL.md on Contents", async ()
     "_blank"
   );
 
-  // The file list holds the supporting file, and the link in SKILL.md
+  // The file tree holds the supporting file, and the link in SKILL.md
   // opens it.
-  expect(screen.getAllByRole("button", { name: "charts.md" })).toHaveLength(2);
+  expect(screen.getByRole("treeitem", { name: "charts.md" })).toBeVisible();
   await user.click(
     within(screen.getByText(/Make the deck\./)).getByRole("button", {
       name: "charts.md",
@@ -492,10 +493,33 @@ test("a viewer opens a supporting file on the Contents tab", async () => {
     }
   );
   const user = setupUser();
-  await user.click(
-    await screen.findByRole("button", { name: "references/guide.md" })
-  );
+  await user.click(await screen.findByRole("treeitem", { name: "guide.md" }));
   expect(await screen.findByText("Read the guide.")).toBeVisible();
+});
+
+test("the file tree and viewer take the height left in the window", async () => {
+  open(
+    detail({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "other@example.com" },
+    }),
+    "/app/customize/skills/custom-1?tab=contents"
+  );
+  const tree = await screen.findByRole("tree", { name: "Skill files" });
+  const card = tree.closest(".opal-card");
+  expect(card).not.toBeNull();
+  expectFillsPage(card);
+  // The page grows past the window, so the card keeps its 24rem minimum and
+  // the page scrolls, with the body's padding below the card.
+  const page = document.getElementById("page-wrapper-scroll-container")
+    ?.firstElementChild?.firstElementChild;
+  expect(page).toHaveClass("min-h-full");
+  expect(page).not.toHaveClass("h-full");
+  expect(card?.closest(".pb-18")).toHaveClass("min-h-full");
+  const row = within(card as HTMLElement)
+    .getByRole("separator")
+    .closest("[style*='min-height']");
+  expect(row).toHaveStyle({ minHeight: "24rem" });
 });
 
 test("a skill another user shared names the same source as its catalog section", async () => {
@@ -551,14 +575,14 @@ test("an owner edits SKILL.md and removes a file, then saves one edit", async ()
     editor,
     '---\nname: "report-writer"\ndescription: "Writes the weekly report."\n---\n\nWrite it.'
   );
-  await user.click(screen.getByRole("button", { name: "references/guide.md" }));
+  await user.click(screen.getByRole("treeitem", { name: "guide.md" }));
   await user.click(
     screen.getByRole("button", {
       name: "Remove references/guide.md",
     })
   );
   expect(
-    screen.queryByRole("button", { name: "references/guide.md" })
+    screen.queryByRole("treeitem", { name: "guide.md" })
   ).not.toBeInTheDocument();
   await user.click(
     screen.getByRole("button", { name: copy.contents.saveVersion })
@@ -774,9 +798,7 @@ test("Reload drops the staged file changes with the text", async () => {
   );
   render(<CustomizeSkillPage skillId="custom-1" />);
   const user = setupUser();
-  await user.click(
-    await screen.findByRole("button", { name: "references/guide.md" })
-  );
+  await user.click(await screen.findByRole("treeitem", { name: "guide.md" }));
   await user.click(
     screen.getByRole("button", { name: "Remove references/guide.md" })
   );
@@ -789,7 +811,7 @@ test("Reload drops the staged file changes with the text", async () => {
   );
 
   expect(
-    await screen.findByRole("button", { name: "references/guide.md" })
+    await screen.findByRole("treeitem", { name: "guide.md" })
   ).toBeVisible();
   await waitFor(() => expect(save).toBeDisabled());
 });
@@ -867,7 +889,7 @@ test("a retry after a failed step sends only the steps left", async () => {
   );
   render(<CustomizeSkillPage skillId="custom-1" />);
   const user = await editDescription("Writes the weekly report.");
-  await user.click(screen.getByRole("button", { name: "references/guide.md" }));
+  await user.click(screen.getByRole("treeitem", { name: "guide.md" }));
   await user.click(
     screen.getByRole("button", { name: "Remove references/guide.md" })
   );
@@ -910,7 +932,7 @@ test("a retry still removes a file from an upload that already went up", async (
   render(<CustomizeSkillPage skillId="custom-1" />);
   const user = setupUser();
   await user.click(await screen.findByRole("button", { name: "Stage pair" }));
-  await user.click(screen.getByRole("button", { name: "b.md" }));
+  await user.click(screen.getByRole("treeitem", { name: "b.md" }));
   await user.click(screen.getByRole("button", { name: "Remove b.md" }));
   const save = screen.getByRole("button", { name: copy.contents.saveVersion });
   await user.click(save);

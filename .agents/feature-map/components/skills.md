@@ -241,7 +241,10 @@
   shared with the plugin page's Versions tab. The download button
   gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`
   (owners, editors and plugin managers, like the other version routes). Contents
-  (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files beside a viewer; Edit, or `?edit=1`,
+  (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files as a folder tree (Opal
+  `FileTree`, shared with the memory window: the top-level SKILL.md first, then folders, then
+  files by name) in a resizable `SplitCard` that takes the height left on the page (`CustomizePanel` `fill`, at least 24rem, below which the page scrolls),
+  beside a viewer that scrolls on its own (`web/src/sections/customize/SkillBundleEditor.tsx`); Edit, or `?edit=1`,
   edits SKILL.md as text (frontmatter `name` and `description`, then the
   instructions) and stages added and removed files. Save Version sends a PATCH,
   then each upload, then each removal, each with the version the step before

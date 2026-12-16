@@ -15883,11 +15883,12 @@
           "description": "Eine spätere Änderung hat sie gelöscht.",
           "title": "{path} existiert nicht mehr"
         },
-        "resize": "Dateiliste in der Größe ändern",
+        "resize": "Größe der Dateistruktur ändern",
         "loadFailed": {
           "title": "Ihr Gedächtnis konnte nicht geladen werden",
           "description": "Schließen Sie dieses Fenster und versuchen Sie es erneut."
-        }
+        },
+        "files": "Erinnerungsdateien"
       },
       "referenceStoredMemories": {
         "description": "Lassen Sie {appName} gespeicherte Erinnerungen in Chats verwenden.",
@@ -17602,7 +17603,9 @@
         "currentVersion": "v{number} · aktuell",
         "download": "ZIP herunterladen",
         "olderVersion": "Version {number} wird angezeigt",
-        "backToCurrent": "Zurück zur aktuellen Version"
+        "backToCurrent": "Zurück zur aktuellen Version",
+        "files": "Dateien des Skills",
+        "resize": "Größe der Dateistruktur ändern"
       }
     },
     "integrationPage": {

@@ -82,6 +82,7 @@ interface SettingsPageState {
   loading: boolean;
   error: SettingsPageError;
   narrowGutters: boolean;
+  fill: boolean;
   /** The header's title as text, for the error title. */
   pageTitle: string;
   setPageTitle: (title: string) => void;
@@ -92,6 +93,7 @@ const SettingsPageContext = createContext<SettingsPageState>({
   loading: false,
   error: false,
   narrowGutters: false,
+  fill: false,
   pageTitle: "",
   setPageTitle: () => {},
 });
@@ -120,6 +122,12 @@ interface SettingsRootProps extends WithoutStyles<
   error?: SettingsPageError;
   /** Below 816 px of page width, the header and body keep 8 px side gutters in place of 16. @default false */
   narrowGutters?: boolean;
+  /**
+   * The body takes the height left under the header, so content that grows
+   * (see `Tabs` `fill`) fits the window. Content taller than that space
+   * scrolls the page. @default false
+   */
+  fill?: boolean;
 }
 
 /**
@@ -133,6 +141,7 @@ function SettingsRoot({
   loading = false,
   error = false,
   narrowGutters = false,
+  fill = false,
   ...props
 }: SettingsRootProps) {
   // The header reports its title here, so the body's error state can name
@@ -145,6 +154,7 @@ function SettingsRoot({
         loading,
         error,
         narrowGutters,
+        fill,
         pageTitle,
         setPageTitle,
       }}
@@ -161,7 +171,15 @@ function SettingsRoot({
             narrowGutters && "@container/settings-page"
           )}
         >
-          <div {...props} />
+          <div
+            {...props}
+            // The header row takes its height and the body row the rest. A
+            // grid row stretches the body to a size it can resolve, and grows
+            // with content taller than the window.
+            className={
+              fill ? "min-h-full grid grid-rows-[auto_1fr]" : undefined
+            }
+          />
         </div>
       </div>
     </SettingsPageContext.Provider>
@@ -499,7 +517,7 @@ function SettingsBody({
   children,
   ...props
 }: SettingsBodyProps) {
-  const { animateEnter, loading, error, pageTitle } =
+  const { animateEnter, loading, error, fill, pageTitle } =
     useContext(SettingsPageContext);
   const strings = useOpalStrings();
   const content = error ? (
@@ -514,7 +532,10 @@ function SettingsBody({
   );
   const body = (
     <div
-      className="pb-18 px-4 @max-[51rem]/settings-page:px-2 flex flex-col w-full"
+      className={cn(
+        "pb-18 px-4 @max-[51rem]/settings-page:px-2 flex flex-col w-full",
+        fill && "min-h-full"
+      )}
       style={{ gap: spacingToRem(gap), paddingTop: spacingToRem(paddingTop) }}
       {...props}
     >
@@ -523,7 +544,7 @@ function SettingsBody({
   );
   // Only the content animates in; the error and loading states do not.
   return animateEnter && !error && !loading ? (
-    <Presence>{body}</Presence>
+    <Presence height={fill ? "full" : undefined}>{body}</Presence>
   ) : (
     body
   );

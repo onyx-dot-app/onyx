@@ -363,6 +363,7 @@ export default function CustomizeSkillPage({
       }
       tabs={tabs}
       tab={tab}
+      fill
       onTabChange={(next) =>
         unsaved.requestLeave(() =>
           navigation.go(
