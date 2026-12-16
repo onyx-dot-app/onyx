@@ -108,6 +108,7 @@ test("each need shows its state and the one action the member can take", async (
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[
         need("github", {
           integration_id: 7,
@@ -161,6 +162,7 @@ test("a need on a product that is off in its integration says so under its name"
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[
         need("Google", {
           integration_id: 3,
@@ -187,6 +189,7 @@ test("Set up of a product that is off opens the configuration of its integration
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[
         need("Google", {
           integration_id: 3,
@@ -256,6 +259,7 @@ test("a user who manages integrations sets up a missing server with its name and
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[need("linear", { can_set_up: true })]}
     />
   );
@@ -277,6 +281,7 @@ test("a group manager sets up a missing server on the admin page too", async () 
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[need("linear", { can_set_up: true })]}
     />
   );
@@ -295,6 +300,7 @@ test("Set up of a need on an integration that the member list leaves out opens t
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[
         need("linear", {
           integration_id: 4,
@@ -319,6 +325,7 @@ test("a need on an integration that the member list leaves out offers Set up onl
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[
         need("linear", {
           integration_id: 4,
@@ -352,6 +359,7 @@ test("a user who can set it up sets up a catalog entry that no integration serve
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[need("Slack", { catalog_key: "slack", can_set_up: true })]}
     />
   );
@@ -387,6 +395,7 @@ test("Connect turns the matching integration on and the row reads Connected", as
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[need("search", { integration_id: 3, ...NOT_CONNECTED })]}
       onChanged={onChanged}
     />
@@ -421,6 +430,7 @@ test("a sign-in that connects tells the plugin to refresh", async () => {
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[need("drive", { integration_id: 5, ...NOT_CONNECTED })]}
       onChanged={onChanged}
     />
@@ -451,6 +461,7 @@ test("a sign-in returns to the page as it shows, with its query", async () => {
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[need("drive", { ...NOT_CONNECTED, integration_id: 5 })]}
       onChanged={jest.fn()}
     />
@@ -474,6 +485,7 @@ test("on Admin, a row of an integration that the viewer can set up opens its adm
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[
         need("github", {
           integration_id: 7,
@@ -495,6 +507,7 @@ test("on Customize, a row of the member's integration opens its member page", as
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[need("github", { integration_id: 7, ...NOT_CONNECTED })]}
     />
   );
@@ -510,6 +523,7 @@ test("a row with no integration to open is not clickable", async () => {
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[
         need("Notion", { catalog_key: "notion", can_set_up: true }),
         need("linear", { can_set_up: true }),
@@ -545,6 +559,7 @@ test("Connect in a row connects without opening the integration", async () => {
   render(
     <PluginNeedList
       interactive
+      openRows
       needs={[need("search", { integration_id: 3, ...NOT_CONNECTED })]}
     />
   );

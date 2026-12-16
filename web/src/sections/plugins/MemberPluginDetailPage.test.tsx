@@ -278,6 +278,72 @@ test("turning on a plugin refreshes the states of its integration rows", async (
   );
 });
 
+test("rows open their integration on the Integrations tab, and stay passive in the turn-on dialog", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/plugins/${PLUGIN_ID}?tab=integrations`
+  );
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    enabled: false,
+    kind: "plugin",
+    plugin: {
+      manifest: null,
+      skills: [
+        { path: "skills/review", name: "review", description: "Review." },
+      ],
+      needs: [integrationNeed("search", 3, "not_connected", "never_connected")],
+      hooks: [],
+    },
+  });
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 3,
+        name: "Search",
+        auth_mode: "none",
+        auth_method: null,
+        access: makeAccess({
+          state: "not_connected",
+          reason: "never_connected",
+        }),
+      }),
+    ],
+    [`PUT /api/plugins/${PLUGIN_ID}/enabled`]: { ...plugin, enabled: true },
+  });
+  const user = setupUser();
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+  const tabRow = await screen.findByRole("row", { name: "Open search" });
+  expect(tabRow).toHaveAttribute("data-clickable", "true");
+
+  await user.click(screen.getByRole("button", { name: "Install" }));
+  const dialog = await screen.findByRole("dialog");
+  const dialogRow = await within(dialog).findByRole("row", {
+    name: /search/,
+  });
+  expect(
+    await within(dialogRow).findByRole("button", { name: "Connect Search" })
+  ).toBeInTheDocument();
+  expect(dialogRow).not.toHaveAttribute("data-clickable");
+  expect(dialogRow).not.toHaveAttribute("tabindex");
+  expect(dialogRow).toHaveAttribute("data-passive", "true");
+  await user.click(within(dialogRow).getByText("search"));
+  expect(window.location.pathname).toBe(`/app/customize/plugins/${PLUGIN_ID}`);
+
+  await user.click(within(dialog).getByRole("button", { name: "Done" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  );
+  await user.click(screen.getByRole("row", { name: "Open search" }));
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/customize/integrations/3")
+  );
+});
+
 test("the turn-on dialog lists only the integrations that are not connected", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const need = (

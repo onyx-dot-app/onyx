@@ -112,6 +112,9 @@ function NeedControl({
 interface PluginNeedListProps {
   needs: readonly PluginNeedView[];
   interactive: boolean;
+  /** A click on a row opens its integration. The plugin page's Integrations
+   * tab sets it; elsewhere, only the control in each row acts. */
+  openRows?: boolean;
   onChanged?: () => void;
 }
 
@@ -122,6 +125,7 @@ interface PluginNeedListProps {
 export default function PluginNeedList({
   needs,
   interactive,
+  openRows = false,
   onChanged,
 }: PluginNeedListProps) {
   const t = useTranslations("plugins.needs");
@@ -239,7 +243,7 @@ export default function PluginNeedList({
       columns={columns}
       getRowId={(row) => needKey(row.need)}
       onRowClick={(row) => row.href && navigation.go(row.href)}
-      canClickRow={(row) => interactive && row.href !== null}
+      canClickRow={(row) => interactive && openRows && row.href !== null}
       getRowLabel={(row) => integrationsCopy("open", { name: row.need.name })}
     />
   );
