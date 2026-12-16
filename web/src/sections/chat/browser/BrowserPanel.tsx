@@ -19,10 +19,10 @@ import {
 import {
   SvgArrowLeft,
   SvgArrowRight,
-  SvgGlobe,
   SvgMoreHorizontal,
   SvgTrash,
 } from "@opal/icons";
+import { SvgEmpty } from "@opal/illustrations";
 import { IconLoader } from "@opal/loaders";
 import { clearBrowserData, uploadBrowserFiles } from "@/lib/chat/browser/api";
 import type { BrowserStream } from "@/lib/chat/browser/hooks";
@@ -349,7 +349,7 @@ function BrowserStatus({ status, onRetry, onNewTab }: BrowserStatusProps) {
       case "blank":
         // As T3 Code's empty preview: the URL bar opens a page
         return {
-          icon: SvgGlobe,
+          icon: SvgEmpty,
           title: t("status.blank.title"),
           description: t("status.blank.description"),
         };

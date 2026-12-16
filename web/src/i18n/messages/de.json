@@ -14043,6 +14043,7 @@
         "completed": "Abgeschlossen in {elapsed}"
       },
       "view": {
+        "tag": "Subagent",
         "parent": "Subagent von",
         "parentOf": "Subagent von · {title}",
         "openParentChat": "Übergeordneten Chat öffnen",

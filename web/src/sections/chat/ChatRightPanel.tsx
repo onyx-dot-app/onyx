@@ -21,7 +21,7 @@ import {
   SvgFiles,
   SvgGlobe,
   SvgSearchMenu,
-  SvgSidebar,
+  SvgPanelRight,
 } from "@opal/icons";
 import { cn, richNodes } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
@@ -550,13 +550,14 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     };
   }, [open, workspace.page]);
   const toggle = sessionId !== null && (
-    // On the chat header's button line: 8px from the top, as its padding
-    // (a flex box, so no line box shifts it), 12px from the end
-    <Section width="fit" height="auto" className="absolute end-3 top-2 z-30">
+    // On the header's button line: its md buttons sit 12px from the top (a
+    // flex box, so no line box shifts it), 12px from the end
+    <Section width="fit" height="auto" className="absolute end-3 top-3 z-30">
       <Button
         ref={toggleRef}
-        icon={SvgSidebar}
+        icon={SvgPanelRight}
         prominence="tertiary"
+        size="md"
         aria-expanded={open}
         // Decides from what the user sees: the host can hide a panel
         // whose state is open, such as Sources without retrieval
@@ -624,7 +625,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   ? shownContent.preview.name
                   : t("filesTab.label")
           }
-          className="relative h-full w-full bg-background-neutral-00 border-s"
+          className="relative h-full w-full bg-background-tint-01 border-s"
         >
           {open && toggle}
           <OutputPanelLayout
@@ -694,6 +695,8 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                     dispatch({ type: "setSourcesSearch", search })
                   }
                   placeholder={t("sourcesTab.search.placeholder")}
+                  // The filters sit 4px under the search
+                  tight
                 />
               ) : browser.shown ? null : (
                 // The Files list has the search; a file or document tab
@@ -816,7 +819,11 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               ))}
             </div>
           </OutputPanelLayout>
-          <Section width="fit" height="auto" className="absolute end-12 top-2">
+          <Section
+            width="fit"
+            height="auto"
+            className="absolute end-10.5 top-3"
+          >
             {!layout.narrow && (
               <PanelSizeButton
                 full={full}

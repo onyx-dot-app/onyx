@@ -14043,6 +14043,7 @@
         "completed": "用时 {elapsed} 完成"
       },
       "view": {
+        "tag": "子智能体",
         "parent": "子智能体",
         "parentOf": "子智能体 · 上级：{title}",
         "openParentChat": "打开上级聊天",

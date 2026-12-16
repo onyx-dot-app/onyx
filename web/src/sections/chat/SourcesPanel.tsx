@@ -113,8 +113,9 @@ interface SourcesSectionProps {
 function SourcesSection({ title, children }: SourcesSectionProps) {
   return (
     <Section gap={0.25} alignItems="stretch" height="auto">
-      <div className="px-2 pt-1">
-        <Text as="p" font="secondary-action" color="text-03">
+      {/* A section title; it starts on the rows' icon edge. */}
+      <div className="px-2.5 pt-2">
+        <Text as="p" font="heading-section" color="text-03">
           {title}
         </Text>
       </div>
@@ -306,10 +307,17 @@ export const SourcesPanel = memo(function SourcesPanel({
       id={id}
       className={cn(
         "h-full w-full overflow-y-auto",
+        // Under the panel's search bar, the filters start 4px below it
+        !onClose && "px-2 pb-2",
         onClose && "bg-background-neutral-00 border-s"
       )}
     >
-      <Section gap={1} alignItems="stretch" height="auto" padding={2}>
+      <Section
+        gap={1}
+        alignItems="stretch"
+        height="auto"
+        padding={onClose ? 2 : 0}
+      >
         {onClose && (
           <Section
             flexDirection="row"
@@ -331,88 +339,96 @@ export const SourcesPanel = memo(function SourcesPanel({
           </Section>
         )}
         {available.length > 0 && (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            gap={0.5}
-            height="auto"
-          >
-            <Dropdown open={sourcesOpen} onOpenChange={setSourcesOpen}>
-              <Dropdown.Trigger asChild>
-                <SelectButton
-                  variant="select-filter"
-                  chevron
-                  size="md"
-                  icon={
-                    singleSource
-                      ? getSourceMetadata(singleSource).icon
-                      : SvgFilter
+          // The filters' icons line up with the search icon and the rows' icons.
+          <div className="ps-1">
+            {/* Filters sit 4px apart */}
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              gap={1}
+              height="auto"
+            >
+              <Dropdown open={sourcesOpen} onOpenChange={setSourcesOpen}>
+                <Dropdown.Trigger asChild>
+                  <SelectButton
+                    variant="select-filter"
+                    // tint-00 on the panel's tint-01
+                    prominence="secondary"
+                    chevron
+                    size="md"
+                    icon={
+                      singleSource
+                        ? getSourceMetadata(singleSource).icon
+                        : SvgFilter
+                    }
+                    state={sources.size > 0 ? "selected" : "empty"}
+                    onClear={() =>
+                      dispatch({ type: "setSourcesConnectors", connectors: [] })
+                    }
+                  >
+                    {sources.size === 0
+                      ? t("sourceFilter.all")
+                      : singleSource
+                        ? getSourceMetadata(singleSource).displayName
+                        : t("sourceFilter.count", { count: sources.size })}
+                  </SelectButton>
+                </Dropdown.Trigger>
+                <Dropdown.Data
+                  label={t("sourceFilter.all")}
+                  values={sources}
+                  onSelect={(option) => {
+                    const next = new Set(sources);
+                    if (!next.delete(option.value)) next.add(option.value);
+                    dispatch({
+                      type: "setSourcesConnectors",
+                      connectors: [...next],
+                    });
+                  }}
+                  items={available.map((source) => ({
+                    kind: "option",
+                    value: source,
+                    icon: getSourceMetadata(source).icon,
+                    title: getSourceMetadata(source).displayName,
+                  }))}
+                />
+              </Dropdown>
+              <Dropdown open={timeOpen} onOpenChange={setTimeOpen}>
+                <Dropdown.Trigger asChild>
+                  <SelectButton
+                    variant="select-filter"
+                    // tint-00 on the panel's tint-01
+                    prominence="secondary"
+                    chevron
+                    size="md"
+                    icon={SvgClock}
+                    state={time ? "selected" : "empty"}
+                    onClear={() =>
+                      dispatch({ type: "setSourcesUpdated", updated: null })
+                    }
+                  >
+                    {t(`timeFilter.${time ?? "all"}`)}
+                  </SelectButton>
+                </Dropdown.Trigger>
+                <Dropdown.Data
+                  label={t("timeFilter.all")}
+                  value={time ?? ""}
+                  onSelect={(option) =>
+                    dispatch({
+                      type: "setSourcesUpdated",
+                      updated:
+                        UPDATED_OPTIONS.find((o) => o === option.value) ?? null,
+                    })
                   }
-                  state={sources.size > 0 ? "selected" : "empty"}
-                  onClear={() =>
-                    dispatch({ type: "setSourcesConnectors", connectors: [] })
-                  }
-                >
-                  {sources.size === 0
-                    ? t("sourceFilter.all")
-                    : singleSource
-                      ? getSourceMetadata(singleSource).displayName
-                      : t("sourceFilter.count", { count: sources.size })}
-                </SelectButton>
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("sourceFilter.all")}
-                values={sources}
-                onSelect={(option) => {
-                  const next = new Set(sources);
-                  if (!next.delete(option.value)) next.add(option.value);
-                  dispatch({
-                    type: "setSourcesConnectors",
-                    connectors: [...next],
-                  });
-                }}
-                items={available.map((source) => ({
-                  kind: "option",
-                  value: source,
-                  icon: getSourceMetadata(source).icon,
-                  title: getSourceMetadata(source).displayName,
-                }))}
-              />
-            </Dropdown>
-            <Dropdown open={timeOpen} onOpenChange={setTimeOpen}>
-              <Dropdown.Trigger asChild>
-                <SelectButton
-                  variant="select-filter"
-                  chevron
-                  size="md"
-                  icon={SvgClock}
-                  state={time ? "selected" : "empty"}
-                  onClear={() =>
-                    dispatch({ type: "setSourcesUpdated", updated: null })
-                  }
-                >
-                  {t(`timeFilter.${time ?? "all"}`)}
-                </SelectButton>
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("timeFilter.all")}
-                value={time ?? ""}
-                onSelect={(option) =>
-                  dispatch({
-                    type: "setSourcesUpdated",
-                    updated:
-                      UPDATED_OPTIONS.find((o) => o === option.value) ?? null,
-                  })
-                }
-                items={UPDATED_OPTIONS.map((option) => ({
-                  kind: "option",
-                  value: option,
-                  icon: SvgClock,
-                  title: t(`timeFilter.${option}`),
-                }))}
-              />
-            </Dropdown>
-          </Section>
+                  items={UPDATED_OPTIONS.map((option) => ({
+                    kind: "option",
+                    value: option,
+                    icon: SvgClock,
+                    title: t(`timeFilter.${option}`),
+                  }))}
+                />
+              </Dropdown>
+            </Section>
+          </div>
         )}
         {shownCited.length > 0 && (
           <SourcesSection title={t("cited")}>

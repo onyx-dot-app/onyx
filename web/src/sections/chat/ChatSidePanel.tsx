@@ -39,10 +39,9 @@ type PanelShape = "closed" | "beside" | "covers";
  * once it has shut: not focusable and not announced.
  * Escape in it calls `onEscape`, and closing returns focus to the element
  * that had it when the panel opened, or that last switched what it shows.
- * Without a reserve, the width slides on open and close. With one, every
- * change applies in one frame, as T3 Code's panels do by default: a slide
- * would lay out the page beside the panel, and the panel's content, again on
- * each frame.
+ * The width slides on open, close and a switch to or from covering the
+ * page, at the sidebar's fold duration. A change of reserve alone, such as a
+ * window resize, applies in one frame.
  */
 export function ChatSidePanel({
   open,
@@ -59,7 +58,7 @@ export function ChatSidePanel({
   const [sliding, setSliding] = useState(false);
   if (slidShape !== shape) {
     setSlidShape(shape);
-    setSliding(reserve === undefined);
+    setSliding(true);
   }
   const endSlide = (event: TransitionEvent<HTMLDivElement>) => {
     if (event.target === event.currentTarget && event.propertyName === "width")
@@ -130,13 +129,13 @@ export function ChatSidePanel({
           ? cn(
               "visible",
               sliding &&
-                "transition-[width] ease-in-out duration-300 motion-reduce:transition-none",
+                "transition-[width] ease-in-out duration-(--duration-sidebar-fold) motion-reduce:transition-none",
               reserve === undefined && "w-100"
             )
           : cn(
               "w-0 invisible",
               sliding &&
-                "transition-[width,visibility] ease-in-out duration-300 motion-reduce:transition-none"
+                "transition-[width,visibility] ease-in-out duration-(--duration-sidebar-fold) motion-reduce:transition-none"
             ),
         className
       )}
@@ -146,12 +145,27 @@ export function ChatSidePanel({
           : undefined
       }
     >
-      {children}
+      {reserve !== undefined && !covers ? (
+        // At its full width and on the panel's end edge, so a slide
+        // reveals the content instead of laying it out again on each frame.
+        <div className="absolute inset-y-0 end-0" style={{ width: reserve }}>
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
   if (reserve === undefined) return panel;
   return (
-    <div className="h-full" style={{ width: open ? reserve : 0 }}>
+    <div
+      className={cn(
+        "h-full",
+        sliding &&
+          "transition-[width] ease-in-out duration-(--duration-sidebar-fold) motion-reduce:transition-none"
+      )}
+      style={{ width: open ? reserve : 0 }}
+    >
       {panel}
     </div>
   );

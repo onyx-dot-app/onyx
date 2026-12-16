@@ -113,7 +113,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/app?chatId=chat-1&subagent=agent-1");
 });
 
-test("the view shows the parent divider over the transcript, and the divider opens the parent", () => {
+test("the view shows the transcript and leaves the bar to the composer's place", () => {
   render(
     <SubagentView
       sessionId="chat-1"
@@ -123,11 +123,14 @@ test("the view shows the parent divider over the transcript, and the divider ope
     />
   );
 
-  const divider = screen.getByRole("button", { name: "Open parent chat" });
-  expect(divider).toHaveTextContent("Subagent of · Plan the launch");
   expect(screen.getByRole("button", { name: "the report" })).toBeVisible();
+  expect(screen.queryByTestId("subagent-bar")).toBeNull();
+});
 
-  act(() => divider.click());
+test("the bar's back button opens the parent", () => {
+  render(<SubagentBar sessionId="chat-1" agentId="agent-1" />);
+
+  act(() => screen.getByRole("button", { name: "Open parent" }).click());
   expect(shownSubagent()).toBeNull();
   expect(new URLSearchParams(window.location.search).get("chatId")).toBe(
     "chat-1"
