@@ -99,6 +99,7 @@ from onyx.auth.session_tokens import (
     physical_session_ttl_seconds,
     record_session_rejection,
 )
+from onyx.auth.setup_token import burn_setup_token, verify_first_admin_registration
 from onyx.auth.signup_rate_limit import enforce_signup_rate_limit
 from onyx.browser_extension.tokens import redeem_extension_token
 from onyx.configs.app_configs import (
@@ -889,6 +890,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     self.user_db = tenant_user_db
 
                 user_count = await get_user_count()
+                creates_first_admin = safe and not MULTI_TENANT and user_count == 0
+                if creates_first_admin:
+                    verify_first_admin_registration(request, user_create.email)
                 is_admin = (
                     user_count == 0
                     or user_create.email in get_default_admin_user_emails()
@@ -987,6 +991,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     await seed_pinned_personas_from_featured(
                         db_session=db_session, user=user
                     )
+                    if creates_first_admin:
+                        burn_setup_token()
                 remove_user_from_invited_users(user_create.email)
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)

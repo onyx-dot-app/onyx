@@ -23,6 +23,7 @@ from starlette.types import Lifespan
 
 from onyx import __version__
 from onyx.auth.schemas import UserCreate, UserRead, UserUpdate
+from onyx.auth.setup_token import announce_first_admin_setup
 from onyx.auth.users import (
     auth_backend,
     create_onyx_oauth_router,
@@ -60,6 +61,7 @@ from onyx.configs.app_configs import (
 from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import POSTGRES_WEB_APP_NAME, AuthBackend, CacheBackendType
 from onyx.configs.sandbox_configs import SANDBOX_FIRECRACKER_ENABLED
+from onyx.db.auth import get_live_users_count
 from onyx.db.engine.async_sql_engine import (
     get_sqlalchemy_async_engine,
     reset_sqlalchemy_async_engine,
@@ -503,6 +505,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
             seed_saml_provider_from_conf_dir(db_session)
             # No-op when env is unset or the row already matches.
             seed_jwt_settings_from_env()
+            announce_first_admin_setup(get_live_users_count(db_session) > 0)
             # set up the file store (e.g. create bucket if needed). On multi-tenant,
             # this is done via IaC
             get_default_file_store().initialize()

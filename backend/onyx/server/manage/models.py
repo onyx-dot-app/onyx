@@ -87,6 +87,8 @@ class AuthConfigResponse(BaseModel):
     password_require_digit: bool = False
     password_require_special_char: bool = False
     has_users: bool = True
+    # Single-tenant with no users: sign-up needs the setup link from the log.
+    requires_setup_token: bool = False
     oauth_enabled: bool = False
     # Kill switch (single-tenant). UI hint only, the backend guards enforce.
     password_auth_enabled: bool = True

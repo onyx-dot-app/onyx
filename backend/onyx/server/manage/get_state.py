@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from onyx import __version__
 from onyx.auth.magic_link import is_sso_only
+from onyx.auth.setup_token import SETUP_TOKEN_REQUIRED
 from onyx.auth.users import anonymous_user_enabled, user_needs_to_be_verified
 from onyx.configs.app_configs import (
     CLOUD_SIGNUP_CODES,
@@ -243,6 +244,7 @@ async def get_auth_type(response: Response) -> AuthConfigResponse:
         password_require_digit=security.password_require_digit,
         password_require_special_char=security.password_require_special_char,
         has_users=has_users,
+        requires_setup_token=SETUP_TOKEN_REQUIRED and not has_users,
         oauth_enabled=OAUTH_ENABLED,
         password_auth_enabled=security.password_auth_enabled,
         magic_link_enabled=MAGIC_LINK_ENABLED

@@ -1986,6 +1986,14 @@ DEV_MODE = os.environ.get("DEV_MODE", "").lower() == "true"
 
 INTEGRATION_TESTS_MODE = os.environ.get("INTEGRATION_TESTS_MODE", "").lower() == "true"
 
+# Single-tenant first admin. While no user exists, password sign-up needs this
+# setup token. Unset: the api_server makes one and logs a sign-up link with it.
+ONYX_SETUP_TOKEN = os.environ.get("ONYX_SETUP_TOKEN") or None
+# When set, only this email address can become the first admin.
+BOOTSTRAP_ADMIN_EMAIL = (
+    os.environ.get("BOOTSTRAP_ADMIN_EMAIL") or ""
+).strip().lower() or None
+
 # Tests only: the path of an integration catalog file that replaces the bundled
 # onyx/integrations/integration_catalog.json, so the catalog's products are the
 # servers of a mock MCP vendor. Never set it in a deployment.

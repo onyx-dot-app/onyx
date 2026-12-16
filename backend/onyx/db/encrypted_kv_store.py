@@ -27,6 +27,18 @@ def upsert_encrypted_kv(key: str, value: dict[str, Any]) -> None:
         db_session.commit()
 
 
+def insert_encrypted_kv_if_absent(key: str, value: dict[str, Any]) -> None:
+    """Keep the stored value when ``key`` exists, so concurrent first writers
+    agree on one value."""
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            pg_insert(EncryptedKeyValueStore)
+            .values(key=key, value=value)
+            .on_conflict_do_nothing(index_elements=["key"])
+        )
+        db_session.commit()
+
+
 def load_encrypted_kv(key: str) -> JSON_ro:
     with get_session_with_current_tenant() as db_session:
         obj = db_session.query(EncryptedKeyValueStore).filter_by(key=key).first()
