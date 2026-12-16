@@ -20,7 +20,7 @@ Set these in **Admin Panel → Organization → Security & Hardening**, in the *
 
 - **Restrict Open Sign-Up**: only invited users can create an account.
 - **Allowed Email Domains**: only emails on these domains can sign up or sign in. You can also set `VALID_EMAIL_DOMAINS` as a comma-separated list in the environment.
-- **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider. It does not turn on if an admin set it before that sign-in, or if the deployment had a provider before this default was added. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login).
+- **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider. It does not turn on if an admin set it before that sign-in, or if the deployment had a provider before this default was added. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login). To set it at deploy time, set `PASSWORD_AUTH_ENABLED=false` in the environment. The environment value wins over the admin setting.
 
 ## Password Requirements
 

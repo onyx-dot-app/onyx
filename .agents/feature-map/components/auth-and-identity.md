@@ -154,7 +154,12 @@ before `oauth_callback` runs.
 only way in. With "Disable Password Login & Signup" on, both routes refuse with
 `MAGIC_LINK_USE_SSO` (`onyx/auth/magic_link.py:is_sso_only`), since a link would
 get around the identity provider. The routes read the setting strictly and
-answer 503 when the read fails, because the fallback defaults allow passwords.
+answer 503 when the read fails, because the fallback defaults allow passwords
+unless `PASSWORD_AUTH_ENABLED` pins them off. That env var
+(`onyx/configs/app_configs.py`) pins the setting on single-tenant: it wins over
+the stored override in `server/security/store.py:merge_with_env` and in the
+fallback defaults, `env_pinned_active_fields` reports it so the PUT refuses edits
+and the admin toggle is locked, and the no-SSO lockout check skips it.
 The request route refuses an address on its domain alone: disposable or
 disallowed domains, and free-mail on the playground. For every other address the
 answer does not show whether it has an account, so nothing leaks before the
