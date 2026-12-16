@@ -643,3 +643,29 @@ test("reflow that clamps a held view to a new end preserves reading", async () =
   await grow(100);
   expect(container.scrollTop).toBe(650);
 });
+
+test.each([
+  { clientLeft: 0, clientX: 490 },
+  { clientLeft: 20, clientX: 10 },
+])(
+  "a drag in the scrollbar at x=$clientX resumes following during growth",
+  async ({ clientLeft, clientX }) => {
+    const { container, userScroll, grow, settleInput } = renderChat();
+    Object.defineProperties(container, {
+      clientLeft: { value: clientLeft },
+      clientWidth: { value: 480 },
+    });
+    userScroll(400);
+    settleInput();
+    fireEvent(
+      container,
+      new MouseEvent("pointerdown", { clientX, bubbles: true })
+    );
+    await grow(100, 300);
+    expect(container.scrollTop).toBe(700);
+    fireEvent.pointerUp(window);
+    settleInput();
+    await grow(40);
+    expect(container.scrollTop).toBe(740);
+  }
+);

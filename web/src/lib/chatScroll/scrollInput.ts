@@ -15,7 +15,7 @@ const INPUT_IDLE_MS = 180;
 export function listenForScrollInput(
   view: HTMLElement,
   interrupt: () => void,
-  onScroll: () => void,
+  onScroll: (user: boolean) => boolean,
   settle: () => void
 ) {
   const listeners = new AbortController();
@@ -23,12 +23,18 @@ export function listenForScrollInput(
   let held = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let moved = false;
-  const active = () => held || timer !== undefined;
-  const finish = () => {
-    if (held || !active()) return;
+  const scrolling = () => timer !== undefined;
+  const active = () => held || scrolling();
+  const reset = () => {
     clearTimeout(timer);
     timer = undefined;
     moved = false;
+  };
+  const finish = () => {
+    if (held || !scrolling()) return;
+    // The compositor can move before the final scroll event arrives.
+    onScroll(true);
+    reset();
     settle();
   };
   const arm = () => {
@@ -41,13 +47,22 @@ export function listenForScrollInput(
   };
   const release = () => {
     if (!held) return;
-    // A layout adjustment can become visible before its scroll event.
-    // Read the final position while it still belongs to this pointer.
-    onScroll();
+    onScroll(scrolling());
     held = false;
-    arm();
+    if (scrolling()) arm();
+    else settle();
   };
-  view.addEventListener("scroll", onScroll, options);
+  view.addEventListener(
+    "scroll",
+    () => {
+      const user = scrolling();
+      if (onScroll(user) && user) {
+        moved = true;
+        arm();
+      }
+    },
+    options
+  );
   view.addEventListener(
     "wheel",
     (event) => {
@@ -69,12 +84,33 @@ export function listenForScrollInput(
     },
     options
   );
-  view.addEventListener("focusin", start, options);
+  view.addEventListener(
+    "focusin",
+    () => {
+      if (!held) start();
+    },
+    options
+  );
   view.addEventListener(
     "pointerdown",
-    () => {
+    (event) => {
       held = true;
-      start();
+      reset();
+      interrupt();
+      // Native scrollbar drags may never dispatch pointermove. clientLeft
+      // includes a left-side scrollbar in right-to-left layouts.
+      if (event.target === view) {
+        const x =
+          event.clientX - view.getBoundingClientRect().left - view.clientLeft;
+        if (x < 0 || x >= view.clientWidth) arm();
+      }
+    },
+    options
+  );
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      if (held && event.movementY) arm();
     },
     options
   );
@@ -93,15 +129,7 @@ export function listenForScrollInput(
     get held() {
       return held;
     },
-    moved() {
-      moved = true;
-      arm();
-    },
-    reset() {
-      clearTimeout(timer);
-      timer = undefined;
-      moved = false;
-    },
+    reset,
     dispose() {
       listeners.abort();
       clearTimeout(timer);

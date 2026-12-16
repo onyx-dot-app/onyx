@@ -58,7 +58,6 @@ export default function WindowedRow({
 }: WindowedRowProps) {
   const scrollContainer = useOptionalScrollContainer();
   const dynamicConversations = useContext(DynamicConversationsContext);
-  const scrollContainerRef = scrollContainer?.scrollContainerRef;
   const adjustAnchor = scrollContainer?.adjustAnchor;
   const observeNearViewport = scrollContainer?.observeNearViewport;
   const rowRef = useRef<HTMLDivElement>(null);
@@ -90,9 +89,8 @@ export default function WindowedRow({
   }, [observeNearViewport, dynamicConversations]);
 
   useEffect(() => {
-    const root = scrollContainerRef?.current;
     const row = rowRef.current;
-    if (!root || !row) return;
+    if (!adjustAnchor || !row) return;
 
     const nativeAnchoring = CSS.supports("overflow-anchor", "auto");
     let previousHeight = row.offsetHeight;
@@ -102,16 +100,11 @@ export default function WindowedRow({
       const delta = height - previousHeight;
       previousHeight = height;
       heightCache.set(id, height);
-      if (delta === 0 || nativeAnchoring) return;
-
-      const previousBottom = row.getBoundingClientRect().bottom - delta;
-      if (previousBottom <= root.getBoundingClientRect().top) {
-        adjustAnchor?.(row, delta);
-      }
+      if (delta !== 0 && !nativeAnchoring) adjustAnchor(row, delta);
     });
     observer.observe(row);
     return () => observer.disconnect();
-  }, [scrollContainerRef, adjustAnchor, heightCache, id]);
+  }, [adjustAnchor, heightCache, id]);
 
   return (
     <div

@@ -13,6 +13,41 @@ export function atEnd(position: ReturnType<typeof measure>) {
   return position.gap < 1;
 }
 
+export interface RowChange {
+  delta: number;
+  scrollTop: number;
+}
+
+/** Compare the reader and the rows in the same, pre-resize coordinates.
+ * Each row's new bottom includes its own growth and that of all earlier rows. */
+export function anchorCorrection(
+  view: HTMLElement,
+  changes: ReadonlyMap<HTMLElement, RowChange>
+): number {
+  if (!changes.size) return 0;
+  const currentTop = view.scrollTop;
+  const origin = view.getBoundingClientRect().top - currentTop;
+  const rows = [];
+  for (const [row, change] of changes) {
+    if (view.contains(row)) {
+      rows.push({
+        ...change,
+        bottom: row.getBoundingClientRect().bottom - origin,
+      });
+    }
+  }
+  // ResizeObserver delivery order need not match visual order.
+  rows.sort((a, b) => a.bottom - b.bottom);
+  let shift = 0;
+  let correction = 0;
+  for (const { bottom, delta, scrollTop } of rows) {
+    shift += delta;
+    const originalBottom = bottom - shift;
+    if (originalBottom <= Math.min(scrollTop, currentTop)) correction += delta;
+  }
+  return correction;
+}
+
 export function footerHeight(content: HTMLElement): number {
   let height = 0;
   for (

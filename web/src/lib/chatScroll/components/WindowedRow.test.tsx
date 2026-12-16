@@ -56,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   global.IntersectionObserver = originalIntersectionObserver;
   global.ResizeObserver = originalResizeObserver;
 });
@@ -99,56 +100,100 @@ test("a row mounted while the chat was short stays mounted once the chat grows",
 
 test.each([
   { top: 100, expected: 100 },
-  { top: 160, expected: 160 },
+  { top: 140, expected: 140 },
+  { top: 160, expected: 190 },
   { top: 250, expected: 280 },
+  { top: 330, expected: 380 },
   { top: 500, expected: 550 },
 ])(
-  "only rows still above the reader at $top adjust the final position",
+  "resizing two rows preserves the original content at offset $top",
   ({ top, expected }) => {
-    jest.spyOn(CSS, "supports").mockReturnValue(false);
-    const heights = new Map<string, number>();
-    render(
-      <ChatScrollContainer>
-        <WindowedRow id="message-1" pinned heightCache={heights}>
-          First
-        </WindowedRow>
-        <WindowedRow id="message-2" pinned heightCache={heights}>
-          Second
-        </WindowedRow>
-      </ChatScrollContainer>
-    );
-    const view = screen.getByTestId("chat-scroll-container");
-    Object.defineProperties(view, {
-      clientHeight: { value: 400 },
-      scrollHeight: { value: 1200 },
-    });
-    view.scrollTo = (options?: number | ScrollToOptions) => {
-      if (typeof options === "object") view.scrollTop = options.top ?? 0;
-    };
-    fireEvent.pointerDown(view);
-    view.scrollTop = 600;
-    fireEvent.scroll(view);
-
-    const resize = (row: HTMLElement, offset: number, height: number) => {
-      Object.defineProperty(row, "offsetHeight", {
-        configurable: true,
-        value: height,
-      });
-      jest
-        .spyOn(row, "getBoundingClientRect")
-        .mockImplementation(
-          () => new DOMRect(0, offset - view.scrollTop, 500, height)
-        );
-      act(() => resizeCallbacks.get(row)?.());
-    };
-    resize(screen.getByText("First"), 150, 10);
-    resize(screen.getByText("First"), 150, 30);
-    resize(screen.getByText("Second"), 350, 20);
+    const { view, resize, release } = renderResizingChat();
+    resize("First", 10);
+    resize("First", 30);
+    resize("Second", 20);
     expect(view.scrollTop).toBe(600);
-    view.scrollTop = top;
-    fireEvent.scroll(view);
-    fireEvent.pointerUp(window);
-    fireEvent(view, new Event("scrollend"));
+    release(top);
     expect(view.scrollTop).toBe(expected);
   }
 );
+
+test.each([
+  { growth: [100], top: 600, expected: 700 },
+  { growth: [60, 100], top: 600, expected: 700 },
+  { growth: [100, 0], top: 600, expected: 600 },
+  { growth: [100], top: 550, expected: 550 },
+  { growth: [-40], top: 580, expected: 580 },
+])(
+  "a row ending at 590 with changes $growth keeps the reader at $top anchored",
+  ({ growth, top, expected }) => {
+    const { view, resize, release } = renderResizingChat();
+    for (const delta of growth) resize("Third", delta);
+    release(top);
+    expect(view.scrollTop).toBe(expected);
+  }
+);
+
+function renderResizingChat() {
+  jest.spyOn(CSS, "supports").mockReturnValue(false);
+  const heights = new Map<string, number>();
+  const rows = [
+    { name: "First", bottom: 150, delta: 0 },
+    { name: "Second", bottom: 320, delta: 0 },
+    { name: "Third", bottom: 590, delta: 0 },
+  ];
+  jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(50);
+  render(
+    <ChatScrollContainer>
+      {rows.map((row) => (
+        <WindowedRow key={row.name} id={row.name} pinned heightCache={heights}>
+          {row.name}
+        </WindowedRow>
+      ))}
+    </ChatScrollContainer>
+  );
+  const view = screen.getByTestId("chat-scroll-container");
+  Object.defineProperties(view, {
+    clientHeight: { value: 400 },
+    scrollHeight: { value: 1200 },
+  });
+  view.scrollTo = (options?: number | ScrollToOptions) => {
+    if (typeof options === "object") view.scrollTop = options.top ?? 0;
+  };
+  for (const [index, row] of rows.entries()) {
+    const element = screen.getByText(row.name);
+    Object.defineProperty(element, "offsetHeight", {
+      get: () => 50 + row.delta,
+    });
+    jest.spyOn(element, "getBoundingClientRect").mockImplementation(() => {
+      const shift = rows
+        .slice(0, index)
+        .reduce((sum, prior) => sum + prior.delta, 0);
+      return new DOMRect(
+        0,
+        row.bottom - 50 + shift - view.scrollTop,
+        500,
+        50 + row.delta
+      );
+    });
+  }
+  fireEvent.wheel(view);
+  view.scrollTop = 600;
+  fireEvent.scroll(view);
+  fireEvent.pointerDown(view);
+  return {
+    view,
+    resize(name: string, delta: number) {
+      const row = rows.find((item) => item.name === name);
+      if (!row) throw new Error(name);
+      row.delta = delta;
+      act(() => resizeCallbacks.get(screen.getByText(name))?.());
+    },
+    release(top: number) {
+      view.scrollTop = top;
+      fireEvent.scroll(view);
+      fireEvent.pointerUp(window);
+      fireEvent(view, new Event("scrollend"));
+    },
+  };
+}

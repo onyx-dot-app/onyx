@@ -1,9 +1,11 @@
 import { smoothScroll } from "@opal/utils";
 import { revealRow } from "@/lib/chatScroll/reveal";
 import {
+  anchorCorrection,
   atEnd,
   measure,
   observeChatLayout,
+  type RowChange,
   showJumpButton,
   TURN_TOP_OFFSET_PX,
 } from "@/lib/chatScroll/scrollGeometry";
@@ -36,7 +38,7 @@ export function createScrollController(
   let mode: Mode = "following";
   let previous = measure(view);
   let width = view.clientWidth;
-  const pendingAnchors = new Map<HTMLElement, number>();
+  const pendingAnchors = new Map<HTMLElement, RowChange>();
   let glide: AbortController | undefined;
   let reveal: { cancel?: () => void } | undefined;
   let frame: number | undefined;
@@ -63,31 +65,22 @@ export function createScrollController(
   }
 
   // Every automatic correction, including a deferred resize, passes here.
-  function reconcile({ completedJump = false, anchorDelta = 0 } = {}) {
+  function reconcile(completedJump = false) {
     const position = measure(view);
     const resized = width !== view.clientWidth;
     // Growth below a reader changes the distance to the end without a
     // scroll event. Keep the baseline current for their next gesture.
     if (position.top === previous.top) previous = position;
     const scrolling = input.active();
-    if (pendingAnchors.size && (!scrolling || !options.autoScroll)) {
-      // The reader may have passed a resized row before the gesture ended.
-      // Only measure rows at settlement, never on each step of a fling.
-      const viewportTop = scrolling ? null : view.getBoundingClientRect().top;
-      for (const [row, delta] of pendingAnchors) {
-        if (
-          viewportTop === null ||
-          (content.contains(row) &&
-            row.getBoundingClientRect().bottom <= viewportTop)
-        ) {
-          anchorDelta += delta;
-        }
-      }
-    }
-    const anchoredTop = Math.max(
-      0,
-      Math.min(position.end, position.top + anchorDelta)
-    );
+    const anchorDelta =
+      scrolling && (mode !== "following" || options.autoScroll)
+        ? 0
+        : anchorCorrection(view, pendingAnchors);
+    // The browser already clamps a shrinking range at the end.
+    const anchoredTop =
+      anchorDelta < 0 && atEnd(position)
+        ? position.top
+        : Math.max(0, Math.min(position.end, position.top + anchorDelta));
     const needsFollow =
       mode === "following" && !reveal && position.end - anchoredTop >= 1;
     // An explicit jump includes growth during its glide. The user's
@@ -127,14 +120,10 @@ export function createScrollController(
     reveal = undefined;
   }
 
-  const input = listenForScrollInput(view, cancelMotion, onScroll, () => {
-    // The compositor can move before the main thread receives scroll.
-    recordPosition(true);
-    reconcile();
-  });
+  const input = listenForScrollInput(view, cancelMotion, onScroll, reconcile);
   const layout = observeChatLayout(view, content, schedule);
 
-  function recordPosition(user: boolean) {
+  function onScroll(user: boolean) {
     const position = measure(view);
     const delta = position.top - previous.top;
     // Anchoring moves the end by the same amount. A shrink can also clamp
@@ -142,23 +131,13 @@ export function createScrollController(
     const anchored =
       position.end !== previous.end &&
       Math.abs(position.gap - previous.gap) < 1;
-    // A reflow can grow rows above and shrink rows below a held pointer.
-    // Reaching a moving boundary alone does not show a drag to the end.
-    const clamped =
-      atEnd(position) &&
-      (position.end < previous.top ||
-        (input.held && position.end !== previous.end));
+    const clamped = atEnd(position) && position.end < previous.top;
     previous = position;
     if (user && delta !== 0 && !anchored && !clamped && !reveal && !glide) {
       mode = atEnd(position) ? "following" : "reading";
     }
+    if (delta !== 0) schedule();
     return delta !== 0;
-  }
-
-  function onScroll() {
-    const active = input.active();
-    if (recordPosition(active) && active) input.moved();
-    schedule();
   }
 
   function update(next: Options) {
@@ -230,7 +209,7 @@ export function createScrollController(
       glide = undefined;
       mode = destination;
       previous = measure(view);
-      reconcile({ completedJump: destination === "following" });
+      reconcile(destination === "following");
     });
   }
 
@@ -278,13 +257,11 @@ export function createScrollController(
     scrollToBottom: (behavior: ScrollBehavior = "smooth") => navigate(behavior),
     scrollToNewTurn: () => navigate("smooth", options.anchorSelector),
     adjustAnchor(row: HTMLElement, delta: number) {
-      // A shrink at the end has already been clamped by the browser.
-      if (glide || (delta < 0 && atEnd(measure(view)))) return;
-      if (input.active()) {
-        pendingAnchors.set(row, (pendingAnchors.get(row) ?? 0) + delta);
-      } else {
-        reconcile({ anchorDelta: delta });
-      }
+      if (glide) return;
+      const pending = pendingAnchors.get(row);
+      if (pending) pending.delta += delta;
+      else pendingAnchors.set(row, { delta, scrollTop: view.scrollTop });
+      if (!input.active()) reconcile();
     },
     releaseFollowing() {
       cancelMotion();
