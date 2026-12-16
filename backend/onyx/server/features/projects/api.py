@@ -207,8 +207,9 @@ def upload_user_files(
     skip_indexing: bool = Form(
         False,
         description=(
-            "Store the files as SKIPPED and do not index them, e.g. images"
-            " uploaded only as image references for the Ingestion API."
+            "Store each accepted file as SKIPPED and do not index it, e.g."
+            " images uploaded only as image references for the Ingestion API."
+            " Rejected files are still rejected."
         ),
     ),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),

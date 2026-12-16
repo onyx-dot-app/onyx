@@ -19,8 +19,9 @@
   file shows "processing" until indexing finishes. A file
   that is too large, has too many tokens, has a password, or has no
   extractable text is rejected with a reason. Spreadsheets over the token limit
-  are accepted but not indexed, and so is every file of an upload sent with
-  `skip_indexing` (for example, images used only as Ingestion API references).
+  are accepted but not indexed, and so is every accepted file of an upload sent
+  with `skip_indexing` (for example, images used only as Ingestion API
+  references). `skip_indexing` does not change which files are rejected.
 - **An image** goes to the model as an image. Images inside a PDF, DOCX or
   PPTX are described by a vision model at indexing time, when an admin turns
   image analysis on. No step does OCR. A PDF image extraction failure is logged;

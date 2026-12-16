@@ -13481,7 +13481,7 @@ export interface components {
             incognito_session_id?: string | null;
             /**
              * Skip Indexing
-             * @description Store the files as SKIPPED and do not index them, e.g. images uploaded only as image references for the Ingestion API.
+             * @description Store each accepted file as SKIPPED and do not index it, e.g. images uploaded only as image references for the Ingestion API. Rejected files are still rejected.
              * @default false
              */
             skip_indexing: boolean;
