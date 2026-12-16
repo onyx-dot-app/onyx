@@ -2350,9 +2350,7 @@ def _get_openrouter_models_response(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        response = _model_discovery_request(
-            "GET", url, headers=headers, timeout=10.0
-        )
+        response = _model_discovery_request("GET", url, headers=headers, timeout=10.0)
         response.raise_for_status()
         return response.json()
     except SSRFException as e:
@@ -2575,9 +2573,7 @@ def get_lm_studio_available_models(
         headers["Authorization"] = f"Bearer {api_key}"
 
     try:
-        response = _model_discovery_request(
-            "GET", url, headers=headers, timeout=10.0
-        )
+        response = _model_discovery_request("GET", url, headers=headers, timeout=10.0)
         response.raise_for_status()
         response_json = response.json()
     except SSRFException as e:
@@ -2766,9 +2762,7 @@ def _get_openai_compatible_models_response(
         headers.pop("Authorization")
 
     try:
-        response = _model_discovery_request(
-            "GET", url, headers=headers, timeout=10.0
-        )
+        response = _model_discovery_request("GET", url, headers=headers, timeout=10.0)
         response.raise_for_status()
         return response.json()
     except SSRFException as e:

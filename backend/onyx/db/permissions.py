@@ -38,7 +38,6 @@ def parse_permission_values(values: Iterable[str]) -> list[Permission]:
     return parsed
 
 
-
 def holds_granted_permission(
     user_id: Any, permission: Permission
 ) -> ColumnElement[bool]:
@@ -53,6 +52,7 @@ def holds_granted_permission(
         grant.c.permission == permission,
         grant.c.is_deleted.is_(False),
     )
+
 
 def account_derived_permissions(
     account_type: AccountType, in_any_group: bool

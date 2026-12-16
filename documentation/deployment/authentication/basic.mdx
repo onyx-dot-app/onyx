@@ -6,7 +6,8 @@ icon: "user-lock"
 
 Email and password sign-in is always on in Onyx.
 
-- The first user who signs up becomes the admin. With [email verification](#email-verification) on, the first user who verifies their email address becomes the admin.
+- The first user who signs up becomes the admin. With [email verification](#email-verification) on,
+  the first user who verifies their email address becomes the admin.
 - Every later user signs up with an email and password, or signs in with SSO if you add a provider.
 - Admins invite users and approve requests at **Admin Panel → Permissions → Users**.
 
@@ -22,10 +23,11 @@ Set these in **Admin Panel → Organization → Security & Hardening**, in the *
 - **Restrict Open Sign-Up**: only invited users can create an account.
 - **Allowed Email Domains**: only emails on these domains can sign up or sign in. You can also set `VALID_EMAIL_DOMAINS` as a comma-separated list in the environment.
 - **Disable Password Login & Signup**: everyone signs in and registers through SSO only.
-  Requires at least one enabled SSO provider. To set it at deploy time, set `PASSWORD_AUTH_ENABLED=false` in the environment.
-  The environment value wins over the admin setting, and Onyx does not check for an enabled SSO provider.
-  Configure an SSO provider and test sign-in through it first.
-  See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login--signup) for the accepted values.
+  Requires at least one enabled SSO provider. To set it at deploy time,
+  set `PASSWORD_AUTH_ENABLED=false` in the environment. The environment value wins over the admin setting,
+  and Onyx does not check for an enabled SSO provider. Configure an SSO provider and test sign-in through it first.
+  See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login--signup)
+  for the accepted values.
 
 ## Password Requirements
 
@@ -52,10 +54,13 @@ Onyx needs an SMTP server to send the verification email.
 With verification on, a self-hosted deployment gives admin access only to a verified account:
 
 - An account that is not verified cannot use Onyx or the API, and it is not an admin.
-- The first account to verify its email address becomes the admin. An account that verifies after an admin exists becomes a basic user.
+- The first account to verify its email address becomes the admin.
+  An account that verifies after an admin exists becomes a basic user.
 - Onyx checks the **Allowed Email Domains** again when a user verifies.
 
-Without verification, the first account to sign up becomes the admin, even if the person does not own that email address. Turn verification on, or create the admin account before you make the deployment reachable.
+Without verification, the first account to sign up becomes the admin,
+even if the person does not own that email address. Turn verification on,
+or create the admin account before you make the deployment reachable.
 
 <Tabs>
   <Tab title="Docker Compose">

@@ -141,7 +141,6 @@ def test_ssrf_safe_get_refuses_a_redirect_to_the_cluster_api() -> None:
     assert calls == ["https://public.example.test/"]
 
 
-
 def test_cluster_api_addresses_come_from_the_pod_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

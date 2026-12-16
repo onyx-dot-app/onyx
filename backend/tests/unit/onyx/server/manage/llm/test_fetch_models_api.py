@@ -39,7 +39,8 @@ def _patch_discovery() -> Iterator[MagicMock]:
     transport = MagicMock()
 
     def _send(method: str, url: str, **kwargs: Any) -> Any:
-        return getattr(transport, method.lower())(url, **kwargs)
+        send = transport.post if method == "POST" else transport.get
+        return send(url, **kwargs)
 
     with patch(
         "onyx.server.manage.llm.api._model_discovery_request", side_effect=_send
@@ -1468,7 +1469,9 @@ class TestGetLitellmAvailableModels:
         with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.status_code = 401
-            mock_get.side_effect = requests.HTTPError("Unauthorized", response=mock_response)
+            mock_get.side_effect = requests.HTTPError(
+                "Unauthorized", response=mock_response
+            )
 
             request = LitellmModelsRequest(
                 api_base="http://localhost:4000",
@@ -1486,7 +1489,9 @@ class TestGetLitellmAvailableModels:
         with _patch_discovery_get() as mock_get:
             mock_response = MagicMock()
             mock_response.status_code = 404
-            mock_get.side_effect = requests.HTTPError("Not Found", response=mock_response)
+            mock_get.side_effect = requests.HTTPError(
+                "Not Found", response=mock_response
+            )
 
             request = LitellmModelsRequest(
                 api_base="http://localhost:4000",
