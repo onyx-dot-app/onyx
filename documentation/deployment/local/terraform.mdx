@@ -221,7 +221,9 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
 </ParamField>
 
 <ParamField path="node_imds_hop_limit" default="1" type="number">
-  The instance metadata (IMDSv2) hop limit on the main, document-index, and GPU nodes. With `1`, pods cannot get the node IAM role credentials from the instance metadata service. Set `2` only if a pod must use the node role. A change replaces the nodes of each node group, as the update policy of the node group allows.
+  The instance metadata (IMDSv2) hop limit on the main, document-index, and GPU nodes. With `1`, pods on the pod network cannot get the node IAM role credentials from the instance metadata service. Pods with `hostNetwork: true` can still get them. Set `2` only if a pod must use the node role. A change replaces the nodes of each node group, as the update policy of the node group allows.
+
+  On an existing cluster with hop limit `2`, apply two times: first with `node_imds_hop_limit = 2`, then without it. The first apply gives the AWS Load Balancer Controller its VPC ID and region before the nodes change. See the [module README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modules/aws/README.md#imds-hop-limit-1-on-all-node-groups).
 </ParamField>
 
 ### Database & cache

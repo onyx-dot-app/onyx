@@ -307,7 +307,7 @@ By default, node groups require IMDSv2. A group in `eks_managed_node_groups` tha
 `metadata_options` keeps them. `node_imds_hop_limit` sets the hop limit on the main,
 document-index, and GPU node groups, and on each group in `eks_managed_node_groups` that does not
 set its own `metadata_options`. With the default of 1, pods on the pod network cannot get the
-node IAM role credentials from IMDS. The sandbox node groups always use 1.
+node IAM role credentials from IMDS. Pods with `hostNetwork: true` still can. The sandbox node groups always use 1.
 
 The AWS Load Balancer Controller gets `vpcId` and `region` from the module, so it does not read
 them from IMDS. Pods that use IRSA do not use IMDS for credentials. If one of your pods needs the
