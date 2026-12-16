@@ -456,7 +456,7 @@ export default function SecurityHardeningPage() {
                 </>
               )}
 
-              {showPasswordLockdown && pinnedFields && (
+              {showPasswordLockdown && (
                 <ToggleRow
                   title={t("authentication.passwordLockdown.title")}
                   description={t("authentication.passwordLockdown.description")}
@@ -464,7 +464,10 @@ export default function SecurityHardeningPage() {
                   onCheckedChange={(checked) =>
                     void saveSettings({ password_auth_enabled: !checked })
                   }
-                  disabled={pinnedFields.includes("password_auth_enabled")}
+                  disabled={
+                    !pinnedFields ||
+                    pinnedFields.includes("password_auth_enabled")
+                  }
                 />
               )}
             </Section>
