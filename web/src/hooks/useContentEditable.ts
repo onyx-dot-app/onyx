@@ -41,11 +41,13 @@ import {
 import {
   breakListLine,
   decorateMarks,
+  deleteTaskBoxAtCaret,
   indentListLine,
+  leaveTaskBoxes,
   linkTarget,
   readTaskBoxes,
   sameTaskBoxes,
-  taskBoxOf,
+  selectedTaskBoxes,
   toggleMark,
   toggleTaskBox,
   type TaskBox,
@@ -134,6 +136,8 @@ export interface UseContentEditableReturn {
   /** The task boxes in the input, in text order, with their places in the
    *  wrapper. */
   taskBoxes: TaskBox[];
+  /** Checks or clears a task box of the input. */
+  toggleTask: (box: TaskBox) => void;
   /** The paste tile that the keyboard or a click on it opened. */
   tilePopover: PasteTileData | null;
   dismissTilePopover: () => void;
@@ -186,7 +190,14 @@ export function useContentEditable({
   const measureTaskBoxes = useCallback(() => {
     const el = ref.current;
     const wrapper = wrapperRef.current;
-    const next = el && wrapper ? readTaskBoxes(el, wrapper) : [];
+    let next = el && wrapper ? readTaskBoxes(el, wrapper) : [];
+    if (el && next.length) {
+      const selected = selectedTaskBoxes(el);
+      next = next.map((box) => ({
+        ...box,
+        selected: selected.has(box.element),
+      }));
+    }
     setTaskBoxes((current) => (sameTaskBoxes(current, next) ? current : next));
   }, [wrapperRef]);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
@@ -469,6 +480,32 @@ export function useContentEditable({
     [pushUndoSnapshot, syncFromDOM, resize]
   );
 
+  const toggleTask = useCallback(
+    (box: TaskBox) => {
+      const el = ref.current;
+      if (!el?.isContentEditable || !el.contains(box.element)) return;
+      pushUndoSnapshot();
+      toggleTaskBox(box.element);
+      syncFromDOM();
+    },
+    [pushUndoSnapshot, syncFromDOM]
+  );
+
+  // The caret steps over a task box and its space as one unit, and a box in
+  // the selected text shows as selected.
+  useEffect(() => {
+    let focus: number | null = null;
+    function keepCaretOutOfTaskBoxes() {
+      const el = ref.current;
+      if (!el || isComposingRef.current) return;
+      focus = leaveTaskBoxes(el, focus);
+      measureTaskBoxes();
+    }
+    document.addEventListener("selectionchange", keepCaretOutOfTaskBoxes);
+    return () =>
+      document.removeEventListener("selectionchange", keepCaretOutOfTaskBoxes);
+  }, [measureTaskBoxes]);
+
   const indentList = useCallback(
     (outdent: boolean): boolean => {
       const el = ref.current;
@@ -568,6 +605,19 @@ export function useContentEditable({
           resize();
           return;
         }
+        // A task box and its space go as one unit.
+        if (
+          ref.current &&
+          deleteTaskBoxAtCaret(
+            ref.current,
+            inputType === "deleteContentForward"
+          )
+        ) {
+          event.preventDefault();
+          syncFromDOM();
+          resize();
+          return;
+        }
       } else {
         noteEdit(inputType);
       }
@@ -631,21 +681,8 @@ export function useContentEditable({
       }
     }
 
-    function handleCaretMouseDown(event: MouseEvent) {
+    function handleCaretMouseDown() {
       lastEditKindRef.current = null;
-      // A click on a task box checks it and does not move the caret.
-      if (el?.isContentEditable && taskBoxOf(el, event.target as Node | null)) {
-        event.preventDefault();
-      }
-    }
-
-    function handleTaskClick(event: MouseEvent) {
-      if (!el?.isContentEditable) return;
-      const box = taskBoxOf(el, event.target as Node | null);
-      if (!box) return;
-      pushUndoSnapshot();
-      toggleTaskBox(box);
-      syncFromDOM();
     }
 
     // A click in the input places the caret, so a link opens only with
@@ -670,7 +707,6 @@ export function useContentEditable({
     el.addEventListener("keydown", handleUndoKeys);
     el.addEventListener("mousedown", handleCaretMouseDown);
     el.addEventListener("click", handleLinkClick);
-    el.addEventListener("click", handleTaskClick);
     window.addEventListener("keydown", trackFollowKey);
     window.addEventListener("keyup", trackFollowKey);
     window.addEventListener("blur", clearFollowKey);
@@ -679,7 +715,6 @@ export function useContentEditable({
       el.removeEventListener("keydown", handleUndoKeys);
       el.removeEventListener("mousedown", handleCaretMouseDown);
       el.removeEventListener("click", handleLinkClick);
-      el.removeEventListener("click", handleTaskClick);
       window.removeEventListener("keydown", trackFollowKey);
       window.removeEventListener("keyup", trackFollowKey);
       window.removeEventListener("blur", clearFollowKey);
@@ -692,7 +727,6 @@ export function useContentEditable({
     toggleInlineMark,
     indentList,
     syncFromDOM,
-    pushUndoSnapshot,
     resize,
     wrapperRef,
     revealLastLine,
@@ -1277,6 +1311,7 @@ export function useContentEditable({
     handleTileKeyDown,
     pasteTiles,
     taskBoxes,
+    toggleTask,
     tilePopover,
     dismissTilePopover,
     removeTile,

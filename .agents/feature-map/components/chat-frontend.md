@@ -124,8 +124,15 @@
   (`lib/chat/components.tsx:TaskBoxes`, at the places that
   `readTaskBoxes` measures in the scroll container). The check box is not in
   the text: an element there puts a line break in the copied text. The hook
-  measures the boxes after each sync and each resize of the input. A click
-  on a task box checks or clears it (`toggleTaskBox`). The backticks of code
+  measures the boxes after each sync, each resize of the input and each
+  selection change. The check box is live in the input: a click checks or
+  clears the box (`toggleTask`), and the input keeps the focus. A task box
+  and the space after it are one unit: the caret steps over it
+  (`leaveTaskBoxes`, on `selectionchange`), Backspace and Delete remove it
+  whole (`deleteTaskBoxAtCaret`), and in selected text the check box has
+  its hover look (`interaction="hover"`). The span stays inline text with
+  no padding, so the line keys of the browser work at it; its letter spacing
+  sets its width. The backticks of code
   have the code's background: `code-start` and `code-end` name the two
   delimiters of an inline span, and `fence` names each line of a fence. The
   sent bubble reads the same marks (`lib/chat/userMessageParts.ts`) but

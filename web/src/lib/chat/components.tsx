@@ -37,21 +37,39 @@ const HOVER_CLOSE_MS = 150;
 interface TaskBoxesProps {
   /** The task boxes of the input, as `useContentEditable` lists them. */
   boxes: TaskBox[];
+  /** Checks or clears a box. Without it, the check boxes only show. */
+  onToggle?: (box: TaskBox) => void;
+  /** The input is locked (e.g. while it submits): a box does not change. */
+  disabled?: boolean;
 }
 
 /** Draws a check box over each task box. Render it in the positioned
  * element that gave the places of the boxes. The text of a box stays in the
- * page, and a click goes through to it. */
-export function TaskBoxes({ boxes }: TaskBoxesProps) {
+ * page. */
+export function TaskBoxes({
+  boxes,
+  onToggle,
+  disabled = false,
+}: TaskBoxesProps) {
+  const t = useTranslations("chat.input");
   return boxes.map((box, index) => (
     <div
       key={index}
-      inert
+      inert={!onToggle || disabled}
       // No line height, so the check box sets the height of its line.
       className="absolute leading-[0]"
       style={{ top: box.top, left: box.left }}
+      role="presentation"
+      // The input keeps the focus and its caret.
+      onMouseDown={(event) => event.preventDefault()}
     >
-      <InputCheckbox checked={box.done} />
+      <InputCheckbox
+        checked={box.done}
+        onCheckedChange={() => onToggle?.(box)}
+        // A box in selected text shows as selected.
+        interaction={box.selected ? "hover" : "rest"}
+        aria-label={t("richTile.taskBox.ariaLabel", { text: box.label })}
+      />
     </div>
   ));
 }

@@ -5,13 +5,15 @@
 import {
   breakListLine,
   decorateMarks,
+  deleteTaskBoxAtCaret,
   indentListLine,
   inlineMarks,
+  leaveTaskBoxes,
   linkTarget,
   listBreak,
   markRuns,
   readTaskBoxes,
-  taskBoxOf,
+  selectedTaskBoxes,
   toggleMark,
   toggleTaskBox,
 } from "@/lib/richInputMarks";
@@ -433,31 +435,73 @@ describe("indentListLine", () => {
 });
 
 describe("task boxes", () => {
-  it("lists the boxes of the input with their states", () => {
-    const el = mount("- [ ] a\n- [x] b");
+  it("lists the boxes of the input with their states and texts", () => {
+    const el = mount("- [ ] a\n- [x] b c");
     decorateMarks(el);
-    expect(readTaskBoxes(el, el).map((box) => box.done)).toEqual([false, true]);
+    expect(
+      readTaskBoxes(el, el).map(({ done, label }) => [done, label])
+    ).toEqual([
+      [false, "a"],
+      [true, "b c"],
+    ]);
   });
 
   it("checks and clears a box, and the marks follow", () => {
     const el = mount("- [ ] a");
     decorateMarks(el);
-    const box = present(el.querySelector<HTMLElement>('[data-md~="task"]'));
-    expect(taskBoxOf(el, box.firstChild)).toBe(box);
-    toggleTaskBox(box);
+    toggleTaskBox(present(readTaskBoxes(el, el)[0]?.element ?? null));
     decorateMarks(el);
     expect(el.textContent).toBe("- [x] a");
     expect(readTaskBoxes(el, el).map((box) => box.done)).toEqual([true]);
-    toggleTaskBox(
-      present(taskBoxOf(el, el.querySelector('[data-md~="task"]')))
-    );
+    toggleTaskBox(present(readTaskBoxes(el, el)[0]?.element ?? null));
     expect(el.textContent).toBe("- [ ] a");
   });
 
-  it("finds no box outside a task", () => {
-    const el = mount("see [x] here");
+  it("moves the caret over a box and its space as one unit", () => {
+    const el = mount("- [ ] a");
     decorateMarks(el);
-    expect(taskBoxOf(el, el.firstChild)).toBeNull();
+    const box = present(el.querySelector('[data-md~="task"]')).firstChild;
+    // From the text, one step to the left goes to the start of the box.
+    select(box, 2);
+    expect(leaveTaskBoxes(el, 6)).toBe(2);
+    // From the start of the box, one step to the right goes after its space.
+    select(box, 1);
+    expect(leaveTaskBoxes(el, 2)).toBe(6);
+    // A caret at an edge of the box stays.
+    expect(leaveTaskBoxes(el, 6)).toBe(6);
+  });
+
+  it("extends a selection over the whole box", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    const box = present(el.querySelector('[data-md~="task"]')).firstChild;
+    present(window.getSelection()).setBaseAndExtent(
+      present(el.firstChild),
+      0,
+      present(box),
+      1
+    );
+    expect(leaveTaskBoxes(el, 2)).toBe(6);
+    expect(present(window.getSelection()).toString()).toBe("- [ ] ");
+    expect(selectedTaskBoxes(el).size).toBe(1);
+  });
+
+  it("deletes a box and its space as one unit", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    select(el.lastChild, 1);
+    expect(deleteTaskBoxAtCaret(el, true)).toBe(false);
+    expect(deleteTaskBoxAtCaret(el, false)).toBe(true);
+    expect(el.textContent).toBe("- a");
+    expect(el.querySelector('[data-md~="task"]')).toBeNull();
+  });
+
+  it("does not delete where the caret is not at a box", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    select(el.lastChild, 2);
+    expect(deleteTaskBoxAtCaret(el, false)).toBe(false);
+    expect(el.textContent).toBe("- [ ] a");
   });
 });
 

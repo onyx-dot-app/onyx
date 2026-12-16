@@ -851,9 +851,13 @@ export function linkLabels(text: string, flags: Uint16Array): LinkLabel[] {
 export interface TaskBox {
   element: HTMLElement;
   done: boolean;
-  /** From the top of the frame's content to the box, in pixels. */
+  /** The text of the task: the rest of its line. */
+  label: string;
+  /** The box is in the selected text of the input. */
+  selected: boolean;
+  /** From the top of the frame's content to the check box, in pixels. */
   top: number;
-  /** From the left of the frame's content to the box, in pixels. */
+  /** From the left of the frame's content to the check box, in pixels. */
   left: number;
 }
 
@@ -868,13 +872,30 @@ export function readTaskBoxes(
   );
   if (!elements.length) return [];
   const origin = frame.getBoundingClientRect();
+  // The check box is 1rem wide and high, in the middle of the text.
+  const size = parseFloat(getComputedStyle(document.documentElement).fontSize);
   return Array.from(elements, (element) => {
     const rect = element.getBoundingClientRect();
+    const rest = document.createRange();
+    rest.selectNodeContents(root);
+    rest.setStartAfter(element);
     return {
       element,
       done: element.matches(`[${MARK_ATTRIBUTE}~="done"]`),
-      top: rect.top - origin.top - frame.clientTop + frame.scrollTop,
-      left: rect.left - origin.left - frame.clientLeft + frame.scrollLeft,
+      label: (rest.toString().split("\n", 1)[0] ?? "").trim(),
+      selected: false,
+      top:
+        rect.top +
+        (rect.height - size) / 2 -
+        origin.top -
+        frame.clientTop +
+        frame.scrollTop,
+      left:
+        rect.left +
+        (rect.width - size) / 2 -
+        origin.left -
+        frame.clientLeft +
+        frame.scrollLeft,
     };
   });
 }
@@ -887,20 +908,12 @@ export function sameTaskBoxes(a: TaskBox[], b: TaskBox[]): boolean {
       (box, index) =>
         box.element === b[index]?.element &&
         box.done === b[index]?.done &&
+        box.label === b[index]?.label &&
+        box.selected === b[index]?.selected &&
         box.top === b[index]?.top &&
         box.left === b[index]?.left
     )
   );
-}
-
-/** The task box that holds `node` in `root`, or null. */
-export function taskBoxOf(
-  root: HTMLElement,
-  node: Node | null
-): HTMLElement | null {
-  const element = node instanceof Element ? node : node?.parentElement;
-  const box = element?.closest<HTMLElement>(`[${MARK_ATTRIBUTE}~="task"]`);
-  return box && root.contains(box) ? box : null;
 }
 
 /** Checks or clears a task box: changes the character between its brackets.
@@ -909,6 +922,92 @@ export function toggleTaskBox(box: HTMLElement): void {
   const text = box.firstChild;
   if (!(text instanceof Text) || text.length !== 3) return;
   text.replaceData(1, 1, text.data.charAt(1) === " " ? "x" : " ");
+}
+
+interface TaskUnit {
+  element: Element;
+  start: number;
+  end: number;
+}
+
+/** Each task box of `root` with the space after it, as flat offsets. The
+ * caret has no place in a unit: the user sees one check box there. */
+function taskUnits(root: HTMLElement): TaskUnit[] {
+  const { text, nodes } = flatten(root);
+  return nodes.flatMap(({ node, start }): TaskUnit[] => {
+    const element = node.parentElement;
+    if (!element?.matches(`[${MARK_ATTRIBUTE}~="task"]`)) return [];
+    const end = start + node.length;
+    return [{ element, start, end: text[end] === " " ? end + 1 : end }];
+  });
+}
+
+/** The task boxes of `root` that are in its selected text. */
+export function selectedTaskBoxes(root: HTMLElement): Set<Element> {
+  const selected = new Set<Element>();
+  if (!root.querySelector(`[${MARK_ATTRIBUTE}~="task"]`)) return selected;
+  const selection = selectionOffsets(root);
+  if (!selection || selection.start === selection.end) return selected;
+  for (const { element, start, end } of taskUnits(root)) {
+    if (selection.start < end && selection.end > start) selected.add(element);
+  }
+  return selected;
+}
+
+/**
+ * Moves the selection out of a task box, so the caret steps over the box as
+ * one unit. `previous` is the offset of the focus before it moved: the focus
+ * goes on to the far edge of the box. Returns the offset of the focus, or
+ * null when the selection is not in `root` or `root` has no task box.
+ */
+export function leaveTaskBoxes(
+  root: HTMLElement,
+  previous: number | null
+): number | null {
+  if (!root.querySelector(`[${MARK_ATTRIBUTE}~="task"]`)) return null;
+  const selection = selectionOffsets(root);
+  if (!selection) return null;
+  const units = taskUnits(root);
+  const leave = (offset: number, from: number | null) => {
+    const unit = units.find(({ start, end }) => offset > start && offset < end);
+    if (!unit) return offset;
+    if (from !== null && from <= unit.start) return unit.end;
+    if (from !== null && from >= unit.end) return unit.start;
+    return offset - unit.start < unit.end - offset ? unit.start : unit.end;
+  };
+  const focus = selection.backward ? selection.start : selection.end;
+  const anchor = selection.backward ? selection.end : selection.start;
+  const nextFocus = leave(focus, previous);
+  const nextAnchor = anchor === focus ? nextFocus : leave(anchor, null);
+  if (nextFocus !== focus || nextAnchor !== anchor) {
+    selectOffsets(
+      root,
+      Math.min(nextAnchor, nextFocus),
+      Math.max(nextAnchor, nextFocus),
+      nextFocus < nextAnchor
+    );
+  }
+  return nextFocus;
+}
+
+/** Deletes the task box that is directly before the caret, or directly
+ * after it when `forward`, with its space. Returns false when the caret is
+ * not at a task box. */
+export function deleteTaskBoxAtCaret(
+  root: HTMLElement,
+  forward: boolean
+): boolean {
+  const selection = selectionOffsets(root);
+  if (!selection || selection.start !== selection.end) return false;
+  const unit = taskUnits(root).find(
+    ({ start, end }) => selection.start === (forward ? start : end)
+  );
+  if (!unit) return false;
+  flatRange(root, unit.start, unit.end).deleteContents();
+  // The box can stay as an empty element.
+  unit.element.remove();
+  selectOffsets(root, unit.start, unit.start);
+  return true;
 }
 
 /** The `http(s)` target of the link that holds `node` in `root`, or null. A

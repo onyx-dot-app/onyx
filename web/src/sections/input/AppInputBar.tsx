@@ -353,6 +353,7 @@ const AppInputBar = React.memo(function AppInputBar({
     handleTileKeyDown,
     pasteTiles,
     taskBoxes,
+    toggleTask,
     removeTile,
     tilePopover,
     dismissTilePopover,
@@ -1680,7 +1681,11 @@ const AppInputBar = React.memo(function AppInputBar({
                   }
                 }}
               />
-              <TaskBoxes boxes={taskBoxes} />
+              <TaskBoxes
+                boxes={taskBoxes}
+                onToggle={toggleTask}
+                disabled={disabled}
+              />
             </ShadowDiv>
 
             {isSearchMode && (

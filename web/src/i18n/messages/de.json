@@ -12040,6 +12040,9 @@
           "removeButton": {
             "ariaLabel": "Eingefügten Text entfernen"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "Aufgabe: {text}"
         }
       },
       "queuedMessageBar": {

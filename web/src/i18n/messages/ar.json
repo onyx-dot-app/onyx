@@ -12040,6 +12040,9 @@
           "removeButton": {
             "ariaLabel": "إزالة النص الملصق"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "مهمة: {text}"
         }
       },
       "queuedMessageBar": {

@@ -141,26 +141,26 @@
 /*
  * A task box shows as a check box, which React draws over it (`TaskBoxes`).
  * The check box is not in the text: an element there puts a line break in
- * the copied text. The text of the box stays, for the caret, for copy and
- * for find. Its three characters fit in the box, so the caret shows at each
- * of them.
+ * the copied text. The text of the box stays, for copy and for find. The
+ * caret steps over the box as one unit (`leaveTaskBoxes`), so it shows only
+ * at the two edges. The box stays inline text, so the line keys of the
+ * browser work at it. The letter spacing makes its three characters as wide
+ * as the check box (1rem) and a gap of 0.125rem on each side, which keeps
+ * the caret off the check box.
  */
 [data-md~="task"] {
-  position: relative;
-  display: inline-block;
-  inline-size: 1rem;
-  block-size: 1rem;
-  overflow: hidden;
-  vertical-align: text-bottom;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 0.5rem;
-  line-height: 1rem;
+  font-size: 1rem;
+  letter-spacing: -0.1833em;
   color: transparent;
   caret-color: var(--text-05);
 }
-[contenteditable="true"] [data-md~="task"] {
-  cursor: pointer;
+/* The check box shows that it is in the selected text (`TaskBoxes`). The
+ * selection color would show around its corners. */
+[data-md~="task"]::selection {
+  color: transparent;
+  background: transparent;
 }
 
 /*

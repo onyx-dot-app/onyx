@@ -12040,6 +12040,9 @@
           "removeButton": {
             "ariaLabel": "移除粘贴的文本"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "任务：{text}"
         }
       },
       "queuedMessageBar": {

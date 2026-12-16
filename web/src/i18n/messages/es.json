@@ -12040,6 +12040,9 @@
           "removeButton": {
             "ariaLabel": "Quitar texto pegado"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "Tarea: {text}"
         }
       },
       "queuedMessageBar": {
