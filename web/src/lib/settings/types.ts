@@ -145,13 +145,6 @@ export interface Settings {
   posthog_host?: string | null;
 }
 
-export interface NavigationItem {
-  link: string;
-  icon?: string;
-  svg_logo?: string;
-  title: string;
-}
-
 // The response always carries every field. The generated schema marks the
 // defaulted ones optional.
 export type EnterpriseSettings = Required<GeneratedEnterpriseSettings>;
