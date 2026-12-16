@@ -9,7 +9,10 @@ import {
   showJumpButton,
   TURN_TOP_OFFSET_PX,
 } from "@/lib/chatScroll/scrollGeometry";
-import { listenForScrollInput } from "@/lib/chatScroll/scrollInput";
+import {
+  listenForScrollInput,
+  type ScrollSource,
+} from "@/lib/chatScroll/scrollInput";
 import { findTopRow, getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
 
 interface Options {
@@ -132,7 +135,7 @@ export function createScrollController(
     else reconcile();
   });
 
-  function onScroll(user: boolean) {
+  function onScroll(source: ScrollSource) {
     const position = measure(view);
     const delta = position.top - previous.top;
     // Anchoring moves the end by the same amount. A shrink can also clamp
@@ -140,7 +143,13 @@ export function createScrollController(
     const anchored =
       position.end !== previous.end &&
       Math.abs(position.gap - previous.gap) < 1;
+    // A track click can leave the end during growth. Reaching a moving
+    // end is ambiguous until pointerup confirms a native thumb drag.
+    const movingEnd = atEnd(position) && position.end !== previous.end;
+    const unconfirmed = source === "scrollbar" && movingEnd;
+    if (unconfirmed && input.held) return false;
     const clamped = atEnd(position) && position.end < previous.top;
+    const user = source !== "layout" && !unconfirmed;
     previous = position;
     if (user && delta !== 0 && !anchored && !clamped && !reveal && !glide) {
       mode = atEnd(position) ? "following" : "reading";

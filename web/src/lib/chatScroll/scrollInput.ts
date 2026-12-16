@@ -12,19 +12,23 @@ const SCROLL_KEYS = new Set([
 // also need an idle fallback. Each momentum event extends the gesture.
 const INPUT_IDLE_MS = 180;
 
+export type ScrollSource = "layout" | "scrollbar" | "gesture";
+
 export function listenForScrollInput(
   view: HTMLElement,
   interrupt: () => void,
-  onScroll: (user: boolean) => boolean,
+  onScroll: (source: ScrollSource) => boolean,
   settle: () => void
 ) {
   const listeners = new AbortController();
   const options = { passive: true, signal: listeners.signal };
   let held = false;
-  let scrollbar: { y: number; range: number; top: number } | undefined;
+  let scrollbarY: number | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let moved = false;
   const scrolling = () => timer !== undefined;
+  const source = (): ScrollSource =>
+    scrolling() ? "gesture" : scrollbarY !== undefined ? "scrollbar" : "layout";
   const active = () => held || scrolling();
   const reset = () => {
     clearTimeout(timer);
@@ -34,7 +38,7 @@ export function listenForScrollInput(
   const finish = () => {
     if (held || !scrolling()) return;
     // The compositor can move before the final scroll event arrives.
-    onScroll(true);
+    onScroll("gesture");
     reset();
     settle();
   };
@@ -48,28 +52,23 @@ export function listenForScrollInput(
   };
   const release = (event: Event) => {
     if (!held) return;
-    if (scrollbar) {
-      // Native drags can omit pointermove. A track click can also scroll
-      // without moving the pointer, but reflow changes the scroll range.
-      const dragged =
-        event instanceof MouseEvent && event.clientY !== scrollbar.y;
-      const clicked =
-        view.scrollTop !== scrollbar.top &&
-        view.scrollHeight - view.clientHeight === scrollbar.range;
-      if (dragged || clicked) arm();
-      scrollbar = undefined;
-    }
-    onScroll(scrolling());
+    // Native thumb drags may report their first movement on pointerup.
+    if (
+      scrollbarY !== undefined &&
+      event instanceof MouseEvent &&
+      event.clientY !== scrollbarY
+    )
+      arm();
     held = false;
+    onScroll(source());
+    scrollbarY = undefined;
     if (scrolling()) arm();
     else settle();
   };
   view.addEventListener(
     "scroll",
     () => {
-      if (scrollbar && !scrolling()) return;
-      const user = scrolling();
-      if (onScroll(user) && user) {
+      if (onScroll(source()) && scrolling()) {
         moved = true;
         arm();
       }
@@ -114,13 +113,7 @@ export function listenForScrollInput(
       if (event.target === view) {
         const x =
           event.clientX - view.getBoundingClientRect().left - view.clientLeft;
-        if (x < 0 || x >= view.clientWidth) {
-          scrollbar = {
-            y: event.clientY,
-            range: view.scrollHeight - view.clientHeight,
-            top: view.scrollTop,
-          };
-        }
+        if (x < 0 || x >= view.clientWidth) scrollbarY = event.clientY;
       }
     },
     options

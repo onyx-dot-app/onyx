@@ -651,15 +651,35 @@ test.each([
   }
 );
 
-test("clicking the scrollbar track releases following without a drag", async () => {
-  const { container, grow, settleInput } = renderChat();
+test.each(["before scroll", "after scroll", "after release"])(
+  "a track click releases following when content grows %s",
+  async (when) => {
+    const { container, grow, settleInput } = renderChat();
+    Object.defineProperty(container, "clientWidth", { value: 480 });
+    const point = { clientX: 490, clientY: 30, bubbles: true };
+    fireEvent(container, new MouseEvent("pointerdown", point));
+    container.scrollTop = 200;
+    if (when === "before scroll") await grow(50);
+    fireEvent.scroll(container);
+    if (when === "after scroll") await grow(50);
+    fireEvent(window, new MouseEvent("pointerup", point));
+    settleInput();
+    await grow(100);
+    expect(container.scrollTop).toBe(200);
+  }
+);
+
+test("a track click that reaches the end before growth resumes following", async () => {
+  const { container, userScroll, grow, settleInput } = renderChat();
   Object.defineProperty(container, "clientWidth", { value: 480 });
-  const point = { clientX: 490, clientY: 30, bubbles: true };
+  userScroll(400);
+  settleInput();
+  const point = { clientX: 490, clientY: 390, bubbles: true };
   fireEvent(container, new MouseEvent("pointerdown", point));
-  container.scrollTop = 200;
+  container.scrollTop = 600;
   fireEvent.scroll(container);
+  await grow(50);
   fireEvent(window, new MouseEvent("pointerup", point));
   settleInput();
-  await grow(100);
-  expect(container.scrollTop).toBe(200);
+  expect(container.scrollTop).toBe(650);
 });
