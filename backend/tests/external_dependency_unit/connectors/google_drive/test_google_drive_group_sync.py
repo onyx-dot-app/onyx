@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, event, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from ee.onyx.background.celery.tasks.external_group_syncing.tasks import (
     connector_external_group_sync_generator_task,
@@ -672,3 +672,26 @@ def test_cleanup_deletes_in_batches_and_never_touches_the_whole_cc_pair(
     # 4 rows in batches of 2: two full batches, then one that finds nothing.
     assert len(deletes) == 3
     assert all("LIMIT" in s for s in deletes)
+
+
+def test_source_crawl_starts_outside_a_transaction(db_session: Session) -> None:
+    """The source crawl can take hours. A session left in a transaction during
+    it is idle in transaction and is killed by
+    idle_in_transaction_session_timeout."""
+    user = _create_ext_perm_user(db_session, "user1")
+    cc_pair = _create_test_connector_credential_pair(db_session)
+    in_transaction_at_start: list[bool] = []
+
+    def sync(
+        tenant_id: str,  # noqa: ARG001
+        cc_pair: ConnectorCredentialPair,
+    ) -> Generator[ExternalUserGroup, None, None]:
+        task_session = object_session(cc_pair)
+        assert task_session is not None
+        in_transaction_at_start.append(task_session.in_transaction())
+        yield ExternalUserGroup(id="group1", user_emails=[user.email])
+
+    with _patch_group_sync_func(sync):
+        _run_group_sync(cc_pair.id)
+
+    assert in_transaction_at_start == [False]

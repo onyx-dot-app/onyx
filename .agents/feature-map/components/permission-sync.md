@@ -34,8 +34,8 @@ an admin sets.
   wait.
 - **When it fails, access does not widen, but revocation can stall.** A failed
   doc sync leaves each document's last synced ACL. A failed group sync keeps
-  last cycle's memberships, including ones the source removed, until the next
-  group sync starts ([[#failed-group-sync-keeps-memberships]]).
+  every membership, including ones the source removed, until a group sync
+  succeeds ([[#failed-group-sync-keeps-memberships]]).
 - **An admin who picks Sync for an unsupported source**, or below the business
   tier, gets an error when saving the connector.
 - **A person who has never logged in** can already hold access. Doc sync and
@@ -409,7 +409,7 @@ runs.
   document at the source with user A only. After a doc sync and a metadata sync,
   A sees it and B does not. Share it with B, wait again, and B sees it. For
   groups, remove a user from a source group, make one group sync fail, and check
-  that the old access holds until the next group sync starts.
+  that the old access holds until a group sync succeeds.
 
 ## Verification
 

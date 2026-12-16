@@ -452,6 +452,11 @@ def _timed_perform_external_group_sync(
 
         ext_group_sync_func = sync_config.group_sync_config.group_sync_func
         email_aliases = fetch_scim_email_aliases(db_session)
+        # End the read transaction before the source crawl, which can take
+        # hours: an idle-in-transaction session is killed by
+        # idle_in_transaction_session_timeout. The session does not expire
+        # loaded objects on commit, so cc_pair stays readable.
+        db_session.commit()
 
         logger.info(
             "Syncing external groups for %s for cc_pair: %s",
