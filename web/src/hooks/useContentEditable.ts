@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   setCursorToEnd as setCursorToEndUtil,
@@ -200,6 +206,12 @@ export function useContentEditable({
     }
     setTaskBoxes((current) => (sameTaskBoxes(current, next) ? current : next));
   }, [wrapperRef]);
+  // After the commit of a new message. The message sets the direction of
+  // the input, which moves the boxes. `setMessage` and `clearMessage` change
+  // the text with no input event.
+  useLayoutEffect(() => {
+    measureTaskBoxes();
+  }, [message, measureTaskBoxes]);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
 
   useEffect(() => {
