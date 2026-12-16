@@ -15,11 +15,13 @@ import {
   MessageCard,
   Text,
   useCreateModal,
+  type TableColumn,
 } from "@opal/components";
-import { Section, type SettingsTrailItem } from "@opal/layouts";
+import SvgNoResult from "@opal/illustrations/no-result";
+import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgDownload } from "@opal/icons";
-import { isAppRoute, useNavigation, useSearchParams } from "@opal/navigation";
+import { useNavigation, useSearchParams } from "@opal/navigation";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { downloadPluginVersion } from "@/lib/skills/api";
@@ -35,6 +37,7 @@ import {
   panelPluginSkills,
   type MemberPluginEntry,
 } from "@/lib/plugins/directory";
+import { searchItems } from "@/lib/customize/catalog";
 import { usePanel } from "@/lib/customize/hooks";
 import { skillOrigin } from "@/lib/customize/sources";
 import {
@@ -69,6 +72,7 @@ import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import { skillToggle } from "@/sections/customize/skillToggle";
+import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import { skillInstallState } from "@/lib/customize/skills";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
@@ -89,8 +93,8 @@ import CustomizePanel, {
   PanelSection,
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
-import PagedList from "@/sections/customize/PagedList";
+import { useListBack } from "@/sections/customize/useListCrumb";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 
 interface PluginTabProps {
   entry: MemberPluginEntry;
@@ -210,7 +214,6 @@ function OverviewTab({
             <SkillRows
               pluginId={entry.skill.id}
               skills={skills.slice(0, OVERVIEW_SKILLS)}
-              descriptionMaxLines={1}
               onOpenSkill={onOpenSkill}
             />
           </Card>
@@ -235,6 +238,7 @@ function OverviewTab({
             needs={needs.slice(0, OVERVIEW_NEEDS)}
             interactive
             onChanged={onNeedsChanged}
+            embedded
           />
         </PanelSection>
       )}
@@ -245,18 +249,11 @@ function OverviewTab({
 interface SkillRowsProps {
   pluginId: string;
   skills: readonly PluginSkillSummary[];
-  /** The most lines of a skill's description that a row shows. */
-  descriptionMaxLines?: number;
   onOpenSkill: (skill: PluginSkillSummary) => void;
 }
 
 /** One row for each skill of a plugin, which opens the skill. */
-function SkillRows({
-  pluginId,
-  skills,
-  descriptionMaxLines = 3,
-  onOpenSkill,
-}: SkillRowsProps) {
+function SkillRows({ pluginId, skills, onOpenSkill }: SkillRowsProps) {
   const t = useTranslations("plugins.member.detail.skills");
   const customizeCopy = useTranslations("customize");
   const chatSkillName = useChatSkillName();
@@ -279,7 +276,7 @@ function SkillRows({
           title={skill.name}
           titleMaxLines={1}
           description={summary(skill)}
-          descriptionMaxLines={descriptionMaxLines}
+          descriptionMaxLines={1}
           aria-label={t("readAriaLabel", { name: skill.name })}
           onClick={() => onOpenSkill(skill)}
         />
@@ -294,19 +291,79 @@ interface SkillsTabProps {
   onOpenSkill: (skill: PluginSkillSummary) => void;
 }
 
+/** The skills of a plugin in a table that a search filters by name and
+ * description. A row opens its skill. */
 function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
+  const t = useTranslations("plugins.member.detail");
+  const tableCopy = useTranslations("skills.adminTable");
+  const listCopy = useTranslations("customize.skills");
+  const emptyCopy = useTranslations("skills.page.empty.noMatches");
+  const locale = useLocale();
+  const chatSkillName = useChatSkillName();
+  const [query, setQuery] = useState("");
+  const shown = searchItems(
+    plugin.skills,
+    query,
+    locale,
+    (skill) => `${skill.name}\n${skill.description}`
+  );
+  const columns: TableColumn<PluginSkillSummary>[] = [
+    {
+      kind: "data",
+      field: "name",
+      title: tableCopy("columns.name"),
+      weight: 65,
+      cell: (name, skill) => (
+        <AdminNameCell
+          icon={skillIcon({ id: skill.path, ...skill })}
+          title={name}
+          description={skill.description || undefined}
+        />
+      ),
+    },
+    {
+      kind: "display",
+      id: "chat",
+      title: t("skills.chatColumn"),
+      width: { weight: 35 },
+      cell: (skill) => {
+        const name = chatSkillName(pluginId, skill.path);
+        return (
+          name !== null && (
+            <Text
+              font="main-ui-mono"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+            >
+              {`${MENTION_TRIGGER}${name}`}
+            </Text>
+          )
+        );
+      },
+    },
+  ];
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
-      <PagedList items={plugin.skills}>
-        {(shown) => (
-          <SkillRows
-            pluginId={pluginId}
-            skills={shown}
-            onOpenSkill={onOpenSkill}
-          />
-        )}
-      </PagedList>
-    </Section>
+    <AdminTable
+      label={t("tabs.skills")}
+      items={[...shown]}
+      columns={columns}
+      getRowId={(skill) => skill.path}
+      onRowClick={onOpenSkill}
+      getRowLabel={(skill) => t("skills.readAriaLabel", { name: skill.name })}
+      search={{
+        value: query,
+        onChange: setQuery,
+        placeholder: listCopy("search"),
+      }}
+      emptyState={
+        <CustomizeEmpty
+          illustration={SvgNoResult}
+          title={emptyCopy("title")}
+          description={emptyCopy("description")}
+        />
+      }
+    />
   );
 }
 
@@ -503,7 +560,7 @@ export default function MemberPluginDetailPage({
   const panel = usePanel();
   const searchParams = useSearchParams();
   const base = pluginHref(pluginId, undefined, panel);
-  const listCrumb = useListCrumb("plugins");
+  const listBack = useListBack("plugins");
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
   const { adminCapabilities } = useUser();
   const skills = useUserSkills();
@@ -543,9 +600,6 @@ export default function MemberPluginDetailPage({
       ? entry.skill.id
       : undefined;
   const listHref = pluginsHref(panel);
-  // The list as the user left it, with its search and filters.
-  const listBack =
-    listCrumb.href && isAppRoute(listCrumb.href) ? listCrumb.href : listHref;
   useEffect(() => {
     if (skillOnlyId)
       navigation.go(
@@ -707,21 +761,13 @@ export default function MemberPluginDetailPage({
     openSkillName === null ? null : `${MENTION_TRIGGER}${openSkillName}`;
   const builtIn = origin?.kind === "builtin";
 
-  // Plugins > plugin, for the upload page. The marketplace is a fact on the
-  // Overview.
-  const pluginTrail: SettingsTrailItem[] = [listCrumb];
-  const pluginCrumb = (target: string): SettingsTrailItem => ({
-    label: skill?.name ?? "",
-    href: target,
-  });
-
-  // A new version uploads on its own page, after the plugin in the trail.
+  // A new version uploads on its own page, with a link back to the plugin.
   if (entry && canEdit && searchParams.has("upload"))
     return (
       <UploadPluginFlow
         pluginId={pluginId}
         onClose={() => navigation.go(base)}
-        page={{ trail: [...pluginTrail, pluginCrumb(base)] }}
+        page={{ back: <BackLink to={base} label={entry.skill.name} /> }}
       />
     );
 
@@ -822,7 +868,7 @@ export default function MemberPluginDetailPage({
 
   return (
     <CustomizePanel
-      back={<BackLink to={listBack} label={listCrumb.label} />}
+      back={<BackLink {...listBack} />}
       icon={skill && skillIcon(skill)}
       title={skill?.name ?? ""}
       badge={badge}

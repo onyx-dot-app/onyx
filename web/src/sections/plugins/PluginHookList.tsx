@@ -2,10 +2,10 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Table, Text, type TableColumn } from "@opal/components";
+import { Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { PluginHook } from "@/lib/plugins/types";
-import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
+import AdminTable from "@/sections/customize/AdminTable";
 
 interface Row {
   id: string;
@@ -14,11 +14,17 @@ interface Row {
 
 interface PluginHookListProps {
   hooks: readonly PluginHook[];
+  /** Inside a preview: the footer shows only when the rows need a second
+   * page. */
+  embedded?: boolean;
 }
 
 /** A plugin's hook entries: the event, the tools it matches, the command or
  * preset arguments, and whether Onyx runs it, with the reason when it does not. */
-export default function PluginHookList({ hooks }: PluginHookListProps) {
+export default function PluginHookList({
+  hooks,
+  embedded = false,
+}: PluginHookListProps) {
   const t = useTranslations("plugins.hooks");
   const rows = useMemo(
     (): Row[] => hooks.map((hook, index) => ({ id: String(index), hook })),
@@ -79,14 +85,20 @@ export default function PluginHookList({ hooks }: PluginHookListProps) {
                 as="p"
                 font="secondary-mono"
                 color="text-04"
-                maxLines={2}
+                maxLines={1}
                 overflowTooltip
               >
                 {hook.command ?? t("typeOnly", { type: hook.type })}
               </Text>
             )}
             {hook.unsupported_reason && (
-              <Text as="p" font="secondary-body" color="status-warning-05">
+              <Text
+                as="p"
+                font="secondary-body"
+                color="status-warning-05"
+                maxLines={1}
+                overflowTooltip
+              >
                 {hook.unsupported_reason}
               </Text>
             )}
@@ -115,13 +127,12 @@ export default function PluginHookList({ hooks }: PluginHookListProps) {
   );
 
   return (
-    <Table
+    <AdminTable
       label={t("label")}
-      appearance="list"
-      pageSize={LIST_PAGE_SIZE}
       items={rows}
       columns={columns}
       getRowId={(row) => row.id}
+      {...(embedded && { footer: false })}
     />
   );
 }

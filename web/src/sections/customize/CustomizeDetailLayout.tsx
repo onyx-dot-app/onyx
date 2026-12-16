@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button, CopyButton, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
@@ -20,13 +20,24 @@ interface BackLinkProps<T extends string> {
   label: string | RichStr;
 }
 
+/** Whether the user can leave the page, which a `BackLink` under it asks
+ * before it opens. False keeps the user on the page, as while a save runs. */
+export const CanLeaveContext = createContext<(() => boolean) | undefined>(
+  undefined
+);
+
 export function BackLink<T extends string>({ to, label }: BackLinkProps<T>) {
-  const navigation = useNavigation();
+  const link = useNavigation().linkTo(to);
+  const canLeave = useContext(CanLeaveContext);
   return (
     <Button
       prominence="tertiary"
       icon={SvgArrowLeft}
-      {...navigation.linkTo(to)}
+      href={link.href}
+      onClick={(event) => {
+        if (canLeave?.() === false) event.preventDefault();
+        else link.onClick(event);
+      }}
     >
       {label}
     </Button>

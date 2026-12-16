@@ -1,6 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { Route } from "next";
+import { isAppRoute } from "@opal/navigation";
 import { usePanel } from "@/lib/customize/hooks";
 import {
   customizeTabHref,
@@ -21,18 +23,32 @@ export const customizeListQueries = new Map<string, string>();
 export function customizeListPath(
   tab: CustomizeTab,
   panel: CustomizePanel
-): string {
+): `/admin/${CustomizeTab}` | ReturnType<typeof customizeTabHref> {
   return panel === "admin" ? `/admin/${tab}` : customizeTabHref(tab);
 }
 
-/** The first page in a subpage's trail: its list, in the panel it sits in,
- * as the user left it. */
-export function useListCrumb(tab: CustomizeTab): SettingsTrailItem {
+/** A tab's list in the panel that the page sits in: its name, its path, and
+ * its URL as the user left it. */
+function useLeftList(tab: CustomizeTab) {
   const t = useTranslations("customize.tabs");
   const path = customizeListPath(tab, usePanel());
   const query = customizeListQueries.get(path);
-  return {
-    label: t(tab),
-    href: query ? `${path}?${query}` : path,
-  };
+  return { label: t(tab), path, href: query ? `${path}?${query}` : path };
+}
+
+/** The first page in a subpage's trail: its list, as the user left it. */
+export function useListCrumb(tab: CustomizeTab): SettingsTrailItem {
+  const { label, href } = useLeftList(tab);
+  return { label, href };
+}
+
+export interface ListBack {
+  to: Route;
+  label: string;
+}
+
+/** The props of a subpage's `BackLink` to its list, as the user left it. */
+export function useListBack(tab: CustomizeTab): ListBack {
+  const { label, path, href } = useLeftList(tab);
+  return { to: isAppRoute(href) ? href : path, label };
 }

@@ -16719,7 +16719,8 @@
           "failedToast": "Não foi possível publicar esta atualização.",
           "sentForReviewToast": "A versão {number} foi enviada a um administrador para revisão.",
           "offNotice": "A publicação está desativada. Peça a um administrador para publicar esta atualização.",
-          "ownerOnly": "Somente o proprietário ou um administrador pode publicar atualizações."
+          "ownerOnly": "Somente o proprietário ou um administrador pode publicar atualizações.",
+          "notPublishedToast": "A versão {number} não foi publicada. Verifique o estado da versão."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Este plugin é sincronizado do GitHub, então você o altera no GitHub.",
@@ -16875,12 +16876,13 @@
       "title": "Solicitações de publicação",
       "description": "Aprove ou recuse solicitações para publicar habilidades na organização.",
       "columns": {
-        "skill": "Habilidade",
         "version": "Versão",
         "author": "Autor",
         "saved": "Salva"
       },
       "unnamedSkill": "Habilidade sem nome",
+      "search": "Pesquisar solicitações",
+      "noMatches": "Nenhuma solicitação correspondente",
       "review": {
         "label": "Revisar",
         "ariaLabel": "Revisar {name}"
@@ -17054,6 +17056,7 @@
           "editSynced": "Sincronizado de {repository} no GitHub. Altere lá.",
           "installNotice": "Esta habilidade é instalada e desinstalada com todo o plugin {plugin}.",
           "editBuiltIn": "Parte de {plugin}, que é integrado ao Onyx. Você não pode alterá-lo.",
+          "chatColumn": "Usar no chat",
           "inChat": "No chat: {name}",
           "partOf": "Parte de {plugin}"
         },
@@ -17383,7 +17386,7 @@
         "login": "Sincroniza como",
         "noLogin": "Nenhum. Substitua o login para sincronizar de novo.",
         "lastSync": "Última sincronização",
-        "entries": "Entradas ({count})",
+        "entries": "Entradas · {count}",
         "noEntries": "A última sincronização não encontrou entradas.",
         "close": "Fechar"
       },
@@ -17458,6 +17461,20 @@
         "runs": "Executa",
         "skipped": "Ignorado"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Solicitações} other {Solicitações (#)}}",
+      "description": "Aprove ou recuse solicitações para publicar habilidades e plugins na organização.",
+      "loadFailed": "Não foi possível carregar as solicitações de publicação.",
+      "empty": {
+        "title": "Nenhuma solicitação de publicação",
+        "description": "Uma solicitação aparece aqui quando a publicação de uma habilidade ou de um plugin por um membro precisa de revisão."
+      }
+    },
+    "policy": {
+      "button": "Política",
+      "title": "Política",
+      "description": "Estas configurações se aplicam a habilidades e plugins: quem os publica e compartilha, o acesso padrão deles e quais hooks de plugins são executados."
     }
   },
   "integrations": {

@@ -185,7 +185,7 @@ function PluginPreview({
               ? t("integrationsNote")
               : t("integrationsNoteOff")}
           </Text>
-          <PluginNeedList needs={preview.needs} interactive={false} />
+          <PluginNeedList needs={preview.needs} interactive={false} embedded />
         </PreviewSection>
       )}
       {preview.hooks.length > 0 && (
@@ -195,7 +195,7 @@ function PluginPreview({
           <Text as="p" font="secondary-body" color="text-03">
             {hooksCopy("intro")}
           </Text>
-          <PluginHookList hooks={preview.hooks} />
+          <PluginHookList hooks={preview.hooks} embedded />
         </PreviewSection>
       )}
       {manifest.unused_parts.length > 0 && (

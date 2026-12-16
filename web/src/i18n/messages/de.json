@@ -16719,7 +16719,8 @@
           "failedToast": "Dieses Update konnte nicht veröffentlicht werden.",
           "sentForReviewToast": "Version {number} wurde einem Admin zur Prüfung gesendet.",
           "offNotice": "Die Veröffentlichung ist deaktiviert. Bitten Sie einen Admin, dieses Update zu veröffentlichen.",
-          "ownerOnly": "Nur der Eigentümer oder ein Admin kann Updates veröffentlichen."
+          "ownerOnly": "Nur der Eigentümer oder ein Admin kann Updates veröffentlichen.",
+          "notPublishedToast": "Version {number} wurde nicht veröffentlicht. Prüfen Sie den Status der Version."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Dieses Plugin wird aus GitHub synchronisiert. Änderungen nehmen Sie daher in GitHub vor.",
@@ -16875,12 +16876,13 @@
       "title": "Veröffentlichungsanfragen",
       "description": "Genehmigen oder ablehnen Sie Anfragen, Skills für die Organisation zu veröffentlichen.",
       "columns": {
-        "skill": "Skill",
         "version": "Version",
         "author": "Autor",
         "saved": "Gespeichert"
       },
       "unnamedSkill": "Unbenannter Skill",
+      "search": "Anfragen durchsuchen",
+      "noMatches": "Keine passenden Anfragen",
       "review": {
         "label": "Prüfen",
         "ariaLabel": "{name} prüfen"
@@ -17054,6 +17056,7 @@
           "editSynced": "Von {repository} auf GitHub synchronisiert. Ändern Sie es dort.",
           "installNotice": "Dieser Skill wird mit dem ganzen Plugin {plugin} installiert und deinstalliert.",
           "editBuiltIn": "Teil von {plugin}, das in Onyx integriert ist. Sie können es nicht ändern.",
+          "chatColumn": "Im Chat verwenden",
           "inChat": "Im Chat: {name}",
           "partOf": "Teil von {plugin}"
         },
@@ -17383,7 +17386,7 @@
         "login": "Synchronisiert als",
         "noLogin": "Keine. Ersetzen Sie die Anmeldung, um erneut zu synchronisieren.",
         "lastSync": "Letzte Synchronisierung",
-        "entries": "Einträge ({count})",
+        "entries": "Einträge · {count}",
         "noEntries": "Die letzte Synchronisierung hat keine Einträge gefunden.",
         "close": "Schließen"
       },
@@ -17458,6 +17461,20 @@
         "runs": "Läuft",
         "skipped": "Übersprungen"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Anfragen} other {Anfragen (#)}}",
+      "description": "Genehmigen oder ablehnen Sie Anfragen, Skills und Plugins für die Organisation zu veröffentlichen.",
+      "loadFailed": "Die Veröffentlichungsanfragen konnten nicht geladen werden.",
+      "empty": {
+        "title": "Keine Veröffentlichungsanfragen",
+        "description": "Eine Anfrage erscheint hier, wenn die Veröffentlichung eines Skills oder Plugins durch ein Mitglied eine Prüfung braucht."
+      }
+    },
+    "policy": {
+      "button": "Richtlinie",
+      "title": "Richtlinie",
+      "description": "Diese Einstellungen gelten für Skills und Plugins: wer sie veröffentlicht und teilt, ihren Standardzugriff und welche Plugin-Hooks laufen."
     }
   },
   "integrations": {

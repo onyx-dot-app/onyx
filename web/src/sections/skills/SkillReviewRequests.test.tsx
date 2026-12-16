@@ -1,4 +1,5 @@
 import {
+  act,
   render,
   screen,
   setupUser,
@@ -118,6 +119,29 @@ describe("SkillReviewRequests", () => {
     expect(screen.getByText("v3 · Update from v2")).toBeVisible();
     expect(screen.getAllByText("author@example.com")).toHaveLength(2);
     expect(mockFetch).toHaveBeenCalledWith("/api/plugins/review-requests");
+  });
+
+  it("finds a request by its name, and opens the list again with no search", async () => {
+    const user = setupUser();
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    const list = await screen.findByRole("dialog");
+
+    await user.type(
+      within(list).getByRole("searchbox", { name: "Search requests" }),
+      "weekly"
+    );
+    expect(within(list).getByText("weekly-report")).toBeVisible();
+    expect(within(list).queryByText("report-writer")).not.toBeInTheDocument();
+
+    await user.click(within(list).getByRole("button", { name: "Close" }));
+    await openRequests();
+
+    const reopened = await screen.findByRole("dialog");
+    expect(
+      within(reopened).getByRole("searchbox", { name: "Search requests" })
+    ).toHaveValue("");
+    expect(within(reopened).getByText("report-writer")).toBeVisible();
   });
 
   it("lists an update's files beside the selected file's diff", async () => {
@@ -440,12 +464,55 @@ describe("SkillReviewRequests", () => {
     expect(await screen.findByText("skill-01")).toBeVisible();
 
     // One click sorts up, which is the given order. A second sorts down.
-    const header = screen.getByRole("columnheader", { name: /Skill/ });
+    const header = screen.getByRole("columnheader", { name: /Name/ });
     await user.click(within(header).getByRole("button"));
     await user.click(within(header).getByRole("button"));
 
     expect(await screen.findByText("skill-12")).toBeVisible();
     expect(screen.queryByText("skill-01")).not.toBeInTheDocument();
+  });
+
+  it("closes the list with its last request, so a later request does not open it", async () => {
+    const user = setupUser();
+    let pending = [request()];
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/review-requests") return pending;
+      if (url === "/api/plugins/skill-1/versions/version-1")
+        return {
+          description: "",
+          instructions_markdown: "Instructions.",
+          files: [],
+          plugin: null,
+        };
+      if (url.startsWith("/api/plugins/skill-1/versions/version-1/file"))
+        return { text: "Instructions.", published_text: null };
+      throw new Error(`unexpected ${url}`);
+    });
+    mockReviewSkillVersion.mockImplementation(async () => {
+      pending = [];
+      return {};
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />, {
+      swrConfig: { focusThrottleInterval: 0 },
+    });
+    await openRequests();
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+    await user.click(await screen.findByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    );
+
+    pending = [request({ version_id: "version-2", version_number: 2 })];
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    expect(
+      await screen.findByText("1 skill is waiting to be published")
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("goes back from the deny step to the review", async () => {
