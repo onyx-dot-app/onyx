@@ -177,7 +177,13 @@ sent, with each sequence's next check, is in the workspace's key-value store
 (`onyx/server/features/lifecycle_emails/sent_record.py`), so most runs stop at
 one read. The next check is kept under a key made from the sequence's name, its
 email keys and the trial dates, so a record that finished a sequence gets the
-emails added to it later, and a trial extension is looked at again. A failed send clears the stored next checks. `LIFECYCLE_EMAIL_DAY_SECONDS` sets the length of a day, so a test of a
+emails added to it later, and a trial extension is looked at again. A failed
+send clears the stored next checks. The nudges count days from the trial
+start. The three ending emails count from the trial end (`BeforeEnd`,
+`AfterEnd`), so a sales extension moves them, and their "Talk to sales" button
+opens the sales panel. The beat entry has `skip_gated: False`, so the
+trial-ended email reaches a tenant in its read-only week.
+`LIFECYCLE_EMAIL_DAY_SECONDS` sets the length of a day, so a test of a
 shortened trial gets every email.
 
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs

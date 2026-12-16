@@ -76,6 +76,8 @@ if IS_PLAYGROUND:
                 "queue": OnyxCeleryQueues.PLAYGROUND_EMAILS,
                 "priority": OnyxCeleryPriority.LOW,
                 "expires": BEAT_EXPIRES_DEFAULT,
+                # The trial-ended email goes out in the read-only week.
+                "skip_gated": False,
             },
         }
     )

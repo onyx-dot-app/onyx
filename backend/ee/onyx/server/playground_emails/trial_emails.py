@@ -1,7 +1,7 @@
 """The playground's trial emails, which the playground email job picks: the
-nudges along the trial."""
+nudges along the trial and the notices at its end."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
@@ -16,12 +16,15 @@ from onyx.db.playground_checklist import (
 )
 from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.lifecycle_emails.models import (
+    AfterEnd,
+    BeforeEnd,
     Button,
     EmailSequence,
     FromStart,
     Paragraph,
     PromptLinks,
     RangedConditionedEmail,
+    RangedEmail,
 )
 from onyx.server.features.suggested_questions.models import UseCase
 from onyx.server.features.suggested_questions.ranking import get_suggestions
@@ -41,6 +44,12 @@ CRAFT_PROMPTS: dict[UseCase, str] = {
 
 _DAY1_QUESTIONS_SHOWN = 3
 
+# How long a workspace stays read-only after its trial: when the ended email
+# may go, and the delete date when the control plane sends none.
+_READ_ONLY_WEEK = timedelta(days=7)
+
+_TALK_TO_SALES = Button(label="Talk to sales", path="/app?talk-to-sales=deep-link")
+
 
 def suggested_questions_for(db_session: Session, user: User) -> list[str]:
     """Questions the person may open now, read without recording a visit or
@@ -56,11 +65,20 @@ def suggested_questions_for(db_session: Session, user: User) -> list[str]:
     return [q.message for q in suggestions.questions[:_DAY1_QUESTIONS_SHOWN]]
 
 
-def trial_email_fields(creator: User) -> dict[str, str]:
+def _date(at: datetime) -> str:
+    utc = at.astimezone(timezone.utc)
+    return f"{utc.day} {utc:%B %Y}"
+
+
+def trial_email_fields(
+    creator: User, trial_end: datetime, delete_at: datetime | None
+) -> dict[str, str]:
     """The values the trial emails' placeholders take."""
     return {
         "domain": "@" + creator.email.rsplit("@", 1)[-1],
         "prompt": CRAFT_PROMPTS[use_case_for(creator)],
+        "end_date": _date(trial_end),
+        "delete_date": _date(delete_at or trial_end + _READ_ONLY_WEEK),
     }
 
 
@@ -138,6 +156,48 @@ TRIAL_EMAILS = EmailSequence(
                     "ask about the same documents."
                 ),
                 Button(label="Invite a teammate", path="/admin/users"),
+            ),
+        ),
+        RangedEmail(
+            key="ends_in_3_days",
+            subject="Your Onyx Playground trial ends on {end_date}",
+            heading="Your trial ends on {end_date}",
+            range=BeforeEnd(from_days_before=3, to_days_before=1),
+            body=with_footer(
+                Paragraph(
+                    text="After that your workspace is read-only until {delete_date}, "
+                    "then its data is deleted. Want more time, or Onyx for your "
+                    "company? Talk to sales."
+                ),
+                _TALK_TO_SALES,
+            ),
+        ),
+        RangedEmail(
+            key="ends_tomorrow",
+            subject="Your Onyx Playground trial ends within a day",
+            heading="Your trial ends on {end_date}",
+            range=BeforeEnd(from_days_before=1, to_days_before=0),
+            body=with_footer(
+                Paragraph(
+                    text="From {end_date} your workspace is read-only until "
+                    "{delete_date}, then its data is deleted. Talk to sales to keep "
+                    "going."
+                ),
+                _TALK_TO_SALES,
+            ),
+        ),
+        RangedEmail(
+            key="ended",
+            subject="Your Onyx Playground trial has ended",
+            heading="Your trial has ended",
+            range=AfterEnd(from_day=0, to_day=_READ_ONLY_WEEK.days),
+            body=with_footer(
+                Paragraph(
+                    text="Your workspace is read-only until {delete_date}. After that "
+                    "its data is deleted. Talk to sales to keep your workspace or get "
+                    "Onyx for your company."
+                ),
+                _TALK_TO_SALES,
             ),
         ),
     ),
