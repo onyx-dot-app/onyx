@@ -37,7 +37,7 @@ export default function AdminTable<TData>(props: SearchableTableProps<TData>) {
 }
 
 interface AdminNameCellProps {
-  icon: IconFunctionComponent;
+  icon?: IconFunctionComponent;
   title: string | RichStr;
   description?: string | RichStr;
   badge?: BadgeProps | BadgeProps[];
@@ -46,8 +46,9 @@ interface AdminNameCellProps {
   descriptionOverflowTooltip?: boolean;
 }
 
-/** The name cell of an admin table: the icon centred on the title and
- * description, so a logo sits in the middle of the row. */
+/** The name cell of an admin table: the title and description on one line
+ * each, and the icon, when given, centred on them, so a logo sits in the
+ * middle of the row. */
 export function AdminNameCell({
   icon: Icon,
   title,
@@ -57,9 +58,11 @@ export function AdminNameCell({
 }: AdminNameCellProps) {
   return (
     <Section flexDirection="row" alignItems="center" gap={0.75} height="auto">
-      <div className="shrink-0">
-        <Icon size={20} />
-      </div>
+      {Icon && (
+        <div className="shrink-0">
+          <Icon size={20} />
+        </div>
+      )}
       {/* No width of its own: a long description cannot widen the table, so
           the one-line clamp cuts it and the row's "…" stays on screen. */}
       <div className="w-0 min-w-0 flex-1">

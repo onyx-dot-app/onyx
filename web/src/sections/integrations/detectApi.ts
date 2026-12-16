@@ -32,8 +32,6 @@ export type DetectedApi =
   | {
       shape: "graphql";
       config: GraphQLConfig;
-      queries: number;
-      mutations: number;
       /** The endpoint refused introspection with no sign-in, so the schema
        * is empty until the user adds the key or uploads the schema. */
       needsKey: boolean;
@@ -41,8 +39,6 @@ export type DetectedApi =
        * message, so the schema is empty until the user tries again or
        * uploads the schema. */
       apiError: string | null;
-      /** The user uploaded the schema, so the upload stays to replace it. */
-      uploaded?: boolean;
     };
 
 const OPERATION_PICKER_THRESHOLD = 30;
@@ -90,9 +86,21 @@ export async function detectApi(
       : null;
   }
   if (file) {
-    // The URL is the API's base URL here, not where the spec came from.
     const view = await importOpenApiSpec({ openapi_document: file.text });
-    return openApiResult(view, url, url ? apiBaseUrl(url) : null);
+    if (!url || normalizedUrl(view.base_url) !== null)
+      return openApiResult(view, url, null);
+    // The spec's own server is the API. A relative one resolves against the
+    // URL entered with the file; with none, that URL is the base, unless it
+    // is where the spec file is. Either way, the admin checks it.
+    return openApiResult(
+      view,
+      url,
+      view.base_url.trim()
+        ? specBaseUrl(view.base_url, url)
+        : isSpecFileUrl(url)
+          ? new URL(url).origin
+          : apiBaseUrl(url)
+    );
   }
   if (!url) return null;
   // A URL that answers 404 is likely mistyped, unless it is GraphQL.
@@ -214,8 +222,8 @@ export function restBaseUrl(value: string): string | null {
     : null;
 }
 
-/** `fallback` (the URL entered with an upload) when given, else the spec's
- * server URL resolved against `url`, else the root of `url`. */
+/** `fallback` (a base that Onyx guessed for an upload) when given, else
+ * the spec's server URL resolved against `url`, else the root of `url`. */
 function openApiResult(
   view: OpenApiConfigView,
   url: string | null,
@@ -239,109 +247,14 @@ function openApiResult(
     : null;
 }
 
-export function graphqlResult(
+function graphqlResult(
   config: GraphQLConfig
 ): Extract<DetectedApi, { shape: "graphql" }> {
-  const sdl = withoutStringsAndComments(config.graphql_schema);
-  return {
-    shape: "graphql",
-    config,
-    queries: rootFieldCount(sdl, rootTypeName(sdl, "query", "Query")),
-    mutations: rootFieldCount(sdl, rootTypeName(sdl, "mutation", "Mutation")),
-    needsKey: false,
-    apiError: null,
-  };
+  return { shape: "graphql", config, needsKey: false, apiError: null };
 }
 
 /** Whether `value` has a server variable such as `{port}`, and its first
  * one. */
 export function serverVariable(value: string): string | null {
   return /\{[^{}]+\}/.exec(value)?.[0] ?? null;
-}
-
-/** The SDL without strings and comments, which can hold braces and colons.
- * One linear pass, so a quote in a comment or a "#" in a string does not hide
- * what follows, and an unclosed quote does not rescan the rest. */
-function withoutStringsAndComments(sdl: string): string {
-  let kept = "";
-  let i = 0;
-  while (i < sdl.length) {
-    if (sdl.startsWith('"""', i)) {
-      const close = sdl.indexOf('"""', i + 3);
-      i = close === -1 ? sdl.length : close + 3;
-    } else if (sdl[i] === '"') {
-      i++;
-      while (i < sdl.length && sdl[i] !== '"' && sdl[i] !== "\n") {
-        i += sdl[i] === "\\" ? 2 : 1;
-      }
-      if (sdl[i] === '"') i++;
-    } else if (sdl[i] === "#") {
-      const close = sdl.indexOf("\n", i);
-      i = close === -1 ? sdl.length : close;
-    } else {
-      kept += sdl[i];
-      i++;
-    }
-  }
-  return kept;
-}
-
-/** The root type of an operation. The default name applies only when the SDL
- * has no `schema { ... }` block; with one, an undeclared operation has none. */
-function rootTypeName(
-  sdl: string,
-  operation: "query" | "mutation",
-  fallback: string
-): string | null {
-  // indexOf, not a regex with "[^{]*", so a header with no brace after it
-  // does not rescan the rest of the SDL for each match.
-  const start = /\bschema\s*[@{]/.exec(sdl)?.index;
-  const open = start === undefined ? -1 : sdl.indexOf("{", start);
-  const close = open === -1 ? -1 : sdl.indexOf("}", open);
-  if (close === -1) return fallback;
-  return (
-    new RegExp(`\\b${operation}\\s*:\\s*([A-Za-z_]\\w*)`).exec(
-      sdl.slice(open + 1, close)
-    )?.[1] ?? null
-  );
-}
-
-/** The number of fields of an object type in SDL, its extensions included;
- * 0 when it is missing. */
-function rootFieldCount(sdl: string, typeName: string | null): number {
-  if (typeName === null) return 0;
-  const header = new RegExp(`\\btype\\s+${typeName}\\b`, "g");
-  let count = 0;
-  for (let match = header.exec(sdl); match; match = header.exec(sdl)) {
-    const open = sdl.indexOf("{", header.lastIndex);
-    if (open === -1) break;
-    const block = blockFields(sdl, open + 1);
-    count += block.count;
-    // Go on after the block, so headers before one brace are scanned once.
-    header.lastIndex = block.end;
-  }
-  return count;
-}
-
-/** The number of fields in the block whose body starts at `bodyStart`, and
- * the index after its closing brace. */
-function blockFields(
-  sdl: string,
-  bodyStart: number
-): { count: number; end: number } {
-  let end = bodyStart;
-  for (let depth = 1; end < sdl.length && depth > 0; end++) {
-    if (sdl[end] === "{") depth++;
-    else if (sdl[end] === "}") depth--;
-  }
-  // Arguments hold colons too; keep only the text outside parentheses, in one
-  // pass so deep nesting stays linear.
-  let body = "";
-  let parens = 0;
-  for (const char of sdl.slice(bodyStart, end - 1)) {
-    if (char === "(") parens++;
-    else if (char === ")") parens = Math.max(0, parens - 1);
-    else if (parens === 0) body += char;
-  }
-  return { count: body.match(/\b[A-Za-z_]\w*\s*:/g)?.length ?? 0, end };
 }

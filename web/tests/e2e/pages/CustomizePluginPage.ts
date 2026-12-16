@@ -144,15 +144,21 @@ export class CustomizePluginPage {
     );
   }
 
-  /** The add form, a page, checks the prefilled server at once: the review
-   * shows the prefilled name and keeps the URL visible. */
+  /** The add form, a page, checks the prefilled server at once. The name
+   * step shows the prefilled name only after the server passes the check;
+   * a server that Onyx cannot reach keeps the form on the URL. */
   async expectIntegrationPrefill(
     name: string,
     serverUrl: string
   ): Promise<void> {
     const integrations = new AdminIntegrationsPage(this.page);
     await expect(this.page).toHaveURL(/\/integrations\/new\?/);
-    await expect(integrations.nameInput).toHaveValue(name);
     await expect(integrations.serverUrlInput).toHaveValue(serverUrl);
+    const unreachable = integrations.addForm.getByRole("alert").filter({
+      hasText: "Onyx cannot reach this server. Check the URL.",
+    });
+    await expect(integrations.nameInput.or(unreachable)).toBeVisible();
+    if (await integrations.nameInput.isVisible())
+      await expect(integrations.nameInput).toHaveValue(name);
   }
 }

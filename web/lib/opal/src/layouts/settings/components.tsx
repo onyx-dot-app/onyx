@@ -4,6 +4,7 @@ import type { Route } from "next";
 import { useNavigation } from "@opal/navigation/hooks";
 import { cn } from "@opal/utils";
 import {
+  Badge,
   Divider,
   Button,
   Presence,
@@ -31,7 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Content } from "@opal/layouts";
+import { Content, type ContentProps } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
 import { PageLoader } from "@opal/loaders/page-loader/components";
 import { ErrorState } from "@opal/layouts/states/components";
@@ -81,6 +82,7 @@ interface SettingsPageState {
   loading: boolean;
   error: SettingsPageError;
   narrowGutters: boolean;
+  fill: boolean;
   /** The header's title as text, for the error title. */
   pageTitle: string;
   setPageTitle: (title: string) => void;
@@ -91,6 +93,7 @@ const SettingsPageContext = createContext<SettingsPageState>({
   loading: false,
   error: false,
   narrowGutters: false,
+  fill: false,
   pageTitle: "",
   setPageTitle: () => {},
 });
@@ -119,6 +122,12 @@ interface SettingsRootProps extends WithoutStyles<
   error?: SettingsPageError;
   /** Below 816 px of page width, the header and body keep 8 px side gutters in place of 16. @default false */
   narrowGutters?: boolean;
+  /**
+   * The body takes the height left under the header, so content that grows
+   * (see `Tabs` `fill`) fits the window. Content taller than that space
+   * scrolls the page. @default false
+   */
+  fill?: boolean;
 }
 
 /**
@@ -132,6 +141,7 @@ function SettingsRoot({
   loading = false,
   error = false,
   narrowGutters = false,
+  fill = false,
   ...props
 }: SettingsRootProps) {
   // The header reports its title here, so the body's error state can name
@@ -144,6 +154,7 @@ function SettingsRoot({
         loading,
         error,
         narrowGutters,
+        fill,
         pageTitle,
         setPageTitle,
       }}
@@ -160,7 +171,15 @@ function SettingsRoot({
             narrowGutters && "@container/settings-page"
           )}
         >
-          <div {...props} />
+          <div
+            {...props}
+            // The header row takes its height and the body row the rest. A
+            // grid row stretches the body to a size it can resolve, and grows
+            // with content taller than the window.
+            className={
+              fill ? "min-h-full grid grid-rows-[auto_1fr]" : undefined
+            }
+          />
         </div>
       </div>
     </SettingsPageContext.Provider>
@@ -177,22 +196,16 @@ export interface SettingsTrailItem {
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
 }
 
-/** A title row with an icon, which can be edited in place. */
+/** A title row with an icon. */
 interface SettingsHeaderTitle {
   trail?: undefined;
   icon?: IconFunctionComponent;
   /** Extra icons after `icon` in the title's icon row; see `Content`. */
   moreIcon1?: IconFunctionComponent;
   moreIcon2?: IconFunctionComponent;
-  /** The title can be edited in place, as `Content` does it. */
-  editable?: boolean;
-  /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
-  editButton?: "hover" | "rest";
-  /** Called when the user commits a title edit. */
-  onTitleChange?: (newTitle: string) => void;
 }
 
-/** A title row that continues a trail; it has no icon and no edit. */
+/** A title row that continues a trail; it has no icon. */
 interface SettingsHeaderTrail {
   /**
    * The pages above this one, outermost first. The title row reads
@@ -203,9 +216,6 @@ interface SettingsHeaderTrail {
   icon?: never;
   moreIcon1?: never;
   moreIcon2?: never;
-  editable?: never;
-  editButton?: never;
-  onTitleChange?: never;
 }
 
 export type SettingsHeaderProps = (
@@ -213,7 +223,17 @@ export type SettingsHeaderProps = (
   | SettingsHeaderTrail
 ) & {
   title: string | RichStr;
+  /** The title can be edited in place, as `Content` does it. */
+  editable?: boolean;
+  /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
+  editButton?: "hover" | "rest";
+  /** Called when the user commits a title edit; see `Content`. */
+  onTitleChange?: (newTitle: string) => void;
+  /** Saves a title edit with Save and Cancel beside the field; see `Content`. */
+  onTitleSave?: ContentProps["onTitleSave"];
   description?: string | RichStr;
+  /** A status beside the title, such as Required or Needs setup. */
+  badge?: BadgeProps;
   children?: React.ReactNode;
   /**
    * Controls on the right of the title block, left to right. The header lays
@@ -247,9 +267,11 @@ function SettingsHeader({
   moreIcon2,
   title,
   description,
+  badge,
   editable,
   editButton,
   onTitleChange,
+  onTitleSave,
   children,
   actions,
   stackActionsOnMobile = false,
@@ -386,14 +408,28 @@ function SettingsHeader({
                       />
                     </Fragment>
                   ))}
-                  <Text
-                    as="h1"
-                    font="heading-headline"
-                    color="text-04"
-                    wordWrap="wrap-anywhere"
-                  >
-                    {title}
-                  </Text>
+                  {editable ? (
+                    <Content
+                      font="heading-headline"
+                      headingLevel={1}
+                      width="fit"
+                      title={title}
+                      editable
+                      editButton={editButton}
+                      onTitleChange={onTitleChange}
+                      onTitleSave={onTitleSave}
+                    />
+                  ) : (
+                    <Text
+                      as="h1"
+                      font="heading-headline"
+                      color="text-04"
+                      wordWrap="wrap-anywhere"
+                    >
+                      {title}
+                    </Text>
+                  )}
+                  {badge && <Badge {...badge} />}
                 </div>
                 {description && (
                   <Text as="p" font="secondary-body" color="text-03">
@@ -402,19 +438,23 @@ function SettingsHeader({
                 )}
               </>
             ) : (
-              <Content
-                font="heading-headline"
-                orientation="stacked"
-                headingLevel={1}
-                icon={Icon}
-                moreIcon1={moreIcon1}
-                moreIcon2={moreIcon2}
-                title={title}
-                description={description}
-                editable={editable}
-                editButton={editButton}
-                onTitleChange={onTitleChange}
-              />
+              <div className="flex items-end gap-2">
+                <Content
+                  font="heading-headline"
+                  orientation="stacked"
+                  headingLevel={1}
+                  icon={Icon}
+                  moreIcon1={moreIcon1}
+                  moreIcon2={moreIcon2}
+                  title={title}
+                  description={description}
+                  editable={editable}
+                  editButton={editButton}
+                  onTitleChange={onTitleChange}
+                  onTitleSave={onTitleSave}
+                />
+                {badge && <Badge {...badge} />}
+              </div>
             )}
           </div>
           {hasActions && (
@@ -477,7 +517,7 @@ function SettingsBody({
   children,
   ...props
 }: SettingsBodyProps) {
-  const { animateEnter, loading, error, pageTitle } =
+  const { animateEnter, loading, error, fill, pageTitle } =
     useContext(SettingsPageContext);
   const strings = useOpalStrings();
   const content = error ? (
@@ -492,7 +532,10 @@ function SettingsBody({
   );
   const body = (
     <div
-      className="pb-18 px-4 @max-[51rem]/settings-page:px-2 flex flex-col w-full"
+      className={cn(
+        "pb-18 px-4 @max-[51rem]/settings-page:px-2 flex flex-col w-full",
+        fill && "min-h-full"
+      )}
       style={{ gap: spacingToRem(gap), paddingTop: spacingToRem(paddingTop) }}
       {...props}
     >
@@ -501,7 +544,7 @@ function SettingsBody({
   );
   // Only the content animates in; the error and loading states do not.
   return animateEnter && !error && !loading ? (
-    <Presence>{body}</Presence>
+    <Presence height={fill ? "full" : undefined}>{body}</Presence>
   ) : (
     body
   );

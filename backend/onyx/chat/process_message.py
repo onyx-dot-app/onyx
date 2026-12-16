@@ -156,6 +156,7 @@ from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.prompt_utils import substitute_user_placeholders
 from onyx.server.query_and_chat.models import (
+    OTHER_SURFACE_ORIGINS,
     MessageOrigin,
     MessageResponseIDInfo,
     ModelResponseSlot,
@@ -1165,6 +1166,12 @@ def prepare_chat_turn(
             chat_session_id = chat_session.id
             project_id = chat_session.project_id
             incognito_record_mode = chat_session.incognito_record_mode
+            # Rich answers belong to the Onyx chat session, whichever Onyx
+            # client sent the turn; a bot's session lives in Slack.
+            renders_rich_answers = (
+                not chat_session.onyxbot_flow
+                and new_msg_req.origin not in OTHER_SURFACE_ORIGINS
+            )
             persona_id = persona.id
             persona_prompt = PersonaPromptConfig(
                 system_prompt=persona.system_prompt,
@@ -1352,6 +1359,7 @@ def prepare_chat_turn(
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
             schedule_tools=schedule_tools,
+            renders_rich_answers=renders_rich_answers,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
             auto_name=auto_name,

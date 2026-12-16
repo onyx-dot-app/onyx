@@ -378,6 +378,7 @@ test("a question that no longer waits shows so and reads the chat status", async
     has_active_subagents: false,
     has_startable_input: false,
     latest_response_id: 82,
+    latest_response_status: "complete",
     approvals_version: "2",
   });
   const user = setupUser();

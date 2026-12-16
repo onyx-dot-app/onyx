@@ -1,4 +1,5 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 import ScheduledTaskPage from "@/sections/scheduledTasks/ScheduledTaskPage";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 
@@ -80,15 +81,33 @@ it("shows the next run in the time zone of the task and names the zone", () => {
   ).toBeInTheDocument();
 });
 
-it("shows Completed and offers no Pause or Resume for a completed task", async () => {
-  const user = setupUser();
+it("shows Completed and offers no Pause or Resume, and so no menu, for a completed task", () => {
   mockTask = task("COMPLETED");
   render(<ScheduledTaskPage taskId="task" />);
 
   expect(screen.getByText("Completed")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "More actions" }));
-  await screen.findByRole("menuitem", { name: "Delete" });
+  expect(headerActionNames()).toEqual([
+    "Edit automation",
+    "Delete automation",
+    "Run once",
+  ]);
   expect(
-    screen.queryByRole("menuitem", { name: /Pause|Resume/ })
+    screen.queryByRole("button", { name: "More actions" })
   ).not.toBeInTheDocument();
+});
+
+it("has the gear, the trash and Run once, with Pause in the menu at the end", () => {
+  mockTask = task("ACTIVE");
+  render(<ScheduledTaskPage taskId="task" />);
+
+  expect(headerActionNames()).toEqual([
+    "Edit automation",
+    "Delete automation",
+    "Run once",
+    "More actions",
+  ]);
+  expect(headerActions()[0]).toHaveAttribute(
+    "href",
+    expect.stringContaining("task")
+  );
 });

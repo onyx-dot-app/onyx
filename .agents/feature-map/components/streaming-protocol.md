@@ -170,6 +170,12 @@ notifications, so no v1 data is lost. v1 stays the default.
 validated against. Families are control (`stop`, `section_end`, `error`,
 `chat_heartbeat`), reasoning, answer (`message_start`, `message_delta`),
 citations, one family per tool, tool approval, tool question, and deep research.
+The visuals tools' packets carry the stable identity in their type, never a
+model-facing name: `widget_guide_start` (`modules`) for a guide call of
+either family's name, and `show_widget_start` (`title`, `widget_code`,
+`complete`) for `show_widget`, built from the call arguments, so replay gives
+the same packet. `complete` is false for a call that stopped while the model
+wrote it. Neither tool has a result packet; the step ends with `section_end`.
 `tool_approval_request` and `tool_approval_resolved`
 come from the runtime's `input_required` and `input_ended` events
 (`chat/renderer.py:ToolRenderer.consume`) at the call's placement, only for
@@ -283,8 +289,9 @@ and its resolution once decided, for each request of an ended or suspended
 response from its `approval_request` row, and a suspended response ends with
 `stop(awaiting_user)` ([[mcp-and-custom-tools#chat-approval-records-replay]]). `ToolCallArgumentDelta` streams the code of the tools in
 `chat/renderer.py:CODE_ARGUMENT_TOOLS` (the code mode run tool of
-every shape), and the prompt of the tools in `chat/renderer.py:PROMPT_ARGUMENT_TOOLS`
-(`generate_image`), while the model writes it, with the tool name as `tool_type`; the code
+every shape), and the string arguments of the tools in `chat/renderer.py:TEXT_ARGUMENT_TOOLS`
+(the image prompt of `generate_image`, and the `title` and `widget_code` of
+`show_widget`), while the model writes them, with the tool name as `tool_type`; the code
 mode run tool of every shape is `execute_code` (backend
 `tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). The image step shows
 the prompt until the revised prompts arrive. Native model reasoning streams
@@ -625,7 +632,9 @@ its background task end ([[#pure-asgi-middleware]]).
     polls while `has_startable_input` or `has_active_subagents` is true, and
     checks `current_stream` and `latest_response_id` (the newest response on
     the selected branch) to follow automatic replies, including replies that
-    finish between polls. An automatic reply's
+    finish between polls. The same branch read supplies `latest_response_status`.
+    A continuation can finish between polls and keep its response ID.
+    An automatic reply's
     `MessageResponseIDInfo` has no `user_message_id`; session history returns
     its hidden parent with `message_type: "agent_results"`.
     Other clients wait for the session to become idle. Mobile's

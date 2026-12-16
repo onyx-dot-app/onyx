@@ -1,4 +1,9 @@
 import type { MermaidConfig } from "mermaid";
+import {
+  ANSWER_CATEGORY_TOKENS,
+  ANSWER_ROLE_TOKENS,
+  paletteTokenName,
+} from "@/lib/appearance/answerPalette";
 
 /** The text size of every diagram, in pixels. */
 export const MERMAID_FONT_SIZE = 14;
@@ -9,25 +14,17 @@ const COLUMN_WIDTH = 720;
 /** Mermaid's categorical colour slots (cScale0…11, pie1…12). */
 const PALETTE_SIZE = 12;
 /**
- * In the dark, each hue is this share of its strongest step over the panel:
- * clear colour that still holds light text at 4.5:1.
+ * Each category's fill is its colour at this share over the panel: a pastel
+ * that holds dark text in the light, a deep tone that holds light text in the
+ * dark, at 4.5:1.
  */
-const DARK_HUE_WEIGHT = 0.42;
+const CATEGORY_FILL_WEIGHT = { light: 0.3, dark: 0.42 } as const;
 
-/** Design tokens for each colour role, as `[light, dark]`. */
-const ROLE_TOKENS = {
-  text: ["text-05", "text-05"],
-  mutedText: ["text-04", "text-04"],
-  line: ["text-03", "text-03"],
-  node: ["background-tint-01", "background-neutral-03"],
-  group: ["background-tint-02", "background-neutral-02"],
-  strong: ["background-tint-03", "background-neutral-04"],
-  border: ["border-02", "border-03"],
-  grid: ["border-01", "border-02"],
-} as const satisfies Record<string, readonly [string, string]>;
-
-// Hues for categories, in order; each holds the panel's text at 4.5:1.
-const CATEGORY_HUES = ["blue", "purple", "green", "amber", "orange", "red"];
+// Named categories of `ANSWER_CATEGORY_TOKENS`, for the Gantt and note roles.
+const BLUE = 0;
+const PURPLE = 1;
+const AMBER = 3;
+const RED = 4;
 
 const HEX_COLOR = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 // As a browser computes a colour: rgb(r, g, b) or rgba(r, g, b, a).
@@ -87,34 +84,33 @@ export function mermaidThemeConfig(
       )
       .join("")}`;
   };
-  const role = (name: keyof typeof ROLE_TOKENS) =>
-    color(ROLE_TOKENS[name][dark ? 1 : 0]);
-  // Light pastels hold dark text; in the dark, a step of each hue holds
-  // light text.
-  const hue = (name: string) =>
-    dark
-      ? color(`theme-${name}-05`, DARK_HUE_WEIGHT)
-      : color(`theme-${name}-02`);
-  const accent = (name: string) => color(`theme-${name}-05`);
+  const mode = dark ? "dark" : "light";
+  const role = (name: keyof typeof ANSWER_ROLE_TOKENS) =>
+    color(paletteTokenName(ANSWER_ROLE_TOKENS[name], mode));
+  const categoryToken = (index: number) =>
+    ANSWER_CATEGORY_TOKENS[index % ANSWER_CATEGORY_TOKENS.length] ??
+    ANSWER_CATEGORY_TOKENS[0];
+  const hue = (index: number) =>
+    color(categoryToken(index), CATEGORY_FILL_WEIGHT[mode]);
+  const accent = (index: number) => color(categoryToken(index));
 
   const background = color("answer-code-surface");
   const text = role("text");
   const mutedText = role("mutedText");
   const line = role("line");
   const node = role("node");
-  const group = role("group");
+  const group = role("surface");
   const strong = role("strong");
   const border = role("border");
 
   const categories: Record<string, string> = {};
   for (let index = 0; index < PALETTE_SIZE; index++) {
-    const name = CATEGORY_HUES[index % CATEGORY_HUES.length] ?? "blue";
-    categories[`cScale${index}`] = hue(name);
+    categories[`cScale${index}`] = hue(index);
     categories[`cScaleLabel${index}`] = text;
-    categories[`cScalePeer${index}`] = accent(name);
-    categories[`cScaleInv${index}`] = accent(name);
-    categories[`pie${index + 1}`] = hue(name);
-    categories[`fillType${index}`] = hue(name);
+    categories[`cScalePeer${index}`] = accent(index);
+    categories[`cScaleInv${index}`] = accent(index);
+    categories[`pie${index + 1}`] = hue(index);
+    categories[`fillType${index}`] = hue(index);
   }
 
   const themeVariables: Record<string, string | boolean> = {
@@ -147,7 +143,7 @@ export function mermaidThemeConfig(
     clusterBorder: border,
 
     noteBkgColor: node,
-    noteBorderColor: accent("amber"),
+    noteBorderColor: accent(AMBER),
     noteTextColor: text,
 
     actorBkg: node,
@@ -185,23 +181,23 @@ export function mermaidThemeConfig(
     sectionBkgColor: group,
     altSectionBkgColor: background,
     sectionBkgColor2: group,
-    gridColor: role("grid"),
-    taskBkgColor: hue("blue"),
-    taskBorderColor: accent("blue"),
+    gridColor: role("divider"),
+    taskBkgColor: hue(BLUE),
+    taskBorderColor: accent(BLUE),
     taskTextColor: text,
     taskTextLightColor: text,
     taskTextDarkColor: text,
     taskTextOutsideColor: mutedText,
-    activeTaskBkgColor: hue("purple"),
-    activeTaskBorderColor: accent("purple"),
+    activeTaskBkgColor: hue(PURPLE),
+    activeTaskBorderColor: accent(PURPLE),
     doneTaskBkgColor: strong,
     doneTaskBorderColor: border,
-    critBkgColor: hue("red"),
-    critBorderColor: accent("red"),
-    todayLineColor: accent("red"),
+    critBkgColor: hue(RED),
+    critBorderColor: accent(RED),
+    todayLineColor: accent(RED),
 
     ...categories,
-    git0: hue("blue"),
+    git0: hue(BLUE),
     scaleLabelColor: text,
     pieTitleTextSize: `${MERMAID_FONT_SIZE}px`,
     pieSectionTextSize: `${SMALL_FONT_SIZE}px`,

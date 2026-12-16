@@ -319,9 +319,6 @@
       "serverDetails": "تفاصيل الخادم",
       "authentication": "المصادقة",
       "back": "رجوع"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, zero {لا توجد إجراءات} one {إجراء واحد} two {إجراءان} few {# إجراءات} many {# إجراءً} other {# إجراء}}"
     }
   },
   "admin": {
@@ -9952,16 +9949,13 @@
             "error": "أدخل عنوان URL صالحًا للخادم."
           },
           "probe": {
-            "public": "{count, plural, zero {لم يُعثر على أي أداة} one {تم العثور على أداة واحدة} two {تم العثور على أداتين} few {تم العثور على # أدوات} many {تم العثور على # أداة} other {تم العثور على # أداة}}. لا يتطلب الخادم تسجيل الدخول.",
-            "oauth": "يستخدم الخادم تسجيل الدخول عبر OAuth.",
-            "oauthNoAnswer": "يستخدم الخادم تسجيل الدخول عبر OAuth، لكن خادم تسجيل الدخول لا يستجيب. أدخل بيانات العميل، أو حاول مرة أخرى لاحقًا.",
             "authUnknown": "يتطلب الخادم تسجيل الدخول. أضف ترويسة مفتاح API أو OAuth.",
             "unreachable": "لا يستطيع Onyx الوصول إلى هذا الخادم. تحقق من عنوان URL.",
             "forbidden": "لا يمكن إلا للمسؤول فحص هذا الخادم قبل إضافته. لا يزال بإمكانك إضافته.",
             "forbiddenCannotAdd": "يمكن للمسؤول فقط فحص هذا الخادم. لا يمكنك إضافة عمليات تكامل. اطلب ذلك من المسؤول."
           },
           "transport": {
-            "title": "النقل",
+            "title": "نقل MCP",
             "streamableHttp": "HTTP قابل للبث",
             "sse": "أحداث مُرسلة من الخادم (SSE)"
           }
@@ -9979,7 +9973,9 @@
             "submit": "استيراد",
             "done": "{count, plural, zero {لم يتم استيراد أي نقطة نهاية.} one {تم استيراد نقطة نهاية واحدة.} two {تم استيراد نقطتي نهاية.} few {تم استيراد # نقاط نهاية.} many {تم استيراد # نقطة نهاية.} other {تم استيراد # نقطة نهاية.}}",
             "failed": "تعذر استيراد المواصفات.",
-            "noActions": "تخطّى Onyx كل العمليات في المواصفة، لذا تبقى نقاط النهاية الحالية. استخدم مواصفة أخرى."
+            "noActions": "تخطّى Onyx كل العمليات في المواصفة، لذا تبقى نقاط النهاية الحالية. استخدم مواصفة أخرى.",
+            "chosenTitle": "مواصفات OpenAPI",
+            "replace": "استبدال"
           },
           "baseUrl": {
             "title": "عنوان URL الأساسي",
@@ -10044,8 +10040,7 @@
           "api": {
             "title": "إضافة واجهة API مخصصة",
             "description": "اربط واجهة REST أو GraphQL. يجد Onyx نقاط النهاية من عنوان URL أو من مواصفة."
-          },
-          "namedTitle": "إضافة {name}"
+          }
         },
         "api": {
           "url": {
@@ -10067,7 +10062,6 @@
           "noActions": "تخطّى Onyx كل العمليات في المواصفة، لذلك لا تعطي أي إجراءات. استخدم مواصفة أخرى، أو أزل المواصفة وأدخل عنوان URL الأساسي للواجهة لإضافة نقاط النهاية يدويًا."
         },
         "detected": {
-          "openapi": "واجهة REST، {count, plural, one {# نقطة نهاية} other {# نقاط نهاية}}",
           "skippedTitle": "نقاط النهاية التي تم تخطيها",
           "rest": "واجهة REST بدون مواصفة. أضف نقاط النهاية أدناه.",
           "restUnreachable": "لا يستطيع Onyx الوصول إلى عنوان URL هذا. أضف نقاط النهاية أدناه.",
@@ -10078,14 +10072,13 @@
           "unreachable": "لا يستطيع Onyx الوصول إلى عنوان URL هذا. تحقق منه.",
           "restNotFound": "لم يجد Onyx مواصفات API في عنوان URL هذا. أضف نقاط النهاية أدناه.",
           "tryAgain": "حاول مرة أخرى",
-          "graphql": "واجهة GraphQL، {queries, plural, one {# استعلام} other {# استعلامات}} و{mutations, plural, one {# تعديل} other {# تعديلات}}",
           "graphqlNeedsKey": "يبدو أن هذه واجهة GraphQL API تحتاج إلى مفتاح. أضف المفتاح، أو ارفع المخطط.",
           "skipped": "تم تخطي {count}"
         },
         "continue": "متابعة",
         "detecting": "جارٍ فحص عنوان URL…",
-        "locked": "أدخل عنوان URL ثم اختر متابعة أولًا.",
-        "advanced": "خيارات إضافية",
+        "locked": "اختر التحقق مرة أخرى أولًا.",
+        "advanced": "متقدم",
         "useExisting": {
           "title": "لديك {name} بالفعل",
           "description": "استخدمه لهذا الخادم بدلًا من إضافة تكامل جديد.",
@@ -10093,19 +10086,23 @@
           "done": "تستخدم الإضافات الآن {name} لهذا الخادم.",
           "failed": "تعذر ربط {name}."
         },
-        "foundTitle": "ما وجده Onyx",
         "useCatalogTitle": "{name} موجود في الدليل",
-        "useCatalogDescription": "اضبطه من صفحة التطبيق. تعرض هذه الصفحة خطوات المورّد وعنوان إعادة التوجيه وطريقة تسجيل الدخول الصحيحة."
+        "useCatalogDescription": "اضبطه من صفحة التطبيق. تعرض هذه الصفحة خطوات المورّد وعنوان إعادة التوجيه وطريقة تسجيل الدخول الصحيحة.",
+        "details": {
+          "title": "التفاصيل"
+        },
+        "checkAgain": "التحقق مرة أخرى",
+        "editUrl": "تعديل عنوان URL"
       },
       "filters": {
         "mcp": "خوادم MCP",
         "api": "التطبيقات",
         "label": "التصفية حسب النوع",
-        "all": "كل الأنواع",
-        "onyx": "مقدَّمة من Onyx"
+        "all": "كل الأنواع"
       },
       "columns": {
         "name": "الاسم",
+        "access": "الوصول",
         "state": "الحالة"
       },
       "empty": {
@@ -10116,13 +10113,23 @@
       },
       "shape": {
         "mcp_server": "خادم MCP",
-        "openapi": "تطبيق REST",
-        "graphql": "تطبيق GraphQL"
+        "openapi": "واجهة API مخصصة (REST)",
+        "graphql": "واجهة API مخصصة (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {بدون تسجيل دخول} shared {{method, select, oauth2 {حساب المؤسسة (OAuth)} api_key {مفتاح API للمؤسسة} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {حساب المؤسسة}}} individual {{method, select, oauth2 {كل مستخدم (OAuth)} api_key {كل مستخدم (مفتاح API)} onyx_login {تسجيل الدخول إلى Onyx} managed {يديره Onyx} other {كل مستخدم}}} other {غير معروف}}",
+      "signInSummary": "{mode, select, none {بدون تسجيل دخول} shared {{method, select, oauth2 {OAuth · حساب واحد للمؤسسة} client_credentials {OAuth · من آلة إلى آلة} api_key {مفتاح API · مفتاح واحد للجميع} onyx_login {تمرير (تسجيل دخول Onyx)} managed {يديره Onyx} other {حساب واحد للمؤسسة}}} individual {{method, select, oauth2 {OAuth · يسجّل كل مستخدم الدخول} api_key {مفتاح API · يضيف كل مستخدم مفتاحه} onyx_login {تمرير (تسجيل دخول Onyx)} managed {يديره Onyx} other {كل مستخدم}}} other {غير معروف}}",
       "signIn": {
+        "title": "تسجيل الدخول",
         "method": {
-          "title": "طريقة تسجيل الدخول"
+          "title": "طريقة تسجيل الدخول",
+          "option": "{method, select, none {بدون تسجيل دخول} api_key {مفتاح API} oauth {OAuth} onyx_login {تمرير (تسجيل دخول Onyx)} other {}}",
+          "description": "{method, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_key {يرسل Onyx مفتاح API في ترويسة الطلب.} oauth {يحصل Onyx على رمز وصول من خادم تسجيل الدخول للخدمة.} onyx_login {يمرّر Onyx رمز تسجيل دخول Onyx لكل مستخدم. يتطلب ذلك تسجيل الدخول عبر Google أو OIDC.} other {}}",
+          "personalDescription": "{method, select, none {يستدعي Onyx الخدمة دون أي بيانات اعتماد.} api_key {تلصق مفتاحك الخاص الآن. يستخدمه Onyx لك فقط.} oauth {تسجّل الدخول بحسابك الخاص بعد الإضافة.} other {}}",
+          "personalSavedDescription": "{method, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_key {احفظ، ثم اتصل باستخدام مفتاحك.} oauth {احفظ، ثم سجّل الدخول بحسابك.} other {}}"
+        },
+        "account": {
+          "title": "الاتصال باسم",
+          "option": "{account, select, api_shared {المؤسسة} api_individual {كل مستخدم} individual {كل مستخدم} shared {المؤسسة} machine {من جهاز إلى جهاز} other {}}",
+          "description": "{account, select, api_shared {تلصق مفتاحًا واحدًا الآن. الجميع يستخدمه.} api_individual {يُدخل كل مستخدم مفتاحًا عند الربط.} individual {يربط كل مستخدم حسابه الخاص.} shared {تسجّل الدخول مرة واحدة. الجميع يستخدم ذلك الحساب.} machine {يحصل Onyx على رمزه الخاص بمعرّف العميل وسرّه.} other {}}"
         },
         "header": {
           "name": {
@@ -10143,10 +10150,10 @@
         "oauth": {
           "providerMode": {
             "title": "عميل OAuth",
-            "manual": "إدخال تفاصيل العميل",
-            "discovery": "تسجيل عميل تلقائيًا",
-            "unsupported": "لا يسمح خادم تسجيل الدخول لـ Onyx بتسجيل عميل. أدخل بيانات العميل.",
-            "noAnswer": "خادم تسجيل الدخول لا يستجيب، لذا لا يمكن لـ Onyx تسجيل عميل. أدخل بيانات العميل."
+            "option": "{mode, select, discovery {التسجيل تلقائيًا} own {إدخال معرّف العميل والسر} manual {إدخال كل التفاصيل} onyx {عميل Onyx} other {}}",
+            "optionDescription": "{mode, select, discovery {يسجّل Onyx نفسه لدى الخادم. لا تُدخل أي شيء.} own {استخدم عميلًا أنشأته في وحدة تحكم المزوّد. يقرأ Onyx نقاط النهاية من الخادم.} manual {أدخل العميل ونقاط النهاية بنفسك، للخوادم التي لا تنشر إعدادات OAuth.} onyx {يسجّل Onyx الدخول بتطبيق OAuth الخاص به.} other {}}",
+            "unsupported": "لا يدعم هذا الخادم التسجيل التلقائي للعملاء.",
+            "noAnswer": "لا يستجيب خادم تسجيل الدخول، لذلك لا يمكن لـ Onyx قراءة إعدادات OAuth الخاصة به. أدخل كل التفاصيل."
           },
           "authorizationUrl": "عنوان URL للتفويض",
           "tokenUrl": "عنوان URL للرمز المميز",
@@ -10158,13 +10165,13 @@
           "clientIdError": "أدخل معرّف العميل.",
           "clientSecret": "سر العميل",
           "clientSecretPlaceholder": "أدخل سر العميل",
-          "clientSecretSaved": "تم الحفظ. أدخل سرًا جديدًا لاستبداله.",
           "clientSecretError": "أضف سرّ العميل.",
           "clientAuthentication": {
             "title": "مصادقة العميل",
             "description": "اختر HTTP Basic إذا كان الخادم يتطلب معرّف العميل والسر في ترويسة Authorization.",
             "basic": "HTTP Basic",
-            "body": "نص الطلب"
+            "body": "نص الطلب",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic (من الخادم)} client_secret_post {نص الطلب (من الخادم)} other {من الخادم}}"
           },
           "scopes": {
             "title": "النطاقات",
@@ -10172,22 +10179,14 @@
             "placeholder": "مثال: read write"
           }
         },
-        "clientCredentials": {
-          "description": "يحصل Onyx على رمز الوصول الخاص به من عنوان URL للرمز باستخدام معرّف العميل وسرّه، ويجدّده قبل انتهاء صلاحيته. لا يسجّل أحد الدخول."
-        },
         "sendAsTitle": "الإرسال كـ",
         "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (بدون بادئة)} header {ترويسة مخصصة} other {قالب ترويسات مخصص}}",
         "keyTitle": "مفتاح API",
         "keyRequired": "أضف المفتاح.",
-        "optionTitle": "{option, select, none {بدون تسجيل دخول} api_shared {مفتاح API، مفتاح واحد للجميع} api_individual {مفتاح API، يضيف كل مستخدم مفتاحه} oauth_individual {OAuth، يسجّل كل مستخدم الدخول} oauth_shared {OAuth، حساب واحد للمؤسسة} machine {OAuth، من آلة إلى آلة} onyx_login {تسجيل دخول Onyx} other {}}",
-        "optionDescription": "{option, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_shared {تلصق مفتاحًا واحدًا الآن. الجميع يستخدمه.} api_individual {يُدخل كل مستخدم مفتاحًا عند الربط.} oauth_individual {يربط كل مستخدم حسابه الخاص.} oauth_shared {تسجّل الدخول مرة واحدة. الجميع يستخدم ذلك الحساب.} machine {يحصل Onyx على رمزه الخاص بمعرّف العميل وسرّه.} onyx_login {يرسل Onyx تسجيل دخول Onyx لكل مستخدم.} other {}}",
-        "detected": "مكتشف",
+        "recommended": "موصى به",
         "keyRefused": "رفضت الخدمة هذا المفتاح. تحقق منه وحاول مرة أخرى.",
-        "personalOptionTitle": "{option, select, none {بدون تسجيل دخول} api_individual {مفتاح API الخاص بك} oauth_individual {تسجيل الدخول عبر OAuth} other {}}",
-        "personalOptionDescription": "{option, select, none {يستدعي Onyx الخدمة دون أي بيانات اعتماد.} api_individual {تلصق مفتاحك الخاص الآن. يستخدمه Onyx لك فقط.} oauth_individual {تسجّل الدخول بحسابك الخاص بعد الإضافة.} other {}}",
-        "personalSavedOptionDescription": "{option, select, none {يستدعي Onyx الخدمة بدون بيانات اعتماد.} api_individual {احفظ، ثم اتصل باستخدام مفتاحك.} oauth_individual {احفظ، ثم سجّل الدخول بحسابك.} other {}}",
         "personalKeyTitle": "مفتاح API",
-        "advanced": "متقدم"
+        "afterAdd": "تسجّل الدخول بعد الإضافة."
       },
       "detail": {
         "title": "التكامل",
@@ -10210,28 +10209,31 @@
           },
           "deleted": "تم حذف {name}.",
           "deleteFailed": "تعذّر حذف التكامل.",
-          "saveFailed": "تعذّر حفظ التغيير.",
-          "menu": "إجراءات أخرى",
           "linkedUrls": {
             "title": "خوادم الإضافات المرتبطة",
             "remove": "إزالة {url}",
             "removeFailed": "تعذرت إزالة الربط."
           },
           "menuFor": "مزيد من الإجراءات لـ {name}",
-          "descriptionPlaceholder": "صف وظيفة هذا التكامل ومتى يُستخدم",
-          "descriptionSaved": "تم حفظ الوصف."
+          "type": "النوع",
+          "url": "{shape, select, mcp_server {عنوان URL للخادم} graphql {عنوان URL لنقطة النهاية} other {عنوان URL الأساسي}}",
+          "openConfiguration": "فتح التكوين",
+          "facts": "ملخص",
+          "editSignIn": "تعديل تسجيل الدخول",
+          "editDescription": "تعديل الوصف",
+          "endpoints": "{shape, select, graphql {المخطط} other {نقاط النهاية}}",
+          "urlSaved": "تم حفظ عنوان URL للخادم.",
+          "addDescription": "إضافة وصف",
+          "urlConfirm": {
+            "title": "هل تريد تغيير {shape, select, mcp_server {عنوان URL للخادم} graphql {عنوان URL لنقطة النهاية} other {عنوان URL الأساسي}}؟",
+            "description": "{who, select, organization {يجب أن تعيد ربط حساب المؤسسة في {name}.} other {يجب على كل مستخدم أن يعيد ربط {name} قبل أن يتمكن من استخدامه.}}",
+            "submit": "{shape, select, mcp_server {تغيير عنوان URL للخادم} graphql {تغيير عنوان URL لنقطة النهاية} other {تغيير عنوان URL الأساسي}}"
+          }
         },
         "configuration": {
           "readOnly": "يمكنك رؤية هذا التكامل، لكن لا يمكنك تغييره.",
           "connection": {
-            "title": "الاتصال",
-            "serverUrl": "عنوان URL للخادم",
-            "serverUrlError": "أدخل عنوان URL صالحًا للخادم.",
-            "confirm": {
-              "title": "هل تريد تغيير العنوان؟",
-              "description": "{who, select, organization {يجب أن تعيد ربط حساب المؤسسة في {name}.} other {يجب على كل مستخدم أن يعيد ربط {name} قبل أن يتمكن من استخدامه.}}",
-              "submit": "تغيير العنوان"
-            }
+            "transportNote": "يعيد Onyx تحميل الأدوات بعد أي تغيير."
           },
           "signIn": {
             "description": "إذا غيّرت طريقة تسجيل الدخول أو العميل أو عناوين URL أو النطاقات، فيجب على كل مستخدم الاتصال مرة أخرى.",
@@ -10240,23 +10242,19 @@
             "ownSavedConnect": "{method, select, api_key {تم الحفظ. اتصل باستخدام مفتاحك الآن.} other {تم الحفظ. سجّل الدخول بحسابك الآن.}}",
             "confirm": {
               "title": "تغيير تسجيل الدخول؟",
-              "description": "يجب على كل مستخدم ربط {name} مرة أخرى قبل استخدامه.",
+              "description": "{target, select, shared {سيعمل المستخدمون بعد ذلك بحساب واحد للمؤسسة. اربطه بعد الحفظ؛ وحتى ذلك الحين لا يمكن لأحد استخدام {name}.} api_shared {سيعمل المستخدمون بعد ذلك بمفتاح واحد للمؤسسة. يربط Onyx المفتاح عند الحفظ.} machine {سيسجّل Onyx الدخول إلى {name} بنفسه. لا يحتاج أحد إلى الاتصال.} none {سيستدعي Onyx {name} دون تسجيل دخول. لا يحتاج أحد إلى الاتصال.} onyx_login {سيعمل كل مستخدم بتسجيل دخوله إلى Onyx. لا يحتاج أحد إلى الاتصال.} other {يجب على كل مستخدم توصيل {name} مرة أخرى قبل أن يتمكن من استخدامه.}}",
               "submit": "تغيير تسجيل الدخول",
               "ownDescription": "يفصل Onyx حسابك في {name}. اتصل مرة أخرى بعد الحفظ.",
               "ownNoSignIn": "يحذف Onyx مفتاحك أو تسجيل دخولك المحفوظ. ثم يتصل بـ {name} بدون تسجيل دخول."
             }
           },
-          "alwaysAllow": {
-            "title": "يمكن للمستخدمين حفظ «سماح دائمًا»",
-            "description": "السماح لكل مستخدم بتخطي طلب الموافقة لإجراء مضبوط على «سؤال»."
-          },
           "save": "حفظ",
           "saving": "جارٍ الحفظ…",
-          "saved": "{part, select, name {تم حفظ الاسم.} other {تم حفظ التكوين.}}",
+          "saved": "{part, select, details {تم حفظ التفاصيل.} other {تم حفظ التكوين.}}",
           "saveFailed": "تعذّر حفظ التكوين.",
           "organization": {
             "title": "اتصال المؤسسة",
-            "description": "يعمل كل مستخدم بهذا الحساب.",
+            "description": "يستخدم الجميع هذا الحساب.",
             "connect": "اتصال",
             "disconnect": "قطع الاتصال",
             "connected": "تم ربط حساب المؤسسة.",
@@ -10270,18 +10268,15 @@
             },
             "reconnect": "إعادة الاتصال"
           },
-          "saveLabel": "{card, select, name {حفظ الاسم} connection {حفظ الاتصال} signIn {حفظ تسجيل الدخول} apps {حفظ التطبيقات} other {حفظ}}"
+          "saveLabel": "{card, select, description {حفظ الوصف} endpoints {حفظ نقاط النهاية} signIn {حفظ تسجيل الدخول} apps {حفظ التطبيقات} advanced {حفظ الإعدادات المتقدمة} access {حفظ الوصول} other {حفظ}}"
         },
         "actions": {
           "loadFailed": "تعذّر تحميل الإجراءات.",
           "retry": "إعادة المحاولة",
-          "search": "البحث في الإجراءات",
-          "refresh": "تحديث",
-          "refreshed": "تم تحديث الإجراءات.",
+          "search": "{count, plural, zero {البحث في # إجراء} one {البحث في إجراء واحد} two {البحث في إجراءين} few {البحث في # إجراءات} many {البحث في # إجراءً} other {البحث في # إجراء}}",
+          "refresh": "إعادة تحميل الإجراءات من الخادم",
+          "refreshed": "{count, plural, zero {لم يتم العثور على أي إجراء.} one {تم العثور على إجراء واحد.} two {تم العثور على إجراءين.} few {تم العثور على # إجراءات.} many {تم العثور على # إجراءً.} other {تم العثور على # إجراء.}}",
           "refreshFailed": "تعذّر تحديث الإجراءات.",
-          "save": "حفظ",
-          "saving": "جارٍ الحفظ…",
-          "saved": "تم حفظ إعدادات الإجراءات.",
           "saveFailed": "تعذّر حفظ إعدادات الإجراءات.",
           "default": {
             "title": "الافتراضي للإجراءات الجديدة",
@@ -10289,24 +10284,46 @@
             "unset": "غير محدد. يستخدم كل إجراء قيمته الافتراضية الخاصة.",
             "clear": "مسح"
           },
-          "usesDefault": "يستخدم الافتراضي",
-          "setByAdmin": "حدده المسؤول",
           "alwaysAsks": "يطلب Onyx الموافقة قبل كل طلب لا يطابق أي إجراء آخر. لا يمكنك تعيين السماح.",
           "useDefaults": "استخدام القيم الافتراضية",
-          "readOnly": "إجراءات القراءة فقط",
-          "write": "إجراءات الكتابة",
-          "other": "إجراءات أخرى",
           "empty": "لا يحتوي هذا التكامل على إجراءات.",
           "connectFirst": {
             "title": "اتصل بالخادم أولًا",
             "description": "يحمّل Onyx إجراءات خادم MCP بعد اتصال الخادم.",
             "open": "فتح التكوين",
             "individualTitle": "اربط حسابك لترى إجراءاته."
+          },
+          "alwaysAllow": {
+            "title": "يمكن للمستخدمين حفظ «سماح دائمًا»",
+            "description": "السماح لكل مستخدم بتخطي طلب الموافقة لإجراء مضبوط على «سؤال».",
+            "saveFailed": "تعذّر حفظ الإعداد."
+          },
+          "settings": "إعدادات الإجراءات",
+          "title": "الإجراءات",
+          "select": "تحديد {name}",
+          "columns": {
+            "action": "الإجراء",
+            "permission": "الإذن"
+          },
+          "badge": {
+            "readOnly": "للقراءة فقط",
+            "write": "كتابة"
+          },
+          "bulk": {
+            "set": "{count, plural, zero {تعيين إذن # إجراء محدد} one {تعيين إذن إجراء واحد محدد} two {تعيين إذن إجراءين محددين} few {تعيين إذن # إجراءات محددة} many {تعيين إذن # إجراءً محددًا} other {تعيين إذن # إجراء محدد}}",
+            "placeholder": "تعيين الإذن",
+            "clear": "مسح التحديد"
+          },
+          "filter": {
+            "label": "التصفية حسب النوع",
+            "all": "كل الأنواع",
+            "unknown": "غير معروف"
           }
         },
         "testActionPassed": "نجح استدعاء الاختبار.",
         "testResult": "{outcome, select, passed {تم الاتصال. {count, plural, zero {لا إجراءات جاهزة} one {إجراء واحد جاهز} two {إجراءان جاهزان} few {# إجراءات جاهزة} many {# إجراءً جاهزًا} other {# إجراء جاهز}}.} failed {{status, select, none {فشل استدعاء الاختبار.} other {فشل استدعاء الاختبار برمز HTTP {status}.}}} not_connected {اربط حسابك لاختبار هذا التكامل.} other {لم يجد Onyx إجراءً للاختبار. يمكن لـ Onyx اختبار إجراءات القراءة فقط التي لا تحتاج إلى مدخلات.}}",
         "testRun": "اختبار",
+        "testConnection": "اختبار الاتصال",
         "myAccount": {
           "connect": "ربط حسابي",
           "disconnect": "فصل حسابي"
@@ -10347,26 +10364,28 @@
         "select": "وصول {name}",
         "saved": "تم حفظ وصول {name}.",
         "saveFailed": "تعذّر حفظ الوصول.",
-        "off": "لا يمكن للأعضاء ربطه، إلا إذا أعطاهم إعداد مجموعة أو منح مستخدم الوصول.",
+        "off": "يمكن فقط للمجموعات والمستخدمين الذين تضيفهم ربطه.",
         "available": "يستطيع الأعضاء ربطه.",
         "required": "يجب على كل عضو ربطه قبل استخدام الدردشة.",
-        "needsSetup": "يمكنك منح وصول أكبر بعد اكتمال الإعداد.",
-        "inherit": "مثل المؤسسة",
-        "inheritDescription": "تستخدم المجموعة إعداد المؤسسة.",
-        "everyone": "المؤسسة",
+        "needsSetup": "أكمل الإعداد أولاً.",
+        "everyone": "الوصول",
+        "groups": {
+          "title": "المجموعات",
+          "description": "تتبع كل مجموعة إعداد الوصول أعلاه. امنح مجموعة إعدادًا خاصًا بها لجعل التكامل متاحًا لأعضائها بدرجة أكبر أو أقل.",
+          "empty": "لا توجد إعدادات للمجموعات.",
+          "add": "إضافة مجموعات",
+          "item": "{name} · {setting}",
+          "select": "إعداد {name}"
+        },
         "users": {
           "title": "المستخدمون",
-          "description": "يستطيع هؤلاء المستخدمون ربطه، أيًا كان إعداد المؤسسة.",
+          "description": "يستطيع المستخدمون الذين تضيفهم هنا ربطه دائمًا.",
           "empty": "لا يوجد مستخدمون.",
-          "remove": "إزالة {name}",
           "add": "إضافة مستخدمين"
         },
-        "save": "حفظ",
-        "saving": "جارٍ الحفظ...",
-        "audience": {
-          "off": "أنت فقط تستطيع ربطه. يمكنك إعطاء الوصول للمجموعات والمستخدمين لاحقًا.",
-          "available": "يستطيع كل عضو ربطه."
-        }
+        "summary": "{state}{groups, plural, =0 {} one { · إعداد مجموعة واحد} two { · إعدادا مجموعة} few { · # إعدادات مجموعات} many { · # إعداد مجموعة} other { · # إعداد مجموعة}}{users, plural, =0 {} one { · مستخدم واحد} two { · مستخدمان} few { · # مستخدمين} many { · # مستخدمًا} other { · # مستخدم}}",
+        "edit": "تعديل الوصول",
+        "requiredAfterSetup": "يمكنك جعله مطلوبًا بعد اكتمال الإعداد."
       },
       "catalog": {
         "setUp": "إعداد",
@@ -10391,20 +10410,11 @@
           "scopes": "النطاقات التي سيطلبها Onyx",
           "copyScopes": "نسخ النطاقات",
           "scopesLoading": "جارٍ قراءة النطاقات من المورّد...",
-          "scopesFailed": "تعذّرت قراءة النطاقات من المورّد. أعد تحميل الصفحة للمحاولة مرة أخرى."
-        },
-        "client": {
-          "id": "معرّف العميل",
-          "secret": "سرّ العميل",
-          "required": "أدخل معرّف العميل."
-        },
-        "ownClient": {
-          "title": "استخدام تطبيق OAuth الخاص بك",
-          "description": "سجّل الدخول بتطبيق OAuth خاص بمؤسستك. تصبح المنتجات التي تحتاج إلى وصول أكبر متاحة."
+          "scopesFailed": "تعذّرت قراءة النطاقات من المورّد. أعد تحميل الصفحة للمحاولة مرة أخرى.",
+          "redirectUriDescription": "أضف عنوان URI لإعادة التوجيه هذا إلى تطبيق OAuth الخاص بك."
         },
         "submit": "إعداد",
         "submitting": "جارٍ الإعداد...",
-        "created": "أصبح {name} جاهزًا.",
         "createFailed": "تعذّر إعداد {name}.",
         "category": "{category, select, all {الكل} productivity {الإنتاجية} development {التطوير} communication {التواصل} sales {المبيعات} other {أخرى}}",
         "added": "مضاف",
@@ -11935,19 +11945,14 @@
           "readingLabel": "جارٍ قراءة التبويب..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enter للإرسال · Ctrl أو Command + Enter للإضافة إلى القائمة",
           "multiModelHint": "لا يمكن إضافة الرسائل إلى قائمة الانتظار أثناء مقارنة النماذج. اختر نموذجًا واحدًا لاستخدام قائمة الانتظار.",
           "attachmentsHint": "أرسل الملفات المرفقة بعد انتهاء هذا الرد.",
           "chooseResponseHint": "اختر ردًا قبل إضافة رسالة إلى قائمة الانتظار.",
           "incognitoHint": "انتظر انتهاء الرد في المحادثة المتخفية.",
           "sendHint": "الإرسال في الخطوة التالية من هذه الاستجابة",
           "interruptHint": "مقاطعة العمل الحالي وإرسال هذه الرسالة",
-          "sendLabel": "إرسال",
-          "queueLabel": "إضافة للقائمة",
-          "interruptKeyboardHint": "Enter للمقاطعة · Ctrl أو Command + Enter للإضافة إلى القائمة",
           "interruptLabel": "مقاطعة",
-          "waitHint": "انتظر حتى ينتهي الرد.",
-          "ctrlKey": "Ctrl"
+          "waitHint": "انتظر حتى ينتهي الرد."
         },
         "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
         "readOnly": {
@@ -11961,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "الصق مرة أخرى للتوسيع"
-        },
-        "queuedMessagesHint": {
-          "text": "لتعديل الرسائل في قائمة الانتظار"
         },
         "sendButton": {
           "initializingTooltip": "جارٍ تهيئة بيئة التشغيل...",
@@ -12010,12 +12012,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, one {سطر واحد} two {سطران} few {# أسطر} many {# سطرًا} other {# سطر}}",
+          "characters": "{count, plural, one {حرف واحد} two {حرفان} few {# أحرف} many {# حرفًا} other {# حرف}}"
+        },
         "dialog": {
           "ariaLabel": "تعديل النص الملصق"
         },
         "expandButton": {
-          "label": "توسيع في شريط الإدخال",
-          "tooltip": "استبدال هذه البطاقة بنصها الكامل مباشرة"
+          "label": "استبدال",
+          "tooltip": "استبدال هذه البطاقة بنصها الكامل مباشرة."
         }
       },
       "richTile": {
@@ -12029,18 +12035,15 @@
           "removeButton": {
             "ariaLabel": "إزالة النص الملصق"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "مهمة: {text}"
         }
       },
       "queuedMessageBar": {
         "discardButton": {
           "tooltip": "إزالة الرسالة من قائمة الانتظار",
           "ariaLabel": "إزالة الرسالة من قائمة الانتظار: {message}"
-        },
-        "editHint": {
-          "label": "تعديل"
-        },
-        "removeHint": {
-          "label": "إزالة"
         },
         "editButton": {
           "tooltip": "تعديل رسالة في قائمة الانتظار",
@@ -12050,9 +12053,6 @@
         "sendButton": {
           "tooltip": "مقاطعة العمل الحالي وإرسال هذه الرسالة",
           "ariaLabel": "إرسال الآن: {message}"
-        },
-        "sendHint": {
-          "label": "إرسال الآن"
         }
       },
       "pendingMessages": {
@@ -12276,8 +12276,8 @@
           "tooltip": "تعديل"
         },
         "foldButton": {
-          "collapseLabel": "عرض أقل",
-          "expandLabel": "إظهار الرسالة كاملة"
+          "collapseLabel": "طي",
+          "expandLabel": "توسيع"
         }
       },
       "imageTool": {
@@ -12362,6 +12362,23 @@
         },
         "scrollArea": {
           "label": "مخطط قابل للتمرير"
+        }
+      },
+      "widget": {
+        "label": "عنصر مرئي",
+        "drawing": "جارٍ الرسم",
+        "notice": {
+          "stopped": "متوقف",
+          "failed": "تعذّر رسم هذا العنصر المرئي",
+          "unavailable": "تعذّر عرض هذا العنصر المرئي",
+          "runtimeError": "يحتوي هذا العنصر المرئي على خطأ"
+        },
+        "sendFailed": "تعذّر إرسال رسالة العنصر المرئي",
+        "retry": "إعادة المحاولة",
+        "link": {
+          "title": "هل تريد فتح هذا الرابط؟",
+          "open": "فتح الرابط",
+          "cancel": "إلغاء"
         }
       },
       "messageSwitcher": {
@@ -15376,6 +15393,10 @@
       "showFullMessage": "عرض الرسالة كاملة",
       "time": "الوقت"
     },
+    "content": {
+      "save": "حفظ",
+      "cancel": "إلغاء"
+    },
     "dateRange": {
       "chooseCustom": "اختيار نطاق مخصص",
       "custom": "مخصص",
@@ -15483,6 +15504,7 @@
       "shownColumns": "الأعمدة المعروضة",
       "singleItemSelected": "تم تحديد عنصر",
       "sort": "ترتيب",
+      "sortColumn": "ترتيب حسب {title}",
       "sortBy": "ترتيب حسب",
       "sortingOrder": "اتجاه الترتيب",
       "viewSelected": "عرض المحدد",
@@ -15850,11 +15872,12 @@
           "description": "حذفه تغيير لاحق.",
           "title": "{path} لم يعد موجودًا"
         },
-        "resize": "تغيير حجم قائمة الملفات",
+        "resize": "تغيير حجم شجرة الملفات",
         "loadFailed": {
           "title": "تعذّر تحميل ذاكرتك",
           "description": "أغلق هذه النافذة وحاول مرة أخرى."
-        }
+        },
+        "files": "ملفات الذاكرة"
       },
       "referenceStoredMemories": {
         "description": "اسمح لـ {appName} بالرجوع إلى الذكريات المخزنة في المحادثات.",
@@ -16627,12 +16650,8 @@
           "description": "أوقف أحد المسؤولين مشاركة المهارات مع الأشخاص والمجموعات. اطلب من مدير المهارات مشاركة هذه المهارة."
         },
         "groupAccess": {
-          "title": "وصول المجموعات",
-          "description": "بشكل افتراضي، تستخدم كل مجموعة إعداد المؤسسة. يحل إعداد المجموعة محله لأعضاء المجموعة، حتى عندما يكون أكثر صرامة.",
-          "add": "إضافة مجموعة",
           "select": "إعداد {name}",
           "remove": "إزالة {name}",
-          "shared": "تمت المشاركة مع هذه المجموعة",
           "settingOnly": "إعداد المجموعة فقط",
           "section": "التثبيت لـ {name}",
           "sameAsEveryone": "مثل الجميع"
@@ -16813,15 +16832,15 @@
     "bulk": {
       "selected": "{count, plural, zero {لم يتم تحديد أي مهارة} one {تم تحديد مهارة واحدة} two {تم تحديد مهارتين} few {تم تحديد # مهارات} many {تم تحديد # مهارة} other {تم تحديد # مهارة}}",
       "share": "مشاركة",
-      "delete": "إلغاء التثبيت",
+      "delete": "حذف",
       "updated": "{count, plural, zero {لم يتم تحديث أي مهارة} one {تم تحديث مهارة واحدة} two {تم تحديث مهارتين} few {تم تحديث # مهارات} many {تم تحديث # مهارة} other {تم تحديث # مهارة}}",
       "failed": "تعذر تحديث المهارات. حاول مرة أخرى.",
       "partialFailure": "{count, plural, zero {لم يتعذر تحديث أي مهارة} one {تعذر تحديث مهارة واحدة} two {تعذر تحديث مهارتين} few {تعذر تحديث # مهارات} many {تعذر تحديث # مهارة} other {تعذر تحديث # مهارة}}",
-      "deleted": "{count, plural, one {تم إلغاء تثبيت مهارة واحدة} other {تم إلغاء تثبيت # مهارات}}",
-      "deleteFailure": "{count, plural, one {تعذّر إلغاء تثبيت مهارة واحدة} other {تعذّر إلغاء تثبيت # مهارات}}",
-      "deleteTitle": "{count, plural, one {إلغاء تثبيت مهارة واحدة؟} other {إلغاء تثبيت # مهارات؟}}",
+      "deleted": "{count, plural, one {تم حذف مهارة واحدة} other {تم حذف # مهارات}}",
+      "deleteFailure": "{count, plural, one {تعذّر حذف مهارة واحدة} other {تعذّر حذف # مهارات}}",
+      "deleteTitle": "{count, plural, one {حذف مهارة واحدة؟} other {حذف # مهارات؟}}",
       "deleteDescription": "{count, plural, one {يزيل هذا المهارة المحددة لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.} other {يزيل هذا جميع المهارات المحددة وعددها # لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.}}",
-      "deleteOneTitle": "إلغاء تثبيت {name}؟",
+      "deleteOneTitle": "حذف {name}؟",
       "deleteOneDescription": "يزيل هذا المهارة لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.",
       "shareTitle": "{count, plural, zero {تحديث الوصول} one {تحديث الوصول إلى مهارة واحدة} two {تحديث الوصول إلى مهارتين} few {تحديث الوصول إلى # مهارات} many {تحديث الوصول إلى # مهارة} other {تحديث الوصول إلى # مهارة}}",
       "shareDescription": "طبّق هذه التغييرات على كل مهارة محددة. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
@@ -16991,20 +17010,16 @@
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",
           "readFailed": "تعذّرت قراءة هذه المهارة.",
-          "sourceUploaded": "جزء من {plugin} · إضافة مرفوعة",
-          "sourceSynced": "جزء من {plugin} · متزامن من GitHub",
           "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
           "editSynced": "متزامن من {repository} على GitHub. غيّره هناك.",
           "installNotice": "تُثبَّت هذه المهارة ويُلغى تثبيتها مع المكوّن الإضافي {plugin} بالكامل.",
-          "sourceBuiltIn": "جزء من {plugin} · مدمج في Onyx",
           "editBuiltIn": "جزء من {plugin} المدمج في Onyx. لا يمكنك تغييره.",
-          "inChat": "في المحادثة: {name}"
+          "inChat": "في المحادثة: {name}",
+          "partOf": "جزء من {plugin}"
         },
         "actions": {
           "share": "مشاركة",
-          "menu": "إجراءات أخرى",
-          "uploadVersion": "تحميل إصدار جديد",
-          "remove": "حذف المكوّن الإضافي"
+          "uploadVersion": "تحميل إصدار جديد"
         },
         "remove": {
           "entityType": "المكوّن الإضافي",
@@ -17049,20 +17064,19 @@
       "alwaysAllow": {
         "loadFailed": "تعذر تحميل الإجراءات.",
         "saveFailed": "تعذر الحفظ. حاول مرة أخرى.",
-        "alwaysAsks": "يطلب Onyx الموافقة على كل طلب من هذه الطلبات.",
         "retry": {
           "label": "حاول مرة أخرى"
-        },
-        "title": "الإجراءات",
-        "groups": {
-          "read": "قراءة",
-          "write": "كتابة"
         },
         "setAll": {
           "label": "تعيين الكل"
         },
         "choice": "طريقة تشغيل {name}",
-        "blocked": "{count, plural, one {حظر المسؤول إجراءً واحدًا.} other {حظر المسؤول # إجراءات.}}"
+        "blocked": "{count, plural, one {حظر المسؤول إجراءً واحدًا.} other {حظر المسؤول # إجراءات.}}",
+        "columns": {
+          "admin": "إعداد المسؤول",
+          "yours": "إعدادك"
+        },
+        "adminChoice": "إعداد المسؤول لـ {name}"
       },
       "oauthCallback": {
         "processing": "جارٍ ربط حسابك…",
@@ -17304,17 +17318,17 @@
         "failed": "تعذر استبدال تسجيل الدخول."
       },
       "remove": {
-        "label": "إلغاء التثبيت",
-        "title": "إلغاء تثبيت {name}؟",
-        "description": "يؤدي هذا إلى إلغاء تثبيت السوق و{count, plural, one {إضافته} other {إضافاته (#)}}. يفقد الأعضاء هذه الإضافات.",
-        "listLabel": "الإضافات المراد إلغاء تثبيتها",
+        "label": "حذف",
+        "title": "حذف {name}؟",
+        "description": "يؤدي هذا إلى حذف السوق و{count, plural, one {إضافته} other {إضافاته (#)}}. يفقد الأعضاء هذه الإضافات.",
+        "listLabel": "الإضافات المراد حذفها",
         "noPlugins": "لا توجد إضافات في هذا السوق.",
-        "confirm": "إلغاء التثبيت",
-        "done": "تم إلغاء تثبيت {name}.",
-        "failed": "تعذّر إلغاء تثبيت السوق.",
+        "confirm": "حذف",
+        "done": "تم حذف {name}.",
+        "failed": "تعذّر حذف السوق.",
         "loadFailed": "تعذّر تحميل إضافات هذا السوق.",
         "retry": "إعادة المحاولة",
-        "personalDescription": "يؤدي هذا إلى إلغاء تثبيت السوق و{count, plural, one {إضافته} other {إضافاته (#)}}. تفقد هذه الإضافات."
+        "personalDescription": "يؤدي هذا إلى حذف السوق و{count, plural, one {إضافته} other {إضافاته (#)}}. تفقد هذه الإضافات."
       },
       "detail": {
         "title": "السوق",
@@ -17356,11 +17370,11 @@
       "updated": "{count, plural, zero {لم يتم تحديث أي إضافة} one {تم تحديث إضافة واحدة} two {تم تحديث إضافتين} few {تم تحديث # إضافات} many {تم تحديث # إضافة} other {تم تحديث # إضافة}}",
       "failed": "تعذر تحديث الإضافات. حاول مرة أخرى.",
       "partialFailure": "{count, plural, zero {لم يتعذر تحديث أي إضافة} one {تعذر تحديث إضافة واحدة} two {تعذر تحديث إضافتين} few {تعذر تحديث # إضافات} many {تعذر تحديث # إضافة} other {تعذر تحديث # إضافة}}",
-      "deleted": "{count, plural, one {تم إلغاء تثبيت مكوّن إضافي واحد} other {تم إلغاء تثبيت # مكونات إضافية}}",
-      "deleteFailure": "{count, plural, one {تعذّر إلغاء تثبيت مكوّن إضافي واحد} other {تعذّر إلغاء تثبيت # مكونات إضافية}}",
-      "deleteTitle": "{count, plural, one {إلغاء تثبيت مكوّن إضافي واحد؟} other {إلغاء تثبيت # مكونات إضافية؟}}",
+      "deleted": "{count, plural, one {تم حذف مكوّن إضافي واحد} other {تم حذف # مكونات إضافية}}",
+      "deleteFailure": "{count, plural, one {تعذّر حذف مكوّن إضافي واحد} other {تعذّر حذف # مكونات إضافية}}",
+      "deleteTitle": "{count, plural, one {حذف مكوّن إضافي واحد؟} other {حذف # مكونات إضافية؟}}",
       "deleteDescription": "{count, plural, one {يزيل هذا المكوّن الإضافي المحدد لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.} other {يزيل هذا جميع المكونات الإضافية المحددة وعددها # لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.}}",
-      "deleteOneTitle": "إلغاء تثبيت {name}؟",
+      "deleteOneTitle": "حذف {name}؟",
       "deleteOneDescription": "يزيل هذا المكوّن الإضافي لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.",
       "shareTitle": "{count, plural, zero {تحديث الوصول} one {تحديث الوصول إلى إضافة واحدة} two {تحديث الوصول إلى إضافتين} few {تحديث الوصول إلى # إضافات} many {تحديث الوصول إلى # إضافة} other {تحديث الوصول إلى # إضافة}}",
       "shareDescription": "طبّق هذه التغييرات على كل إضافة محددة. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
@@ -17421,7 +17435,7 @@
     },
     "state": {
       "member": "{state, select, not_available {غير متاح} not_connected {غير متصل} connected {متصل} other {غير معروف}}",
-      "admin": "{state, select, needs_setup {يحتاج إلى إعداد} needs_reconnect {تحتاج إلى إعادة الاتصال} off {غير متاح} available {متاح} required {مطلوب} other {غير معروف}}",
+      "admin": "{state, select, needs_setup {يحتاج إلى إعداد} needs_reconnect {تحتاج إلى إعادة الاتصال} off {مقيد} available {متاح} required {مطلوب} other {غير معروف}}",
       "memberReason": "{reason, select, not_set_up {اطلب من المسؤول إعداد هذا.} no_access {اطلب الوصول من المسؤول.} organization_not_connected {اطلب من المسؤول إصلاح هذا.} sign_in_expired {انتهت صلاحية تسجيل دخولك.} sign_in_revoked {تم إلغاء تسجيل دخولك.} sign_in_settings_changed {تغيّرت إعدادات تسجيل الدخول.} needs_more_access {اتصل مرة أخرى لمنح وصول أكبر.} onyx_login_unavailable {يستخدم هذا التكامل تسجيل الدخول الموحّد الخاص بك. سجّل الخروج من Onyx ثم سجّل الدخول مرة أخرى باستخدام SSO لاستخدامه.} not_supported {لا يستطيع Onyx استخدام هذا الخادم.} product_off {أحد المنتجات التي يستخدمها هذا المكوّن الإضافي متوقف.} other {}}",
       "adminReason": "{reason, select, not_set_up {أكمل الإعداد.} missing_client {أضف معرّف عميل OAuth وسرّه.} missing_header_template {أضف قالب الترويسة.} organization_not_connected {اربط حساب المؤسسة.} needs_own_client {يحتاج إلى تطبيق OAuth خاص بك.} tools_not_loaded {تُحمَّل الأدوات بعد أول تسجيل دخول.} other {}}",
       "reconnectReason": "{method, select, api_key {رفضت الخدمة المفتاح. اتصل مرة أخرى.} other {رفضت الخدمة تسجيل الدخول. اتصل مرة أخرى.}}"
@@ -17526,17 +17540,19 @@
         "label": "المصدر",
         "status": "الحالة"
       },
-      "problem": {
-        "title": "مشكلة",
-        "unavailable": "{kind, select, plugin {لا يمكنك تشغيل هذا المكوّن الإضافي أو إيقافه.} other {لا يمكنك تشغيل هذه المهارة أو إيقافها.}}",
-        "invalid": "{kind, select, plugin {في الإصدار الحالي من هذا المكوّن الإضافي أخطاء. لا يعمل، ولا يمكنك تشغيله أو إيقافه حتى يصلحه مالكه.} other {في الإصدار الحالي من هذه المهارة أخطاء. لا تعمل، ولا يمكنك تشغيلها أو إيقافها حتى يصلحها مالكها.}}"
+      "header": {
+        "edit": "تعديل {kind, select, skill {المهارة} integration {التكامل} automation {الأتمتة} other {العنصر}}",
+        "delete": "حذف {kind, select, skill {المهارة} plugin {الإضافة} integration {التكامل} marketplace {السوق} automation {الأتمتة} other {العنصر}}",
+        "manageInAdmin": "الإدارة في لوحة المسؤول"
       },
-      "editDescription": "تعديل",
-      "addDescription": "إضافة وصف",
+      "status": {
+        "invalid": "به أخطاء",
+        "invalidTooltip": "{kind, select, plugin {في الإصدار الحالي من هذا المكوّن الإضافي أخطاء. لا يعمل، ولا يمكنك تشغيله أو إيقافه حتى يصلحه مالكه.} other {في الإصدار الحالي من هذه المهارة أخطاء. لا تعمل، ولا يمكنك تشغيلها أو إيقافها حتى يصلحها مالكها.}}"
+      },
+      "facts": "ملخص",
       "save": "حفظ",
       "saving": "جارٍ الحفظ…",
-      "cancel": "إلغاء",
-      "edit": "تعديل"
+      "cancel": "إلغاء"
     },
     "skillPage": {
       "title": "مهارة",
@@ -17545,7 +17561,6 @@
       "ownerEmail": "بواسطة {email}",
       "ownerOrganization": "بواسطة مؤسستك",
       "share": "مشاركة",
-      "menu": "المزيد",
       "loadFailed": "هذه المهارة غير متاحة لك.",
       "tabs": {
         "overview": "نظرة عامة",
@@ -17577,17 +17592,14 @@
         "currentVersion": "v{number} · الحالي",
         "download": "تنزيل ZIP",
         "olderVersion": "عرض الإصدار {number}",
-        "backToCurrent": "العودة إلى الإصدار الحالي"
+        "backToCurrent": "العودة إلى الإصدار الحالي",
+        "files": "ملفات المهارة",
+        "resize": "تغيير حجم شجرة الملفات"
       }
     },
     "integrationPage": {
       "title": "تكامل",
       "loadFailed": "هذا التكامل غير متاح لك.",
-      "overview": {
-        "type": "النوع",
-        "signIn": "تسجيل الدخول",
-        "url": "عنوان URL للخادم"
-      },
       "usedBy": {
         "title": "{count, plural, zero {لا تستخدمه أي إضافة} one {تستخدمه إضافة واحدة} two {تستخدمه إضافتان} few {تستخدمه # إضافات} many {تستخدمه # إضافة} other {تستخدمه # إضافة}}",
         "open": "فتح {name}"
@@ -18015,7 +18027,6 @@
     "actionPolicies": "إعدادات الموافقة",
     "taskModalDescription": "تُطبّق التغييرات عند حفظ الأتمتة. تسري قيود مساحة العمل دائمًا.",
     "searchActions": "البحث عن إجراءات",
-    "setPermissions": "تعيين الأذونات",
     "applyMatching": "{count} من الإجراءات المطابقة القابلة للتعديل",
     "close": "إغلاق",
     "saveChanges": "حفظ التغييرات",

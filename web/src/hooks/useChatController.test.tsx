@@ -36,6 +36,7 @@ import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { ChatFileType, type Message } from "@/app/app/types";
 import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import { fileDescriptorToProjectFile } from "@/lib/projects/utils";
+import { subscribeUrl } from "@opal/navigation";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { StopReason } from "@/app/app/services/streamingModels";
 
@@ -921,6 +922,138 @@ test("a send refused for a waiting approval restores the draft and points at the
   expect(refreshChatSession).not.toHaveBeenCalled();
 });
 
+test("text from outside the composer comes back when the chat is busy", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  const store = useChatSessionStore.getState();
+  store.createSession("session");
+  store.updateChatState("session", "streaming");
+  const returnTo = jest.fn();
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "From a visual",
+      mentions: [],
+      currentMessageFiles: [],
+      returnTo,
+    })
+  );
+
+  expect(returnTo).toHaveBeenCalledWith({
+    message: "From a visual",
+    mentions: [],
+    files: [],
+  });
+  expect(sendMessage).not.toHaveBeenCalled();
+});
+
+test("text from outside the composer leaves the composer alone and comes back to its sender", async () => {
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  const store = useChatSessionStore.getState();
+  store.createSession("session");
+  const history = new Map<number, Message>([
+    [
+      1,
+      {
+        nodeId: 1,
+        messageId: 1,
+        type: "user",
+        message: "Question",
+        files: [],
+        packets: [],
+        toolCall: null,
+        parentNodeId: null,
+        latestChildNodeId: 2,
+        childrenNodeIds: [2],
+      },
+    ],
+    [
+      2,
+      {
+        nodeId: 2,
+        messageId: 2,
+        type: "assistant",
+        message: "",
+        files: [],
+        packets: [
+          {
+            placement: { turn_index: 1, tab_index: 0 },
+            obj: {
+              type: "tool_approval_request",
+              approval_id: "approval-1",
+              tool_call_id: "call-1",
+              tool_name: "mcp__github__create_issue",
+              display_name: "Create issue",
+              arguments: {},
+              agent_name: null,
+            },
+          },
+        ],
+        toolCall: null,
+        parentNodeId: 1,
+      },
+    ],
+  ]);
+  store.updateSessionMessageTree("session", history);
+  jest.mocked(sendMessage).mockImplementation(() => {
+    throw new ApprovalPendingError("A tool approval waits");
+  });
+  const resetInputBar = jest.fn();
+  const restoreInputBar = jest.fn();
+  const returnTo = jest.fn();
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar,
+      restoreInputBar,
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "From a visual",
+      mentions: [],
+      currentMessageFiles: [],
+      returnTo,
+    })
+  );
+
+  expect(returnTo).toHaveBeenCalledWith({
+    message: "From a visual",
+    mentions: [],
+    files: [],
+  });
+  expect(resetInputBar).not.toHaveBeenCalled();
+  expect(restoreInputBar).not.toHaveBeenCalled();
+});
+
 test("a send refused for an approval this chat does not show settles with the saved session", async () => {
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -1180,20 +1313,58 @@ test("a send after a failed turn continues after the failed response", async () 
   expect(chain[2]!.parentNodeId).toBe(chain[1]!.nodeId);
 });
 
-function renderChatController(restoreInputBar = jest.fn()) {
+function renderChatController(
+  restoreInputBar = jest.fn(),
+  existingChatSessionId: string | null = "session"
+) {
   return renderHook(() =>
     useChatController({
       llmManager: createLlmManager(),
       toolConfiguration,
       activeAgent: undefined,
       availableAgents: [],
-      existingChatSessionId: "session",
+      existingChatSessionId,
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar,
     })
   );
 }
+
+test("opening the new chat URL exposes the first turn immediately", async () => {
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app");
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  jest.mocked(createChatSession).mockResolvedValueOnce("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const { result } = renderChatController(jest.fn(), null);
+  const opened = jest.fn();
+  const unsubscribe = subscribeUrl(() => {
+    const session = useChatSessionStore.getState().sessions.get("session");
+    if (session)
+      opened(
+        session.chatState,
+        getLatestMessageChain(session.messageTree).map((m) => m.type)
+      );
+  });
+  try {
+    await act(async () => {
+      await result.current.onSubmit({
+        message: "Show my files",
+        mentions: [],
+        currentMessageFiles: [],
+      });
+    });
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledWith("loading", ["user", "assistant"]);
+  } finally {
+    unsubscribe();
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
 
 test("an edit sends the composer's files and keeps a kept file's descriptor", async () => {
   useChatSessionStore.setState({

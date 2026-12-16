@@ -498,7 +498,8 @@ def delete_chat_artifact_files(file_ids: Sequence[str]) -> None:
 
 def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
     """The files that the saved tool results of ``sessions`` list, also
-    those of the calls inside a code mode cell."""
+    those of the calls inside a code mode cell and the VM files that its
+    image() calls saved."""
     file_ids: list[str] = []
     for result in db_session.scalars(
         select(ToolCall.result)
@@ -520,6 +521,13 @@ def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
             if isinstance(summary, CustomToolCallSummary)
             for file in summary.files or []
         )
+        if isinstance(details, CodeModeExecutionResult):
+            file_ids.extend(
+                image.file_id
+                for window in details.windows()
+                for image in window.images
+                if image.saved
+            )
     return file_ids
 
 

@@ -27,6 +27,12 @@ highlighted markup.
 
 ## Props
 
+### `CodePanel`
+
+| Prop   | Type      | Default | Description                                                                 |
+| ------ | --------- | ------- | --------------------------------------------------------------------------- |
+| `bare` | `boolean` | `false` | No border or rounded corners, for a panel that fills a pane of another frame, such as a `SplitCard` |
+
 ### `CodePanel.Header`
 
 | Prop            | Type                | Default | Description                                                       |

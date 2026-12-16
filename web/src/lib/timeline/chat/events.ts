@@ -13,6 +13,7 @@ import {
   isCodeInterpreterToolType,
   IMAGE_GENERATION_TOOL_TYPE,
   PacketType,
+  SHOW_WIDGET_TOOL_TYPE,
   StopReason,
   type Packet,
 } from "@/app/app/services/streamingModels";
@@ -38,9 +39,13 @@ function toolStart(packet: Packet): ToolStart | null {
     case PacketType.PYTHON_TOOL_START:
       return { toolType: "python", kind: "execute" };
     case PacketType.TOOL_CALL_ARGUMENT_DELTA:
-      // Streamed code or an image prompt arrives before its start packet.
+      // Streamed code, an image prompt or a visual arrives before its start
+      // packet.
       if (isCodeInterpreterToolType(obj.tool_type)) {
         return { toolType: "python", kind: "execute" };
+      }
+      if (obj.tool_type === SHOW_WIDGET_TOOL_TYPE) {
+        return { toolType: "show_widget", kind: "other" };
       }
       return obj.tool_type === IMAGE_GENERATION_TOOL_TYPE
         ? { toolType: "image_generation", kind: "other" }
@@ -51,6 +56,10 @@ function toolStart(packet: Packet): ToolStart | null {
       return { toolType: "custom", kind: "other" };
     case PacketType.FILE_READER_START:
       return { toolType: "file_reader", kind: "read" };
+    case PacketType.WIDGET_GUIDE_START:
+      return { toolType: "widget_guide", kind: "read" };
+    case PacketType.SHOW_WIDGET_START:
+      return { toolType: "show_widget", kind: "other" };
     case PacketType.MEMORY_TOOL_START:
       return { toolType: "memory", kind: "edit" };
     case PacketType.DEEP_RESEARCH_PLAN_START:

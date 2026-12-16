@@ -607,8 +607,7 @@ export function buildChatUrl(
   existingSearchParams: URLSearchParams | null,
   chatSessionId: string | null,
   personaId: number | null,
-  search?: boolean,
-  skipReload?: boolean
+  search?: boolean
 ) {
   const finalSearchParams: string[] = [];
   if (chatSessionId) {
@@ -627,10 +626,6 @@ export function buildChatUrl(
       finalSearchParams.push(`${key}=${value}`);
     }
   });
-
-  if (skipReload) {
-    finalSearchParams.push(`${SEARCH_PARAM_NAMES.SKIP_RELOAD}=true`);
-  }
 
   const finalSearchParamsString = finalSearchParams.join("&");
 

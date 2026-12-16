@@ -68,3 +68,20 @@ test("opening a chat loads its history once and writes nothing", async ({
     await api.deleteChatSession(sessionId);
   }
 });
+
+test("only the initial document preloads chat history", async ({ request }) => {
+  const id = crypto.randomUUID();
+  const url = `/app?chatId=${id}`;
+  const history = `/api/chat/get-chat-session/${id}`;
+  const document = await request.get(url, {
+    headers: { "Sec-Fetch-Dest": "document" },
+  });
+  expect(document.headers()["content-type"]).toContain("text/html");
+  expect(await document.text()).toContain(history);
+
+  const navigation = await request.get(url, {
+    headers: { RSC: "1", "Sec-Fetch-Dest": "empty" },
+  });
+  expect(navigation.headers()["content-type"]).toContain("text/x-component");
+  expect(await navigation.text()).not.toContain(history);
+});

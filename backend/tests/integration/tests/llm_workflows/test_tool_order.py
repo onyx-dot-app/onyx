@@ -54,6 +54,8 @@ class _FamilyTools(BaseModel):
 
     code_mode: list[str]
     built_ins: list[str]
+    # An Onyx chat session gets the visuals tools, direct in code mode too.
+    visuals: list[str]
     # The user has a skill, so the skill tools are offered.
     skills: list[str]
     # The user's own turn can create and change skills.
@@ -71,6 +73,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
         built_ins=["internal_search", "open_url", "postgres_query"],
+        visuals=["read_widget_guide", "show_widget"],
         skills=["skills_list", "skills_read"],
         skill_authoring=["skill_files", "skill_apply_patch"],
         agents=[
@@ -91,6 +94,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
         built_ins=["internal_search", "web_fetch", "postgres_query"],
+        visuals=["read_me", "show_widget"],
         skills=["skills_list", "skill"],
         skill_authoring=["skill_files", "skill_edit", "skill_write"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
@@ -192,6 +196,7 @@ def test_the_model_reads_the_tools_in_rank_order(
             # The OpenAPI tool is an integration, so it comes last.
             assert offered[:-1] == [
                 *family.built_ins,
+                *family.visuals,
                 *_MEMORY_TOOLS,
                 *family.skills,
                 *family.skill_authoring,
@@ -203,6 +208,7 @@ def test_the_model_reads_the_tools_in_rank_order(
             return
         assert offered == [
             *family.code_mode,
+            *family.visuals,
             *_MEMORY_TOOLS,
             *family.agents,
             family.question,

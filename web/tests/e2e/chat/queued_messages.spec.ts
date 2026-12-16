@@ -66,13 +66,10 @@ pendingTest(
   "queued messages survive reload and then run",
   async ({ chatPage, heldResponse }) => {
     await chatPage.inputBar.fill("First queued");
-    await expect(chatPage.inputBar.pendingMessageHint).toHaveText(
-      /Send.*Queue/
-    );
+    await expect(chatPage.inputBar.pendingMessageHint).toHaveCount(0);
     await expect(chatPage.inputBar.sendButton).toHaveText("");
     await chatPage.inputBar.queue();
     await expect(chatPage.inputBar.textbox).toHaveText("");
-    await expect(chatPage.inputBar.pendingMessageHint).toHaveCount(0);
     await expect(chatPage.inputBar.queuedMessages).toHaveCount(1);
     await chatPage.inputBar.submitPending("Second queued");
     await expect(chatPage.inputBar.queuedMessages).toHaveCount(2);
@@ -183,9 +180,7 @@ pendingTest(
       await expect(chatPage.scrollContainer).toContainText("Working on");
       await chatPage.inputBar.typeText(`Follow up using /${name.slice(0, -1)}`);
       await chatPage.inputBar.pickSkill(name, "Enter");
-      await expect(chatPage.inputBar.pendingMessageHint).toHaveText(
-        /Send.*Queue/
-      );
+      await expect(chatPage.inputBar.pendingMessageHint).toHaveCount(0);
       await chatPage.inputBar.send();
       await expect(chatPage.inputBar.textbox).toHaveText("");
       await expect(chatPage.inputBar.queuedMessages).toHaveCount(1);

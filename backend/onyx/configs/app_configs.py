@@ -449,6 +449,9 @@ DOCUMENT_INDEX_NAME = "danswer_index"
 
 OPENSEARCH_HOST = os.environ.get("OPENSEARCH_HOST") or "localhost"
 OPENSEARCH_REST_API_PORT = int(os.environ.get("OPENSEARCH_REST_API_PORT") or 9200)
+# Starts the name of each index and search pipeline that Onyx uses, so that
+# several deployments can keep separate data in one cluster.
+OPENSEARCH_INDEX_PREFIX = os.environ.get("OPENSEARCH_INDEX_PREFIX", "")
 # TODO(andrei): 60 seconds is too much, we're just setting a high default
 # timeout for now to examine why queries are slow.
 # NOTE: This timeout applies to all requests the client makes, including bulk
@@ -2035,6 +2038,21 @@ TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 # counts as 0. The API server refuses to start on the playground without a
 # positive value.
 PLAYGROUND_DAILY_SIGNUP_CAP = _int_env("PLAYGROUND_DAILY_SIGNUP_CAP", 0) or 0
+
+# The length of one day in lifecycle email ranges. A test of a shortened
+# trial sets it to an hour. A value that is not a positive integer gives one
+# day.
+_lifecycle_email_day_seconds = _int_env("LIFECYCLE_EMAIL_DAY_SECONDS", 24 * 60 * 60)
+LIFECYCLE_EMAIL_DAY_SECONDS = (
+    _lifecycle_email_day_seconds
+    if _lifecycle_email_day_seconds is not None and _lifecycle_email_day_seconds > 0
+    else 24 * 60 * 60
+)
+
+# Playground only: false stops every playground email.
+PLAYGROUND_EMAILS_ENABLED = (
+    os.environ.get("PLAYGROUND_EMAILS_ENABLED", "true").lower() == "true"
+)
 
 # Master switch for the tenant work-gating feature. Controls the `enabled`
 # axis only — flipping this True puts the feature in shadow mode (compute

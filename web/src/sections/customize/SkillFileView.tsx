@@ -220,8 +220,9 @@ interface FileTextProps {
   links: Partial<Components>;
 }
 
-/** The source highlighted by its extension, or a markdown file rendered. */
-function FileText({ path, text, rendered, links }: FileTextProps) {
+/** The source highlighted by its extension, or a markdown file rendered. It
+ * fills the viewer pane, which scrolls it. */
+export function FileText({ path, text, rendered, links }: FileTextProps) {
   const t = useTranslations("customize.skillPage.contents");
   const [shown, cut] = firstLines(text);
   const markdown = rendered && isMarkdownPath(path);
@@ -239,8 +240,8 @@ function FileText({ path, text, rendered, links }: FileTextProps) {
       </>
     );
   return (
-    <CodePanel>
-      <CodePanel.Lines lineNumbers lines={lines} copyText={text} />
+    <CodePanel bare>
+      <CodePanel.Lines lineNumbers grow lines={lines} copyText={text} />
       {cut && <CodePanel.Footer title={truncated} />}
     </CodePanel>
   );

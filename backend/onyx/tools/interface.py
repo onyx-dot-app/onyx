@@ -305,6 +305,9 @@ class Tool(abc.ABC):
     # counts toward the playground's action call limit
     # (onyx/tools/action_call_limit.py).
     counts_as_action_call: ClassVar[bool] = False
+    # True for tools that only the root agent of a chat gets; subagents drop
+    # them (chat/agent.py:ChatFeature).
+    root_agent_only: ClassVar[bool] = False
 
     @property
     def execution_mode(self) -> ToolExecutionMode:

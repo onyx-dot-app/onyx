@@ -3,6 +3,7 @@ import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import type { SkillVersion } from "@/lib/skills/types";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import messages from "@/i18n/messages/en.json";
 
 const mockFetch = jest.fn();
 const mockRestoreSkillVersion = jest.fn();
@@ -107,6 +108,23 @@ describe("SkillVersionsTab", () => {
     expect(
       screen.getByRole("button", { name: "Restore version 1" })
     ).toBeVisible();
+  });
+
+  it("keeps Upload New Version when the version history fails to load", async () => {
+    const user = setupUser();
+    const onUpload = jest.fn();
+    mockFetch.mockRejectedValue(new Error("history failed"));
+    renderTab({ onUpload });
+
+    expect(
+      await screen.findByText(messages.skills.modals.versions.loadError.title)
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole("button", {
+        name: messages.plugins.member.detail.actions.uploadVersion,
+      })
+    );
+    expect(onUpload).toHaveBeenCalledTimes(1);
   });
 
   it("shows the stale-version message when another save came first", async () => {

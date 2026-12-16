@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from onyx.chat.citation_utils import extract_citation_order_from_text
 from onyx.chat.models import ChatApprovals
 from onyx.chat.presentation import replay_response
+from onyx.chat.renderer import displayed_argument
 from onyx.configs.constants import MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc
 from onyx.db.chat import (
@@ -704,7 +705,7 @@ def translate_assistant_message_to_packets(
                             custom_data = None
 
                         custom_args = {
-                            k: v
+                            k: displayed_argument(v)
                             for k, v in (tool_call.tool_call_arguments or {}).items()
                             if k != "requestBody"
                         }

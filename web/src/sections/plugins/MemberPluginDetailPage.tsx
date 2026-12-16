@@ -14,15 +14,16 @@ import {
   MessageCard,
   Text,
   useCreateModal,
-  type DropdownMenuItem,
 } from "@opal/components";
 import { Section, type SettingsTrailItem } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { SvgEdit, SvgShare, SvgTrash, SvgUploadCloud } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
+import { escapeMarkdown, markdown } from "@opal/utils";
 import useUserSkills from "@/hooks/useUserSkills";
 import { skillIcon } from "@/sections/customize/skillIcon";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { hasPermission } from "@/lib/permissions/utils";
 import {
   isCustomSkill,
   memberPluginEntries,
@@ -47,7 +48,7 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
   useChatSkillName,
   useRefreshPluginLists,
-  useSkillProblemFact,
+  useSkillStatusBadge,
   usePluginDelete,
   usePluginEnablement,
 } from "@/lib/skills/hooks";
@@ -56,8 +57,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
-import SkillInstallButton from "@/sections/customize/SkillInstallButton";
-import { useRequiredBadge } from "@/sections/customize/CustomizeList";
+import { skillToggle } from "@/sections/customize/skillToggle";
 import { skillInstallState } from "@/lib/customize/skills";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
@@ -69,7 +69,6 @@ import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
-import MoreMenu from "@/sections/customize/MoreMenu";
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
@@ -88,7 +87,6 @@ interface OverviewTabProps extends PluginTabProps {
 function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
   const customizeCopy = useTranslations("customize");
-  const problemFact = useSkillProblemFact();
   const audience = useSkillAudience();
   const unusedCopy = useTranslations("plugins.upload.unusedParts");
   const manifest = plugin?.manifest ?? null;
@@ -119,7 +117,6 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
     <DetailOverview
       description={{ text: entry.skill.description || null }}
       facts={[
-        problemFact(entry.skill, entry.state),
         chatName !== undefined && {
           label: t("inChat"),
           value: chatNames.join(", "),
@@ -226,7 +223,12 @@ function IntegrationsTab({ name, plugin, onChanged }: IntegrationsTabProps) {
       <Text as="p" font="secondary-body" color="text-03">
         {t("intro", { name })}
       </Text>
-      <PluginNeedList needs={plugin.needs} interactive onChanged={onChanged} />
+      <PluginNeedList
+        needs={plugin.needs}
+        interactive
+        openRows
+        onChanged={onChanged}
+      />
     </Section>
   );
 }
@@ -253,7 +255,7 @@ function PluginSkillContents({
   if (error || !data)
     return <MessageCard variant="error" title={t("readFailed")} />;
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
+    <Section gap={2} alignItems="stretch" height="auto" grow={1}>
       <Text as="p" font="secondary-body" color="text-03">
         {changeNote}
       </Text>
@@ -285,16 +287,17 @@ export default function MemberPluginDetailPage({
   const skillCopy = useTranslations("plugins.member.detail.skills");
   const skillPageCopy = useTranslations("customize.skillPage");
   const audience = useSkillAudience();
-  const problemFact = useSkillProblemFact();
   const locale = useLocale();
   const detailCopy = useTranslations("customize.detail");
+  const headerCopy = useTranslations("customize.detail.header");
+  const menuCopy = useTranslations("customize.skills.menu");
   const navigation = useNavigation();
   const panel = usePanel();
   const searchParams = useSearchParams();
   const base = pluginHref(pluginId, undefined, panel);
   const listCrumb = useListCrumb("plugins");
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const { isAdmin } = useUser();
+  const { adminCapabilities } = useUser();
   const skills = useUserSkills();
   const listed = panelPluginSkills(skills.data, panel).find(
     (skill) => skill.id === pluginId
@@ -324,7 +327,8 @@ export default function MemberPluginDetailPage({
       ...entry.skill,
       enabled: enablement.enabledOf(entry.skill),
     });
-  const requiredBadge = useRequiredBadge(state === "required");
+  const statusBadge = useSkillStatusBadge();
+  const badge = entry && state ? statusBadge(entry.skill, state) : undefined;
   const loading = !entry && (skills.isLoading || skills.isValidating);
   const skillOnlyId =
     skills.data && entry !== undefined && !isPlugin
@@ -417,6 +421,13 @@ export default function MemberPluginDetailPage({
                       isGlobalHolder
                     )}
                     onChanged={refresh}
+                    // GitHub holds a synced plugin's files: an upload would
+                    // make another plugin.
+                    onUpload={
+                      isPlugin && !skill.content_locked
+                        ? () => navigation.go(`${base}?upload=`)
+                        : undefined
+                    }
                   />
                 ),
               },
@@ -428,50 +439,6 @@ export default function MemberPluginDetailPage({
     if (skill && (await deletion.remove(skill)))
       navigation.go(listHref, { replace: true });
   }
-
-  const menu: DropdownMenuItem[] = [
-    // Only an admin opens the admin panel's plugin pages.
-    ...(panel === "customize" && isAdmin && canEdit
-      ? [
-          {
-            kind: "action" as const,
-            id: "edit",
-            icon: SvgEdit,
-            title: detailCopy("edit"),
-            href: pluginHref(pluginId, undefined, "admin"),
-          },
-        ]
-      : []),
-    // GitHub holds a synced plugin's files: an upload would make another plugin.
-    ...(canEdit && isPlugin && !skill.content_locked
-      ? [
-          {
-            kind: "action" as const,
-            id: "upload",
-            icon: SvgUploadCloud,
-            title: t("actions.uploadVersion"),
-            onSelect: () => navigation.go(`${base}?upload=`),
-          },
-        ]
-      : []),
-    ...(skill?.can_delete
-      ? [
-          {
-            kind: "group" as const,
-            items: [
-              {
-                kind: "action" as const,
-                id: "remove",
-                icon: SvgTrash,
-                title: t("actions.remove"),
-                danger: true,
-                onSelect: () => removeModal.toggle(true),
-              },
-            ],
-          },
-        ]
-      : []),
-  ];
 
   const tab = parsePluginPageTab(searchParams.get("tab"));
   const openSkillPath = searchParams.get("skill");
@@ -515,40 +482,27 @@ export default function MemberPluginDetailPage({
       <CustomizePanel
         trail={[...pluginTrail, pluginCrumb(`${base}?tab=skills`)]}
         title={openSkill.name}
-        badge={requiredBadge}
-        status={
-          <>
-            <Text as="p" font="secondary-body" color="text-03">
-              {builtIn
-                ? skillCopy("sourceBuiltIn", { plugin: entry.skill.name })
-                : marketplace
-                  ? skillCopy("sourceSynced", { plugin: entry.skill.name })
-                  : skillCopy("sourceUploaded", { plugin: entry.skill.name })}
-            </Text>
-            {openSkillChatName !== null && (
-              <Text as="p" font="secondary-mono" color="text-03">
-                {skillCopy("inChat", { name: `@${openSkillChatName}` })}
-              </Text>
-            )}
-            {entry.skill.can_toggle && (
-              <Text as="p" font="secondary-body" color="text-03">
-                {skillCopy("installNotice", { plugin: entry.skill.name })}
-              </Text>
-            )}
-          </>
-        }
-        actions={
-          state && (
-            <SkillInstallButton
-              skill={entry.skill}
-              state={state}
-              enablement={enablement}
-              plugin
-            />
-          )
-        }
+        badge={badge}
+        // The plugin's own page names where the plugin comes from.
+        description={markdown(
+          skillCopy("partOf", {
+            plugin: `[${escapeMarkdown(entry.skill.name)}](${base})`,
+          })
+        )}
+        header={{
+          primary:
+            state &&
+            skillToggle(entry.skill, state, enablement, {
+              onLabel: menuCopy("uninstallPlugin"),
+              offLabel: menuCopy("installPlugin"),
+              tooltip: skillCopy("installNotice", {
+                plugin: entry.skill.name,
+              }),
+            }),
+        }}
         loading={false}
         error={false}
+        fill
         tabs={[
           {
             value: "overview",
@@ -557,7 +511,17 @@ export default function MemberPluginDetailPage({
               <DetailOverview
                 description={{ text: openSkill.description }}
                 facts={[
-                  problemFact(entry.skill, entry.state),
+                  openSkillChatName !== null && {
+                    label: t("overview.inChat"),
+                    value: `@${openSkillChatName}`,
+                    mono: true,
+                    copy: {
+                      text: `@${openSkillChatName}`,
+                      label: t("overview.copyChatName", {
+                        name: `@${openSkillChatName}`,
+                      }),
+                    },
+                  },
                   ...audience.facts(entry.skill),
                 ]}
               />
@@ -600,7 +564,7 @@ export default function MemberPluginDetailPage({
     <CustomizePanel
       trail={pluginTrail}
       title={skill?.name ?? ""}
-      badge={requiredBadge}
+      badge={badge}
       loading={loading || skillOnlyId !== undefined}
       error={skills.error && !skills.data ? t("loadFailed") : false}
       notFound={
@@ -619,29 +583,35 @@ export default function MemberPluginDetailPage({
           scroll: false,
         })
       }
-      actions={
-        entry &&
-        state && (
-          <>
-            <SkillInstallButton
-              skill={entry.skill}
-              state={state}
-              enablement={enablement}
-            />
-            {skill && canShareSkill(skill) && (
-              <Button
-                prominence="secondary"
-                icon={SvgShare}
-                onClick={() => setSharing(true)}
-              >
-                {t("actions.share")}
-              </Button>
-            )}
-            {menu.length > 0 && (
-              <MoreMenu header label={t("actions.menu")} items={menu} />
-            )}
-          </>
-        )
+      header={
+        entry && {
+          // The gear opens the admin page, for whoever can open it.
+          edit:
+            panel === "customize" &&
+            hasPermission(
+              adminCapabilities,
+              ADMIN_ROUTES.PLUGINS.requiredPermission
+            )
+              ? {
+                  label: headerCopy("manageInAdmin"),
+                  href: pluginHref(pluginId, undefined, "admin"),
+                }
+              : undefined,
+          remove: skill?.can_delete
+            ? {
+                label: headerCopy("delete", { kind: "plugin" }),
+                onClick: () => removeModal.toggle(true),
+              }
+            : undefined,
+          secondary:
+            skill && canShareSkill(skill)
+              ? {
+                  label: t("actions.share"),
+                  onClick: () => setSharing(true),
+                }
+              : undefined,
+          primary: state && skillToggle(entry.skill, state, enablement),
+        }
       }
     >
       {skill && canShareSkill(skill) && (

@@ -80,7 +80,7 @@ def test_discovery_reads_capabilities_without_registration(
         "validated_mcp_oauth_client_metadata_url",
         lambda: _CIMD_CLIENT_ID,
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == "metadata_found"
@@ -129,7 +129,7 @@ def test_discovery_fills_in_the_client_authentication(
         "mcp_ssrf_httpx_client_factory",
         lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == "metadata_found"
@@ -166,7 +166,7 @@ def test_unknown_metadata_does_not_claim_registration_is_unsupported(
         "mcp_ssrf_httpx_client_factory",
         lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == ("unreachable" if unreachable else "metadata_missing")
@@ -259,7 +259,7 @@ def test_invalid_resource_metadata_never_follows_untrusted_issuer(
         "mcp_ssrf_httpx_client_factory",
         lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == "metadata_missing"
@@ -281,7 +281,7 @@ def test_provider_outage_is_unknown_not_unsupported(
         "mcp_ssrf_httpx_client_factory",
         lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://mcp.example/mcp")
     )
     assert result.status == "unreachable"
@@ -311,7 +311,7 @@ def test_discovery_blocks_metadata_network_hops_without_exposing_internal_url(
         )
 
     monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", respond)
-    result = asyncio.run(
+    result, _ = asyncio.run(
         oauth_discovery.discover_oauth_capabilities("https://8.8.8.8/mcp")
     )
     assert result.status == "unreachable"
@@ -412,11 +412,11 @@ def test_discovery_route_authorizes_in_worker_and_closes_session_before_http(
         if outcome == "forbidden":
             raise OnyxError(OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "no")
 
-    async def discover(url: str) -> MCPOAuthDiscoveryResponse:
+    async def discover(url: str) -> tuple[MCPOAuthDiscoveryResponse, str | None]:
         assert url == "https://example.com/mcp"
         assert events == ["session_open", "session_closed"]
         http_threads.append(threading.get_ident())
-        return MCPOAuthDiscoveryResponse(status="metadata_missing")
+        return MCPOAuthDiscoveryResponse(status="metadata_missing"), None
 
     monkeypatch.setattr(api, "get_session_with_current_tenant", session)
     monkeypatch.setattr(api, "get_mcp_server_by_id", lookup)

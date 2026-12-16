@@ -82,6 +82,8 @@ interface TableDataColumnOptions<TData, TValue> {
   sortIcon?: (sorted: SortDirection) => IconFunctionComponent;
   /** Share of the free width. @default 20 */
   weight?: number;
+  /** Narrowest width in pixels, also while resizing. @default fits the title */
+  minWidth?: number;
   alignment?: ColumnAlignment;
   /** Content never widens the column; long content is cut off instead. */
   truncate?: boolean;

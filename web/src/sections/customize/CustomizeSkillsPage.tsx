@@ -33,6 +33,7 @@ import {
   useChatSkills,
   usePluginEnablement,
   useRefreshPluginLists,
+  useSkillStatusBadge,
 } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
 import { needsAttention } from "@/lib/plugins/needs";
@@ -100,6 +101,7 @@ export default function CustomizeSkillsPage() {
   const enablement = usePluginEnablement(refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
+  const statusBadge = useSkillStatusBadge();
   // Listed only when the skills change; the search filters them.
   const items = useMemo(
     () => (data ? listSkills(data, chatBuiltInIds, skillName, locale) : []),
@@ -158,6 +160,7 @@ export default function CustomizeSkillsPage() {
         control: (
           <InstallControl
             state={state}
+            status={statusBadge(item.plugin, state)}
             name={name}
             chatHref={chatHrefs.get(
               item.plugin.source === "builtin"
@@ -177,6 +180,7 @@ export default function CustomizeSkillsPage() {
       control: (
         <InstallControl
           state={state}
+          status={statusBadge(skill, state)}
           name={name}
           disabled={enablement.isPending(skill.id)}
           onInstall={() => void enablement.setEnabled(skill, true)}

@@ -169,6 +169,8 @@ def update_own_integration(
         integration.auth_method,
     ) or (request.oauth_client is not None and "oauth_client" in fields):
         _refuse_organization_sign_in(auth_mode)
+    if request.organization_fields:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, _ORGANIZATION_SIGN_IN_REFUSED)
     updated = update_integration__no_commit(
         user, integration_id, request, db_session, own_private=True
     )
