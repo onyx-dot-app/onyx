@@ -178,6 +178,14 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
         // `](` ends a label, so it ends a URL that the label holds.
         const raw = url[0].split("](")[0] ?? "";
         let length = raw.replace(URL_TRAILING, "").length;
+        // A `)` that closes a `(` of the URL is part of the URL, as in a
+        // Wikipedia title.
+        let open = 0;
+        for (const part of raw.slice(0, length)) {
+          if (part === "(") open++;
+          else if (part === ")") open--;
+        }
+        for (; open > 0 && raw[length] === ")"; open--) length++;
         // A URL in a link's label ends with the label, not in its target.
         if (i < linkTailStart) length = Math.min(length, linkTailStart - i);
         set(i, i + length, LINK);
@@ -291,6 +299,20 @@ export function inlineMarks(text: string): Uint16Array {
     markLine(current.line, current.start, flags);
   }
   return flags;
+}
+
+/** The first offset and the end offset of the link text that holds `offset`:
+ * a whole bare URL, or a whole label. Marks inside it do not end it. */
+export function linkRun(flags: Uint16Array, offset: number): [number, number] {
+  const linked = (at: number) => {
+    const bits = flags[at] ?? 0;
+    return (bits & LINK) !== 0 && !(bits & DELIMITER);
+  };
+  let start = offset;
+  let end = offset;
+  while (start > 0 && linked(start - 1)) start--;
+  while (linked(end)) end++;
+  return [start, end];
 }
 
 export type ListBreak =

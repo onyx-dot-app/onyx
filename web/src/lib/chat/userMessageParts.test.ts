@@ -2,7 +2,7 @@ import { userMessageParts } from "@/lib/chat/userMessageParts";
 
 function inline(
   text: string,
-  mentions: { type: "skill"; name: string }[] = []
+  mentions: { type: "skill"; name: string; index?: number }[] = []
 ) {
   const [part] = userMessageParts(text, mentions);
   if (!part || part.kind !== "text") throw new Error("expected a text part");
@@ -57,6 +57,36 @@ describe("userMessageParts", () => {
         { text: ")", marks: "" },
       ]
     );
+  });
+
+  it("keeps a closing parenthesis that the URL opened", () => {
+    expect(inline("(https://x.com/Foo_(bar)).")).toContainEqual({
+      text: "https://x.com/Foo_(bar)",
+      marks: "link",
+      href: "https://x.com/Foo_(bar)",
+    });
+  });
+
+  it("reads a mention in a link target as its text", () => {
+    const [label] = inline("[x](https://a.test/review)", [
+      { type: "skill", name: "review", index: 18 },
+    ]);
+    expect(label).toEqual({
+      text: "x",
+      marks: "link",
+      href: "https://a.test/review",
+    });
+  });
+
+  it("gives each part of a URL around a mention the whole URL", () => {
+    const runs = inline("https://a.test/review/more", [
+      { type: "skill", name: "review", index: 14 },
+    ]);
+    expect(runs.map((run) => ("marks" in run ? run.href : run.name))).toEqual([
+      "https://a.test/review/more",
+      "review",
+      "https://a.test/review/more",
+    ]);
   });
 
   it("does not link a target that is not http(s)", () => {

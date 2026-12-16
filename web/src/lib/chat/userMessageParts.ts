@@ -4,7 +4,7 @@ import { parseCodeFence, type CodeFence } from "@/lib/answerText/codeFence";
 import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
 import { TILE_PLACEHOLDER } from "@/lib/contentEditable";
-import { inlineMarks, markName, markRuns } from "@/lib/richInputMarks";
+import { inlineMarks, linkRun, markName, markRuns } from "@/lib/richInputMarks";
 
 type UserCode = { kind: "code"; text: string } & CodeFence;
 type Prose = { kind: "text"; start: number; text: string };
@@ -29,6 +29,19 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
     .map((run) => (typeof run === "string" ? run : TILE_PLACEHOLDER))
     .join("");
   const flags = inlineMarks(source);
+  // A mention is one placeholder in `source`. A link target reads the
+  // mention's own text there.
+  const tokens = new Map<number, string>();
+  let position = 0;
+  for (const run of runs) {
+    if (typeof run !== "string") tokens.set(position, run.token);
+    position += typeof run === "string" ? run.length : TILE_PLACEHOLDER.length;
+  }
+  const original = (from: number, to: number) => {
+    let text = "";
+    for (let at = from; at < to; at++) text += tokens.get(at) ?? source[at];
+    return text;
+  };
   // Only a link that the marks read as one: its `[` is a delimiter. An
   // escaped `\[` or a label across lines is text, and a URL in it keeps
   // its own target.
@@ -38,11 +51,16 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
         .split(" ")
         .includes("delimiter")
     )
-    .map((match) => ({
-      start: match.index + 1,
-      end: match.index + 1 + (match[1] ?? "").length,
-      href: match[2] ?? "",
-    }));
+    .map((match) => {
+      const end = match.index + 1 + (match[1] ?? "").length;
+      // The target starts after the `](` that ends the label.
+      const target = end + 2;
+      return {
+        start: match.index + 1,
+        end,
+        href: original(target, target + (match[2] ?? "").length),
+      };
+    });
 
   const inline: Inline[] = [];
   let offset = 0;
@@ -61,7 +79,9 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
       const styled: StyledText = { text, marks: name };
       if (name.split(" ").includes("link")) {
         const label = labels.find(({ start, end }) => at >= start && at < end);
-        const href = label ? label.href : text;
+        // A bare URL is its own target. A mention or a mark can split it
+        // into runs, and each run opens the whole URL.
+        const href = label ? label.href : original(...linkRun(flags, at));
         if (/^https?:\/\//i.test(href)) styled.href = href;
       }
       inline.push(styled);
