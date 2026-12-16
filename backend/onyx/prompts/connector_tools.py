@@ -8,7 +8,7 @@ PLUGINS_NAMESPACE_DESCRIPTION = (
 
 SEARCH_PLUGINS_DESCRIPTION = """Search the plugin directory for information about plugins instead of using generic web search.
 Read the `plugin-management` skill before using this tool.
-Each result has its exact `id`, `name`, `description`, sample `tool_names`, its `state` for the user (connected, not_connected, not_available or not_set_up), `enabled_in_chat` (its tools are loaded in this chat), `available_in_chat` (this chat loads it once the user connects it) and `can_proactively_suggest`."""
+Each result has its exact `id`, `name`, `description`, sample `tool_names`, its `state` for the user (connected, not_connected, not_available or not_set_up), `enabled_in_chat` (it is connected and this chat uses it), `available_in_chat` (this chat loads it once the user connects it) and `can_proactively_suggest`."""
 
 SEARCH_PLUGINS_QUERY_DESCRIPTION = (
     "Relevant provider names, product names, or capability keywords. You can "
@@ -65,7 +65,7 @@ Intent-based examples (no product named):
 - "help me manage my tasks" → keywords ["tasks", "todo", "project management"]
 - "pull up the design mockups" → keywords ["design", "figma", "mockup"]
 
-Returns a ranked list with directoryUuid, name, description, sample tool names, installState (organization-level: connected, not_connected, not_available or not_set_up), enabledInChat (this session), and availableInChat (this session loads the connector once the user connects it). Results include the organization's custom connectors (ones the organization configured that are not in the public directory) when they match the keywords. enabledInChat: false means the connector's tools are not loaded in this session; the field does not say why. SuggestConnectors takes a result's directoryUuid whatever its installState is, not only that of a connector that is not installed. The user can also check a connector, and its tool permissions, in their connector settings. Do not name a setting for this chat alone; there may be none. SearchMcpRegistry does not itself connect anything."""
+Returns a ranked list with directoryUuid, name, description, sample tool names, installState (organization-level: connected, not_connected, not_available or not_set_up), enabledInChat (connected and used in this session), and availableInChat (this session loads the connector once the user connects it). Results include the organization's custom connectors (ones the organization configured that are not in the public directory) when they match the keywords. enabledInChat: false means the connector is not connected or this session does not use it; the field does not say why. SuggestConnectors takes a result's directoryUuid whatever its installState is, not only that of a connector that is not installed. The user can also check a connector, and its tool permissions, in their connector settings. Do not name a setting for this chat alone; there may be none. SearchMcpRegistry does not itself connect anything."""
 
 SEARCH_MCP_REGISTRY_KEYWORDS_DESCRIPTION = (
     "Keyword phrases describing the user's intent or a named product."
@@ -73,7 +73,7 @@ SEARCH_MCP_REGISTRY_KEYWORDS_DESCRIPTION = (
 
 SUGGEST_CONNECTORS_DESCRIPTION = """Resolve full connector payloads for a set of directoryUuid values returned by SearchMcpRegistry, and show the user a connect card for them in the conversation. Call this only with directoryUuid values from a SearchMcpRegistry result, or with the server_id values of installed connectors that your context or a connector authentication error lists; pass no guessed UUIDs or connector names.
 
-Returns name, description, sample tool names, installState, enabledInChat, and availableInChat for each connector. installState reflects organization-level auth, not whether tools are loaded this session — check enabledInChat before claiming a connector is usable here. The card shows Connect for a connector that the user can connect and that this session loads (availableInChat), Ask your admin for one that only an admin can make available, and Set up for an admin's connector that nobody has set up; a connector that is connected and enabled in this chat gets no card. The conversation continues while the card shows; you are informed when the user connects."""
+Returns name, description, sample tool names, installState, enabledInChat, and availableInChat for each connector. installState reflects organization-level auth, not whether this session uses the connector — check enabledInChat before claiming a connector is usable here. The card shows Connect for a connector that the user can connect and that this session loads (availableInChat), Ask your admin for one that only an admin can make available, and Set up for an admin's connector that nobody has set up; a connector that is connected and enabled in this chat gets no card. The conversation continues while the card shows; you are informed when the user connects."""
 
 SUGGEST_CONNECTORS_UUIDS_DESCRIPTION = "directoryUuid or server_id values to resolve."
 

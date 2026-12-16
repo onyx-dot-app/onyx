@@ -4,6 +4,7 @@ request for each app, which outlives its turn; the card's Connect tells the
 chat, and after the turn it starts a hidden follow-up turn; Not now dismisses
 the card."""
 
+import threading
 from collections.abc import Generator
 from typing import Any
 from unittest.mock import patch
@@ -18,7 +19,11 @@ from onyx.agents.models import RunStatus
 from onyx.chat import execution
 from onyx.chat.execution import chat_turn_work
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
-from onyx.db.chat import delete_messages_and_files_from_chat_session
+from onyx.db.chat import (
+    delete_messages_and_files_from_chat_session,
+    set_as_latest_chat_message,
+    set_preferred_response,
+)
 from onyx.db.chat_connections import (
     connections_since_previous_turn,
     offer_apps__no_commit,
@@ -39,7 +44,10 @@ from onyx.db.models import (
     QuestionRequest,
     User,
 )
-from onyx.db.question_request import resolve_question_requests__no_commit
+from onyx.db.question_request import (
+    create_question_request__no_commit,
+    resolve_question_requests__no_commit,
+)
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.llm.constants import LlmProviderNames
@@ -64,7 +72,9 @@ from onyx.tools.tool_implementations.question.models import (
     CONNECTED_LABEL,
     NOT_CONNECTED_LABEL,
     ConnectTarget,
+    ToolQuestion,
     ToolQuestionAnswer,
+    ToolQuestionOption,
 )
 from onyx.tools.tool_implementations.skills.skill_tools import SkillsListTool
 from tests.common.models import CI_OPENAI_MODEL
@@ -663,6 +673,7 @@ def test_an_offer_keeps_the_app_needed_when_it_supersedes_a_needed_card(
         tool_call_id="needed",
         targets=[target],
     )
+    db_session.commit()
     offer_apps__no_commit(
         db_session,
         chat_session_id=session.id,
@@ -711,18 +722,168 @@ def test_the_next_turn_tells_of_a_connection_that_a_stopped_turn_did_not(
     db_session: Session, chat: tuple[User, ChatSession], orders: Integration
 ) -> None:
     """A connection made before a Stop starts no turn; the user's next turn
-    reads it, and the turn after that does not read it again."""
+    tells its model once, and the turn after that reads it from history."""
     user, session = chat
+    give_access(db_session, [orders], turned_on_for=[user.id])
+    add_connection(
+        db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
+    )
+    db_session.commit()
     stopped = _answered(db_session, user, session, RunStatus.CANCELLED)
     _connect(db_session, session, stopped, orders)
     pause_chat_queue__no_commit(db_session, session.id)
     db_session.commit()
     assert not _starts_a_turn(db_session, session)
-    [connection] = connections_since_previous_turn(db_session, session.id, stopped.id)
 
-    next_turn = _answered(db_session, user, session, RunStatus.COMPLETE)
-    assert connections_since_previous_turn(db_session, session.id, next_turn.id) == [
-        connection
-    ]
-    later = _answered(db_session, user, session, RunStatus.COMPLETE)
-    assert connections_since_previous_turn(db_session, session.id, later.id) == []
+    notice = f"{orders.name} is connected."
+    for text in ("Go on", "Thanks"):
+        llm = ChatLLM([Delta(content="Sure.")])
+        send(session.id, user, llm, text)
+        [request] = llm.requests
+        assert sum(notice in str(message) for message in request["prompt"]) == 1
+
+
+def test_a_connect_answer_of_a_released_build_tells_nothing(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    """A connect request of a released build paused its response, and its
+    answer resumed that response: it starts no turn and tells no model."""
+    user, session = chat
+    response = _answered(db_session, user, session, RunStatus.COMPLETE)
+    question = ToolQuestion(
+        id=CONNECT_QUESTION_ID,
+        header="Connect",
+        question=f"Connect {orders.name} to continue.",
+        options=[
+            ToolQuestionOption(label=CONNECTED_LABEL, description=""),
+            ToolQuestionOption(label=NOT_CONNECTED_LABEL, description=""),
+        ],
+        connect=ConnectTarget(integration_id=orders.id, name=orders.name),
+    ).model_dump(mode="json")
+    question["connect"] = {
+        "integration_id": orders.id,
+        "name": orders.name,
+        "needs_admin": False,
+    }
+    request_id = uuid4()
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=request_id,
+        chat_session_id=session.id,
+        chat_message_id=response.id,
+        tool_call_id="call",
+        questions=[question],
+    )
+    resolve_question_requests__no_commit(
+        db_session,
+        QuestionOutcome.ANSWERED,
+        question_request_ids=[request_id],
+        answered_via=QuestionAnsweredVia.CARD,
+        answers=[
+            {"question_id": CONNECT_QUESTION_ID, "option_labels": [CONNECTED_LABEL]}
+        ],
+    )
+    db_session.commit()
+    assert not _starts_a_turn(db_session, session)
+    assert connections_since_previous_turn(db_session, session.id, response.id) == []
+
+
+def test_selecting_an_older_branch_starts_no_turn(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    user, session = chat
+    older = _answered(db_session, user, session, RunStatus.COMPLETE)
+    root_id = db_session.scalar(
+        select(ChatMessage.id).where(
+            ChatMessage.chat_session_id == session.id,
+            ChatMessage.parent_message_id.is_(None),
+        )
+    )
+    send(
+        session.id,
+        user,
+        ChatLLM([Delta(content="Again.")]),
+        "Hi",
+        parent_message_id=root_id,
+    )
+    db_session.expire_all()
+    newer = db_session.scalars(
+        select(ChatMessage)
+        .where(
+            ChatMessage.chat_session_id == session.id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .order_by(ChatMessage.id.desc())
+    ).first()
+    assert newer is not None and newer.id != older.id
+    _connect(db_session, session, newer, orders)
+    assert _starts_a_turn(db_session, session)
+
+    question = db_session.get(ChatMessage, older.parent_message_id)
+    assert question is not None
+    set_as_latest_chat_message(question, user.id, db_session)
+    assert not _starts_a_turn(db_session, session)
+
+
+def test_picking_the_other_model_of_a_turn_starts_no_turn(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    """One model of a multi-model turn tells its model of the connection;
+    the other ended before it. Either as the preferred response, the turn
+    needs no follow-up."""
+    user, session = chat
+    add_connection(
+        db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
+    )
+    db_session.commit()
+    second_started = threading.Event()
+
+    def connect() -> None:
+        assert second_started.wait(30)
+        with get_session_with_current_tenant() as answering:
+            [card] = answering.scalars(
+                select(QuestionRequest).where(
+                    QuestionRequest.chat_session_id == session.id
+                )
+            ).all()
+            _answer(answering, user, card, CONNECTED_LABEL)
+
+    first = ChatLLM(
+        [
+            code_step(
+                CLAUDE_CODE_MODE,
+                "offer",
+                f"await tools.SuggestConnectors(uuids=['integration:{orders.id}'])\n",
+            ),
+            code_step(CLAUDE_CODE_MODE, "wait", "print('waiting')\n"),
+            Delta(content="Done."),
+        ],
+        gates={1: connect},
+        family=ToolFamily.CLAUDE,
+    )
+    second = ChatLLM(
+        [Delta(content="Other.")],
+        gates={0: second_started.set},
+        family=ToolFamily.CLAUDE,
+    )
+    with patch(
+        "onyx.chat.process_message._select_models",
+        return_value=[(first, "First"), (second, "Second")],
+    ):
+        send(session.id, user, first, "Show my orders")
+    assert chat_turn_work.wait_idle(timeout=30)
+    notice = f"{orders.name} is connected."
+    assert any(notice in str(message) for message in first.requests[-1]["prompt"])
+
+    db_session.expire_all()
+    responses = db_session.scalars(
+        select(ChatMessage).where(
+            ChatMessage.chat_session_id == session.id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+    ).all()
+    assert len(responses) == 2
+    for response in responses:
+        assert response.parent_message_id is not None
+        set_preferred_response(db_session, response.parent_message_id, response.id)
+        assert not _starts_a_turn(db_session, session)

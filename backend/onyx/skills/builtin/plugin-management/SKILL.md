@@ -15,7 +15,7 @@ Each result gives:
 
 - `id`: pass it exactly to `suggest_plugins`.
 - `state`: `connected`, `not_connected` (the user can connect it), `not_available` (an admin must make it available) or `not_set_up` (an admin can set it up).
-- `enabled_in_chat`: its functions are loaded in this chat.
+- `enabled_in_chat`: it is connected and this chat uses it.
 - `available_in_chat`: this chat loads it once the user connects it. A card can connect only such a plugin.
 - `can_proactively_suggest`: you can suggest it without a request from the user.
 

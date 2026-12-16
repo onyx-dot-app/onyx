@@ -22,6 +22,7 @@ from sqlalchemy import String, and_, cast, exists, func, or_, select, type_coerc
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
 
+from onyx.configs.constants import MessageType
 from onyx.db.chat import lock_agent
 from onyx.db.enums import QuestionOutcome
 from onyx.db.models import ChatMessage, ChatResponseItem, ChatSession, QuestionRequest
@@ -48,8 +49,12 @@ from onyx.tools.tool_implementations.question.models import (
 NOTICE_ID_PREFIX = "connection:"
 
 _TARGET = QuestionRequest.questions[0]["connect"]
+# A card that `offer_apps__no_commit` opened. Its target has every field;
+# a connect request of a released build, which paused its response until
+# the answer resumed it, lacks `proactive`, and no owner query counts it.
+_OFFER = and_(~HOLDS_RESPONSE, _TARGET.has_key("proactive"))
 _CONNECTED = and_(
-    ~HOLDS_RESPONSE,
+    _OFFER,
     QuestionRequest.outcome == QuestionOutcome.ANSWERED,
     QuestionRequest.answers.contains([{"option_labels": [CONNECTED_LABEL]}]),
 )
@@ -100,7 +105,7 @@ def list_offers(db_session: Session, chat_session_id: UUID) -> list[ConnectOffer
         )
         for request_id, target, outcome in db_session.execute(
             select(QuestionRequest.id, _TARGET, QuestionRequest.outcome)
-            .where(QuestionRequest.chat_session_id == chat_session_id, ~HOLDS_RESPONSE)
+            .where(QuestionRequest.chat_session_id == chat_session_id, _OFFER)
             .order_by(QuestionRequest.created_at, QuestionRequest.id)
         )
     ]
@@ -204,9 +209,14 @@ def connections_since_previous_turn(
 def follow_up_due(db_session: Session, response_id: int) -> bool:
     """Whether the chat's next turn starts by itself after the response, the
     last one of the chat's selected branch, ended: a Connect answer came
-    after the response started, and after a Stop of it, and no step of the
-    response told its model of it."""
+    after the response started, and after a Stop of it, while the response's
+    turn was the chat's latest (no root response of another turn started
+    between them), and no step of the turn's responses told its model of it.
+    The responses of a multi-model turn count as one turn, so selecting
+    another branch or another preferred response starts nothing."""
     response = aliased(ChatMessage)
+    other = aliased(ChatMessage)
+    sibling = aliased(ChatMessage)
     return bool(
         db_session.scalar(
             select(
@@ -221,7 +231,15 @@ def follow_up_due(db_session: Session, response_id: int) -> bool:
                         QuestionRequest.resolved_at > ChatSession.queue_paused_at,
                     ),
                     ~exists().where(
-                        ChatResponseItem.chat_message_id == response_id,
+                        other.chat_session_id == response.chat_session_id,
+                        other.message_type == MessageType.ASSISTANT,
+                        other.parent_message_id != response.parent_message_id,
+                        other.time_sent > response.time_sent,
+                        other.time_sent < QuestionRequest.resolved_at,
+                    ),
+                    ~exists().where(
+                        sibling.parent_message_id == response.parent_message_id,
+                        ChatResponseItem.chat_message_id == sibling.id,
                         type_coerce(ChatResponseItem.inputs, JSONB).contains(
                             func.jsonb_build_array(
                                 func.jsonb_build_object(
@@ -246,7 +264,7 @@ def needed_app_names(db_session: Session, chat_session_id: UUID) -> list[str]:
                 select(_TARGET["name"].astext)
                 .where(
                     QuestionRequest.chat_session_id == chat_session_id,
-                    ~HOLDS_RESPONSE,
+                    _OFFER,
                     QuestionRequest.outcome.is_(None),
                     _TARGET["proactive"].as_boolean().is_not(True),
                 )

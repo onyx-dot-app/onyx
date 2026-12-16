@@ -605,11 +605,11 @@ class ChatFeature(AgentFeature):
 
     def _connection_notices(self, state: StepInput) -> list[UserMessage]:
         """The notices of the chat's Connect answers that this agent did not
-        tell its model of yet, one per answer. The connected integrations
-        that the chat uses and this agent's type allows join its tools first,
-        as deferred code mode functions, when it lacks them. An agent without
-        code mode tells its model and gets the tools in the chat's next
-        turn."""
+        tell its model of yet, one per answer, for the integrations whose
+        tools it has. The connected integrations that the chat uses and this
+        agent's type allows join its tools first, as deferred code mode
+        functions, when it lacks them. An agent without code mode gets the
+        tools, and tells its model, in the chat's next turn."""
         if self._connections is None:
             return []
         recent = self._connections.recent()
@@ -626,15 +626,18 @@ class ChatFeature(AgentFeature):
         ]
         if not untold:
             return []
-        loaded = {
-            tool.integration_action.integration_id
-            for tool in (
-                *self.configured_tools,
-                *(self._code_tool.inner_tools if self._code_tool else ()),
-            )
-            if tool.integration_action is not None
-        }
-        missing = {connection.integration_id for connection in untold} - loaded
+
+        def loaded() -> set[int]:
+            return {
+                tool.integration_action.integration_id
+                for tool in (
+                    *self.configured_tools,
+                    *(self._code_tool.inner_tools if self._code_tool else ()),
+                )
+                if tool.integration_action is not None
+            }
+
+        missing = {connection.integration_id for connection in untold} - loaded()
         if missing and self._code_tool is not None:
             try:
                 self.add_deferred_tools(
@@ -649,6 +652,7 @@ class ChatFeature(AgentFeature):
                 logger.exception(
                     "Could not add the tools of connected integrations %s", missing
                 )
+        usable = loaded()
         return [
             UserMessage(
                 id=connection.notice_id,
@@ -656,6 +660,7 @@ class ChatFeature(AgentFeature):
                 metadata=InputMessageMetadata(source=InputSource.CONNECTION),
             )
             for connection in untold
+            if connection.integration_id in usable
         ]
 
     @property

@@ -223,6 +223,8 @@ def test_a_subagent_loads_the_connection_and_tells_its_model() -> None:
 
 
 def test_a_typed_agent_gets_only_the_tools_that_its_type_allows() -> None:
+    """A type that allows none of the integration's tools gets neither the
+    tools nor the notice."""
     connections = _Connections([_acme()])
     connections.answers.append(ANSWER)
     typed = _feature(
@@ -237,19 +239,23 @@ def test_a_typed_agent_gets_only_the_tools_that_its_type_allows() -> None:
             disallowed_tools=frozenset({"mcp__acme__hello"}),
         ),
     )
-    assert [message.text for message in _step(typed)] == [NOTICE]
+    assert _step(typed) == []
     assert typed._code_tool is not None
     assert "mcp__acme__hello" not in {
         tool.name for tool in typed._code_tool.inner_tools
     }
 
 
-def test_an_agent_without_code_mode_tells_its_model_and_loads_nothing() -> None:
-    connections = _Connections([_acme()])
+def test_an_agent_that_cannot_load_the_tools_does_not_tell_its_model() -> None:
+    """A sign-in that no longer works gives no tools; an agent without code
+    mode gets them, and the notice, in the chat's next turn."""
+    connections = _Connections([])
     connections.answers.append(ANSWER)
-    feature = _feature([EchoTool()], connections, code_mode=False)
-    assert [message.text for message in _step(feature)] == [NOTICE]
-    assert connections.loads == []
+    assert _step(_feature([EchoTool()], connections)) == []
+    without_code_mode = _Connections([_acme()])
+    without_code_mode.answers.append(ANSWER)
+    assert _step(_feature([EchoTool()], without_code_mode, code_mode=False)) == []
+    assert without_code_mode.loads == []
 
 
 def test_an_agent_without_connections_reads_nothing() -> None:

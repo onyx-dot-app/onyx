@@ -323,9 +323,10 @@ A Connect answer on a connect card writes no inbox row: each agent tells
 its model of it with a step input of its own (`InputSource.CONNECTION`, ID
 `connection:<question request ID>`), which `consume_inputs__no_commit` does
 not look up ([[mcp-and-custom-tools]]). When the selected response has ended
-and the chat has a Connect answer that came after the response started, and
-after a Stop of it (`chat_session.queue_paused_at`), that no step of the
-response told its model of (the response items' `inputs`), the chat's next
+and the chat has a Connect answer that came after the response started,
+after a Stop of it (`chat_session.queue_paused_at`) and before a response of
+another turn started, that no step of the turn's responses told its model of
+(the response items' `inputs`), the chat's next
 turn starts as a hidden follow-up under an `AGENT_RESULTS` question
 (`db/chat_connections.py:follow_up_due`, from `next_queued_turn` and from
 `read_chat_inbox` in a chat without inbox rows). The follow-up response starts

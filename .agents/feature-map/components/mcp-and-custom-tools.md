@@ -752,13 +752,18 @@ it adds the integration's tools as deferred code mode functions when it
 lacks them and its type allows them (`ChatConnections.tools`,
 `ChatFeature.add_deferred_tools`), and adds the step input
 "<App> is connected." (`InputSource.CONNECTION`, ID `connection:<request
-ID>`, `ChatFeature._connection_notices`), also for an integration that it
-already loads (a reconnect). Without code mode the agent tells its model,
-and the chat's next turn loads the tools. When the selected response ended
-without telling its model of an answer that came after it started (and
-after a Stop of it), the chat's next turn starts by itself as a hidden
-follow-up (`db/chat_connections.py:follow_up_due`, [[chat-persistence]]);
-an answer before a Stop waits for the user's next turn, which tells of it.
+ID>`, `ChatFeature._connection_notices`) when it has at least one of the
+integration's tools, also for one that it already loads (a reconnect).
+Without code mode the chat's next turn loads the tools and tells. Only
+cards that this owner opened count; a released build's connect requests,
+which paused their response, lack `ConnectTarget.proactive`. When the
+selected response ended without telling its model of an answer that came
+after it started, after a Stop of it, and before another turn's response
+started, and no response of its turn told it, the chat's next turn starts
+by itself as a hidden follow-up (`db/chat_connections.py:follow_up_due`,
+[[chat-persistence]]), so selecting another branch or preferred response
+starts nothing; an answer before a Stop waits for the user's next turn,
+which tells of it.
 The step that tells the model shows "Connected <App>" before it
 (`IntegrationConnected`, from the step's inputs in
 `chat/presentation.py:user_message_packets`), live and on replay: after the
