@@ -12020,12 +12020,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, one {# Zeile} other {# Zeilen}}",
+          "characters": "{count, plural, one {# Zeichen} other {# Zeichen}}"
+        },
         "dialog": {
           "ariaLabel": "Eingefügten Text bearbeiten"
         },
         "expandButton": {
-          "label": "In die Eingabeleiste erweitern",
-          "tooltip": "Diese Kachel durch ihren vollständigen Text ersetzen"
+          "label": "Ersetzen",
+          "tooltip": "Diese Kachel durch ihren vollständigen Text ersetzen."
         }
       },
       "richTile": {

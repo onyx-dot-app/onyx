@@ -9,6 +9,7 @@ import {
   readContent,
   getTextContent,
   selectedTileText,
+  selectionIsNode,
   deleteTokenAtCursor,
   stripLeadingBr,
   captureSnapshot,
@@ -23,12 +24,18 @@ import {
 import {
   createRichInputTileNode,
   tileMention,
+  deleteCharBetweenTiles,
   getAdjacentRichTile,
+  moveFocusPastTiles,
   shouldCreatePasteTile,
   getPasteTileText,
   isMentionTile,
   MENTION_TILE_TYPE,
+  PASTE_TILE_SELECTOR,
+  PASTE_TILE_TYPE,
+  pasteTiles as readPasteTiles,
   setRichTileText,
+  type PasteTile,
   type RichTileText,
 } from "@/lib/richInputTile";
 import { breakListLine, decorateMarks, toggleMark } from "@/lib/richInputMarks";
@@ -111,9 +118,13 @@ export interface UseContentEditableReturn {
   handleTileMouseDown: (event: React.MouseEvent<HTMLDivElement>) => void;
   handleTileClick: (event: React.MouseEvent<HTMLDivElement>) => void;
   handleTileKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => boolean;
+  /** The paste tiles in the input, in text order. */
+  pasteTiles: PasteTile[];
+  /** The paste tile that the keyboard or a click on it opened. */
   tilePopover: PasteTileData | null;
   dismissTilePopover: () => void;
-  updateTileText: (newText: string) => void;
+  removeTile: (tile: HTMLElement) => void;
+  updateTileText: (tile: HTMLElement, newText: string) => void;
 }
 
 export function useContentEditable({
@@ -142,6 +153,20 @@ export function useContentEditable({
   const lastEditKindRef = useRef<string | null>(null);
   const lastEditAtRef = useRef(0);
   const [tilePopover, setTilePopover] = useState<PasteTileData | null>(null);
+  // Owned by the DOM like `message`; mirrored so React can render each tile.
+  const [pasteTiles, setPasteTilesState] = useState<PasteTile[]>([]);
+  const setPasteTiles = useCallback((next: PasteTile[]) => {
+    setPasteTilesState((current) =>
+      current.length === next.length &&
+      current.every(
+        (tile, index) =>
+          tile.element === next[index]?.element &&
+          tile.text === next[index]?.text
+      )
+        ? current
+        : next
+    );
+  }, []);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
 
   useEffect(() => {
@@ -169,6 +194,14 @@ export function useContentEditable({
       if (!el || !el.contains(document.activeElement ?? null)) return;
 
       const sel = window.getSelection();
+      // A tile is selected only while the selection is that tile and no
+      // more. A key or a click that moves the selection ends it, so Delete
+      // and typing act where the selection is.
+      const selected = selectedTileRef.current;
+      if (selected && !selectionIsNode(sel, selected)) {
+        selected.classList.remove("rich-input-tile-selected");
+        selectedTileRef.current = null;
+      }
       const tiles = el.querySelectorAll("[data-rich-tile]");
       tiles.forEach((tile) => {
         if (
@@ -209,6 +242,25 @@ export function useContentEditable({
     wrapper.style.height = `${clamped}px`;
   }, [wrapperRef, minHeight, maxHeight]);
 
+  // A paste tile gets its content after the input measured itself, and the
+  // content can go to a new row. So the input also follows the size of its
+  // content. The next frame does the work: a size change inside the
+  // observer's own call is an observer loop error.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(resize);
+    });
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [resize]);
+
   const setMentions = useCallback((next: PlacedMention[]) => {
     setMentionsState((current) =>
       current.length === next.length &&
@@ -247,7 +299,13 @@ export function useContentEditable({
     const el = ref.current;
     if (!el) return "";
 
-    if (!isComposingRef.current && !el.textContent && el.innerHTML) {
+    // A paste tile has no text until React renders it, so look for tiles too.
+    if (
+      !isComposingRef.current &&
+      !el.textContent &&
+      el.innerHTML &&
+      !el.querySelector("[data-rich-tile]")
+    ) {
       el.innerHTML = "";
     }
     if (!isComposingRef.current) decorateMarks(el);
@@ -261,12 +319,12 @@ export function useContentEditable({
         return mention ? [{ ...mention, index }] : [];
       })
     );
-    setPasteExpandHintVisible(
-      !!el.querySelector('[data-rich-tile][data-tile-type="paste"]')
-    );
+    const tilesNow = readPasteTiles(el);
+    setPasteTiles(tilesNow);
+    setPasteExpandHintVisible(tilesNow.length > 0);
     onContentChangeRef.current?.(text);
     return text;
-  }, [setMentions]);
+  }, [setMentions, setPasteTiles]);
 
   /** Push the current state as an undo restore point (starts a new undo unit). */
   const pushUndoSnapshot = useCallback((previous?: EditableSnapshot) => {
@@ -460,6 +518,12 @@ export function useContentEditable({
         inputType === "deleteContentForward"
       ) {
         noteEdit("deleting");
+        if (deleteCharBetweenTiles(inputType === "deleteContentBackward")) {
+          event.preventDefault();
+          syncFromDOM();
+          resize();
+          return;
+        }
       } else {
         noteEdit(inputType);
       }
@@ -567,6 +631,7 @@ export function useContentEditable({
       messageRef.current = message;
       setMessageState(message);
       setMentions(placed);
+      setPasteTiles([]);
       resize();
       onContentChangeRef.current?.(message);
 
@@ -613,6 +678,7 @@ export function useContentEditable({
     messageRef.current = "";
     setMessageState("");
     setMentions([]);
+    setPasteTiles([]);
     if (!wasEmpty) resize();
     onContentChangeRef.current?.("");
   }, [resize, clearTileSelection, clearUndoHistory, setMentions]);
@@ -653,7 +719,7 @@ export function useContentEditable({
       if (!ref.current) return null;
       pushUndoSnapshot();
       const tile = createRichInputTileNode({
-        type: "paste",
+        type: PASTE_TILE_TYPE,
         ...pasteTileText(text),
         removeLabel: t("pasteTile.removeButton.ariaLabel"),
       });
@@ -751,13 +817,9 @@ export function useContentEditable({
     (text: string): HTMLElement | null => {
       const el = ref.current;
       if (!el) return null;
-      const tiles = Array.from(
-        el.querySelectorAll<HTMLElement>("[data-rich-tile]")
-      );
       return (
-        tiles.find(
-          (tile) =>
-            !isMentionTile(tile) && tile.getAttribute("data-text") === text
+        Array.from(el.querySelectorAll<HTMLElement>(PASTE_TILE_SELECTOR)).find(
+          (tile) => tile.getAttribute("data-text") === text
         ) ?? null
       );
     },
@@ -797,6 +859,27 @@ export function useContentEditable({
     ]
   );
 
+  const removeTile = useCallback(
+    (tile: HTMLElement) => {
+      const el = ref.current;
+      if (!el?.contains(tile)) return;
+      pushUndoSnapshot();
+      const next = tile.nextSibling;
+      tile.remove();
+      // The remove button is in a portal, so the input's own mouse-down
+      // reset does not run: clear the selection of any tile here.
+      clearTileSelection();
+      setTilePopover(null);
+      // The remove button of a paste tile takes focus, so give it back.
+      el.focus();
+      if (next && el.contains(next)) setCursorBeforeNode(next);
+      else setCursorToEndUtil(el);
+      syncFromDOM();
+      resize();
+    },
+    [syncFromDOM, resize, pushUndoSnapshot, clearTileSelection]
+  );
+
   const handleTileMouseDown = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       clearTileSelection();
@@ -807,16 +890,10 @@ export function useContentEditable({
       if (!removeBtn) return;
 
       event.preventDefault();
-      const tile = removeBtn.closest("[data-rich-tile]");
-      if (tile) {
-        pushUndoSnapshot();
-        tile.remove();
-        setTilePopover(null);
-        syncFromDOM();
-        resize();
-      }
+      const tile = removeBtn.closest<HTMLElement>("[data-rich-tile]");
+      if (tile) removeTile(tile);
     },
-    [syncFromDOM, resize, clearTileSelection, pushUndoSnapshot]
+    [clearTileSelection, removeTile]
   );
 
   const handleTileClick = useCallback(
@@ -859,10 +936,8 @@ export function useContentEditable({
   }, [syncFromDOM]);
 
   const updateTileText = useCallback(
-    (newText: string) => {
-      if (!tilePopover?.tile || !ref.current?.contains(tilePopover.tile))
-        return;
-      const { tile } = tilePopover;
+    (tile: HTMLElement, newText: string) => {
+      if (!ref.current?.contains(tile)) return;
 
       if (!newText.trim()) {
         pushUndoSnapshot();
@@ -891,14 +966,7 @@ export function useContentEditable({
       setRichTileText(tile, pasteTileText(newText));
       syncFromDOM();
     },
-    [
-      tilePopover,
-      syncFromDOM,
-      resize,
-      pushUndoSnapshot,
-      noteEdit,
-      pasteTileText,
-    ]
+    [syncFromDOM, resize, pushUndoSnapshot, noteEdit, pasteTileText]
   );
 
   const handleTileKeyDown = useCallback(
@@ -918,6 +986,10 @@ export function useContentEditable({
         plainPasteRef.current = false;
       }
 
+      // A modifier by itself changes nothing. A selected tile stays in the
+      // selection, so Shift with a movement key extends from the tile.
+      if (isModifier) return false;
+
       const isNav = event.key === "ArrowLeft" || event.key === "ArrowRight";
       const isDelete = event.key === "Backspace" || event.key === "Delete";
 
@@ -930,6 +1002,22 @@ export function useContentEditable({
         const text = tile.getAttribute("data-text") ?? "";
         setTilePopover({ text, tile });
         return true;
+      }
+
+      // The browser moves to the line end after this, from a place where it
+      // can.
+      const rtl =
+        !!ref.current && getComputedStyle(ref.current).direction === "rtl";
+      const towardLineEnd =
+        !event.altKey &&
+        (event.key === "End" ||
+          (event.metaKey && event.key === (rtl ? "ArrowLeft" : "ArrowRight")) ||
+          (event.ctrlKey && !event.metaKey && event.key === "e"));
+      if (towardLineEnd) {
+        clearTileSelection();
+        moveFocusPastTiles(event.shiftKey);
+        setTilePopover(null);
+        return false;
       }
 
       // Modifier combos (Ctrl+C, Ctrl+X, etc.) pass through without deselecting
@@ -1087,8 +1175,10 @@ export function useContentEditable({
     handleTileMouseDown,
     handleTileClick,
     handleTileKeyDown,
+    pasteTiles,
     tilePopover,
     dismissTilePopover,
+    removeTile,
     updateTileText,
   };
 }

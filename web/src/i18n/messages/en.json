@@ -12020,12 +12020,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, one {# line} other {# lines}}",
+          "characters": "{count, plural, one {# character} other {# characters}}"
+        },
         "dialog": {
           "ariaLabel": "Edit pasted text"
         },
         "expandButton": {
-          "label": "Expand into input bar",
-          "tooltip": "Replace this tile with its full text inline"
+          "label": "Replace",
+          "tooltip": "Replace this tile with its full text inline."
         }
       },
       "richTile": {

@@ -12020,12 +12020,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, other {#줄}}",
+          "characters": "{count, plural, other {#자}}"
+        },
         "dialog": {
           "ariaLabel": "붙여넣은 텍스트 편집"
         },
         "expandButton": {
-          "label": "입력창에 펼치기",
-          "tooltip": "이 타일을 전체 텍스트로 바꿔 입력창에 넣습니다"
+          "label": "바꾸기",
+          "tooltip": "이 타일을 전체 텍스트로 바꿔 입력창에 넣습니다."
         }
       },
       "richTile": {

@@ -12020,12 +12020,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, one {# ligne} other {# lignes}}",
+          "characters": "{count, plural, one {# caractère} other {# caractères}}"
+        },
         "dialog": {
           "ariaLabel": "Modifier le texte collé"
         },
         "expandButton": {
-          "label": "Développer dans la barre de saisie",
-          "tooltip": "Remplacer cette vignette par son texte complet en ligne"
+          "label": "Remplacer",
+          "tooltip": "Remplacer cette vignette par son texte complet en ligne."
         }
       },
       "richTile": {

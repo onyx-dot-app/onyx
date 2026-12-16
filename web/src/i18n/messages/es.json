@@ -12020,12 +12020,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, one {# línea} other {# líneas}}",
+          "characters": "{count, plural, one {# carácter} other {# caracteres}}"
+        },
         "dialog": {
           "ariaLabel": "Editar texto pegado"
         },
         "expandButton": {
-          "label": "Expandir en la barra de entrada",
-          "tooltip": "Reemplazar esta tarjeta por su texto completo en línea"
+          "label": "Reemplazar",
+          "tooltip": "Reemplazar esta tarjeta por su texto completo en línea."
         }
       },
       "richTile": {

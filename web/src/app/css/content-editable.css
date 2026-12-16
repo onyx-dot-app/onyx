@@ -130,3 +130,18 @@
 [data-md~="h2"] {
   font-size: 1.125em;
 }
+
+/* The host of a paste tile: `PasteTiles.tsx` renders an Opal `Tag` into it. */
+.rich-input-tile-host {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline: 0.125rem;
+  /* The tag shows a selected tile with its own hover look. */
+  box-shadow: none;
+  border-radius: var(--radius-08);
+  user-select: none;
+}
+.rich-input-tile-host::selection,
+.rich-input-tile-host *::selection {
+  background: transparent;
+}

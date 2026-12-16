@@ -38,6 +38,23 @@ export function setCursorBeforeNode(node: Node): void {
   selection.addRange(range);
 }
 
+/** Whether the selection holds exactly `node`, as `Range.selectNode` sets it. */
+export function selectionIsNode(
+  selection: Selection | null,
+  node: Node
+): boolean {
+  if (!selection || selection.rangeCount === 0 || !node.parentNode) {
+    return false;
+  }
+  const own = document.createRange();
+  own.selectNode(node);
+  const range = selection.getRangeAt(0);
+  return (
+    range.compareBoundaryPoints(Range.START_TO_START, own) === 0 &&
+    range.compareBoundaryPoints(Range.END_TO_END, own) === 0
+  );
+}
+
 // Stands in for an atomic tile, so a tile's text never reads as typed text.
 export const TILE_PLACEHOLDER = "\uFFFC";
 
@@ -300,6 +317,11 @@ export function captureSnapshot(element: HTMLElement): EditableSnapshot {
         "rich-input-tile-in-selection"
       );
     });
+  // React renders the content of a paste tile (`PasteTiles.tsx`). A snapshot
+  // keeps the empty host, and React fills it again after a restore.
+  clone
+    .querySelectorAll('[data-rich-tile][data-tile-type="paste"]')
+    .forEach((tile) => tile.replaceChildren());
   return { html: clone.innerHTML, selStart, selEnd };
 }
 
