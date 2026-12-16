@@ -223,6 +223,9 @@ class SequentialCalls:
         self._awaiting_input = False
         # The call that took the turn and has not released it.
         self._running: str | None = None
+        # A running call whose program ended: it leaves the queue when it
+        # releases, as no answer can continue its program.
+        self._ended: str | None = None
 
     def queue(self, program_id: str, call_id: str) -> None:
         """Add a call that a program made, in program order. A call that is
@@ -254,12 +257,16 @@ class SequentialCalls:
                 self._queue.append(entry)
             self._changed.wait_for(
                 lambda: (
-                    self._queue[0] == entry
+                    cancellation.cancelled
+                    or entry not in self._queue
+                    or self._queue[0] == entry
                     or self._awaiting_input
-                    or cancellation.cancelled
                 )
             )
             cancellation.check()
+            if entry not in self._queue:
+                # Its program ended, so the call left the sequence.
+                raise AgentCancelled()
             if self._queue[0] == entry:
                 self._awaiting_input = False
                 self._running = call_id
@@ -280,6 +287,9 @@ class SequentialCalls:
         with self._changed:
             if self._running == call_id:
                 self._running = None
+            if self._ended == call_id:
+                self._ended = None
+                awaits_input = False
             index = next(
                 (i for i, (_, queued) in enumerate(self._queue) if queued == call_id),
                 None,
@@ -304,6 +314,8 @@ class SequentialCalls:
                 and self._queue[0][1] != self._running
             ):
                 self._awaiting_input = False
+            if self._running in call_ids:
+                self._ended = self._running
             self._queue = [
                 (program_id, call_id)
                 for program_id, call_id in self._queue

@@ -194,6 +194,8 @@ def apply_memory_command(
                 "Give the file's full `content`; empty content is rejected."
             )
         if current is not None:
+            # Before the diff, whose time grows with the text.
+            _check_size(path, new)
             # Each block of lines that the new text changes is a replacement,
             # as a str_replace of that block would be.
             old_lines, new_lines = current.split("\n"), new.split("\n")

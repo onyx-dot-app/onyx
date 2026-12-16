@@ -31,6 +31,7 @@ class Planner:
         self,
         commands: list[dict[str, JsonValue]] | str,
         while_planning: Callable[[], None] = lambda: None,
+        max_input_tokens: int = 200_000,
     ) -> None:
         self.reply = (
             commands
@@ -38,6 +39,7 @@ class Planner:
             else json.dumps({"commands": commands})
         )
         self.while_planning = while_planning
+        self.max_input_tokens = max_input_tokens
         self.prompts: list[str] = []
 
     def llm(self) -> FakeModelClient:
@@ -49,7 +51,7 @@ class Planner:
             return AssistantMessage(content=[TextContent(text=self.reply)])
 
         return FakeModelClient(
-            reply, family=ToolFamily.OPENAI, max_input_tokens=200_000
+            reply, family=ToolFamily.OPENAI, max_input_tokens=self.max_input_tokens
         )
 
 
@@ -205,3 +207,53 @@ def test_a_failed_plan_saves_nothing(
     assert result.is_error
     assert "nothing was saved" in result.text
     assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
+
+
+def test_a_plan_with_a_failed_change_saves_nothing(
+    user: User, db_session: Session
+) -> None:
+    """A move whose addition fails must not keep only its removal."""
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    planner = Planner(
+        [
+            {
+                "command": "append",
+                "path": "places/berlin.md",
+                "content": "- Lives in Berlin 】【 since 2020",
+            },
+            {
+                "command": "str_replace",
+                "path": "MEMORY.md",
+                "old_str": "- Lives in Berlin",
+                "new_str": "",
+            },
+        ]
+    )
+    result = _run(_bio(user, planner), "Move where I live to a topic file")
+    assert result.is_error
+    assert "nothing was saved" in result.text
+    assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
+    assert memory_content(user.id, "places/berlin.md", db_session) is None
+
+
+def test_bio_only_adds_to_a_file_the_planner_could_not_read(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    topic = "\n".join(f"- Project note {n} about the launch" for n in range(500))
+    write_memory_file(user.id, "projects/launch.md", topic, None, db_session)
+    planner = Planner(
+        [
+            {"command": "delete", "path": "projects/launch.md"},
+            {"command": "append", "path": "MEMORY.md", "content": "- Keeps bees"},
+        ],
+        max_input_tokens=8_000,
+    )
+    result = _run(_bio(user, planner), "Forget the launch; the user keeps bees")
+    assert topic not in planner.prompts[0]
+    assert not result.is_error
+    assert "projects/launch.md could not be changed" in result.text
+    assert memory_content(user.id, "projects/launch.md", db_session) == topic
+    assert memory_content(user.id, "MEMORY.md", db_session) == (
+        f"{MEMORY}\n- Keeps bees"
+    )

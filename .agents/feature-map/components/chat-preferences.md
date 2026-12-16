@@ -235,8 +235,10 @@ MemoryChangeTool._run                        tools/tool_implementations/memory/m
     stale version, "new" on an existing file, failed match -> MemoryConflict: current text + version
     bad path, over a limit -> MemoryToolError, nothing saved
   result: path + new version; MemoryResult details -> live packet (MemoryToolDelta: command, path)
-BioTool._run               -> incognito refused; plan from the files it read;
-                              refused when a planned file changed; else applies the plan
+BioTool._run               -> incognito refused; plan from the files that fit the model;
+                              only adds to a file the planner could not read;
+                              refused when a planned file changed; else applies the
+                              whole plan, or nothing when one change fails
 ```
 Each function class owns its step command (`MemoryTool.STEP_COMMAND`,
 `MemoryTool.step`), and `chat/renderer.py` reads it from the class of the

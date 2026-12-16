@@ -188,10 +188,11 @@ def _without_added_notes(command: DreamCommand) -> DreamCommand:
 
 def memory_prompt_text(
     files: Sequence[Memory], added: dict[str, dict[str, datetime]], max_chars: int
-) -> str:
+) -> tuple[str, list[str]]:
     """The memory files that a planner reads, within `max_chars`: MEMORY.md,
     then the most recently updated files, each entry with the day it was
-    saved when `added` has it. The rest are listed by path."""
+    saved when `added` has it. The rest are listed by path, and returned
+    with the text."""
     ordered = sorted(
         files,
         key=lambda f: (f.path != MEMORY_INDEX_PATH, -f.updated_at.timestamp()),
@@ -213,7 +214,7 @@ def memory_prompt_text(
             "## Other topic files (not shown; add to them only by a new entry)\n"
             + "\n".join(f"- {path}" for path in listed)
         )
-    return "\n\n".join(shown) or "(The user has no memory files yet.)"
+    return "\n\n".join(shown) or "(The user has no memory files yet.)", listed
 
 
 def _without_duplicate_entries(text: str) -> str:
@@ -343,7 +344,7 @@ def dream_user_memory(
             for path, sources in list_memory_line_sources(user_id, db_session).items()
         }
         room = room_tokens(llm, DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT)
-        memory = memory_prompt_text(
+        memory, _listed = memory_prompt_text(
             memory_files,
             added,
             min(MAX_MEMORY_CHARS, room * APPROX_CHARS_PER_TOKEN // 2),

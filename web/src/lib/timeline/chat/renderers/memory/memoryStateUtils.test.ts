@@ -68,9 +68,20 @@ describe("constructCurrentMemoryState", () => {
     (command) => {
       const reads = command === "list" || command === "read";
       expect(isMemoryRead(command)).toBe(reads);
-      expect(isMemoryWrite({ command, path: null, query: null })).toBe(!reads);
+      expect(isMemoryWrite({ command, path: "a.md", query: null })).toBe(
+        !reads
+      );
     }
   );
+
+  it("does not count a bio call that changed nothing as a write", () => {
+    expect(
+      isMemoryWrite({ command: "remember", path: null, query: null })
+    ).toBe(false);
+    expect(
+      isMemoryWrite({ command: "remember", path: "MEMORY.md", query: null })
+    ).toBe(true);
+  });
 
   it.each(["view", "search_chats"] as const)(
     "does not count %s as a write",

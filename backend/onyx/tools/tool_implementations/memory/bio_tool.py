@@ -39,7 +39,6 @@ from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryToolError,
     apply_memory_command,
     check_memory_change,
-    memory_error_result,
     normalize_memory_path,
 )
 from onyx.tools.tool_implementations.memory.shapes import BioArguments
@@ -75,7 +74,7 @@ class BioTool(MemoryTool):
             versions_read = {
                 file.path: memory_version(file.memory_text) for file in files
             }
-            memory = (
+            memory, unread = (
                 memory_prompt_text(
                     files,
                     {},
@@ -91,12 +90,12 @@ class BioTool(MemoryTool):
                     ),
                 )
                 if self._can_read
-                else REMEMBER_HIDDEN_MEMORY
+                else (REMEMBER_HIDDEN_MEMORY, [])
             )
         # The plan's model call runs outside the memory write lock; the plan
         # runs only while each file it names is as the planner read it.
         try:
-            commands = plan_memory_changes(args.new_information, memory, self._llm)
+            planned = plan_memory_changes(args.new_information, memory, self._llm)
         except Exception:
             logger.exception("The remember planner failed")
             return ToolResult(
@@ -104,28 +103,47 @@ class BioTool(MemoryTool):
                 "nothing was saved. Try again.",
                 is_error=True,
             )
-        if not self._can_read:
-            commands = [c for c in commands if c.command in ("append", "create")]
-            if not commands:
-                return ToolResult(
-                    content="Error: nothing was saved. The user turned off "
-                    "reading memories, so bio can only add new entries.",
+        # The planner saw no text of an unread file, so it may only add to it;
+        # with reading off it may only add.
+        commands = [
+            c
+            for c in planned
+            if c.command in ("append", "create")
+            or (
+                self._can_read
+                and (c.path or "").strip().removeprefix("/") not in unread
+            )
+        ]
+        not_read = sorted({c.path or "" for c in planned if c not in commands} - {""})
+        unread_note = (
+            f" {', '.join(not_read)} could not be changed, only added to: "
+            + (
+                "the user turned off reading memories."
+                if not self._can_read
+                else "memory is too large for bio to read them."
+            )
+            if not_read
+            else ""
+        )
+        if not commands:
+            return (
+                ToolResult(
+                    content="Error: nothing was saved." + unread_note,
                     is_error=True,
                 )
-        if not commands:
-            return ToolResult(
-                content="Memory already holds this, so nothing changed.",
-                details=MemoryResult(command="remember", path=None),
+                if not_read or not self._can_read
+                else ToolResult(
+                    content="Memory already holds this, so nothing changed.",
+                    details=MemoryResult(command="remember", path=None),
+                )
             )
         saved: list[str] = []
-        skipped: list[str] = []
         try:
+            # All or nothing: a plan that moves an entry must not keep only
+            # its removal.
             with edit_memory(self._user_id, self._chat_session_id) as edit:
                 for command in commands:
-                    try:
-                        path = normalize_memory_path(command.path)
-                    except MemoryToolError:
-                        continue
+                    path = normalize_memory_path(command.path)
                     current = edit.files.get(path)
                     if (
                         None if current is None else memory_version(current)
@@ -136,30 +154,21 @@ class BioTool(MemoryTool):
                         )
                 for command in commands:
                     request = command.request()
-                    try:
-                        path = normalize_memory_path(request.path)
-                        check_memory_change(
-                            request, path, edit.files.get(path), self._can_read
-                        )
-                        apply_memory_command(request, edit.files, edit.replacements)
-                    except MemoryToolError as error:
-                        skipped.append(str(error))
-                        continue
+                    path = normalize_memory_path(request.path)
+                    check_memory_change(
+                        request, path, edit.files.get(path), self._can_read
+                    )
+                    apply_memory_command(request, edit.files, edit.replacements)
                     if path not in saved:
                         saved.append(path)
                 check_cancelled()
         except MemoryToolError as error:
-            return memory_error_result(error)
-        if not saved:
             return ToolResult(
-                content="Error: nothing was saved. " + " ".join(skipped),
+                content=f"Error: nothing was saved. {error}{unread_note}",
                 is_error=True,
             )
-        text = f"Saved to {', '.join(saved)}."
-        if skipped:
-            text += " Some changes were not saved: " + " ".join(skipped)
         return ToolResult(
-            content=text,
+            content=f"Saved to {', '.join(saved)}.{unread_note}",
             details=MemoryResult(command="remember", path=saved[0]),
         )
 

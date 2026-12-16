@@ -28,8 +28,11 @@ export interface MemoryState {
 export const isMemoryRead = (command: MemoryCommand | null): boolean =>
   command === "list" || command === "read" || command === "view";
 
+/** A change that saved memory; a `bio` call that changed nothing has no path. */
 export const isMemoryWrite = (change: MemoryChange): boolean =>
-  !isMemoryRead(change.command) && change.command !== "search_chats";
+  !isMemoryRead(change.command) &&
+  change.command !== "search_chats" &&
+  !(change.command === "remember" && change.path === null);
 
 /** Constructs the current memory state from memory tool packets. */
 export function constructCurrentMemoryState(

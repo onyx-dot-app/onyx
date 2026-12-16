@@ -7,7 +7,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 
 import pytest
 
-from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.tools.tool_implementations.code_mode.cells import (
     OtherProgramWaitsForInput,
     SequentialCalls,
@@ -105,3 +105,31 @@ def test_a_running_call_keeps_its_turn_after_its_program_ends() -> None:
             later.result(timeout=STILL_WAITING_S)
         sequence.release("a", awaits_input=False)
         assert later.result(timeout=5)
+
+
+def test_a_running_call_of_an_ended_program_leaves_the_sequence_when_it_releases() -> (
+    None
+):
+    """Nothing can answer the request of an ended program, so its call does
+    not keep the turn for input."""
+    sequence = SequentialCalls()
+    sequence.queue("p", "a")
+    assert sequence.take("p", "a", CancellationSignal())
+    sequence.drop({"a"})
+    sequence.release("a", awaits_input=True)
+    sequence.queue("q", "b")
+    assert sequence.take("q", "b", CancellationSignal())
+
+
+def test_a_waiting_call_of_an_ended_program_stops() -> None:
+    sequence = SequentialCalls()
+    sequence.queue("p", "a")
+    assert sequence.take("p", "a", CancellationSignal())
+    sequence.queue("q", "b")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        waiting = pool.submit(sequence.take, "q", "b", CancellationSignal())
+        with pytest.raises(FutureTimeout):
+            waiting.result(timeout=STILL_WAITING_S)
+        sequence.drop({"b"})
+        with pytest.raises(AgentCancelled):
+            waiting.result(timeout=5)
