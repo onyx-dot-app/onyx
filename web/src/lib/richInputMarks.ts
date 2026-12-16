@@ -1110,14 +1110,20 @@ export function deleteTaskBoxAtCaret(
   // A place between two block elements is the end of the first and the
   // start of the second. The box is at the caret only when the two are in
   // one block. If not, the key joins the two lines, as the browser does it.
-  const container = window.getSelection()?.getRangeAt(0).startContainer;
+  const selected = window.getSelection();
+  const container = selected?.getRangeAt(0).startContainer;
   if (!container || blockOf(root, container) !== blockOf(root, unit.element)) {
     return false;
   }
-  flatRange(root, unit.start, unit.end).deleteContents();
-  // The box can stay as an empty element.
-  unit.element.remove();
-  selectOffsets(root, unit.start, unit.start);
+  // The range starts at the box and the caret stays where the box was. The
+  // flat offset of a box that starts a block element is also the end of the
+  // block before it, and that place is in a different block.
+  const range = flatRange(root, unit.start, unit.end);
+  range.setStartBefore(unit.element);
+  range.deleteContents();
+  range.collapse(true);
+  selected.removeAllRanges();
+  selected.addRange(range);
   return true;
 }
 

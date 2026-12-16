@@ -571,7 +571,14 @@ describe("task boxes", () => {
     expect(deleteTaskBoxAtCaret(el, true)).toBe(false);
     select(el.children[2] ?? null, 0);
     expect(deleteTaskBoxAtCaret(el, true)).toBe(true);
-    expect(el.children[2]?.textContent).toBe("task");
+    // The empty block stays, and the caret stays in the block of the box.
+    expect(Array.from(el.children, (child) => child.textContent)).toEqual([
+      "a",
+      "",
+      "task",
+    ]);
+    const caret = present(window.getSelection()).getRangeAt(0);
+    expect(el.children[2]?.contains(caret.startContainer)).toBe(true);
   });
 
   it("deletes a box at the end of a block element only for a caret in that block", () => {
