@@ -101,6 +101,7 @@ import {
   MessageCard,
   Presence,
   SelectButton,
+  ShadowDiv,
   Spacer,
   Text,
 } from "@opal/components";
@@ -1534,10 +1535,12 @@ const AppInputBar = React.memo(function AppInputBar({
           data-chat-state={chatState}
           data-accepts-send={acceptsSend}
           className={cn(
-            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16",
+            // The bar clips its content to its rounded box: the scroll shadow
+            // of the input is a rectangle.
+            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16 overflow-hidden",
             // Locked: the bar's content blurs inside the bar's own rounded
             // box, which keeps its edge and shadow.
-            disabled && "isolate overflow-hidden *:blur-xs"
+            disabled && "isolate *:blur-xs"
             // # Note (from @raunakab):
             //
             // `shadow-box-01` extends ~14px below the element (2px offset + 12px blur).
@@ -1575,9 +1578,18 @@ const AppInputBar = React.memo(function AppInputBar({
           </div>
 
           <div className="flex flex-row items-center w-full">
-            <div
-              ref={inputWrapperRef}
-              className="px-3 pb-2 pt-3 flex-1 flex h-11 overflow-hidden"
+            {/* The padding scrolls with the text, so a long message runs to
+                the edge of the bar and fades there. */}
+            <ShadowDiv
+              scrollContainerRef={inputWrapperRef}
+              variant={{ top: "shadow", bottom: "mask" }}
+              shadowHeight={4}
+              containerClassName="flex-1 min-w-0"
+              className="px-3 pb-2 pt-3 flex h-11"
+              style={{
+                scrollbarWidth: "thin",
+                scrollbarColor: "var(--border-02) transparent",
+              }}
             >
               <div
                 ref={inputRef}
@@ -1604,12 +1616,8 @@ const AppInputBar = React.memo(function AppInputBar({
                 onInput={handleContentEditableInput}
                 onCompositionStart={handleCompositionStart}
                 onCompositionEnd={handleCompositionEnd}
-                className="w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
+                className="w-full min-h-full h-fit outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word"
                 tabIndex={disabled ? -1 : 0}
-                style={{
-                  scrollbarWidth: "thin",
-                  scrollbarColor: "var(--border-02) transparent",
-                }}
                 aria-multiline={true}
                 aria-disabled={disabled}
                 aria-placeholder={t("appInputBar.input.placeholder")}
@@ -1659,7 +1667,7 @@ const AppInputBar = React.memo(function AppInputBar({
                   }
                 }}
               />
-            </div>
+            </ShadowDiv>
 
             {isSearchMode && (
               <Section flexDirection="row" width="fit" gap={0}>

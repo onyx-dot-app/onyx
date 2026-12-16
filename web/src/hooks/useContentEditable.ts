@@ -12,6 +12,7 @@ import {
   deleteTokenAtCursor,
   stripLeadingBr,
   captureSnapshot,
+  caretOnEdgeLine,
   restoreSnapshot,
   snapshotsEqual,
   pushBoundedSnapshot,
@@ -349,6 +350,27 @@ export function useContentEditable({
     resize();
   }, [clearTileSelection, syncFromDOM, resize]);
 
+  // A browser scrolls the caret into view, but not the padding under the
+  // last line. Without this, the fade for "more text below" covers the line
+  // that the user types.
+  const revealLastLine = useCallback(() => {
+    const el = ref.current;
+    const wrapper = wrapperRef.current;
+    if (!el || !wrapper || wrapper.scrollHeight <= wrapper.clientHeight) return;
+    if (caretOnEdgeLine(el, "bottom")) wrapper.scrollTop = wrapper.scrollHeight;
+  }, [wrapperRef]);
+
+  // A caret that moves to the last line without an edit (an arrow key,
+  // Ctrl/Cmd+End, a click) must clear the bottom fade too.
+  useEffect(() => {
+    function handleCaretMove() {
+      if (document.activeElement === ref.current) revealLastLine();
+    }
+    document.addEventListener("selectionchange", handleCaretMove);
+    return () =>
+      document.removeEventListener("selectionchange", handleCaretMove);
+  }, [revealLastLine]);
+
   const toggleInlineMark = useCallback(
     (delimiter: string) => {
       const el = ref.current;
@@ -380,9 +402,10 @@ export function useContentEditable({
       }
       const text = syncFromDOM();
       resize();
+      revealLastLine();
       return text;
     },
-    [syncFromDOM, resize, clearTileSelection]
+    [syncFromDOM, resize, clearTileSelection, revealLastLine]
   );
 
   const handleCompositionStart = useCallback(() => {
@@ -448,7 +471,8 @@ export function useContentEditable({
         event.preventDefault();
         syncFromDOM();
         resize();
-        scrollCaretIntoView(ref.current);
+        if (wrapperRef.current) scrollCaretIntoView(wrapperRef.current);
+        revealLastLine();
       }
     }
 
@@ -506,6 +530,8 @@ export function useContentEditable({
     toggleInlineMark,
     syncFromDOM,
     resize,
+    wrapperRef,
+    revealLastLine,
   ]);
 
   const setMessage = useCallback(

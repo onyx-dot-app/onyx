@@ -110,7 +110,11 @@ export function caretOnEdgeLine(
   container
     .querySelectorAll("[data-rich-tile]")
     .forEach((tile) => tile.replaceWith(TILE_PLACEHOLDER));
-  if (getTextContent(container).includes("\n")) return false;
+  let rest = getTextContent(container);
+  // The line break that ends the text ends the last line: it holds the
+  // height of an empty last line, and no line follows it.
+  if (edge === "bottom") rest = rest.replace(/\n$/, "");
+  if (rest.includes("\n")) return false;
 
   const caretBox = caret.getBoundingClientRect();
   if (caretBox.height === 0) return true;
@@ -156,7 +160,8 @@ export function insertTextAtCursor(element: HTMLElement, text: string): string {
   return getTextContent(element);
 }
 
-/** Scrolls `element` so that the caret is in view after a programmatic edit. */
+/** Scrolls `element`, the scroll container of an input, so that the caret
+ * is in view after a programmatic edit. */
 export function scrollCaretIntoView(element: HTMLElement): void {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) return;
