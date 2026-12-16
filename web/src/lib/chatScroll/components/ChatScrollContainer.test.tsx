@@ -152,6 +152,25 @@ test("mounting with no messages starts no scroll", () => {
   view.unmount();
 });
 
+test("a shared chat becomes ready only after opening placement", () => {
+  const chat = (ready: boolean) => (
+    <ChatScrollContainer anchorSelector={ready ? "#message-1" : undefined}>
+      {ready ? <div id="message-1" /> : null}
+    </ChatScrollContainer>
+  );
+  const { rerender } = render(chat(false));
+  const view = screen.getByTestId("chat-scroll-container");
+  const content = view.firstElementChild;
+  expect(content).not.toHaveAttribute("data-scroll-ready");
+  Object.defineProperties(view, {
+    scrollHeight: { value: 1000 },
+    clientHeight: { value: 400 },
+  });
+  rerender(chat(true));
+  expect(view.scrollTo).toHaveBeenCalledWith({ top: 600, behavior: "instant" });
+  expect(content).toHaveAttribute("data-scroll-ready", "true");
+});
+
 test("a view at the end follows new content", async () => {
   const { container, grow } = renderChat();
   await grow(48);
@@ -226,6 +245,9 @@ test("a move with no input puts a following view back at the end", () => {
 test.each(["wheel", "focus"])(
   "%s interrupts a jump before its next frame",
   async (source) => {
+    jest
+      .spyOn(window, "matchMedia")
+      .mockReturnValue({ matches: false } as MediaQueryList);
     const {
       ref,
       container,
@@ -237,6 +259,8 @@ test.each(["wheel", "focus"])(
     } = renderChat();
     userScroll(200);
     act(() => ref.current?.scrollToBottom("smooth"));
+    expect(frames.length).toBeGreaterThan(0);
+    expect(container.scrollTop).toBe(200);
     if (source === "wheel") fireEvent.wheel(container, { deltaY: -100 });
     else fireEvent.focusIn(container);
     layoutMove(100);
@@ -683,3 +707,25 @@ test("a track click that reaches the end before growth resumes following", async
   settleInput();
   expect(container.scrollTop).toBe(650);
 });
+
+test.each(["pointerup", "pointercancel"])(
+  "a different pointer's %s cannot release a held chat",
+  async (end) => {
+    const { container, grow, settleInput } = renderChat();
+    function pointer(type: string, pointerId: number) {
+      fireEvent(
+        container,
+        Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId })
+      );
+    }
+    pointer("pointerdown", 1);
+    pointer("pointerdown", 2);
+    await grow(80);
+    pointer(end, 2);
+    settleInput();
+    expect(container.scrollTop).toBe(600);
+    pointer("pointerup", 1);
+    settleInput();
+    expect(container.scrollTop).toBe(680);
+  }
+);

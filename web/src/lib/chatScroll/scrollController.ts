@@ -186,6 +186,7 @@ export function createScrollController(
       } else {
         move(measure(view).end);
       }
+      content.dataset.scrollReady = "true";
       publish();
     } else if (resumed) {
       reconcile();
@@ -281,6 +282,7 @@ export function createScrollController(
       mode = "reading";
     },
     dispose() {
+      delete content.dataset.scrollReady;
       cancelMotion();
       input.dispose();
       layout.dispose();

@@ -67,10 +67,13 @@ export class ChatScrollPage {
     await this.page.clock.pauseAt(new Date(Date.now() + 1000));
     await this.jump();
     await this.page.clock.runFor(80);
-    const top = await this.view.evaluate((view) => view.scrollTop);
-    expect(top).toBeGreaterThan(100);
-    expect(top).toBeLessThan(600);
-    return top;
+    await expect
+      .poll(() =>
+        this.view.evaluate(
+          ({ scrollTop }) => scrollTop > 100 && scrollTop < 600
+        )
+      )
+      .toBe(true);
   }
 
   async focusFirstAction() {
@@ -82,7 +85,8 @@ export class ChatScrollPage {
   }
 
   async interruptJump() {
-    const top = await this.startJump();
+    await this.startJump();
+    const top = await this.view.evaluate((view) => view.scrollTop);
     await this.view.hover();
     await this.wheel(-12, top - 12);
     return top - 12;

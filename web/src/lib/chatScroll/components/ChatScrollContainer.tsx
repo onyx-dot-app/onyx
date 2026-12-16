@@ -146,7 +146,6 @@ const ChatScrollContainer = React.memo(
       if (!view || !content) return;
       const instance = createScrollController(view, content, sessionId);
       controller.current = instance;
-      content.dataset.scrollReady = "true";
       return () => {
         controller.current = null;
         instance.dispose();

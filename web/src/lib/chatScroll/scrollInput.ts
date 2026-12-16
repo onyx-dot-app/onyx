@@ -22,14 +22,17 @@ export function listenForScrollInput(
 ) {
   const listeners = new AbortController();
   const options = { passive: true, signal: listeners.signal };
-  let held = false;
-  let scrollbarY: number | undefined;
+  let held: { id: number; scrollbarY?: number } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let moved = false;
   const scrolling = () => timer !== undefined;
   const source = (): ScrollSource =>
-    scrolling() ? "gesture" : scrollbarY !== undefined ? "scrollbar" : "layout";
-  const active = () => held || scrolling();
+    scrolling()
+      ? "gesture"
+      : held?.scrollbarY !== undefined
+        ? "scrollbar"
+        : "layout";
+  const active = () => !!held || scrolling();
   const reset = () => {
     clearTimeout(timer);
     timer = undefined;
@@ -50,8 +53,9 @@ export function listenForScrollInput(
     arm();
     interrupt();
   };
-  const release = (event: Event) => {
-    if (!held) return;
+  const release = (event: PointerEvent | FocusEvent) => {
+    if (!held || ("pointerId" in event && event.pointerId !== held.id)) return;
+    const { scrollbarY } = held;
     // Native thumb drags may report their first movement on pointerup.
     if (
       scrollbarY !== undefined &&
@@ -59,9 +63,9 @@ export function listenForScrollInput(
       event.clientY !== scrollbarY
     )
       arm();
-    held = false;
-    onScroll(source());
-    scrollbarY = undefined;
+    const intent = source();
+    held = undefined;
+    onScroll(intent);
     if (scrolling()) arm();
     else settle();
   };
@@ -106,14 +110,15 @@ export function listenForScrollInput(
   view.addEventListener(
     "pointerdown",
     (event) => {
-      held = true;
+      if (held) return;
+      held = { id: event.pointerId };
       reset();
       interrupt();
       // clientLeft includes a left-side scrollbar in right-to-left layouts.
       if (event.target === view) {
         const x =
           event.clientX - view.getBoundingClientRect().left - view.clientLeft;
-        if (x < 0 || x >= view.clientWidth) scrollbarY = event.clientY;
+        if (x < 0 || x >= view.clientWidth) held.scrollbarY = event.clientY;
       }
     },
     options
@@ -121,7 +126,7 @@ export function listenForScrollInput(
   window.addEventListener(
     "pointermove",
     (event) => {
-      if (held && event.movementY) arm();
+      if (held && event.pointerId === held.id && event.movementY) arm();
     },
     options
   );
@@ -138,7 +143,7 @@ export function listenForScrollInput(
   return {
     active,
     get held() {
-      return held;
+      return !!held;
     },
     reset,
     dispose() {
