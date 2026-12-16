@@ -13,7 +13,6 @@ from onyx.chat.mention_models import SkillMention
 from onyx.chat.models import ChatFullResponse
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S
-from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.mcp_server.api import mcp_server
 from onyx.mcp_server.models import RunSkillOutput, SkillCitation
 from onyx.mcp_server.tools.common import (
@@ -25,7 +24,12 @@ from onyx.mcp_server.tools.common import (
     tool_error,
     unknown_value_error,
 )
-from onyx.mcp_server.utils import api_url, get_accessible_skills, require_access_token
+from onyx.mcp_server.utils import (
+    api_url,
+    get_accessible_skills,
+    lacks_permission,
+    require_access_token,
+)
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
 from onyx.server.metrics.mcp_server import (
     MCPServerToolName,
@@ -57,23 +61,11 @@ _WRITES_OPEN_WORLD = ToolAnnotations(
 )
 
 
-def _lacks_permission(response: httpx.Response) -> bool:
-    """A 403 for the token's scope, not for another reason such as a feature
-    that is off."""
-    if response.status_code != OnyxErrorCode.INSUFFICIENT_PERMISSIONS.status_code:
-        return False
-    try:
-        code = response.json().get("error_code")
-    except ValueError:
-        return False
-    return OnyxErrorCode.for_code(code) is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
-
-
 async def _resolve_skill_name(skill: str, access_token: AccessToken) -> str:
     try:
         accessible_skills = await get_accessible_skills(access_token)
     except httpx.HTTPStatusError as err:
-        if _lacks_permission(err.response):
+        if lacks_permission(err.response):
             raise _skill_error(_NO_CHAT_ACCESS) from err
         raise
     matches = match_by_name(skill, accessible_skills)
@@ -216,7 +208,7 @@ async def run_skill(
         finally:
             turn.cancel()
 
-        if _lacks_permission(response):
+        if lacks_permission(response):
             raise _skill_error(_NO_CHAT_ACCESS)
         if not response.is_success:
             raise _skill_error(extract_error_detail(response))

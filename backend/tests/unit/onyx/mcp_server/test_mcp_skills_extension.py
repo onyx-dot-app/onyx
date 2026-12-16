@@ -1,3 +1,4 @@
+import logging
 from base64 import b64encode
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
@@ -11,6 +12,7 @@ from fastmcp import Client
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.skills import SkillsClientExtension
 from mcp.shared.exceptions import MCPError
+from mcp.types import TextResourceContents
 
 import onyx.mcp_server.resources.skills as skills_resource_module
 import onyx.mcp_server.utils as utils_module
@@ -40,7 +42,9 @@ class _Stub:
     files: dict[str, dict[str, bytes]]
     file_errors: dict[str, int] = field(default_factory=dict)
     served_versions: dict[str, str] = field(default_factory=dict)
+    chat_access: bool = True
     requests: list[str] = field(default_factory=list)
+    params: list[dict[str, str]] = field(default_factory=list)
 
     @property
     def file_requests(self) -> int:
@@ -71,13 +75,22 @@ async def stub(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[_Stub, None]:
     def _handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         state.requests.append(path)
+        state.params.append(dict(request.url.params))
         if path.endswith("/plugins/chat-skills"):
+            if state.chat_access is False:
+                return httpx.Response(
+                    403,
+                    json={"error_code": "INSUFFICIENT_PERMISSIONS", "detail": "no"},
+                )
             return httpx.Response(200, json=state.skills)
         if path.endswith("/plugins/chat-skills/files"):
             name = request.url.params["name"]
             if name in state.file_errors:
                 return httpx.Response(state.file_errors[name], json={"detail": "no"})
             files = state.files[name]
+            if "path" in request.url.params:
+                file_path = request.url.params["path"]
+                files = {file_path: files[file_path]}
             version_id = next(
                 entry["version_id"] for entry in state.skills if entry["name"] == name
             )
@@ -231,3 +244,34 @@ async def test_a_read_of_a_changed_file_fails(stub: _Stub) -> None:
         stub.files["weekly-status"]["references/style.md"] = b"Long sentences."
         with pytest.raises(MCPError, match="changed"):
             await client.read_resource("skill://weekly-status/references/style.md")
+
+
+@pytest.mark.asyncio
+async def test_a_file_read_fetches_only_that_file(stub: _Stub) -> None:
+    async with _client() as client:
+        await client.list_skills()
+        stub.params.clear()
+        (contents,) = await client.read_resource(
+            "skill://weekly-status/references/style.md"
+        )
+
+    assert {"name": "weekly-status", "path": "references/style.md"} in stub.params
+    assert not any(params == {"name": "weekly-status"} for params in stub.params)
+    assert isinstance(contents, TextResourceContents)
+    assert contents.text == "Short sentences."
+
+
+@pytest.mark.asyncio
+async def test_a_token_without_chat_access_lists_no_skills(
+    stub: _Stub, caplog: pytest.LogCaptureFixture
+) -> None:
+    stub.chat_access = False
+
+    async with _client() as client:
+        uris = {str(resource.uri) for resource in await client.list_resources()}
+        skills = await client.list_skills()
+
+    assert "resource://agents" in uris
+    assert not any(uri.startswith("skill://") for uri in uris)
+    assert skills == []
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]

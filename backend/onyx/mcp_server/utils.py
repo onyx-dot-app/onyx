@@ -12,6 +12,7 @@ from fastmcp.server.auth.auth import AccessToken
 from fastmcp.server.dependencies import get_access_token
 from pydantic import BaseModel, TypeAdapter
 
+from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import build_api_server_url_for_http_requests
 
@@ -149,6 +150,18 @@ async def get_indexed_sources(
         raise RuntimeError(f"Failed to fetch indexed sources: {exc}") from exc
 
 
+def lacks_permission(response: httpx.Response) -> bool:
+    """A 403 for the token's scope, not for another reason such as a feature
+    that is off."""
+    if response.status_code != OnyxErrorCode.INSUFFICIENT_PERMISSIONS.status_code:
+        return False
+    try:
+        code = response.json().get("error_code")
+    except ValueError:
+        return False
+    return OnyxErrorCode.for_code(code) is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+
 async def _fetch_entries(
     access_token: AccessToken,
     route: str,
@@ -215,22 +228,26 @@ async def get_accessible_skills(
 
 
 async def get_chat_skills(access_token: AccessToken) -> list[ChatSkillEntry]:
-    return await _fetch_entries(
-        access_token,
-        "/plugins/chat-skills",
-        _CHAT_SKILL_ENTRIES_ADAPTER,
-        "skills",
+    """Empty for a token without `read:chat`."""
+    response = await get_http_client().get(
+        api_url("/plugins/chat-skills"),
+        headers={"Authorization": f"Bearer {access_token.token}"},
     )
+    if lacks_permission(response):
+        return []
+    response.raise_for_status()
+    return _CHAT_SKILL_ENTRIES_ADAPTER.validate_json(response.content)
 
 
 async def get_chat_skill_files(
-    access_token: AccessToken, name: str
+    access_token: AccessToken, name: str, path: str | None = None
 ) -> tuple[UUID, dict[str, bytes]]:
     """The version of the user's custom skill `name` and its files, by their
-    path in the skill."""
+    path in the skill. `path` asks for that one file."""
+    params = {"name": name} if path is None else {"name": name, "path": path}
     response = await get_http_client().get(
         api_url("/plugins/chat-skills/files"),
-        params={"name": name},
+        params=params,
         headers={"Authorization": f"Bearer {access_token.token}"},
     )
     response.raise_for_status()

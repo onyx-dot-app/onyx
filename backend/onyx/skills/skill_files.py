@@ -300,11 +300,12 @@ def build_chat_skill_files(
 
 
 def read_custom_skill_files(
-    skill: ChatSkill, user: User, db_session: Session
+    skill: ChatSkill, user: User, db_session: Session, path: str | None = None
 ) -> dict[str, bytes] | None:
     """A custom skill's files at the version the user runs, as stored, by
-    their path in the skill, or None when they cannot be read. Raises
-    PAYLOAD_TOO_LARGE for a skill over the download limits."""
+    their path in the skill, or only the file at `path`. None when they
+    cannot be read. Raises PAYLOAD_TOO_LARGE for a skill over the download
+    limits."""
     runtime_skill = _runtime_skill(skill, user, db_session)
     if runtime_skill is None:
         return None
@@ -326,7 +327,11 @@ def read_custom_skill_files(
                 OnyxErrorCode.PAYLOAD_TOO_LARGE,
                 f"Skill '{skill.name}' is too large to download.",
             )
-        return {info.filename.removeprefix(prefix): zf.read(info) for info in infos}
+        return {
+            info.filename.removeprefix(prefix): zf.read(info)
+            for info in infos
+            if path is None or info.filename == f"{prefix}{path}"
+        }
 
 
 def _runtime_skill(

@@ -4,6 +4,7 @@ served through the MCP Skills extension (SEP-2640) for the client to run."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from collections.abc import Sequence
 from uuid import UUID
@@ -13,7 +14,7 @@ from cachetools import LRUCache
 from fastmcp.exceptions import ResourceError
 from fastmcp.resources import Resource
 from fastmcp.server.auth.auth import AccessToken
-from fastmcp.skills import Skill, SkillManifest
+from fastmcp.skills import Skill, SkillFile, SkillManifest
 from fastmcp.skills.provider import SkillFileResource, SkillManifestProvider
 from fastmcp.utilities.components import FastMCPComponent
 from fastmcp.utilities.versions import VersionSpec
@@ -108,26 +109,40 @@ class UserSkills(SkillManifestProvider):
         }
 
     async def read_file(self, resource: SkillFileResource) -> bytes:
-        _, skill = await _served_skill(require_access_token(), resource.skill_path)
-        if skill.manifest.files.get(resource.file_path) != resource.file:
+        _, files = await get_chat_skill_files(
+            require_access_token(),
+            skill_name_from_path(resource.skill_path),
+            resource.file_path,
+        )
+        content = _served_files(files, resource.skill_path).get(resource.file_path)
+        if content is None or resource.file != SkillFile(
+            digest=f"sha256:{hashlib.sha256(content).hexdigest()}", size=len(content)
+        ):
             raise ResourceError(
                 f"Skill {resource.skill_path} changed. List the skills again."
             )
-        return skill.files[resource.file_path]
+        return content
 
 
 async def _served_skill(access_token: AccessToken, path: str) -> tuple[UUID, Skill]:
-    """The version and files of the skill at `path`, with the SKILL.md name
-    set to the last segment of the path, as the extension requires."""
     version_id, files = await get_chat_skill_files(
         access_token, skill_name_from_path(path)
     )
+    return version_id, Skill.from_files(_served_files(files, path))
+
+
+def _served_files(files: dict[str, bytes], path: str) -> dict[str, bytes]:
+    """The files with the SKILL.md name set to the last segment of the
+    skill's path, as the extension requires."""
     skill_md = files.get(SKILL_MD_NAME)
-    if skill_md is not None:
-        files[SKILL_MD_NAME] = with_skill_md_name(
+    if skill_md is None:
+        return files
+    return {
+        **files,
+        SKILL_MD_NAME: with_skill_md_name(
             skill_md.decode("utf-8"), path.rsplit("/", 1)[-1]
-        ).encode("utf-8")
-    return version_id, Skill.from_files(files)
+        ).encode("utf-8"),
+    }
 
 
 async def _manifest(

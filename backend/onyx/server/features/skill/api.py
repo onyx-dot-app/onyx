@@ -382,16 +382,18 @@ def list_chat_skills_for_current_user(
 @plugin_router.get("/chat-skills/files")
 def read_chat_skill_files_for_current_user(
     name: str,
+    path: str | None = None,
     user: User = Depends(require_permission(Permission.READ_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> ChatSkillFilesResponse:
-    """The files of the user's custom chat skill `name`, for an MCP client
-    that runs the skill itself. A built-in runs only in Onyx."""
+    """The files of the user's custom chat skill `name`, or only the file at
+    `path`, for an MCP client that runs the skill itself. A built-in runs
+    only in Onyx."""
     skill = find_chat_skill(name, db_session, user, with_sandbox=False)
     if skill is None or skill.built_in_skill_id is not None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, f"No custom skill is named '{name}'.")
-    files = read_custom_skill_files(skill, user, db_session)
-    if files is None:
+    files = read_custom_skill_files(skill, user, db_session, path)
+    if not files:
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, f"The files of skill '{name}' cannot be read."
         )
