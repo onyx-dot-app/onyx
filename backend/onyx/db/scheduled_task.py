@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
+from onyx.db.chat import get_selected_branch
 from onyx.db.chat_connections import follow_up_due, unmet_needs
 from onyx.db.chat_response import waiting_approval_reply_ids
 from onyx.db.enums import (
@@ -944,11 +945,16 @@ def sync_chat_run__no_commit(
     if (
         response.response_status.is_terminal
         and _answered_recently(db_session, run.chat_session_id)
-        and follow_up_due(db_session, response.id)
+        and (selected := get_selected_branch(db_session, run.chat_session_id)[0])
+        is not None
+        and selected.response_status is not None
+        and selected.response_status.is_terminal
+        and follow_up_due(db_session, selected.id)
     ):
-        # A Connect answer starts the chat's follow-up turn, which becomes the
-        # run's response. A follow-up that never starts (for example over the
-        # usage limit) lets the run end after the grace.
+        # A Connect answer starts the chat's follow-up turn under the chat's
+        # selected response, also after the owner's own turns; it becomes
+        # the run's response. A follow-up that never starts (for example
+        # over the usage limit) lets the run end after the grace.
         return None
     failure = response.response_failure
     timed_out = failure is not None and failure.kind is RunFailureKind.DEADLINE

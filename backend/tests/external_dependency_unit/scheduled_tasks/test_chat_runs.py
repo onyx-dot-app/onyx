@@ -293,6 +293,7 @@ def _connect_card(
     response: ChatMessage,
     name: str = "Linear",
     *,
+    integration_id: int = 1,
     proactive: bool = False,
     outcome: QuestionOutcome | None = None,
     answer: str | None = None,
@@ -315,7 +316,9 @@ def _connect_card(
                     ToolQuestionOption(label=CONNECTED_LABEL, description=""),
                     ToolQuestionOption(label=NOT_CONNECTED_LABEL, description=""),
                 ],
-                connect=ConnectTarget(integration_id=1, name=name, proactive=proactive),
+                connect=ConnectTarget(
+                    integration_id=integration_id, name=name, proactive=proactive
+                ),
             ).model_dump(mode="json")
         ],
     )
@@ -1753,7 +1756,7 @@ def test_a_follow_up_turn_fails_while_an_earlier_needed_card_is_unanswered(
         outcome=QuestionOutcome.ANSWERED,
         answer=CONNECTED_LABEL,
     )
-    _connect_card(db_session, response, "GitHub")
+    _connect_card(db_session, response, "GitHub", integration_id=2)
     connected = ChatMessage(
         chat_session_id=response.chat_session_id,
         parent_message_id=response.id,
@@ -1963,16 +1966,19 @@ def test_a_run_that_showed_a_connect_card_continues_once_the_owner_connects(
     assert run.summary == "Digest sent."
 
 
+@pytest.mark.parametrize("owner_turn", [False, True])
 def test_a_sync_keeps_a_resumed_run_running_until_its_follow_up_starts(
     db_session: Session,
     owner: User,
     cleanup: list[int],
     monkeypatch: pytest.MonkeyPatch,
+    owner_turn: bool,
 ) -> None:
     """A sign-in from the run's card puts the run in flight. Until the
     follow-up turn starts, the run's response is the one that showed the
-    card, and a sync keeps the run running. A follow-up that never starts
-    lets the run end after the grace."""
+    card, and a sync keeps the run running, also when the owner chatted in
+    the run chat first, so the follow-up starts under the owner's turn. A
+    follow-up that never starts lets the run end after the grace."""
     task, integration = _broken_task(db_session, owner, cleanup)
     run = insert_run(
         db_session=db_session,
@@ -2011,6 +2017,15 @@ def test_a_sync_keeps_a_resumed_run_running_until_its_follow_up_starts(
             QuestionRequest.chat_session_id == run.chat_session_id
         )
     ).all()
+    if owner_turn:
+        run_response = db_session.get_one(ChatMessage, offer.chat_message_id)
+        owners = _owner_turn(db_session, run_response)
+        assert owners.parent_message_id is not None
+        run_response.latest_child_message_id = owners.parent_message_id
+        db_session.get_one(
+            ChatMessage, owners.parent_message_id
+        ).latest_child_message_id = owners.id
+        db_session.commit()
 
     # The follow-up turn does not start yet.
     with (
