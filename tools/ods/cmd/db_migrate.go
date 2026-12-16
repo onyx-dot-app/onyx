@@ -72,7 +72,25 @@ func lockDBMigrationTarget(target devstack.Target, mutating bool) (func(), error
 		return func() {}, nil
 	}
 	if target.Mode == devstack.OwnData && target.Managed {
-		return lockStoppedMigrationTarget(target, mutating)
+		// Own-data stacks share the servers' port, so the stack's record,
+		// read again under its lock, confirms the port.
+		release, err := lockStoppedMigrationTarget(target, mutating)
+		if err != nil {
+			return nil, err
+		}
+		port, err := loopbackDBPort(target.Root)
+		var st *devstack.State
+		if err == nil {
+			st, err = stackForTarget(target).ReadState()
+		}
+		if err == nil && (st == nil || st.Ports["POSTGRES_HOST_PORT"] != port) {
+			err = fmt.Errorf("the shared servers' database port changed after target selection; retry the command")
+		}
+		if err != nil {
+			release()
+			return nil, err
+		}
+		return release, nil
 	}
 	port, err := loopbackDBPort(target.Root)
 	if err != nil {

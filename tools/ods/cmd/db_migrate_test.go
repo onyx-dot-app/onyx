@@ -404,6 +404,18 @@ func TestDBMigrateOwnDataLoopbackHoldsTheStackAndUsesItsDatabase(t *testing.T) {
 	if err := runDBUpgrade("head", &MigrateOptions{}); err != nil {
 		t.Fatalf("stopped own-data stack cannot migrate: %v", err)
 	}
+	target, err := resolveDBMigrationTarget()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Ports["POSTGRES_HOST_PORT"] = 25433
+	if err := stack.WriteState(state); err != nil {
+		t.Fatal(err)
+	}
+	if release, err := lockDBMigrationTarget(target, true); err == nil {
+		release()
+		t.Fatal("the migration lock accepted a port that the servers no longer use")
+	}
 	database, err := os.ReadFile(filepath.Join(root, ".venv", "bin", "alembic.database"))
 	if err != nil {
 		t.Fatal(err)
