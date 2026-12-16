@@ -487,13 +487,13 @@
   downloads it from `/api/chat/sessions/{id}/browser/downloads/{name}`. The
   admin switch is "Browser" on the chat preferences page
   (`browser_enabled`).
-- **The activity card shows the chat's use of the user's own Chrome.**
+- **The activity menu shows the chat's use of the user's own Chrome.**
   `ChatActivity` reads `/api/chat/sessions/{id}/browser/chrome`
   (`useChromeBrowserState`, polled while a reply runs or the chat has
   access) and lists the agent's tab (`ChromeActivityRow`): its title, its
   site and "Chrome on your computer", a Show in Chrome button that posts
   `/browser/chrome/show` (the extension brings the tab and its window to the
-  front), and Stop. Access that starts while the chat shows opens the card.
+  front), and Stop. Access that starts while the chat shows opens the menu.
   Onyx asks per site with the normal tool approval in the requests dock. A
   turn picks its browser when it starts (`backend/onyx/chat/process_message.py`),
   so a live `browser_open` start opens the sandbox's Browser tab only when the
@@ -504,7 +504,7 @@
   `input`); then `ChatRightPanel` closes it.
   The Actions menu's "Your Chrome" switch (`ChromeSwitchLineItem`) is the
   chat's `ChatSession.use_chrome`, set with `PUT /browser/chrome`; off also
-  ends access, and every stop (the activity card, the popup, the debugging bar)
+  ends access, and every stop (the activity menu, the popup, the debugging bar)
   turns it off. Every turn, queued ones too, reads it. A chat without one yet
   takes a grant it has or the default browser from Chat Preferences
   (`default_browser`) on its first turn. A new chat's flip waits in
@@ -754,7 +754,7 @@
   answers `SESSION_NOT_FOUND`: the row goes and the open page reads again
   and shows its not-found state. The shared read answers a private, deleted
   or missing chat with the same 404, so a reader cannot tell which. A reader
-  also sees the chat's background agents: the header's activity card lists
+  also sees the chat's background agents: the header's activity menu lists
   them (no requests, files, Chrome or Stop, which are the owner's), and one
   opens in the page as `SubagentView` (`?subagent=`). The agents list, an
   agent's history and its stream take `is_shared` like `get-chat-session`,
@@ -935,8 +935,8 @@ page checks `Sec-Fetch-Dest`. A preload during navigation can return an empty
 chat when the client refreshes history after a tool asks a question.
 A rule with `:has()` on a page container and `*` as
 its target, or Tailwind's `group-has-*`, makes each DOM or focus change compute
-the style of the whole page again; name the target (`data-activity-room`,
-Opal `Hoverable`'s `.hoverable-item`). Every message's toolbar is a
+the style of the whole page again; name the target (Opal `Hoverable`'s
+`.hoverable-item`). Every message's toolbar is a
 `MessageFooter` (`lib/timeline/chat/message/MessageFooter.tsx`), a
 `Hoverable.Item` of its message's `Hoverable.Root group="message"`. A send from a new session makes its chat current
 before the URL changes, so a switch to a new session in that gap writes no new
@@ -1494,17 +1494,17 @@ for that same reply.
 The header's activity button (`sections/chat/ChatActivity.tsx`) shows once a
 chat has a waiting request, a background agent or a published file. It sits
 after the share menu. The extension page (`app/nrf/NRFPage.tsx`) has no app
-chrome, so it gives the card its own `activitySlot` and puts the button in the
+chrome, so it puts the button in the
 side panel's header or beside the new tab's settings button; that is the only
-subagent Stop there. It has no Files panel, so its card leaves out the files
+subagent Stop there. It has no Files panel, so its menu leaves out the files
 (`showFiles={false}`). It is always the icon alone, so the header never shifts,
-and toggles a card that stays open until that button closes it. The card also
+and toggles the menu. The menu also
 opens when the count of live agents goes from zero to more while the chat
 shows. `loaded` from `useChatSubagents` turns true only after a successful list read from
 the server, so a cached list is never the baseline. In the first list, a live
-run that started up to 10 seconds before the card mounted counts as new (a new
+run that started up to 10 seconds before the button mounted counts as new (a new
 chat's reply can start agents before that list arrives); older live agents
-leave the card closed, and a card closed during a run of agents stays closed.
+leave the menu closed, and a menu closed during a run of agents stays closed.
 The agent rows copy T3 Code's lineage rows: the section header counts the
 running agents ("Agents · 2 running"), and a live row shows the agent glyph
 with a blue dot, its name and its run time, counted up from `started_at`
@@ -1565,17 +1565,9 @@ subagent group: the count, a summary such as "2 working · 1 done · 1 failed"
 (blue while any works, red when any failed), the group's run time, and a
 card per agent. The group's step is failed only when every spawn failed, and
 works until every spawn call ended (`lib/timeline/chat/transformers.ts:chatStepStatus`).
-The card portals into the page column's
-`activitySlot` (`layouts/chromes/AppWorkspace.tsx`) and pins under the header
-at the chat region's top end, so the header keeps its width and buttons. With
-no output panel open it sets `data-activity-docked`, and in a workspace at
-least 60rem wide (`@container/workspace`) the chat's scrolled content, the
-input row (`data-activity-room` in `views/AppPage.tsx`) and the footer make
-room for it: at least its 1rem end gutter, plus what the gutter of the
-centered chat column
-(`--app-chat-column-width`, reading or wide) lacks, so on a wide screen the
-column does not move, while the scroller keeps its width so its scrollbar stays at the
-end; otherwise it floats over the chat's end. The header's left side
+The button opens an Opal `Dropdown` menu, aligned to the button's end: a group
+for each of Chrome, the waiting requests, the agents and the files. It floats
+over the chat, and a press outside, Escape or the button closes it. The header's left side
 shows the chat's title on one clipped line; with no center content it takes
 all the room before the buttons. A waiting row nudges its card into view; the Files row opens the right
 panel. Agents come from

@@ -15,7 +15,6 @@ import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import type { ChatSessionStatus, ChatSubagent } from "@/lib/chat/types";
 import { rightPanelFileTab } from "@/lib/chat/rightPanel";
-import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { SubagentLinksContext } from "@/lib/chat/subagents";
 import type { AppSettings } from "@/lib/settings/types";
 
@@ -131,21 +130,8 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-// The app chrome's slot, where the card pins
 function renderActivity(showFiles?: boolean) {
-  return render(
-    <AppWorkspaceElementsContext.Provider
-      value={{
-        workspace: { current: null },
-        page: { current: null },
-        panelToggleSlot: null,
-        activitySlot: document.body,
-        headerTitleSlot: null,
-      }}
-    >
-      <ChatActivity sessionId="s" showFiles={showFiles} />
-    </AppWorkspaceElementsContext.Provider>
-  );
+  return render(<ChatActivity sessionId="s" showFiles={showFiles} />);
 }
 
 const PUBLISHED_FILE = {
@@ -168,7 +154,7 @@ test("shows nothing for a chat without requests, agents or files", async () => {
   expect(view.container).toBeEmptyDOMElement();
 });
 
-test("a waiting approval leads the trigger and its row scrolls to the card", async () => {
+test("a waiting approval leads the menu and its row scrolls to the card", async () => {
   serve([]);
   showReply([approval("run_command", "researcher")]);
   renderActivity();
@@ -180,7 +166,10 @@ test("a waiting approval leads the trigger and its row scrolls to the card", asy
   act(() => screen.getByText("Approve run_command").click());
 
   expect(useToolRequestUi.getState().nudge?.requestId).toBe("run_command");
-  // The card stays open until the user closes it
+  // The row closes the menu, so the request's card is in view
+  expect(screen.queryByText("Needs You")).toBeNull();
+  // The button opens and closes it
+  act(() => screen.getByRole("button", { name: "Activity" }).click());
   expect(screen.getByText("Needs You")).toBeVisible();
   act(() => screen.getByRole("button", { name: "Activity" }).click());
   expect(screen.queryByText("Needs You")).toBeNull();
@@ -245,7 +234,7 @@ test("lists running agents on one line each and folds the finished ones", async 
   expect(screen.getByText("Agents · 1 running")).toBeVisible();
   expect(screen.queryByText("researcher")).toBeNull();
 
-  const finished = screen.getByRole("button", { name: /Previous agents/ });
+  const finished = screen.getByRole("menuitem", { name: /Previous agents/ });
   expect(finished).toHaveTextContent("2");
   expect(finished).toHaveAttribute("aria-expanded", "false");
   act(() => finished.click());
@@ -366,31 +355,15 @@ test("an empty list cached from an earlier visit does not open the card for agen
     }
   );
   // The cache still holds the chat as it was before its agents started
-  render(
-    <AppWorkspaceElementsContext.Provider
-      value={{
-        workspace: { current: null },
-        page: { current: null },
-        panelToggleSlot: null,
-        activitySlot: document.body,
-        headerTitleSlot: null,
-      }}
-    >
-      <ChatActivity sessionId="s" />
-    </AppWorkspaceElementsContext.Provider>,
-    {
-      swrConfig: {
-        fallback: {
-          "/api/chat/chat-session/s/status": STATUS,
-          [unstable_serialize([
-            "/api/chat/chat-session/s/agents",
-            false,
-            null,
-          ])]: [],
-        },
+  render(<ChatActivity sessionId="s" />, {
+    swrConfig: {
+      fallback: {
+        "/api/chat/chat-session/s/status": STATUS,
+        [unstable_serialize(["/api/chat/chat-session/s/agents", false, null])]:
+          [],
       },
-    }
-  );
+    },
+  });
   await screen.findByRole("button", { name: "Activity" });
   await act(async () => undefined);
   expect(screen.queryByText("poet")).toBeNull();
@@ -443,17 +416,7 @@ test("a page without subagent links, as the extension's, opens no agent from its
   });
   render(
     <SubagentLinksContext.Provider value={false}>
-      <AppWorkspaceElementsContext.Provider
-        value={{
-          workspace: { current: null },
-          page: { current: null },
-          panelToggleSlot: null,
-          activitySlot: document.body,
-          headerTitleSlot: null,
-        }}
-      >
-        <ChatActivity sessionId="s" />
-      </AppWorkspaceElementsContext.Provider>
+      <ChatActivity sessionId="s" />
     </SubagentLinksContext.Provider>
   );
   const trigger = await screen.findByRole("button", { name: "Activity" });
@@ -482,7 +445,7 @@ test("a live agent shows its run time and no status word; a finished one its out
   expect(screen.queryByText("Running")).toBeNull();
   // The Stop's tooltip names the action; its label names the agent
   expect(screen.getByRole("button", { name: "Stop poet" })).toBeInTheDocument();
-  act(() => screen.getByRole("button", { name: /Previous agents/ }).click());
+  act(() => screen.getByRole("menuitem", { name: /Previous agents/ }).click());
   expect(screen.getByText("Done")).toBeVisible();
   expect(screen.queryByText("1m 30s")).toBeNull();
   expect(screen.queryByRole("button", { name: "Stop researcher" })).toBeNull();
@@ -604,30 +567,17 @@ describe("the user's Chrome", () => {
     refuse = true;
     let release = () => {};
     gate = new Promise((resolve) => (release = resolve));
-    render(
-      <AppWorkspaceElementsContext.Provider
-        value={{
-          workspace: { current: null },
-          page: { current: null },
-          panelToggleSlot: null,
-          activitySlot: document.body,
-          headerTitleSlot: null,
-        }}
-      >
-        <ChatActivity sessionId="s" />
-      </AppWorkspaceElementsContext.Provider>,
-      {
-        swrConfig: {
-          fallback: {
-            [SWR_KEYS.chatChromeBrowser("s")]: {
-              installations: [{}],
-              grant: GRANT,
-              use_chrome: true,
-            },
+    render(<ChatActivity sessionId="s" />, {
+      swrConfig: {
+        fallback: {
+          [SWR_KEYS.chatChromeBrowser("s")]: {
+            installations: [{}],
+            grant: GRANT,
+            use_chrome: true,
           },
         },
-      }
-    );
+      },
+    });
     fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
     expect(await screen.findByText("Wiki")).toBeVisible();
 

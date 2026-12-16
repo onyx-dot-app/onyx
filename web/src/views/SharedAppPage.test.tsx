@@ -226,7 +226,6 @@ function SharedChatInWorkspace({ children }: { children: ReactNode }) {
       workspace,
       page,
       panelToggleSlot,
-      activitySlot: null,
       headerTitleSlot,
     }),
     [panelToggleSlot, headerTitleSlot]

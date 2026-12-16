@@ -607,7 +607,6 @@ export default function AppChrome({ children }: AppChromeProps) {
   const [panelToggleSlot, setPanelToggleSlot] = useState<HTMLElement | null>(
     null
   );
-  const [activitySlot, setActivitySlot] = useState<HTMLElement | null>(null);
   const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLElement | null>(
     null
   );
@@ -616,10 +615,9 @@ export default function AppChrome({ children }: AppChromeProps) {
       workspace: workspaceRef,
       page: pageRef,
       panelToggleSlot,
-      activitySlot,
       headerTitleSlot,
     }),
-    [panelToggleSlot, activitySlot, headerTitleSlot]
+    [panelToggleSlot, headerTitleSlot]
   );
 
   const appPosition = useAppPosition();
@@ -688,21 +686,6 @@ export default function AppChrome({ children }: AppChromeProps) {
               data-app-page
               className={cn(
                 "@container relative isolate flex-1 flex flex-col min-h-0",
-                // A docked activity card covers the workspace's end below the
-                // header: the chat's scrolled content and its input row (both
-                // `data-activity-room`) and the footer make room. Each target
-                // is named: with `*` as the target, each change to the page
-                // computes the style of all its elements again. The header
-                // and the scroller keep their width, so the buttons and the
-                // scrollbar stay at the end. Each keeps its 1rem end gutter
-                // (`CHAT_GUTTER`) as the least, so docking never moves the
-                // column on a wide screen; it adds only what the card
-                // (21.5rem) needs beyond the centered column's room
-                // (`--app-chat-column-width`, reading or wide): 2 * 21.5rem +
-                // 1rem start gutter + column - 100%, and never more than the
-                // card itself.
-                "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&_[data-activity-room]]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
-                "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&>footer]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 showBackground && "bg-cover bg-center bg-fixed"
               )}
               style={
@@ -764,7 +747,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                 </RoutedPages>
               </RootLayout.MainContent>
               <Footer />
-              <div ref={setActivitySlot} />
             </div>
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>

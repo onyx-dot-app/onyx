@@ -178,7 +178,6 @@ function Chat({
       workspace,
       page,
       panelToggleSlot,
-      activitySlot: null,
       headerTitleSlot: null,
     }),
     [panelToggleSlot]
@@ -923,7 +922,6 @@ function Chrome({
       workspace,
       page,
       panelToggleSlot,
-      activitySlot: null,
       headerTitleSlot: null,
     }),
     [panelToggleSlot]
