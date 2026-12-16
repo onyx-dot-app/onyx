@@ -1,12 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import {
   Button,
   CopyButton,
   Divider,
+  InputCheckbox,
   InputTextArea,
   Popover,
   ShadowDiv,
@@ -15,12 +22,63 @@ import {
 } from "@opal/components";
 import { SvgArrowRight, SvgClipboard } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import {
+  readTaskBoxes,
+  sameTaskBoxes,
+  type TaskBox,
+} from "@/lib/richInputMarks";
 import { getPasteTilePreview, type PasteTile } from "@/lib/richInputTile";
 
 /** How long the pointer rests on a tile before its text opens, and how long
  * it can be off the tile and the popover before the text closes, in ms. */
 const HOVER_OPEN_MS = 200;
 const HOVER_CLOSE_MS = 150;
+
+interface TaskBoxesProps {
+  /** The task boxes of the input, as `useContentEditable` lists them. */
+  boxes: TaskBox[];
+}
+
+/** Draws a check box over each task box. Render it in the positioned
+ * element that gave the places of the boxes. The text of a box stays in the
+ * page, and a click goes through to it. */
+export function TaskBoxes({ boxes }: TaskBoxesProps) {
+  return boxes.map((box, index) => (
+    <div
+      key={index}
+      inert
+      // No line height, so the check box sets the height of its line.
+      className="absolute leading-[0]"
+      style={{ top: box.top, left: box.left }}
+    >
+      <InputCheckbox checked={box.done} />
+    </div>
+  ));
+}
+
+interface SentTaskBoxesProps {
+  /** The element that holds the sent text. It must be positioned. */
+  root: HTMLElement | null;
+  /** The sent text. A change of it can move a task box. */
+  text: string;
+}
+
+/** Draws a check box over each task box of sent text. Render it in `root`. */
+export function SentTaskBoxes({ root, text }: SentTaskBoxesProps) {
+  const [boxes, setBoxes] = useState<TaskBox[]>([]);
+  useLayoutEffect(() => {
+    if (!root) return;
+    const measure = () => {
+      const next = readTaskBoxes(root, root);
+      setBoxes((current) => (sameTaskBoxes(current, next) ? current : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [root, text]);
+  return <TaskBoxes boxes={boxes} />;
+}
 
 interface PasteTilesProps {
   /** The paste tiles in the input, as `useContentEditable` lists them. */

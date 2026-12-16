@@ -10,7 +10,10 @@ import {
   linkTarget,
   listBreak,
   markRuns,
+  readTaskBoxes,
+  taskBoxOf,
   toggleMark,
+  toggleTaskBox,
 } from "@/lib/richInputMarks";
 
 /** `text` as `[run, name]` pairs, one per run of equal marks. */
@@ -426,6 +429,35 @@ describe("indentListLine", () => {
     const el = mount("plain");
     select(el.firstChild, 5);
     expect(indentListLine(el, false)).toBeNull();
+  });
+});
+
+describe("task boxes", () => {
+  it("lists the boxes of the input with their states", () => {
+    const el = mount("- [ ] a\n- [x] b");
+    decorateMarks(el);
+    expect(readTaskBoxes(el, el).map((box) => box.done)).toEqual([false, true]);
+  });
+
+  it("checks and clears a box, and the marks follow", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    const box = present(el.querySelector<HTMLElement>('[data-md~="task"]'));
+    expect(taskBoxOf(el, box.firstChild)).toBe(box);
+    toggleTaskBox(box);
+    decorateMarks(el);
+    expect(el.textContent).toBe("- [x] a");
+    expect(readTaskBoxes(el, el).map((box) => box.done)).toEqual([true]);
+    toggleTaskBox(
+      present(taskBoxOf(el, el.querySelector('[data-md~="task"]')))
+    );
+    expect(el.textContent).toBe("- [ ] a");
+  });
+
+  it("finds no box outside a task", () => {
+    const el = mount("see [x] here");
+    decorateMarks(el);
+    expect(taskBoxOf(el, el.firstChild)).toBeNull();
   });
 });
 

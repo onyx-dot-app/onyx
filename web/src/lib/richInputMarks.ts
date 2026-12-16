@@ -846,6 +846,71 @@ export function linkLabels(text: string, flags: Uint16Array): LinkLabel[] {
     }));
 }
 
+/** A task box of the input, and its place in the frame that draws a check
+ * box over it. */
+export interface TaskBox {
+  element: HTMLElement;
+  done: boolean;
+  /** From the top of the frame's content to the box, in pixels. */
+  top: number;
+  /** From the left of the frame's content to the box, in pixels. */
+  left: number;
+}
+
+/** The task boxes of `root`, in text order. `frame` is the scroll container
+ * of `root`. */
+export function readTaskBoxes(
+  root: HTMLElement,
+  frame: HTMLElement
+): TaskBox[] {
+  const elements = root.querySelectorAll<HTMLElement>(
+    `[${MARK_ATTRIBUTE}~="task"]`
+  );
+  if (!elements.length) return [];
+  const origin = frame.getBoundingClientRect();
+  return Array.from(elements, (element) => {
+    const rect = element.getBoundingClientRect();
+    return {
+      element,
+      done: element.matches(`[${MARK_ATTRIBUTE}~="done"]`),
+      top: rect.top - origin.top - frame.clientTop + frame.scrollTop,
+      left: rect.left - origin.left - frame.clientLeft + frame.scrollLeft,
+    };
+  });
+}
+
+/** Whether two lists hold the same task boxes at the same places. */
+export function sameTaskBoxes(a: TaskBox[], b: TaskBox[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (box, index) =>
+        box.element === b[index]?.element &&
+        box.done === b[index]?.done &&
+        box.top === b[index]?.top &&
+        box.left === b[index]?.left
+    )
+  );
+}
+
+/** The task box that holds `node` in `root`, or null. */
+export function taskBoxOf(
+  root: HTMLElement,
+  node: Node | null
+): HTMLElement | null {
+  const element = node instanceof Element ? node : node?.parentElement;
+  const box = element?.closest<HTMLElement>(`[${MARK_ATTRIBUTE}~="task"]`);
+  return box && root.contains(box) ? box : null;
+}
+
+/** Checks or clears a task box: changes the character between its brackets.
+ * The caller marks the text again. */
+export function toggleTaskBox(box: HTMLElement): void {
+  const text = box.firstChild;
+  if (!(text instanceof Text) || text.length !== 3) return;
+  text.replaceData(1, 1, text.data.charAt(1) === " " ? "x" : " ");
+}
+
 /** The `http(s)` target of the link that holds `node` in `root`, or null. A
  * label's target is the URL in its parentheses. A bare URL is its own
  * target. */

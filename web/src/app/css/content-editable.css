@@ -138,12 +138,29 @@
   color: var(--text-03);
 }
 
+/*
+ * A task box shows as a check box, which React draws over it (`TaskBoxes`).
+ * The check box is not in the text: an element there puts a line break in
+ * the copied text. The text of the box stays, for the caret, for copy and
+ * for find. Its three characters fit in the box, so the caret shows at each
+ * of them.
+ */
 [data-md~="task"] {
+  position: relative;
+  display: inline-block;
+  inline-size: 1rem;
+  block-size: 1rem;
+  overflow: hidden;
+  vertical-align: text-bottom;
+  white-space: nowrap;
   font-family: var(--font-mono);
-  color: var(--text-03);
+  font-size: 0.5rem;
+  line-height: 1rem;
+  color: transparent;
+  caret-color: var(--text-05);
 }
-[data-md~="task"][data-md~="done"] {
-  color: var(--text-05);
+[contenteditable="true"] [data-md~="task"] {
+  cursor: pointer;
 }
 
 /*
@@ -157,36 +174,6 @@
   padding-block: 0.25rem;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-
-/* A task box is a check box. Its text stays, for copy and for find. */
-[data-md-view] [data-md~="task"] {
-  position: relative;
-  display: inline-block;
-  inline-size: 1rem;
-  block-size: 1rem;
-  overflow: hidden;
-  vertical-align: text-bottom;
-  white-space: nowrap;
-  color: transparent;
-  background: var(--background-neutral-00);
-  border: 1px solid var(--border-02);
-  border-radius: var(--radius-04);
-}
-[data-md-view] [data-md~="task"][data-md~="done"] {
-  background: var(--action-selection-05);
-  border-color: transparent;
-}
-[data-md-view] [data-md~="task"][data-md~="done"]::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 0.0625rem;
-  inset-inline-start: 0.3125rem;
-  inline-size: 0.3125rem;
-  block-size: 0.5625rem;
-  border: solid var(--text-light-05);
-  border-width: 0 0.125rem 0.125rem 0;
-  transform: rotate(45deg);
 }
 
 /* Set while Ctrl or Cmd is down: a click then opens the link. */

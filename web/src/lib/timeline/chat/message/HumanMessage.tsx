@@ -25,6 +25,7 @@ import {
   userMessageParts,
   type StyledText,
 } from "@/lib/chat/userMessageParts";
+import { SentTaskBoxes } from "@/lib/chat/components";
 import { useIsSharedChat } from "@/lib/chat/hooks";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
@@ -224,7 +225,7 @@ export function HumanMessageBubble({
         )}
       >
         <Fold open={expanded} peek={FOLD_PEEK}>
-          <div ref={setTextElement}>
+          <div ref={setTextElement} className="relative">
             <Section
               alignItems="stretch"
               justifyContent="start"
@@ -235,6 +236,7 @@ export function HumanMessageBubble({
             >
               {body}
             </Section>
+            <SentTaskBoxes root={textElement} text={content} />
           </div>
         </Fold>
       </div>
