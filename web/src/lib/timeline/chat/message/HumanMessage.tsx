@@ -89,13 +89,44 @@ export function HumanMessageBubble({
     return () => observer.disconnect();
   }, [textElement]);
   const clipped = foldable && !expanded;
+  // Find scrolls to its match when the fold stops being "closed". That must
+  // wait for the full height: a scroll during the opening animation stops
+  // at the end of a page that is still short.
+  const [opening, setOpening] = useState(false);
   useEffect(() => {
     if (!foldElement) return;
-    const unfold = () => setExpanded(true);
+    const unfold = () => {
+      setExpanded(true);
+      setOpening(true);
+    };
+    // Tab can focus a link below the fold's edge, where it cannot scroll
+    // into view.
+    const showFocused = (event: FocusEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.getBoundingClientRect().bottom >
+          foldElement.getBoundingClientRect().bottom
+      )
+        setExpanded(true);
+    };
     foldElement.addEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
-    return () =>
+    foldElement.addEventListener("focusin", showFocused);
+    return () => {
       foldElement.removeEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+      foldElement.removeEventListener("focusin", showFocused);
+    };
   }, [foldElement]);
+  useEffect(() => {
+    if (!opening || !foldElement || !textElement) return;
+    const check = () => {
+      if (foldElement.offsetHeight >= textElement.offsetHeight - 1)
+        setOpening(false);
+    };
+    const observer = new ResizeObserver(check);
+    observer.observe(foldElement);
+    check();
+    return () => observer.disconnect();
+  }, [opening, foldElement, textElement]);
   const parts = useMemo(
     () => userMessageParts(content, mentions),
     [content, mentions]
@@ -164,7 +195,7 @@ export function HumanMessageBubble({
     >
       <div
         ref={setFoldElement}
-        data-chat-find-fold={clipped ? "closed" : undefined}
+        data-chat-find-fold={clipped || opening ? "closed" : undefined}
         className={cn(
           clipped &&
             "[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]"
@@ -193,7 +224,10 @@ export function HumanMessageBubble({
             size="sm"
             rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
             aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
+            onClick={() => {
+              setOpening(false);
+              setExpanded((value) => !value);
+            }}
           >
             {expanded
               ? t("foldButton.collapseLabel")

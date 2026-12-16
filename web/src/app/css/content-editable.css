@@ -105,6 +105,10 @@
   text-decoration-line: underline;
 }
 
+[data-md~="link"][data-md~="strike"] {
+  text-decoration-line: underline line-through;
+}
+
 [data-md~="delimiter"],
 [data-md="list"] {
   color: var(--text-03);
