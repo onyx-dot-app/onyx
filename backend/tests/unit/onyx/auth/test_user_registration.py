@@ -1292,7 +1292,7 @@ class TestStandardUpgradeVerification:
         sync_db: MagicMock = MagicMock()
         sync_db.query.return_value.filter.return_value.first.return_value = user
         with (
-            patch("onyx.auth.users.assign_user_to_default_groups__no_commit"),
+            patch("onyx.auth.users._assign_default_groups__no_commit"),
             patch("onyx.auth.users._upgrade_will_add_seat", return_value=False),
             patch("onyx.auth.users.get_session_with_current_tenant") as get_session,
         ):
@@ -1319,7 +1319,7 @@ class TestStandardUpgradeVerification:
                 password="SecurePassword123!",
                 is_verified=True,
             ),
-            is_admin=False,
+            is_first_user=False,
             safe=safe,
         )
 
