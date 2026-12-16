@@ -104,6 +104,14 @@ export function createPluginHref(
   return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.create}=`;
 }
 
+/** The upload of a new version of a plugin, on the plugin's page. */
+export function uploadPluginVersionHref(
+  pluginId: string,
+  panel: CustomizePanel
+): `${PluginPagePath}?upload=` {
+  return `${pluginHref(pluginId, undefined, panel)}?upload=`;
+}
+
 /** The marketplaces pages of a Plugins page: the list (empty),
  * the add form (`new`) or one marketplace (its id). */
 export function marketplacesHref(

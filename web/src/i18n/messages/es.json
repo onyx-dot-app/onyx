@@ -16960,7 +16960,10 @@
         "name": "Nombre",
         "source": "Origen",
         "version": "Versión",
-        "audience": "Audiencia"
+        "audience": "Audiencia",
+        "marketplace": "Marketplace",
+        "capabilities": "Capacidades",
+        "updated": "Actualizado"
       },
       "version": "v{current}{published, select, none {} other { · v{published} activa}}",
       "private": "Solo el propietario",
@@ -16975,7 +16978,31 @@
         "pluginSkill": "Forma parte del plugin {plugin}. Selecciona el plugin en la página Plugins.",
         "noEditAccess": "{kind, select, plugin {Solo puedes cambiar los plugins que te pertenecen o que puedes editar.} other {Solo puedes cambiar las habilidades que te pertenecen o que puedes editar.}}"
       },
-      "viewDetails": "Ver detalles"
+      "viewDetails": "Ver detalles",
+      "capabilities": {
+        "skills": "{count, plural, one {# skill} other {# skills}}",
+        "integrations": "{count, plural, one {# integración} other {# integraciones}}",
+        "hooks": "{count, plural, one {# hook} other {# hooks}}"
+      },
+      "uploadVersion": "Subir nueva versión",
+      "versionHistory": "Historial de versiones",
+      "copyLink": {
+        "label": "Copiar enlace para miembros",
+        "copied": "Enlace copiado.",
+        "failed": "No se pudo copiar el enlace."
+      },
+      "audienceFilter": {
+        "label": "Filtrar por audiencia",
+        "all": "Todas las audiencias",
+        "everyone": "Todos",
+        "specific": "Personas o grupos",
+        "creator": "Solo el propietario",
+        "none": "No disponible"
+      },
+      "installation": {
+        "saved": "Se cambió la configuración de instalación de {name}.",
+        "failed": "No se pudo cambiar la configuración de instalación de {name}."
+      }
     },
     "takenName": {
       "title": "Nombre",
@@ -17523,7 +17550,8 @@
       "noMatches": {
         "title": "No hay plugins que coincidan",
         "description": "Pruebe otra búsqueda.",
-        "clear": "Borrar búsqueda"
+        "clear": "Borrar búsqueda",
+        "clearAll": "Borrar búsqueda y filtros"
       },
       "integrations": "{available} de {needed} integraciones disponibles",
       "manageMarketplaces": "Administrar marketplaces",

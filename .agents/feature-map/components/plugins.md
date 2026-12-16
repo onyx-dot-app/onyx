@@ -377,7 +377,7 @@ Group or user restriction needs EE.
   Admin Panel → Plugins (`/admin/plugins`, full admin panel access) renders the
   same page (`CustomizePluginsPage`): the Customize header
   (`sections/customize/CustomizeLayout.tsx`) with Add and Manage marketplaces,
-  the shared admin table with the search, the source and group filters and the
+  the shared admin table with the search, the marketplace, group and audience filters and the
   bulk "…" menu in its bar, every plugin, also the ones that are
   not `member_visible`, except the plugins of another user's personal GitHub
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the

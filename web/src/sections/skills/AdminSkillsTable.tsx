@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
+  Tag,
   Text,
   type TableColumn,
   type SearchableTableSearch,
@@ -21,37 +22,47 @@ import {
   type MarketplaceFilterOption,
 } from "@/lib/customize/sources";
 import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
-import { SvgArrowUpRight, SvgShare, SvgTrash } from "@opal/icons";
-import { useSkillAudience } from "@/sections/skills/useSkillAudience";
+import { SvgBlocks, SvgPlug, SvgZap } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import {
+  AUDIENCE_KINDS,
+  audienceKind,
+  isAudienceKind,
+  useSkillAudience,
+  type AudienceKind,
+} from "@/sections/skills/useSkillAudience";
 import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import useScreenSize from "@/hooks/useScreenSize";
 import { searchItems } from "@/lib/customize/catalog";
+import { canManageSkill, hasUnpublishedChanges } from "@/lib/skills/sharing";
 import {
-  canManageSkill,
-  canShareSkill,
-  hasUnpublishedChanges,
-} from "@/lib/skills/sharing";
-import type { PluginEnablement, PluginNoun } from "@/lib/skills/hooks";
+  useAdminRowMenu,
+  type PluginEnablement,
+  type PluginNoun,
+} from "@/lib/skills/hooks";
 import { isCustomSkill } from "@/lib/plugins/directory";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 
-/** The source and group filter selections of an admin table. `source` is a
- * source filter value and `group` a group id; null shows all. */
+/** The filter selections of an admin table. `source` is a source filter
+ * value, `group` a group id and `audience` who the row reaches. Null shows
+ * all. */
 export interface AdminSkillsFilters {
   source: string | null;
   group: number | null;
+  audience: AudienceKind | null;
 }
 
 export const NO_ADMIN_SKILLS_FILTERS: AdminSkillsFilters = {
   source: null,
   group: null,
+  audience: null,
 };
 
 interface AdminSkillsTableProps {
-  /** Every row. The table's source filter, group filter and search narrow
-   * them. A built-in row only opens. */
+  /** Every row. The table's filters and search narrow them. A built-in row
+   * only opens. */
   skills: readonly Skill[];
   /** The search text, kept by the page. A change keeps the selected rows
    * that stay visible. */
@@ -64,18 +75,21 @@ interface AdminSkillsTableProps {
   noun: PluginNoun;
   onOpen: (skill: Skill) => void;
   onShare: (skill: CustomSkill) => void;
+  /** Opens the upload of a new version. Left out, no row offers it. */
+  onUploadVersion?: (skill: CustomSkill) => void;
+  /** Opens the versions of a row. Left out, no row offers it. */
+  onOpenVersions?: (skill: CustomSkill) => void;
   /** The table's name. @default "Custom skills" */
   label?: string;
   /** The plugin of a row that is one skill of a plugin; that row only
    * opens, and its plugin page shares and uninstalls it. */
   pluginOf?: (skill: Skill) => string | null;
-  /** Shown with no rows to show. `filtered` is true while the source or group
-   * filter is set. */
+  /** Shown with no rows to show. `filtered` is true while a filter is set. */
   emptyState: (filtered: boolean) => ReactNode;
 }
 
-/** The admin table of skills or plugins, with its source and group filters,
- * search and bulk actions. Options of the group filter follow the source
+/** The admin table of skills or plugins, with its source, group and audience
+ * filters, search and bulk actions. Options of the group filter follow the source
  * filter. */
 export default function AdminSkillsTable({
   skills,
@@ -86,11 +100,14 @@ export default function AdminSkillsTable({
   noun,
   onOpen,
   onShare,
+  onUploadVersion,
+  onOpenVersions,
   label,
   pluginOf = () => null,
   emptyState,
 }: AdminSkillsTableProps) {
   const t = useTranslations("skills.adminTable");
+  const format = useFormatter();
   const filterCopy = useTranslations("customize.adminSource");
   const sectionCopy = useTranslations("customize.catalog.sections");
   const locale = useLocale();
@@ -162,9 +179,10 @@ export default function AdminSkillsTable({
   // A source or group whose last item is gone is dropped, so it does not
   // come back on its own when the item does.
   const group = groupFilter.active;
+  const { audience: audienceFilter } = filters;
   useEffect(() => {
     if (source !== filters.source || group !== filters.group)
-      onFiltersChange({ source, group });
+      onFiltersChange({ ...filters, source, group });
   }, [source, group, filters, onFiltersChange]);
   // The search matches the plugin search text, and what the table adds: the
   // plugin of a skill, the source as the source filter names it, and the
@@ -173,7 +191,12 @@ export default function AdminSkillsTable({
     sourced.map(({ skill, option }) => [skill.id, option.title])
   );
   const rows = searchItems(
-    fromSource.filter(groupFilter.matches),
+    fromSource
+      .filter(groupFilter.matches)
+      .filter(
+        (skill) =>
+          audienceFilter === null || audienceKind(skill) === audienceFilter
+      ),
     query,
     locale,
     (skill) =>
@@ -196,6 +219,61 @@ export default function AdminSkillsTable({
   const cardCopy = useTranslations("cards");
   const sourceCopy = useTranslations("customize.skills");
   const { isMobile } = useScreenSize();
+  const rowMenu = useAdminRowMenu({
+    noun,
+    pluginOf,
+    onOpen,
+    onShare,
+    onDelete: (skill) => bulk.confirmDelete([skill]),
+    onUploadVersion,
+    onOpenVersions,
+  });
+
+  const capabilities: TableColumn<Skill> = {
+    kind: "display",
+    id: "capabilities",
+    title: t("columns.capabilities"),
+    width: { weight: 16 },
+    cell: (skill) => {
+      const counts = [
+        {
+          id: "skills",
+          icon: SvgBlocks,
+          count: skill.plugin?.skills.length ?? 0,
+        },
+        {
+          id: "integrations",
+          icon: SvgPlug,
+          count: skill.plugin?.needs.length ?? 0,
+        },
+        { id: "hooks", icon: SvgZap, count: skill.plugin?.hooks.length ?? 0 },
+      ] as const;
+      const shown = counts.filter((part) => part.count > 0);
+      if (shown.length === 0)
+        return (
+          <Text font="main-ui-body" color="text-03">
+            —
+          </Text>
+        );
+      return (
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          gap={1}
+          height="auto"
+        >
+          {shown.map((part) => (
+            <Tag
+              key={part.id}
+              icon={part.icon}
+              title={format.number(part.count)}
+              tooltip={t(`capabilities.${part.id}`, { count: part.count })}
+            />
+          ))}
+        </Section>
+      );
+    },
+  };
 
   const columns: TableColumn<Skill>[] = [
     {
@@ -215,7 +293,7 @@ export default function AdminSkillsTable({
       kind: "data",
       field: "name",
       title: t("columns.name"),
-      weight: 42,
+      weight: 34,
       truncate: true,
       cell: (name, skill) => (
         <AdminNameCell
@@ -240,6 +318,19 @@ export default function AdminSkillsTable({
       ),
     },
     {
+      kind: "data",
+      id: "marketplace",
+      value: (skill) => sourceTitles.get(skill.id) ?? "",
+      title: t("columns.marketplace"),
+      weight: 16,
+      truncate: true,
+      cell: (_title: unknown, skill: Skill) => (
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
+          {sourceTitles.get(skill.id) ?? ""}
+        </Text>
+      ),
+    },
+    {
       kind: "display",
       id: "version",
       title: t("columns.version"),
@@ -259,11 +350,29 @@ export default function AdminSkillsTable({
         </Text>
       ),
     },
+    // A skill has no skills, integrations or hooks of its own to count.
+    ...(noun === "plugin" ? [capabilities] : []),
+    {
+      kind: "data",
+      id: "updated",
+      value: (skill) => skill.updated_at ?? "",
+      title: t("columns.updated"),
+      weight: 12,
+      cell: (_updated: unknown, skill: Skill) => (
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
+          {skill.updated_at === null
+            ? "—"
+            : format.dateTime(new Date(skill.updated_at), {
+                dateStyle: "medium",
+              })}
+        </Text>
+      ),
+    },
     {
       kind: "display",
       id: "audience",
       title: t("columns.audience"),
-      width: { weight: 26 },
+      width: { weight: 20 },
       cell: (skill) => (
         <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {audience.label(skill)}
@@ -275,46 +384,9 @@ export default function AdminSkillsTable({
       cell: (skill) => (
         <MoreMenu
           label={t("menu", { name: skill.name })}
-          items={[
-            {
-              kind: "action",
-              id: "open",
-              icon: SvgArrowUpRight,
-              title: t("viewDetails"),
-              onSelect: () => onOpen(skill),
-            },
-            ...(pluginOf(skill) === null &&
-            isCustomSkill(skill) &&
-            canShareSkill(skill)
-              ? [
-                  {
-                    kind: "action" as const,
-                    id: "share",
-                    icon: SvgShare,
-                    title: t("share"),
-                    onSelect: () => onShare(skill),
-                  },
-                ]
-              : []),
-            ...(pluginOf(skill) !== null || !isCustomSkill(skill)
-              ? []
-              : [
-                  {
-                    kind: "group" as const,
-                    items: [
-                      {
-                        kind: "action" as const,
-                        id: "delete",
-                        icon: SvgTrash,
-                        title: t("delete"),
-                        danger: true,
-                        disabled: !skill.can_delete,
-                        onSelect: () => bulk.confirmDelete([skill]),
-                      },
-                    ],
-                  },
-                ]),
-          ]}
+          width={60}
+          maxHeight="24rem"
+          items={rowMenu(skill)}
         />
       ),
     },
@@ -330,7 +402,12 @@ export default function AdminSkillsTable({
   }
 
   const phoneColumns = columns
-    .filter((column) => column.kind !== "display")
+    .filter(
+      (column) =>
+        column.kind === "qualifier" ||
+        column.kind === "actions" ||
+        (column.kind === "data" && "field" in column && column.field === "name")
+    )
     .map((column) =>
       column.kind === "data" ? { ...column, weight: 100 } : column
     );
@@ -343,13 +420,15 @@ export default function AdminSkillsTable({
         items={[...rows]}
         columns={isMobile ? phoneColumns : columns}
         getRowId={(skill) => skill.id}
-        initialColumnVisibility={{ version: false }}
+        initialColumnVisibility={{ updated: false }}
         selectionBehavior="multi-select"
         values={bulk.selectedIds}
         onSelectionChange={bulk.select}
         onRowClick={onOpen}
         getRowLabel={(skill) => t("open", { name: skill.name })}
-        emptyState={emptyState(source !== null || group !== null)}
+        emptyState={emptyState(
+          source !== null || group !== null || audienceFilter !== null
+        )}
         search={{
           value: query,
           onChange,
@@ -366,7 +445,9 @@ export default function AdminSkillsTable({
               value={source}
               options={sourceGroups}
               disabled={bulk.busy}
-              onChange={(next) => onFiltersChange({ source: next, group })}
+              onChange={(next) =>
+                onFiltersChange({ ...filters, source: next, group })
+              }
             />
           ),
           groupFilter.groups.length > 0 && (
@@ -374,9 +455,30 @@ export default function AdminSkillsTable({
               key="group"
               filter={groupFilter}
               disabled={bulk.busy}
-              onChange={(next) => onFiltersChange({ source, group: next })}
+              onChange={(next) =>
+                onFiltersChange({ ...filters, source, group: next })
+              }
             />
           ),
+          <AdminSourceFilter
+            key="audience"
+            label={t("audienceFilter.label")}
+            allLabel={t("audienceFilter.all")}
+            value={audienceFilter}
+            options={AUDIENCE_KINDS.map((kind) => ({
+              value: kind,
+              title: t(`audienceFilter.${kind}`),
+            }))}
+            disabled={bulk.busy}
+            onChange={(next) =>
+              onFiltersChange({
+                ...filters,
+                source,
+                group,
+                audience: next !== null && isAudienceKind(next) ? next : null,
+              })
+            }
+          />,
         ]}
         actions={bulk.toolbarActions}
       />

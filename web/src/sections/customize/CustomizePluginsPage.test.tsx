@@ -511,11 +511,42 @@ describe("admin page", () => {
 
     await screen.findByRole("row", { name: "Open my-kit" });
     const pick = async (option: string) => {
-      await user.click(screen.getByRole("combobox"));
+      await user.click(
+        screen.getByRole("combobox", { name: "Filter by marketplace" })
+      );
       await user.click(screen.getByRole("option", { name: option }));
     };
     await pick("acme/plugins");
     expect(shown()).toEqual(["synced-kit"]);
+  });
+
+  test("a filter that leaves no row offers to clear the search and the filters", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          plugin("pub", "pub-kit", { marketplace: ORGANIZATION_LIBRARY }),
+        ],
+      },
+      "/api/marketplaces": { marketplaces: [] },
+    });
+    render(<CustomizePluginsPage />);
+    const user = setupUser();
+    await screen.findByRole("row", { name: "Open pub-kit" });
+
+    await user.click(
+      screen.getByRole("combobox", { name: "Filter by audience" })
+    );
+    await user.click(screen.getByRole("option", { name: "Only the owner" }));
+    expect(
+      screen.queryByRole("row", { name: "Open pub-kit" })
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Clear search and filters" })
+    );
+    expect(screen.getByRole("row", { name: "Open pub-kit" })).toBeVisible();
   });
 
   test("keeps the source and group filters after a plugin's page shows", async () => {

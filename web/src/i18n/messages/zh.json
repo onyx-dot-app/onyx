@@ -16960,7 +16960,10 @@
         "name": "名称",
         "source": "来源",
         "version": "版本",
-        "audience": "受众"
+        "audience": "受众",
+        "marketplace": "市场",
+        "capabilities": "能力",
+        "updated": "更新时间"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 已上线}}",
       "private": "仅所有者",
@@ -16975,7 +16978,31 @@
         "pluginSkill": "属于 {plugin} 插件。请在“插件”页面选择该插件。",
         "noEditAccess": "{kind, select, plugin {你只能更改你拥有或可编辑的插件。} other {你只能更改你拥有或可编辑的技能。}}"
       },
-      "viewDetails": "查看详情"
+      "viewDetails": "查看详情",
+      "capabilities": {
+        "skills": "{count, plural, other {# 个技能}}",
+        "integrations": "{count, plural, other {# 个集成}}",
+        "hooks": "{count, plural, other {# 个钩子}}"
+      },
+      "uploadVersion": "上传新版本",
+      "versionHistory": "版本历史",
+      "copyLink": {
+        "label": "复制成员链接",
+        "copied": "链接已复制。",
+        "failed": "无法复制链接。"
+      },
+      "audienceFilter": {
+        "label": "按受众筛选",
+        "all": "所有受众",
+        "everyone": "所有人",
+        "specific": "人员或群组",
+        "creator": "仅所有者",
+        "none": "不可用"
+      },
+      "installation": {
+        "saved": "已更改 {name} 的安装设置。",
+        "failed": "无法更改 {name} 的安装设置。"
+      }
     },
     "takenName": {
       "title": "名称",
@@ -17523,7 +17550,8 @@
       "noMatches": {
         "title": "没有匹配的插件",
         "description": "请尝试其他搜索。",
-        "clear": "清除搜索"
+        "clear": "清除搜索",
+        "clearAll": "清除搜索和筛选"
       },
       "integrations": "{needed} 个集成中有 {available} 个可用",
       "manageMarketplaces": "管理市场",

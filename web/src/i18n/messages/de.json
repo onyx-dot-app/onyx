@@ -16960,7 +16960,10 @@
         "name": "Name",
         "source": "Quelle",
         "version": "Version",
-        "audience": "Zielgruppe"
+        "audience": "Zielgruppe",
+        "marketplace": "Marketplace",
+        "capabilities": "Funktionen",
+        "updated": "Aktualisiert"
       },
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Nur der Eigentümer",
@@ -16975,7 +16978,31 @@
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
-      "viewDetails": "Details anzeigen"
+      "viewDetails": "Details anzeigen",
+      "capabilities": {
+        "skills": "{count, plural, one {# Skill} other {# Skills}}",
+        "integrations": "{count, plural, one {# Integration} other {# Integrationen}}",
+        "hooks": "{count, plural, one {# Hook} other {# Hooks}}"
+      },
+      "uploadVersion": "Neue Version hochladen",
+      "versionHistory": "Versionsverlauf",
+      "copyLink": {
+        "label": "Link für Mitglieder kopieren",
+        "copied": "Link kopiert.",
+        "failed": "Der Link konnte nicht kopiert werden."
+      },
+      "audienceFilter": {
+        "label": "Nach Zielgruppe filtern",
+        "all": "Alle Zielgruppen",
+        "everyone": "Alle",
+        "specific": "Personen oder Gruppen",
+        "creator": "Nur der Eigentümer",
+        "none": "Nicht verfügbar"
+      },
+      "installation": {
+        "saved": "Die Installationseinstellung von {name} wurde geändert.",
+        "failed": "Die Installationseinstellung von {name} konnte nicht geändert werden."
+      }
     },
     "takenName": {
       "title": "Name",
@@ -17523,7 +17550,8 @@
       "noMatches": {
         "title": "Keine passenden Plugins",
         "description": "Versuchen Sie eine andere Suche.",
-        "clear": "Suche löschen"
+        "clear": "Suche löschen",
+        "clearAll": "Suche und Filter zurücksetzen"
       },
       "integrations": "{available} von {needed} Integrationen verfügbar",
       "manageMarketplaces": "Marktplätze verwalten",
