@@ -10,7 +10,7 @@ import os
 import re
 import time
 import unicodedata
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Any
@@ -52,9 +52,10 @@ _DEFAULT_MAX_FILE_SIZE_MB = 512
 _DEFAULT_MAX_DIRECTORIES_PER_BATCH = 1000
 _SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 # The slim preflight walks the whole tree before its first document id. A
-# heartbeat every N scanned directories or seconds keeps the pruning caller
-# checking its stop signal and renewing its lock during that walk.
-_SLIM_PREFLIGHT_HEARTBEAT_DIRECTORIES = 64
+# heartbeat every N scan units (a directory boundary or one scanned entry) or
+# seconds keeps the pruning caller checking its stop signal and renewing its
+# lock during that walk -- also inside a single large or slow directory.
+_SLIM_PREFLIGHT_HEARTBEAT_UNITS = 64
 _SLIM_PREFLIGHT_HEARTBEAT_SECONDS = 5.0
 
 
@@ -250,9 +251,11 @@ class DirectoryConnector(
 
     @staticmethod
     def _validate_relative_path(relative_path: str) -> None:
-        """Rejects paths that would escape the root. Does not transform the
-        name: the raw form is what the filesystem stores (see _absolute_path)."""
-        posix_path = PurePosixPath(relative_path.replace("\\", "/"))
+        """Rejects paths that would escape the root. Validates the native form
+        the filesystem stores: a POSIX backslash is a literal name character,
+        not a separator, so it is not rewritten before the check (see
+        _absolute_path)."""
+        posix_path = PurePosixPath(relative_path)
         normalized = unicodedata.normalize("NFC", posix_path.as_posix())
         if (
             normalized.startswith("../")
@@ -265,11 +268,15 @@ class DirectoryConnector(
 
     @staticmethod
     def _normalize_relative_path(relative_path: str) -> str:
+        """Display/identity form of a native relative path: separators unified
+        and Unicode NFC. Deliberately not validated: the check runs on the
+        native path (_validate_relative_path), and the display form can differ
+        from it (a native name starting with a backslash becomes a leading
+        slash)."""
         posix_path = PurePosixPath(relative_path.replace("\\", "/"))
         normalized = unicodedata.normalize("NFC", posix_path.as_posix())
         if normalized in {"", "."}:
             return ""
-        DirectoryConnector._validate_relative_path(relative_path)
         return normalized
 
     def _absolute_path(self, relative_path: str) -> str:
@@ -301,11 +308,13 @@ class DirectoryConnector(
         self._validate_relative_path(relative_path)
         return f"directory://{self.source_id}/{quote(relative_path, safe='/')}"
 
-    def _source_link(self, relative_path: str) -> str | None:
+    def _source_link(self, normalized_relative_path: str) -> str | None:
+        """Link for an already display-normalized path (see
+        _normalize_relative_path). It is not a native path, so it is not
+        normalized or validated again."""
         if self.link_base_url is None:
             return None
-        normalized = self._normalize_relative_path(relative_path)
-        return f"{self.link_base_url}/{quote(normalized, safe='/')}"
+        return f"{self.link_base_url}/{quote(normalized_relative_path, safe='/')}"
 
     def _relative_path_from_failure(self, failure: ConnectorFailure) -> str | None:
         if failure.failed_document is None or not failure.failed_document.document_link:
@@ -332,12 +341,18 @@ class DirectoryConnector(
             return False
         return not any(pattern.search(normalized) for pattern in self.exclude_patterns)
 
-    def _scan_directory(self, relative_directory: str) -> tuple[list[str], list[str]]:
+    def _scan_directory_steps(
+        self, relative_directory: str
+    ) -> Generator[None, None, tuple[list[str], list[str]]]:
+        """Scans one directory. Yields once per entry so a caller can emit a
+        heartbeat while a single large or slow directory is still being read;
+        returns (file_names, subdirectories)."""
         absolute_directory = self._absolute_path(relative_directory)
         file_names: list[str] = []
         subdirectories: list[str] = []
         with os.scandir(absolute_directory) as entries:
             for entry in entries:
+                yield None
                 relative_path = str(PurePosixPath(relative_directory) / entry.name)
                 if entry.is_file(follow_symlinks=False):
                     if self._is_candidate_file(relative_path):
@@ -348,6 +363,14 @@ class DirectoryConnector(
         file_names.sort()
         subdirectories.sort(reverse=True)
         return file_names, subdirectories
+
+    def _scan_directory(self, relative_directory: str) -> tuple[list[str], list[str]]:
+        steps = self._scan_directory_steps(relative_directory)
+        while True:
+            try:
+                next(steps)
+            except StopIteration as stop:
+                return stop.value
 
     def _failure_for_file(
         self,
@@ -597,18 +620,36 @@ class DirectoryConnector(
         )
         return checkpoint
 
-    def _iter_directory_scans(self) -> Iterator[tuple[str, list[str]]]:
-        """(directory, candidate file names) in walk order."""
+    def _iter_directory_scans(
+        self, tick: Callable[[], bool] | None = None
+    ) -> Iterator[tuple[str, list[str]] | None]:
+        """(directory, candidate file names) in walk order.
+
+        With ``tick``, yields None whenever it reports that a heartbeat is
+        due. The tick is consulted per scanned entry, so a heartbeat also
+        fires while one large or slow directory is still being scanned.
+        """
         self._validate_root_available()
         pending_directories = [""]
         while pending_directories:
             relative_directory = pending_directories.pop()
-            file_names, subdirectories = self._scan_directory(relative_directory)
+            steps = self._scan_directory_steps(relative_directory)
+            while True:
+                if tick is not None and tick():
+                    yield None
+                try:
+                    next(steps)
+                except StopIteration as stop:
+                    file_names, subdirectories = stop.value
+                    break
             pending_directories.extend(subdirectories)
             yield relative_directory, file_names
 
     def _iter_candidate_relative_paths(self) -> Iterator[str]:
-        for relative_directory, file_names in self._iter_directory_scans():
+        for scan in self._iter_directory_scans():
+            if scan is None:
+                continue
+            relative_directory, file_names = scan
             for file_name in file_names:
                 yield str(PurePosixPath(relative_directory) / file_name)
 
@@ -623,32 +664,39 @@ class DirectoryConnector(
         candidate_paths: list[str] = []
         # The minimum_prune_files check needs the total before the first
         # document id is yielded, so the walk cannot yield the listing itself.
-        # An empty heartbeat batch at a bounded interval keeps a pruning
-        # caller that passes no callback checking its stop signal and
-        # renewing its lock during a long walk. A partial walk would read as
-        # deleted files, so a stop signal raises.
-        scanned_directories = 0
+        # A heartbeat at a bounded interval keeps a pruning caller that passes
+        # no callback checking its stop signal and renewing its lock during a
+        # long walk -- also while a single large or slow directory is still
+        # being scanned (the tick is consulted per scanned entry). A partial
+        # walk would read as deleted files, so a stop signal raises.
         last_heartbeat = time.monotonic()
-        for relative_directory, file_names in self._iter_directory_scans():
+        scan_units_since_heartbeat = 0
+
+        def heartbeat_due() -> bool:
+            nonlocal last_heartbeat, scan_units_since_heartbeat
+            scan_units_since_heartbeat += 1
+            if scan_units_since_heartbeat < _SLIM_PREFLIGHT_HEARTBEAT_UNITS and (
+                time.monotonic() - last_heartbeat < _SLIM_PREFLIGHT_HEARTBEAT_SECONDS
+            ):
+                return False
+            scan_units_since_heartbeat = 0
+            last_heartbeat = time.monotonic()
+            return True
+
+        for scan in self._iter_directory_scans(tick=heartbeat_due):
             if callback is not None and callback.should_stop():
                 raise RuntimeError("directory_slim_preflight: stop signal detected")
+            if scan is None:
+                if callback is not None:
+                    callback.progress("directory_slim_preflight", len(candidate_paths))
+                else:
+                    yield []
+                continue
+            relative_directory, file_names = scan
             candidate_paths.extend(
                 str(PurePosixPath(relative_directory) / file_name)
                 for file_name in file_names
             )
-            scanned_directories += 1
-            heartbeat_due = (
-                scanned_directories % _SLIM_PREFLIGHT_HEARTBEAT_DIRECTORIES == 0
-                or time.monotonic() - last_heartbeat
-                >= _SLIM_PREFLIGHT_HEARTBEAT_SECONDS
-            )
-            if not heartbeat_due:
-                continue
-            last_heartbeat = time.monotonic()
-            if callback is not None:
-                callback.progress("directory_slim_preflight", len(candidate_paths))
-            else:
-                yield []
         if len(candidate_paths) < self.minimum_prune_files:
             raise ConnectorValidationError(
                 "Directory prune preflight found fewer files than the configured "
