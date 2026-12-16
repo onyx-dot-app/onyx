@@ -96,8 +96,15 @@ the scope up with `fetch_api_key_chat_scope`. `prepare_chat_turn` refuses an
 agent outside the list, also on a session made before the restriction, and a
 restricted key's turn is `ChatTurnSetup.search_only`: the agent's model, its
 internal search tool and nothing else (`chat/execution.py:construct_chat_tools`).
-A key without chat history gets no memories or past-chat tools, and
-`get-user-chat-sessions` and `/chat/search` refuse it.
+Its request `tool_options` are dropped, so request search filters cannot widen
+the agent's knowledge. Restored agents of the turn get no agent, question or
+scheduled task tools (`bind_run_store`, `build_chat_agent`). The
+pending-messages route runs the same `ApiKeyChatScope` checks as a turn; a new
+path that takes chat input must too. A key that keeps its history private
+(`keeps_history_private`: restricted, or no chat history) gets no memories or
+past-chat tools, `/me` shows it no memories, the memory job skips its chats
+(`users_with_recent_chats`), and `get-user-chat-sessions` and `/chat/search`
+refuse it.
 
 Each branch sets `request.state.usage_credential`, which usage limits and audit
 read. `optional_user` then commits its read transaction, so a streamed chat
