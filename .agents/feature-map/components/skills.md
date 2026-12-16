@@ -19,7 +19,7 @@
   Created by you (the user owns it), From your organization
   (Organization library and what others shared with the user), one section
   per company marketplace, From your plugins (the skills of installed
-  plugins, with the plugin's name; they open at Plugins > plugin > skill),
+  plugins, with the plugin's name; they open on the plugin's skill page),
   and From Onyx, which shows the
   built-ins that chat offers (`GET /api/plugins/chat-skills`: deep-research
   on every deployment, the ones that need the sandbox only on a deployment
@@ -125,7 +125,7 @@
   in its company marketplace's section (`lib/customize/skills.ts:skillSection`).
   The plugin page
   names its marketplace as its Source fact
-  (`sections/skills/useSkillAudience.ts`); its trail is Plugins > plugin. For `content_locked` the web offers no
+  (`sections/skills/useSkillAudience.ts`); its header has a back link to Plugins. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
   versions tab, and no organization access or ownership transfer in the share
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says
@@ -1094,7 +1094,20 @@ publishes.
     skill page's Contents tab and the plugin page's
     `web/src/sections/modals/skills/SkillVersionsTab.tsx`, both through
     `web/src/sections/skills/useSkillVersionActions.tsx`; a plugin version
-    preview shows its skills and needs.
+    preview shows its skills and needs. A version row's menu on the plugin
+    page opens `sections/modals/skills/VersionFilesModal.tsx` (its files, or
+    its changes from the current version) and downloads its ZIP. The files
+    by folder (Opal `FileTree`, whose `describe` marks each changed file)
+    and the file view (the card and viewer of the Contents tab,
+    `sections/customize/SkillBundleEditor.tsx:FilesCard` and
+    `sections/customize/SkillFileView.tsx:FileText`: a markdown file
+    rendered with no front matter, or as source first in a review or a
+    comparison, a one-line JSON file indented, else highlighted source, or
+    the diff of a changed file) come from
+    `sections/skills/VersionFiles.tsx:useVersionFiles`, which the review
+    dialog and the plugin page's Files tab also use;
+    `GET /plugins/{id}/versions/{version_id}/changes` compares with
+    `base_version_id`, or with the published version when that is left out.
 18. `publishing-review` **The Publishing setting governs every publish by
     authors.** Only the author or global `MANAGE_PLUGINS` publishes
     (`db/skill.py:ensure_can_edit_org_visibility`); an editor saves versions

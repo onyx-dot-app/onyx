@@ -23,6 +23,7 @@ the selected file, such as the aside of a `SplitCard`.
 | `selected`   | `string \| undefined`    | —       | The selected file's path                      |
 | `onSelect`   | `(path: string) => void` | —       | Called with a file's path when the user opens it |
 | `pinned`     | `string`                 | —       | A top-level file listed first, such as `SKILL.md`; a file of that name in a folder keeps its place |
+| `describe`   | `(path: string) => string \| RichStr \| undefined` | — | A line under a file's name, such as how a version changes it |
 | `aria-label` | `string`                 | —       | The tree's accessible name                    |
 
 ## Usage

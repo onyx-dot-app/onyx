@@ -16732,6 +16732,16 @@
         "denied": {
           "notice": "La version {number} n'a pas été approuvée.",
           "noticeWithReason": "La version {number} n'a pas été approuvée : {reason}"
+        },
+        "menu": {
+          "label": "Plus pour la version {number}",
+          "viewFiles": "Voir les fichiers",
+          "compare": "Comparer avec l'actuelle"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} comparée à v{current} (actuelle)",
+          "compareDescription": "Ce que v{number} ajoute, modifie et supprime par rapport à v{current}, la version actuelle."
         }
       }
     },
@@ -16902,7 +16912,8 @@
       "files": {
         "loadError": "Impossible de charger ce fichier.",
         "notText": "Ce fichier n'est pas du texte ou dépasse 1 Mo. Téléchargez le ZIP pour le voir.",
-        "removedNote": "Cette version supprime ce fichier.",
+        "removedNote": "Ce fichier n'est pas dans cette version.",
+        "ariaLabel": "Fichiers",
         "truncated": "Affichage des {count, number} premières lignes. Téléchargez le ZIP pour voir le fichier entier."
       },
       "changes": {
@@ -17019,7 +17030,8 @@
         "tabs": {
           "overview": "Aperçu",
           "skills": "Compétences",
-          "versions": "Versions"
+          "versions": "Versions",
+          "files": "Fichiers"
         },
         "overview": {
           "owner": "Propriétaire",
@@ -17032,7 +17044,8 @@
           "remoteServers": "Serveurs MCP distants qu’Onyx ne peut pas utiliser ({count})",
           "skippedHooks": "Hooks ignorés par Onyx ({count})",
           "inChat": "Utiliser dans le chat",
-          "copyChatName": "Copier {name}"
+          "copyChatName": "Copier {name}",
+          "showAll": "Tout afficher ({count})"
         },
         "skills": {
           "readAriaLabel": "Lire la compétence {name}",

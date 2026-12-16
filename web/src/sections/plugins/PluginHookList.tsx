@@ -33,7 +33,13 @@ export default function PluginHookList({ hooks }: PluginHookListProps) {
         width: { weight: 24 },
         cell: ({ hook }) => (
           <Section gap={0} alignItems="start" height="auto">
-            <Text as="p" font="main-ui-action" color="text-04" maxLines={1}>
+            <Text
+              as="p"
+              font="main-ui-action"
+              color="text-04"
+              maxLines={1}
+              overflowTooltip
+            >
               {hook.event}
             </Text>
             <Text
@@ -98,6 +104,7 @@ export default function PluginHookList({ hooks }: PluginHookListProps) {
             font="main-ui-body"
             color={hook.supported ? "text-04" : "text-03"}
             maxLines={1}
+            overflowTooltip
           >
             {hook.supported ? t("state.runs") : t("state.skipped")}
           </Text>

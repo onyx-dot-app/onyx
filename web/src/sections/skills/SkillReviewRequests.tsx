@@ -3,46 +3,23 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
-import useSWRImmutable from "swr/immutable";
-import { IconLoader } from "@opal/loaders";
 import {
   BasicModalFooter,
   Button,
-  CodePanel,
   InputTextArea,
-  LineItemButton,
   MessageCard,
   Modal,
   Table,
   Text,
   type TableColumn,
 } from "@opal/components";
-import { InputVertical, Section, SplitCard, toast } from "@opal/layouts";
-import {
-  SvgBlocks,
-  SvgCheck,
-  SvgDownload,
-  SvgEye,
-  SvgFileText,
-  SvgX,
-} from "@opal/icons";
-import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
+import { InputVertical, Section, toast } from "@opal/layouts";
+import { SvgBlocks, SvgCheck, SvgDownload, SvgEye, SvgX } from "@opal/icons";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { downloadPluginVersion, reviewPluginVersion } from "@/lib/skills/api";
-import type {
-  SkillFileChange,
-  SkillReviewRequest,
-  SkillVersionPreview,
-} from "@/lib/skills/types";
-import type { SkillVersionFileResponse } from "@onyx-ai/shared/api";
-import { getLanguageFromPath } from "@/lib/codeHighlight/language";
-import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
-import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
-import { SKILL_MD } from "@/sections/customize/SkillBundleEditor";
-import {
-  firstLines,
-  MAX_SHOWN_LINES,
-} from "@/sections/customize/SkillFileView";
+import type { SkillReviewRequest } from "@/lib/skills/types";
+import { useVersionFiles } from "@/sections/skills/VersionFiles";
 import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
 
 type ReviewDecision = "approve" | "deny";
@@ -127,7 +104,12 @@ export default function SkillReviewRequests({
       weight: 26,
       truncate: true,
       cell: (name) => (
-        <Text font="main-ui-action" color="text-04" maxLines={1}>
+        <Text
+          font="main-ui-action"
+          color="text-04"
+          maxLines={1}
+          overflowTooltip
+        >
           {name ?? t("unnamedSkill")}
         </Text>
       ),
@@ -138,7 +120,7 @@ export default function SkillReviewRequests({
       title: t("columns.version"),
       weight: 26,
       cell: (_versionNumber, row) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {versionLabel(row)}
         </Text>
       ),
@@ -150,7 +132,7 @@ export default function SkillReviewRequests({
       weight: 24,
       truncate: true,
       cell: (email) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {email ?? versionCopy("unknownAuthor")}
         </Text>
       ),
@@ -161,7 +143,7 @@ export default function SkillReviewRequests({
       title: t("columns.saved"),
       weight: 20,
       cell: (savedAt) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
+        <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
           {format.dateTime(new Date(savedAt), {
             dateStyle: "medium",
             timeStyle: "short",
@@ -261,39 +243,19 @@ function SkillReviewModal({
   onClose,
 }: SkillReviewModalProps) {
   const t = useTranslations("skills.reviewRequests");
-  const versionCopy = useTranslations("skills.modals.versions");
   const versionLabel = useVersionLabel();
-  const [selected, setSelected] = useState(SKILL_MD);
   // The deny step asks for an optional reason before the denial.
   const [denying, setDenying] = useState(false);
   const [reason, setReason] = useState("");
   const name = request.name ?? t("unnamedSkill");
   const isUpdate = request.published_version_number !== null;
   const { skill_id: skillId, version_id: versionId } = request;
-  const preview = useSWRImmutable<SkillVersionPreview, Error>(
-    SWR_KEYS.pluginVersion(skillId, versionId),
-    errorHandlingFetcher
-  );
-  const changes = useSWRImmutable<SkillFileChange[], Error>(
-    isUpdate ? SWR_KEYS.pluginVersionChanges(skillId, versionId) : null,
-    errorHandlingFetcher
-  );
-  const error = preview.error ?? changes.error;
-  const ready = preview.data && (!isUpdate || changes.data);
+  const files = useVersionFiles({
+    pluginId: skillId,
+    versionId,
+    compare: isUpdate ? { kind: "published" } : null,
+  });
   const close = busy ? undefined : onClose;
-  const status = new Map(changes.data?.map((file) => [file.path, file.status]));
-  // A skill's preview lists only its supporting files, so its root SKILL.md
-  // comes first; a plugin's lists every file it has, a root SKILL.md included.
-  const isPlugin = Boolean(preview.data?.plugin);
-  const listed = [
-    ...(preview.data?.files ?? []),
-    ...(changes.data ?? []).filter((file) => file.status === "removed"),
-  ]
-    .map((file) => file.path)
-    .filter((path) => isPlugin || path !== SKILL_MD)
-    .sort();
-  const paths = isPlugin ? listed : [SKILL_MD, ...listed];
-  const shown = paths.includes(selected) ? selected : (paths[0] ?? SKILL_MD);
 
   const leaveDeny = busy ? undefined : () => setDenying(false);
 
@@ -352,64 +314,18 @@ function SkillReviewModal({
 
   return (
     <Modal open onOpenChange={(isOpen) => !isOpen && close?.()}>
-      <Modal.Content width="xl" height="lg">
+      <Modal.Content width="xl" height="full">
         <Modal.Header
           icon={SvgBlocks}
           title={name}
           description={versionLabel(request)}
           onClose={close}
         />
-        <Modal.Body>
-          {error ? (
-            <MessageCard
-              outerPadding={1}
-              innerPadding={1}
-              variant="error"
-              title={versionCopy("preview.loadError.title")}
-              description={
-                fetchErrorDetail(error) ?? versionCopy("loadError.description")
-              }
-            />
-          ) : ready ? (
-            <SplitCard
-              minHeight={32}
-              aside={
-                <Section gap={0.25} alignItems="stretch" height="auto">
-                  {paths.map((path) => {
-                    const change = status.get(path);
-                    return (
-                      <LineItemButton
-                        key={path}
-                        icon={SvgFileText}
-                        title={path}
-                        titleMaxLines={1}
-                        description={change && t(`changes.status.${change}`)}
-                        state={path === shown ? "selected" : "empty"}
-                        selectVariant="select-heavy"
-                        onClick={() => setSelected(path)}
-                      />
-                    );
-                  })}
-                </Section>
-              }
-            >
-              {status.get(shown) === "removed" ? (
-                <Text as="p" font="secondary-body" color="text-03">
-                  {t("files.removedNote")}
-                </Text>
-              ) : (
-                <FileView
-                  key={shown}
-                  path={shown}
-                  url={SWR_KEYS.pluginVersionFile(skillId, versionId, shown)}
-                />
-              )}
-            </SplitCard>
-          ) : (
-            <Section height="auto" className="min-h-40">
-              <IconLoader />
-            </Section>
-          )}
+        <Modal.Body height="full" gap={2} alignItems="stretch">
+          <Section flexDirection="row" justifyContent="end" height="auto">
+            {files.controls}
+          </Section>
+          {files.node}
         </Modal.Body>
         <Modal.Footer>
           <BasicModalFooter
@@ -441,7 +357,7 @@ function SkillReviewModal({
             submit={
               <Button
                 icon={SvgCheck}
-                disabled={busy || !ready}
+                disabled={busy || !files.ready}
                 onClick={() => onDecide("approve")}
               >
                 {t("approve.label")}
@@ -451,62 +367,5 @@ function SkillReviewModal({
         </Modal.Footer>
       </Modal.Content>
     </Modal>
-  );
-}
-
-interface FileViewProps {
-  path: string;
-  url: string;
-}
-
-/** A file's diff from the published version when that differs, else its
- * text, highlighted by its extension. Both stop at `MAX_SHOWN_LINES`. */
-function FileView({ path, url }: FileViewProps) {
-  const t = useTranslations("skills.reviewRequests.files");
-  const { data, error } = useSWRImmutable<SkillVersionFileResponse, Error>(
-    url,
-    errorHandlingFetcher
-  );
-  const [text, cut] = firstLines(data?.text ?? "");
-  const [publishedText, publishedCut] = firstLines(data?.published_text ?? "");
-  const lines = useCodeLines(text, getLanguageFromPath(path));
-  if (error) {
-    return (
-      <MessageCard
-        variant="error"
-        title={t("loadError")}
-        description={fetchErrorDetail(error) ?? undefined}
-      />
-    );
-  }
-  if (!data) return <IconLoader />;
-  if (data.text === null) {
-    return (
-      <Text as="p" font="secondary-body" color="text-03">
-        {t("notText")}
-      </Text>
-    );
-  }
-  return (
-    <>
-      {data.published_text !== null ? (
-        <DiffBody
-          title={path}
-          oldText={publishedText}
-          newText={text}
-          copyText={data.text}
-        />
-      ) : (
-        <CodePanel>
-          <CodePanel.Header title={path} copyText={data.text} />
-          <CodePanel.Lines lineNumbers lines={lines} />
-        </CodePanel>
-      )}
-      {(cut || publishedCut) && (
-        <Text as="p" font="secondary-body" color="text-03">
-          {t("truncated", { count: MAX_SHOWN_LINES })}
-        </Text>
-      )}
-    </>
   );
 }

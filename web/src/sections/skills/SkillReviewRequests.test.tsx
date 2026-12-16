@@ -133,16 +133,20 @@ describe("SkillReviewRequests", () => {
     expect(dialog).toHaveAccessibleDescription("v3 · Update from v2");
     // SKILL.md, which the preview does not list, opens first on its diff.
     expect(
-      within(dialog).getByRole("button", { name: /SKILL\.md/ })
-    ).toBeVisible();
+      within(dialog).getByRole("treeitem", { name: /SKILL\.md/ })
+    ).toHaveTextContent("Modified");
     expect(await within(dialog).findByText("New step.")).toBeVisible();
     expect(within(dialog).getByText("Old step.")).toBeVisible();
 
-    await user.click(within(dialog).getByRole("button", { name: /chart\.py/ }));
+    await user.click(
+      within(dialog).getByRole("treeitem", { name: /chart\.py/ })
+    );
     expect(await within(dialog).findByText("plot()")).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: /old\.csv/ }));
+    await user.click(
+      within(dialog).getByRole("treeitem", { name: /old\.csv/ })
+    );
     expect(
-      within(dialog).getByText("This version removes this file.")
+      within(dialog).getByText("This file is not in this version.")
     ).toBeVisible();
     expect(
       within(dialog).getByRole("button", { name: "Download ZIP" })
@@ -161,7 +165,10 @@ describe("SkillReviewRequests", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("license: MIT")).toBeVisible();
     expect(
-      within(dialog).getByRole("button", { name: /templates\/report\.md/ })
+      within(dialog).getByRole("treeitem", { name: "templates" })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(dialog).getByRole("treeitem", { name: "report.md" })
     ).toBeVisible();
     expect(mockFetch).not.toHaveBeenCalledWith(
       "/api/plugins/skill-1/versions/version-1/changes"
@@ -200,16 +207,20 @@ describe("SkillReviewRequests", () => {
     );
 
     const dialog = await screen.findByRole("dialog");
-    // A root SKILL.md the plugin has opens first and is listed once.
+    // A root SKILL.md the plugin has opens first and is listed once, beside
+    // the one in the notes folder.
     expect(
       await within(dialog).findByText("The plugin's root skill.")
     ).toBeVisible();
     expect(
-      within(dialog).getAllByRole("button", { name: /^SKILL\.md/ })
-    ).toHaveLength(1);
-    expect(
-      within(dialog).getByRole("button", { name: /skills\/notes\/SKILL\.md/ })
+      within(dialog).getByRole("region", { name: "SKILL.md" })
     ).toBeVisible();
+    expect(
+      within(dialog).getAllByRole("treeitem", { name: "SKILL.md" })
+    ).toHaveLength(2);
+    expect(
+      within(dialog).getByRole("treeitem", { name: "notes" })
+    ).toHaveAttribute("aria-expanded", "true");
   });
 
   it("shows at most 2,000 lines of a long file", async () => {

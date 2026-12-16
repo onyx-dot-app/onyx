@@ -133,6 +133,8 @@ type DetailOverviewProps = {
         text: string | null;
         label?: string | RichStr;
       };
+      /** Sections under the description, in its column. */
+      children?: ReactNode;
       main?: never;
     }
   | {
@@ -140,6 +142,7 @@ type DetailOverviewProps = {
        * fields the user edits in place. */
       main: ReactNode;
       description?: never;
+      children?: never;
     }
 );
 
@@ -148,6 +151,7 @@ export function DetailOverview({
   main,
   facts,
   footer,
+  children,
 }: DetailOverviewProps) {
   const t = useTranslations("customize.detail");
   const factsCard = <FactsCard facts={facts} footer={footer} />;
@@ -158,19 +162,22 @@ export function DetailOverview({
   return (
     <DetailColumns
       main={
-        <DetailSection
-          title={typeof label === "string" ? label : t("description")}
-        >
-          <DetailSectionRow label={label}>
-            <Text
-              as="p"
-              font="main-ui-body"
-              color={description.text ? "text-04" : "text-03"}
-            >
-              {description.text || t("noDescription")}
-            </Text>
-          </DetailSectionRow>
-        </DetailSection>
+        <>
+          <DetailSection
+            title={typeof label === "string" ? label : t("description")}
+          >
+            <DetailSectionRow label={label}>
+              <Text
+                as="p"
+                font="main-ui-body"
+                color={description.text ? "text-04" : "text-03"}
+              >
+                {description.text || t("noDescription")}
+              </Text>
+            </DetailSectionRow>
+          </DetailSection>
+          {children}
+        </>
       }
       facts={factsCard}
     />

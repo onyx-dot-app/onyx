@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, MessageCard, Text } from "@opal/components";
+import { Button, MessageCard, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
-import { SvgChevronDown, SvgDownload, SvgEdit, SvgHistory } from "@opal/icons";
+import { SvgDownload, SvgEdit, SvgHistory } from "@opal/icons";
 import {
   composeSkillMarkdown,
   parseSkillMarkdown,
@@ -25,6 +25,7 @@ import type {
   SkillVersion,
 } from "@/lib/skills/types";
 import { type InstructionsDisplayMode } from "@/sections/skills/InstructionsDisplayModeToggle";
+import SkillVersionPicker from "@/sections/skills/SkillVersionPicker";
 import useSkillVersionActions from "@/sections/skills/useSkillVersionActions";
 import SkillBundleEditor, {
   bundleFiles,
@@ -199,11 +200,6 @@ export default function SkillContentsTab({
           SWR_KEYS.pluginVersionFile(edit.detail.id, filesVersionId, path)
       : fileUrl;
 
-  function versionName(version: SkillVersion): string {
-    return version.id === edit?.detail.current_version_id
-      ? t("currentVersion", { number: version.version_number })
-      : versionsCopy("versionLabel", { number: version.version_number });
-  }
   const preview = editing
     ? (() => {
         const parsed = parseSkillMarkdown(text);
@@ -365,33 +361,13 @@ export default function SkillContentsTab({
                         height="auto"
                         gap={1}
                       >
-                        <Dropdown align="start" width={80}>
-                          <Dropdown.Trigger asChild>
-                            <Button
-                              prominence="secondary"
-                              rightIcon={SvgChevronDown}
-                              aria-label={t("versionPicker")}
-                            >
-                              {versionName(shownVersion)}
-                            </Button>
-                          </Dropdown.Trigger>
-                          <Dropdown.Data
-                            label={t("versionPicker")}
-                            items={edit.versions.map((version) => ({
-                              kind: "option" as const,
-                              value: version.id,
-                              title: versionsCopy("versionLabel", {
-                                number: version.version_number,
-                              }),
-                              tag: versionActions.badges(version),
-                              description: versionActions.details(version),
-                            }))}
-                            value={shownVersion.id}
-                            onSelect={(option) =>
-                              edit.onVersionChange(option.value)
-                            }
-                          />
-                        </Dropdown>
+                        <SkillVersionPicker
+                          versions={edit.versions}
+                          shown={shownVersion}
+                          currentVersionId={edit.detail.current_version_id}
+                          labels={versionActions}
+                          onPick={edit.onVersionChange}
+                        />
                         {!viewingOlder && versionActions.publishControl}
                         {!viewingOlder && versionActions.reviewNotice}
                       </Section>

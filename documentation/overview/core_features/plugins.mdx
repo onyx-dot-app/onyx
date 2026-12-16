@@ -40,7 +40,7 @@ Each Customize page is a catalog. The filter row under the title has **Discover*
 - **Created by you** lists the items that you added, also after you publish them, 12 to a page.
 - Each item is a card with an icon, a name and a description. Click the card to open the item on its own page. The right end of the card shows your state, for example **\+** to install it, or **...** with **Uninstall** when it is installed. For all the states, see the tables for [skills](/overview/core_features/skills#browse-and-inspect-skills), [plugins](#install-or-uninstall-a-plugin) and [integrations](#connect-an-integration).
 
-The sidebar lists the items that you installed from the open page under **Installed**. To search them, point to **Installed**, then click the search icon. Click an item to open it. An item opens on its own page. The path at the top, for example **Plugins > GitHub**, takes you back.
+The sidebar lists the items that you installed from the open page under **Installed**. To search them, point to **Installed**, then click the search icon. Click an item to open it. An item opens on its own page. The path at the top, for example **Integrations > GitHub**, takes you back. A plugin page has the **Plugins** link in its place.
 
 A plugin that holds only a `SKILL.md` at its root is not on this page. It is on the **Skills** page. Open a plugin that needs integrations to see how many of them you can use, for example **3 of 5 integrations available** on its **Overview** tab. Use the search box to find a plugin by name. Click **Marketplaces** next to **Add** to see, sync, add or delete your marketplaces. An admin also has a settings button next to **Add** that opens **Admin Panel → Plugins**. Each skill of a plugin has the name `plugin:skill`, for example `review-kit:review`. When two plugins that you have on have the same name, each skill also gets its source in front, for example `acme-tools:review-kit:review`. If two skills still have the same name, both load. One of them gets a suffix of 6 characters, for example `acme-tools:review-kit:review-3f9a1c`.
 
@@ -56,14 +56,21 @@ The **Skills** page lists each skill, and the **Integrations** page lists each i
   alt="The Plugins page of Customize on Discover, with the From your organization section and an installed plugin in the Installed list"
 />
 
-Click a plugin to open it. The plugin page has these tabs. A tab with nothing to show does not appear.
+Click a plugin to open it. The **Plugins** link at the top takes you back to the list, with your search and filters. The plugin page has these tabs. A tab with nothing to show does not appear.
 
 | Tab | What it shows |
 | --- | --- |
-| **Overview** | The description and these facts, when they apply: **Owner**; **Source**, where the plugin comes from; **Audience**, who gets it; **Groups**, the groups that have access; **Integrations**, how many of the needed integrations you can use; and for an uploaded plugin, the version in `plugin.json`, the author, the homepage, the license and the parts that Onyx does not use. |
-| **Skills** | The skills of the plugin. Click a skill to read its instructions and supporting files. Click a file, or a link to it in `SKILL.md`, to see its text. The path at the top, for example **Plugins > eng-onboarding > first-week-plan**, takes you back to the plugin. A skill installs and uninstalls with its plugin, so its page has **Install plugin** or **Uninstall plugin**. Under the name, **Part of** links to the plugin. The **Overview** tab shows **Use in chat**, the name that picks the skill in chat, with a copy button. |
+| **Overview** | The description, the first five skills and the first three needed integrations. **Show all** opens the tab with the full list. Beside them are these facts, when they apply: **Owner**; **Source**, where the plugin comes from; **Audience**, who gets it; **Groups**, the groups that have access; **Integrations**, how many of the needed integrations you can use; and for an uploaded plugin, the version in `plugin.json`, the author, the homepage, the license and the parts that Onyx does not use. A plugin with one skill that chat offers also shows **Use in chat**, the name that picks that skill in chat, with a copy button. |
+| **Skills** | The skills of the plugin. Click a skill to read its instructions and supporting files. Click a file, or a link to it in `SKILL.md`, to see its text. The link at the top, with the name of the plugin, takes you back to the plugin. A skill installs and uninstalls with its plugin, so its page has **Install plugin** or **Uninstall plugin**. Under the name, **Part of** links to the plugin. The **Overview** tab shows **Use in chat**, the name that picks the skill in chat, with a copy button. |
 | **Integrations** | The integrations that an uploaded plugin needs, each with your state and one action. The count in the tab counts each integration, also one that Onyx does not support. |
-| **Versions** | The versions of a plugin that you own or can edit, with the version in `plugin.json`, the author and the date. **Restore** copies an older version into a new version. |
+| **Files** | The files of a plugin that you own or can edit, in a folder tree. The tab opens on the current version. To see the files of another version, select it in the version list above the tree. Click a folder to open or close it. Click a file to see its text beside the tree. A markdown file opens rendered, and **Raw markdown** above the text shows its source. A JSON file that is on one line shows with one field on each line. To make the tree wider or narrower, drag the divider between the tree and the text. **Download ZIP** downloads the version that you see. |
+| **Versions** | The versions of a plugin that you own or can edit, with the version in `plugin.json`, the author and the date. **Restore** copies an older version into a new version. The **...** menu of a version has **View files** and **Download ZIP**. An older version also has **Compare with current**, which shows what that version adds, changes and removes from the current version. |
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/plugins/version_compare.webp"
+  alt="The compare dialog of a plugin version, with Modified under each changed file and the diff of plugin.json"
+/>
 
 If you own or can edit the plugin, the page header has **Share**, and the **Versions** tab has **Upload New Version**. If you are an admin, the gear icon opens the plugin in **Admin Panel → Plugins**. If you can delete the plugin, the trash icon deletes it after you confirm. You can delete a plugin that you added, until it is published. Only a user with the organization-wide `manage:plugins` permission can delete a published plugin.
 
