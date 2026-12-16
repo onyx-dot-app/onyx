@@ -123,6 +123,7 @@ test("shows the audience, marketplace and version of each skill, with no groups 
   const row = screen.getByRole("row", { name: "Open weekly-report" });
   // Audience says Required; the name has no Required badge.
   expect(within(row).getAllByText("Required", { exact: true })).toHaveLength(1);
+  expect(within(row).getByText(published.description)).toBeVisible();
   // Group access shows only on the skill's own page.
   expect(within(row).queryByText(/Sales/)).toBeNull();
   expect(within(row).getByText("Made by members")).toBeVisible();
@@ -133,6 +134,21 @@ test("shows the audience, marketplace and version of each skill, with no groups 
   // An owner-only skill names its owner.
   expect(within(other).getByText("other@example.com")).toBeVisible();
   expect(within(other).queryByText("Only the owner")).toBeNull();
+});
+
+test("a skill with errors says Has errors, as the other pages do", async () => {
+  const broken = customFixture({
+    id: "broken",
+    name: "broken",
+    is_valid: false,
+  });
+  renderTable([broken]);
+  const row = screen.getByRole("row", { name: "Open broken" });
+  const badge = within(row).getByText("Has errors");
+  await setupUser().hover(badge);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "This skill's current version has errors"
+  );
 });
 
 test("the footer shows only the pages, and the bar counts the selection", async () => {
@@ -198,11 +214,13 @@ test("an owner gets no Share for a plugin of a personal marketplace", async () =
   ).not.toBeInTheDocument();
 });
 
-test("at phone width a row shows only the name and menu", () => {
+test("at phone width a row shows the name, its audience in place of the description, and the menu", () => {
   mockIsMobile = true;
   renderTable([published]);
   const row = screen.getByRole("row", { name: "Open weekly-report" });
   expect(within(row).getByText("weekly-report")).toBeVisible();
+  expect(within(row).getByText("Required", { exact: true })).toBeVisible();
+  expect(within(row).queryByText(published.description)).toBeNull();
   expect(
     within(row).getByRole("button", { name: "More for weekly-report" })
   ).toBeInTheDocument();

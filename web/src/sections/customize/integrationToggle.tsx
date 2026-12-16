@@ -50,23 +50,20 @@ export function integrationToggle(
   focusRef: RefObject<HTMLSpanElement | null>,
   labels: IntegrationToggleLabels
 ): HeaderPrimary | undefined {
+  if (connection.kind === "none") return undefined;
+  // Both labels: while a request is in flight, the button keeps the label of
+  // the action that was clicked, though the refresh can change the kind.
+  const toggle = {
+    onLabel: labels.disconnect,
+    offLabel: labels.connect,
+    onAriaLabel: labels.disconnectAria,
+    offAriaLabel: labels.connectAria,
+    pending: connection.busy,
+  };
   if (connection.kind === "connect")
-    return {
-      on: false,
-      offLabel: labels.connect,
-      ariaLabel: labels.connectAria,
-      pending: connection.busy,
-      onClick: connection.connect,
-      focusRef,
-    };
-  if (connection.kind !== "connected" || connection.required) return undefined;
+    return { ...toggle, on: false, onClick: connection.connect, focusRef };
+  if (connection.required) return undefined;
   if (connection.usedByPlugins.length > 0)
     return { reason: <UsedByText plugins={connection.usedByPlugins} /> };
-  return {
-    on: true,
-    onLabel: labels.disconnect,
-    ariaLabel: labels.disconnectAria,
-    pending: connection.disconnecting,
-    onClick: connection.disconnect,
-  };
+  return { ...toggle, on: true, onClick: connection.disconnect };
 }

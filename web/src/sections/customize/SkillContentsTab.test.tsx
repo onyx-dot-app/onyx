@@ -397,6 +397,23 @@ describe("SkillContentsTab divider", () => {
     expect(width()).toBe(start + 64);
   });
 
+  it("resizes from the keyboard after a click on the divider", async () => {
+    const user = setupUser();
+    render(<Harness />);
+    const divider = screen.getByRole("separator", {
+      name: "Resize the file tree",
+    });
+    Object.assign(divider, { setPointerCapture: () => undefined });
+    const width = () => Number(divider.getAttribute("aria-valuenow"));
+    const start = width();
+
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 1, clientX: 200 });
+    fireEvent.pointerUp(divider, { pointerId: 1, clientX: 200 });
+    expect(divider).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(width()).toBe(start + 16);
+  });
+
   // jsdom has no native drag, so the test checks what stops it: the drag's
   // pointerdown cancels its default and drops the double-click's selection.
   it("drags again after a double-click resets the divider", async () => {

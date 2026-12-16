@@ -17560,8 +17560,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "Pending review",
-        "invalid": "Not valid"
+        "pending": "Pending review"
       },
       "menu": {
         "label": "More for {name}",

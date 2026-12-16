@@ -38,6 +38,7 @@ import { searchItems } from "@/lib/customize/catalog";
 import { canManageSkill, hasUnpublishedChanges } from "@/lib/skills/sharing";
 import {
   useAdminRowMenu,
+  useSkillStatusBadge,
   type PluginEnablement,
   type PluginNoun,
 } from "@/lib/skills/hooks";
@@ -222,6 +223,7 @@ export default function AdminSkillsTable({
     noun,
   });
   const tagCopy = useTranslations("customize.skills.tag");
+  const statusBadge = useSkillStatusBadge();
   const cardCopy = useTranslations("cards");
   const sourceCopy = useTranslations("customize.skills");
   const { isMobile } = useScreenSize();
@@ -305,19 +307,20 @@ export default function AdminSkillsTable({
         <AdminNameCell
           icon={skillIcon(skill)}
           title={name}
-          description={withPlugin(skill)}
+          // A phone has no Audience column, so the audience takes the
+          // description's line.
+          description={isMobile ? audience.label(skill) : withPlugin(skill)}
           badge={
             // Audience says when a skill is Required.
-            skill.is_valid === false
-              ? { title: tagCopy("invalid"), color: "error" }
-              : skill.pending_version_number !== null
-                ? { title: tagCopy("pending"), color: "warning" }
-                : hasUnpublishedChanges(skill)
-                  ? {
-                      title: cardCopy("skill.tags.unpublished.label"),
-                      color: "warning",
-                    }
-                  : undefined
+            statusBadge(skill) ??
+            (skill.pending_version_number !== null
+              ? { title: tagCopy("pending"), color: "warning" }
+              : hasUnpublishedChanges(skill)
+                ? {
+                    title: cardCopy("skill.tags.unpublished.label"),
+                    color: "warning",
+                  }
+                : undefined)
           }
         />
       ),

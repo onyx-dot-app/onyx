@@ -164,14 +164,14 @@ export default function CustomizeIntegrationPage({
                   kind: "connected",
                   required: access.required,
                   usedByPlugins: integration.used_by_plugins,
-                  disconnecting: disconnection.disconnecting,
+                  busy: connection.busy || disconnection.disconnecting,
                   disconnect: disconnection.disconnect,
                 }
               : // The status line gives the reason when Connect cannot help.
                 canConnect(integration)
                 ? {
                     kind: "connect",
-                    busy: connection.busy,
+                    busy: connection.busy || disconnection.disconnecting,
                     connect: connection.connect,
                   }
                 : { kind: "none" },

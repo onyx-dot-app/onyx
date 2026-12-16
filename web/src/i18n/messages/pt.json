@@ -17560,8 +17560,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "Aguardando revisão",
-        "invalid": "Inválida"
+        "pending": "Aguardando revisão"
       },
       "menu": {
         "label": "Mais opções de {name}",

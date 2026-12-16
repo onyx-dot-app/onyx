@@ -17560,8 +17560,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "待审核",
-        "invalid": "无效"
+        "pending": "待审核"
       },
       "menu": {
         "label": "{name} 的更多操作",
