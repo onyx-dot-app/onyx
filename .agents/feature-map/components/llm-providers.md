@@ -269,7 +269,11 @@ credential chain, an endpoint, a file path, a proxy, TLS trust or the runtime
 or that the server process already sets are dropped at call time, refused by
 `temporary_env_and_lock`, and refused with a 400 on provider save and test
 (`unsafe_custom_config_problems`). The same check refuses Vertex credentials
-that read a local file, run a program, or send a token to a non-Google host.
+that read a local file, run a program, or send a request to a host other than
+Google or the AWS instance metadata service
+(`natural_language_processing/vertex_auth.py:validate_vertex_credentials`).
+The Vertex image provider and Vertex embeddings run the same check before they
+use the credentials.
 
 **Model catalog.** `llm/model_catalog.py` is the source for prices, limits and
 capabilities. It fetches each provider's `price_table/<provider>.json` from the

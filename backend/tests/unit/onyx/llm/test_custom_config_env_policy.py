@@ -11,10 +11,10 @@ from onyx.llm.constants import LlmProviderNames
 from onyx.llm.custom_config_mapping import (
     is_injectable_env_key,
     unsafe_custom_config_problems,
-    validate_vertex_credentials,
 )
 from onyx.llm.model_request import UserMessage
 from onyx.llm.multi_llm import LitellmLLM, temporary_env_and_lock
+from onyx.natural_language_processing.vertex_auth import validate_vertex_credentials
 
 _CREDENTIAL_CHAIN_CONFIG = {
     "AWS_WEB_IDENTITY_TOKEN_FILE": "/var/run/secrets/token",
@@ -162,7 +162,28 @@ _AWS_EXTERNAL_ACCOUNT = {
     "credentials",
     [
         {"type": "service_account", "private_key": "key"},
+        {
+            "type": "service_account",
+            "private_key": "key",
+            "token_uri": "https://oauth2.googleapis.com/token",
+            "universe_domain": "googleapis.com",
+        },
+        {"type": "authorized_user", "token_uri": "https://oauth2.googleapis.com/token"},
         _AWS_EXTERNAL_ACCOUNT,
+        {
+            **_AWS_EXTERNAL_ACCOUNT,
+            "service_account_impersonation_url": "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/sa@p.iam.gserviceaccount.com:generateAccessToken",
+            "aws_access_key_id": "akid",
+            "aws_secret_access_key": "secret",
+            "aws_region_name": "us-east-1",
+        },
+        {
+            **_AWS_EXTERNAL_ACCOUNT,
+            "credential_source": {
+                **_AWS_EXTERNAL_ACCOUNT["credential_source"],
+                "imdsv2_session_token_url": "http://[fd00:ec2::254]/latest/api/token",
+            },
+        },
     ],
 )
 def test_vertex_credentials_accepted(credentials: dict[str, Any]) -> None:
@@ -207,6 +228,62 @@ def test_vertex_credentials_accepted(credentials: dict[str, Any]) -> None:
                     "url": "http://10.0.0.1/creds",
                 },
             }
+        ),
+        json.dumps(
+            {
+                **_AWS_EXTERNAL_ACCOUNT,
+                "token_url": "https://127.0.0.1\\@sts.googleapis.com/v1/token",
+            }
+        ),
+        json.dumps(
+            {
+                **_AWS_EXTERNAL_ACCOUNT,
+                "token_url": "https://user@sts.googleapis.com/v1/token",
+            }
+        ),
+        json.dumps(
+            {**_AWS_EXTERNAL_ACCOUNT, "token_url": "https://sts.googleapis.com:8443/t"}
+        ),
+        json.dumps(
+            {
+                **_AWS_EXTERNAL_ACCOUNT,
+                "credential_source": {
+                    **_AWS_EXTERNAL_ACCOUNT["credential_source"],
+                    "url": "http://127.0.0.1\\@169.254.169.254/latest/meta-data",
+                },
+            }
+        ),
+        json.dumps(
+            {
+                **_AWS_EXTERNAL_ACCOUNT,
+                "credential_source": {
+                    **_AWS_EXTERNAL_ACCOUNT["credential_source"],
+                    "region_url": "https://169.254.169.254/latest/meta-data",
+                },
+            }
+        ),
+        json.dumps(
+            {
+                **_AWS_EXTERNAL_ACCOUNT,
+                "credential_source": {
+                    "certificate": {"use_default_certificate_config": True},
+                },
+            }
+        ),
+        json.dumps({**_AWS_EXTERNAL_ACCOUNT, "aws_profile_name": "default"}),
+        json.dumps(
+            {**_AWS_EXTERNAL_ACCOUNT, "aws_sts_endpoint": "https://127.0.0.1/sts"}
+        ),
+        json.dumps({**_AWS_EXTERNAL_ACCOUNT, "universe_domain": "example.com"}),
+        json.dumps(
+            {
+                "type": "service_account",
+                "private_key": "key",
+                "token_uri": "https://127.0.0.1/token",
+            }
+        ),
+        json.dumps(
+            {"type": "authorized_user", "token_uri": "http://oauth2.googleapis.com/t"}
         ),
     ],
 )

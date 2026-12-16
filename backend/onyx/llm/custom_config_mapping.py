@@ -7,11 +7,9 @@ only, default on) and the key is a provider credential name (see
 ``is_injectable_env_key``), dropped otherwise.
 """
 
-import json
 import os
 import re
 from typing import Any
-from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict
 
@@ -41,6 +39,7 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_LOCATION_KWARG,
     VERTEX_PROJECT_KWARG,
 )
+from onyx.natural_language_processing.vertex_auth import validate_vertex_credentials
 
 _BEDROCK_CUSTOM_CONFIG_KWARGS: dict[str, str] = {
     AWS_REGION_NAME_KWARG: AWS_REGION_NAME_KWARG,
@@ -165,68 +164,6 @@ def is_injectable_env_key(key: str) -> bool:
         and key.endswith(_INJECTABLE_ENV_KEY_SUFFIXES)
         and not is_denied_env_key(key)
     )
-
-
-_GOOGLE_STS_HOST = "sts.googleapis.com"
-_GOOGLE_IAM_CREDENTIALS_HOST = "iamcredentials.googleapis.com"
-_AWS_METADATA_HOSTS = frozenset({"169.254.169.254", "fd00:ec2::254"})
-_AWS_METADATA_URL_KEYS = ("url", "region_url", "imdsv2_session_token_url")
-
-
-def _url_host(value: object) -> str | None:
-    if not isinstance(value, str):
-        return None
-    parsed = urlparse(value)
-    return parsed.hostname if parsed.scheme == "https" else None
-
-
-def validate_vertex_credentials(value: str) -> None:
-    """Refuse Vertex credentials that make the server read a local file, run
-    a program, or send a server-held token to a host other than Google.
-    LiteLLM treats a string that names an existing path as a file to read."""
-    try:
-        credentials = json.loads(value)
-    except ValueError:
-        raise ValueError("vertex_credentials must be the JSON of a credential")
-    if not isinstance(credentials, dict):
-        raise ValueError("vertex_credentials must be a JSON object")
-    if credentials.get("type") != "external_account":
-        return
-
-    if _url_host(credentials.get("token_url")) != _GOOGLE_STS_HOST:
-        raise ValueError(
-            f"vertex_credentials token_url must use https://{_GOOGLE_STS_HOST}"
-        )
-    impersonation_url = credentials.get("service_account_impersonation_url")
-    if (
-        impersonation_url is not None
-        and _url_host(impersonation_url) != _GOOGLE_IAM_CREDENTIALS_HOST
-    ):
-        raise ValueError(
-            "vertex_credentials service_account_impersonation_url must use "
-            f"https://{_GOOGLE_IAM_CREDENTIALS_HOST}"
-        )
-    source = credentials.get("credential_source")
-    if not isinstance(source, dict):
-        raise ValueError("vertex_credentials credential_source must be an object")
-    if "file" in source or "executable" in source:
-        raise ValueError(
-            "vertex_credentials may not read a local file or run a program"
-        )
-    environment_id = source.get("environment_id")
-    is_aws = isinstance(environment_id, str) and environment_id.startswith("aws")
-    if "url" in source and not is_aws:
-        raise ValueError("vertex_credentials may not fetch a credential from a URL")
-    for key in _AWS_METADATA_URL_KEYS:
-        if key not in source:
-            continue
-        url = source[key]
-        host = urlparse(url).hostname if isinstance(url, str) else None
-        if host not in _AWS_METADATA_HOSTS:
-            raise ValueError(
-                f"vertex_credentials credential_source {key} must be the AWS "
-                "instance metadata service"
-            )
 
 
 class CustomConfigMapping(BaseModel):
