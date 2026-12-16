@@ -1147,6 +1147,7 @@ class ChatFeatureState(BaseModel):
     gathered_documents: list[SearchDoc]
     chat_files: list[SavedChatFile]
     has_called_search_tool: bool
+    ends_empty_to_wait: bool = False
     search_context: SearchContext
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
     # As `SavedAgentContext.agent_type`.

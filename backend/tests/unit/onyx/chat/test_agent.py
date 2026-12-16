@@ -29,6 +29,7 @@ from onyx.agents.tool_execution import NO_TOOL_CAN_RUN_RESULT
 from onyx.agents.tools import ToolInvocation
 from onyx.chat.agent import ChatFeature
 from onyx.chat.emitter import Emitter
+from onyx.chat.errors import EmptyLLMResponseError
 from onyx.chat.models import (
     ChatMessageMetadata,
     ContextDocuments,
@@ -83,6 +84,7 @@ from onyx.server.query_and_chat.streaming_models import (
     OverallStop,
     Packet,
 )
+from onyx.tools.constants import AGENT_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import CapabilityEntry, ToolContext
 from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
@@ -1567,3 +1569,42 @@ def test_resumed_run_adds_only_new_documents_after_whole_list_steps() -> None:
     assert projection.answer == (
         "See [[2]](https://example.com/b) and [[3]](https://example.com/c)."
     )
+
+
+@pytest.mark.parametrize("start_failed", [False, True])
+def test_a_root_ends_empty_to_wait_only_after_an_agent_starts(
+    start_failed: bool,
+) -> None:
+    """An empty ending waits for the agents that the response started, also
+    after the run resumes from its saved state. A failed start starts no
+    agent, so an empty ending stays an empty answer."""
+    _, feature = chat_agent(ScriptedLLM([]), [EchoTool()])
+    spawn = ToolCall(id="spawn", name=AGENT_TOOL_NAME, arguments={})
+    feature._after_step(
+        StepResult(
+            step=AgentStep(index=0, limit=3),
+            message=AssistantMessage(content=[spawn]),
+            tool_results=(
+                ToolResultMessage(
+                    tool_call_id="spawn",
+                    tool_name=AGENT_TOOL_NAME,
+                    content="Started",
+                    is_error=start_failed,
+                ),
+            ),
+            options=GenerationOptions(),
+        )
+    )
+    _, resumed = chat_agent(ScriptedLLM([]), [EchoTool()])
+    resumed.restore_state(feature.capture_state().model_dump(mode="json"))
+    empty = StepResult(
+        step=AgentStep(index=1, limit=3),
+        message=AssistantMessage(content=[]),
+        tool_results=(),
+        options=GenerationOptions(),
+    )
+    if start_failed:
+        with pytest.raises(EmptyLLMResponseError):
+            resumed._after_step(empty)
+    else:
+        assert resumed._after_step(empty) is False

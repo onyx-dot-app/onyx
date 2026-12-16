@@ -386,7 +386,7 @@ class ChatFeature(AgentFeature):
         # The reason a Stop hook gave, for the next step's input.
         self._stop_hook_reason: str | None = None
         # A root that started agents can end its response with no text to wait
-        # for them: their results start its next response.
+        # for them: their results start its next response. Failed starts don't count.
         self._ends_empty_to_wait = False
         self._is_subagent = is_subagent
         self.search_passage_cache: SearchPassageCache = {}
@@ -753,6 +753,7 @@ class ChatFeature(AgentFeature):
             gathered_documents=list(self.gathered_documents.values()),
             chat_files=[SavedChatFile.capture(file) for file in self.chat_files],
             has_called_search_tool=self.has_called_search_tool,
+            ends_empty_to_wait=self._ends_empty_to_wait,
             search_context=self.search_context,
             code_cells=self.code_cells.saved() if self.code_cells is not None else [],
             agent_type=None if self.definition is None else self.definition.address,
@@ -769,6 +770,7 @@ class ChatFeature(AgentFeature):
         }
         self.chat_files = [file.restore() for file in saved.chat_files]
         self.has_called_search_tool = saved.has_called_search_tool
+        self._ends_empty_to_wait = saved.ends_empty_to_wait
         if self.code_cells is not None:
             self.code_cells.restore(saved.code_cells)
 
@@ -1043,7 +1045,10 @@ class ChatFeature(AgentFeature):
             self.sandbox_turn.tool_files.offer(tool_files)
         self._ends_empty_to_wait = self._ends_empty_to_wait or (
             not self._is_subagent
-            and any(part.tool_name in AGENT_START_TOOL_NAMES for part in parts)
+            and any(
+                part.tool_name in AGENT_START_TOOL_NAMES and not part.is_error
+                for part in parts
+            )
         )
         if not result.message.tool_calls and not result.message.text:
             if self._ends_empty_to_wait:
