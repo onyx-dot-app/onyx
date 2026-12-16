@@ -17314,7 +17314,7 @@
       },
       "sync": {
         "now": "Sincronizar agora",
-        "requested": "Sincronização de {name} iniciada.",
+        "requested": "{name} está sincronizando.",
         "failed": "Não foi possível iniciar a sincronização.",
         "lastSync": "Última sincronização {date}",
         "never": "Ainda não sincronizado",
@@ -17337,7 +17337,8 @@
       "loadFailed": "Não foi possível carregar os marketplaces.",
       "page": {
         "title": "Marketplaces",
-        "description": "Repositórios do GitHub que publicam plugins. Sincronize um para obter seus plugins mais recentes."
+        "description": "Repositórios do GitHub que publicam plugins. Sincronize um para obter seus plugins mais recentes.",
+        "descriptionWithLibraries": "De onde vêm os plugins: a biblioteca da organização, os membros dela, os marketplaces do GitHub e a Onyx."
       },
       "attention": {
         "failedTitle": "A última sincronização de {name} falhou"
@@ -17348,14 +17349,18 @@
         "save": "Salvar",
         "cancel": "Cancelar",
         "saved": "Acesso padrão salvo.",
-        "failed": "Não foi possível salvar o acesso padrão."
+        "failed": "Não foi possível salvar o acesso padrão.",
+        "libraryDescription": "A configuração de instalação de cada habilidade e plugin publicado que não tem configuração própria."
       },
       "replaceLogin": {
         "label": "Substituir login",
         "description": "Sincronize o repositório como você. O Onyx usa sua conexão do GitHub, se houver.",
         "done": "O Onyx agora sincroniza {name} como você.",
         "doneWithoutGithub": "O Onyx agora sincroniza {name} como você, mas você não conectou o GitHub. O Onyx só pode ler um repositório público. Conecte o GitHub em Integrações.",
-        "failed": "Não foi possível substituir o login."
+        "failed": "Não foi possível substituir o login.",
+        "confirmTitle": "Substituir o login de {name}?",
+        "confirmDescription": "A Onyx sincroniza este marketplace como {email}. Se você continuar, a Onyx o sincroniza como você. A Onyx usa sua conexão do GitHub, se você tiver uma.",
+        "confirmDescriptionNoLogin": "Se você continuar, a Onyx sincroniza este marketplace como você. A Onyx usa sua conexão do GitHub, se você tiver uma."
       },
       "remove": {
         "label": "Excluir",
@@ -17404,7 +17409,15 @@
         "notAvailable": "Indisponível para você"
       },
       "search": "Pesquisar marketplaces",
-      "copyLink": "Copiar link do GitHub"
+      "copyLink": "Copiar link do GitHub",
+      "library": {
+        "uploadOnly": "Somente uploads",
+        "managedByOnyx": "Gerenciada pela Onyx"
+      },
+      "viewPlugins": {
+        "label": "Ver em Plugins",
+        "row": "Ver os plugins de {name}"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {# plugin atualizado} other {# plugins atualizados}}",

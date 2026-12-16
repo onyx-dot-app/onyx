@@ -56,6 +56,12 @@ interface MarketplacesPagesProps {
   onView: (view: MarketplacesView) => void;
   onOpenPlugin: (pluginId: string) => void;
   onAdded: (marketplace: MarketplaceDetail) => void;
+  /** How many plugins the Plugins table lists for each value of its
+   * marketplace filter, for a list that also has the marketplaces that no one
+   * adds. `"loading"` while the plugins load. */
+  pluginCounts?: ReadonlyMap<string, number> | "loading";
+  /** Opens the Plugins table on one value of its marketplace filter. */
+  onViewPlugins?: (filter: string) => void;
 }
 
 /** The marketplaces of a Plugins page, each view a subpage under Plugins >
@@ -66,6 +72,8 @@ export default function MarketplacesPages({
   onView,
   onOpenPlugin,
   onAdded,
+  pluginCounts,
+  onViewPlugins,
 }: MarketplacesPagesProps) {
   const canCreate = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
@@ -96,7 +104,9 @@ export default function MarketplacesPages({
     <CustomizePanel
       trail={[pluginsCrumb]}
       title={t("page.title")}
-      description={t("page.description")}
+      description={t(
+        pluginCounts ? "page.descriptionWithLibraries" : "page.description"
+      )}
       header={{
         primary: canCreate
           ? {
@@ -105,12 +115,14 @@ export default function MarketplacesPages({
             }
           : undefined,
       }}
-      loading={false}
+      loading={pluginCounts === "loading"}
       error={false}
     >
       <MarketplacesTable
         list={list}
         onOpen={(row) => onView({ kind: "detail", id: row.id })}
+        pluginCounts={pluginCounts === "loading" ? undefined : pluginCounts}
+        onViewPlugins={onViewPlugins}
       />
     </CustomizePanel>
   );

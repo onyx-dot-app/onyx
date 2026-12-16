@@ -41,9 +41,6 @@ interface AdminNameCellProps {
   title: string | RichStr;
   description?: string | RichStr;
   badge?: BadgeProps | BadgeProps[];
-  /** Show a cut description in full in a tooltip. Turn it off where the
-   * row opens a page with the full text. @default true */
-  descriptionOverflowTooltip?: boolean;
 }
 
 /** The name cell of an admin table: the title and description on one line
@@ -54,7 +51,6 @@ export function AdminNameCell({
   title,
   description,
   badge,
-  descriptionOverflowTooltip = true,
 }: AdminNameCellProps) {
   return (
     <Section flexDirection="row" alignItems="center" gap={0.75} height="auto">
@@ -72,7 +68,6 @@ export function AdminNameCell({
           badge={badge}
           titleMaxLines={1}
           descriptionMaxLines={1}
-          descriptionOverflowTooltip={descriptionOverflowTooltip}
         />
       </div>
     </Section>
