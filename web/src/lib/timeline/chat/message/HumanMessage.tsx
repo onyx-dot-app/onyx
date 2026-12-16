@@ -20,7 +20,11 @@ import FileDisplay from "./FileDisplay";
 import { Hoverable } from "@opal/core";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
-import { userMessageParts, type StyledText } from "@/lib/chat/userMessageParts";
+import {
+  quoteRanges,
+  userMessageParts,
+  type StyledText,
+} from "@/lib/chat/userMessageParts";
 import { useIsSharedChat } from "@/lib/chat/hooks";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
@@ -141,7 +145,7 @@ export function HumanMessageBubble({
           fileName={part.fileName}
         />
       );
-    const inline = part.inline.map((run, runIndex) =>
+    const runs = part.inline.map((run, runIndex) =>
       "marks" in run ? (
         <StyledRun key={`text-${runIndex}`} run={run} />
       ) : (
@@ -162,6 +166,19 @@ export function HumanMessageBubble({
         </span>
       )
     );
+    // A quote is one inline box, so each of its lines gets the quote bar.
+    const inline: React.ReactNode[] = [];
+    let shown = 0;
+    for (const [start, end] of quoteRanges(part.inline)) {
+      inline.push(
+        ...runs.slice(shown, start),
+        <span key={`quote-${start}`} data-md-quote="">
+          {runs.slice(start, end)}
+        </span>
+      );
+      shown = end;
+    }
+    inline.push(...runs.slice(shown));
     return (
       <div key={index} className="whitespace-break-spaces">
         <Text
@@ -179,6 +196,8 @@ export function HumanMessageBubble({
   return (
     <div
       data-testid="human-message-bubble"
+      // The marks show without their delimiters (`content-editable.css`).
+      data-md-view=""
       // Inline code has the bubble's own fill, so it takes a lighter one here.
       className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5 [&_[data-md~=code]]:bg-background-tint-00"
       onCopy={(e) => {

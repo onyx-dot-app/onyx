@@ -1,4 +1,4 @@
-import { userMessageParts } from "@/lib/chat/userMessageParts";
+import { quoteRanges, userMessageParts } from "@/lib/chat/userMessageParts";
 
 function inline(
   text: string,
@@ -67,6 +67,25 @@ describe("userMessageParts", () => {
 
   it("starts a heading without the space after its hashes", () => {
     expect(inline("## Title")).toEqual([{ text: "Title", marks: "h2" }]);
+  });
+
+  it("groups the quoted lines that follow each other", () => {
+    const runs = inline("intro\n> a **b**\n> c\n\nafter\n> d");
+    expect(
+      quoteRanges(runs).map(([start, end]) =>
+        runs
+          .slice(start, end)
+          .map((run) => ("marks" in run ? run.text : run.name))
+          .join("")
+      )
+    ).toEqual(["a b\nc", "d"]);
+  });
+
+  it("keeps a task box as text", () => {
+    expect(inline("- [x] done")).toContainEqual({
+      text: "[x]",
+      marks: "task done",
+    });
   });
 
   it("carries a mark across a mention chip", () => {

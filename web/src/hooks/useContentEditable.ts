@@ -38,7 +38,13 @@ import {
   type PasteTile,
   type RichTileText,
 } from "@/lib/richInputTile";
-import { breakListLine, decorateMarks, toggleMark } from "@/lib/richInputMarks";
+import {
+  breakListLine,
+  decorateMarks,
+  indentListLine,
+  linkTarget,
+  toggleMark,
+} from "@/lib/richInputMarks";
 import {
   MENTION_TRIGGER,
   mentionKey,
@@ -423,6 +429,23 @@ export function useContentEditable({
     [pushUndoSnapshot, syncFromDOM, resize]
   );
 
+  const indentList = useCallback(
+    (outdent: boolean): boolean => {
+      const el = ref.current;
+      if (!el) return false;
+      const snapshot = captureSnapshot(el);
+      const result = indentListLine(el, outdent);
+      if (result === "moved") {
+        pushUndoSnapshot(snapshot);
+        syncFromDOM();
+        resize();
+      }
+      // In a list item, Tab never moves focus out of the input.
+      return result !== null;
+    },
+    [pushUndoSnapshot, syncFromDOM, resize]
+  );
+
   const handleInput = useCallback(
     (_event: React.SyntheticEvent<HTMLDivElement>): string => {
       if (isComposingRef.current) return messageRef.current;
@@ -551,6 +574,18 @@ export function useContentEditable({
         toggleInlineMark(mark.delimiter);
         return;
       }
+      // Tab moves a list item one level in, and Shift+Tab one level out.
+      // Outside a list, Tab moves focus as usual.
+      if (
+        event.key === "Tab" &&
+        !mod &&
+        !event.altKey &&
+        !event.isComposing &&
+        indentList(event.shiftKey)
+      ) {
+        event.preventDefault();
+        return;
+      }
       if (CARET_KEYS.has(event.key)) {
         lastEditKindRef.current = null;
       }
@@ -560,19 +595,47 @@ export function useContentEditable({
       lastEditKindRef.current = null;
     }
 
+    // A click in the input places the caret, so a link opens only with
+    // Ctrl or Cmd held.
+    function handleLinkClick(event: MouseEvent) {
+      if (!el || !(event.metaKey || event.ctrlKey)) return;
+      const href = linkTarget(el, event.target as Node | null);
+      if (!href) return;
+      event.preventDefault();
+      window.open(href, "_blank", "noopener,noreferrer");
+    }
+
+    // The CSS shows a link as one that a click opens while the key is down.
+    function trackFollowKey(event: KeyboardEvent) {
+      el?.toggleAttribute("data-follow-links", event.metaKey || event.ctrlKey);
+    }
+    function clearFollowKey() {
+      el?.removeAttribute("data-follow-links");
+    }
+
     el.addEventListener("beforeinput", handleBeforeInput);
     el.addEventListener("keydown", handleUndoKeys);
     el.addEventListener("mousedown", handleCaretMouseDown);
+    el.addEventListener("click", handleLinkClick);
+    window.addEventListener("keydown", trackFollowKey);
+    window.addEventListener("keyup", trackFollowKey);
+    window.addEventListener("blur", clearFollowKey);
     return () => {
       el.removeEventListener("beforeinput", handleBeforeInput);
       el.removeEventListener("keydown", handleUndoKeys);
       el.removeEventListener("mousedown", handleCaretMouseDown);
+      el.removeEventListener("click", handleLinkClick);
+      window.removeEventListener("keydown", trackFollowKey);
+      window.removeEventListener("keyup", trackFollowKey);
+      window.removeEventListener("blur", clearFollowKey);
+      clearFollowKey();
     };
   }, [
     performUndo,
     performRedo,
     noteEdit,
     toggleInlineMark,
+    indentList,
     syncFromDOM,
     resize,
     wrapperRef,

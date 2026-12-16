@@ -4,7 +4,7 @@ import { parseCodeFence, type CodeFence } from "@/lib/answerText/codeFence";
 import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
 import { TILE_PLACEHOLDER } from "@/lib/contentEditable";
-import { inlineMarks, markName, markRuns } from "@/lib/richInputMarks";
+import { inlineMarks, linkLabels, markRuns } from "@/lib/richInputMarks";
 
 type UserCode = { kind: "code"; text: string } & CodeFence;
 type Prose = { kind: "text"; start: number; text: string };
@@ -17,10 +17,8 @@ export interface StyledText {
   /** The target of a link, when it is an `http(s)` URL. */
   href?: string;
 }
-type Inline = StyledText | MentionRun;
+export type Inline = StyledText | MentionRun;
 type UserMessagePart = UserCode | { kind: "text"; inline: Inline[] };
-
-const LINK_SOURCE = /\[([^[\]]+)\]\(([^()\s]+)\)/g;
 
 /** Reads the marks of `runs` as the composer does, across the mentions, and
  * drops the delimiters. */
@@ -29,20 +27,8 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
     .map((run) => (typeof run === "string" ? run : TILE_PLACEHOLDER))
     .join("");
   const flags = inlineMarks(source);
-  // Only a link that the marks read as one: its `[` is a delimiter. An
-  // escaped `\[` or a label across lines is text, and a URL in it keeps
-  // its own target.
-  const labels = Array.from(source.matchAll(LINK_SOURCE))
-    .filter((match) =>
-      markName(flags[match.index] ?? 0)
-        .split(" ")
-        .includes("delimiter")
-    )
-    .map((match) => ({
-      start: match.index + 1,
-      end: match.index + 1 + (match[1] ?? "").length,
-      href: match[2] ?? "",
-    }));
+  // A URL in text that is not a label keeps its own target.
+  const labels = linkLabels(source, flags);
 
   const inline: Inline[] = [];
   let offset = 0;
@@ -68,6 +54,28 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
     }
   }
   return inline;
+}
+
+/** The ranges of `inline`, as a first index and an end index, that hold
+ * quoted lines one after the other. A view draws one bar beside each. The
+ * line breaks and the mentions between two quoted runs are in the range. */
+export function quoteRanges(inline: readonly Inline[]): [number, number][] {
+  const ranges: [number, number][] = [];
+  let start = -1;
+  let last = -1;
+  inline.forEach((run, index) => {
+    if ("marks" in run && run.marks.split(" ").includes("quote")) {
+      if (start < 0) start = index;
+      last = index;
+      return;
+    }
+    const joins = !("marks" in run) || (!run.marks && /^\n+$/.test(run.text));
+    if (start < 0 || joins) return;
+    ranges.push([start, last + 1]);
+    start = -1;
+  });
+  if (start >= 0) ranges.push([start, last + 1]);
+  return ranges;
 }
 
 const parser = unified().use(remarkParse);
