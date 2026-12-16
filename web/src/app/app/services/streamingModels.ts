@@ -53,6 +53,11 @@ export enum PacketType {
   POSTGRES_TOOL_START = "postgres_tool_start",
   POSTGRES_TOOL_DOCUMENTS = "postgres_tool_documents",
 
+  // Visuals: the guide step and one visual. The visual's arguments stream
+  // first as tool call argument deltas.
+  WIDGET_GUIDE_START = "widget_guide_start",
+  SHOW_WIDGET_START = "show_widget_start",
+
   // Reasoning packets
   REASONING_START = "reasoning_start",
   REASONING_DELTA = "reasoning_delta",
@@ -113,6 +118,9 @@ export const CODE_MODE_TOOL_TYPE = "execute_code";
 
 // tool_type of the argument deltas that stream an image generation prompt
 export const IMAGE_GENERATION_TOOL_TYPE = "generate_image";
+
+// tool_type of the argument deltas that stream a visual's title and code
+export const SHOW_WIDGET_TOOL_TYPE = "show_widget";
 
 // Basic Message Packets
 export interface UserMessage extends BaseObj {
@@ -427,6 +435,24 @@ export interface PostgresToolStart extends BaseObj {
   type: "postgres_tool_start";
   // The call's arguments, for the step's query summary.
   query?: PostgresToolQuery;
+}
+
+/** The guide step of a visual: the guide's modules that the model read. */
+export interface WidgetGuideStart extends BaseObj {
+  type: "widget_guide_start";
+  modules: string[];
+}
+
+/**
+ * A visual, once its call's arguments are complete, and on replay. `complete`
+ * is false when the run stopped during the call: `widget_code` is then the
+ * part that was written.
+ */
+export interface ShowWidgetStart extends BaseObj {
+  type: "show_widget_start";
+  title: string;
+  widget_code: string;
+  complete: boolean;
 }
 
 export interface PostgresToolDocuments extends BaseObj {
@@ -758,6 +784,12 @@ export type PostgresToolObj =
   | PostgresToolDocuments
   | SectionEnd
   | PacketError;
+export type WidgetGuideToolObj = WidgetGuideStart | SectionEnd | PacketError;
+export type ShowWidgetToolObj =
+  | ShowWidgetStart
+  | ToolCallArgumentDelta
+  | SectionEnd
+  | PacketError;
 export type PublishFilesToolObj =
   | PublishFilesStart
   | PublishFilesEnd
@@ -774,6 +806,8 @@ export type NewToolObj =
   | ExecToolObj
   | ApplyPatchToolObj
   | PostgresToolObj
+  | WidgetGuideToolObj
+  | ShowWidgetToolObj
   | PublishFilesToolObj;
 
 export type ReasoningObj =

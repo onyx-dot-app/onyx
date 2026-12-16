@@ -2,7 +2,6 @@
 
 import { useMicBlocked } from "@/lib/voice/hooks";
 import { useNoModelsTooltip } from "@/lib/common/hooks";
-import useBrowserInfo from "@/hooks/useBrowserInfo";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
@@ -34,6 +33,7 @@ import type {
   PendingChatMessage,
   UnsentMessage,
 } from "@/lib/chat/types";
+import { useSubmitUserText } from "@/lib/chat/submitUserText";
 import { MAX_MENTIONS_PER_MESSAGE } from "@/lib/chat/types";
 import {
   useDraft,
@@ -43,7 +43,7 @@ import {
   getChatDraftGeneration,
 } from "@/hooks/useDraft";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
-import PasteTilePopover from "@/sections/input/PasteTilePopover";
+import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
 import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry } from "@/lib/skills/picker";
@@ -96,10 +96,10 @@ import {
 } from "@opal/icons";
 import {
   Button,
-  Keycap,
   MessageCard,
   Presence,
   SelectButton,
+  ShadowDiv,
   Spacer,
   Text,
 } from "@opal/components";
@@ -115,11 +115,7 @@ import {
   useCurrentMessageTree,
   useCurrentResponseStopped,
 } from "@/app/app/stores/useChatSessionStore";
-import {
-  useAnswerWithMessage,
-  useComposerHistory,
-  useWaitingQuestionIds,
-} from "@/lib/chat/hooks";
+import { useComposerHistory, useWaitingQuestionIds } from "@/lib/chat/hooks";
 import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
 import { useSalesHandoff } from "@/lib/playground-sales/hooks";
 import { withSalesTail } from "@/lib/playground-sales/utils";
@@ -321,7 +317,6 @@ const AppInputBar = React.memo(function AppInputBar({
     editingRef.current = editing;
   }, [editing]);
   const { user, isAdmin } = useUser();
-  const { isMac } = useBrowserInfo();
   const sendDelivery = user?.preferences.interrupt_on_send
     ? "interrupt"
     : "send";
@@ -350,6 +345,10 @@ const AppInputBar = React.memo(function AppInputBar({
     handleTileMouseDown,
     handleTileClick,
     handleTileKeyDown,
+    pasteTiles,
+    taskBoxes,
+    toggleTask,
+    removeTile,
     tilePopover,
     dismissTilePopover,
     updateTileText,
@@ -650,10 +649,14 @@ const AppInputBar = React.memo(function AppInputBar({
   // While the agent's questions wait, typed text answers them instead of
   // starting a turn, also while a foreground part of the response runs.
   // An answer takes no files, so the composer holds a message with files.
-  const waitingQuestionIds = useWaitingQuestionIds();
-  const answerWithMessage = useAnswerWithMessage();
-  const questionWaits = waitingQuestionIds.length > 0;
+  const questionWaits = useWaitingQuestionIds().length > 0;
   const questionRefusesFiles = questionWaits && currentMessageFiles.length > 0;
+  const userText = useSubmitUserText({
+    chatState,
+    queue,
+    isMultiModelActive: Boolean(isMultiModelActive),
+    llmManager,
+  });
 
   function beginEdit(
     messageId: number,
@@ -764,11 +767,17 @@ const AppInputBar = React.memo(function AppInputBar({
 
   function submitMessage(submitted: ComposedMessage) {
     if (!submitted.message.trim()) return;
-    if (questionWaits && !editing) {
-      if (!questionRefusesFiles) void answerQuestion(submitted);
+    // An edit resends its message, so it waits for the chat to be idle.
+    const route = editing
+      ? chatState === "input"
+        ? "send"
+        : null
+      : userText.route(currentMessageFiles.length > 0);
+    if (route === "answer") {
+      void answerQuestion(submitted);
       return;
     }
-    if (chatState !== "input") return;
+    if (route !== "send") return;
     if (!toolConfiguration.optionsLoaded) {
       setHeldSendKey(submitScope);
       return;
@@ -780,8 +789,13 @@ const AppInputBar = React.memo(function AppInputBar({
       endEdit(editing.stash);
       return;
     }
-    onSubmit(submitted);
-    clearChatDraft();
+    void userText.submit(submitted, {
+      send: async (composed) => {
+        onSubmit(composed);
+        clearChatDraft();
+        return true;
+      },
+    });
   }
 
   // Expose reset and focus methods to parent via ref
@@ -899,14 +913,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const hasPendingInput =
     responding && Boolean(message.trim()) && !questionWaits && !editing;
   const canSubmitPending =
-    queue.enabled &&
-    !queue.busy &&
-    responding &&
-    !isSearchMode &&
-    !queue.needsResponseSelection &&
-    // A queued message keeps one model; a comparison has none to keep.
-    !isMultiModelActive &&
-    currentMessageFiles.length === 0;
+    !isSearchMode && userText.route(currentMessageFiles.length > 0) === "queue";
 
   const pendingMessageHint = t(
     incognitoEnabled
@@ -976,9 +983,7 @@ const AppInputBar = React.memo(function AppInputBar({
     clearMessage();
     clearChatDraft();
     try {
-      if (
-        !(await answerWithMessage(waitingQuestionIds, submitted.message.trim()))
-      )
+      if (!(await userText.submit(submitted, {})))
         returnText(sessionId, submitted);
     } finally {
       answeringRef.current = false;
@@ -996,20 +1001,9 @@ const AppInputBar = React.memo(function AppInputBar({
     clearMessage();
     clearChatDraft();
     if (
-      await queue.submit(
+      await userText.submit(
         { ...composed, message: composed.message.trim() },
-        delivery,
-        {
-          llmOverride: {
-            model_provider: llmManager.currentLlm.name,
-            model_version: llmManager.currentLlm.modelName,
-            model_configuration_id:
-              llmManager.currentLlm.modelConfigurationId ?? null,
-            temperature: llmManager.hasTemperatureOverride
-              ? llmManager.temperature
-              : undefined,
-          },
-        }
+        { delivery }
       )
     )
       return;
@@ -1087,8 +1081,11 @@ const AppInputBar = React.memo(function AppInputBar({
     if (!wrapper || !content) return;
 
     if (showFiles) {
-      const PADDING = 8;
-      wrapper.style.height = `${content.offsetHeight + PADDING}px`;
+      // The wrapper's own padding (`p-1`), above and below the content.
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      wrapper.style.height = `${content.offsetHeight + 2 * 0.25 * rem}px`;
     } else {
       wrapper.style.height = "0px";
     }
@@ -1256,7 +1253,7 @@ const AppInputBar = React.memo(function AppInputBar({
       </div>
 
       {/* One row, so the hints cannot overlap. */}
-      {(hasPendingInput || questionRefusesFiles) && (
+      {((hasPendingInput && !canSubmitPending) || questionRefusesFiles) && (
         <Section
           flexDirection="row"
           justifyContent="end"
@@ -1277,7 +1274,7 @@ const AppInputBar = React.memo(function AppInputBar({
               {t("appInputBar.questionAttachmentsHint")}
             </Text>
           )}
-          {hasPendingInput && (
+          {hasPendingInput && !canSubmitPending && (
             <Section
               flexDirection="row"
               justifyContent="end"
@@ -1286,43 +1283,17 @@ const AppInputBar = React.memo(function AppInputBar({
               gap={1}
               data-testid="pending-message-hint"
               role="note"
-              aria-label={
-                !canSubmitPending
-                  ? pendingMessageHint
-                  : sendDelivery === "interrupt"
-                    ? t("appInputBar.pendingMessages.interruptKeyboardHint")
-                    : t("appInputBar.pendingMessages.keyboardHint")
-              }
+              aria-label={pendingMessageHint}
               className="min-w-0"
             >
-              {canSubmitPending ? (
-                <>
-                  <Keycap>↵</Keycap>
-                  <Text font="secondary-body" color="text-03" maxLines={1}>
-                    {t(
-                      sendDelivery === "interrupt"
-                        ? "appInputBar.pendingMessages.interruptLabel"
-                        : "appInputBar.pendingMessages.sendLabel"
-                    )}
-                  </Text>
-                  <Keycap>
-                    {isMac ? "⌘" : t("appInputBar.pendingMessages.ctrlKey")}
-                  </Keycap>
-                  <Keycap>↵</Keycap>
-                  <Text font="secondary-body" color="text-03" maxLines={1}>
-                    {t("appInputBar.pendingMessages.queueLabel")}
-                  </Text>
-                </>
-              ) : (
-                <Text
-                  font="secondary-body"
-                  color="text-03"
-                  maxLines={1}
-                  overflowTooltip
-                >
-                  {pendingMessageHint}
-                </Text>
-              )}
+              <Text
+                font="secondary-body"
+                color="text-03"
+                maxLines={1}
+                overflowTooltip
+              >
+                {pendingMessageHint}
+              </Text>
             </Section>
           )}
         </Section>
@@ -1542,6 +1513,9 @@ const AppInputBar = React.memo(function AppInputBar({
           data-chat-state={chatState}
           data-accepts-send={acceptsSend}
           className={cn(
+            // The bar does not clip its content: the remove control of an
+            // attachment goes out of the bar's corner. The text row clips
+            // itself.
             "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16",
             // Locked: the bar's content blurs inside the bar's own rounded
             // box, which keeps its edge and shadow.
@@ -1563,6 +1537,9 @@ const AppInputBar = React.memo(function AppInputBar({
             {...(!showFiles ? { inert: true } : {})}
             className={cn(
               "transition-all duration-150",
+              // 0.25rem of padding and a card's 0.75rem radius make the
+              // bar's 1rem radius, so the corners are concentric, as at
+              // the buttons below.
               showFiles
                 ? "opacity-100 p-1"
                 : "opacity-0 p-0 overflow-hidden pointer-events-none"
@@ -1575,17 +1552,36 @@ const AppInputBar = React.memo(function AppInputBar({
                   file={file}
                   removeFile={handleRemoveMessageFile}
                   removableWhileUploading
-                  onFileClick={handleFileClick}
+                  // With no viewer, a card is not a control.
+                  onFileClick={
+                    setPresentingDocument ? handleFileClick : undefined
+                  }
                   compactImages={shouldCompactImages}
                 />
               ))}
             </div>
           </div>
 
-          <div className="flex flex-row items-center w-full">
-            <div
-              ref={inputWrapperRef}
-              className="px-3 pb-2 pt-3 flex-1 flex h-11 overflow-hidden"
+          <div
+            className={cn(
+              "flex flex-row items-center w-full overflow-hidden",
+              // The scroll shadow of the input is a rectangle. At the top of
+              // the bar, the row has the bar's corners.
+              !showFiles && "rounded-t-16"
+            )}
+          >
+            {/* The padding scrolls with the text, so a long message runs to
+                the edge of the bar and fades there. */}
+            <ShadowDiv
+              scrollContainerRef={inputWrapperRef}
+              variant={{ top: "shadow", bottom: "mask" }}
+              shadowHeight={4}
+              containerClassName="flex-1 min-w-0"
+              className="relative px-3 pb-2 pt-3 flex h-11"
+              style={{
+                scrollbarWidth: "thin",
+                scrollbarColor: "var(--border-02) transparent",
+              }}
             >
               <div
                 ref={inputRef}
@@ -1612,12 +1608,8 @@ const AppInputBar = React.memo(function AppInputBar({
                 onInput={handleContentEditableInput}
                 onCompositionStart={handleCompositionStart}
                 onCompositionEnd={handleCompositionEnd}
-                className="w-full h-full outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word overflow-y-auto"
+                className="w-full min-h-full h-fit outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word"
                 tabIndex={disabled ? -1 : 0}
-                style={{
-                  scrollbarWidth: "thin",
-                  scrollbarColor: "var(--border-02) transparent",
-                }}
                 aria-multiline={true}
                 aria-disabled={disabled}
                 aria-placeholder={t("appInputBar.input.placeholder")}
@@ -1667,7 +1659,12 @@ const AppInputBar = React.memo(function AppInputBar({
                   }
                 }}
               />
-            </div>
+              <TaskBoxes
+                boxes={taskBoxes}
+                onToggle={toggleTask}
+                disabled={disabled}
+              />
+            </ShadowDiv>
 
             {isSearchMode && (
               <Section flexDirection="row" width="fit" gap={0}>
@@ -1703,15 +1700,15 @@ const AppInputBar = React.memo(function AppInputBar({
 
           {chatControls}
 
-          {tilePopover && (
-            <PasteTilePopover
-              text={tilePopover.text}
-              tileElement={tilePopover.tile}
-              onDismiss={dismissTilePopover}
-              onTextChange={updateTileText}
-              onExpand={() => expandTile(tilePopover.tile)}
-            />
-          )}
+          <PasteTiles
+            tiles={pasteTiles}
+            openTile={tilePopover?.tile ?? null}
+            onRemove={removeTile}
+            onTextChange={updateTileText}
+            onExpand={expandTile}
+            onDismiss={dismissTilePopover}
+            disabled={disabled}
+          />
           <EntryPickerPopover
             open={mentionPicker.open}
             anchorRect={mentionPicker.anchorRect}

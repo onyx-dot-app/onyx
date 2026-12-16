@@ -6,6 +6,7 @@ import { type Packet } from "@/chat/streamingModels";
 import { findRenderer } from "../findRenderer";
 import { MessageTextRenderer } from "../MessageTextRenderer";
 import { ReasoningRenderer } from "../ReasoningRenderer";
+import { ShowWidgetRenderer } from "../ShowWidgetRenderer";
 
 // findRenderer transitively imports StreamingMarkdown, whose react-native-streamdown (worklets) crashes
 // under jest. Stub the leaf; dispatch still returns the real renderers.
@@ -95,6 +96,18 @@ describe("findRenderer", () => {
         ]),
       ).toBeNull();
     });
+  });
+
+  it("routes a closed visual group to the visual renderer", () => {
+    const start = makePacket({
+      type: "show_widget_start",
+      title: "sales_by_region",
+      widget_code: "<svg></svg>",
+      complete: true,
+    });
+    expect(findRenderer([start, makePacket({ type: "section_end" })])).toBe(
+      ShowWidgetRenderer,
+    );
   });
 
   // With no tool slot claiming it, a bare section_end/error falls through to reasoning, which

@@ -547,7 +547,7 @@ describe("admin SkillsPage", () => {
       );
     }
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = screen.getByRole("dialog");
     const list = within(dialog).getByRole("list");
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
@@ -573,7 +573,7 @@ describe("admin SkillsPage", () => {
       );
     }
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.getByRole("menuitem", { name: "Uninstall" })).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
       "aria-disabled",
       "true"
     );
@@ -755,11 +755,11 @@ describe("admin SkillsPage", () => {
     await user.click(
       screen.getByRole("button", { name: "More for invalid-skill" })
     );
-    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(mockBulkUpdateSkills).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("invalid-skill");
-    await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(mockBulkUpdateSkills).toHaveBeenCalledWith({
         action: "delete",
@@ -793,10 +793,10 @@ describe("admin SkillsPage", () => {
     await user.click(
       screen.getByRole("button", { name: "More for invalid-skill" })
     );
-    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Uninstall",
+        name: "Delete",
       })
     );
     await waitFor(() =>

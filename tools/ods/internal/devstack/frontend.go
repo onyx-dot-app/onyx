@@ -10,19 +10,21 @@ import (
 
 // The checkout lock prevents the other mode from starting web during restart.
 func (s *Stack) checkOtherStackWeb() error {
-	otherMode := Shared
-	if s.Mode == Shared {
-		otherMode = Isolated
-	}
-	other, err := Open(s.Root, "", otherMode)
-	if err != nil {
-		return err
-	}
-	st, err := other.ReadState()
-	if err != nil {
-		return err
-	}
-	if st != nil && st.Root == s.Root {
+	for _, otherMode := range []Mode{Shared, Isolated, OwnData} {
+		if otherMode == s.Mode {
+			continue
+		}
+		other, err := Open(s.Root, "", otherMode)
+		if err != nil {
+			return err
+		}
+		st, err := other.ReadState()
+		if err != nil {
+			return err
+		}
+		if st == nil || st.Root != s.Root {
+			continue
+		}
 		for _, rec := range st.Services {
 			if rec.Slug == "web" && groupIsOurs(rec) {
 				return fmt.Errorf("cannot clear Next.js development cache while the %s stack runs web in this checkout", otherMode)

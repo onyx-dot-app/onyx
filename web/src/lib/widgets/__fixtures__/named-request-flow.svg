@@ -1,0 +1,18 @@
+<svg viewBox="0 0 680 320" role="img" font-family="var(--font-sans)">
+  <title>Request flow: browser to CDN, CDN to load balancer on cache miss, load balancer to two app servers, both app servers to a shared database</title>
+  <g class="tone-2"><rect class="swatch" x="30" y="230" width="10" height="10"/><text x="48" y="239">Edge and routing</text></g>
+  <g class="tone-4"><rect class="swatch" x="30" y="252" width="10" height="10"/><text x="48" y="261">App tier</text></g>
+  <g class="tone-3"><rect class="swatch" x="30" y="274" width="10" height="10"/><text x="48" y="283">Data store</text></g>
+  <g class="node" id="browser"><rect x="30" y="20" width="160" height="56"/><text>Browser</text><text>Client request</text></g>
+  <g class="node tone-2" id="cdn"><rect x="260" y="20" width="160" height="56"/><text>CDN</text><text>Edge cache</text></g>
+  <g class="node tone-2" id="lb"><rect x="490" y="20" width="160" height="56"/><text>Load balancer</text><text>Round robin</text></g>
+  <g class="node tone-4" id="app1"><rect x="260" y="126" width="160" height="56"/><text>App server 1</text><text>Stateless</text></g>
+  <g class="node tone-4" id="app2"><rect x="490" y="126" width="160" height="56"/><text>App server 2</text><text>Stateless</text></g>
+  <g class="node tone-3" id="db"><rect x="375" y="232" width="160" height="56"/><text>Shared database</text><text>Postgres</text></g>
+  <path class="edge" data-from="browser" data-to="cdn" data-label="HTTPS"/>
+  <path class="edge" data-from="cdn" data-to="lb" data-label="cache miss"/>
+  <path class="edge" data-from="lb" data-to="app1" data-label="HTTP"/>
+  <path class="edge" data-from="lb" data-to="app2" data-label="HTTP"/>
+  <path class="edge" data-from="app1" data-to="db" data-label="SQL"/>
+  <path class="edge" data-from="app2" data-to="db" data-label="SQL"/>
+</svg>

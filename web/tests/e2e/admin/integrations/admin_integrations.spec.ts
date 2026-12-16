@@ -93,14 +93,12 @@ test.describe("Admin integrations", () => {
       name: mcpName,
       url: serverUrl,
     });
-    await integrations.selectSignIn("API key, one key for everyone");
+    await integrations.selectSignIn("API key", "Organization");
     await integrations.fillSharedKey(API_KEY);
     createdIds.push(await integrations.submit());
     await detail.openTab("Actions");
     await detail.refreshActions();
     await detail.setActionPolicy(MCP_TOOL, "Ask");
-    await detail.saveActions();
-    await detail.expectSetByAdmin(MCP_TOOL);
 
     // OpenAPI app with no sign-in; a schema edit adds an action.
     createdIds.push(

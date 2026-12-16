@@ -13,4 +13,5 @@
 
 ## Additional Options
 
+- [ ] Deploy this PR to preview.
 - [ ] [Optional] Please cherry-pick this PR to the latest release version.

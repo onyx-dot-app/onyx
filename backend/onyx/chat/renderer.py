@@ -48,6 +48,7 @@ from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.constants import (
     PYTHON_TOOL_NAME,
+    SHOW_WIDGET_TOOL_NAME,
     SKILL_APPLY_PATCH_TOOL_NAME,
     SKILL_EDIT_TOOL_NAME,
     SKILL_WRITE_TOOL_NAME,
@@ -129,7 +130,13 @@ from onyx.tools.tool_implementations.sandbox.shapes import (
     SHELL_TOOL_NAMES,
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
+from onyx.tools.tool_implementations.utils import truncate_output
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
+from onyx.tools.tool_implementations.widgets.models import (
+    ShowWidgetArguments,
+    WidgetGuideArguments,
+)
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.utils.logger import setup_logger
 from onyx.utils.streaming_json import appended_text, parse_partial_object
 
@@ -148,8 +155,24 @@ HIDDEN_TOOLS = frozenset(
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
 CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
-# Tools whose prompt argument streams to the browser while the model writes it.
-PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
+# Tools whose string arguments stream to the browser as appended text while
+# the model writes them.
+TEXT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME, SHOW_WIDGET_TOOL_NAME})
+# The generic tool step shows each string argument up to this length, so a
+# long argument (a file's content, a visual's code) does not fill the step.
+MAX_DISPLAYED_ARGUMENT_CHARS = 2_000
+
+
+def displayed_argument(value: JsonValue) -> JsonValue:
+    """An argument as the generic tool step shows it: each string, also in
+    lists and objects, cut to MAX_DISPLAYED_ARGUMENT_CHARS."""
+    if isinstance(value, str):
+        return truncate_output(value, MAX_DISPLAYED_ARGUMENT_CHARS, "tool argument")
+    if isinstance(value, list):
+        return [displayed_argument(item) for item in value]
+    if isinstance(value, dict):
+        return {key: displayed_argument(item) for key, item in value.items()}
+    return value
 
 
 class FileToolArguments(NamedTuple):
@@ -504,7 +527,7 @@ class MessageRenderer:
             report: Literal["text"] | FileToolName | None = (
                 "text"
                 if event.tool_name in CODE_ARGUMENT_TOOLS
-                or event.tool_name in PROMPT_ARGUMENT_TOOLS
+                or event.tool_name in TEXT_ARGUMENT_TOOLS
                 else event.tool_name
                 if is_file_tool(event.tool_name)
                 else None
@@ -769,6 +792,9 @@ class ToolRenderer:
         # error result is that decision, not a failure.
         self._not_approved = False
         self._open_command_approvals: dict[str, None] = {}
+        # The call's run ended before the call recorded a result. Set before
+        # the start packets, so a stopped visual replays as its stop showed it.
+        self.ended_without_result = False
 
     def consume(
         self,
@@ -897,7 +923,9 @@ class ToolRenderer:
                 packets.CustomToolArgs(
                     tool_name=name,
                     tool_args={
-                        key: value for key, value in args.items() if key != REQUEST_BODY
+                        key: displayed_argument(value)
+                        for key, value in args.items()
+                        if key != REQUEST_BODY
                     },
                 ),
             ]
@@ -1012,6 +1040,27 @@ class ToolRenderer:
             objects = [packets.PostgresToolStart(query=args)]
         elif name == ImageGenerationTool.NAME:
             objects = [packets.ImageGenerationToolStart()]
+        elif name in WIDGET_GUIDE_TOOL_NAMES:
+            guide = parse_tool_arguments(WidgetGuideArguments, args)
+            objects = [packets.WidgetGuideStart(modules=list(guide.modules))]
+        elif name == SHOW_WIDGET_TOOL_NAME:
+            # A complete call shows only valid arguments, so a visual that
+            # the tool refused does not mount; a call whose run stopped
+            # before its result shows its code as stopped.
+            complete = self.call.arguments_complete and not self.ended_without_result
+            if complete:
+                widget = parse_tool_arguments(ShowWidgetArguments, args)
+                title, widget_code = widget.title, widget.widget_code
+            else:
+                title = _OPTIONAL_STRING.validate_python(args.get("title")) or ""
+                widget_code = (
+                    _OPTIONAL_STRING.validate_python(args.get("widget_code")) or ""
+                )
+            objects = [
+                packets.ShowWidgetStart(
+                    title=title, widget_code=widget_code, complete=complete
+                )
+            ]
         elif name == RESEARCH_AGENT_TOOL_NAME:
             objects = [
                 packets.ResearchAgentStart(
@@ -1235,6 +1284,8 @@ class ToolRenderer:
                 _LEGACY_MEMORY_TOOL_NAME,
                 SearchChatsTool.NAME,
                 PostgresTool.NAME,
+                SHOW_WIDGET_TOOL_NAME,
+                *WIDGET_GUIDE_TOOL_NAMES,
             }
         ):
             objects.append(
@@ -1294,6 +1345,8 @@ class ToolRenderer:
         """
         if self._finished:
             return []
+        if result is None:
+            self.ended_without_result = True
         output = self.start()
         output.extend(self._result_packets(result))
         self._finished = True

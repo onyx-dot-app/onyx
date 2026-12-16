@@ -21,7 +21,7 @@ import {
   type MarketplaceFilterOption,
 } from "@/lib/customize/sources";
 import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
-import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
+import { SvgArrowUpRight, SvgShare, SvgTrash } from "@opal/icons";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import useScreenSize from "@/hooks/useScreenSize";
@@ -193,9 +193,7 @@ export default function AdminSkillsTable({
     noun,
   });
   const tagCopy = useTranslations("customize.skills.tag");
-  const stateCopy = useTranslations("customize.catalog.state");
   const cardCopy = useTranslations("cards");
-  const menuCopy = useTranslations("customize.skills.menu");
   const sourceCopy = useTranslations("customize.skills");
   const { isMobile } = useScreenSize();
 
@@ -226,18 +224,17 @@ export default function AdminSkillsTable({
           description={withPlugin(skill)}
           descriptionOverflowTooltip={false}
           badge={
+            // Audience says when a skill is Required.
             skill.is_valid === false
               ? { title: tagCopy("invalid"), color: "error" }
-              : skill.installation_policy === "REQUIRED"
-                ? { title: stateCopy("required"), color: "info" }
-                : skill.pending_version_number !== null
-                  ? { title: tagCopy("pending"), color: "warning" }
-                  : hasUnpublishedChanges(skill)
-                    ? {
-                        title: cardCopy("skill.tags.unpublished.label"),
-                        color: "warning",
-                      }
-                    : undefined
+              : skill.pending_version_number !== null
+                ? { title: tagCopy("pending"), color: "warning" }
+                : hasUnpublishedChanges(skill)
+                  ? {
+                      title: cardCopy("skill.tags.unpublished.label"),
+                      color: "warning",
+                    }
+                  : undefined
           }
         />
       ),
@@ -308,8 +305,8 @@ export default function AdminSkillsTable({
                       {
                         kind: "action" as const,
                         id: "delete",
-                        icon: SvgXCircle,
-                        title: menuCopy("uninstall"),
+                        icon: SvgTrash,
+                        title: t("delete"),
                         danger: true,
                         disabled: !skill.can_delete,
                         onSelect: () => bulk.confirmDelete([skill]),

@@ -1,6 +1,10 @@
 import { renderHook } from "@testing-library/react";
 import { useSelectedLayoutSegments } from "next/navigation";
-import { isAppRoute, useRenderedPathname } from "@opal/navigation";
+import {
+  isAppRoute,
+  otherOriginUrl,
+  useRenderedPathname,
+} from "@opal/navigation";
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -50,4 +54,34 @@ test.each([
   ["", false],
 ])("isAppRoute(%j) is %s", (url, expected) => {
   expect(isAppRoute(url)).toBe(expected);
+});
+
+describe("otherOriginUrl", () => {
+  type DesktopWindow = Window & {
+    __ONYX_DESKTOP__?: { handoffToken?: string };
+  };
+  afterEach(() => {
+    delete (window as DesktopWindow).__ONYX_DESKTOP__;
+  });
+
+  test("is the page itself outside the desktop app", () => {
+    expect(otherOriginUrl("https://billing.example/portal?s=1")).toBe(
+      "https://billing.example/portal?s=1"
+    );
+  });
+
+  test("is the desktop app's handoff in its main window", () => {
+    (window as DesktopWindow).__ONYX_DESKTOP__ = {
+      handoffToken: "launch-token",
+    };
+    const handoff = new URL(
+      otherOriginUrl("https://billing.example/portal?s=1")
+    );
+    expect(handoff.origin).toBe(window.location.origin);
+    expect(handoff.pathname).toBe("/__desktop/open");
+    expect(Object.fromEntries(handoff.searchParams)).toEqual({
+      t: "launch-token",
+      url: "https://billing.example/portal?s=1",
+    });
+  });
 });

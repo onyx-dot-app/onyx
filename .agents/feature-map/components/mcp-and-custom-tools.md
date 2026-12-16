@@ -203,9 +203,10 @@ the id and URL of its own row, so a 401 of any row asks for a new sign-in.
 `integrations/integration_catalog.py`, holds only what no server publishes: the products
 and their default URLs, the setup steps of the vendor console (a step can name one value
 that the setup page shows in it, `shows`: `redirect_uri`, `scopes` or `enable_command`), which products
-can use Onyx's own client (`onyx_client`, false by default), and for Onyx's own
-client the approved scopes (`onyx_client_scopes`) and the issuer of the
-vendor's authorization server. Each entry is a suggestion: an organization can
+can use Onyx's own client (`onyx_client`, false by default), the scopes that
+each product's tools need (`scopes`; a product that Onyx's client serves must
+declare them, and they are the scopes that Onyx's client is approved for), and
+for Onyx's own client the issuer of the vendor's authorization server. Each entry is a suggestion: an organization can
 set up an entry many times, and each setup is a separate integration.
 The catalog entry of an integration is the entry whose products all its rows
 are (`integration_catalog.catalog_entry_of`, which compares
@@ -266,17 +267,22 @@ tool's schema does not mark them, for example Drive's
 `create_file.base64Content` and `download_file_content`'s `content`
 ([[#mcp-file-fields]]).
 
-**Scopes.** Discovery owns the scopes of a DISCOVERY sign-in
-(`connections.mcp_sign_in_scopes`): for each row that is on, the SDK's
-selection (`get_client_metadata_scopes`: the WWW-Authenticate challenge, else
-the protected resource metadata, else the authorization server's
-`scopes_supported`) from `server/features/mcp/oauth_discovery.py`, and with
-Onyx's own client only the approved scopes. Nothing stores the set. The
+**Scopes.** `connections.mcp_sign_in_scopes` owns the scopes of a DISCOVERY
+sign-in, with either client: for each row that is on, the `scopes` that its
+catalog product declares, else the SDK's selection
+(`get_client_metadata_scopes`: the WWW-Authenticate challenge, else the
+protected resource metadata, else the authorization server's
+`scopes_supported`) from `server/features/mcp/oauth_discovery.py`. When each
+row declares its scopes, or with Onyx's client, the sign-in asks for exactly
+that set (`allowed_scopes`), so the sign-in server's own selection adds
+nothing. Discovery is best effort, so with an undeclared row the sign-in
+server's own selection can add scopes. Onyx's client serves only products with
+`onyx_client`, so it asks only for their declared scopes. Nothing stores the set. The
 discovery runs with no open database transaction. A 403 `insufficient_scope`
 during a call raises `MCPInsufficientScope` (no SDK step-up), and for an OAuth2
 sign-in a tool error that says a scope is missing counts the same. A tool list
 that gets it fails with "needs more access".
-`call_credentials.scope_step_up` discovers the scopes again, on this error path
+`call_credentials.scope_step_up` reads the sign-in scopes again, on this error path
 only: when the next sign-in would ask for a scope that the connection was not
 granted, the connection goes to Needs reconnect (the token-fingerprint guard
 of `mark_credential_rejected`); otherwise the call fails with an error that the
@@ -329,11 +335,13 @@ leaves out `issuer`.
 names a `token_endpoint_auth_method` uses it. An admin-entered client uses the
 **Client Authentication** setting
 (`integration_oauth_client.token_endpoint_auth_method`). The select shows for
-manual OAuth clients and client credentials, with two options: Request body
+manual OAuth clients and client credentials, in the Advanced section
+(`web/src/sections/integrations/IntegrationAdvancedSection.tsx`), apart from
+Sign-in, with two options: Request body
 (`client_secret_post`, the default; a stored NULL shows as it) and HTTP Basic.
 A save from the select sends the explicit value. When the add form's probe
 finds the server metadata, `server/features/mcp/oauth_discovery.py:_discover_oauth_capabilities`
-returns `token_endpoint_auth_method`, and `web/src/sections/integrations/AddIntegrationForm.tsx:mcpSignIn`
+returns `token_endpoint_auth_method`, and `web/src/sections/integrations/signIn.ts:mcpSignIn`
 fills in the select from it. `integrations/service.py:_write_oauth_client`
 stores the setting only for a `MANUAL` client with a client ID, and NULL for
 every other client (Onyx's own client, catalog and discovery clients).
@@ -880,7 +888,14 @@ because it is the user's only way to make an agent's Allow ask again.
   organization-wide manage:actions adds for the organization or sets
   `onyx_login`. Manage-plugins scope gives no right on an integration.
 - PATCH compares `sign_in_settings_for` before and after and calls
-  `mark_sign_in_settings_changed`; `client_secret: null` keeps the secret. A
+  `mark_sign_in_settings_changed`; `client_secret: null` keeps the secret.
+  The admin view (`integrations/service.py:_oauth_client_view`) sends the
+  client ID and the secret only for a manual client or an entered one
+  (`integrations/connection_models.py:is_entered_client`), never for a
+  registered client, and the secret masked with
+  `backend/onyx/utils/encryption.py:mask_string`, never in full;
+  the Sign-in section shows it as the `InputPasswordTypeIn` `existingValue`
+  and sends null while the field still holds it. A
   change away from `api_key` drops the header template unless the request sets
   one, and clears the credential fields.
 - MCP actions:
@@ -1362,8 +1377,8 @@ default agent, is Blocked.
     (`file_store/utils.py:save_chat_output_file`, stamped with the chat
     session, so only the chat's readers open them); `"media"` gives the model
     the name, type and ID of each file, and `CustomToolCallSummary.files`
-    lists them. Each request gives the images to a model with vision, or a
-    marker to one without, in the tool result on routes that take images
+    lists them. Each request gives the images of a direct call to a model
+    with vision, or a marker to one without, in the tool result on routes that take images
     there and after the step's tool results on others
     (`chat/tool_images.py`, see [[context-assembly]]); the image note
     (`IMAGE_NOTE`) is saved, so it does not depend on the model. A text resource blob (`server/query_and_chat/chat_utils.py:
@@ -1374,7 +1389,8 @@ default agent, is Blocked.
     `CHAT_IMAGE_GEN` file that is not text as `ChatFileType.BINARY`
     (`tool_output_chat_file_type`), so no reader decodes audio as text. A
     code mode program gets each saved file's ID in its block's `fileId`
-    (`program_call_result`). A tool file is the chat's at once, by its stamp
+    (`program_call_result`), and the model sees the image only when the
+    program shows it with `image(fileId)` (see [[code-execution]]). A tool file is the chat's at once, by its stamp
     (`db/access.py:is_chat_output_file_of_session`), and so is a file that
     the chat published, by its artifact: the session file endpoint,
     `read_file` and MCP file references accept it in the same turn and after

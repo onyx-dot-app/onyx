@@ -336,7 +336,8 @@ export type WaitingToolRequest = ToolRequestEntry & {
  */
 export function readWaitingToolRequests(
   tree: MessageTreeState,
-  local: LocalDecisions
+  local: LocalDecisions,
+  chain = getLatestMessageChain(tree)
 ): WaitingToolRequest[] {
   const waiting: WaitingToolRequest[] = [];
   function collect(response: Message, multiModel: boolean) {
@@ -352,7 +353,7 @@ export function readWaitingToolRequests(
     );
   }
   let multiModelQuestion: number | null = null;
-  for (const message of getLatestMessageChain(tree)) {
+  for (const message of chain) {
     if (message.type === "user") {
       const answers = getMultiModelChildren(message, tree);
       multiModelQuestion = answers ? message.nodeId : null;

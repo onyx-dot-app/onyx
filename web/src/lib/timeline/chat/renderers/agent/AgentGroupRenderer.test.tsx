@@ -140,6 +140,7 @@ const STATUS: ChatSessionStatus = {
   has_active_subagents: true,
   has_startable_input: false,
   latest_response_id: 1,
+  latest_response_status: "complete",
   approvals_version: "",
 };
 

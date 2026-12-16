@@ -14743,6 +14743,7 @@ export interface components {
             has_startable_input: boolean;
             /** Latest Response Id */
             latest_response_id?: number | null;
+            latest_response_status?: components["schemas"]["RunStatus"] | null;
             current_stream?: components["schemas"]["CurrentStreamInfo"] | null;
             /**
              * Approvals Version
@@ -18788,30 +18789,31 @@ export interface components {
         /**
          * IntegrationAvailabilityUpdate
          * @description Who gets an integration, in one write: the company setting
-         *     (``state``), the groups to change (a group left out keeps its setting),
-         *     and the users that an admin gives it to. A scoped manager changes only
-         *     what ``IntegrationAccessScope`` allows.
+         *     (``state``), the group settings, and the user grants to add and to
+         *     remove.
          */
         IntegrationAvailabilityUpdate: {
+            /** Group Settings */
+            group_settings?: components["schemas"]["IntegrationGroupSettingChange"][];
+            /** Added User Ids */
+            added_user_ids?: string[];
             state?: components["schemas"]["IntegrationAvailability"] | null;
-            /**
-             * Group Settings
-             * @default []
-             */
-            group_settings: components["schemas"]["IntegrationGroupSettingChange"][];
-            /**
-             * Added User Ids
-             * @default []
-             */
-            added_user_ids: string[];
             /**
              * Removed User Ids
              * @default []
              */
             removed_user_ids: string[];
         };
-        /** IntegrationCreate */
+        /**
+         * IntegrationCreate
+         * @description A new integration, with the group settings and the user grants that it
+         *     starts with. A personal integration takes none.
+         */
         IntegrationCreate: {
+            /** Group Settings */
+            group_settings?: components["schemas"]["IntegrationGroupSettingChange"][];
+            /** Added User Ids */
+            added_user_ids?: string[];
             state?: components["schemas"]["IntegrationAvailability"] | null;
             /** Name */
             name: string;
@@ -19008,6 +19010,10 @@ export interface components {
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
             config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"]) | null;
+            /** Organization Fields */
+            organization_fields?: {
+                [key: string]: string;
+            } | null;
         };
         /** IntegrationUserGrantView */
         IntegrationUserGrantView: {
@@ -20381,7 +20387,8 @@ export interface components {
         /**
          * MessageOrigin
          * @description Origin of a chat message, for telemetry. The Slack and Discord bot
-         *     origins also keep the sandbox tools out of the turn.
+         *     origins also keep the sandbox tools out of the turn, and
+         *     OTHER_SURFACE_ORIGINS keeps rich answers out of it.
          * @enum {string}
          */
         MessageOrigin: "webapp" | "chrome_extension" | "api" | "slackbot" | "widget" | "discordbot" | "mobile" | "desktop" | "unknown" | "unset";
@@ -20914,8 +20921,8 @@ export interface components {
             token_endpoint_auth_method: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
             /** Client Id */
             client_id: string | null;
-            /** Has Client Secret */
-            has_client_secret: boolean;
+            /** Client Secret */
+            client_secret: string | null;
         };
         /** OAuthConsentDecision */
         OAuthConsentDecision: {
@@ -21271,7 +21278,7 @@ export interface components {
         Packet: {
             placement: components["schemas"]["Placement"];
             /** Obj */
-            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
+            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
         };
         /** PacketException */
         PacketException: {
@@ -24407,6 +24414,25 @@ export interface components {
             time_updated: string;
             /** Latest Message Id */
             latest_message_id?: number | null;
+        };
+        /**
+         * ShowWidgetStart
+         * @description A visual that the model drew. The saved call arguments hold it, so a
+         *     reload builds the same packet. `complete` is false for a call that
+         *     stopped while the model wrote it; the code is then partial.
+         */
+        ShowWidgetStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "show_widget_start";
+            /** Title */
+            title: string;
+            /** Widget Code */
+            widget_code: string;
+            /** Complete */
+            complete: boolean;
         };
         /** SimilarCredentialSnapshot */
         SimilarCredentialSnapshot: {
@@ -27827,6 +27853,19 @@ export interface components {
             known_models?: components["schemas"]["ModelConfigurationView"][];
             recommended_default_model?: components["schemas"]["SimpleKnownModel"] | null;
         };
+        /**
+         * WidgetGuideStart
+         * @description A call of the widget guide, whatever name its model family calls it.
+         */
+        WidgetGuideStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "widget_guide_start";
+            /** Modules */
+            modules: string[];
+        };
         /** WriteStdinStart */
         WriteStdinStart: {
             /**
@@ -28897,6 +28936,7 @@ export type SetGroupManagerRequest = components['schemas']['SetGroupManagerReque
 export type SetPreferredResponseRequest = components['schemas']['SetPreferredResponseRequest'];
 export type Settings = components['schemas']['Settings'];
 export type SharedChatStatus = components['schemas']['SharedChatStatus'];
+export type ShowWidgetStart = components['schemas']['ShowWidgetStart'];
 export type SimilarCredentialSnapshot = components['schemas']['SimilarCredentialSnapshot'];
 export type SimpleKnownModel = components['schemas']['SimpleKnownModel'];
 export type SkillAccessLevel = components['schemas']['SkillAccessLevel'];
@@ -29124,6 +29164,7 @@ export type WebSearchToolRequest = components['schemas']['WebSearchToolRequest']
 export type WebSearchToolResponse = components['schemas']['WebSearchToolResponse'];
 export type WebSearchWithContentResponse = components['schemas']['WebSearchWithContentResponse'];
 export type WellKnownLlmProviderDescriptor = components['schemas']['WellKnownLLMProviderDescriptor'];
+export type WidgetGuideStart = components['schemas']['WidgetGuideStart'];
 export type WriteStdinStart = components['schemas']['WriteStdinStart'];
 export type EeOnyxServerBillingModelsBillingInformationResponse = components['schemas']['ee__onyx__server__billing__models__BillingInformationResponse'];
 export type EeOnyxServerBillingModelsCreateCheckoutSessionRequest = components['schemas']['ee__onyx__server__billing__models__CreateCheckoutSessionRequest'];

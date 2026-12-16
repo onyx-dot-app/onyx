@@ -25,7 +25,8 @@ The interface is `tools/interface.py:Tool`, which returns
   definition can prevent a saved checkpoint from resuming ([[agent-runtime#restored-tools-must-match]]). The concrete tools are
   [[internal-search]], [[web-search]], [[image-generation]],
   [[code-execution]], [[mcp-and-custom-tools]], [[chat-preferences]]
-  (`MemoryTool`) and [[file-store-and-user-files]] (`read_file`).
+  (`MemoryTool`), [[file-store-and-user-files]] (`read_file`) and the
+  visuals tools (`tools/tool_implementations/widgets/`, below).
 - **[[core-chat-loop]]** calls `construct_tools` once per model response and
   gives the tools to `chat/agent.py:ChatFeature`. `ChatFeature.bind` binds them
   with its own `ToolContext` for each run.
@@ -229,7 +230,11 @@ shows the text sent; `list_agents` keeps the generic tool step),
 (`skill_edit` and `skill_write`, or `skill_apply_patch`, beside the
 family-neutral `skill_files`; [[skills]]), and `tools/tool_implementations/open_url/open_url_tool.py:OPEN_URL_SHAPES`
 (`web_fetch` or `open_url`, same arguments), and
-`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`, and
+`tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`,
+`tools/tool_implementations/widgets/shapes.py:WIDGET_SHAPES` (the widget
+guide is `read_me` or `read_widget_guide`; `show_widget` and both argument
+models are the same in every family, and the `show_widget` description names
+its family's guide), and
 `tools/tool_implementations/scheduled_tasks/shapes.py:SCHEDULE_SHAPES`
 (`CronCreate`, `CronList` and `CronDelete`, or `automations_create`,
 `automations_update`, `automations_peek` and `automations_run_now`; a family
@@ -241,7 +246,7 @@ clients read the names from `SCHEDULE_TOOLS` in
 with the family. Each module also derives the names across families
 (`SHELL_TOOL_NAMES`, `SPAWN_TOOL_NAMES`, `AGENT_START_TOOL_NAMES`,
 `WAIT_AGENT_TOOL_NAMES`, `SKILLS_READ_TOOL_NAMES`, `OPEN_URL_TOOL_NAMES`,
-`QUESTION_TOOL_NAMES`, `SCHEDULE_TOOL_NAMES`), which the name-keyed sites
+`QUESTION_TOOL_NAMES`, `SCHEDULE_TOOL_NAMES`, `WIDGET_GUIDE_TOOL_NAMES`), which the name-keyed sites
 use, because a chat's history holds calls of both families. A shape also
 names the arguments that other code reads by name, as fields: the shell
 card's `command_argument` and `workdir_argument`, and the spawn errors'
@@ -323,6 +328,23 @@ validation error names the argument and returns to the model as a tool error.
 The skill, subagent, memory, file reader, knowledge graph, internal search, web
 search, open URL, Python, image generation, and the code mode run
 and wait tools use it.
+
+**Visuals.** Two code-built tools with no tool row (`id = None`): the widget
+guide (`WidgetGuideTool`) and `show_widget` (`ShowWidgetTool`), both in
+`tools/tool_implementations/widgets/widget_tools.py`.
+`chat/execution.py:construct_chat_tools` adds both, in the shape of the
+model's family (`WIDGET_SHAPES`), whatever the agent's tools and the turn's
+tool options, when `ChatTurnSetup.renders_rich_answers` is set:
+`chat/process_message.py` sets it for every turn of an Onyx chat session:
+not a bot session (`ChatSession.onyxbot_flow`) and not a turn of another
+surface (`backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS`), the same value that gives the Mermaid line
+([[context-assembly]]). Both tools are `CodeModeExposure.DIRECT` and
+root-only ([[#root-agent-only]]). The guide joins Markdown files from
+`tools/tool_implementations/widgets/guidance/` (core, then the requested modules); the
+files name `show_widget` and never the guide, so the guide's output is the
+same for every family. `show_widget` validates the title and the code size and
+returns one short line; the visual itself replays from the saved call
+arguments (`ShowWidgetStart`, [[streaming-protocol]]).
 
 **Default subagent controls.** `ChatFeature` adds the tools in
 `tools/tool_implementations/subagents/subagent_tools.py` when it receives a child factory.
@@ -601,6 +623,13 @@ as `generate_report`, that have no `Tool` row, and
    `counts_as_action_call`, the tools that call a service the tenant added.
    A new tool of that kind sets the flag, or the playground's limit misses
    it ([[rate-and-usage-limits]]).
+14. `root-agent-only` **A tool class with `root_agent_only` never reaches a
+   subagent.** `chat/agent.py:ChatFeature.__init__` drops such tools when
+   `is_subagent` is set, next to the `definition.offers` filter. Subagents get
+   the root's configured tools, and restored children pass through the same
+   constructor, so this one filter covers spawned and restored children. The
+   visuals tools set it, because only the root's answer reaches the user's
+   transcript.
 
 ## Decisions
 

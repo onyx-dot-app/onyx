@@ -71,7 +71,9 @@ interface ChatSessionData {
   rightPanel: ChatRightPanelState;
   hasSentLocalUserMessage: boolean;
 
-  isFetchingChatMessages: boolean;
+  historyLoad: AbortController | null;
+  // Its identity also invalidates reads started before the selection.
+  branchSave?: Promise<void>;
   hasOlderMessages: boolean;
   // An older page failed to load, so `hasOlderMessages` was turned off to
   // stop retrying; reopening the chat tries again.
@@ -137,10 +139,6 @@ interface ChatSessionStore {
     sessionId: string,
     messageTree: MessageTreeState
   ) => void;
-  updateSessionAndMessageTree: (
-    sessionId: string,
-    messageTree: MessageTreeState
-  ) => void;
 
   updateChatState: (sessionId: string, chatState: ChatState) => void;
   updateRegenerationState: (
@@ -189,7 +187,6 @@ interface ChatSessionStore {
   updateCurrentCanContinue: (canContinue: boolean) => void;
   updateCurrentSubmittedMessage: (submittedMessage: string) => void;
 
-  setIsFetchingChatMessages: (sessionId: string, fetching: boolean) => void;
   setUncaughtError: (sessionId: string, error: SessionError | null) => void;
   setLoadingError: (sessionId: string, error: string | null) => void;
   setIsReady: (sessionId: string, ready: boolean) => void;
@@ -199,6 +196,7 @@ interface ChatSessionStore {
 
   setIsStreamDraining: (sessionId: string, draining: boolean) => void;
 
+  trackBranchSave: (sessionId: string, save: Promise<unknown>) => void;
   setAbortController: (sessionId: string, controller: AbortController) => void;
   abortSession: (sessionId: string) => void;
   abortAllSessions: () => void;
@@ -267,7 +265,7 @@ const createInitialSessionData = (
   },
   hasSentLocalUserMessage: false,
 
-  isFetchingChatMessages: false,
+  historyLoad: null,
   hasOlderMessages: false,
   olderMessagesFailed: false,
   loadedPublishedFiles: NO_LOADED_PUBLISHED_FILES,
@@ -384,31 +382,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     messageTree: MessageTreeState
   ) => {
     get().updateSessionData(sessionId, { messageTree });
-  },
-
-  updateSessionAndMessageTree: (
-    sessionId: string,
-    messageTree: MessageTreeState
-  ) => {
-    set((state) => {
-      // Ensure session exists
-      const existingSession = state.sessions.get(sessionId);
-      const session = existingSession || createInitialSessionData(sessionId);
-
-      const updatedSession = {
-        ...session,
-        messageTree,
-        lastAccessed: new Date(),
-      };
-
-      const newSessions = new Map(state.sessions);
-      newSessions.set(sessionId, updatedSession);
-
-      return {
-        currentSessionId: sessionId,
-        sessions: newSessions,
-      };
-    });
   },
 
   updateChatState: (sessionId: string, chatState: ChatState) => {
@@ -601,13 +574,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     }
   },
 
-  setIsFetchingChatMessages: (
-    sessionId: string,
-    isFetchingChatMessages: boolean
-  ) => {
-    get().updateSessionData(sessionId, { isFetchingChatMessages });
-  },
-
   setUncaughtError: (sessionId: string, uncaughtError: SessionError | null) => {
     get().updateSessionData(sessionId, { uncaughtError });
   },
@@ -636,9 +602,21 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     get().updateSessionData(sessionId, { isStreamDraining: draining });
   },
 
+  trackBranchSave: (sessionId, save) => {
+    get().updateSessionData(sessionId, {
+      // The caller handles save failures. History can read again either way.
+      branchSave: save.then(
+        () => {},
+        () => {}
+      ),
+    });
+  },
+
   setAbortController: (sessionId: string, controller: AbortController) => {
+    get().sessions.get(sessionId)?.historyLoad?.abort();
     get().updateSessionData(sessionId, {
       abortController: controller,
+      historyLoad: null,
       sendAcknowledged: undefined,
       readerFinished: undefined,
     });
@@ -851,7 +829,7 @@ export const useIsFetchingChatMessages = () =>
     const currentSession = currentSessionId
       ? sessions.get(currentSessionId)
       : null;
-    return currentSession?.isFetchingChatMessages ?? false;
+    return Boolean(currentSession?.historyLoad);
   });
 
 /** The open chat's right panel (lib/chat/rightPanel.ts). */

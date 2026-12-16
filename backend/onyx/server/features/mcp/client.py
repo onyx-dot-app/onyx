@@ -953,9 +953,4 @@ def discover_mcp_tools(
                 "The server's tool list is larger than "
                 f"{MAX_TOOL_LIST_BYTES // (1024 * 1024)} MB."
             ) from error
-        if has_unauthorized_response(error):
-            raise OnyxError(
-                OnyxErrorCode.UNAUTHENTICATED,
-                "MCP authentication failed (401 Unauthorized). Check your authentication settings and try again.",
-            ) from error
         raise

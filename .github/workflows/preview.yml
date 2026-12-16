@@ -7,47 +7,13 @@ name: Preview Deployment
 # nothing here names a host, so
 # pointing this at a different deployment is a variable change, not a PR.
 #
-# The server does not watch this repo: it deploys only what this workflow
-# hands it, so a commit that never runs this job never gets a preview.
-# Previews are keyed to pull requests, not to branches. On `push` this built
-# for every branch anyone pushed, whether or not a PR existed and whether or
-# not a preview would ever be opened — and a preview is not free: each distinct
-# backend clones its own ~1.7 GB Postgres database on the server, on top of the
-# artifacts it stores. That volume is what filled the server's data volume on
-# 2026-09-16 and took every preview deploy down with it (ENG-4338).
-#
-# A PR is the point at which someone intends others to look at the change, so
-# it is the right unit to spend a preview on. `synchronize` covers each
-# subsequent push, so an open PR still gets a preview per commit.
+# Checking the preview option deploys the PR head. Later pushes refresh the
+# preview while the option stays checked.
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
-    paths:
-      - "web/**"
-      - "backend/**"
-      - ".devcontainer/devcontainer.json"
-      - "pyproject.toml"
-      - "uv.lock"
-  # Redeploy without pushing — for a preview lost to a server rebuild, or a
-  # commit whose only changes fell outside the paths above. Path filters do
-  # not apply to a dispatch, so this always builds.
-  #
-  # GitHub resolves dispatchable workflows from the default branch, so this
-  # appears in the Actions tab only once this file is on main; the ref picker
-  # then still runs the chosen branch's copy.
+    types: [opened, edited, synchronize, reopened]
+  # Operators can also redeploy a branch from the Actions tab.
   workflow_dispatch:
-
-# One deploy per branch at a time. Without this, two commits deploying
-# together can finish out of order and leave the PR comment on the older
-# commit's URL. Cancelling the older run also frees the server sooner.
-#
-# Keyed on the branch, not github.ref, because ref differs by event:
-# `refs/pull/<n>/merge` for a pull_request against `refs/heads/<branch>` for a
-# dispatch. Keying on ref would put a manual redeploy and the PR's own run in
-# separate groups — which is the out-of-order case this block exists to stop.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -72,7 +38,15 @@ jobs:
       && (github.event_name == 'workflow_dispatch'
       || (github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.login != 'dependabot[bot]'
-      && github.event.pull_request.user.login != 'onyx-cherry-pick[bot]')) }}
+      && github.event.pull_request.user.login != 'onyx-cherry-pick[bot]'
+      && contains(github.event.pull_request.body, '- [x] Deploy this PR to preview.')
+      && (github.event.action != 'edited'
+      || (github.event.changes.body != null
+      && !contains(github.event.changes.body.from, '- [x] Deploy this PR to preview.'))))) }}
+    # Only a deploy that passes the gate can supersede another deploy.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     # Setup and the build take about 3 minutes, and the deploy step stops
     # at 20, which leaves time for the report step.

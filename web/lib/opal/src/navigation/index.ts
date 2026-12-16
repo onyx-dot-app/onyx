@@ -12,6 +12,7 @@ export {
   useRenderedPathname,
   useRouteRendering,
   loadPage,
+  otherOriginUrl,
   isPlainClick,
   isAppRoute,
   Navigation,

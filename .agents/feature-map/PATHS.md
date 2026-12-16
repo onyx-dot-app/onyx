@@ -246,7 +246,7 @@ covers new files that match it.
 | Path | Component(s) |
 |---|---|
 | `backend/onyx/db/action_approval.py` | sandbox-egress-proxy |
-| `web/src/sections/actions/PolicyEditor.tsx` | sandbox-egress-proxy |
+| `web/src/sections/actions/PolicyToggle.tsx` | sandbox-egress-proxy |
 | `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
 | `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
 | `backend/onyx/tools/tool_implementations/scheduled_tasks/`, `backend/onyx/prompts/scheduled_task_tools.py` | craft-scheduled-tasks, tools-framework |
@@ -279,7 +279,7 @@ covers new files that match it.
 | `web/src/lib/timeline/` | chat-frontend |
 | `web/src/lib/outputPanel/`, `web/src/sections/output-panel/` | chat-frontend |
 | `web/src/lib/rehypeStreamingCursor.ts` | chat-frontend |
-| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/` | chat-frontend |
+| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/`, `web/src/lib/widgets/` | chat-frontend |
 | `web/src/lib/app/hooks.ts` | chat-frontend, whitelabelling-and-theme |
 | `web/src/providers/IncognitoProvider.tsx` | chat-frontend, chat-persistence |
 | `web/src/sections/model-selector/` | chat-frontend, llm-providers |
@@ -287,14 +287,15 @@ covers new files that match it.
 | `web/src/app/app/components/files/`, `web/src/sections/modals/UserFilesModal.tsx`, `web/src/sections/cards/FileCard.tsx` | file-store-and-user-files |
 | `web/src/sections/modals/PreviewModal/`, `web/src/sections/file-preview/`, `web/src/lib/filePreview/` | chat-frontend |
 | `web/src/sections/Suggestions.tsx` | chat-frontend |
-| `web/src/lib/richInputTile.ts`, `web/src/lib/contentEditable.ts` | chat-frontend |
+| `web/src/lib/richInputTile.ts`, `web/src/lib/contentEditable.ts`, `web/src/lib/richInputMarks.ts` | chat-frontend |
 | `web/src/app/app/agents/` | chat-frontend, agents-personas |
 | `web/src/app/app/customize/`, `web/src/sections/customize/`, `web/src/lib/customize/` | plugins, skills, chat-frontend |
 | `web/src/app/app/settings/usage/` | observability |
 | `web/src/views/settings/`, `web/src/app/app/settings/account/`, `web/src/app/app/settings/appearance/`, `web/src/app/app/settings/chat-preferences/`, `web/src/app/app/settings/layout.tsx`, `web/src/sections/settings/SettingsSidebarContent.tsx`, `web/src/providers/WideChatProvider.tsx`, `web/src/providers/AppearancePreferencesProvider.tsx`, `web/src/lib/appearance/` | chat-preferences |
 | `web/src/views/settings/ThirdPartyAccessSettings.tsx`, `web/src/views/settings/PATModal.tsx`, `web/src/app/app/settings/third-party-access/` | auth-and-identity, federated-search |
 | `web/src/views/settings/LLMGatewaySection.tsx` | llm-gateway |
-| `web/src/hooks/useUserPersonalization.ts`, `web/src/sections/settings/Memories.tsx`, `web/src/sections/settings/MemoryFileLines.tsx`, `web/src/sections/settings/MemoryFileTree.tsx`, `web/src/sections/settings/MemoryEditInput.tsx`, `web/src/refresh-components/modals/MemoriesModal.tsx` | chat-preferences |
+| `web/src/hooks/useUserPersonalization.ts`, `web/src/sections/settings/Memories.tsx`, `web/src/sections/settings/MemoryFileLines.tsx`, `web/src/sections/settings/MemoryEditInput.tsx`, `web/src/refresh-components/modals/MemoriesModal.tsx` | chat-preferences |
+| `web/lib/opal/src/components/file-tree/` | chat-preferences, skills |
 | `web/src/lib/settings/`, `web/src/providers/SettingsProvider.tsx` | chat-preferences, whitelabelling-and-theme |
 | `web/src/providers/VoiceModeProvider.tsx`, `web/src/hooks/useVoiceRecorder.ts`, `web/src/hooks/useVoicePlayback.ts`, `web/src/hooks/useVoiceStatus.ts`, `web/src/lib/streamingTTS.ts`, `web/src/sections/input/MicrophoneButton.tsx`, `web/src/components/voice/` | voice |
 | `web/src/lib/projects/` | projects |
@@ -313,7 +314,7 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `web/tools/prepare-pdf-assets.cjs` | chat-frontend |
+| `web/tools/prepare-public-assets.cjs` | chat-frontend |
 | `web/src/lib/docx/` | chat-frontend |
 | `web/src/lib/csv.ts` | chat-frontend |
 | `web/src/app/app/automations/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |

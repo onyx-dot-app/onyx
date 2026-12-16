@@ -151,6 +151,11 @@ func TestIdleOnlyMatchesRunningIsolatedStacksInAWorktree(t *testing.T) {
 	if Idle(base, cutoff, busy) {
 		t.Error("a stack with recent activity is idle")
 	}
+	ownData := base
+	ownData.Mode = OwnData
+	if !Idle(ownData, cutoff, quiet) {
+		t.Error("a quiet own-data stack is not idle")
+	}
 	for name, change := range map[string]func(*StackRow){
 		"shared":       func(r *StackRow) { r.Mode = Shared },
 		"frontend":     func(r *StackRow) { r.Mode = Frontend },

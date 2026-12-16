@@ -74,15 +74,15 @@ export class CustomizePage {
     await expect(this.skillRow(name)).toBeVisible();
   }
 
-  /** Uninstall on the page of the user's own skill deletes it, after a
+  /** The trash on the page of the user's own skill deletes it, after a
    * confirmation, and returns to the skills. */
-  async deleteOwnSkillWithUninstall(name: string): Promise<void> {
+  async deleteOwnSkill(name: string): Promise<void> {
     await this.cardLink(name).click();
     await expect(this.page).toHaveURL(
       /\/app\/customize\/skills\/[0-9a-f-]{36}/
     );
     await this.page
-      .getByRole("button", { name: "Uninstall", exact: true })
+      .getByRole("button", { name: "Delete skill", exact: true })
       .click();
     const dialog = this.page.getByRole("dialog", { name: "Delete skill" });
     const response = this.page.waitForResponse(
@@ -340,7 +340,7 @@ export class CustomizePage {
         );
       }
     }
-    await addPage.openMoreOptions();
+    await addPage.openAdvanced();
     await expect(
       form.getByRole("combobox", { name: "Owner", exact: true })
     ).toHaveCount(0);

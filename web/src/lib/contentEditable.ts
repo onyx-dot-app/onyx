@@ -38,8 +38,25 @@ export function setCursorBeforeNode(node: Node): void {
   selection.addRange(range);
 }
 
+/** Whether the selection holds exactly `node`, as `Range.selectNode` sets it. */
+export function selectionIsNode(
+  selection: Selection | null,
+  node: Node
+): boolean {
+  if (!selection || selection.rangeCount === 0 || !node.parentNode) {
+    return false;
+  }
+  const own = document.createRange();
+  own.selectNode(node);
+  const range = selection.getRangeAt(0);
+  return (
+    range.compareBoundaryPoints(Range.START_TO_START, own) === 0 &&
+    range.compareBoundaryPoints(Range.END_TO_END, own) === 0
+  );
+}
+
 // Stands in for an atomic tile, so a tile's text never reads as typed text.
-const TILE_PLACEHOLDER = "\uFFFC";
+export const TILE_PLACEHOLDER = "\uFFFC";
 
 /** Text split at the caret: `before` ends at the caret, `after` starts there. */
 export interface CaretText {
@@ -110,7 +127,11 @@ export function caretOnEdgeLine(
   container
     .querySelectorAll("[data-rich-tile]")
     .forEach((tile) => tile.replaceWith(TILE_PLACEHOLDER));
-  if (getTextContent(container).includes("\n")) return false;
+  let rest = getTextContent(container);
+  // The line break that ends the text ends the last line: it holds the
+  // height of an empty last line, and no line follows it.
+  if (edge === "bottom") rest = rest.replace(/\n$/, "");
+  if (rest.includes("\n")) return false;
 
   const caretBox = caret.getBoundingClientRect();
   if (caretBox.height === 0) return true;
@@ -154,6 +175,20 @@ export function insertTextAtCursor(element: HTMLElement, text: string): string {
 
   element.normalize();
   return getTextContent(element);
+}
+
+/** Scrolls `element`, the scroll container of an input, so that the caret
+ * is in view after a programmatic edit. */
+export function scrollCaretIntoView(element: HTMLElement): void {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  if (!element.contains(range.startContainer)) return;
+  const caret = range.getClientRects()[0] ?? range.getBoundingClientRect();
+  if (caret.height === 0) return;
+  const box = element.getBoundingClientRect();
+  if (caret.bottom > box.bottom) element.scrollTop += caret.bottom - box.bottom;
+  else if (caret.top < box.top) element.scrollTop -= box.top - caret.top;
 }
 
 export function insertNodeAtCursor(element: HTMLElement, node: Node): void {
@@ -207,7 +242,7 @@ function unitLength(node: Node): number {
   return sum;
 }
 
-function boundaryToFlatOffset(
+export function boundaryToFlatOffset(
   root: HTMLElement,
   container: Node,
   offset: number
@@ -218,7 +253,7 @@ function boundaryToFlatOffset(
   return unitLength(range.cloneContents());
 }
 
-function resolveFlatOffset(
+export function resolveFlatOffset(
   root: HTMLElement,
   target: number
 ): { node: Node; offset: number } {
@@ -282,6 +317,11 @@ export function captureSnapshot(element: HTMLElement): EditableSnapshot {
         "rich-input-tile-in-selection"
       );
     });
+  // React renders the content of a paste tile (`PasteTiles.tsx`). A snapshot
+  // keeps the empty host, and React fills it again after a restore.
+  clone
+    .querySelectorAll('[data-rich-tile][data-tile-type="paste"]')
+    .forEach((tile) => tile.replaceChildren());
   return { html: clone.innerHTML, selStart, selEnd };
 }
 
@@ -340,7 +380,7 @@ export function pushBoundedSnapshot(
   }
 }
 
-const BLOCK_TAGS = new Set([
+export const BLOCK_TAGS = new Set([
   "DIV",
   "P",
   "BLOCKQUOTE",

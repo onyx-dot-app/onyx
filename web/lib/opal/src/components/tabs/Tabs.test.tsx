@@ -169,3 +169,97 @@ describe("keyboard", () => {
     expect(screen.getByRole("tab", { name: "MCP" })).toHaveFocus();
   });
 });
+
+describe("sliding indicator", () => {
+  // jsdom has no layout: each tab gets a box only while the list "shows".
+  let shown = false;
+  let offsetX = 0;
+  const resized: ResizeObserverCallback[] = [];
+  const realResizeObserver = global.ResizeObserver;
+  const realRect = Element.prototype.getBoundingClientRect;
+
+  beforeEach(() => {
+    shown = false;
+    offsetX = 0;
+    resized.length = 0;
+    global.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        resized.push(callback);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+      const index = tabs.indexOf(this);
+      return DOMRect.fromRect(
+        shown && index >= 0
+          ? { x: offsetX + index * 100, y: 0, width: 100, height: 36 }
+          : { x: 0, y: 0, width: 0, height: 0 }
+      );
+    };
+  });
+
+  afterEach(() => {
+    global.ResizeObserver = realResizeObserver;
+    Element.prototype.getBoundingClientRect = realRect;
+  });
+
+  const surface = () =>
+    document.querySelector<HTMLElement>(".opal-tabs-surface")!;
+
+  function TwoTabs() {
+    return (
+      <Tabs defaultValue="a">
+        <Tabs.List>
+          <Tabs.Trigger value="a">A</Tabs.Trigger>
+          <Tabs.Trigger value="b">B</Tabs.Trigger>
+        </Tabs.List>
+      </Tabs>
+    );
+  }
+
+  const layoutChanges = () =>
+    act(() => resized.forEach((callback) => callback([], {} as never)));
+  const nextFrame = () => act(() => new Promise(requestAnimationFrame));
+
+  it("places the first position without a transition", async () => {
+    shown = true;
+    render(<TwoTabs />);
+    await nextFrame();
+    await nextFrame();
+    expect(surface()).toHaveStyle({ width: "100px" });
+    expect(surface()).not.toHaveAttribute("data-animate");
+  });
+
+  it("snaps when a hidden list shows, and when the layout moves the tabs", async () => {
+    render(<TwoTabs />);
+    // A frame passes while the list is hidden, as in an inactive panel.
+    await nextFrame();
+
+    shown = true;
+    layoutChanges();
+    expect(surface()).toHaveStyle({ width: "100px" });
+    await nextFrame();
+    expect(surface()).not.toHaveAttribute("data-animate");
+
+    // An ancestor animation or a resize moves the tab.
+    offsetX = 40;
+    layoutChanges();
+    expect(surface()).toHaveStyle({ transform: "translate(40px, 0px)" });
+    await nextFrame();
+    expect(surface()).not.toHaveAttribute("data-animate");
+  });
+
+  it("slides when the selection changes", async () => {
+    const user = setupUser();
+    shown = true;
+    render(<TwoTabs />);
+    await nextFrame();
+
+    await user.click(screen.getByRole("tab", { name: "B" }));
+    expect(surface()).toHaveStyle({ transform: "translate(100px, 0px)" });
+    expect(surface()).toHaveAttribute("data-animate");
+  });
+});

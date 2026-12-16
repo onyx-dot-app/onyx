@@ -34,7 +34,6 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import (
     catalog_product_of,
-    confirms_actions,
     load_mcp_server_config,
 )
 from onyx.integrations.kinds.base import IntegrationKindHandler
@@ -80,10 +79,8 @@ logger = setup_logger()
 
 
 def mcp_tool_action_spec(
-    tool: MCPLibTool, key: str, mcp_server_id: int | None, confirms: bool
+    tool: MCPLibTool, key: str, mcp_server_id: int | None
 ) -> IntegrationActionSpec:
-    """``confirms``: the server asks the user to confirm its actions itself
-    (``integration_catalog.confirms_actions``)."""
     annotations = tool.annotations
     read_only = annotations.read_only_hint if annotations is not None else None
     return IntegrationActionSpec(
@@ -95,8 +92,7 @@ def mcp_tool_action_spec(
         or tool.name,
         description=tool.description,
         read_only=read_only,
-        default_policy=default_action_policy(read_only, confirms),
-        confirms_actions=confirms,
+        default_policy=default_action_policy(read_only),
         input_schema=tool.input_schema,
         output_schema=tool.output_schema,
     )
@@ -345,13 +341,12 @@ def mcp_action_specs(
     """One spec for each tool name of one server; the first tool of a name
     wins."""
     specs: dict[str, IntegrationActionSpec] = {}
-    confirms = confirms_actions(endpoint.url)
     for tool in tools:
         if not tool.name or tool.name in specs:
             continue
         try:
             specs[tool.name] = mcp_tool_action_spec(
-                tool, tool.name, endpoint.mcp_server_id, confirms
+                tool, tool.name, endpoint.mcp_server_id
             )
         except ValueError as e:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e

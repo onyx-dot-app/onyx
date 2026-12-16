@@ -205,7 +205,7 @@ test("a marketplace that never synced offers Sync now", async () => {
   ).not.toHaveAttribute("aria-disabled", "true");
 });
 
-test("Uninstall names the plugins that it uninstalls before it asks to confirm", async () => {
+test("Delete names the plugins that it deletes before it asks to confirm", async () => {
   const fetchMock = mockFetch({
     "/api/marketplaces": { marketplaces: [summaryFixture()] },
     [DETAIL_URL]: detailFixture(),
@@ -218,18 +218,16 @@ test("Uninstall names the plugins that it uninstalls before it asks to confirm",
       name: "Actions for acme/plugins (personal)",
     })
   );
-  await user().click(
-    await screen.findByRole("menuitem", { name: /Uninstall/ })
-  );
+  await user().click(await screen.findByRole("menuitem", { name: /Delete/ }));
 
   const list = await screen.findByRole("list", {
-    name: "Plugins to uninstall",
+    name: "Plugins to delete",
   });
   expect(within(list).getByText("review-kit")).toBeInTheDocument();
   expect(within(list).getByText("plan-kit")).toBeInTheDocument();
   expect(within(list).queryByText("npm-kit")).not.toBeInTheDocument();
 
-  await user().click(screen.getByRole("button", { name: "Uninstall" }));
+  await user().click(screen.getByRole("button", { name: "Delete" }));
   await waitFor(() =>
     expect(
       fetchMock.mock.calls.some(
@@ -239,7 +237,7 @@ test("Uninstall names the plugins that it uninstalls before it asks to confirm",
   );
 });
 
-test("Uninstall stays disabled when the plugin list does not load", async () => {
+test("Delete stays disabled when the plugin list does not load", async () => {
   mockFetch({
     "/api/marketplaces": { marketplaces: [summaryFixture()] },
     [DETAIL_URL]: new Response(JSON.stringify({ detail: "boom" }), {
@@ -253,15 +251,13 @@ test("Uninstall stays disabled when the plugin list does not load", async () => 
       name: "Actions for acme/plugins (personal)",
     })
   );
-  await user().click(
-    await screen.findByRole("menuitem", { name: /Uninstall/ })
-  );
+  await user().click(await screen.findByRole("menuitem", { name: /Delete/ }));
 
   expect(
     await screen.findByText("Could not load the plugins of this marketplace.")
   ).toBeInTheDocument();
   expect(screen.queryByText("This marketplace has no plugins.")).toBeNull();
-  expect(screen.getByRole("button", { name: "Uninstall" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
 });
 
 test("the default access item shows only for a company marketplace", async () => {

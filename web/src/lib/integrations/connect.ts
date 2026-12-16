@@ -21,6 +21,21 @@ export function connectStep(
     : "turn_on";
 }
 
+/** Whether Connect can fix an integration that is not connected. Else the
+ * member sees only the server's reason. */
+export function canConnect(
+  integration: Pick<
+    MemberIntegration,
+    "access" | "auth_method" | "auth_mode" | "status"
+  >
+): boolean {
+  const { state } = integration.access;
+  return !(
+    state === "not_available" ||
+    (state === "not_connected" && connectStep(integration) === null)
+  );
+}
+
 /** The page could not keep its state, so the sign-in did not leave it. */
 export class RedirectRefusedError extends Error {
   constructor() {

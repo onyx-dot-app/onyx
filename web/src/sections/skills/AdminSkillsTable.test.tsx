@@ -87,7 +87,8 @@ function renderTable(skills: Skill[]) {
 test("shows the audience of each skill, with no groups, source column or switch", () => {
   renderTable([published, viewed]);
   const row = screen.getByRole("row", { name: "Open weekly-report" });
-  expect(within(row).getAllByText("Required", { exact: true })).toHaveLength(2);
+  // Audience says Required; the name has no Required badge.
+  expect(within(row).getAllByText("Required", { exact: true })).toHaveLength(1);
   // Group access shows only on the skill's own page.
   expect(within(row).queryByText(/Sales/)).toBeNull();
   expect(within(row).queryByText("Organization library")).toBeNull();
@@ -116,7 +117,7 @@ test("the footer shows only the pages, and the bar counts the selection", async 
   ).not.toBeInTheDocument();
 });
 
-test("Share calls back and Uninstall asks first for an editor, and a viewer gets no Share", async () => {
+test("Share calls back and Delete asks first, naming the skill, for an editor, and a viewer gets no Share", async () => {
   const user = setupUser();
   const { onShare, onOpen } = renderTable([published, viewed]);
 
@@ -129,7 +130,7 @@ test("Share calls back and Uninstall asks first for an editor, and a viewer gets
   await user.click(
     screen.getByRole("button", { name: "More for weekly-report" })
   );
-  await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+  await user.click(screen.getByRole("menuitem", { name: "Delete" }));
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByText("weekly-report")).toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -473,7 +474,7 @@ test("the search matches each word anywhere in a row's search text", async () =>
   ).not.toBeInTheDocument();
 });
 
-test("a built-in plugin's row has no Share and cannot be selected or uninstalled", async () => {
+test("a built-in plugin's row has no Share and cannot be selected or deleted", async () => {
   const user = setupUser();
   renderTable([
     builtinFixture({
@@ -494,7 +495,7 @@ test("a built-in plugin's row has no Share and cannot be selected or uninstalled
     screen.queryByRole("menuitem", { name: "Share" })
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("menuitem", { name: "Uninstall" })
+    screen.queryByRole("menuitem", { name: "Delete" })
   ).not.toBeInTheDocument();
   expect(
     screen.getByRole("menuitem", { name: "View details" })

@@ -10,32 +10,19 @@ from onyx.chat.prompt_utils import build_system_prompt
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT, DIAGRAM_GUIDANCE
 from onyx.prompts.prompt_utils import apply_prompt_placeholders
-from onyx.server.query_and_chat.models import MessageOrigin
 
 LINE = DIAGRAM_GUIDANCE.strip()
 
 
 @pytest.mark.parametrize(
-    ("origin", "is_subagent", "renders"),
-    [
-        (MessageOrigin.WEBAPP, False, True),
-        (MessageOrigin.CHROME_EXTENSION, False, True),
-        (MessageOrigin.WEBAPP, True, False),
-        (MessageOrigin.SLACKBOT, False, False),
-        (MessageOrigin.DISCORDBOT, False, False),
-        (MessageOrigin.MOBILE, False, False),
-        (MessageOrigin.DESKTOP, False, False),
-        (MessageOrigin.WIDGET, False, False),
-        (MessageOrigin.API, False, False),
-        (MessageOrigin.UNKNOWN, False, False),
-        (MessageOrigin.UNSET, False, False),
-    ],
+    ("renders_rich_answers", "is_subagent", "renders"),
+    [(True, False, True), (True, True, False), (False, False, False)],
 )
-def test_only_a_root_agent_of_a_diagram_client_gets_the_line(
-    origin: MessageOrigin, is_subagent: bool, renders: bool
+def test_only_a_root_agent_of_a_rich_answer_turn_gets_the_line(
+    renders_rich_answers: bool, is_subagent: bool, renders: bool
 ) -> None:
     setup = MagicMock()
-    setup.new_msg_req.origin = origin
+    setup.renders_rich_answers = renders_rich_answers
     with patch("onyx.chat.agent.ChatFeature") as chat_feature:
         build_chat_agent(
             MagicMock(),

@@ -19,7 +19,7 @@ import {
   SvgRefreshCw,
   SvgUserSync,
   SvgUsers,
-  SvgXCircle,
+  SvgTrash,
 } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
 import { searchItems } from "@/lib/customize/catalog";
@@ -159,7 +159,7 @@ export function useMarketplaceActions(
           {
             kind: "action",
             id: "remove",
-            icon: SvgXCircle,
+            icon: SvgTrash,
             title: t("remove.label"),
             danger: true,
             disabled,

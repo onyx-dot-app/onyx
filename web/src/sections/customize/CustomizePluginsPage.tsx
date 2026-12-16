@@ -12,7 +12,7 @@ import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { groupBySection, searchItems } from "@/lib/customize/catalog";
 import { pluginSearchText } from "@/lib/customize/plugins";
-import { catalogShows, skillSection } from "@/lib/customize/skills";
+import { skillSection } from "@/lib/customize/skills";
 import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
 import {
   isPluginId,
@@ -24,7 +24,11 @@ import {
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import type { MemberPluginEntry } from "@/lib/plugins/directory";
-import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
+import {
+  usePluginEnablement,
+  useRefreshPluginLists,
+  useSkillStatusBadge,
+} from "@/lib/skills/hooks";
 import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
 import { isPartlySupported } from "@/lib/plugins/support";
@@ -97,6 +101,7 @@ export default function CustomizePluginsPage() {
   const enablement = usePluginEnablement(skills.refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
+  const statusBadge = useSkillStatusBadge();
   const addMenu = canCreate && (
     <AddSkillMenu
       upload="plugin"
@@ -275,6 +280,7 @@ export default function CustomizePluginsPage() {
       control: (
         <InstallControl
           state={state}
+          status={statusBadge(skill, state)}
           name={skill.name}
           disabled={enablement.isPending(skill.id)}
           onInstall={() => void enablement.setEnabled(skill, true)}
@@ -283,12 +289,9 @@ export default function CustomizePluginsPage() {
       ),
     };
   }
-  // The plugins the catalog shows, by section; the search filters them.
-  const shown = entries.filter((entry) =>
-    catalogShows(entry.skill, entry.state)
-  );
+  // The plugins by section; the search filters them.
   const sections = groupBySection(
-    searchItems(shown, query, locale, pluginSearchText),
+    searchItems(entries, query, locale, pluginSearchText),
     (entry) => skillSection(entry.skill),
     locale
   ).map((section) => ({ ...section, items: section.items.map(card) }));
@@ -299,7 +302,7 @@ export default function CustomizePluginsPage() {
       onQueryChange={setQuery}
       sections={sections}
       canCreate={canCreate}
-      empty={shown.length === 0}
+      empty={entries.length === 0}
       emptyState={emptyState}
       loading={skills.isLoading}
       error={skills.error ? t("plugins.loadFailed") : false}
