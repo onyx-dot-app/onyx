@@ -20,7 +20,6 @@ import {
 import { MessageTextRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/MessageTextRenderer";
 import { ImageToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
 import { PythonToolRenderer } from "@/lib/timeline/chat/renderers/code/PythonToolRenderer";
-import { CodeModeRenderer } from "@/lib/timeline/chat/renderers/code/CodeModeRenderer";
 import {
   isCodeModePacket,
   NestedCall,
@@ -253,7 +252,7 @@ export function findRenderer(
     return PostgresToolRenderer;
   }
   if (packets.some(isCodeModePacket)) {
-    return CodeModeRenderer;
+    return null;
   }
   // A tool that asks the user from its own call keeps its renderer; this is
   // the agent's own question call.

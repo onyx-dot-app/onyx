@@ -1,6 +1,8 @@
 import { OnyxDocument } from "@/lib/search/types";
 import type { RecordedMention } from "@/lib/chat/types";
 import type {
+  CodeModeDelta as ApiCodeModeDelta,
+  CodeModeStart as ApiCodeModeStart,
   ConnectTarget,
   ElicitationPrompt,
   IntegrationConnected,
@@ -681,44 +683,18 @@ export interface PublishFilesEnd extends BaseObj {
 }
 
 // Code Mode Packets
-export type CodeModeStatus =
-  | "running"
-  | "completed"
-  | "failed"
-  | "timed_out"
-  | "terminated"
-  | "cancelled";
+// Older packets can omit fields that the API now fills with defaults.
+type WithOptionalFields<T, K extends keyof T> = Omit<T, K> &
+  Partial<Pick<T, K>>;
 
-export interface CodeModeStart extends BaseObj {
-  type: "code_mode_start";
-  // Empty on later observations of a cell
-  code: string;
-  // From the call arguments: null for a run call, whose cell gets its id when it runs
-  cell_id?: number | null;
-  // 0 starts a cell (a run call); 1 continues one (a wait call)
-  observation?: number;
-}
+export type CodeModeStart = WithOptionalFields<ApiCodeModeStart, "observation">;
 
-export interface CodeModeDelta extends BaseObj {
-  type: "code_mode_delta";
-  // Appended to the stdout of earlier deltas, or replaces it when replace_stdout is set
-  stdout: string;
-  // Set on a final delta whose saved stdout differs from the streamed stdout
-  replace_stdout?: boolean;
-  result?: string | null;
-  error?: string | null;
-  // Set only on the final delta
-  status?: CodeModeStatus | null;
-  duration_seconds?: number | null;
-  tool_call_count?: number | null;
-  // Keys the program saved with store(); set only on the final delta
-  stored_keys?: string[] | null;
-  // Exact cell and observation; set only on the final delta
-  cell_id?: number | null;
-  observation?: number | null;
-  // Set on the closing record of a cell that ran past its last observation
-  response_ended?: boolean;
-}
+export type CodeModeDelta = WithOptionalFields<
+  ApiCodeModeDelta,
+  "replace_stdout" | "response_ended"
+>;
+
+export type CodeModeStatus = NonNullable<CodeModeDelta["status"]>;
 
 export type ChatObj = MessageStart | MessageDelta | MessageEnd;
 

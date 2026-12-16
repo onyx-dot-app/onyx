@@ -12481,11 +12481,6 @@
         "collapseButton": {
           "ariaLabel": "收起时间线"
         },
-        "codeMode": {
-          "failed": {
-            "status": "程序运行失败"
-          }
-        },
         "deepResearchPlan": {
           "expandable": {
             "title": "研究计划"
