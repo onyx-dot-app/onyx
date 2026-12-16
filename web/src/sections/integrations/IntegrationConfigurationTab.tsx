@@ -25,9 +25,9 @@ import {
   type IntegrationConfigurationSection,
 } from "@/lib/integrations/utils";
 import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
-import IntegrationSection, {
-  type IntegrationSectionSave,
-} from "@/sections/integrations/IntegrationSection";
+import DetailSection, {
+  type DetailSectionSave,
+} from "@/sections/customize/DetailSection";
 import IntegrationSignInSection from "@/sections/integrations/IntegrationSignInSection";
 import IntegrationAdvancedSection, {
   remoteTransport,
@@ -380,7 +380,7 @@ export default function IntegrationConfigurationTab({
   const saveOf = (
     part: Parameters<typeof save>[0],
     blocked = false
-  ): IntegrationSectionSave | undefined =>
+  ): DetailSectionSave | undefined =>
     readOnly
       ? undefined
       : {
@@ -416,7 +416,7 @@ export default function IntegrationConfigurationTab({
         </Text>
       )}
       {productPicker && (
-        <IntegrationSection
+        <DetailSection
           ref={target("apps")}
           title={productsCopy("title")}
           footer={productsError}
@@ -430,7 +430,7 @@ export default function IntegrationConfigurationTab({
             own={own}
             disabled={disabled}
           />
-        </IntegrationSection>
+        </DetailSection>
       )}
       {sections.access && (
         <IntegrationAccessSection

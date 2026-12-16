@@ -10,8 +10,13 @@ import {
 } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
-import { toast, type ToastAction } from "@opal/layouts";
-import { SvgPlus, SvgSettings } from "@opal/icons";
+import { Button } from "@opal/components";
+import {
+  ConfirmationModalLayout,
+  toast,
+  type ToastAction,
+} from "@opal/layouts";
+import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
 import {
   errorHandlingFetcher,
   skipRetryOnAuthError,
@@ -19,6 +24,7 @@ import {
 } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import {
+  deleteIntegration,
   deleteUserConnection,
   setIntegrationEnabled,
   startUserOAuth,
@@ -95,6 +101,66 @@ export function useRefreshIntegrationLists(
       withSkills ? refreshSkillLists(mutate) : mutate(SWR_KEYS.integrations),
     ]);
   }, [mutate, withSkills]);
+}
+
+export interface IntegrationDeleteOptions {
+  integration: Pick<AdminIntegration, "id" | "name">;
+  /** The user's own private integration, on the member route. */
+  own?: boolean;
+  /** Runs after a delete, for example to leave the deleted integration's page. */
+  onDeleted?: () => void;
+}
+
+/** Delete of an integration after a confirmation that names it: `ask`
+ * opens the confirmation, and `modal` renders it. */
+export function useIntegrationDelete({
+  integration,
+  own = false,
+  onDeleted,
+}: IntegrationDeleteOptions) {
+  const t = useTranslations("admin.integrations.detail.overview");
+  const refreshIntegrationLists = useRefreshIntegrationLists();
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await deleteIntegration(integration.id, own);
+      await refreshIntegrationLists();
+      toast.success(t("deleted", { name: integration.name }));
+      setConfirmDelete(false);
+      onDeleted?.();
+    } catch (failure) {
+      toast.error(fetchErrorDetail(failure) ?? t("deleteFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return {
+    busy,
+    ask: () => setConfirmDelete(true),
+    modal: confirmDelete && (
+      <ConfirmationModalLayout
+        icon={SvgXCircle}
+        color="error"
+        title={t("delete.confirmTitle", { name: integration.name })}
+        onClose={busy ? undefined : () => setConfirmDelete(false)}
+        submit={
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() => void remove()}
+          >
+            {t("delete.confirm")}
+          </Button>
+        }
+      >
+        {t("delete.confirmDescription")}
+      </ConfirmationModalLayout>
+    ),
+  };
 }
 
 /** Refreshes each cache that a change to one integration can change: the
@@ -183,8 +249,8 @@ export function useOpenConfiguration(
     if (!element || !shown.current) return;
     pending.current = null;
     // The whole card scrolls into view, also for a field inside it, so the
-    // field's label stays visible. IntegrationSection marks the card.
-    (element.closest("[data-integration-section]") ?? element).scrollIntoView({
+    // field's label stays visible. DetailSection marks the card.
+    (element.closest("[data-detail-section]") ?? element).scrollIntoView({
       block: "start",
       behavior: "smooth",
     });
@@ -763,8 +829,9 @@ export interface MyAccountConnect {
   connect: () => void;
 }
 
-/** The admin's own sign-in: none to make, connected, or not yet made. */
-export type MyAccountState =
+/** The user's own connection to an integration: nothing Connect can do,
+ * connected, or not connected with Connect as the next step. */
+export type OwnConnection =
   | { kind: "none" }
   | {
       kind: "connected";
@@ -774,11 +841,11 @@ export type MyAccountState =
       disconnecting: boolean;
       disconnect: () => void;
     }
-  | { kind: "sign_in"; busy: boolean; connect: () => void };
+  | { kind: "connect"; busy: boolean; connect: () => void };
 
 /** What `useMyAccountConnection` returns. */
 export interface MyAccountConnection {
-  account: MyAccountState;
+  account: OwnConnection;
   connectAction: ToastAction | undefined;
   connection: MyAccountConnect | undefined;
   /** The open API key form: render `IntegrationCredentialsModal` with it. */
@@ -852,7 +919,7 @@ export function useMyAccountConnection(
   }
   if (connectStep(integration) !== "sign_in") return none;
   return {
-    account: { kind: "sign_in", busy, connect },
+    account: { kind: "connect", busy, connect },
     connectAction: {
       icon: SvgPlus,
       label: t("connect"),

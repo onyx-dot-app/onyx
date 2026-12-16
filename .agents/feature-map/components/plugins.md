@@ -20,8 +20,10 @@ Group or user restriction needs EE.
   is shared (state not `off`); Browse the directory sets an entry up again. Name (the setup
   reason when `setup_reason` is set, else the description) with
   the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`),
-  Access and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`,
-  also the detail page header menu: View details in a table row, Delete; the
+  Access and the row menu (`sections/integrations/IntegrationAdminMenu.tsx`:
+  View details, Delete; the delete and its confirmation come from
+  `lib/integrations/hooks.tsx:useIntegrationDelete`, also the detail pages'
+  header trash; the
   name is edited in place in the page title, and the description on the Overview, when `can_manage`) (ten to a page through `sections/customize/AdminTable.tsx`, the
   same `SearchableTable` as Admin Skills and Plugins: the search at the start
   of the bar above the rows, the selected count at its end, and the `AdminBulkMenu`
@@ -88,7 +90,7 @@ Group or user restriction needs EE.
   The Customize Add form offers only the methods No sign-in, API key (the
   user's own key, sent as `user_fields`, saved as the creator's connection in
   the same transaction) and OAuth (Add starts the user's OAuth in the tab that
-  the click opened, `lib/integrations/hooks.ts:useSignInToOwnIntegration`; the
+  the click opened, `lib/integrations/hooks.tsx:useSignInToOwnIntegration`; the
   OAuth client block is the admin's, with its scopes and client
   authentication in the Advanced section), with no account choice. An entry that the user cannot set up shows
   `CatalogSetupRefused`: the reason, Back, and Open Admin Panel for a manager.
@@ -191,9 +193,9 @@ Group or user restriction needs EE.
   the name in place in the page title (`CustomizePanel` `onTitleSave`, the
   opal `SettingsLayouts.Header` trail title through `Content` `onTitleSave`:
   Save or Enter saves, Cancel, Esc or a click away cancels, and the error of
-  `lib/integrations/hooks.ts:useRenameIntegration`, such as for an empty
+  `lib/integrations/hooks.tsx:useRenameIntegration`, such as for an empty
   name, shows under the field with the typed name). Its Overview has a Needs setup card whose button
-  opens Configuration, then two columns (`IntegrationColumns`; the facts go
+  opens Configuration, then two columns (`DetailColumns`; the facts go
   under the other cards below the lg breakpoint):
   `sections/integrations/IntegrationDetailsSections.tsx` edits in place the
   server URL of a custom MCP server (`IntegrationUrlInput` over
@@ -205,13 +207,13 @@ Group or user restriction needs EE.
   Save and Cancel); a new URL asks first when users must connect again, and
   Cancel there keeps the saved URL. The facts card shows the type, the
   sign-in, the organization account state of a shared sign-in, the access
-  summary and added by, each row through `IntegrationSectionRow`, whose
+  summary and added by, each row through `DetailSectionRow`, whose
   `edit` pencil opens the Sign-in or Access section. Every save goes through `useSaveIntegration`, which refreshes
   the lists and, after a config change, the actions.
   Configuration (sections in the order Apps, Access, Sign-in, Advanced;
   `sections/integrations/IntegrationConfigurationTab.tsx:configurationSections` decides which show,
   and Customize shows the tab only when one does; each section passes its
-  Cancel and Save as `save` (`sections/integrations/IntegrationSection.tsx:IntegrationSectionSave`),
+  Cancel and Save as `save` (`sections/customize/DetailSection.tsx:DetailSectionSave`),
   and the footer row, with its `note` such as the Sign-in note, opens
   through `Presence` only while that section has unsaved changes or other
   `footer` content, such as an error; a clean card ends after its fields): each draft
@@ -301,19 +303,24 @@ Group or user restriction needs EE.
   Install; Installed, with Try in chat and Uninstall in its "…" menu when the
   user can turn it off (Try in chat opens the `/` name of the chat skill with
   the same plugin id and skill path,
-  `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge; Always
-  on; nothing when unavailable); an integration card has its member state
-  (below). Detail pages take their Required badge (`useRequiredBadge`) and
-  their Install or Uninstall from the same state. The admin Skills, Plugins and Integrations
+  `sections/customize/CustomizeSkillsPage.tsx`); Always on; and the status
+  badge, Required or Has errors, as `InstallControl` `status`); an
+  integration card has its member state (below). The skill and plugin cards
+  and pages take that status badge from
+  `lib/skills/hooks.ts:useSkillStatusBadge` (a plugin's skill card, from its
+  plugin), and their Install or Uninstall from the same state; the
+  integration cards and page take their Required badge from
+  `sections/customize/CustomizeList.tsx:useRequiredBadge`. The admin Skills, Plugins and Integrations
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
   filter their table in the table bar
   (`sections/customize/AdminTable.tsx:AdminSourceFilter`): Skills and Plugins
   by marketplace, Integrations by type. The Plugins
   catalog takes each plugin of `lib/plugins/directory.ts:memberPluginEntries`
-  that `lib/customize/skills.ts:catalogShows` keeps (the user can act on it,
-  or owns it), by `lib/customize/skills.ts:skillSection`; its
+  that the panel shows (`lib/plugins/directory.ts:panelShowsSkill`: given to
+  the user, and available; one whose version has errors shows with no
+  control), by `lib/customize/skills.ts:skillSection`; its
   Install installs in one click and the plugin's page has Uninstall
-  (`sections/customize/SkillInstallButton.tsx`, from the same install state;
+  (`sections/customize/skillToggle.ts`, from the same install state;
   a Required plugin has the badge and no button). A built-in plugin
   (deep-research) is under From Onyx, always on, and its page is read-only. A plugin card shows a
   "Partly supported" tag when a part of the plugin does not run in Onyx
@@ -334,13 +341,26 @@ Group or user restriction needs EE.
   `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
   `CustomizeDetailLayout` draws in `CustomizePanel` under Plugins > plugin
   (also for a synced one, whose Overview names its marketplace as its Source
-  fact, `sections/skills/useSkillAudience.ts`). It has Share, a "..." menu
-  (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
-  Delete Plugin) and Install or Uninstall in its header. When its current
-  version has errors (`is_valid` false) or the user cannot install it,
-  Overview's first fact, Problem, says
-  why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill
-  page); Required is only the header badge. A needed integration that is
+  fact, `sections/skills/useSkillAudience.ts`). Its detail header has the
+  gear ("Manage in Admin", on the Customize panel only, for whoever can open
+  the admin plugin page: `ADMIN_ROUTES.PLUGINS.requiredPermission`), the
+  trash (Delete plugin), Share and Install or Uninstall. Upload New Version
+  (through `sections/plugins/UploadPluginFlow.tsx`) is on the Versions tab
+  (`sections/modals/skills/SkillVersionsTab.tsx` `onUpload`), for an
+  uploaded plugin that the user can edit. A plugin's skill subpage has a
+  one-line subtitle, "Part of {plugin}" linked to the plugin, its "Use in
+  chat" name as an Overview fact, and the "installs with the whole plugin"
+  note as the tooltip of Install plugin / Uninstall plugin. A detail header
+  holds only the title, the badge, one short subtitle line and the actions;
+  facts go on the Overview. The title badge
+  (`lib/skills/hooks.ts:useSkillStatusBadge`, shared with the skill page)
+  is Has errors while the version that the user runs has errors
+  (`is_valid` false), also for a required plugin, with no toggle; else
+  Required. On Customize, a plugin that the user
+  was not given (`member_visible` false: a manager sees it outside its
+  audience; `lib/plugins/directory.ts:panelShowsSkill`) shows the
+  not-available page, its skills too;
+  the admin page manages it with no install state. A needed integration that is
   not added links a user who can set it up to the setup page of its catalog
   entry (`/admin/integrations/new?catalog=<key>`) when one serves it, else to
   `/admin/integrations/new` with the name, URL and `return_to` the plugin page.
@@ -400,15 +420,18 @@ Group or user restriction needs EE.
   (`access.state`, drawn by
   `sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`):
   the Required badge, then the one member control
-  (`sections/plugins/IntegrationConnectButton.tsx`, also on the page header,
-  the chat connect card, the required gate and plugin needs): Connect (the
-  plus icon of the Skills and Plugins install action) when Not connected,
-  Disconnect when Connected and not Required, else the reason line. A
-  connected card shows a green Connected badge after the name and keeps
+  (`sections/plugins/IntegrationConnectButton.tsx`, also on the chat connect
+  card, the required gate and plugin needs): Connect (the plus icon of the
+  Skills and Plugins install action) when Not connected, else the reason
+  line; it never renders Disconnect. A connected card shows a green Connected badge after the name and keeps
   Disconnect in its "…" menu, as a plugin card keeps Uninstall; the menu also
   holds Delete for the user's own private integration (`useOwnsPrivateIntegration`,
-  the detail page's rule; always the member route, for a manager too). In the page header Disconnect is a neutral button
-  of the header size beside the red Delete (`header`). While an installed
+  the detail page's rule; always the member route, for a manager too). The
+  Customize and admin page headers take their primary toggle (Connect,
+  Disconnect, or "Used by") from one function,
+  `sections/customize/integrationToggle.tsx:integrationToggle`, over the
+  user's `OwnConnection`; Customize decides Connect with the same
+  `lib/integrations/connect.ts:canConnect`. While an installed
   plugin of the user needs a connected integration that is not Required,
   "Used by {plugins}" (tooltip: uninstall the plugin to disconnect it) takes
   Disconnect's place on the page, and the card menu's Disconnect is disabled
@@ -423,7 +446,7 @@ Group or user restriction needs EE.
   service's `message`. `onyx_login_unavailable` (an Onyx login with no
   working Onyx token) has no Connect and tells the user to sign in again with
   SSO; `memberReasonColor` shows it in the error color on cards, the page,
-  the chat connect cards, the connect modal and plugin needs. Connect (`lib/integrations/hooks.ts:useIntegrationConnect`, rendered by
+  the chat connect cards, the connect modal and plugin needs. Connect (`lib/integrations/hooks.tsx:useIntegrationConnect`, rendered by
   `sections/plugins/IntegrationConnectButton.tsx`)
   is the user's own sign-in when the integration needs one
   (`lib/integrations/connect.ts:connectStep` is "sign_in": OAuth in a tab opened
@@ -431,7 +454,7 @@ Group or user restriction needs EE.
   on when the sign-in completes. When the saved connection works ("turn_on",
   also for an individual sign-in), it is `PUT /integrations/{id}/enabled`,
   which refuses an individual integration whose connection does not work.
-  Disconnect (`lib/integrations/hooks.ts:useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
+  Disconnect (`lib/integrations/hooks.tsx:useIntegrationDisconnect`) is `DELETE /integrations/{id}/connection`,
   which turns it off and deletes the user's own connection. A catalog entry
   has no member state: its card shows only Set up. The member page of a
   catalog integration shows no server URL and no product names
@@ -465,17 +488,22 @@ Group or user restriction needs EE.
   Members share nothing. A row opens
   `/app/customize/integrations/[id]` (`sections/customize/CustomizeIntegrationPage.tsx`)
   as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the name,
-  the Required badge and the status line (`IntegrationStatus`), then one
-  control (`IntegrationActions`: `IntegrationConnectButton` with Connect,
-  Disconnect, or "Used by {plugins}" while an installed plugin needs it). Actions
-  (`sections/plugins/AlwaysAllowList.tsx`:
-  read then write actions in cards, each with the admin's Allow, Ask or
-  Blocked, as an Allow/Ask/Blocked icon toggle
-  (`sections/actions/PolicyToggle.tsx`) that shows the user's own value, else
-  the admin's; Allow is disabled where it would loosen a value
-  that the user cannot loosen; the Set all
-  toggle shows the overall value, or none when mixed, and changes all at once;
-  admin-blocked actions are only a count; a choice shows at once, saves in
+  the Required badge beside it and the status line (`IntegrationStatus`), then
+  the detail header: the gear (the Configuration tab of the user's own
+  private integration, else "Manage in Admin" for a manager), the trash for
+  the own private integration, and the toggle: Connect, Disconnect, or
+  "Used by {plugins}" while an installed plugin needs it. Actions
+  (`sections/customize/MemberActionsTab.tsx`, on the admin tab's table
+  `sections/integrations/IntegrationActionsTable.tsx`: search, the type
+  filter, ten a page, no selection; Admin Setting is the admin's value as
+  a read-only `PolicyToggle`; Your Setting is an Allow/Ask/Blocked toggle
+  that shows the user's own value, else the admin's, and none on an
+  admin-blocked row; Allow is disabled where it would loosen a value
+  that the user cannot loosen; the Set all toggle in the table bar shows
+  the value of the rows that the type filter and search show, or none when
+  mixed, and changes only those rows (the table hands them to
+  `headerActions`); a line
+  counts the admin-blocked actions; a choice shows at once, saves in
   the order made, and goes back if its save fails) are on an Actions tab
   (`?tab=actions`) that shows when the integration has actions or the actions
   failed to load (with Retry); Connect and Disconnect revalidate
@@ -495,7 +523,8 @@ Group or user restriction needs EE.
   Overview (`IntegrationDetailsSections` with `own`), with an Edit link to its
   Sign-in section, and has Delete on Customize, on the member routes, for a
   manager too. Other integrations show the description read-only beside the
-  facts in the same `IntegrationColumns`. A sign-in change confirms the
+  facts; both go through `sections/customize/CustomizeDetailLayout.tsx:DetailOverview` (the own
+  integration's editable cards as its `main`). A sign-in change confirms the
   disconnect of the user's own connection (a change to No sign-in says Onyx deletes the
   saved key or sign-in), and a save to a personal key or OAuth says to connect now. The user's own integration that is not private
   (shared, or create:integrations removed) shows a note why (`LockedNote`). The add page
@@ -543,7 +572,7 @@ Its neighbours own:
 ## Architecture
 
 **Admin flow.** `web/src/sections/integrations/IntegrationsPage.tsx` lists
-integrations. `web/src/lib/integrations/hooks.ts`, `web/src/lib/integrations/svc.ts`
+integrations. `web/src/lib/integrations/hooks.tsx`, `web/src/lib/integrations/svc.ts`
 and `web/src/lib/integrations/types.ts` follow the integration API. The add form
 (`sections/integrations/AddIntegrationForm.tsx`, opened by
 `sections/integrations/AddIntegrationMenu.tsx`, which also opens Browse the directory,
@@ -579,8 +608,8 @@ catalog setup page). A spec that the check imported shows read-only in the
 endpoints card (`RestEndpointFields` `spec`), with Replace for the import. The title stays the type's title, and
 Cancel asks first (`useUnsavedChangesGuard`) once the form has data. The create
 page, the catalog setup page and the detail page use the same section frame,
-`IntegrationSection` (a card with no visible title, a `region` named by
-`aria-label`). A picked
+`sections/customize/DetailSection.tsx:DetailSection` (a card with no visible
+title, a `region` named by `aria-label`). A picked
 spec file is checked at once. The catalog setup page has no URL step and shows every section at once. It orders the main card
 (name, description), the Apps card (with the no-app error in its footer), Sign-in
 and Access. Both create forms finish through
@@ -664,7 +693,7 @@ client and header template show below the sign-in choice. Add sends `organizatio
 key, saved in the same transaction) and opens the page with `?test=1`, which
 runs `POST /admin/integrations/{id}/test` once, after the detail loads
 (`backend/onyx/integrations/connection_test.py`). The toast comes from
-`lib/integrations/hooks.ts:useConnectionTest`: a key or sign-in that the
+`lib/integrations/hooks.tsx:useConnectionTest`: a key or sign-in that the
 service refuses (HTTP 401) reads "{name} refused the key. Connect it
 again." (or "the sign-in") with no raw answer, and the tool call marks the
 connection Needs reconnect, as in chat. A 403 reads "{name} refused this
@@ -675,7 +704,7 @@ before a save (`check_api_key_fields`) also refuses only on a 401. With no
 sign-in, a 401 or 403 is a plain HTTP failure and marks nothing. A failed Test with no status shows its detail alone.
 A shared sign-in with no organization account reads "Connect the organization
 account first." with an Open Configuration action, which opens the Sign-in
-section (`lib/integrations/hooks.ts:useOpenConfiguration`, the
+section (`lib/integrations/hooks.tsx:useOpenConfiguration`, the
 `IntegrationConfigurationSection` ids in `lib/integrations/utils.ts`): the
 request waits until the tab shows and the section's `target(section)` ref
 registers, as when Customize still loads the tab, then scrolls the section
@@ -708,9 +737,12 @@ intent (`sections/integrations/integrationLabels.ts:useIntegrationLabels`,
 for example "OAuth · each user signs in"). The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) holds one settings card
 (Default for New Actions and Users Can Save Always Allow) over the actions in
-`sections/customize/AdminTable` (opal `SearchableTable`): ten a page, a
-search that counts the actions and searches every page, a reload icon at the
-end of the search bar, and multi-select rows. Each row shows a read-only or
+`sections/integrations/IntegrationActionsTable.tsx` (the table that the member
+Actions tab shares, on `sections/customize/AdminTable`, opal
+`SearchableTable`): ten a page, a search that counts the actions and searches
+every page, a type filter (All types, Read-Only, Write, and Unknown when an
+action has no read-only hint) that starts again on page 1 and clears the
+selection, a reload icon at the end of the search bar, and multi-select rows. Each row shows a read-only or
 write badge and a `PolicyToggle` with its effective value; `PolicyToggle`
 takes the API values `allow|auto|ask|blocked`
 (`lib/integrations/utils.ts:stricterPolicy` holds their order). Each choice
@@ -724,7 +756,7 @@ rows, a save that works shows no toast, and a failed save shows an error toast
 and puts those rows back. The header checkbox selects
 every action. The tab has no Save button and no unsaved changes. An MCP server with an own sign-in and no
 actions yet shows "Connect your account to see its actions." with Connect my
-account (`lib/integrations/hooks.ts:useMyAccountConnection`; the header button is `sections/integrations/MyAccountButton.tsx`).
+account (`lib/integrations/hooks.tsx:useMyAccountConnection`; the page header's primary toggle reads its `account`). The admin page header has the trash, Test connection and that toggle, with no gear, and Needs setup as the badge beside the title.
 
 **Member flow.** `web/src/sections/customize/` (the three tabs, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
@@ -803,7 +835,7 @@ status of each integration and its action; the API key form
 (`web/src/sections/plugins/IntegrationCredentialsModal.tsx`) renders `CredentialFieldInputs` from `credential_fields`
 and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path
 (`PUT /integrations/{id}/enabled` with Off is the same Disconnect).
-`web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
+`web/src/sections/customize/MemberActionsTab.tsx` reads and writes `/action-policies/integration/{id}`.
 
 **Required gate.** `sections/integrations/RequiredIntegrationGate.tsx` wraps the app
 in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
@@ -869,7 +901,7 @@ keeps one that another client saved, and pinning a built-in tool releases it.
 `lib/tools/hooks.ts:useToolConfiguration` reads them from the chat-session detail
 (`tool_options`, held in the chat session store). The composer keeps built-in
 tool states by tool id, and every integration of the agent is on. The
-integrations are the agent's (`lib/integrations/hooks.ts:useAgentIntegrationIds`):
+integrations are the agent's (`lib/integrations/hooks.tsx:useAgentIntegrationIds`):
 `GET /integrations/agents/{id}`
 (`integrations/access.py:agent_integration_ids_for_user`) returns the integrations that
 chat tool construction reads (`integrations/policy.py:agent_link_settings_by_integration`). A failed read
@@ -891,7 +923,7 @@ so in a chat a working sign-in is connected and any other one is not connected. 
 card (`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`) also reads them again; a turn does not.
 The card names the call's integration. A tool step's title names it too
 ("Executed get_me in GitHub"). Both resolve the integration through `useToolIntegration`
-(`web/src/lib/integrations/hooks.ts`): from the call's integration ID, which
+(`web/src/lib/integrations/hooks.tsx`): from the call's integration ID, which
 each result of an integration tool carries, else the tool list. A tool's
 qualified name is no source, since saved chats hold names with other IDs. An MCP tool's step shows the tool's output without the
 `tool_result` or `error` object the backend sends it in.
@@ -986,17 +1018,19 @@ only the configuration of a chat that does not exist yet.
     leaves out a Blocked action. The Actions tab
     (`web/src/sections/integrations/IntegrationActionsTab.tsx`) shows the
     policies and the "Users Can Save Always Allow" switch, which saves
-    `users_can_save_always_allow` at once. The member "Always allow" list
-    (`sections/plugins/AlwaysAllowList.tsx`) shows the policy of each
+    `users_can_save_always_allow` at once. The member Actions tab
+    (`sections/customize/MemberActionsTab.tsx`) shows the policy of each
     action to members, who can set Ask or Blocked on any action the admin
     does not block. `users_can_save_always_allow` only controls whether an
     Ask action can be set to Allow, and whether the chat's Auto mode can
     decide an admin Ask. It reads and writes
     `/action-policies/integration/{id}` (`server/features/integrations/api.py`),
     which checks plugin visibility. Task choices cover the integrations that
-    the user has on (`integrations/craft.py:list_task_integration_views`). The
-    plugin UI must not show
-    read or write badges to members.
+    the user has on (`integrations/craft.py:list_task_integration_views`).
+    The admin and member Actions tabs render
+    `sections/integrations/IntegrationActionsTable.tsx`:
+    search, the read or write type filter and badges, and a description
+    hidden when it only repeats the name (the search still matches it).
 
 ---
 
@@ -1024,7 +1058,7 @@ only the configuration of a chat that does not exist yet.
 - `mcp-auth-type-ui` **The UI for a new MCP auth type.** Add the admin sign-in
   fields in `web/src/sections/integrations/signIn.ts`, the method to
   `connectStep` in `web/src/lib/integrations/connect.ts`, and a branch in
-  `web/src/lib/integrations/hooks.ts:useIntegrationConnect`.
+  `web/src/lib/integrations/hooks.tsx:useIntegrationConnect`.
 - `investigate-missing-default-chat-tool` **Investigate "a plugin is on, but its
   tool is missing in Default Chat".** Check, in order: the tool has a
   `Persona__Tool` row on the default assistant

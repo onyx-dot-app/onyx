@@ -1206,7 +1206,7 @@ describe("MCP server", () => {
     ).toBeTruthy();
     const sections = screen
       .getAllByRole("region")
-      .filter((region) => region.hasAttribute("data-integration-section"));
+      .filter((region) => region.hasAttribute("data-detail-section"));
     expect(sections.at(-1)).toBe(advanced);
     // The sign-in has no fold of its own.
     expect(

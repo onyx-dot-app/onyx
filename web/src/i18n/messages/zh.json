@@ -10210,7 +10210,6 @@
           },
           "deleted": "已删除 {name}。",
           "deleteFailed": "无法删除集成。",
-          "menu": "更多操作",
           "linkedUrls": {
             "title": "已关联的插件服务器",
             "remove": "移除 {url}",
@@ -10315,6 +10314,11 @@
             "set": "{count, plural, other {设置所选 # 个操作的权限}}",
             "placeholder": "设置权限",
             "clear": "清除选择"
+          },
+          "filter": {
+            "label": "按类型筛选",
+            "all": "所有类型",
+            "unknown": "未知"
           }
         },
         "testActionPassed": "测试调用成功。",
@@ -16838,15 +16842,15 @@
     "bulk": {
       "selected": "{count, plural, one {已选择 # 项} other {已选择 # 项}}",
       "share": "分享",
-      "delete": "卸载",
+      "delete": "删除",
       "updated": "{count, plural, one {已更新 # 个技能} other {已更新 # 个技能}}",
       "failed": "无法更新技能。请重试。",
       "partialFailure": "{count, plural, one {# 个技能未能更新} other {# 个技能未能更新}}",
-      "deleted": "{count, plural, =1 {已卸载 # 个技能} other {已卸载 # 个技能}}",
-      "deleteFailure": "{count, plural, =1 {# 个技能无法卸载} other {# 个技能无法卸载}}",
-      "deleteTitle": "{count, plural, =1 {卸载 # 个技能？} other {卸载 # 个技能？}}",
+      "deleted": "{count, plural, =1 {已删除 # 个技能} other {已删除 # 个技能}}",
+      "deleteFailure": "{count, plural, =1 {# 个技能无法删除} other {# 个技能无法删除}}",
+      "deleteTitle": "{count, plural, =1 {删除 # 个技能？} other {删除 # 个技能？}}",
       "deleteDescription": "{count, plural, =1 {这会为所有有权访问的人移除所选的 # 个技能。此操作无法撤销。} other {这会为所有有权访问的人移除所选的 # 个技能。此操作无法撤销。}}",
-      "deleteOneTitle": "卸载 {name}？",
+      "deleteOneTitle": "删除 {name}？",
       "deleteOneDescription": "这会为所有有权访问的人移除该技能。此操作无法撤销。",
       "shareTitle": "{count, plural, one {更新 # 个技能的访问权限} other {更新 # 个技能的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选技能。未更改的设置将保留当前值。",
@@ -17016,20 +17020,16 @@
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
           "readFailed": "无法读取此技能。",
-          "sourceUploaded": "属于 {plugin} · 已上传的插件",
-          "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
           "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
           "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。",
           "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。",
-          "sourceBuiltIn": "属于 {plugin} · Onyx 内置",
           "editBuiltIn": "属于 Onyx 内置的 {plugin}。你无法更改。",
-          "inChat": "在聊天中：{name}"
+          "inChat": "在聊天中：{name}",
+          "partOf": "{plugin} 的一部分"
         },
         "actions": {
           "share": "分享",
-          "menu": "更多操作",
-          "uploadVersion": "上传新版本",
-          "remove": "删除插件"
+          "uploadVersion": "上传新版本"
         },
         "remove": {
           "entityType": "插件",
@@ -17074,20 +17074,19 @@
       "alwaysAllow": {
         "loadFailed": "无法加载操作。",
         "saveFailed": "无法保存。请重试。",
-        "alwaysAsks": "Onyx 会为每个此类请求请求审批。",
         "retry": {
           "label": "重试"
-        },
-        "title": "操作",
-        "groups": {
-          "read": "读取",
-          "write": "写入"
         },
         "setAll": {
           "label": "全部设置"
         },
         "choice": "{name} 的运行方式",
-        "blocked": "{count, plural, other {管理员已阻止 # 个操作。}}"
+        "blocked": "{count, plural, other {管理员已阻止 # 个操作。}}",
+        "columns": {
+          "admin": "管理员设置",
+          "yours": "你的设置"
+        },
+        "adminChoice": "{name} 的管理员设置"
       },
       "oauthCallback": {
         "processing": "正在连接你的账户…",
@@ -17329,17 +17328,17 @@
         "failed": "无法替换登录。"
       },
       "remove": {
-        "label": "卸载",
-        "title": "卸载 {name}？",
-        "description": "这将卸载市场及{count, plural, =1 {其插件} other {其 # 个插件}}。成员将失去这些插件。",
-        "listLabel": "要卸载的插件",
+        "label": "删除",
+        "title": "删除 {name}？",
+        "description": "这将删除市场及{count, plural, =1 {其插件} other {其 # 个插件}}。成员将失去这些插件。",
+        "listLabel": "要删除的插件",
         "noPlugins": "此市场没有插件。",
-        "confirm": "卸载",
-        "done": "已卸载 {name}。",
-        "failed": "无法卸载市场。",
+        "confirm": "删除",
+        "done": "已删除 {name}。",
+        "failed": "无法删除市场。",
         "loadFailed": "无法加载此插件市场的插件。",
         "retry": "重试",
-        "personalDescription": "这将卸载市场及{count, plural, =1 {其插件} other {其 # 个插件}}。您将失去这些插件。"
+        "personalDescription": "这将删除市场及{count, plural, =1 {其插件} other {其 # 个插件}}。您将失去这些插件。"
       },
       "detail": {
         "title": "市场",
@@ -17381,11 +17380,11 @@
       "updated": "{count, plural, one {已更新 # 个插件} other {已更新 # 个插件}}",
       "failed": "无法更新插件。请重试。",
       "partialFailure": "{count, plural, one {# 个插件未能更新} other {# 个插件未能更新}}",
-      "deleted": "{count, plural, =1 {已卸载 # 个插件} other {已卸载 # 个插件}}",
-      "deleteFailure": "{count, plural, =1 {# 个插件无法卸载} other {# 个插件无法卸载}}",
-      "deleteTitle": "{count, plural, =1 {卸载 # 个插件？} other {卸载 # 个插件？}}",
+      "deleted": "{count, plural, =1 {已删除 # 个插件} other {已删除 # 个插件}}",
+      "deleteFailure": "{count, plural, =1 {# 个插件无法删除} other {# 个插件无法删除}}",
+      "deleteTitle": "{count, plural, =1 {删除 # 个插件？} other {删除 # 个插件？}}",
       "deleteDescription": "{count, plural, =1 {这会为所有有权访问的人移除所选的 # 个插件。此操作无法撤销。} other {这会为所有有权访问的人移除所选的 # 个插件。此操作无法撤销。}}",
-      "deleteOneTitle": "卸载 {name}？",
+      "deleteOneTitle": "删除 {name}？",
       "deleteOneDescription": "这会为所有有权访问的人移除该插件。此操作无法撤销。",
       "shareTitle": "{count, plural, one {更新 # 个插件的访问权限} other {更新 # 个插件的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选插件。未更改的设置将保留当前值。",
@@ -17551,12 +17550,19 @@
         "label": "来源",
         "status": "状态"
       },
-      "problem": {
-        "title": "问题",
-        "unavailable": "{kind, select, plugin {你无法开启或关闭此插件。} other {你无法开启或关闭此技能。}}",
-        "invalid": "{kind, select, plugin {此插件的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。} other {此技能的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。}}"
+      "header": {
+        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} other {项目}}",
+        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} other {项目}}",
+        "manageInAdmin": "在管理后台中管理"
       },
-      "edit": "编辑"
+      "status": {
+        "invalid": "有错误",
+        "invalidTooltip": "{kind, select, plugin {此插件的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。} other {此技能的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。}}"
+      },
+      "facts": "摘要",
+      "save": "保存",
+      "saving": "正在保存…",
+      "cancel": "取消"
     },
     "skillPage": {
       "title": "技能",
@@ -17565,7 +17571,6 @@
       "ownerEmail": "由 {email}",
       "ownerOrganization": "由你的组织",
       "share": "共享",
-      "menu": "更多",
       "loadFailed": "你无法使用此技能。",
       "tabs": {
         "overview": "概览",

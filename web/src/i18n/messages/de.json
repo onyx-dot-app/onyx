@@ -10210,7 +10210,6 @@
           },
           "deleted": "{name} gelöscht.",
           "deleteFailed": "Die Integration konnte nicht gelöscht werden.",
-          "menu": "Weitere Aktionen",
           "linkedUrls": {
             "title": "Verknüpfte Plugin-Server",
             "remove": "{url} entfernen",
@@ -10315,6 +10314,11 @@
             "set": "Berechtigung für {count, plural, one {# ausgewählte Aktion} other {# ausgewählte Aktionen}} festlegen",
             "placeholder": "Berechtigung festlegen",
             "clear": "Auswahl aufheben"
+          },
+          "filter": {
+            "label": "Nach Typ filtern",
+            "all": "Alle Typen",
+            "unknown": "Unbekannt"
           }
         },
         "testActionPassed": "Der Testaufruf war erfolgreich.",
@@ -16838,15 +16842,15 @@
     "bulk": {
       "selected": "{count, plural, one {# ausgewählt} other {# ausgewählt}}",
       "share": "Teilen",
-      "delete": "Deinstallieren",
+      "delete": "Löschen",
       "updated": "{count, plural, one {# Skill aktualisiert} other {# Skills aktualisiert}}",
       "failed": "Skills konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
       "partialFailure": "{count, plural, one {# Skill konnte nicht aktualisiert werden} other {# Skills konnten nicht aktualisiert werden}}",
-      "deleted": "{count, plural, one {# Skill deinstalliert} other {# Skills deinstalliert}}",
-      "deleteFailure": "{count, plural, one {# Skill konnte nicht deinstalliert werden} other {# Skills konnten nicht deinstalliert werden}}",
-      "deleteTitle": "{count, plural, one {# Skill deinstallieren?} other {# Skills deinstallieren?}}",
+      "deleted": "{count, plural, one {# Skill gelöscht} other {# Skills gelöscht}}",
+      "deleteFailure": "{count, plural, one {# Skill konnte nicht gelöscht werden} other {# Skills konnten nicht gelöscht werden}}",
+      "deleteTitle": "{count, plural, one {# Skill löschen?} other {# Skills löschen?}}",
       "deleteDescription": "{count, plural, one {Dadurch wird der ausgewählte Skill für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.} other {Dadurch werden alle # ausgewählten Skills für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.}}",
-      "deleteOneTitle": "{name} deinstallieren?",
+      "deleteOneTitle": "{name} löschen?",
       "deleteOneDescription": "Dadurch wird der Skill für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.",
       "shareTitle": "{count, plural, one {Zugriff für # Skill aktualisieren} other {Zugriff für # Skills aktualisieren}}",
       "shareDescription": "Diese Änderungen auf jeden ausgewählten Skill anwenden. Nicht geänderte Einstellungen behalten ihre aktuellen Werte.",
@@ -17016,20 +17020,16 @@
         "skills": {
           "readAriaLabel": "Den Skill {name} lesen",
           "readFailed": "Dieser Skill konnte nicht gelesen werden.",
-          "sourceUploaded": "Teil von {plugin} · Hochgeladenes Plugin",
-          "sourceSynced": "Teil von {plugin} · Von GitHub synchronisiert",
           "editUploaded": "Teil von {plugin}. Laden Sie zum Ändern eine neue Version von {plugin} hoch.",
           "editSynced": "Von {repository} auf GitHub synchronisiert. Ändern Sie es dort.",
           "installNotice": "Dieser Skill wird mit dem ganzen Plugin {plugin} installiert und deinstalliert.",
-          "sourceBuiltIn": "Teil von {plugin} · In Onyx integriert",
           "editBuiltIn": "Teil von {plugin}, das in Onyx integriert ist. Sie können es nicht ändern.",
-          "inChat": "Im Chat: {name}"
+          "inChat": "Im Chat: {name}",
+          "partOf": "Teil von {plugin}"
         },
         "actions": {
           "share": "Teilen",
-          "menu": "Weitere Aktionen",
-          "uploadVersion": "Neue Version hochladen",
-          "remove": "Plugin löschen"
+          "uploadVersion": "Neue Version hochladen"
         },
         "remove": {
           "entityType": "Plugin",
@@ -17074,20 +17074,19 @@
       "alwaysAllow": {
         "loadFailed": "Die Aktionen konnten nicht geladen werden.",
         "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
-        "alwaysAsks": "Onyx fragt bei jeder dieser Anfragen nach einer Freigabe.",
         "retry": {
           "label": "Erneut versuchen"
-        },
-        "title": "Aktionen",
-        "groups": {
-          "read": "Lesen",
-          "write": "Schreiben"
         },
         "setAll": {
           "label": "Alle festlegen"
         },
         "choice": "Wie {name} läuft",
-        "blocked": "{count, plural, one {# Aktion ist von Ihrem Admin gesperrt.} other {# Aktionen sind von Ihrem Admin gesperrt.}}"
+        "blocked": "{count, plural, one {# Aktion ist von Ihrem Admin gesperrt.} other {# Aktionen sind von Ihrem Admin gesperrt.}}",
+        "columns": {
+          "admin": "Admin-Einstellung",
+          "yours": "Ihre Einstellung"
+        },
+        "adminChoice": "Admin-Einstellung für {name}"
       },
       "oauthCallback": {
         "processing": "Ihr Konto wird verbunden…",
@@ -17329,17 +17328,17 @@
         "failed": "Die Anmeldung konnte nicht ersetzt werden."
       },
       "remove": {
-        "label": "Deinstallieren",
-        "title": "{name} deinstallieren?",
-        "description": "Dadurch werden das Marketplace und {count, plural, one {sein Plugin} other {seine # Plugins}} deinstalliert. Mitglieder verlieren diese Plugins.",
-        "listLabel": "Zu deinstallierende Plugins",
+        "label": "Löschen",
+        "title": "{name} löschen?",
+        "description": "Dadurch werden das Marketplace und {count, plural, one {sein Plugin} other {seine # Plugins}} gelöscht. Mitglieder verlieren diese Plugins.",
+        "listLabel": "Zu löschende Plugins",
         "noPlugins": "Dieses Marketplace hat keine Plugins.",
-        "confirm": "Deinstallieren",
-        "done": "{name} wurde deinstalliert.",
-        "failed": "Das Marketplace konnte nicht deinstalliert werden.",
+        "confirm": "Löschen",
+        "done": "{name} wurde gelöscht.",
+        "failed": "Das Marketplace konnte nicht gelöscht werden.",
         "loadFailed": "Die Plugins dieses Marketplace konnten nicht geladen werden.",
         "retry": "Erneut versuchen",
-        "personalDescription": "Dadurch werden das Marketplace und {count, plural, one {sein Plugin} other {seine # Plugins}} deinstalliert. Sie verlieren diese Plugins."
+        "personalDescription": "Dadurch werden das Marketplace und {count, plural, one {sein Plugin} other {seine # Plugins}} gelöscht. Sie verlieren diese Plugins."
       },
       "detail": {
         "title": "Marketplace",
@@ -17381,11 +17380,11 @@
       "updated": "{count, plural, one {# Plugin aktualisiert} other {# Plugins aktualisiert}}",
       "failed": "Plugins konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
       "partialFailure": "{count, plural, one {# Plugin konnte nicht aktualisiert werden} other {# Plugins konnten nicht aktualisiert werden}}",
-      "deleted": "{count, plural, one {# Plugin deinstalliert} other {# Plugins deinstalliert}}",
-      "deleteFailure": "{count, plural, one {# Plugin konnte nicht deinstalliert werden} other {# Plugins konnten nicht deinstalliert werden}}",
-      "deleteTitle": "{count, plural, one {# Plugin deinstallieren?} other {# Plugins deinstallieren?}}",
+      "deleted": "{count, plural, one {# Plugin gelöscht} other {# Plugins gelöscht}}",
+      "deleteFailure": "{count, plural, one {# Plugin konnte nicht gelöscht werden} other {# Plugins konnten nicht gelöscht werden}}",
+      "deleteTitle": "{count, plural, one {# Plugin löschen?} other {# Plugins löschen?}}",
       "deleteDescription": "{count, plural, one {Dadurch wird das ausgewählte Plugin für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.} other {Dadurch werden alle # ausgewählten Plugins für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.}}",
-      "deleteOneTitle": "{name} deinstallieren?",
+      "deleteOneTitle": "{name} löschen?",
       "deleteOneDescription": "Dadurch wird das Plugin für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.",
       "shareTitle": "{count, plural, one {Zugriff für # Plugin aktualisieren} other {Zugriff für # Plugins aktualisieren}}",
       "shareDescription": "Diese Änderungen auf jedes ausgewählte Plugin anwenden. Nicht geänderte Einstellungen behalten ihre aktuellen Werte.",
@@ -17551,12 +17550,19 @@
         "label": "Quelle",
         "status": "Status"
       },
-      "problem": {
-        "title": "Problem",
-        "unavailable": "{kind, select, plugin {Sie können dieses Plugin nicht aktivieren oder deaktivieren.} other {Sie können diesen Skill nicht aktivieren oder deaktivieren.}}",
-        "invalid": "{kind, select, plugin {Die aktuelle Version dieses Plugins hat Fehler. Es läuft nicht, und Sie können es erst aktivieren oder deaktivieren, wenn der Eigentümer es korrigiert.} other {Die aktuelle Version dieses Skills hat Fehler. Er läuft nicht, und Sie können ihn erst aktivieren oder deaktivieren, wenn der Eigentümer ihn korrigiert.}}"
+      "header": {
+        "edit": "{kind, select, skill {Skill} integration {Integration} automation {Automatisierung} other {Element}} bearbeiten",
+        "delete": "{kind, select, skill {Skill} plugin {Plugin} integration {Integration} marketplace {Marketplace} automation {Automatisierung} other {Element}} löschen",
+        "manageInAdmin": "In der Verwaltung öffnen"
       },
-      "edit": "Bearbeiten"
+      "status": {
+        "invalid": "Hat Fehler",
+        "invalidTooltip": "{kind, select, plugin {Die aktuelle Version dieses Plugins hat Fehler. Es läuft nicht, und Sie können es erst aktivieren oder deaktivieren, wenn der Eigentümer es korrigiert.} other {Die aktuelle Version dieses Skills hat Fehler. Er läuft nicht, und Sie können ihn erst aktivieren oder deaktivieren, wenn der Eigentümer ihn korrigiert.}}"
+      },
+      "facts": "Übersicht",
+      "save": "Speichern",
+      "saving": "Wird gespeichert …",
+      "cancel": "Abbrechen"
     },
     "skillPage": {
       "title": "Skill",
@@ -17565,7 +17571,6 @@
       "ownerEmail": "von {email}",
       "ownerOrganization": "von Ihrer Organisation",
       "share": "Teilen",
-      "menu": "Mehr",
       "loadFailed": "Dieser Skill ist für Sie nicht verfügbar.",
       "tabs": {
         "overview": "Übersicht",

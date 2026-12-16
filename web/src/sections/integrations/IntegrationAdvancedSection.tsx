@@ -8,9 +8,9 @@ import type {
   McpTransport,
   OAuthTokenEndpointAuthMethod,
 } from "@/lib/integrations/types";
-import IntegrationSection, {
-  type IntegrationSectionSave,
-} from "@/sections/integrations/IntegrationSection";
+import DetailSection, {
+  type DetailSectionSave,
+} from "@/sections/customize/DetailSection";
 import {
   DEFAULT_SIGN_IN,
   intentOf,
@@ -87,7 +87,7 @@ interface IntegrationAdvancedSectionProps {
   /** Shown under the transport, such as what a saved change does. */
   transportNote?: string;
   /** The section's Cancel and Save. */
-  save?: IntegrationSectionSave;
+  save?: DetailSectionSave;
   ref?: Ref<HTMLDivElement>;
 }
 
@@ -114,7 +114,7 @@ export default function IntegrationAdvancedSection({
     signIn && onSignInChange({ ...signIn, ...patch });
 
   return (
-    <IntegrationSection ref={ref} title={t("advanced")} save={save}>
+    <DetailSection ref={ref} title={t("advanced")} save={save}>
       <Collapsible
         defaultOpen={false}
         font="main-ui-action"
@@ -217,6 +217,6 @@ export default function IntegrationAdvancedSection({
           )}
         </Section>
       </Collapsible>
-    </IntegrationSection>
+    </DetailSection>
   );
 }

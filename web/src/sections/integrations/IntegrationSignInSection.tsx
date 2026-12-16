@@ -49,9 +49,9 @@ import {
 import { oauthFailureMessage } from "@/lib/oauth/launch";
 import type { RichStr } from "@opal/types";
 import CredentialFieldInputs from "@/sections/integrations/CredentialFieldInputs";
-import IntegrationSection, {
-  type IntegrationSectionSave,
-} from "@/sections/integrations/IntegrationSection";
+import DetailSection, {
+  type DetailSectionSave,
+} from "@/sections/customize/DetailSection";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import {
   draftOf,
@@ -131,7 +131,7 @@ interface IntegrationSignInSectionProps {
   ref?: Ref<HTMLDivElement>;
   /** The section's Cancel and Save, shown with its note while it has
    * unsaved changes. */
-  save?: IntegrationSectionSave;
+  save?: DetailSectionSave;
   /** Right-aligned footer content, such as an error. */
   footer?: ReactNode;
   /** Why an add failed, in product language. */
@@ -265,7 +265,7 @@ export default function IntegrationSignInSection(
     key !== "api_key" ? key : personal ? t("personalKeyTitle") : t("keyTitle");
 
   return (
-    <IntegrationSection
+    <DetailSection
       ref={ref}
       title={t("title")}
       note={
@@ -487,7 +487,7 @@ export default function IntegrationSignInSection(
         )}
       {warning && <MessageCard variant="warning" title={warning} />}
       {props.error && <MessageCard variant="warning" title={props.error} />}
-    </IntegrationSection>
+    </DetailSection>
   );
 }
 

@@ -32,9 +32,12 @@
   Each card has one install state (`lib/customize/skills.ts:skillInstallState`):
   Install, Installed (with no Uninstall when it cannot be turned off),
   Required, or Always on for a built-in. A skill that is off and cannot be
-  turned on shows only to its owner, with no control (`catalogShows`). The
-  skill page takes its Required badge and Install or Uninstall from the same
-  state. A built-in in the plugin layout
+  turned on (its current version has errors) shows with no control; its page
+  has the Has errors badge. Customize leaves out only what an
+  organization-wide manager sees but was not given (`member_visible` false):
+  the catalogs, and the skill and plugin pages, which then say "not
+  available". The skill page takes its title badge and Install or Uninstall
+  from the same state. A built-in in the plugin layout
   (`BuiltInSkillDefinition.is_plugin`: deep-research) is a plugin in the
   list (`kind` "plugin", with its skills): the Plugins pages, their sidebar
   and the admin table list it, in the catalog under From Onyx
@@ -113,7 +116,8 @@
   skill lists on a sync change. The table has failed syncs above it with the
   error (the Sync cell shows only the state and the time), a row menu
   (`sections/marketplaces/MarketplacesTable.tsx:useMarketplaceActions`: Sync now, Default Access,
-  Replace login, Uninstall, which names the plugins it uninstalls). Members see
+  Replace login, Delete, the trash, whose confirmation names the plugins it
+  deletes). Members see
   company marketplaces read-only (`can_manage` false: no row menu, no Sync
   now). The confirm step asks for the type before the entries and lists ready
   entries first; the others fold behind one button. On the Plugins tab
@@ -215,13 +219,19 @@
 - **Skill page.** A custom skill opens at `/app/customize/skills/[id]`
   (`sections/customize/CustomizeSkillPage.tsx`, a subpage under Skills;
   `/admin/skills/[id]` opens it in the admin panel): a header with the owner, the
-  current and published versions, Share, a menu (Edit) and
-  Install or Uninstall (`SkillInstallButton`); tabs
-  Overview and Contents (an unknown `?tab=` opens Overview). Overview's first
-  fact, Problem (`useSkillProblemFact`), says why the user cannot use the
-  skill: its current version has errors, so the header has no Install or
-  Uninstall (`can_toggle` is false), and a user with `can_delete` deletes it
-  with Uninstall in the menu; it cannot be turned on. For owners and
+  current and published versions, and the detail header: the gear (Manage in Admin, to
+  `/admin/skills/[id]`, on Customize only, for whoever can open that page:
+  the admin route's permission, `ADMIN_ROUTES.SKILLS.requiredPermission`;
+  Contents > Edit opens the editor at `?edit=1`), the trash, Share and Install
+  or Uninstall (`skillToggle`); tabs
+  Overview and Contents (an unknown `?tab=` opens Overview). The title badge
+  (`useSkillStatusBadge`) is Has errors while the version that the user
+  runs has errors, also for a required skill, else Required: with errors,
+  the header has no Install or Uninstall (`can_toggle` is false), and a
+  user with `can_delete` deletes it with the trash. On Customize, a skill
+  with `member_visible` false (a manager sees it outside its audience)
+  shows the not-available page; the admin
+  page manages it with no install state. For owners and
   editors, Contents holds the versions: a picker (number, Current and status
   badges, among them Not approved, author and date) opens `?tab=contents&version=<id>`, and Publish
   update sits beside it on the current version, or a note when publishing is off or the user cannot publish, and a note names the version that waits for admin review, or the version an admin did not approve with the admin's reason. An older version shows
@@ -271,7 +281,7 @@
   Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
   page, with the search, the marketplace filter and the group filter side by side, then the
-  selected count and the bulk "…" (Edit sharing, Uninstall) at the end of the bar above
+  selected count and the bulk "…" (Edit sharing, Delete with the trash) at the end of the bar above
   the rows, where they show with no shift of the search or the filters; `AdminSkillsTable` owns
   the filters (the page keeps their selections, so they stay while an item's
   page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
@@ -281,9 +291,12 @@
   organization's library, uploads and GitHub marketplaces by shown title,
   then Onyx's built-ins. With both groups, a group of several marketplaces
   starts with a row that keeps all of them. The group filter offers the
-  groups of the chosen marketplace; Name through `AdminNameCell`,
+  groups of the chosen marketplace; Name through `AdminNameCell`, with one
+  badge (Not valid, Pending review or Unpublished changes; no Required
+  badge, since Audience says Required),
   Version hidden by default, Audience with the group names, row menu with Share and
-  Uninstall, which deletes) above which a publish request banner stays (its
+  Delete: the trash, whose confirmation names the skill; the bulk Delete
+  confirmation lists each selected skill) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for
   the review dialog: the version's files in a `SplitCard`, each opening its
   text or its diff from `/plugins/{id}/versions/{version_id}/file`, with the
@@ -293,11 +306,36 @@
   the create pages at `/admin/skills/new` (`sections/customize/SkillCreatePages.tsx`,
   shared with the Customize tab). The skill, integration and plugin pages share
   `sections/customize/CustomizeDetailLayout.tsx` (header, underline tabs, the
-  breadcrumb subpage through `CustomizePanel`, and `DetailOverview`: the description beside
-  a `FactsCard`). `CustomizePanel` shows one loader until the item is known
+  breadcrumb subpage through `CustomizePanel`, and `DetailOverview`:
+  `DetailColumns` with the description, or the cards the user edits in place
+  (`main`), in a `DetailSection` card beside the facts card, also a
+  `DetailSection` with each label above its value and an optional pencil;
+  `sections/customize/DetailSection.tsx` holds the card, its rows and the
+  columns, which the integration create and Configuration sections also use). `CustomizePanel` shows one loader until the item is known
   from the cached list, so the title trail never changes after it shows; an
   item that is not in the list shows the list's crumb and a "not available"
-  message (`notFound`).
+  message (`notFound`). **Detail header.** `CustomizePanel` takes typed
+  `header` slots (`DetailHeader`), never free actions, and owns their order:
+  gear Edit (`edit`, tertiary icon, the tooltip names the object, or "Manage
+  in Admin" when it links to the admin page), trash Delete (`remove`, a delete
+  for everyone after a confirmation that names the object), one labeled
+  `secondary` (Share, Test connection, Run once, Sync now), the
+  `primary` slot (`sections/customize/HeaderPrimaryButton.tsx`): a toggle on
+  a detail page (Install, Connect or Connect my account as the primary
+  button; Uninstall, Disconnect or Disconnect my account as a plain
+  secondary) or a plain primary action on a list page (Add on the
+  marketplace list); `{ reason }` shows text such as "Used by" in its place.
+  In flight, the button shows its loader, keeps its look and ignores clicks,
+  with no disabled state. Then the "…" `overflow` menu, only when it has
+  items. Labeled buttons never have an icon; only the gear, the trash and
+  the "…" do, and the slot types take no icon. An empty slot takes no space.
+  A lasting block (Required, Always on)
+  has no primary action: the `badge` sits beside the title (`SettingsLayouts.Header`
+  `badge`). Uninstall only turns a skill or plugin off
+  (`sections/customize/skillToggle.ts`); Delete is always the trash. The
+  marketplace detail page deletes the marketplace and its plugins for
+  everyone from the trash, and puts Default Access and Replace login in
+  `overflow`, and the automation page puts Pause or Resume there.
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.

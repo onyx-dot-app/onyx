@@ -30,9 +30,10 @@ switch, so the owner can take it off the task). Below the list, **Connect one**
 opens the connect modal in the form, and **Browse all in Customize** opens
 Customize → Integrations. New tasks start with each
 listed integration on, each action inherited. For each enabled integration the
-user sets Allow, Ask or Blocked per action, or for all actions at once, with
-the same toggles as Customize (Read and Write groups when the integration marks
-read-only actions), or resets them to the integration settings, within the
+user sets Allow, Ask or Blocked per action, or for all actions at once
+(`sections/scheduledTasks/TaskAppActionsModal.tsx`, in Read and Write groups
+when the integration marks read-only actions; Customize lists the actions in
+the shared actions table with its type filter instead), or resets them to the integration settings, within the
 limits the admin set. "Run once"
 fires the task at once, even when it is paused. Pause or Resume in the task
 actions menu or the list row menu stops and starts the fires; Resume schedules the next fire from the time of resume, so missed fires

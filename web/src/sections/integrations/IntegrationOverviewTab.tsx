@@ -10,10 +10,10 @@ import {
   useIntegrationStateCopy,
 } from "@/sections/integrations/integrationLabels";
 import IntegrationDetailsSections from "@/sections/integrations/IntegrationDetailsSections";
-import IntegrationSection, {
-  IntegrationColumns,
-  IntegrationSectionRow,
-} from "@/sections/integrations/IntegrationSection";
+import DetailSection, {
+  DetailColumns,
+  DetailSectionRow,
+} from "@/sections/customize/DetailSection";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
 
@@ -78,30 +78,30 @@ export default function IntegrationOverviewTab({
           }
         />
       )}
-      <IntegrationColumns
+      <DetailColumns
         main={
           <IntegrationDetailsSections integration={integration} own={false} />
         }
         facts={
-          <IntegrationSection title={t("facts")}>
-            <IntegrationSectionRow label={t("type")}>
+          <DetailSection title={t("facts")}>
+            <DetailSectionRow label={t("type")}>
               <Text font="main-ui-body">{labels.shape(integration)}</Text>
-            </IntegrationSectionRow>
-            <IntegrationSectionRow
+            </DetailSectionRow>
+            <DetailSectionRow
               label={t("signIn")}
               edit={edit("signIn", t("editSignIn"))}
             >
               <Text font="main-ui-body">{labels.signIn(integration)}</Text>
-            </IntegrationSectionRow>
+            </DetailSectionRow>
             {organizationState !== null && (
               // The words of the organization account row in Sign-in.
-              <IntegrationSectionRow label={organizationCopy("title")}>
+              <DetailSectionRow label={organizationCopy("title")}>
                 <Text font="main-ui-body">
                   {stateCopy.organizationLabel(organizationState)}
                 </Text>
-              </IntegrationSectionRow>
+              </DetailSectionRow>
             )}
-            <IntegrationSectionRow
+            <DetailSectionRow
               label={access("title")}
               edit={edit("access", access("edit"))}
             >
@@ -112,16 +112,16 @@ export default function IntegrationOverviewTab({
                   users: integration.user_grants.length,
                 })}
               </Text>
-            </IntegrationSectionRow>
+            </DetailSectionRow>
             {integration.created_by_email && (
-              <IntegrationSectionRow label={t("createdBy")}>
+              <DetailSectionRow label={t("createdBy")}>
                 {/* An email breaks at any letter in a narrow column. */}
                 <Text font="main-ui-body" maxLines={1} overflowTooltip>
                   {integration.created_by_email}
                 </Text>
-              </IntegrationSectionRow>
+              </DetailSectionRow>
             )}
-          </IntegrationSection>
+          </DetailSection>
         }
       />
       <UsedByPlugins integrationId={integration.id} panel="admin" />

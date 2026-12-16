@@ -167,6 +167,33 @@ test("a plugin card opens the plugin's page", async () => {
   expect(window.location.pathname).toBe("/app/customize/plugins/kit");
 });
 
+test("a plugin whose version has errors shows to an editor with Has errors and no Install", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        plugin("broken", "broken-kit", {
+          owner: { id: "other", email: "other@example.com" },
+          user_permission: "EDITOR",
+          enabled: false,
+          can_toggle: false,
+          is_valid: false,
+        }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  expect(await screen.findByText("broken-kit")).toBeVisible();
+  expect(
+    screen.getByText(messages.customize.detail.status.invalid)
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /broken-kit/ })
+  ).not.toBeInTheDocument();
+});
+
 test("with no plugins and no marketplaces, one empty state offers upload and add marketplace", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
@@ -399,7 +426,7 @@ test("an Organization library plugin is From your organization, and each company
   ).toEqual([catalogCopy.sections.organization, "acme-tools", "zeta-tools"]);
 });
 
-test("a member with no plugin to act on sees the empty state, not no matches", async () => {
+test("with no plugin given to the user, the page shows the empty state, not no matches", async () => {
   mockManager = false;
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
@@ -412,6 +439,7 @@ test("a member with no plugin to act on sees the empty state, not no matches", a
           user_permission: "VIEWER",
           enabled: false,
           can_toggle: false,
+          member_visible: false,
         }),
       ],
     },
@@ -573,15 +601,13 @@ describe("admin page", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select beta-kit" }));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(
-      await screen.findByRole("menuitem", { name: "Uninstall" })
-    );
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Uninstall 2 plugins?")).toBeVisible();
+    expect(within(dialog).getByText("Delete 2 plugins?")).toBeVisible();
     const list = within(dialog).getByRole("list");
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() =>
       expect(requestBody(fetchMock, "POST", "/api/plugins/bulk")).toEqual({
@@ -620,12 +646,10 @@ describe("admin page", () => {
       await screen.findByRole("checkbox", { name: "Select alpha-kit" })
     );
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(
-      await screen.findByRole("menuitem", { name: "Uninstall" })
-    );
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Uninstall",
+        name: "Delete",
       })
     );
 
