@@ -60,7 +60,8 @@ function urlAt(line: string, from: number): string | null {
   URL_START.lastIndex = from;
   if (!URL_START.test(line)) return null;
   let open = 0;
-  let end = URL_START.lastIndex;
+  const schemeEnd = URL_START.lastIndex;
+  let end = schemeEnd;
   for (; end < line.length; end++) {
     const char = line.charAt(end);
     if (URL_END.test(char)) break;
@@ -70,7 +71,8 @@ function urlAt(line: string, from: number): string | null {
       if (open > 0) open--;
     }
   }
-  return line.slice(from, end);
+  // A scheme with no text after it is not a URL.
+  return end > schemeEnd ? line.slice(from, end) : null;
 }
 const ESCAPABLE = /[\\`*_~[\]()#+\-.!]/;
 
@@ -702,10 +704,23 @@ function insertAtLineStart(
 /** The selection starts in the block element that starts a line at
  * `offset`, and not at the end of the block before it. */
 function startsInBlockAt(flat: FlatText, offset: number): boolean {
-  const block = flat.blocks[flat.breaks.indexOf(offset)];
   const selection = window.getSelection();
-  if (!block || !selection?.rangeCount) return false;
-  return block.contains(selection.getRangeAt(0).startContainer);
+  if (!selection?.rangeCount) return false;
+  const start = selection.getRangeAt(0).startContainer;
+  // An empty block element has the offset of the block after it.
+  return flat.blocks.some(
+    (block, index) => flat.breaks[index] === offset && block.contains(start)
+  );
+}
+
+/** The block element of `root` that holds `node`, or `root`. */
+function blockOf(root: HTMLElement, node: Node): Element {
+  let element = node instanceof Element ? node : node.parentElement;
+  while (element && element !== root) {
+    if (BLOCK_TAGS.has(element.tagName)) return element;
+    element = element.parentElement;
+  }
+  return root;
 }
 
 function runLength(text: string, from: number, step: 1 | -1, char: string) {
@@ -1095,8 +1110,8 @@ export function deleteTaskBoxAtCaret(
   // A place between two block elements is the end of the first and the
   // start of the second. The box is at the caret only when the two are in
   // one block. If not, the key joins the two lines, as the browser does it.
-  const flat = flatten(root);
-  if (flat.breaks.includes(caret) && startsInBlockAt(flat, caret) !== forward) {
+  const container = window.getSelection()?.getRangeAt(0).startContainer;
+  if (!container || blockOf(root, container) !== blockOf(root, unit.element)) {
     return false;
   }
   flatRange(root, unit.start, unit.end).deleteContents();

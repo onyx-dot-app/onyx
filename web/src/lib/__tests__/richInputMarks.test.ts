@@ -562,6 +562,18 @@ describe("task boxes", () => {
     expect(el.children[1]?.textContent).toBe("task");
   });
 
+  it("deletes a box of a block element that comes after an empty block element", () => {
+    const el = mount("<div>a</div><div></div><div>[ ] task</div>");
+    decorateMarks(el);
+    select(el.children[0]?.firstChild ?? null, 1);
+    expect(deleteTaskBoxAtCaret(el, true)).toBe(false);
+    select(el.children[1] ?? null, 0);
+    expect(deleteTaskBoxAtCaret(el, true)).toBe(false);
+    select(el.children[2] ?? null, 0);
+    expect(deleteTaskBoxAtCaret(el, true)).toBe(true);
+    expect(el.children[2]?.textContent).toBe("task");
+  });
+
   it("deletes a box at the end of a block element only for a caret in that block", () => {
     const el = mount("<div>[ ] </div><div>b</div>");
     decorateMarks(el);

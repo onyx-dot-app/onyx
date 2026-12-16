@@ -89,6 +89,13 @@ describe("userMessageParts", () => {
     ]);
   });
 
+  it("keeps a scheme with no text after it as plain text", () => {
+    expect(inline("see https:// now")).toEqual([
+      { text: "see https:// now", marks: "" },
+    ]);
+    expect(inline("https://")).toEqual([{ text: "https://", marks: "" }]);
+  });
+
   it("keeps a bracket pair and its target in a bare URL", () => {
     expect(inline("https://example.com/?q=[x](y)/z")).toEqual([
       {
