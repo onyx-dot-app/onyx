@@ -376,8 +376,7 @@ test.describe("Paste Tiles", () => {
 
   test("tile shows truncated preview and line count", async ({ chatPage }) => {
     await chatPage.inputBar.paste(LARGE_TEXT);
-    const previewText = await chatPage.inputBar.tile.first().innerText();
-    expect(previewText.length).toBeLessThanOrEqual(25);
+    await chatPage.inputBar.expectTilePreview("line 1");
     await chatPage.inputBar.clickTile();
     await expect(chatPage.inputBar.tilePopoverSize).toContainText("lines");
   });

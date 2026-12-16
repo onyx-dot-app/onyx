@@ -56,7 +56,7 @@ export class InputBar {
 
     this.tile = this.container.locator("[data-rich-tile]");
     this.tileRemoveButton = this.container.locator(
-      "[data-rich-tile-remove], [data-rich-tile] button"
+      "[data-rich-tile-remove], [data-rich-tile] [data-opal-tag-remove]"
     );
     this.tilePopover = page.locator(
       "[role='dialog'][aria-label='Edit pasted text']"
@@ -347,6 +347,11 @@ export class InputBar {
 
   async expectTileCount(count: number): Promise<void> {
     await expect(this.tile).toHaveCount(count);
+  }
+
+  /** The text that a tile shows, once React has filled its host. */
+  async expectTilePreview(text: string, index = 0): Promise<void> {
+    await expect(this.tile.nth(index)).toHaveText(text);
   }
 
   async expectTileData(text: string | RegExp, index = 0): Promise<void> {

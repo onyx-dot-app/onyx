@@ -410,6 +410,7 @@ const BaseInputBar = memo(
           onTextChange={updateTileText}
           onExpand={expandTile}
           onDismiss={dismissTilePopover}
+          disabled={disabled}
         />
       </Disabled>
     );

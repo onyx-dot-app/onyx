@@ -32,6 +32,9 @@ interface PasteTilesProps {
   onExpand: (tile: HTMLElement) => void;
   /** Closes the tile that the keyboard opened and returns to the input. */
   onDismiss: () => void;
+  /** The input is locked (e.g. while it submits): a tile does not open, and
+   *  its text and the tile itself cannot change. */
+  disabled?: boolean;
 }
 
 // A paste tile is a DOM node that the input owns, because React does not
@@ -71,6 +74,7 @@ function PasteTileView({
   onTextChange,
   onExpand,
   onDismiss,
+  disabled = false,
 }: PasteTileViewProps) {
   const t = useTranslations("chat.input");
   const [hovered, setHovered] = useState(false);
@@ -80,7 +84,7 @@ function PasteTileView({
   const timerRef = useRef<number | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const fromKeyboard = openTile === tile.element;
-  const open = fromKeyboard || hovered || pinned;
+  const open = !disabled && (fromKeyboard || hovered || pinned);
 
   const setHoveredAfter = useCallback((next: boolean, delay: number) => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -124,8 +128,14 @@ function PasteTileView({
     timerRef.current = null;
     setHovered(false);
     setPinned(false);
-    // Focus goes back to the input when the popover had it.
-    if (fromKeyboard || contentRef.current?.contains(document.activeElement)) {
+    // Focus goes back to the input when the popover or the tile had it: a
+    // click on the tile puts focus on its button.
+    const focused = document.activeElement;
+    if (
+      fromKeyboard ||
+      contentRef.current?.contains(focused) ||
+      tile.element.contains(focused)
+    ) {
       onDismiss();
     }
   };
@@ -144,8 +154,8 @@ function PasteTileView({
           aria-haspopup="dialog"
           data-state={open || selected ? "open" : "closed"}
           tabIndex={-1}
-          onClick={() => setPinned(true)}
-          onRemove={() => onRemove(tile.element)}
+          onClick={() => !disabled && setPinned(true)}
+          onRemove={() => !disabled && onRemove(tile.element)}
           removeInTabOrder={false}
         />
       </Popover.Anchor>

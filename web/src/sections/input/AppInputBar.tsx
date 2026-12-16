@@ -1722,6 +1722,7 @@ const AppInputBar = React.memo(function AppInputBar({
             onTextChange={updateTileText}
             onExpand={expandTile}
             onDismiss={dismissTilePopover}
+            disabled={disabled}
           />
           <EntryPickerPopover
             open={mentionPicker.open}
