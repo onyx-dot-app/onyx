@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -78,9 +77,6 @@ func resolveDBContainerTarget() (devstack.Target, string, *postgres.Config, erro
 	// migrations; .vscode/.env can be stale or edited.
 	if database := target.Data["POSTGRES_DB"]; database != "" {
 		config.Database = database
-	}
-	if port := target.Ports["POSTGRES_HOST_PORT"]; target.Mode == devstack.OwnData && port > 0 {
-		config.Port = strconv.Itoa(port)
 	}
 	if !target.Managed && !postgres.IsLoopbackHost(config.Host) {
 		return target, "", nil, fmt.Errorf("POSTGRES_HOST in the checkout environment selects a network database; container-only drop, dump and restore are not supported")
