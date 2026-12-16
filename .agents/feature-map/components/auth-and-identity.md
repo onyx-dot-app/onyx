@@ -132,7 +132,7 @@ the first registered user joins the Admin group at registration
 (`UserManager.on_after_register`). An email in the default admin list joins
 Admin only once it is verified, in every mode: SSO accounts are verified at
 creation, password accounts get admin in `UserManager.on_after_verify`. On
-single-tenant with verification on (`onyx/auth/users.py:admin_waits_for_verification`),
+single-tenant with verification on (`onyx/auth/users.py:ADMIN_WAITS_FOR_VERIFICATION`),
 an unverified registrant gets the Basic group and no access
 (`double_check_user`). A verified user, at verification or at creation through
 SSO, gets admin when no other verified web-login admin exists
