@@ -60,11 +60,6 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, new_or_changed
-from onyx.db.chat_inputs import (
-    connected_integration_id,
-    drop_connection_inputs__no_commit,
-)
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -89,6 +84,7 @@ from onyx.prompts.chat_prompts import (
     SUBAGENT_INSTRUCTIONS,
     SUBAGENT_ROLE,
 )
+from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
@@ -469,11 +465,9 @@ class ChatFeature(AgentFeature):
         # The PreToolUse plugin hooks also cover the tools added here, and
         # the agents that this turn restores get them too.
         self.attach_tool_hooks = attach_tool_hooks
-        # The integrations that the user connects during the turn; None where
-        # the agent takes no connection, as in a subagent.
+        # The integrations that the user connects from the chat's connect
+        # cards; None for a turn without them.
         self._connections = connections
-        # The integrations whose connection the model was told of.
-        self._announced_connections: set[int] = set()
         if attach_tool_hooks is not None:
             attach_tool_hooks(self.application_tools)
         # A call of a tool that the agent does not offer can say what to call
@@ -609,64 +603,60 @@ class ChatFeature(AgentFeature):
         self._code_tool.add_deferred_tools(tools)
         return True
 
-    def _take_connections(
-        self, received: Sequence[UserMessage], *, first_step: bool
-    ) -> list[UserMessage]:
-        """`received` without the connection inputs that this step does not
-        tell the model of. A connection of an integration whose tools the
-        agent has, as after a reconnect, tells the model; one of a new
-        integration adds its tools as deferred code mode functions first. The
-        agent deletes a connection that it already told the model of, and one
-        whose sign-in no longer works. An agent that cannot take tools during
-        a run leaves the input for the chat's next turn, which loads the
-        integration; at a run's `first_step` its tools were built after the
-        connection, so it deletes the input of an integration that it does
-        not load."""
+    def _connection_notices(self, state: StepInput) -> list[UserMessage]:
+        """The notices of the chat's Connect answers that this agent did not
+        tell its model of yet, one per answer. The connected integrations
+        that the chat uses and this agent's type allows join its tools first,
+        as deferred code mode functions, when it lacks them. An agent without
+        code mode tells its model and gets the tools in the chat's next
+        turn."""
+        if self._connections is None:
+            return []
+        recent = self._connections.recent()
+        if not recent:
+            return []
+        told = {
+            message.id
+            for message in (*state.history, *state.input_messages, *state.messages)
+            if isinstance(message.metadata, InputMessageMetadata)
+            and message.metadata.source is InputSource.CONNECTION
+        }
+        untold = [
+            connection for connection in recent if connection.notice_id not in told
+        ]
+        if not untold:
+            return []
         loaded = {
             tool.integration_action.integration_id
-            for tool in self.configured_tools
+            for tool in (
+                *self.configured_tools,
+                *(self._code_tool.inner_tools if self._code_tool else ()),
+            )
             if tool.integration_action is not None
         }
-        kept: list[UserMessage] = []
-        ignored: list[str] = []
-        for message in received:
-            integration_id = (
-                connected_integration_id(message.id)
-                if isinstance(message.metadata, InputMessageMetadata)
-                and message.metadata.source is InputSource.CONNECTION
-                else None
+        missing = {connection.integration_id for connection in untold} - loaded
+        if missing and self._code_tool is not None:
+            try:
+                self.add_deferred_tools(
+                    [
+                        tool
+                        for tool in self._connections.tools(missing)
+                        if self.definition is None
+                        or self.definition.offers(_names(tool.name))
+                    ]
+                )
+            except ValueError:
+                logger.exception(
+                    "Could not add the tools of connected integrations %s", missing
+                )
+        return [
+            UserMessage(
+                id=connection.notice_id,
+                content=CONNECTED_NOTICE.format(name=connection.name),
+                metadata=InputMessageMetadata(source=InputSource.CONNECTION),
             )
-            if integration_id is None:
-                kept.append(message)
-                continue
-            if integration_id in self._announced_connections:
-                ignored.append(message.id or "")
-                continue
-            if integration_id not in loaded:
-                if self._connections is None or self._code_tool is None:
-                    if first_step:
-                        ignored.append(message.id or "")
-                    continue
-                tools = self._connections.tools(integration_id)
-                if not tools:
-                    ignored.append(message.id or "")
-                    continue
-                try:
-                    self.add_deferred_tools(tools)
-                except ValueError:
-                    logger.exception(
-                        "Could not add the tools of connected integration %s",
-                        integration_id,
-                    )
-                    ignored.append(message.id or "")
-                    continue
-            self._announced_connections.add(integration_id)
-            kept.append(message)
-        if ignored:
-            with get_session_with_current_tenant() as db_session:
-                drop_connection_inputs__no_commit(db_session, ignored)
-                db_session.commit()
-        return kept
+            for connection in untold
+        ]
 
     @property
     def code_mode_run_name(self) -> str | None:
@@ -805,7 +795,7 @@ class ChatFeature(AgentFeature):
             self.has_called_search_tool = False
             self._step_contexts = {}
         received = remap_received_citations(
-            self._take_connections(state.received_inputs, first_step=previous is None),
+            [*state.received_inputs, *self._connection_notices(state)],
             self.citation_processor.citation_to_doc,
         )
         if received.new_citations:
@@ -1096,6 +1086,7 @@ def build_chat_agent(
             inject_memories=inject_memories,
             depth=depth + 1,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         )
         if with_subagents
         else None,
@@ -1106,6 +1097,7 @@ def build_chat_agent(
             inject_memories=inject_memories,
             depth=depth + 1,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         )
         if with_subagents
         else (),
@@ -1163,6 +1155,7 @@ def chat_subagent_factory(
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
+    connections: ChatConnections | None = None,
 ) -> Callable[[], Agent]:
     """Build children at `depth` as saved children are restored; children can
     start children. `definition`: as `ChatFeature` takes it."""
@@ -1179,6 +1172,7 @@ def chat_subagent_factory(
         depth=depth,
         attach_tool_hooks=attach_tool_hooks,
         definition=definition,
+        connections=connections,
     )[0]
 
 
@@ -1190,6 +1184,7 @@ def chat_agent_types(
     inject_memories: bool,
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    connections: ChatConnections | None = None,
 ) -> tuple[AgentType, ...]:
     """The typed agents that an agent of the turn can start at `depth`."""
     return tuple(
@@ -1203,6 +1198,7 @@ def chat_agent_types(
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
                 definition=definition,
+                connections=connections,
             ),
         )
         for definition in setup.agent_definitions

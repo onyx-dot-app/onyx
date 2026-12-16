@@ -1157,15 +1157,26 @@ class ToolRenderer:
         if isinstance(details, OpenedConnectRequests):
             # Live only: replay shows the saved requests and their answers.
             return [
-                packets.Packet(
-                    placement=self.placement,
-                    obj=packets.ToolQuestionRequest(
-                        question_request_id=request_id,
-                        tool_call_id=details.tool_call_id,
-                        questions=[question],
-                    ),
-                )
-                for request_id, question in details.requests.items()
+                *(
+                    packets.Packet(
+                        placement=self.placement,
+                        obj=packets.ToolQuestionResolved(
+                            question_request_id=request_id, outcome="cancelled"
+                        ),
+                    )
+                    for request_id in details.superseded
+                ),
+                *(
+                    packets.Packet(
+                        placement=self.placement,
+                        obj=packets.ToolQuestionRequest(
+                            question_request_id=request_id,
+                            tool_call_id=details.tool_call_id,
+                            questions=[question],
+                        ),
+                    )
+                    for request_id, question in details.requests.items()
+                ),
             ]
         if isinstance(details, CommandApprovalRequest):
             self._open_command_approvals[details.approval_id] = None

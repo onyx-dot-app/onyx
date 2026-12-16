@@ -1,0 +1,256 @@
+"""Each chat's connection state per app, kept in its connect cards' requests:
+the `question_request` rows whose one question has a `connect` target
+(`ToolQuestion.connect`).
+
+An app is offered while its card is open: needed, or proactive when the
+agent offered it unprompted. It is connected once the user answers Connect,
+and declined once the user answers Not now. A new offer of an app ends the
+app's open card as CANCELLED (superseded). Offers and answers take the
+chat's lock (`lock_agent`), so a chat has at most one open card per app.
+
+Each agent of the chat tells its model of a Connect answer once, with a step
+input whose ID is the answer's `notice_id`. When the chat's last response
+ended without telling its model of an answer that came after it started,
+the chat's next turn starts by itself (`follow_up_due`).
+"""
+
+from collections.abc import Sequence
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import String, and_, cast, exists, func, or_, select, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Session, aliased
+
+from onyx.db.chat import lock_agent
+from onyx.db.enums import QuestionOutcome
+from onyx.db.models import ChatMessage, ChatResponseItem, ChatSession, QuestionRequest
+from onyx.db.question_request import (
+    HOLDS_RESPONSE,
+    create_question_request__no_commit,
+    resolve_question_requests__no_commit,
+)
+from onyx.integrations.models import (
+    CATALOG_ENTRY_ID_PREFIX,
+    INTEGRATION_ENTRY_ID_PREFIX,
+)
+from onyx.tools.tool_implementations.question.models import (
+    CONNECT_QUESTION_ID,
+    CONNECTED_LABEL,
+    NOT_CONNECTED_LABEL,
+    ConnectTarget,
+    ToolQuestion,
+    ToolQuestionOption,
+)
+
+# The step input that tells a model of a Connect answer has this ID prefix,
+# then the answer's request ID.
+NOTICE_ID_PREFIX = "connection:"
+
+_TARGET = QuestionRequest.questions[0]["connect"]
+_CONNECTED = and_(
+    ~HOLDS_RESPONSE,
+    QuestionRequest.outcome == QuestionOutcome.ANSWERED,
+    QuestionRequest.answers.contains([{"option_labels": [CONNECTED_LABEL]}]),
+)
+
+
+def app_id(target: ConnectTarget) -> str:
+    """The app's directory entry ID (integrations/directory.py)."""
+    return (
+        f"{INTEGRATION_ENTRY_ID_PREFIX}{target.integration_id}"
+        if target.integration_id is not None
+        else f"{CATALOG_ENTRY_ID_PREFIX}{target.catalog_key}"
+    )
+
+
+class ConnectOffer(BaseModel):
+    """One connect card of a chat: its request, its app and how it ended."""
+
+    model_config = ConfigDict(frozen=True)
+
+    request_id: UUID
+    target: ConnectTarget
+    # None while the card is open.
+    outcome: QuestionOutcome | None
+
+
+class Connection(BaseModel):
+    """A Connect answer: the user connected the card's integration."""
+
+    model_config = ConfigDict(frozen=True)
+
+    request_id: UUID
+    integration_id: int
+    name: str
+
+    @property
+    def notice_id(self) -> str:
+        return f"{NOTICE_ID_PREFIX}{self.request_id}"
+
+
+def list_offers(db_session: Session, chat_session_id: UUID) -> list[ConnectOffer]:
+    """The chat's connect cards, of its root and its subagents, in the order
+    they were offered."""
+    return [
+        ConnectOffer(
+            request_id=request_id,
+            target=ConnectTarget.model_validate(target),
+            outcome=outcome,
+        )
+        for request_id, target, outcome in db_session.execute(
+            select(QuestionRequest.id, _TARGET, QuestionRequest.outcome)
+            .where(QuestionRequest.chat_session_id == chat_session_id, ~HOLDS_RESPONSE)
+            .order_by(QuestionRequest.created_at, QuestionRequest.id)
+        )
+    ]
+
+
+def offer_apps__no_commit(
+    db_session: Session,
+    *,
+    chat_session_id: UUID,
+    response_id: int,
+    tool_call_id: str,
+    targets: Sequence[ConnectTarget],
+) -> tuple[dict[str, ToolQuestion], list[str]]:
+    """Open a card on the response for each app of `targets`: the new cards
+    by request ID, and the IDs of the cards that they supersede. Each new
+    card supersedes the chat's open card of its app, which ends as
+    CANCELLED. A new card stays needed (not proactive) when the card that it
+    supersedes was needed."""
+    lock_agent(db_session, str(chat_session_id))
+    offered = {app_id(target) for target in targets}
+    superseded = [
+        offer
+        for offer in list_offers(db_session, chat_session_id)
+        if offer.outcome is None and app_id(offer.target) in offered
+    ]
+    resolve_question_requests__no_commit(
+        db_session,
+        QuestionOutcome.CANCELLED,
+        question_request_ids=[offer.request_id for offer in superseded],
+    )
+    needed = {
+        app_id(offer.target) for offer in superseded if not offer.target.proactive
+    }
+    cards: dict[str, ToolQuestion] = {}
+    for target in targets:
+        question = ToolQuestion(
+            id=CONNECT_QUESTION_ID,
+            header="Connect",
+            question=f"Connect {target.name}?",
+            options=[
+                ToolQuestionOption(
+                    label=CONNECTED_LABEL,
+                    description=f"Use {target.name} in this chat.",
+                ),
+                ToolQuestionOption(
+                    label=NOT_CONNECTED_LABEL, description="Continue without it."
+                ),
+            ],
+            connect=target.model_copy(
+                update={"proactive": target.proactive and app_id(target) not in needed}
+            ),
+        )
+        request_id = uuid4()
+        create_question_request__no_commit(
+            db_session,
+            question_request_id=request_id,
+            chat_session_id=chat_session_id,
+            chat_message_id=response_id,
+            tool_call_id=tool_call_id,
+            questions=[question.model_dump(mode="json")],
+        )
+        cards[str(request_id)] = question
+    return cards, [str(offer.request_id) for offer in superseded]
+
+
+def connections_since_previous_turn(
+    db_session: Session, chat_session_id: UUID, response_id: int
+) -> list[Connection]:
+    """The chat's Connect answers since the response before `response_id`'s
+    question started, oldest first: those that an agent of the response's
+    turn can still have to tell its model of. All of them in the chat's
+    first turn."""
+    response = aliased(ChatMessage)
+    question = aliased(ChatMessage)
+    previous = aliased(ChatMessage)
+    since = (
+        select(previous.time_sent)
+        .join(question, question.parent_message_id == previous.id)
+        .join(response, response.parent_message_id == question.id)
+        .where(response.id == response_id)
+        .scalar_subquery()
+    )
+    return [
+        Connection(request_id=request_id, integration_id=integration_id, name=name)
+        for request_id, integration_id, name in db_session.execute(
+            select(
+                QuestionRequest.id,
+                _TARGET["integration_id"].as_integer(),
+                _TARGET["name"].astext,
+            )
+            .where(
+                QuestionRequest.chat_session_id == chat_session_id,
+                _CONNECTED,
+                or_(since.is_(None), QuestionRequest.resolved_at > since),
+            )
+            .order_by(QuestionRequest.resolved_at, QuestionRequest.id)
+        )
+    ]
+
+
+def follow_up_due(db_session: Session, response_id: int) -> bool:
+    """Whether the chat's next turn starts by itself after the response, the
+    last one of the chat's selected branch, ended: a Connect answer came
+    after the response started, and after a Stop of it, and no step of the
+    response told its model of it."""
+    response = aliased(ChatMessage)
+    return bool(
+        db_session.scalar(
+            select(
+                exists().where(
+                    response.id == response_id,
+                    ChatSession.id == response.chat_session_id,
+                    QuestionRequest.chat_session_id == response.chat_session_id,
+                    _CONNECTED,
+                    QuestionRequest.resolved_at > response.time_sent,
+                    or_(
+                        ChatSession.queue_paused_at.is_(None),
+                        QuestionRequest.resolved_at > ChatSession.queue_paused_at,
+                    ),
+                    ~exists().where(
+                        ChatResponseItem.chat_message_id == response_id,
+                        type_coerce(ChatResponseItem.inputs, JSONB).contains(
+                            func.jsonb_build_array(
+                                func.jsonb_build_object(
+                                    "id",
+                                    NOTICE_ID_PREFIX + cast(QuestionRequest.id, String),
+                                )
+                            )
+                        ),
+                    ),
+                )
+            )
+        )
+    )
+
+
+def needed_app_names(db_session: Session, chat_session_id: UUID) -> list[str]:
+    """The apps of the chat's open cards that the agent offered because the
+    task needs them (not proactively), by name."""
+    return list(
+        dict.fromkeys(
+            db_session.scalars(
+                select(_TARGET["name"].astext)
+                .where(
+                    QuestionRequest.chat_session_id == chat_session_id,
+                    ~HOLDS_RESPONSE,
+                    QuestionRequest.outcome.is_(None),
+                    _TARGET["proactive"].as_boolean().is_not(True),
+                )
+                .order_by(QuestionRequest.created_at, QuestionRequest.id)
+            )
+        )
+    )

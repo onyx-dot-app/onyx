@@ -105,11 +105,13 @@ class ConnectionOffer(BaseModel):
 
 
 class OpenedConnectRequests(BaseModel):
-    """The connect requests that an offer opened, by request ID, which the
-    call's progress reports, so that their cards show while the turn goes on.
-    `tool_call_id` is the call that the requests belong to: a program's call
-    for a call that the program made."""
+    """The connect requests that an offer opened, by request ID, and the
+    open ones of the same apps that they superseded, which the call's
+    progress reports, so that the cards show and leave while the turn goes
+    on. `tool_call_id` is the call that the requests belong to: a program's
+    call for a call that the program made."""
 
     type: Literal["opened_connect_requests"] = "opened_connect_requests"
     tool_call_id: str
     requests: dict[str, ToolQuestion]
+    superseded: list[str] = []

@@ -319,24 +319,20 @@ reads it as a notice at its next step. A child that finishes, or reaches its dea
 returns and before its owner's control poll reads the Stop, records the Stop too:
 `ChatRunStore._save_output` reads the Stop key before it saves a terminal child. Agent messages to the root have no target run; a root run
 reads them at its next step, and dispatch never starts a root run for them.
-A `connection` row (`db/chat_inputs.py:enqueue_connection__no_commit`, with a
-unique message ID `connection:<integration id>:<suffix>`) tells the root that
-the user connected an integration from a connect card. Each running root of
-the chat gets its own row (`target_response_id`), so each model of a
-multi-model turn reads it; with no running root, one row has no target. A new
-connection of the integration replaces its waiting rows. A running root reads
-its own row, an untargeted row and the row of a root that no longer runs
-(`_connections`) at its next step; it keeps no run going
-(`ChatRunStore.has_unread_inputs`). A row that no step took starts a hidden
-follow-up turn under an `AGENT_RESULTS` question when the chat is idle
-(`db/chat_inputs.py:next_queued_turn`), whose first step reads it.
-A Stop sets the pending rows to `queue` (`pause_chat_queue__no_commit`), and
-after a failed turn no row starts a turn: they wait for the user's next turn,
-so a failed follow-up does not start again; a row written after the Stop
-(`send`) starts one. The transcript shows no user message for it: the step
-that read it shows a "Connected <App>" line before it
-(`chat/presentation.py:user_message_packets`, `IntegrationConnected`; the name
-comes from the input's `CONNECTED_NOTICE` text). The runtime suspends a subagent before
+A Connect answer on a connect card writes no inbox row: each agent tells
+its model of it with a step input of its own (`InputSource.CONNECTION`, ID
+`connection:<question request ID>`), which `consume_inputs__no_commit` does
+not look up ([[mcp-and-custom-tools]]). When the selected response has ended
+and the chat has a Connect answer that came after the response started, and
+after a Stop of it (`chat_session.queue_paused_at`), that no step of the
+response told its model of (the response items' `inputs`), the chat's next
+turn starts as a hidden follow-up under an `AGENT_RESULTS` question
+(`db/chat_connections.py:follow_up_due`, from `next_queued_turn` and from
+`read_chat_inbox` in a chat without inbox rows). The follow-up response starts
+after the answer, so it starts no other. The transcript shows no user
+message for it: the step that told the model shows a "Connected <App>" line
+before it (`chat/presentation.py:user_message_packets`, `IntegrationConnected`;
+the name comes from the input's `CONNECTED_NOTICE` text). The runtime suspends a subagent before
 completion while its unread results include running children
 (`RunOwnership.delegated_runs`).
 Cancelled and failed parents do not restart automatically.

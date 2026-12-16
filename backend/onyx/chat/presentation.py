@@ -65,7 +65,6 @@ from onyx.chat.tool_results import (
     tool_result_sources,
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.db.chat_inputs import connected_integration_id
 from onyx.db.enums import ApprovalDecidedVia
 from onyx.integrations.policy import always_asks
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage, UserMessage
@@ -417,19 +416,13 @@ def user_message_packets(
     for message in messages:
         if not isinstance(message.metadata, InputMessageMetadata):
             continue
-        integration_id = (
-            connected_integration_id(message.id)
-            if message.metadata.source == InputSource.CONNECTION
-            else None
-        )
-        if integration_id is not None:
+        if message.metadata.source == InputSource.CONNECTION:
             packets.append(
                 Packet(
                     placement=layout.next_section(parent),
                     obj=IntegrationConnected(
                         id=message.id or "",
-                        integration_id=integration_id,
-                        # The input's text is CONNECTED_NOTICE.
+                        # The agent writes CONNECTED_NOTICE with the app's name.
                         name=message.text.removesuffix(
                             CONNECTED_NOTICE.format(name="")
                         ),

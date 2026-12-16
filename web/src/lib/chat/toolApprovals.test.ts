@@ -260,6 +260,36 @@ describe("readWaitingToolRequests", () => {
     ).toEqual(["first", "later"]);
   });
 
+  it("drops a card that a later response's offer of its app ended", () => {
+    const tree = new Map(
+      [
+        message(1, "user", [], null),
+        message(2, "assistant", [connectOffer("older")], 1),
+        message(3, "user", [], 2),
+        message(
+          4,
+          "assistant",
+          [
+            {
+              placement: { turn_index: 1, tab_index: 0 },
+              obj: {
+                type: PacketType.TOOL_QUESTION_RESOLVED,
+                question_request_id: "older",
+                outcome: "cancelled",
+              },
+            },
+            connectOffer("newer"),
+          ],
+          3,
+          null
+        ),
+      ].map((item) => [item.nodeId, item])
+    );
+    expect(
+      readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((item) => item.id)
+    ).toEqual(["newer"]);
+  });
+
   it("lists an open offer to connect an app as a connect request", () => {
     const tree = new Map(
       [

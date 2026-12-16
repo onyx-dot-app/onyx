@@ -110,6 +110,25 @@ def test_an_offers_requests_show_on_its_call_while_the_turn_goes_on() -> None:
     assert nested.obj.tool_call_id == "program"
 
 
+def test_a_new_card_ends_the_card_that_it_supersedes_while_the_turn_goes_on() -> None:
+    """The chat keeps one open card per app: a new offer's card shows, and
+    the client hears that the older card of the app ended."""
+    older, newer = str(uuid4()), str(uuid4())
+    renderer = ToolRenderer(
+        ToolCall(id="call", name="suggest_plugins", arguments={}), PLACEMENT
+    )
+    ended, shown = renderer.update(
+        OpenedConnectRequests(
+            tool_call_id="call", requests={newer: CONNECT}, superseded=[older]
+        )
+    )
+    assert ended.obj == ToolQuestionResolved(
+        question_request_id=older, outcome="cancelled"
+    )
+    assert isinstance(shown.obj, ToolQuestionRequest)
+    assert shown.obj.question_request_id == newer
+
+
 def test_the_saved_requests_of_a_program_offer_show_on_that_call() -> None:
     """A program's offer call keeps no question IDs of its own: its result's
     offer names its requests, which the reload shows on the call, with the
@@ -213,11 +232,13 @@ def test_a_connected_app_shows_before_the_step_that_read_it() -> None:
     """Mid-turn the line follows the step that ran when the user connected;
     in a follow-up turn it comes before the turn's first step."""
     connection = UserMessage(
-        id="connection:3:abc",
+        id="connection:7b5c0ad4-6c7e-4d38-9a51-58d24e1a0c11",
         content="Linear is connected.",
         metadata=InputMessageMetadata(source=InputSource.CONNECTION),
     )
-    line = IntegrationConnected(id="connection:3:abc", integration_id=3, name="Linear")
+    line = IntegrationConnected(
+        id="connection:7b5c0ad4-6c7e-4d38-9a51-58d24e1a0c11", name="Linear"
+    )
 
     mid_turn = replay_response(
         ResponseRecord(

@@ -20,7 +20,6 @@ from onyx.agents.tools import (
     PendingToolInput,
     ToolInvocation,
 )
-from onyx.chat.agent import TurnTools
 from onyx.integrations.directory import rank_entries
 from onyx.integrations.models import DirectoryEntry, DirectoryState
 from onyx.llm.cancellation import CancellationSignal
@@ -44,7 +43,6 @@ from onyx.tools.models import (
     CodeModeExposure,
     ConnectorAuthFailure,
     CustomToolCallSummary,
-    IntegrationActionRef,
     ToolCallException,
     ToolContext,
 )
@@ -67,7 +65,6 @@ from onyx.tools.tool_implementations.connectors.connector_tools import (
     SearchPluginsTool,
     SuggestConnectorsTool,
     SuggestPluginsTool,
-    _open_offer,
 )
 from onyx.tools.tool_implementations.connectors.models import SuggestPluginsArguments
 from onyx.tracing.flows import LLMFlow
@@ -143,78 +140,9 @@ def _invocation(arguments: dict) -> ToolInvocation:
 @pytest.fixture
 def turn() -> Iterator[ConnectorTurn]:
     # The calls run outside a run: the offers open no connect requests.
-    directory = ConnectorTurn(MagicMock(), uuid4(), [])
+    directory = ConnectorTurn(MagicMock(), uuid4())
     with patch.object(ConnectorTurn, "entries", return_value=ENTRIES):
         yield directory
-
-
-def test_an_integration_connected_during_the_turn_counts_as_loaded() -> None:
-    """The directory reads the turn's shared tools at each call, so an app
-    whose tools joined the turn after a connection is enabled in the chat."""
-    module = "onyx.tools.tool_implementations.connectors.connector_tools"
-    tools = TurnTools()
-    directory = ConnectorTurn(MagicMock(), uuid4(), tools)
-    connected = MagicMock(
-        integration_action=IntegrationActionRef(
-            integration_id=7, action_id=1, key="list_issues"
-        )
-    )
-    connected.name = "mcp__linear__list_issues"
-    seen: list[set[int]] = []
-
-    def entries(*_: object, loaded_integration_ids: set[int], **__: object) -> list:
-        seen.append(set(loaded_integration_ids))
-        return []
-
-    with (
-        patch(f"{module}.get_session_with_current_tenant", return_value=nullcontext()),
-        patch(f"{module}.get_chat_session_by_id"),
-        patch(f"{module}.list_connect_requests", return_value=[]),
-        patch(f"{module}.chat_integration_ids", return_value=set()),
-        patch(f"{module}.directory_entries", side_effect=entries),
-    ):
-        directory.entries()
-        tools.add([connected])
-        directory.entries()
-    assert seen == [set(), {7}]
-
-
-def test_a_new_offer_replaces_the_open_card_of_its_app() -> None:
-    """The chat's open card of the app ends, and the new one stays needed
-    when the old one was, although the new offer is unprompted."""
-    module = "onyx.tools.tool_implementations.connectors.connector_tools"
-    open_card = MagicMock(
-        id=uuid4(),
-        questions=[
-            {"connect": {"integration_id": 1, "name": "GitHub", "proactive": False}}
-        ],
-    )
-    created: list[dict] = []
-    invocation = _invocation({})
-    invocation.run_id = "10"
-    with (
-        patch(
-            f"{module}.get_session_with_current_tenant",
-            return_value=nullcontext(MagicMock()),
-        ),
-        patch(f"{module}.list_connect_requests", return_value=[open_card]),
-        patch(f"{module}.resolve_question_requests__no_commit") as resolve,
-        patch(
-            f"{module}.create_question_request__no_commit",
-            side_effect=lambda *_, questions, **__: created.extend(questions),
-        ),
-    ):
-        _open_offer(
-            ConnectorTurn(MagicMock(), uuid4(), []),
-            invocation,
-            [GITHUB],
-            [],
-            proactive=True,
-        )
-    assert resolve.call_args.kwargs["question_request_ids"] == [open_card.id]
-    [card] = created
-    assert card["connect"]["integration_id"] == 1
-    assert card["connect"]["proactive"] is False
 
 
 def _tools(family: ToolFamily, turn: ConnectorTurn) -> list:
@@ -549,7 +477,7 @@ class _ResponseIds(FakeRunOwnership):
 def test_a_subagents_program_saves_its_card_on_the_subagents_response() -> None:
     """Replay shows a card on the call of the run that saved it, so a card
     that a subagent's program shows belongs to the subagent's response."""
-    turn = ConnectorTurn(MagicMock(), uuid4(), [])
+    turn = ConnectorTurn(MagicMock(), uuid4())
     program = ToolCall(
         id="program",
         name=EXECUTE_CODE_TOOL_NAME,
@@ -612,14 +540,15 @@ def test_a_subagents_program_saves_its_card_on_the_subagents_response() -> None:
             f"{CONNECTOR_TOOLS}.get_session_with_current_tenant",
             lambda: nullcontext(MagicMock()),
         ),
-        patch(f"{CONNECTOR_TOOLS}.list_connect_requests", return_value=[]),
-        patch(f"{CONNECTOR_TOOLS}.create_question_request__no_commit") as create,
+        patch(
+            f"{CONNECTOR_TOOLS}.offer_apps__no_commit", return_value=({}, [])
+        ) as offer,
     ):
         run = parent.start(max_steps=3, coordinator=coordinator)
         assert run.result(timeout=10).output.text == "answer"
     assert coordinator.close(timeout=3)
-    [call] = create.call_args_list
-    assert call.kwargs["chat_message_id"] == 42
+    [call] = offer.call_args_list
+    assert call.kwargs["response_id"] == 42
     assert call.kwargs["chat_session_id"] == turn.chat_session_id
     # The card shows on the program's call.
     assert call.kwargs["tool_call_id"] == "program"

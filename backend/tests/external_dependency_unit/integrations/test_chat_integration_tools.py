@@ -991,7 +991,6 @@ def test_a_mention_of_an_mcp_integration_records_its_server_names(
 def _directory(
     db_session: Session,
     user: User,
-    loaded: Collection[int] = (),
     available: Collection[int] = (),
     suggested: Collection[str] = (),
 ) -> dict[str, DirectoryEntry]:
@@ -1000,8 +999,7 @@ def _directory(
         for entry in directory_entries(
             user,
             db_session,
-            loaded_integration_ids=loaded,
-            available_integration_ids={*loaded, *available},
+            available_integration_ids=available,
             suggested_unprompted=suggested,
         )
     }
@@ -1044,9 +1042,7 @@ def test_the_connector_directory_shows_each_role_what_it_can_act_on(
     )
     db_session.commit()
 
-    entries = _directory(
-        db_session, member, loaded={connected.id}, available={not_connected.id}
-    )
+    entries = _directory(db_session, member, available={connected.id, not_connected.id})
     mine = {
         f"integration:{integration.id}": integration
         for integration in (connected, not_connected, shared)
@@ -1088,12 +1084,14 @@ def test_the_connector_directory_shows_each_role_what_it_can_act_on(
         suggested={f"integration:{not_connected.id}"},
     )
     assert not again[f"integration:{not_connected.id}"].may_suggest_unprompted
-    # Nor is one that this chat does not load once connected.
-    unloaded = _directory(db_session, member)[f"integration:{not_connected.id}"]
-    assert (unloaded.available_in_chat, unloaded.may_suggest_unprompted) == (
-        False,
-        False,
-    )
+    # Nor is one that this chat does not load once connected, and a
+    # connected one that this chat does not load is not enabled in it.
+    unloaded = _directory(db_session, member)
+    assert (
+        unloaded[f"integration:{not_connected.id}"].available_in_chat,
+        unloaded[f"integration:{not_connected.id}"].may_suggest_unprompted,
+        unloaded[f"integration:{connected.id}"].enabled_in_chat,
+    ) == (False, False, False)
 
 
 def _card(
@@ -1159,9 +1157,7 @@ def test_a_chat_offers_an_app_unprompted_once_and_only_one_it_loads(
     _card(db_session, response, required, proactive=False)
     db_session.commit()
 
-    entries = {
-        entry.id: entry for entry in ConnectorTurn(member, chat.id, ()).entries()
-    }
+    entries = {entry.id: entry for entry in ConnectorTurn(member, chat.id).entries()}
 
     assert {
         integration.id: (

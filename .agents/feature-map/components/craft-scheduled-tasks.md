@@ -77,10 +77,9 @@ A run starts without a check of its integrations. Its chat has the connector
 directory functions, so when it needs an integration of the task that it
 cannot use (the owner must sign in, only an admin can fix the sign-in, or an
 admin turned it off or made it not available), the agent shows a connect card
-in the run's chat and finishes without it. A response that ends while a
-card that it or a subagent that it started showed for a needed app (not a
-proactive one) is unanswered fails the run
-(`db/chat_response.py:unanswered_connect_names`, `ScheduledTaskErrorClass.NEEDS_INTEGRATION`,
+in the run's chat and finishes without it. A response that ends while the
+chat has an open card for a needed app (not a proactive one) fails the run
+(`db/chat_connections.py:needed_app_names`, `ScheduledTaskErrorClass.NEEDS_INTEGRATION`,
 its `error_detail` is only the app names; the run history and the chat tool
 build the sentence) and the owner gets one "needs an integration"
 notification; the next fires run as usual. The card stays open in the chat's

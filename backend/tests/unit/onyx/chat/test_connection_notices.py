@@ -1,0 +1,260 @@
+"""Each agent of a chat compares the integrations that the user connected
+from the chat's connect cards with its own tools at each step: it adds the
+missing integrations' tools as deferred code mode functions and tells its
+model "<App> is connected." once per Connect answer. Root, child, restored
+and multi-model agents each do it for themselves."""
+
+import json
+from collections.abc import Collection
+from typing import Any
+from unittest.mock import MagicMock
+from uuid import UUID, uuid4
+
+from onyx.agents.models import (
+    AgentState,
+    AgentStep,
+    InputMessageMetadata,
+    InputSource,
+    StepInput,
+)
+from onyx.agents.tools import ToolInvocation, ToolOutcome
+from onyx.chat.agent import ChatFeature
+from onyx.chat.connections import ChatConnections
+from onyx.db.chat_connections import Connection
+from onyx.file_store.models import ExtractedContextFiles
+from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.model_response import (
+    ChatCompletionDeltaToolCall,
+    Delta,
+    ResponseFunctionCall,
+)
+from onyx.llm.models import ToolResult, UserMessage
+from onyx.skills.models import AgentDefinition
+from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
+from onyx.tools.interface import Tool
+from onyx.tools.models import ToolContext
+from tests.unit.onyx.agents.fakes import EchoTool, ScriptedLLM, run_agent
+from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
+
+_PARAMETERS: dict[str, Any] = {"type": "object", "properties": {}}
+NOTICE = "Acme is connected."
+ANSWER = Connection(request_id=UUID(int=1), integration_id=1, name="Acme")
+
+
+def _hello(_invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+    return ToolResult(content=json.dumps({"tool_result": {"greeting": "hi"}}))
+
+
+def _acme() -> FakeMCPTool:
+    return FakeMCPTool(
+        "hello", _hello, _PARAMETERS, server_description="Acme ticket desk."
+    )
+
+
+class _Connections(ChatConnections):
+    """The chat's Connect answers, which a test sets as the user answers;
+    integration 1 gives `tools`."""
+
+    def __init__(self, tools: list[Tool]) -> None:
+        self._tools = tools
+        self.answers: list[Connection] = []
+        self.loads: list[set[int]] = []
+
+    def recent(self) -> list[Connection]:
+        return list(self.answers)
+
+    def tools(self, integration_ids: Collection[int]) -> list[Tool]:
+        self.loads.append(set(integration_ids))
+        return self._tools if 1 in integration_ids else []
+
+
+def _program(call_id: str, code: str) -> Delta:
+    return Delta(
+        tool_calls=[
+            ChatCompletionDeltaToolCall(
+                index=0,
+                id=call_id,
+                function=ResponseFunctionCall(
+                    name=EXECUTE_CODE_TOOL_NAME, arguments=json.dumps({"code": code})
+                ),
+            )
+        ]
+    )
+
+
+def _feature(
+    tools: list[Tool],
+    connections: _Connections,
+    *,
+    llm: ScriptedLLM | None = None,
+    code_mode: bool = True,
+    is_subagent: bool = False,
+    definition: AgentDefinition | None = None,
+) -> ChatFeature:
+    return ChatFeature(
+        messages=[],
+        tools=tools,
+        code_mode=code_mode,
+        custom_agent_prompt=None,
+        base_system_prompt="",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=None,
+        llm=llm or ScriptedLLM([], family=ToolFamily.OPENAI),
+        reminders_enabled=False,
+        is_subagent=is_subagent,
+        definition=definition,
+        connections=connections,
+    )
+
+
+def _texts(prompt: list[dict[str, Any]]) -> list[str]:
+    return [str(message["content"]) for message in prompt]
+
+
+def _notice() -> UserMessage:
+    return UserMessage(
+        id=ANSWER.notice_id,
+        content=NOTICE,
+        metadata=InputMessageMetadata(source=InputSource.CONNECTION),
+    )
+
+
+def _step(
+    feature: ChatFeature, history: tuple[UserMessage, ...] = ()
+) -> list[UserMessage]:
+    prepared = feature._prepare_step(
+        StepInput(
+            history=history,
+            input_messages=(),
+            messages=(),
+            step=AgentStep(index=0, limit=10),
+        )
+    )
+    return list(prepared.input_messages or [])
+
+
+def test_a_connection_mid_turn_adds_the_tools_and_tells_the_model_once() -> None:
+    connections = _Connections([_acme()])
+    llm = ScriptedLLM(
+        [
+            _program("call-0", "print('waiting')"),
+            _program(
+                "call-1",
+                "r = await tools.mcp__acme__hello()\n"
+                "print(r['structuredContent']['greeting'])",
+            ),
+            Delta(content="Done."),
+        ],
+        family=ToolFamily.OPENAI,
+    )
+    feature = _feature([EchoTool()], connections, llm=llm)
+
+    def connect_after_first_step(_event: object) -> None:
+        if llm.requests and not connections.answers:
+            connections.answers.append(ANSWER)
+
+    run_agent(
+        feature.agent(AgentState(), agent_id=str(uuid4())),
+        messages=[UserMessage(content="Check my tickets")],
+        max_steps=4,
+        listener=connect_after_first_step,
+    )
+    first, second, third = (
+        [message.model_dump(mode="json") for message in request["prompt"]]
+        for request in llm.requests
+    )
+    assert NOTICE not in _texts(first)
+    # The next step tells the model of the connection and of the new
+    # namespace, and its program calls the new function.
+    assert NOTICE in _texts(second)
+    assert any("Added deferred tool namespaces" in text for text in _texts(second))
+    assert "hi" in _texts(third)[-1]
+    assert _texts(third).count(NOTICE) == 1
+    assert connections.loads == [{1}]
+
+
+def test_a_reconnect_of_a_loaded_integration_tells_the_model_and_loads_nothing() -> (
+    None
+):
+    connections = _Connections([])
+    connections.answers.append(ANSWER)
+    feature = _feature([EchoTool(), _acme()], connections)
+    assert [message.text for message in _step(feature)] == [NOTICE]
+    assert connections.loads == []
+
+
+def test_an_agent_told_of_a_connection_does_not_tell_it_again() -> None:
+    """A restored agent, or the chat's next turn, holds the notice in its
+    history."""
+    connections = _Connections([_acme()])
+    connections.answers.append(ANSWER)
+    feature = _feature([EchoTool(), _acme()], connections)
+    assert _step(feature, history=(_notice(),)) == []
+
+
+def test_each_root_of_a_multi_model_turn_tells_its_own_model() -> None:
+    connections = _Connections([_acme()])
+    connections.answers.append(ANSWER)
+    first = _feature([EchoTool()], connections)
+    second = _feature([EchoTool()], connections)
+    for feature in (first, second):
+        assert [message.text for message in _step(feature)] == [NOTICE]
+        assert feature._code_tool is not None
+        assert "mcp__acme__hello" in {
+            tool.name for tool in feature._code_tool.inner_tools
+        }
+
+
+def test_a_subagent_loads_the_connection_and_tells_its_model() -> None:
+    connections = _Connections([_acme()])
+    connections.answers.append(ANSWER)
+    child = _feature([EchoTool()], connections, is_subagent=True)
+    assert [message.text for message in _step(child)] == [NOTICE]
+    assert child._code_tool is not None
+    assert "mcp__acme__hello" in {tool.name for tool in child._code_tool.inner_tools}
+
+
+def test_a_typed_agent_gets_only_the_tools_that_its_type_allows() -> None:
+    connections = _Connections([_acme()])
+    connections.answers.append(ANSWER)
+    typed = _feature(
+        [EchoTool()],
+        connections,
+        is_subagent=True,
+        definition=AgentDefinition(
+            address="reviewer",
+            name="reviewer",
+            description="Reviews.",
+            prompt="Review.",
+            disallowed_tools=frozenset({"mcp__acme__hello"}),
+        ),
+    )
+    assert [message.text for message in _step(typed)] == [NOTICE]
+    assert typed._code_tool is not None
+    assert "mcp__acme__hello" not in {
+        tool.name for tool in typed._code_tool.inner_tools
+    }
+
+
+def test_an_agent_without_code_mode_tells_its_model_and_loads_nothing() -> None:
+    connections = _Connections([_acme()])
+    connections.answers.append(ANSWER)
+    feature = _feature([EchoTool()], connections, code_mode=False)
+    assert [message.text for message in _step(feature)] == [NOTICE]
+    assert connections.loads == []
+
+
+def test_an_agent_without_connections_reads_nothing() -> None:
+    connections = MagicMock(spec=ChatConnections)
+    feature = _feature([EchoTool()], connections)
+    feature._connections = None
+    assert _step(feature) == []
+    connections.recent.assert_not_called()

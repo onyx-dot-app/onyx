@@ -18874,8 +18874,6 @@ export interface components {
             type: "integration_connected";
             /** Id */
             id: string;
-            /** Integration Id */
-            integration_id: number;
             /** Name */
             name: string;
         };

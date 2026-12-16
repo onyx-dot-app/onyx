@@ -343,7 +343,13 @@ export function readWaitingToolRequests(
   chain = getLatestMessageChain(tree)
 ): WaitingToolRequest[] {
   const waiting: WaitingToolRequest[] = [];
+  // A new offer of an app ends the app's open card, which an earlier
+  // response can hold, so a question's resolution counts on any response.
+  const resolvedQuestions = new Set<string>();
   function collect(response: Message, multiModel: boolean) {
+    for (const { obj } of response.packets)
+      if (obj.type === PacketType.TOOL_QUESTION_RESOLVED)
+        resolvedQuestions.add(obj.question_request_id);
     const found = readToolRequests(response.packets).filter(
       (entry) =>
         toolRequestState(entry, localDecision(local, entry)).kind === "waiting"
@@ -368,7 +374,10 @@ export function readWaitingToolRequests(
       collect(message, false);
     }
   }
-  return waiting;
+  return waiting.filter(
+    (request) =>
+      request.kind === "approval" || !resolvedQuestions.has(request.id)
+  );
 }
 
 /**

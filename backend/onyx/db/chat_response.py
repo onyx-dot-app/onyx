@@ -11,13 +11,11 @@ from sqlalchemy import (
     exists,
     func,
     inspect,
-    or_,
     select,
     update,
     values,
 )
 from sqlalchemy.orm import Session, aliased, joinedload, object_session, selectinload
-from sqlalchemy.sql.selectable import CTE
 
 from onyx.agents.compaction import count_tokens, is_input_context
 from onyx.agents.execution_records import run_input_message_id
@@ -1634,64 +1632,6 @@ def read_response_replay_data(
     )
 
 
-def started_runs_cte(response_ids: Collection[int]) -> CTE:
-    """The runs that `response_ids` started, directly or through the runs
-    they started: each run's response (`response_id`), the response of
-    `response_ids` that it descends from (`root_id`) and the call of that
-    response that started it (`anchor_call_id`)."""
-    question = aliased(ChatMessage)
-    started = (
-        select(
-            ChatMessage.id.label("response_id"),
-            ToolCall.parent_chat_message_id.label("root_id"),
-            ToolCall.tool_call_id.label("anchor_call_id"),
-        )
-        .join(question, question.id == ChatMessage.parent_message_id)
-        .join(ToolCall, ToolCall.id == question.invoking_tool_call_id)
-        .where(ToolCall.parent_chat_message_id.in_(response_ids))
-        .cte("agent_runs_started", recursive=True)
-    )
-    child = aliased(ChatMessage)
-    child_question = aliased(ChatMessage)
-    child_call = aliased(ToolCall)
-    return started.union_all(
-        select(child.id, started.c.root_id, started.c.anchor_call_id)
-        .join(child_question, child_question.id == child.parent_message_id)
-        .join(child_call, child_call.id == child_question.invoking_tool_call_id)
-        .join(started, child_call.parent_chat_message_id == started.c.response_id)
-        .where(child.id > started.c.response_id)
-    )
-
-
-def unanswered_connect_names(
-    db_session: Session, response_ids: Collection[int]
-) -> list[str]:
-    """The apps whose connect card the responses or a run that they started
-    showed because the task needed it (not proactively), and that the user
-    has not answered yet, by name."""
-    started = started_runs_cte(response_ids)
-    connect = QuestionRequest.questions[0]["connect"]
-    return list(
-        dict.fromkeys(
-            db_session.scalars(
-                select(connect["name"].astext)
-                .where(
-                    or_(
-                        QuestionRequest.chat_message_id.in_(response_ids),
-                        QuestionRequest.chat_message_id.in_(
-                            select(started.c.response_id)
-                        ),
-                    ),
-                    QuestionRequest.outcome.is_(None),
-                    ~HOLDS_RESPONSE,
-                    connect["proactive"].as_boolean().is_not(True),
-                )
-                .order_by(QuestionRequest.created_at, QuestionRequest.id)
-            )
-        )
-    )
-
-
 def load_chat_approvals(
     db_session: Session, chat_session_id: UUID, response_ids: Collection[int]
 ) -> ChatApprovals:
@@ -1710,7 +1650,28 @@ def load_chat_approvals(
     ).one()
     if not (has_approvals or has_questions):
         return approvals
-    started = started_runs_cte(response_ids)
+    question = aliased(ChatMessage)
+    started = (
+        select(
+            ChatMessage.id.label("response_id"),
+            ToolCall.parent_chat_message_id.label("root_id"),
+            ToolCall.tool_call_id.label("anchor_call_id"),
+        )
+        .join(question, question.id == ChatMessage.parent_message_id)
+        .join(ToolCall, ToolCall.id == question.invoking_tool_call_id)
+        .where(ToolCall.parent_chat_message_id.in_(response_ids))
+        .cte("agent_runs_started", recursive=True)
+    )
+    child = aliased(ChatMessage)
+    child_question = aliased(ChatMessage)
+    child_call = aliased(ToolCall)
+    started = started.union_all(
+        select(child.id, started.c.root_id, started.c.anchor_call_id)
+        .join(child_question, child_question.id == child.parent_message_id)
+        .join(child_call, child_call.id == child_question.invoking_tool_call_id)
+        .join(started, child_call.parent_chat_message_id == started.c.response_id)
+        .where(child.id > started.c.response_id)
+    )
     started_runs = db_session.execute(
         select(
             started.c.response_id,

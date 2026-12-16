@@ -168,9 +168,8 @@ class UserMessagePacket(BaseObj):
 # packet is the first that knows of it.
 class IntegrationConnected(BaseObj):
     type: Literal["integration_connected"] = StreamingType.INTEGRATION_CONNECTED.value
-    # The ID of the connection input that the step read.
+    # The ID of the step input that told the model.
     id: str
-    integration_id: int
     name: str
 
 

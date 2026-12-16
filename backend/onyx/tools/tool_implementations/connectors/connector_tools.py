@@ -12,25 +12,19 @@ tools, like the skill tools, with no tool row."""
 import json
 from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from pydantic import BaseModel, JsonValue
 from typing_extensions import override
 
 from onyx.agents.tools import ToolInvocation, ToolProgress
 from onyx.db.chat import get_chat_session_by_id
+from onyx.db.chat_connections import app_id, list_offers, offer_apps__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import QuestionOutcome
 from onyx.db.models import User
-from onyx.db.question_request import (
-    create_question_request__no_commit,
-    list_connect_requests,
-    resolve_question_requests__no_commit,
-)
 from onyx.integrations.chat_tools import chat_integration_ids
 from onyx.integrations.directory import directory_entries, rank_entries
 from onyx.integrations.models import (
-    CATALOG_ENTRY_ID_PREFIX,
     INTEGRATION_ENTRY_ID_PREFIX,
     DirectoryEntry,
     DirectoryState,
@@ -76,14 +70,7 @@ from onyx.tools.tool_implementations.connectors.models import (
     SuggestConnectorsArguments,
     SuggestPluginsArguments,
 )
-from onyx.tools.tool_implementations.question.models import (
-    CONNECT_QUESTION_ID,
-    CONNECTED_LABEL,
-    NOT_CONNECTED_LABEL,
-    ConnectTarget,
-    ToolQuestion,
-    ToolQuestionOption,
-)
+from onyx.tools.tool_implementations.question.models import ConnectTarget
 
 SEARCH_PLUGINS_TOOL_NAME = "search_plugins"
 SUGGEST_PLUGINS_TOOL_NAME = "suggest_plugins"
@@ -111,39 +98,15 @@ _PLUGIN_OFFER_RESULT = CallToolResultBuilder(
 )
 
 
-def _entry_id(target: ConnectTarget) -> str:
-    return (
-        f"{INTEGRATION_ENTRY_ID_PREFIX}{target.integration_id}"
-        if target.integration_id is not None
-        else f"{CATALOG_ENTRY_ID_PREFIX}{target.catalog_key}"
-    )
-
-
 class ConnectorTurn:
     """The connector directory of one turn: the user, the chat that its
-    offers' connect requests belong to, the turn's tools, and the entries
-    that this turn offered unprompted. `tools` is the turn's shared tool
-    list, so an integration connected during the turn counts as loaded."""
+    offers' connect cards belong to, and the entries that this turn offered
+    unprompted."""
 
-    def __init__(
-        self,
-        user: User,
-        chat_session_id: UUID,
-        tools: Sequence[Tool],
-    ) -> None:
+    def __init__(self, user: User, chat_session_id: UUID) -> None:
         self.user = user
         self.chat_session_id = chat_session_id
-        self.tools = tools
         self.offered_unprompted: set[str] = set()
-
-    @property
-    def loaded_integration_ids(self) -> set[int]:
-        """The integrations whose tools the turn has now."""
-        return {
-            tool.integration_action.integration_id
-            for tool in self.tools
-            if tool.integration_action is not None
-        }
 
     def entries(self) -> list[DirectoryEntry]:
         """The directory as the user sees it now in this chat."""
@@ -151,23 +114,18 @@ class ConnectorTurn:
             chat_session = get_chat_session_by_id(
                 self.chat_session_id, self.user.id, db_session
             )
-            suggested = {
-                _entry_id(target)
-                for request in list_connect_requests(db_session, chat_session.id)
-                if (
-                    target := ConnectTarget.model_validate(
-                        request.questions[0]["connect"]
-                    )
-                ).proactive
-            }
             return directory_entries(
                 self.user,
                 db_session,
-                loaded_integration_ids=self.loaded_integration_ids,
                 available_integration_ids=chat_integration_ids(
                     db_session, self.user, chat_session
                 ),
-                suggested_unprompted=suggested | self.offered_unprompted,
+                suggested_unprompted={
+                    app_id(offer.target)
+                    for offer in list_offers(db_session, chat_session.id)
+                    if offer.target.proactive
+                }
+                | self.offered_unprompted,
             )
 
 
@@ -211,7 +169,6 @@ def _offer(
         entry.name
         for entry in offered
         if entry.state in (DirectoryState.CONNECTED, DirectoryState.NOT_CONNECTED)
-        and not entry.enabled_in_chat
         and not entry.available_in_chat
     ]
     if unusable:
@@ -241,97 +198,53 @@ def _open_offer(
     *,
     proactive: bool = False,
 ) -> ConnectionOffer | None:
-    """Open a connect request on the response of the run that made the call
-    for each entry that needs an action from the user, not one that is
-    connected and loaded in this chat. The new request replaces the chat's
-    open requests of the same app, which end as CANCELLED, so the chat has at
-    most one open card per app, the newest. A replaced card that the task
-    needed keeps the new one needed (not proactive). The call does not wait
-    for them; its progress reports them, so that their cards show at once.
-    None when no entry needs a card; a call outside a run opens no
-    requests."""
-    carded = [
-        entry
-        for entry in entries
-        if not (entry.state is DirectoryState.CONNECTED and entry.enabled_in_chat)
-    ]
+    """Open a connect card on the response of the run that made the call for
+    each entry that needs an action from the user, not one that is enabled
+    in this chat (db/chat_connections.py:offer_apps__no_commit).
+    The call does not wait for them; its progress reports them, so that their
+    cards show at once. None when no entry needs a card; a call outside a run
+    opens no cards."""
+    carded = [entry for entry in entries if not entry.enabled_in_chat]
     if not carded:
         return None
     if invocation.run_id is None:
         return ConnectionOffer(apps=carded, scopes=list(scopes))
-    # A program's call shows its requests on the program's call, as replay
-    # does by the call's index.
+    # A program's call shows its cards on the program's call, as replay does
+    # by the call's index.
     tool_call_id = (
         invocation.call_id.rpartition(":")[0]
         if invocation.in_program
         else invocation.call_id
     )
-    carded_ids = {entry.id for entry in carded}
     with get_session_with_current_tenant() as db_session:
-        replaced: dict[str, list[tuple[UUID, ConnectTarget]]] = {}
-        for request in list_connect_requests(
-            db_session, turn.chat_session_id, open_only=True
-        ):
-            target = ConnectTarget.model_validate(request.questions[0]["connect"])
-            if (entry_id := _entry_id(target)) in carded_ids:
-                replaced.setdefault(entry_id, []).append((request.id, target))
-        if replaced:
-            resolve_question_requests__no_commit(
-                db_session,
-                QuestionOutcome.CANCELLED,
-                question_request_ids=[
-                    request_id
-                    for requests in replaced.values()
-                    for request_id, _ in requests
-                ],
-            )
-        requests = {
-            str(uuid4()): ToolQuestion(
-                id=CONNECT_QUESTION_ID,
-                header="Connect",
-                question=f"Connect {entry.name}?",
-                options=[
-                    ToolQuestionOption(
-                        label=CONNECTED_LABEL,
-                        description=f"Use {entry.name} in this chat.",
-                    ),
-                    ToolQuestionOption(
-                        label=NOT_CONNECTED_LABEL,
-                        description="Continue without it.",
-                    ),
-                ],
-                connect=ConnectTarget(
+        cards, superseded = offer_apps__no_commit(
+            db_session,
+            chat_session_id=turn.chat_session_id,
+            # In a chat, a run's ID is its response's ID.
+            response_id=int(invocation.run_id),
+            tool_call_id=tool_call_id,
+            targets=[
+                ConnectTarget(
                     integration_id=entry.integration_id,
                     catalog_key=entry.catalog_key,
                     name=entry.name,
                     needs_admin=entry.state is DirectoryState.NOT_AVAILABLE,
                     scopes=list(scopes),
-                    proactive=proactive
-                    and all(
-                        target.proactive for _, target in replaced.get(entry.id, [])
-                    ),
-                ),
-            )
-            for entry in carded
-        }
-        for request_id, question in requests.items():
-            create_question_request__no_commit(
-                db_session,
-                question_request_id=UUID(request_id),
-                chat_session_id=turn.chat_session_id,
-                # In a chat, a run's ID is its response's ID.
-                chat_message_id=int(invocation.run_id),
-                tool_call_id=tool_call_id,
-                questions=[question.model_dump(mode="json")],
-            )
+                    proactive=proactive,
+                )
+                for entry in carded
+            ],
+        )
         db_session.commit()
     invocation.update(
         ToolProgress(
-            details=OpenedConnectRequests(tool_call_id=tool_call_id, requests=requests)
+            details=OpenedConnectRequests(
+                tool_call_id=tool_call_id, requests=cards, superseded=superseded
+            )
         )
     )
     return ConnectionOffer(
-        apps=carded, scopes=list(scopes), question_request_ids=list(requests)
+        apps=carded, scopes=list(scopes), question_request_ids=list(cards)
     )
 
 

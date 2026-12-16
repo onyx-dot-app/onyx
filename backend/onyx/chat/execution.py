@@ -1039,6 +1039,7 @@ def bind_run_store(
     the question tool and the scheduled task tools when its saved step
     declared them; `on_root_restored` receives its feature."""
     tenant_id = get_current_tenant_id()
+    connections = _chat_connections(setup, user, response_id)
     branch = load_chat_branch(response_id)
     if branch.chat_session_id != setup.chat_session_id:
         raise ValueError("Response belongs to another chat session")
@@ -1058,6 +1059,7 @@ def bind_run_store(
             tools=tools,
             inject_memories=setup.use_memories,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         ),
         root_response=root_response,
         on_child_released=on_child_released,
@@ -1097,7 +1099,7 @@ def bind_run_store(
             ),
             schedule_tools=_schedule_tools(setup, user),
             attach_tool_hooks=attach_tool_hooks,
-            connections=_chat_connections(setup, user),
+            connections=connections,
             subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
                 llm=llm,
@@ -1105,6 +1107,7 @@ def bind_run_store(
                 inject_memories=setup.use_memories,
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
+                connections=connections,
             ),
             agent_types=lambda depth: chat_agent_types(
                 setup=setup,
@@ -1113,6 +1116,7 @@ def bind_run_store(
                 inject_memories=setup.use_memories,
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
+                connections=connections,
             ),
         ),
     )
@@ -1198,13 +1202,16 @@ def _custom_tool_config(setup: ChatTurnSetup) -> CustomToolConfig:
     )
 
 
-def _chat_connections(setup: ChatTurnSetup, user: User) -> ChatConnections | None:
-    """What a root agent of the turn uses to take the integrations that the
-    user connects from a connect card; None for a turn with no cards."""
+def _chat_connections(
+    setup: ChatTurnSetup, user: User, response_id: int
+) -> ChatConnections | None:
+    """What the turn's agents read the chat's Connect answers and load the
+    connected integrations with; None for a turn with no connect cards."""
     if not setup.connector_tools:
         return None
     return ChatConnections(
         setup.chat_session_id,
+        response_id,
         user,
         partial(
             integration_chat_request,
@@ -1234,50 +1241,45 @@ def construct_chat_tools(
         filters = setup.new_msg_req.internal_search_filters
         source_types = filters.source_type if filters else None
         # Tools open DB sessions on demand, so model I/O cannot retain a connection.
-        tools = TurnTools(
-            construct_tools(
-                configuration=setup.tool_configuration,
-                user=user,
-                llm=llm,
-                enable_memory_tool=setup.enable_memory_tool,
-                read_memories=setup.use_memories,
-                selection_llm_factory=partial(
-                    get_search_selection_llm,
-                    fallback=llm,
-                    additional_headers=setup.litellm_additional_headers,
-                    policy_fn=partial(
-                        incognito_llm_request_policy, setup.incognito_record_mode
-                    ),
+        tools = construct_tools(
+            configuration=setup.tool_configuration,
+            user=user,
+            llm=llm,
+            enable_memory_tool=setup.enable_memory_tool,
+            read_memories=setup.use_memories,
+            selection_llm_factory=partial(
+                get_search_selection_llm,
+                fallback=llm,
+                additional_headers=setup.litellm_additional_headers,
+                policy_fn=partial(
+                    incognito_llm_request_policy, setup.incognito_record_mode
                 ),
-                search_tool_config=SearchToolConfig(
-                    user_selected_filters=setup.new_msg_req.internal_search_filters,
-                    project_id_filter=setup.search_params.project_id_filter,
-                    persona_id_filter=setup.search_params.persona_id_filter,
-                    slack_context=setup.slack_context,
-                    enable_slack_search=(
-                        source_types is not None
-                        and DocumentSource.SLACK in source_types
-                    )
-                    or (
-                        setup.persona_id == DEFAULT_PERSONA_ID and source_types is None
-                    ),
-                    auto_detect_filters=auto_detect_search_filters,
-                ),
-                custom_tool_config=_custom_tool_config(setup),
-                file_reader_tool_config=FileReaderToolConfig(
-                    user_file_ids=setup.available_files.user_file_ids,
-                    chat_file_ids=setup.available_files.chat_file_ids,
-                    chat_has_tool_files=setup.available_files.chat_has_tool_files,
-                ),
-                tool_options=setup.new_msg_req.tool_options,
-                search_usage_forcing_setting=setup.search_params.search_usage,
-                approval_mode=setup.approval_mode,
-            )
+            ),
+            search_tool_config=SearchToolConfig(
+                user_selected_filters=setup.new_msg_req.internal_search_filters,
+                project_id_filter=setup.search_params.project_id_filter,
+                persona_id_filter=setup.search_params.persona_id_filter,
+                slack_context=setup.slack_context,
+                enable_slack_search=(
+                    source_types is not None and DocumentSource.SLACK in source_types
+                )
+                or (setup.persona_id == DEFAULT_PERSONA_ID and source_types is None),
+                auto_detect_filters=auto_detect_search_filters,
+            ),
+            custom_tool_config=_custom_tool_config(setup),
+            file_reader_tool_config=FileReaderToolConfig(
+                user_file_ids=setup.available_files.user_file_ids,
+                chat_file_ids=setup.available_files.chat_file_ids,
+                chat_has_tool_files=setup.available_files.chat_has_tool_files,
+            ),
+            tool_options=setup.new_msg_req.tool_options,
+            search_usage_forcing_setting=setup.search_params.search_usage,
+            approval_mode=setup.approval_mode,
         )
         # The agent searches the apps that this chat does not load, and
         # offers them on a connect card.
         if setup.connector_tools:
-            turn_directory = ConnectorTurn(user, setup.chat_session_id, tools)
+            turn_directory = ConnectorTurn(user, setup.chat_session_id)
             tools += [
                 connector_tool(turn_directory)
                 for connector_tool in CONNECTOR_SHAPES[llm.config.tool_family].tools
@@ -1512,5 +1514,7 @@ def create_chat_agent(
         else None,
         preferred_tool=preferred_tool,
         attach_tool_hooks=attach_tool_hooks,
-        connections=_chat_connections(setup, user),
+        connections=_chat_connections(
+            setup, user, setup.responses[response_index].message_id
+        ),
     )

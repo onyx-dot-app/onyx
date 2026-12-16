@@ -109,6 +109,7 @@ from onyx.db.chat import (
     agent_path_from_ancestors,
     foreground_tree_response_ids,
     get_selected_branch,
+    lock_agent,
     session_ancestors,
 )
 from onyx.db.chat_checkpoint import (
@@ -125,7 +126,6 @@ from onyx.db.chat_inputs import (
     enqueue_message,
     fail_inbox_start__no_commit,
     fail_response_start__no_commit,
-    lock_agent,
     read_chat_inbox,
     read_run_inputs,
     reserve_inbox_run__no_commit,
@@ -775,7 +775,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self._root_branch(run),
                 self._input_branch.message_ids,
                 follow_up=self._is_follow_up(run),
-                with_connections=True,
             )
             picks = [
                 message.metadata.content_metadata.mentions
@@ -879,8 +878,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         A released wait's follow-up reads every result before it answers, and a
         run whose last read hit the per-step cap reads the rest. Other results
         start the recipient's next run, so an answer the user saw stays saved.
-        A connection input keeps no run going: the run's next step reads it,
-        or the chat's next turn does.
         """
         with self._lock:
             capped = run.id in self._capped_runs

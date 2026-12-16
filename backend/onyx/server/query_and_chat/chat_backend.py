@@ -45,6 +45,7 @@ from onyx.chat.chat_processing_checker import (
 from onyx.chat.chat_utils import (
     create_chat_session_from_request,
 )
+from onyx.chat.connections import answer_connect_card__no_commit
 from onyx.chat.errors import unhandled_stream_error
 from onyx.chat.file_preview import (
     convert_chat_file_preview_pdf,
@@ -128,6 +129,7 @@ from onyx.db.chat import (
     get_latest_chat_message_id,
     get_owned_chat_session,
     get_selected_branch,
+    lock_agent,
     response_invocation_chain,
     set_as_latest_chat_message,
     set_chat_session_tool_options__no_commit,
@@ -140,11 +142,9 @@ from onyx.db.chat_inputs import (
     active_agent_response_ids,
     chat_message_content,
     drop_agent_work__no_commit,
-    enqueue_connection__no_commit,
     get_human_input_session,
     interrupt_human_message__no_commit,
     list_human_messages,
-    lock_agent,
     pause_chat_queue__no_commit,
     read_chat_inbox,
     submit_human_message__no_commit,
@@ -177,12 +177,10 @@ from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
 )
-from onyx.db.integration import get_integration_by_id
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     FileRecord,
-    Integration,
     Persona,
     User,
 )
@@ -190,12 +188,7 @@ from onyx.db.persona import get_persona_by_id
 from onyx.db.question_request import (
     get_question_request_for_user,
     get_response_question_requests,
-    list_connect_requests,
     resolve_question_requests__no_commit,
-)
-from onyx.db.scheduled_task import (
-    get_run_of_chat_session,
-    resume_needs_integration_run__no_commit,
 )
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
@@ -210,12 +203,9 @@ from onyx.file_store.serving import (
     resolve_inline_disposition,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
-from onyx.integrations.access import turn_on_after_connect__no_commit
 from onyx.integrations.actions import resolve_action_names
-from onyx.integrations.chat_tools import chat_integration_ids
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import action_always_asks
-from onyx.integrations.service import check_chat_can_use
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -227,7 +217,6 @@ from onyx.llm.models import (
     parse_user_selectable_reasoning_effort,
 )
 from onyx.oauth_provider.auth import get_oauth_provider_token_info
-from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
 )
@@ -307,7 +296,6 @@ from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
-from onyx.tools.tool_implementations.question.models import ConnectTarget
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -2828,71 +2816,29 @@ def answer_questions(
             )
             for answer in answers
         ]
-        # A Connect answer to an open card is checked before the answer is
-        # saved: the check can commit the session (it loads an MCP server's
-        # actions), and a refused answer must leave the card open.
         target = connect_target(saved.questions)
-        integration: Integration | None = None
-        if saved.outcome is None and target is not None and connected(answers):
-            if target.integration_id is None:
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT, f"Set up {target.name} first"
+        if target is not None:
+            answered = (
+                [question_request_id]
+                if saved.outcome is None
+                and answer_connect_card__no_commit(
+                    db_session,
+                    user,
+                    chat_session,
+                    question_request_id,
+                    target,
+                    connected=connected(answers),
+                    answers=saved_answers,
                 )
-            integration = get_integration_by_id(target.integration_id, db_session)
-            if integration is None:
-                raise OnyxError(OnyxErrorCode.NOT_FOUND, "Integration not found")
-            check_chat_can_use(integration.id, integration.name, user, db_session)
-            if integration.id not in chat_integration_ids(
-                db_session, user, chat_session
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"This chat does not use {integration.name}",
-                )
-        answered = resolve_question_requests__no_commit(
-            db_session,
-            QuestionOutcome.ANSWERED,
-            question_request_ids=[question_request_id],
-            answered_via=QuestionAnsweredVia.CARD,
-            answers=saved_answers,
-        )
-        if answered and integration is not None:
-            turn_on_after_connect__no_commit(
-                user,
-                integration.id,
-                chat_session.persona_id,
-                chat_session.id,
-                db_session,
+                else []
             )
-            # The chat's other open cards of the app say the same.
-            answered += resolve_question_requests__no_commit(
+        else:
+            answered = resolve_question_requests__no_commit(
                 db_session,
                 QuestionOutcome.ANSWERED,
-                question_request_ids=[
-                    row.id
-                    for row in list_connect_requests(
-                        db_session, chat_session.id, open_only=True
-                    )
-                    if ConnectTarget.model_validate(
-                        row.questions[0]["connect"]
-                    ).integration_id
-                    == integration.id
-                ],
+                question_request_ids=[question_request_id],
                 answered_via=QuestionAnsweredVia.CARD,
                 answers=saved_answers,
-            )
-            # The chat of a scheduled run that failed for the integration
-            # runs on.
-            if (
-                get_run_of_chat_session(db_session, chat_session.id, user.id)
-                is not None
-            ):
-                resume_needs_integration_run__no_commit(db_session, chat_session.id)
-            enqueue_connection__no_commit(
-                db_session,
-                chat_session.id,
-                integration.id,
-                CONNECTED_NOTICE.format(name=integration.name),
             )
         if not answered:
             # A repeat, also of answers that a concurrent request saved,
@@ -2910,8 +2856,9 @@ def answer_questions(
         )
     return QuestionAnswersResponse(
         question_request_id=question_request_id,
-        # A repeated card answer resolves nothing and returns its own.
-        answered_question_request_ids=answered or [question_request_id],
+        answered_question_request_ids=(
+            answered if body.message is not None else [question_request_id]
+        ),
         continuation=_continue_response(
             db_session,
             request,

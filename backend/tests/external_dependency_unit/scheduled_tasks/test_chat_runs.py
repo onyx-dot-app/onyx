@@ -1745,7 +1745,7 @@ def test_a_new_offer_replaces_the_open_card_of_its_app(
     _connect_card(db_session, response, "Linear")
     db_session.commit()
     _open_offer(
-        ConnectorTurn(owner, response.chat_session_id, []),
+        ConnectorTurn(owner, response.chat_session_id),
         ToolInvocation(
             call_id="again",
             arguments={},
@@ -1887,7 +1887,7 @@ def test_a_run_that_showed_a_connect_card_continues_once_the_owner_connects(
     # the refused answer still leaves the card open.
     with (
         patch(
-            "onyx.server.query_and_chat.chat_backend.check_chat_can_use",
+            "onyx.chat.connections.check_chat_can_use",
             side_effect=lambda *args: args[3].commit(),
         ),
         pytest.raises(OnyxError) as conflict,

@@ -578,7 +578,7 @@ class DirectoryEntry(BaseModel):
     # The names of its stored actions; empty when none are known.
     sample_tools: list[str]
     state: DirectoryState
-    # This chat's agent link and tool options load its tools.
+    # It is connected and this chat loads its tools.
     enabled_in_chat: bool
     # This chat loads its tools once it works for the user: the agent's
     # links, the chat's tool options and the user's own choice allow it, or

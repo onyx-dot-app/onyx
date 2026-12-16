@@ -230,8 +230,7 @@ test("a connection that a step read shows as Connected <App>", () => {
       placement,
       obj: {
         type: PacketType.INTEGRATION_CONNECTED,
-        id: "connection:4:abc",
-        integration_id: 4,
+        id: "connection:7b5c0ad4-6c7e-4d38-9a51-58d24e1a0c11",
         name: "Linear",
       },
     },

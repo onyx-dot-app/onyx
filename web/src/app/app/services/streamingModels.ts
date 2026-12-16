@@ -136,7 +136,6 @@ export interface UserMessage extends BaseObj {
 export interface IntegrationConnected extends BaseObj {
   type: "integration_connected";
   id: string;
-  integration_id: number;
   name: string;
 }
 

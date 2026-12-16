@@ -685,32 +685,37 @@ JSON results). Building them reads nothing; each call reads the directory
 member list that the user may see, and for an organization-wide action manager
 also the catalog entries that no integration matches. Each entry has the
 member state (`DirectoryState`: `not_set_up` for a catalog entry), whether
-the turn loads its tools (`enabled_in_chat`), whether the chat loads it once
+it is connected and the chat loads it (`enabled_in_chat`), whether the chat loads it once
 it works for the user (`available_in_chat`: the agent's links or a task's
 links, the user's on/off choice and the chat's saved tool options,
 `integrations/chat_tools.py:chat_integration_ids`) and whether the agent may
 offer it unprompted (the user can connect it and the chat then loads it, or
 as an admin set it up; the chat does not load it now; no card of the chat
-offered it unprompted, `ConnectTarget.proactive` on the chat's
-`question_request` rows, `db/question_request.py:list_connect_requests`). `rank_entries` ranks with the code
+offered it unprompted, `ConnectTarget.proactive` on the chat's cards,
+`db/chat_connections.py:list_offers`). `rank_entries` ranks with the code
 mode BM25 scorer (`tools/tool_implementations/code_mode/tool_search.py:Bm25`): more matched terms first.
 An offer of a connectable app that the chat does not load is refused, since
-its Connect would be refused. An offer opens a connect request for each app
+its Connect would be refused. `db/chat_connections.py` owns each chat's
+connection state per app on the connect cards' rows: offered (needed or
+proactive), connected (answered Connect), declined (answered Not now) or
+superseded (`CANCELLED`). An offer opens a connect request for each app
 that needs an action
-(`tools/tool_implementations/connectors/connector_tools.py:_open_offer`): an app that is connected and loaded in the
-chat gets none. A new request replaces the chat's open requests of the
-same app, which end as `CANCELLED` and show no step, so the chat has at most
-one open card per app, the newest; it stays needed (not proactive) when a
-replaced card was needed. The requests dock shows only the newest open card
-of each app. Each is a
+(`tools/tool_implementations/connectors/connector_tools.py:_open_offer`,
+`offer_apps__no_commit`): an app that is connected and loaded in the chat
+gets none. Under the chat's lock (`db/chat.py:lock_agent`) a new request
+supersedes the chat's open request of the same app, which ends as
+`CANCELLED` and shows no step, so the chat has at most one open card per
+app; the new card stays needed (not proactive) when the superseded card was
+needed. Each is a
 `question_request` row of the response of the run that made the call
 (`ToolInvocation.run_id`, which a program's call takes from its program's
 call, so a subagent's card belongs to the subagent's response) with one question, `CONNECT_QUESTION_ID`, the
 options Connect and Not now, and a `ConnectTarget` (integration or catalog
 key, whether only an admin can help, the scopes of a Reconnect). The call does
-not wait for them. Its progress reports them (`OpenedConnectRequests`), so the
-stream shows their `ToolQuestionRequest` packets at the call (a program's call
-at its index) while the turn goes on. Its result is a `CustomToolCallSummary`
+not wait for them. Its progress reports them and the superseded ones
+(`OpenedConnectRequests`), so the stream shows their `ToolQuestionRequest`
+packets, and a `cancelled` `ToolQuestionResolved` for each superseded card,
+at the call (a program's call at its index) while the turn goes on. Its result is a `CustomToolCallSummary`
 with the `connection_offer` response type
 (`tools/models.py:CONNECTION_OFFER_RESPONSE_TYPE`) whose `ConnectionOffer`
 names the requests, by which replay places a program call's requests
@@ -731,27 +736,35 @@ their app as code mode namespace, and the Claude namespace list names the
 skill (`BuiltInSkillDefinition.tool_family`) in turns with the connector
 functions.
 Once the card sees the sign-in, it answers Connect
-(`server/query_and_chat/chat_backend.py:answer_questions`). The answer is
+(`server/query_and_chat/chat_backend.py:answer_questions`,
+`chat/connections.py:answer_connect_card__no_commit`). The answer is
 refused for an app that does not work for the user (`check_chat_can_use`) and
 for an integration that the chat's turns do not load
-(`integrations/chat_tools.py:chat_integration_ids`). It turns the integration
-on, answers the chat's other open cards of the app the same way (the answer
-names them, and the client records them), resumes a scheduled run that failed for it
-(`resume_needs_integration_run__no_commit`), and writes a connection input for
-the chat's root ([[chat-persistence]]). The root's next step adds a new
-integration's tools as deferred code mode functions
-(`chat/connections.py:ChatConnections`, `ChatFeature._take_connections`,
-`ChatFeature.add_deferred_tools`), and the input tells the model that the
-integration is connected, also for one that the agent already loads (a
-reconnect). The agent deletes an input of an integration that it told the
-model of, and one whose sign-in no longer works; without code mode a running
-turn leaves a new integration's input for the chat's next turn, and a run's
-first step deletes the input of an integration that it does not load. The step that reads the
-input shows "Connected <App>" before it (`IntegrationConnected`, from the
-step's inputs in `chat/presentation.py:user_message_packets`), live and on
-replay: after the step that ran when the user connected, or before a hidden
-follow-up turn's first step. The answer's status read follows that follow-up
-turn live, as it follows other server turns.
+(`integrations/chat_tools.py:chat_integration_ids`, the one decision of
+whether a chat can use an app, which offers, answers and tool loading use).
+It turns the integration on and resumes a scheduled run that failed for it
+(`resume_needs_integration_run__no_commit`). Each agent of the chat (each
+root of a multi-model turn, subagents, restored agents) reads the chat's
+Connect answers since the previous response started at each step
+(`ChatConnections.recent`, one indexed query) and compares them with the
+messages that it holds: for each answer that it did not tell its model of,
+it adds the integration's tools as deferred code mode functions when it
+lacks them and its type allows them (`ChatConnections.tools`,
+`ChatFeature.add_deferred_tools`), and adds the step input
+"<App> is connected." (`InputSource.CONNECTION`, ID `connection:<request
+ID>`, `ChatFeature._connection_notices`), also for an integration that it
+already loads (a reconnect). Without code mode the agent tells its model,
+and the chat's next turn loads the tools. When the selected response ended
+without telling its model of an answer that came after it started (and
+after a Stop of it), the chat's next turn starts by itself as a hidden
+follow-up (`db/chat_connections.py:follow_up_due`, [[chat-persistence]]);
+an answer before a Stop waits for the user's next turn, which tells of it.
+The step that tells the model shows "Connected <App>" before it
+(`IntegrationConnected`, from the step's inputs in
+`chat/presentation.py:user_message_packets`), live and on replay: after the
+step that ran when the user connected, or before a hidden follow-up turn's
+first step. The answer's status read follows that follow-up turn live, as it
+follows other server turns.
 
 **MCP forms (elicitation).** The client declares form elicitation only on
 2026-07-28 connections (`server/features/mcp/client.py:_FormElicitationSession`,

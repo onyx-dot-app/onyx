@@ -66,24 +66,13 @@ function ChatRequestsDock({
   // The requests the dock steps through. A request that pauses the turn
   // (an approval or a question) always comes before a connect card, which
   // does not: while one waits, the dock shows only those, so it takes the
-  // card's place whenever it arrives, and stepping stays among them. A new
-  // offer of an app replaces its older card, so only the newest card of each
-  // app shows, also before the replacement is saved.
+  // card's place whenever it arrives, and stepping stays among them.
   const requests = useMemo(() => {
     const newestFirst = [...waiting].reverse();
     const blocking = newestFirst.filter(
       (request) => request.kind !== "connect"
     );
-    if (blocking.length > 0) return blocking;
-    const apps = new Set<string>();
-    return newestFirst.filter((request) => {
-      const target =
-        request.kind === "connect" ? connectTarget(request.request) : null;
-      const app = `${target?.integration_id ?? ""}:${target?.catalog_key ?? ""}`;
-      if (apps.has(app)) return false;
-      apps.add(app);
-      return true;
-    });
+    return blocking.length > 0 ? blocking : newestFirst;
   }, [waiting]);
   const ids = requests.map((request) => request.id);
   const [selected, setSelected] = useState<DockSelection | null>(null);

@@ -38,15 +38,14 @@ def directory_entries(
     user: User,
     db_session: Session,
     *,
-    loaded_integration_ids: Collection[int],
     available_integration_ids: Collection[int],
     suggested_unprompted: Collection[str],
 ) -> list[DirectoryEntry]:
-    """Every entry the user can see, by name. ``loaded_integration_ids``: the
-    integrations whose tools this turn has. ``available_integration_ids``:
+    """Every entry the user can see, by name. ``available_integration_ids``:
     the integrations whose tools the chat loads once they work for the user
-    (`chat_tools.py:chat_integration_ids`). ``suggested_unprompted``: the
-    entries that the agent offered unprompted earlier in the chat."""
+    (`chat_tools.py:chat_integration_ids`); a connected one is enabled in
+    the chat. ``suggested_unprompted``: the entries that the agent offered
+    unprompted earlier in the chat."""
     admin = has_global_permission(user, Permission.MANAGE_ACTIONS)
     # An admin's rows cover each integration, so the catalog entries that
     # nobody set up are the others.
@@ -66,7 +65,8 @@ def directory_entries(
                 if action.available and action.key != OTHER_REQUEST_ACTION_KEY
             ][:MAX_SAMPLE_TOOLS],
             state=DirectoryState(row.access.state.value),
-            enabled_in_chat=row.id in loaded_integration_ids,
+            enabled_in_chat=row.id in available_integration_ids
+            and row.access.state.value == DirectoryState.CONNECTED.value,
             available_in_chat=row.id in available_integration_ids,
             may_suggest_unprompted=False,
             integration_id=row.id,

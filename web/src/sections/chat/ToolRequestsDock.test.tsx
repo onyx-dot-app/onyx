@@ -513,7 +513,7 @@ test("a request that pauses the turn replaces a connect card on screen", async (
   jest.restoreAllMocks();
 });
 
-test("only the newest card of an app shows", async () => {
+test("a card that a new offer of its app supersedes leaves the dock", async () => {
   jest
     .spyOn(global, "fetch")
     .mockImplementation(
@@ -521,7 +521,18 @@ test("only the newest card of an app shows", async () => {
     );
   showChat([
     question(1, null, [2]),
-    answer(2, 1, [connectOffer("older"), connectOffer("newer")]),
+    answer(2, 1, [
+      connectOffer("older"),
+      {
+        placement: { turn_index: 2, tab_index: 0 },
+        obj: {
+          type: PacketType.TOOL_QUESTION_RESOLVED,
+          question_request_id: "older",
+          outcome: "cancelled",
+        },
+      },
+      connectOffer("newer"),
+    ]),
   ]);
   renderDock();
 

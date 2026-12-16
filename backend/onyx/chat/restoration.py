@@ -64,6 +64,7 @@ def restore_subagent(
     tools: list[Tool],
     inject_memories: bool,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    connections: ChatConnections | None = None,
 ) -> Agent:
     """Rebuild a saved child conversation with this request's authorized resources."""
     configuration = history.configuration
@@ -93,6 +94,7 @@ def restore_subagent(
             depth=depth,
             attach_tool_hooks=attach_tool_hooks,
             definition=definition,
+            connections=connections,
         )[0]
     raise ValueError("This agent's external resources are no longer available")
 
@@ -193,8 +195,7 @@ def restore_chat_agent(
         timezone=state.timezone,
         attach_tool_hooks=attach_tool_hooks,
         chat_session_id=chat_session_id,
-        # A continued root takes the integrations that the user connects.
-        connections=connections if is_root else None,
+        connections=connections,
     )
     if is_root and on_root_restored is not None:
         on_root_restored(chat)

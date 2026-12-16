@@ -18,7 +18,6 @@ from typing import Any, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    Select,
     and_,
     case,
     delete,
@@ -35,10 +34,8 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
-from onyx.db.chat_response import (
-    unanswered_connect_names,
-    waiting_approval_reply_ids,
-)
+from onyx.db.chat_connections import needed_app_names
+from onyx.db.chat_response import waiting_approval_reply_ids
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
@@ -790,11 +787,11 @@ def missing_chat_session_ids(
     return set(chat_session_ids) - present
 
 
-def _run_responses(chat_session_id: UUID) -> Select[tuple[ChatMessage]]:
-    """The run's responses: the response to the task prompt, and its hidden
-    follow-ups, such as the turn that an integration connected from the run's
-    connect card starts. Follow-up messages of the owner come after the
-    prompt's response and are not the run's."""
+def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage | None:
+    """The run's latest response: the response to the task prompt, or a
+    hidden follow-up of it, such as the turn that a Connect answer on the
+    run's connect card starts. Follow-up messages of the owner come after
+    the prompt's response and are not the run's."""
     question = aliased(ChatMessage)
     responses = (
         select(ChatMessage)
@@ -806,18 +803,13 @@ def _run_responses(chat_session_id: UUID) -> Select[tuple[ChatMessage]]:
         )
     )
     first = responses.with_only_columns(func.min(ChatMessage.id)).scalar_subquery()
-    return responses.where(
-        or_(
-            ChatMessage.id == first,
-            question.message_type == MessageType.AGENT_RESULTS,
-        )
-    )
-
-
-def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage | None:
-    """The run's latest response (`_run_responses`)."""
     return db_session.scalar(
-        _run_responses(chat_session_id)
+        responses.where(
+            or_(
+                ChatMessage.id == first,
+                question.message_type == MessageType.AGENT_RESULTS,
+            )
+        )
         .order_by(ChatMessage.id.desc())
         .limit(1)
         # The response changes in other sessions; never decide on a stale copy.
@@ -930,9 +922,9 @@ def sync_chat_run__no_commit(
     """Give an in-flight run the status of its chat response, and notify the
     owner when it fails or waits for approval. The response is the source of
     truth; this converges whenever and however often it runs. A response
-    that ends while a connect card that the run's responses or their subagents
-    showed for an app the task needs is unanswered fails the run: the owner
-    must connect that app. Returns the new status, or None when nothing changed."""
+    that ends while the chat has an open connect card for an app that the
+    task needs fails the run: the owner must connect that app. Returns the
+    new status, or None when nothing changed."""
     # Lock and refresh the run first: the executor or another tick may have
     # moved it since the caller read it.
     run = get_run(db_session=db_session, run_id=run.id, for_update=True)
@@ -952,12 +944,7 @@ def sync_chat_run__no_commit(
     )
     needed: list[str] = []
     if status == ScheduledTaskRunStatus.SUCCEEDED and (
-        needed := unanswered_connect_names(
-            db_session,
-            db_session.scalars(
-                _run_responses(run.chat_session_id).with_only_columns(ChatMessage.id)
-            ).all(),
-        )
+        needed := needed_app_names(db_session, run.chat_session_id)
     ):
         status = ScheduledTaskRunStatus.FAILED
     elif (
