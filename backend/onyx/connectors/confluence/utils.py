@@ -137,6 +137,11 @@ def process_attachment(
                 file_name=attachment["title"],
             )
 
+            if not text.strip():
+                return AttachmentProcessingResult(
+                    text=None, file_name=None, error="No extractable text"
+                )
+
             # Skip if the text is too long
             if len(text) > CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD:
                 return AttachmentProcessingResult(
