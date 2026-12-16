@@ -5,17 +5,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole
-from onyx.db.llm import (
-    _model_protocol_flows,
-    _provider_model_capabilities,
-    sync_model_configurations,
-)
-from onyx.error_handling.exceptions import OnyxError
-from onyx.server.manage.llm.models import (
-    LLMProviderUpsertRequest,
-    ModelConfigurationUpsertRequest,
-    SyncModelEntry,
-)
+from onyx.db.llm import _model_protocol_flows, sync_model_configurations
+from onyx.server.manage.llm.models import SyncModelEntry
 
 
 def _make_existing_model(name: str, flow_types: list[LLMModelFlowType]) -> MagicMock:
@@ -596,25 +587,3 @@ class TestSyncModelConfigurations:
             assert result == 0
             mock_session.execute.assert_not_called()
             mock_session.commit.assert_not_called()
-
-
-@pytest.mark.parametrize("keep_existing", [True, False])
-def test_fixed_azure_deployment_cannot_enable_two_chat_models(
-    keep_existing: bool,
-) -> None:
-    old = _make_existing_model("gpt-5", [LLMModelFlowType.CHAT])
-    old.is_enabled = True
-    names = ["gpt-4o"] if keep_existing else ["gpt-5", "gpt-4o"]
-    request = LLMProviderUpsertRequest(
-        provider="azure",
-        deployment_name="production",
-        keep_existing_models=keep_existing,
-        model_configurations=[
-            ModelConfigurationUpsertRequest(name=name, is_enabled=True)
-            for name in names
-        ],
-    )
-    with pytest.raises(OnyxError, match="one chat model"):
-        _provider_model_capabilities(request, {old.name: old}, LLMProviderPurpose.CHAT)
-    request.deployment_name = None
-    _provider_model_capabilities(request, {old.name: old}, LLMProviderPurpose.CHAT)

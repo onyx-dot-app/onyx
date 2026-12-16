@@ -218,16 +218,6 @@ def build_model_configuration_views(
     )
 
     provider = llm_provider_model.provider
-    deployment = llm_provider_model.deployment_name
-    if provider == LlmProviderNames.AZURE and deployment:
-        # A search page may contain only one of several conflicting aliases.
-        names = {model.name for model in enabled_chat_models(llm_provider_model)}
-        model_configurations = [
-            model
-            for model in model_configurations
-            if model.name in names
-            or LLMModelFlowType.CHAT not in model.llm_model_flow_types
-        ]
     views = filter_model_configurations(
         model_configurations,
         provider,

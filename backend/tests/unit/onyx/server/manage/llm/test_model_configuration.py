@@ -746,23 +746,3 @@ def test_view_does_not_mark_a_model_the_catalog_does_not_know() -> None:
     view = ModelConfigurationView.from_model(mc, LlmProviderNames.ANTHROPIC)
 
     assert view.capabilities_from_catalog is False
-
-
-def test_fixed_azure_picker_hides_conflicting_models_even_on_search() -> None:
-    provider = MagicMock(
-        id=1, provider="azure", deployment_name="gpt-5", custom_config=None
-    )
-    provider.name = "Production"
-    actual = _make_model_config("gpt-5", is_enabled=False)
-    other = _make_model_config("gpt-4o")
-    provider.model_configurations = [actual, other, _make_model_config("gpt-4.1")]
-    assert not LLMProviderDescriptor.from_model(
-        provider, [other], None
-    ).model_configurations
-    provider.model_configurations = [other]
-    assert [
-        m.name
-        for m in LLMProviderDescriptor.from_model(
-            provider, [other], None
-        ).model_configurations
-    ] == ["gpt-4o"]

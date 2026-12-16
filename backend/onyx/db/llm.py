@@ -762,26 +762,6 @@ def _provider_model_capabilities(
                 f"'{mc_request.name}' is a voice model. Add it to a voice provider.",
             )
         capabilities[mc_request.name] = merged
-    if request.provider == LlmProviderNames.AZURE and request.deployment_name:
-        selected = {
-            name
-            for name, flows in capabilities.items()
-            if enabled[name] and LLMModelFlowType.CHAT in flows
-        }
-        if request.keep_existing_models:
-            selected.update(
-                name
-                for name, model in existing_by_name.items()
-                if name not in enabled
-                and model.is_enabled
-                and LLMModelFlowType.CHAT in model.llm_model_flow_types
-            )
-        if len(selected) > 1:
-            raise OnyxError(
-                OnyxErrorCode.VALIDATION_ERROR,
-                "An Azure deployment URI supports only one chat model. "
-                "Use the resource endpoint for multiple deployments.",
-            )
     return capabilities, enabled
 
 
@@ -987,6 +967,36 @@ def _apply_deployment_serves_images(
     the request's value; an update that omits it keeps the saved one."""
     if provider.id is None or "deployment_serves_images" in request.model_fields_set:
         provider.deployment_serves_images = request.deployment_serves_images
+
+
+def _fixed_azure_deployment(provider: LLMProviderModel) -> bool:
+    return provider.provider == LlmProviderNames.AZURE and bool(
+        provider.deployment_name
+    )
+
+
+def _validate_azure_chat_selection(
+    db_session: Session, provider: LLMProviderModel
+) -> None:
+    if not _fixed_azure_deployment(provider):
+        return
+    db_session.flush()
+    second = db_session.scalar(
+        select(ModelConfiguration.id)
+        .where(
+            ModelConfiguration.llm_provider_id == provider.id,
+            ModelConfiguration.is_enabled.is_(True),
+            model_capability_clause([LLMModelFlowType.CHAT]),
+        )
+        .offset(1)
+        .limit(1)
+    )
+    if second is not None:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            "An Azure deployment URI supports only one chat model. "
+            "Use the resource endpoint for multiple deployments.",
+        )
 
 
 def upsert_llm_provider(
@@ -1322,6 +1332,8 @@ def upsert_llm_provider(
         persona_ids=llm_provider_upsert_request.personas,
     )
 
+    # Defaults and image selections can enable rows after the chat writes.
+    _validate_azure_chat_selection(db_session, existing_llm_provider)
     try:
         db_session.commit()
     except Exception as e:
@@ -1558,12 +1570,46 @@ class ModelConfigurationWindow(BaseModel):
     next_offset: int | None
 
 
+def fixed_azure_chat_model_ids(
+    db_session: Session, providers: list[LLMProviderModel]
+) -> dict[int, int | None]:
+    """Resolve a sole alias or the deployment itself before search and paging.
+    A missing match must still restrict the provider, even on an empty page."""
+    fixed_ids = {p.id for p in providers if _fixed_azure_deployment(p)}
+    if not fixed_ids:
+        return {}
+    rows = db_session.execute(
+        select(
+            ModelConfiguration.llm_provider_id,
+            func.count(),
+            func.min(ModelConfiguration.id),
+            func.max(ModelConfiguration.id).filter(
+                ModelConfiguration.name == LLMProviderModel.deployment_name
+            ),
+        )
+        .join(
+            LLMProviderModel, LLMProviderModel.id == ModelConfiguration.llm_provider_id
+        )
+        .where(
+            ModelConfiguration.llm_provider_id.in_(fixed_ids),
+            ModelConfiguration.is_enabled.is_(True),
+            model_capability_clause([LLMModelFlowType.CHAT]),
+        )
+        .group_by(ModelConfiguration.llm_provider_id)
+    )
+    result: dict[int, int | None] = dict.fromkeys(fixed_ids)
+    for provider_id, count, sole_id, matching_id in rows:
+        result[provider_id] = sole_id if count == 1 else matching_id
+    return result
+
+
 def fetch_model_configurations_page(
     db_session: Session,
     provider_ids: list[int],
     offset: int = 0,
     name_query: str | None = None,
     flow_type: LLMModelFlowType | None = None,
+    fixed_chat_ids: dict[int, int | None] | None = None,
 ) -> dict[int, ModelConfigurationWindow]:
     """The same LLM_PROVIDER_MODEL_PAGE_SIZE window of every provider's models,
     enabled first (routers before other enabled models, so a picker's router
@@ -1591,6 +1637,16 @@ def fetch_model_configurations_page(
     )
     if flow_type is not None:
         ranked_stmt = ranked_stmt.where(model_capability_clause([flow_type]))
+    if fixed_chat_ids:
+        ranked_stmt = ranked_stmt.where(
+            or_(
+                ModelConfiguration.llm_provider_id.not_in(fixed_chat_ids.keys()),
+                ModelConfiguration.id.in_(
+                    [mid for mid in fixed_chat_ids.values() if mid is not None]
+                ),
+                ~model_capability_clause([LLMModelFlowType.CHAT]),
+            )
+        )
     if name_query:
         ranked_stmt = ranked_stmt.where(
             or_(
@@ -1974,6 +2030,7 @@ def mark_model_configuration_enabled(
     if model_configuration.is_enabled:
         return False
     model_configuration.is_enabled = True
+    _validate_azure_chat_selection(db_session, model_configuration.llm_provider)
     db_session.commit()
     return True
 
@@ -2630,8 +2687,9 @@ def set_role_model__no_commit(
             set_={"model_configuration_id": model_config.id},
         )
     )
-    if role in _ENABLED_ROLES:
+    if role in _ENABLED_ROLES and not model_config.is_enabled:
         model_config.is_enabled = True
+        _validate_azure_chat_selection(db_session, model_config.llm_provider)
 
 
 def set_role_model(
