@@ -765,8 +765,10 @@ const AppInputBar = React.memo(function AppInputBar({
     if (editing && !editedMessageShown) endEdit(editing.stash);
   }, [editedMessageShown]);
 
-  function submitMessage(submitted: ComposedMessage) {
-    if (!submitted.message.trim()) return;
+  function submitMessage(composed: ComposedMessage) {
+    if (!composed.message.trim()) return;
+    // Only the end: a mention's index counts from the start of the text.
+    const submitted = { ...composed, message: composed.message.trimEnd() };
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
       ? chatState === "input"

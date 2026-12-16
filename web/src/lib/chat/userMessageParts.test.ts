@@ -16,6 +16,12 @@ describe("userMessageParts", () => {
     ]);
   });
 
+  it("drops the newlines at the end, which would show as empty lines", () => {
+    expect(inline("first\nsecond\n\n")).toEqual([
+      { text: "first\nsecond", marks: "" },
+    ]);
+  });
+
   it("styles marked text and drops its delimiters", () => {
     expect(inline("a **b** `c`")).toEqual([
       { text: "a ", marks: "" },
