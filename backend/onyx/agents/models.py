@@ -325,6 +325,8 @@ class StepInput(BaseModel):
     step: AgentStep
     previous: StepResult | None = None
     received_inputs: tuple[UserMessage, ...] = ()
+    # The compaction checkpoint that the run's history has before this step.
+    checkpoint: CompactionCheckpoint | None = None
 
 
 class RunResult(BaseModel):

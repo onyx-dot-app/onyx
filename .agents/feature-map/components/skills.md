@@ -642,8 +642,9 @@ one description. If every line fits, descriptions are whole; else description
 characters go to each skill in turn. Only the 1,024-character cut adds `...`;
 a cut to fit the budget adds no ellipsis. If even the names do not fit, the
 catalog keeps each name that still fits, in order, and ends with a line that
-counts the omitted skills; if not even that line fits, there is no catalog. `tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`
-is the one builder of the catalog message. A pick is structured input,
+counts the omitted skills; if not even that line fits, there is no catalog. `tools/tool_implementations/skills/skill_tools.py:skills_catalog`
+is the one builder of the catalog (`SkillsCatalog`: its text, its skills
+and the integrations that they need and the user cannot use now). A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
 discriminated union on `type` with two kinds: a skill (`SkillMention`,
 `{type: "skill", name}`) and an integration of the agent
@@ -750,8 +751,10 @@ call reads the user's current chat skills (`list_chat_skills`), and
 user runs now, with the same access check, in parts of up to 32,000
 characters that a `start_char` offset continues. The catalog is a snapshot:
 each agent loads the user's chat skills once, when it is built
-(`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`), and renders it for its own
-model's window, so the catalog stays the same across the agent's steps.
+(`tools/tool_implementations/skills/skill_tools.py:skills_catalog`), and renders it for its own
+model's window, so the catalog stays the same across the agent's steps. The
+chat context snapshot keeps the catalog of a warm chat's prompt prefix, and a
+reminder tells of skills added or removed ([[context-assembly]]).
 
 ### Chat authoring
 
@@ -1232,7 +1235,7 @@ publishes.
     keyed by version id and folder (`db/plugin.py:SkillKey`). When a loaded
     plugin needs an integration that is not on for the user, the catalog
     names it in one line
-    (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`). A skill
+    (`tools/tool_implementations/skills/skill_tools.py:skills_catalog`). A skill
     mention is accepted only once, when its message is accepted
     (`skills/chat.py:accept_picks`), and stored as a record (type,
     name, version id, path) and a `<skill>` message with the cut SKILL.md and its

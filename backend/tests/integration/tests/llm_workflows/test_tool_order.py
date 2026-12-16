@@ -226,7 +226,5 @@ def test_the_model_reads_the_tools_in_rank_order(
         assert listed == sorted(listed)
         # The OpenAPI function is deferred: the program search finds it, and
         # the description only notes that more functions exist.
-        assert "More functions are available than the ones in the Functions list" in (
-            description
-        )
+        assert "More functions are available through the search" in description
         assert custom_name not in description

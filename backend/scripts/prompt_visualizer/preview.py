@@ -15,9 +15,11 @@ from onyx.agents.compaction import messages_after_compaction
 from onyx.agents.models import AgentCompletion, InputSource, RunStatus
 from onyx.chat.agent import ChatFeature
 from onyx.chat.citation_utils import remap_received_citations
+from onyx.chat.context_snapshot import StepContext
 from onyx.chat.files import build_file_context, extract_context_files
 from onyx.chat.models import (
     ChatMessageMetadata,
+    ContextSnapshot,
     PersonaPromptConfig,
     PromptMetadata,
     accepted_input_messages,
@@ -526,9 +528,7 @@ def program_exchange(
     stubs = build_tool_stubs(code_tool.shape, code_tool.inner_tools)
     exchange: list[Message] = []
     observations: list[ToolResultMessage] = []
-    if stubs.tool_index is not None and any(
-        isinstance(r.details, CustomToolCallSummary) for r in results
-    ):
+    if any(isinstance(r.details, CustomToolCallSummary) for r in results):
         query = "release rollout stage owner"
         limit = code_tool.shape.search_limit_argument
         search = f"print(await {code_tool.shape.search_name}({query!r}, {limit}=1))"
@@ -914,6 +914,13 @@ def preview(
     request_context = ADDITIONAL_CONTEXT_PROMPT.format(
         additional_context="The release window closes at 16:00 UTC."
     )
+    # A first turn: the prompt prefix holds the current context.
+    snapshot = ContextSnapshot(
+        namespaces=()
+        if code_tool is None
+        else code_tool.functions.stubs.deferred_namespaces,
+        skills=chat.skills_catalog,
+    )
     with patch("onyx.chat.prompt_formatting.ENABLE_AZURE_IMAGE_CAP", azure):
         messages = prepare_prompt(
             (history if stage >= 2 else []) + (exchange if stage >= 3 else []),
@@ -921,7 +928,16 @@ def preview(
             custom_agent_prompt=prompt.custom_prompt,
             search_passage_cache=chat.search_passage_cache,
             user_info_prompt=prompt.user_info_prompt if stage >= 1 else None,
-            skills_catalog_message=chat.skills_catalog_message if stage >= 1 else None,
+            context=StepContext(
+                change=None,
+                snapshot=snapshot,
+                base=snapshot,
+                base_message_id=None,
+                told={},
+                shape=None if code_tool is None else code_tool.shape,
+            )
+            if stage >= 1
+            else None,
             agent_instructions=chat.agent_instructions if stage >= 1 else None,
             context_files=fixed_files if stage >= 1 else None,
             context_file_citations={

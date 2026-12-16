@@ -73,7 +73,11 @@ def restore_subagent(
         if history.sources:
             for message in reversed(history.messages):
                 if isinstance(message, AssistantMessage):
-                    message.metadata = ChatMessageMetadata(sources=history.sources)
+                    message.metadata = (
+                        message.metadata.model_copy(update={"sources": history.sources})
+                        if isinstance(message.metadata, ChatMessageMetadata)
+                        else ChatMessageMetadata(sources=history.sources)
+                    )
                     break
         return build_chat_agent(
             AgentState(messages=history.messages, checkpoint=history.checkpoint),

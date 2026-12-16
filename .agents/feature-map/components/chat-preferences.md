@@ -286,11 +286,11 @@ paths read it; find them with `git grep -n load_settings backend`.
    it allows only appends. Each agent keeps what its model saw in
    `chat/agent.py:ChatFeature.memory_seen`, passed in `ToolContext`; the tool
    object is shared by child and restored agents, so it must hold none.
-   The MEMORY.md in the prompt can be older than the file:
-   `db/memory.py:keep_chat_memory_prompt` keeps a chat's memory section for
-   an hour after its last turn, so a memory change does not rewrite the
-   prompt prefix and miss the provider's prompt cache. Do not load memory
-   into the prompt around it.
+   The MEMORY.md in the prompt can be older than the file: each turn reads
+   the current memory, and while a chat's prompt cache lives the chat
+   context snapshot keeps the prompt's MEMORY.md and tells of the new text
+   in a reminder (`chat/context_snapshot.py`, [[context-assembly]]). Do not
+   put memory into the prompt prefix around it.
 4. `no-memory-write-in-incognito` **Never write a memory in incognito.** The
    check in `tools/tool_implementations/memory/memory_tool.py:MemoryTool._run`
    must run before `run_memory_command` writes. It reads the

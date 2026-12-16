@@ -213,9 +213,11 @@ class CodeModeShape(NamedTuple):
     search_name: str
     search_limit_argument: str
     describe: ProgramFunction | None
-    # Discovery as Codex has it: the search returns `{"tools": [{name,
-    # description}]}`, each description ending with the function's stub, and
-    # programs get `ALL_TOOLS`, every function's name and description.
+    # The OpenAI family's discovery: the search returns `{"tools": [{name,
+    # description}]}`, each description ending with the function's stub,
+    # programs get `ALL_TOOLS`, every function's name and description, and
+    # the deferred namespace messages name namespaces
+    # (code_mode/prompt.py:deferred_namespaces_text).
     codex_discovery: bool = False
 
     @property
