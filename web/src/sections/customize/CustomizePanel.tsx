@@ -331,24 +331,15 @@ export default function CustomizePanel<T extends string = string>({
 
 interface PanelSectionProps {
   title: string | RichStr;
-  action?: ReactNode;
   children: ReactNode;
 }
 
-export function PanelSection({ title, action, children }: PanelSectionProps) {
+export function PanelSection({ title, children }: PanelSectionProps) {
   return (
     <Section gap={2} alignItems="stretch" height="auto">
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        alignItems="center"
-        height="auto"
-      >
-        <Text as="h3" font="main-ui-action" color="text-04">
-          {title}
-        </Text>
-        {action}
-      </Section>
+      <Text as="h3" font="main-ui-action" color="text-04">
+        {title}
+      </Text>
       {children}
     </Section>
   );
