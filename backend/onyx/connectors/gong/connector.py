@@ -173,7 +173,15 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             if cursor and "cursor has expired" in response.text.lower():
                 raise _CursorExpiredError(response.text)
             logger.error("Error fetching transcripts: %s", response.text)
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as e:
+                detail = response.text.strip()
+                if detail:
+                    raise requests.HTTPError(
+                        f"{e} - {detail}", response=response
+                    ) from e
+                raise
 
         data = response.json()
         return _TranscriptPage(
@@ -265,13 +273,18 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         else:
             special_start_datetime = datetime.fromtimestamp(0, tz=timezone.utc)
 
-        # don't let the special start dt be past the end time, this causes issues when
+        # don't let the start dt be past the end time, this causes issues with
         # the Gong API (`filter.fromDateTime: must be before toDateTime`)
-        special_start_datetime = min(special_start_datetime, end_datetime)
-
         start_datetime = max(
             datetime.fromtimestamp(start, tz=timezone.utc), special_start_datetime
         )
+        if start_datetime > end_datetime:
+            logger.warning(
+                "Gong start time (%s) exceeds end time (%s); clamping start to end.",
+                start_datetime.isoformat(),
+                end_datetime.isoformat(),
+            )
+            start_datetime = end_datetime
 
         # Because these are meeting start times, the meeting needs to end and be processed
         # so adding a 1 day buffer and fetching by default till current time

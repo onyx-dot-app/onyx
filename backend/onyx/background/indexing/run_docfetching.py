@@ -283,6 +283,50 @@ def _build_start_checkpoint(
     )
 
 
+def _resolve_incremental_window_end(
+    window_start: datetime,
+    most_recent_attempt: IndexAttempt | None,
+    config_changed_since_last_attempt: bool,
+    from_beginning: bool,
+    cc_pair_id: int,
+) -> tuple[datetime, bool]:
+    """Return ``(window_end, stale_reused_window)`` for a non-backfill attempt.
+
+    Reuses ``most_recent_attempt.poll_range_end`` when resuming an incomplete
+    attempt with unchanged config, unless doing so would produce an empty or
+    inverted window (``poll_range_end <= window_start``).
+    """
+    stale_reused_window = False
+    if (
+        most_recent_attempt
+        and most_recent_attempt.poll_range_end
+        and most_recent_attempt.status.should_reuse_checkpoint()
+        and not config_changed_since_last_attempt
+        and not from_beginning
+    ):
+        if most_recent_attempt.poll_range_end > window_start:
+            return most_recent_attempt.poll_range_end, False
+        logger.warning(
+            "Previous attempt %s has stale poll_range_end (%s) <= window_start (%s) for cc_pair=%s; starting a fresh window and checkpoint.",
+            most_recent_attempt.id,
+            most_recent_attempt.poll_range_end,
+            window_start,
+            cc_pair_id,
+        )
+        stale_reused_window = True
+
+    window_end = datetime.now(tz=timezone.utc)
+    if window_end < window_start:
+        logger.warning(
+            "Computed window_end (%s) < window_start (%s) for cc_pair=%s; clamping window_end to window_start.",
+            window_end,
+            window_start,
+            cc_pair_id,
+        )
+        window_end = window_start
+    return window_end, stale_reused_window
+
+
 def _get_connector_runner(
     db_session: Session,
     attempt: IndexAttempt,
@@ -923,6 +967,7 @@ def connector_document_extraction(
 
         if index_attempt.is_backfill:
             window_start, window_end = _get_backfill_window(index_attempt)
+            stale_reused_window = False
         else:
             window_start = _get_incremental_window_start(
                 db_session,
@@ -934,15 +979,13 @@ def connector_document_extraction(
             # is necessary to ensure correctness with checkpointing. If we don't do this,
             # things like new slack channels could be missed (since existing slack
             # channels are cached as part of the checkpoint).
-            if (
-                most_recent_attempt
-                and most_recent_attempt.poll_range_end
-                and most_recent_attempt.status.should_reuse_checkpoint()
-                and not config_changed_since_last_attempt
-            ):
-                window_end = most_recent_attempt.poll_range_end
-            else:
-                window_end = datetime.now(tz=timezone.utc)
+            window_end, stale_reused_window = _resolve_incremental_window_end(
+                window_start=window_start,
+                most_recent_attempt=most_recent_attempt,
+                config_changed_since_last_attempt=config_changed_since_last_attempt,
+                from_beginning=from_beginning,
+                cc_pair_id=cc_pair_id,
+            )
 
         # The pipeline skips a document that did not change, so a full run
         # does not rewrite its access. Metadata sync does. A run for a new
@@ -1021,6 +1064,7 @@ def connector_document_extraction(
             or (most_recent_attempt and most_recent_attempt.status.is_successful())
             or config_changed_since_last_attempt
             or stage_changed_since_last_attempt
+            or stale_reused_window
         ):
             logger.info(
                 "Cleaning up all old batches for index attempt %s before starting new run",
