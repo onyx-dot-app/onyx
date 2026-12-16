@@ -424,20 +424,21 @@ def chat_integrations(
     )
 
 
-def unchosen_chat_integrations(
+def card_chat_integrations(
     db_session: Session,
     user_id: UUID,
     persona_id: int | None,
     chat_session_id: UUID | None,
     links: Mapping[int, ActionSettings] | None = None,
+    *,
+    turned_off: bool,
 ) -> dict[int, AgentIntegration]:
     """The integrations that a chat of the default agent can ask the user to
-    connect, though ``chat_integrations`` leaves them out: the user has access
-    and saved no on/off choice, and the user makes
-    the sign-in from the connect card. A saved "off" gives no card; a sign-in
-    elsewhere still turns the integration on. The chat of
-    a scheduled run and another agent have none. ``links`` are the settings
-    of the agent links by integration id, as for an integration that is on."""
+    connect, though ``chat_integrations`` leaves them out: the user has access,
+    the user makes the sign-in from the connect card, and the user saved no
+    on/off choice, or with ``turned_off``, saved "off". The chat of a
+    scheduled run and another agent have none. ``links`` are the settings of
+    the agent links by integration id, as for an integration that is on."""
     if persona_id != DEFAULT_PERSONA_ID or (
         chat_session_id is not None
         and list_chat_task_link_settings(db_session, chat_session_id) is not None
@@ -446,7 +447,7 @@ def unchosen_chat_integrations(
     states = {
         state.integration_id: state
         for state in load_user_integration_states([user_id], db_session)
-        if not state.turned_on and state.choice is None
+        if not state.turned_on and state.choice is (False if turned_off else None)
     }
     return {
         integration.id: AgentIntegration(

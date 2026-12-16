@@ -46,18 +46,19 @@ from onyx.integrations.access import (
 from onyx.integrations.chat_tools import (
     _integration_tools,
     build_integration_chat_tools,
-    chat_integration_ids,
+    chat_apps,
 )
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.directory import directory_entries
 from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
+    ChatApps,
     DirectoryEntry,
     DirectoryState,
     IntegrationConfig,
 )
-from onyx.integrations.policy import unchosen_chat_integrations
+from onyx.integrations.policy import card_chat_integrations
 from onyx.integrations.registry import get_kind_handler
 from onyx.integrations.service import save_connection_fields__no_commit
 from onyx.llm.cancellation import CancellationSignal
@@ -507,10 +508,18 @@ def test_the_default_agent_uses_an_integration_once_its_card_connects_it(
 
     # The chat offers no tool of an integration that the user did not connect.
     assert integration_tools(default_agent) == set()
-    # A connect card turns on only what the user can connect.
+    # A connect card turns on only what the user can connect; one that the
+    # user turned off is apart.
     assert {integration.id for integration in own} & set(
-        unchosen_chat_integrations(db_session, user.id, DEFAULT_PERSONA_ID, None)
+        card_chat_integrations(
+            db_session, user.id, DEFAULT_PERSONA_ID, None, turned_off=False
+        )
     ) == {unchosen.id, signed_in.id}
+    assert {integration.id for integration in own} & set(
+        card_chat_integrations(
+            db_session, user.id, DEFAULT_PERSONA_ID, None, turned_off=True
+        )
+    ) == {turned_off.id}
 
     def turned_on(integration: Integration) -> bool:
         [state] = load_user_integration_states([user.id], db_session, [integration.id])
@@ -999,7 +1008,7 @@ def _directory(
         for entry in directory_entries(
             user,
             db_session,
-            available_integration_ids=available,
+            apps=ChatApps(loaded=frozenset(available)),
             suggested_unprompted=suggested,
         )
     }
@@ -1129,8 +1138,9 @@ def test_a_chat_offers_an_app_unprompted_once_and_only_one_it_loads(
     integration_ids: list[int],
 ) -> None:
     """The chat's cards record its unprompted offers. The default agent loads
-    an app that the user did not turn off, so its card can connect it; one
-    that the user turned off it does not load."""
+    an app that the user did not turn off, so its card can connect it. One
+    that the user turned off it does not load; only a card on request can
+    connect it."""
     member = make_test_user("directory_cards")
     offered, required, fresh, off = (
         _openapi(
@@ -1169,13 +1179,12 @@ def test_a_chat_offers_an_app_unprompted_once_and_only_one_it_loads(
         offered.id: (True, False),
         required.id: (True, True),
         fresh.id: (True, True),
-        off.id: (False, False),
+        off.id: (True, False),
     }
-    assert chat_integration_ids(db_session, member, chat) == {
-        offered.id,
-        required.id,
-        fresh.id,
-    }
+    assert chat_apps(db_session, member, chat) == ChatApps(
+        loaded=frozenset({offered.id, required.id, fresh.id}),
+        turned_off=frozenset({off.id}),
+    )
 
 
 def test_the_plugin_management_skill_is_listed_for_openai_chats_only(

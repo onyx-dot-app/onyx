@@ -1,8 +1,8 @@
 """The apps that a chat offers on connect cards, and the integrations that
 the user connects from them (state: db/chat_connections.py).
 
-A Connect answer saves the card's answer only while this chat uses the
-integration (`chat_integration_ids`) and its sign-in works. Each agent of the
+A Connect answer saves the card's answer only while a card of this chat can
+connect the integration (`chat_apps`) and its sign-in works. Each agent of the
 chat then loads the integration at its next step: an agent whose tools lack
 it adds its tools as deferred code mode functions, and the agent tells its
 model "<App> is connected." once (`ChatFeature._connection_notices`). When
@@ -28,7 +28,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.access import turn_on_after_connect__no_commit
 from onyx.integrations.chat_tools import (
     build_integration_chat_tools,
-    chat_integration_ids,
+    chat_apps,
 )
 from onyx.integrations.service import check_chat_can_use
 from onyx.tools.interface import Tool
@@ -61,7 +61,7 @@ def answer_connect_card__no_commit(
         # Commits the session when it loads an MCP server's actions, so it
         # runs before the answer is saved.
         check_chat_can_use(integration.id, integration.name, user, db_session)
-        if integration.id not in chat_integration_ids(db_session, user, chat_session):
+        if integration.id not in chat_apps(db_session, user, chat_session).connectable:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 f"This chat does not use {integration.name}",
@@ -120,8 +120,9 @@ class ChatConnections:
             chat_session = get_chat_session_by_id(
                 self._chat_session_id, self._user.id, db_session
             )
-            used = set(integration_ids) & chat_integration_ids(
-                db_session, self._user, chat_session
+            used = (
+                set(integration_ids)
+                & chat_apps(db_session, self._user, chat_session).loaded
             )
             if not used:
                 return []

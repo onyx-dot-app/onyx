@@ -671,7 +671,7 @@ The sign-in turns the integration on for the user, as each sign-in does
 (`integrations/access.py:set_member_on__no_commit`). The Connect answer of a
 connection offer's card (`POST /chat/question-requests/{id}/answers`) also
 saves "on" for an integration that the default agent offers but that has no
-saved choice (`integrations/policy.py:unchosen_chat_integrations`,
+saved choice or a saved "off" (`integrations/policy.py:card_chat_integrations`,
 `integrations/access.py:turn_on_after_connect__no_commit`).
 
 **Connector directory.** A signed-in user's interactive turn, a scheduled run's included
@@ -688,9 +688,11 @@ member state (`DirectoryState`: `not_set_up` for a catalog entry), whether
 it is connected and the chat loads it (`enabled_in_chat`), whether the chat loads it once
 it works for the user (`available_in_chat`: the agent's links or a task's
 links, the user's on/off choice and the chat's saved tool options,
-`integrations/chat_tools.py:chat_integration_ids`) and whether the agent may
+`integrations/chat_tools.py:chat_apps`; also an app that the user turned off
+for the default agent, since Connect turns it on again) and whether the agent may
 offer it unprompted (the user can connect it and the chat then loads it, or
-as an admin set it up; the chat does not load it now; no card of the chat
+as an admin set it up; the chat does not load it now; the user did not turn
+it off; no card of the chat
 offered it unprompted, `ConnectTarget.proactive` on the chat's cards,
 `db/chat_connections.py:list_offers`). `rank_entries` ranks with the code
 mode BM25 scorer (`tools/tool_implementations/code_mode/tool_search.py:Bm25`): more matched terms first.
@@ -739,8 +741,8 @@ Once the card sees the sign-in, it answers Connect
 (`server/query_and_chat/chat_backend.py:answer_questions`,
 `chat/connections.py:answer_connect_card__no_commit`). The answer is
 refused for an app that does not work for the user (`check_chat_can_use`) and
-for an integration that the chat's turns do not load
-(`integrations/chat_tools.py:chat_integration_ids`, the one decision of
+for an integration that no card of the chat can connect
+(`integrations/chat_tools.py:chat_apps`, the one decision of
 whether a chat can use an app, which offers, answers and tool loading use).
 It turns the integration on and resumes a scheduled run that failed for it
 (`resume_needs_integration_run__no_commit`). Each agent of the chat (each

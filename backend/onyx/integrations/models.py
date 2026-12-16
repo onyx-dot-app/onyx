@@ -566,6 +566,24 @@ class DirectoryState(str, Enum):
     NOT_SET_UP = "not_set_up"
 
 
+class ChatApps(BaseModel):
+    """The integrations that a chat can use (`chat_tools.py:chat_apps`).
+    ``loaded``: the chat's turns load their tools once they work for the
+    user. ``turned_off``: the user turned them off for the default agent; a
+    card that the agent shows on request can connect them, and Connect turns
+    them on again."""
+
+    model_config = ConfigDict(frozen=True)
+
+    loaded: frozenset[int] = frozenset()
+    turned_off: frozenset[int] = frozenset()
+
+    @property
+    def connectable(self) -> frozenset[int]:
+        """The integrations that a connect card of the chat can connect."""
+        return self.loaded | self.turned_off
+
+
 class DirectoryEntry(BaseModel):
     """One app of the connector directory (integrations/directory.py)."""
 

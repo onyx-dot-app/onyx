@@ -24,6 +24,7 @@ from onyx.integrations.models import (
     CATALOG_ENTRY_ID_PREFIX,
     INTEGRATION_ENTRY_ID_PREFIX,
     OTHER_REQUEST_ACTION_KEY,
+    ChatApps,
     DirectoryEntry,
     DirectoryState,
 )
@@ -38,14 +39,14 @@ def directory_entries(
     user: User,
     db_session: Session,
     *,
-    available_integration_ids: Collection[int],
+    apps: ChatApps,
     suggested_unprompted: Collection[str],
 ) -> list[DirectoryEntry]:
-    """Every entry the user can see, by name. ``available_integration_ids``:
-    the integrations whose tools the chat loads once they work for the user
-    (`chat_tools.py:chat_integration_ids`); a connected one is enabled in
-    the chat. ``suggested_unprompted``: the entries that the agent offered
-    unprompted earlier in the chat."""
+    """Every entry the user can see, by name. ``apps``: the integrations
+    that the chat can use (`chat_tools.py:chat_apps`); a connected one that
+    the chat loads is enabled in the chat, and a card on request can connect
+    one that the user turned off. ``suggested_unprompted``: the entries that
+    the agent offered unprompted earlier in the chat."""
     admin = has_global_permission(user, Permission.MANAGE_ACTIONS)
     # An admin's rows cover each integration, so the catalog entries that
     # nobody set up are the others.
@@ -65,9 +66,9 @@ def directory_entries(
                 if action.available and action.key != OTHER_REQUEST_ACTION_KEY
             ][:MAX_SAMPLE_TOOLS],
             state=DirectoryState(row.access.state.value),
-            enabled_in_chat=row.id in available_integration_ids
+            enabled_in_chat=row.id in apps.loaded
             and row.access.state.value == DirectoryState.CONNECTED.value,
-            available_in_chat=row.id in available_integration_ids,
+            available_in_chat=row.id in apps.connectable,
             may_suggest_unprompted=False,
             integration_id=row.id,
         )
@@ -102,6 +103,7 @@ def directory_entries(
                     )
                 )
                 and not entry.enabled_in_chat
+                and entry.integration_id not in apps.turned_off
                 and entry.id not in suggested_unprompted
             }
         )

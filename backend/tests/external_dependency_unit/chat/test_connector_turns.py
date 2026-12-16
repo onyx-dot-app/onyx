@@ -36,6 +36,7 @@ from onyx.db.enums import (
     QuestionAnsweredVia,
     QuestionOutcome,
 )
+from onyx.db.integration_access import load_user_integration_states
 from onyx.db.model_configuration import fetch_model_configuration_by_name_and_provider
 from onyx.db.models import (
     ChatMessage,
@@ -50,6 +51,7 @@ from onyx.db.question_request import (
 )
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionSecret
+from onyx.integrations.models import ChatApps
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
@@ -89,6 +91,7 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_openapi_integration,
+    turn_off_integrations,
 )
 from tests.external_dependency_unit.integrations.conftest import add_connection
 
@@ -482,6 +485,45 @@ def test_a_new_offer_of_an_app_replaces_its_open_card(
     ]
 
 
+def test_a_requested_card_turns_on_an_app_that_the_user_turned_off(
+    db_session: Session, chat: tuple[User, ChatSession], orders: Integration
+) -> None:
+    """The agent cannot offer an app that the user turned off unprompted. On
+    request it shows a card, and Connect turns the app on again."""
+    user, session = chat
+    turn_off_integrations(db_session, user.id, [orders])
+    proactive = tool_step(
+        "suggest_plugins",
+        "proactive",
+        {"intent": "proactive", "plugin_ids": [f"integration:{orders.id}"]},
+    )
+    llm = ChatLLM(
+        [
+            proactive,
+            _suggest(orders),
+            Delta(content="Connect it first."),
+            Delta(content="Here."),
+        ]
+    )
+    send(session.id, user, llm, "Show my orders", code_mode=False)
+    offer = _offer(db_session, session)
+    assert offer.tool_call_id == "offer"
+    assert not ConnectTarget.model_validate(offer.questions[0]["connect"]).proactive
+
+    add_connection(
+        db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
+    )
+    db_session.commit()
+    with patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm):
+        _answer(db_session, user, offer, CONNECTED_LABEL)
+        assert chat_turn_work.wait_idle(timeout=60)
+
+    db_session.expire_all()
+    [state] = load_user_integration_states([user.id], db_session, [orders.id])
+    assert state.turned_on
+    assert _offer(db_session, session).outcome == QuestionOutcome.ANSWERED
+
+
 def test_not_now_dismisses_the_card(
     db_session: Session, chat: tuple[User, ChatSession], orders: Integration
 ) -> None:
@@ -528,10 +570,7 @@ def test_connect_is_refused_for_an_app_that_the_chat_does_not_use(
         db_session, orders, user.id, ConnectionSecret(fields={"api_key": "k"})
     )
     db_session.commit()
-    with patch(
-        "onyx.chat.connections.chat_integration_ids",
-        return_value=set(),
-    ):
+    with patch("onyx.chat.connections.chat_apps", return_value=ChatApps()):
         with pytest.raises(OnyxError):
             _answer(db_session, user, _offer(db_session, session), CONNECTED_LABEL)
     db_session.rollback()

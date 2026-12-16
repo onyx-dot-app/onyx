@@ -32,7 +32,7 @@ from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import integration_status
 from onyx.integrations.policy import (
     agent_integration_ids,
-    unchosen_chat_integrations,
+    card_chat_integrations,
 )
 from onyx.server.features.integrations.models import (
     IntegrationAccessScope,
@@ -155,11 +155,15 @@ def turn_on_after_connect__no_commit(
     db_session: Session,
 ) -> None:
     """Save "on" for an integration that a chat asked the user to connect
-    (one of ``unchosen_chat_integrations``: no saved choice), so the chat
-    then uses it. A sign-in from the card already turned it on; this covers a
-    sign-in that the user made before, which saved no choice."""
-    if integration_id in unchosen_chat_integrations(
-        db_session, user.id, persona_id, chat_session_id
+    (one of ``card_chat_integrations``: no saved choice, or a saved "off"),
+    so the chat then uses it. A sign-in from the card already turned it on;
+    this covers a sign-in that the user made before."""
+    if any(
+        integration_id
+        in card_chat_integrations(
+            db_session, user.id, persona_id, chat_session_id, turned_off=turned_off
+        )
+        for turned_off in (False, True)
     ):
         set_integration_preferences__no_commit(
             user.id, [integration_id], True, db_session

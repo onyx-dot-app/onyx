@@ -22,7 +22,7 @@ from onyx.db.chat import get_chat_session_by_id
 from onyx.db.chat_connections import app_id, list_offers, offer_apps__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
-from onyx.integrations.chat_tools import chat_integration_ids
+from onyx.integrations.chat_tools import chat_apps
 from onyx.integrations.directory import directory_entries, rank_entries
 from onyx.integrations.models import (
     INTEGRATION_ENTRY_ID_PREFIX,
@@ -117,9 +117,7 @@ class ConnectorTurn:
             return directory_entries(
                 self.user,
                 db_session,
-                available_integration_ids=chat_integration_ids(
-                    db_session, self.user, chat_session
-                ),
+                apps=chat_apps(db_session, self.user, chat_session),
                 suggested_unprompted={
                     app_id(offer.target)
                     for offer in list_offers(db_session, chat_session.id)
