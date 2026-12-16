@@ -1817,7 +1817,6 @@ def test_a_new_offer_replaces_the_open_card_of_its_app(
                 available_in_chat=True,
                 may_suggest_unprompted=True,
                 integration_id=1,
-                catalog_key=None,
             )
         ],
         [],

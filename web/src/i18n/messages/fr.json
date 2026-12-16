@@ -13095,8 +13095,7 @@
           "state": {
             "connected": "Connectée",
             "not_connected": "Non connectée",
-            "not_available": "Non disponible",
-            "not_set_up": "Non configurée"
+            "not_available": "Non disponible"
           }
         }
       },
@@ -13121,10 +13120,6 @@
           "description": "Connectez {name} pour l'utiliser dans ce chat. La réponse continue pendant que vous décidez.",
           "reconnectDescription": "Reconnectez {name} pour l’utiliser dans cette conversation. La réponse continue pendant que vous décidez.",
           "adminDescription": "Demandez à votre administrateur de rendre {name} disponible pour vous.",
-          "setUpDescription": "Personne n'a encore configuré {name}. Configurez-le pour que votre organisation puisse l'utiliser dans le chat.",
-          "setUp": {
-            "label": "Configurer"
-          },
           "manageDescription": "Vous gérez {name}. Rendez-le disponible dans ses paramètres.",
           "manage": {
             "label": "Gérer"

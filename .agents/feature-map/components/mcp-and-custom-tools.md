@@ -682,16 +682,18 @@ OpenAI models `search_plugins`, `suggest_plugins` and `request_connector_auth`
 results), Claude models `SearchMcpRegistry` and `SuggestConnectors` (IMMEDIATE,
 JSON results). Building them reads nothing; each call reads the directory
 (`integrations/directory.py:directory_entries`): the integrations of the
-member list that the user may see, and for an organization-wide action manager
-also the catalog entries that no integration matches. Each entry has the
-member state (`DirectoryState`: `not_set_up` for a catalog entry), whether
+member list that the user may see, for an organization-wide action manager
+also those not available to them. The directory has no catalog entry that
+nobody set up: the agent never asks an admin to set one up, and an offer of
+such an id is refused as unknown. Each entry has the member state
+(`DirectoryState`), whether
 it is connected and the chat loads it (`enabled_in_chat`), whether the chat loads it once
 it works for the user (`available_in_chat`: the agent's links or a task's
 links, the user's on/off choice and the chat's saved tool options,
 `integrations/chat_tools.py:chat_apps`; also an app that the user turned off
 for the default agent, since Connect turns it on again) and whether the agent may
-offer it unprompted (the user can connect it and the chat then loads it, or
-as an admin set it up; the chat does not load it now; the user did not turn
+offer it unprompted (the user can connect it and the chat then loads it;
+the chat does not load it now; the user did not turn
 it off; no card of the chat
 offered it unprompted, `ConnectTarget.proactive` on the chat's cards,
 `db/chat_connections.py:list_offers`). `rank_entries` ranks with the code
@@ -725,8 +727,8 @@ names the requests, by which replay places a program call's requests
 the turn: a run's end and a typed message do not resolve them, and no parked
 run waits for them (`db/question_request.py:HOLDS_RESPONSE`). The chat's
 requests dock shows a card for each open row, with Connect or Reconnect, Ask
-your admin, Manage (for a user who manages it, `IntegrationAccess.can_manage`)
-or Set up, and Not now. Not now answers the row; the transcript then shows
+your admin, or Manage (for a user who manages it,
+`IntegrationAccess.can_manage`), and Not now. Not now answers the row; the transcript then shows
 "Didn't connect <App>" at the offer's call. `suggest_plugins` takes one to three ids;
 with `intent="proactive"`, one id that may be offered unprompted, once in a
 turn. `request_connector_auth` shows the card of an app that the user can

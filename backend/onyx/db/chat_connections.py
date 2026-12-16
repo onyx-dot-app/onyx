@@ -41,10 +41,6 @@ from onyx.db.question_request import (
     create_question_request__no_commit,
     resolve_question_requests__no_commit,
 )
-from onyx.integrations.models import (
-    CATALOG_ENTRY_ID_PREFIX,
-    INTEGRATION_ENTRY_ID_PREFIX,
-)
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
     CONNECTED_LABEL,
@@ -68,15 +64,6 @@ _CONNECTED = and_(
     QuestionRequest.outcome == QuestionOutcome.ANSWERED,
     QuestionRequest.answers.contains([{"option_labels": [CONNECTED_LABEL]}]),
 )
-
-
-def app_id(target: ConnectTarget) -> str:
-    """The app's directory entry ID (integrations/directory.py)."""
-    return (
-        f"{INTEGRATION_ENTRY_ID_PREFIX}{target.integration_id}"
-        if target.integration_id is not None
-        else f"{CATALOG_ENTRY_ID_PREFIX}{target.catalog_key}"
-    )
 
 
 class ConnectOffer(BaseModel):
@@ -144,11 +131,11 @@ def offer_apps__no_commit(
     CANCELLED. A new card stays needed (not proactive) when the card that it
     supersedes was needed."""
     lock_agent(db_session, str(chat_session_id))
-    offered = {app_id(target) for target in targets}
+    offered = {target.integration_id for target in targets}
     superseded = [
         offer
         for offer in list_offers(db_session, chat_session_id)
-        if offer.outcome is None and app_id(offer.target) in offered
+        if offer.outcome is None and offer.target.integration_id in offered
     ]
     resolve_question_requests__no_commit(
         db_session,
@@ -156,7 +143,9 @@ def offer_apps__no_commit(
         question_request_ids=[offer.request_id for offer in superseded],
     )
     needed = {
-        app_id(offer.target) for offer in superseded if not offer.target.proactive
+        offer.target.integration_id
+        for offer in superseded
+        if not offer.target.proactive
     }
     cards: dict[str, ToolQuestion] = {}
     for target in targets:
@@ -174,7 +163,10 @@ def offer_apps__no_commit(
                 ),
             ],
             connect=target.model_copy(
-                update={"proactive": target.proactive and app_id(target) not in needed}
+                update={
+                    "proactive": target.proactive
+                    and target.integration_id not in needed
+                }
             ),
         )
         request_id = uuid4()
@@ -280,10 +272,10 @@ def unmet_needs(db_session: Session, chat_session_id: UUID) -> list[ConnectTarge
     and that the user did not connect, in the order they were offered: for
     each app, its latest card that no new offer superseded, when that card
     is needed (not proactive) and open or answered Not now."""
-    latest: dict[str, ConnectOffer] = {}
+    latest: dict[int, ConnectOffer] = {}
     for offer in list_offers(db_session, chat_session_id):
         if offer.outcome is not QuestionOutcome.CANCELLED:
-            latest[app_id(offer.target)] = offer
+            latest[offer.target.integration_id] = offer
     return [
         offer.target
         for offer in latest.values()

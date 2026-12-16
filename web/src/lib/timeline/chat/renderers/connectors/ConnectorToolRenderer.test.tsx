@@ -56,7 +56,7 @@ function call(toolName: string, data: JsonValue, offerIds: string[] = []) {
               multi_select: false,
               connect: {
                 integration_id: 4,
-                catalog_key: null,
+                proactive: false,
                 name: "Linear",
                 needs_admin: false,
                 scopes: [],
@@ -125,7 +125,7 @@ const OFFER = {
       name: "Linear",
       state: "not_connected",
       integration_id: 4,
-      catalog_key: null,
+      proactive: false,
     },
   ],
   scopes: [],
@@ -156,9 +156,9 @@ test("a search names its step and lists the apps it found", () => {
     call("SearchMcpRegistry", {
       results: [
         {
-          directoryUuid: "catalog:slack",
+          directoryUuid: "integration:5",
           name: "Slack",
-          installState: "not_set_up",
+          installState: "not_available",
         },
         {
           directoryUuid: "integration:4",
@@ -170,7 +170,7 @@ test("a search names its step and lists the apps it found", () => {
   );
   expect(titles()).toEqual(["Searched apps"]);
   expect(screen.getByText("Slack")).toBeVisible();
-  expect(screen.getByText("Not set up")).toBeVisible();
+  expect(screen.getByText("Not available")).toBeVisible();
   expect(screen.getByText("Connected")).toBeVisible();
   expect(screen.queryByText(/directoryUuid/)).not.toBeInTheDocument();
 });

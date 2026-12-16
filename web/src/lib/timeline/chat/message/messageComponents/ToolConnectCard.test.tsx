@@ -96,7 +96,7 @@ function cardTitle(text: string): HTMLElement {
 
 const LINEAR: ConnectTarget = {
   integration_id: 1,
-  catalog_key: null,
+  proactive: false,
   name: "Linear",
   needs_admin: false,
   scopes: [],
@@ -220,22 +220,6 @@ test("after a refused sign-in answer, Connect answers again", async () => {
   await user.click(screen.getByRole("button", { name: "Connect" }));
   await waitFor(() =>
     expect(sentAnswers()).toEqual([["Connect"], ["Connect"]])
-  );
-});
-
-test("an offer of a catalog app that nobody set up links to its setup", async () => {
-  renderCard({
-    integration_id: null,
-    catalog_key: "jira",
-    name: "Jira",
-    needs_admin: false,
-    scopes: [],
-  });
-  await act(async () => {});
-  expect(cardTitle("Onyx suggests connecting Jira")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(
-    "href",
-    "/admin/integrations/new?catalog=jira"
   );
 });
 

@@ -13095,8 +13095,7 @@
           "state": {
             "connected": "接続済み",
             "not_connected": "未接続",
-            "not_available": "利用不可",
-            "not_set_up": "未設定"
+            "not_available": "利用不可"
           }
         }
       },
@@ -13121,10 +13120,6 @@
           "description": "このチャットで使うには {name} を接続してください。決めている間も応答は続きます。",
           "reconnectDescription": "このチャットで使うには {name} に再接続してください。決めている間も応答は続きます。",
           "adminDescription": "{name} を利用できるように管理者に依頼してください。",
-          "setUpDescription": "{name} はまだ設定されていません。組織がチャットで使えるように設定してください。",
-          "setUp": {
-            "label": "設定"
-          },
           "manageDescription": "{name} はあなたが管理しています。設定で利用できるようにしてください。",
           "manage": {
             "label": "管理"

@@ -15345,14 +15345,11 @@ export interface components {
         };
         /**
          * ConnectTarget
-         * @description The app that a connect request asks the user to connect: an
-         *     integration, or a catalog entry that nobody set up.
+         * @description The integration that a connect request asks the user to connect.
          */
         ConnectTarget: {
             /** Integration Id */
-            integration_id?: number | null;
-            /** Catalog Key */
-            catalog_key?: string | null;
+            integration_id: number;
             /** Name */
             name: string;
             /**

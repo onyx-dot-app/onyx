@@ -19,7 +19,7 @@ from typing_extensions import override
 
 from onyx.agents.tools import ToolInvocation, ToolProgress
 from onyx.db.chat import get_chat_session_by_id
-from onyx.db.chat_connections import app_id, list_offers, offer_apps__no_commit
+from onyx.db.chat_connections import list_offers, offer_apps__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
 from onyx.integrations.chat_tools import chat_apps
@@ -100,13 +100,13 @@ _PLUGIN_OFFER_RESULT = CallToolResultBuilder(
 
 class ConnectorTurn:
     """The connector directory of one turn: the user, the chat that its
-    offers' connect cards belong to, and the entries that this turn offered
-    unprompted."""
+    offers' connect cards belong to, and the integrations that this turn
+    offered unprompted."""
 
     def __init__(self, user: User, chat_session_id: UUID) -> None:
         self.user = user
         self.chat_session_id = chat_session_id
-        self.offered_unprompted: set[str] = set()
+        self.offered_unprompted: set[int] = set()
 
     def entries(self) -> list[DirectoryEntry]:
         """The directory as the user sees it now in this chat."""
@@ -119,7 +119,7 @@ class ConnectorTurn:
                 db_session,
                 apps=chat_apps(db_session, self.user, chat_session),
                 suggested_unprompted={
-                    app_id(offer.target)
+                    offer.target.integration_id
                     for offer in list_offers(db_session, chat_session.id)
                     if offer.target.proactive
                 }
@@ -224,7 +224,6 @@ def _open_offer(
             targets=[
                 ConnectTarget(
                     integration_id=entry.integration_id,
-                    catalog_key=entry.catalog_key,
                     name=entry.name,
                     needs_admin=entry.state is DirectoryState.NOT_AVAILABLE,
                     scopes=list(scopes),
@@ -290,7 +289,9 @@ class _PluginOfferTool(ConnectorTool):
                 refusal, is_error=True, details=_summary(self.name, refusal, None)
             )
         if proactive:
-            self.turn.offered_unprompted.update(entry.id for entry in offered)
+            self.turn.offered_unprompted.update(
+                entry.integration_id for entry in offered
+            )
         offer = _open_offer(self.turn, invocation, offered, scopes, proactive=proactive)
         shown = offer.apps if offer is not None else []
         value = PluginOfferResult(

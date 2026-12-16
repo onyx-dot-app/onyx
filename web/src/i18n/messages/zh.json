@@ -13095,8 +13095,7 @@
           "state": {
             "connected": "已连接",
             "not_connected": "未连接",
-            "not_available": "不可用",
-            "not_set_up": "未设置"
+            "not_available": "不可用"
           }
         }
       },
@@ -13121,10 +13120,6 @@
           "description": "连接 {name} 即可在此聊天中使用。在你决定期间，回复会继续进行。",
           "reconnectDescription": "重新连接 {name} 以在此聊天中使用它。你决定期间回复会继续。",
           "adminDescription": "请让管理员为你开通 {name}。",
-          "setUpDescription": "还没有人设置 {name}。设置后，你的组织即可在聊天中使用它。",
-          "setUp": {
-            "label": "设置"
-          },
           "manageDescription": "你管理 {name}。请在其设置中开通它。",
           "manage": {
             "label": "管理"

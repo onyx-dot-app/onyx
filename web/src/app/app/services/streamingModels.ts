@@ -1,7 +1,9 @@
 import { OnyxDocument } from "@/lib/search/types";
 import type { RecordedMention } from "@/lib/chat/types";
 import type {
+  ConnectTarget,
   ElicitationPrompt,
+  IntegrationConnected,
   ToolQuestionAnswer,
   ToolQuestionInput,
 } from "@onyx-ai/shared/api";
@@ -133,11 +135,7 @@ export interface UserMessage extends BaseObj {
 
 /** The user connected an app from a connect card, and the step after this
  * packet read it: the agent learned of it there. */
-export interface IntegrationConnected extends BaseObj {
-  type: "integration_connected";
-  id: string;
-  name: string;
-}
+export type { IntegrationConnected };
 
 export interface MessageStart extends BaseObj {
   id: string;
@@ -923,17 +921,8 @@ export interface ToolQuestionOption {
   description: string;
 }
 
-/** The app that a connect card offers: an integration, or a catalog entry
- * that nobody set up (`catalog_key`). */
-export interface ConnectTarget {
-  integration_id: number | null;
-  catalog_key?: string | null;
-  name: string;
-  /** Only an admin can make the integration usable: no sign-in button. */
-  needs_admin?: boolean;
-  /** The scopes that the next sign-in asks for. */
-  scopes?: string[];
-}
+/** The integration that a connect card offers. */
+export type { ConnectTarget };
 
 export interface ToolQuestion {
   id: string;

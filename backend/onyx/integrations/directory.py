@@ -2,8 +2,8 @@
 offers the user on a connect card.
 
 The directory holds the integrations that the user can see, the
-organization's own included, and for an admin also the catalog entries
-that nobody has set up. Each entry has the state that the member list shows
+organization's own included; for an admin also those that are not available
+to them. Each entry has the state that the member list shows
 the user, and says whether this chat loads it and whether the agent may
 offer it to the user unprompted. The agent's connector functions
 (tools/tool_implementations/connectors/connector_tools.py) give it in each
@@ -19,9 +19,7 @@ from onyx.auth.permissions import has_global_permission
 from onyx.db.enums import Permission
 from onyx.db.integration import list_integration_actions_by_id
 from onyx.db.models import User
-from onyx.integrations.integration_catalog import CATALOG
 from onyx.integrations.models import (
-    CATALOG_ENTRY_ID_PREFIX,
     INTEGRATION_ENTRY_ID_PREFIX,
     OTHER_REQUEST_ACTION_KEY,
     ChatApps,
@@ -40,75 +38,50 @@ def directory_entries(
     db_session: Session,
     *,
     apps: ChatApps,
-    suggested_unprompted: Collection[str],
+    suggested_unprompted: Collection[int],
 ) -> list[DirectoryEntry]:
     """Every entry the user can see, by name. ``apps``: the integrations
     that the chat can use (`chat_tools.py:chat_apps`); a connected one that
     the chat loads is enabled in the chat, and a card on request can connect
-    one that the user turned off. ``suggested_unprompted``: the entries that
+    one that the user turned off. ``suggested_unprompted``: the integrations that
     the agent offered unprompted earlier in the chat."""
-    admin = has_global_permission(user, Permission.MANAGE_ACTIONS)
-    # An admin's rows cover each integration, so the catalog entries that
-    # nobody set up are the others.
-    rows = list_member_integrations(user, db_session, each_integration=admin)
+    # An admin also sees the integrations that are not available to them, to
+    # manage them.
+    rows = list_member_integrations(
+        user,
+        db_session,
+        each_integration=has_global_permission(user, Permission.MANAGE_ACTIONS),
+    )
     listed = [row for row in rows if row.listed]
     actions = list_integration_actions_by_id([row.id for row in listed], db_session)
-    set_up = {row.catalog_key for row in rows if row.catalog_key is not None}
-    entries = [
-        DirectoryEntry(
-            id=f"{INTEGRATION_ENTRY_ID_PREFIX}{row.id}",
-            name=row.name,
-            description=row.description or "",
-            # No chat tool sends the other-request action.
-            sample_tools=[
-                action.key
-                for action in actions[row.id]
-                if action.available and action.key != OTHER_REQUEST_ACTION_KEY
-            ][:MAX_SAMPLE_TOOLS],
-            state=DirectoryState(row.access.state.value),
-            enabled_in_chat=row.id in apps.loaded
-            and row.access.state.value == DirectoryState.CONNECTED.value,
-            available_in_chat=row.id in apps.connectable,
-            may_suggest_unprompted=False,
-            integration_id=row.id,
-        )
-        for row in listed
-    ]
-    if admin:
-        entries += [
+    entries = []
+    for row in listed:
+        state = DirectoryState(row.access.state.value)
+        enabled = row.id in apps.loaded and state is DirectoryState.CONNECTED
+        available = row.id in apps.connectable
+        entries.append(
             DirectoryEntry(
-                id=f"{CATALOG_ENTRY_ID_PREFIX}{entry.key}",
-                name=entry.name,
-                description=entry.description,
-                sample_tools=[],
-                state=DirectoryState.NOT_SET_UP,
-                enabled_in_chat=False,
-                available_in_chat=False,
-                may_suggest_unprompted=False,
-                catalog_key=entry.key,
+                id=f"{INTEGRATION_ENTRY_ID_PREFIX}{row.id}",
+                name=row.name,
+                description=row.description or "",
+                # No chat tool sends the other-request action.
+                sample_tools=[
+                    action.key
+                    for action in actions[row.id]
+                    if action.available and action.key != OTHER_REQUEST_ACTION_KEY
+                ][:MAX_SAMPLE_TOOLS],
+                state=state,
+                enabled_in_chat=enabled,
+                available_in_chat=available,
+                # The user can connect it alone, and the chat then loads it.
+                may_suggest_unprompted=state is DirectoryState.NOT_CONNECTED
+                and available
+                and not enabled
+                and row.id not in apps.turned_off
+                and row.id not in suggested_unprompted,
+                integration_id=row.id,
             )
-            for entry in CATALOG.values()
-            if entry.key not in set_up
-        ]
-    # The user can act alone: connect one that the chat then loads, or as
-    # an admin set one up.
-    entries = [
-        entry.model_copy(
-            update={
-                "may_suggest_unprompted": (
-                    entry.state is DirectoryState.NOT_SET_UP
-                    or (
-                        entry.state is DirectoryState.NOT_CONNECTED
-                        and entry.available_in_chat
-                    )
-                )
-                and not entry.enabled_in_chat
-                and entry.integration_id not in apps.turned_off
-                and entry.id not in suggested_unprompted
-            }
         )
-        for entry in entries
-    ]
     return sorted(entries, key=lambda entry: (entry.name.lower(), entry.id))
 
 

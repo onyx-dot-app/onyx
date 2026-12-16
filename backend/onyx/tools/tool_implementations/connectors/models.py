@@ -14,13 +14,22 @@ from onyx.prompts.connector_tools import (
     SUGGEST_PLUGINS_IDS_DESCRIPTION,
     SUGGEST_PLUGINS_INTENT_DESCRIPTION,
 )
-from onyx.tools.tool_implementations.question.models import ToolQuestion
+from onyx.tools.tool_implementations.question.models import (
+    MAX_QUESTIONS_BYTES,
+    ToolQuestion,
+)
 
 MAX_SEARCH_PLUGINS_RESULTS = 50
 MAX_SUGGESTED_PLUGINS = 3
 MAX_SEARCH_MCP_REGISTRY_RESULTS = 20
+# The scopes that one sign-in card asks for: with at most this many of at
+# most this many characters each, a card's scopes stay within the size of a
+# question card (MAX_QUESTIONS_BYTES).
+MAX_REQUESTED_SCOPES = 32
+MAX_REQUESTED_SCOPE_CHARS = MAX_QUESTIONS_BYTES // MAX_REQUESTED_SCOPES
 
 _DirectoryKeyword = Annotated[str, Field(min_length=1, max_length=64)]
+_Scope = Annotated[str, Field(min_length=1, max_length=MAX_REQUESTED_SCOPE_CHARS)]
 
 
 class SearchPluginsArguments(BaseModel):
@@ -47,8 +56,10 @@ class SuggestPluginsArguments(BaseModel):
 class RequestConnectorAuthArguments(BaseModel):
     connector_id: str = Field(description=REQUEST_CONNECTOR_AUTH_CONNECTOR_DESCRIPTION)
     target_link_id: str = Field(description=REQUEST_CONNECTOR_AUTH_LINK_DESCRIPTION)
-    requested_scopes: list[str] | None = Field(
-        default=None, description=REQUEST_CONNECTOR_AUTH_SCOPES_DESCRIPTION
+    requested_scopes: list[_Scope] | None = Field(
+        default=None,
+        max_length=MAX_REQUESTED_SCOPES,
+        description=REQUEST_CONNECTOR_AUTH_SCOPES_DESCRIPTION,
     )
 
 

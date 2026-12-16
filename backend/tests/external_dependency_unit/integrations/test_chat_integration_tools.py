@@ -1001,7 +1001,7 @@ def _directory(
     db_session: Session,
     user: User,
     available: Collection[int] = (),
-    suggested: Collection[str] = (),
+    suggested: Collection[int] = (),
 ) -> dict[str, DirectoryEntry]:
     return {
         entry.id: entry
@@ -1073,24 +1073,18 @@ def test_the_connector_directory_shows_each_role_what_it_can_act_on(
         "listOrders",
         "createOrder",
     ]
-    # A member never sees a catalog entry that nobody set up.
-    assert not any(entry_id.startswith("catalog:") for entry_id in entries)
-
+    # The directory holds only integrations: nobody, an admin included,
+    # sees a catalog entry that nobody set up.
+    assert all(entry_id.startswith("integration:") for entry_id in entries)
     admin_entries = _directory(db_session, admin)
-    unset = [
-        entry for entry in admin_entries.values() if entry.id.startswith("catalog:")
-    ]
-    assert unset
-    assert all(
-        entry.state is DirectoryState.NOT_SET_UP and entry.may_suggest_unprompted
-        for entry in unset
-    )
+    assert admin_entries
+    assert all(entry_id.startswith("integration:") for entry_id in admin_entries)
     # An entry offered unprompted before is not offered unprompted again.
     again = _directory(
         db_session,
         member,
         available={not_connected.id},
-        suggested={f"integration:{not_connected.id}"},
+        suggested={not_connected.id},
     )
     assert not again[f"integration:{not_connected.id}"].may_suggest_unprompted
     # Nor is one that this chat does not load once connected, and a

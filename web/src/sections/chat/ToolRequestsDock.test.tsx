@@ -73,7 +73,7 @@ function connectOffer(id: string): Packet {
           multi_select: false,
           connect: {
             integration_id: 4,
-            catalog_key: null,
+            proactive: false,
             name: "Linear",
             needs_admin: false,
             scopes: [],

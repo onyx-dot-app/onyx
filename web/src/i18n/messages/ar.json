@@ -13095,8 +13095,7 @@
           "state": {
             "connected": "متصل",
             "not_connected": "غير متصل",
-            "not_available": "غير متاح",
-            "not_set_up": "غير مُعد"
+            "not_available": "غير متاح"
           }
         }
       },
@@ -13121,10 +13120,6 @@
           "description": "اربط {name} لاستخدامه في هذه المحادثة. يستمر الرد بينما تقرر.",
           "reconnectDescription": "أعد الاتصال بـ {name} لاستخدامه في هذه المحادثة. يستمر الرد بينما تقرر.",
           "adminDescription": "اطلب من المسؤول إتاحة {name} لك.",
-          "setUpDescription": "لم يُعِدّ أحد {name} بعد. أعِدّه حتى تتمكن مؤسستك من استخدامه في المحادثة.",
-          "setUp": {
-            "label": "إعداد"
-          },
           "manageDescription": "أنت تدير {name}. أتحه من إعداداته.",
           "manage": {
             "label": "إدارة"

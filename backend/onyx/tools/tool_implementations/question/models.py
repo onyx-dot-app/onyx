@@ -28,14 +28,11 @@ class ToolQuestionOption(BaseModel):
 
 
 class ConnectTarget(BaseModel):
-    """The app that a connect request asks the user to connect: an
-    integration, or a catalog entry that nobody set up."""
+    """The integration that a connect request asks the user to connect."""
 
     model_config = ConfigDict(extra="forbid")
 
-    integration_id: int | None = None
-    # An admin sets the catalog entry up first.
-    catalog_key: str | None = None
+    integration_id: int
     name: str
     # Only an admin can make the integration usable: the card has no sign-in.
     needs_admin: bool = False

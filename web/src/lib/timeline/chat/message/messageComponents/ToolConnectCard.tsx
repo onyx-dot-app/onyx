@@ -19,7 +19,7 @@ import {
   CONNECTED_LABEL,
   NOT_CONNECTED_LABEL,
 } from "@/lib/chat/toolQuestions";
-import { integrationHref, setUpCatalogEntryHref } from "@/lib/customize/paths";
+import { integrationHref } from "@/lib/customize/paths";
 import { signsInAgain } from "@/lib/integrations/connect";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
@@ -64,10 +64,9 @@ export default function ToolConnectCard({
   } = useNudgedCard(request.question_request_id);
   const sendAnswers = useToolQuestionAnswers(request.question_request_id);
   const { data: integrations } = useMemberIntegrations();
-  const listed =
-    target.integration_id === null
-      ? undefined
-      : integrations?.find((item) => item.id === target.integration_id);
+  const listed = integrations?.find(
+    (item) => item.id === target.integration_id
+  );
   const integration = listed ? withChatAccess(listed) : null;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -158,25 +157,21 @@ export default function ToolConnectCard({
   const manages =
     integration?.access.state === "not_available" &&
     integration.access.can_manage;
-  const catalogKey = target.catalog_key ?? null;
   const scopes = target.scopes ?? [];
   // The user signs in again: for more scopes, or to a sign-in that stopped
   // working. The text and the button say so alike.
   const reconnect =
     scopes.length > 0 ||
     (integration !== null && signsInAgain(integration.access));
-  const subtitle =
-    catalogKey !== null
-      ? t("offer.setUpDescription", { name })
-      : manages
-        ? t("offer.manageDescription", { name })
-        : target.needs_admin
-          ? t("offer.adminDescription", { name })
-          : scopes.length > 0
-            ? t("offer.scopesDescription", { name, scopes: scopes.join(", ") })
-            : reconnect
-              ? t("offer.reconnectDescription", { name })
-              : t("offer.description", { name });
+  const subtitle = manages
+    ? t("offer.manageDescription", { name })
+    : target.needs_admin
+      ? t("offer.adminDescription", { name })
+      : scopes.length > 0
+        ? t("offer.scopesDescription", { name, scopes: scopes.join(", ") })
+        : reconnect
+          ? t("offer.reconnectDescription", { name })
+          : t("offer.description", { name });
   return (
     <div
       ref={cardRef}
@@ -187,7 +182,7 @@ export default function ToolConnectCard({
       <ApprovalCard
         actions={[
           {
-            id: catalogKey ?? String(target.integration_id),
+            id: String(target.integration_id),
             name,
           },
         ]}
@@ -218,15 +213,7 @@ export default function ToolConnectCard({
             >
               {t("notNow.label")}
             </Button>
-            {catalogKey !== null ? (
-              <Button
-                prominence="primary"
-                size="sm"
-                {...navigation.linkTo(setUpCatalogEntryHref(catalogKey))}
-              >
-                {t("offer.setUp.label")}
-              </Button>
-            ) : refreshFailed ? (
+            {refreshFailed ? (
               <Button
                 prominence="primary"
                 size="sm"
@@ -269,7 +256,7 @@ export default function ToolConnectCard({
                 size="sm"
                 prominence="primary"
               />
-            ) : target.needs_admin || target.integration_id === null ? null : (
+            ) : target.needs_admin ? null : (
               // The integration left the user's list, so only its page can
               // say why. The card answers once a status read shows it
               // connected.

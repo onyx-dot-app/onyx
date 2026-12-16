@@ -51,20 +51,16 @@ def answer_connect_card__no_commit(
     the integration and its sign-in works; then the chat uses it from now
     on, and a scheduled run that failed for it runs on."""
     if connected:
-        integration = (
-            get_integration_by_id(target.integration_id, db_session)
-            if target.integration_id is not None
-            else None
-        )
-        if integration is None:
-            raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"Set up {target.name} first")
         # Commits the session when it loads an MCP server's actions, so it
         # runs before the answer is saved.
-        check_chat_can_use(integration.id, integration.name, user, db_session)
-        if integration.id not in chat_apps(db_session, user, chat_session).connectable:
+        check_chat_can_use(target.integration_id, target.name, user, db_session)
+        if (
+            target.integration_id
+            not in chat_apps(db_session, user, chat_session).connectable
+        ):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                f"This chat does not use {integration.name}",
+                f"This chat does not use {target.name}",
             )
     lock_agent(db_session, str(chat_session.id))
     if not resolve_question_requests__no_commit(
@@ -75,7 +71,7 @@ def answer_connect_card__no_commit(
         answers=answers,
     ):
         return False
-    if connected and target.integration_id is not None:
+    if connected:
         turn_on_after_connect__no_commit(
             user,
             target.integration_id,

@@ -36,13 +36,12 @@ const CONNECTOR_TOOLS: ReadonlyMap<string, ConnectorToolKind> = new Map([
   ["request_connector_auth", "auth"],
 ]);
 
-type AppState = "connected" | "not_connected" | "not_available" | "not_set_up";
+type AppState = "connected" | "not_connected" | "not_available";
 
 const APP_STATES: ReadonlySet<string> = new Set<AppState>([
   "connected",
   "not_connected",
   "not_available",
-  "not_set_up",
 ]);
 
 function isAppState(state: JsonValue | undefined): state is AppState {

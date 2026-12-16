@@ -66,7 +66,12 @@ from onyx.tools.tool_implementations.connectors.connector_tools import (
     SuggestConnectorsTool,
     SuggestPluginsTool,
 )
-from onyx.tools.tool_implementations.connectors.models import SuggestPluginsArguments
+from onyx.tools.tool_implementations.connectors.models import (
+    MAX_REQUESTED_SCOPE_CHARS,
+    MAX_REQUESTED_SCOPES,
+    RequestConnectorAuthArguments,
+    SuggestPluginsArguments,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient, FakeRunOwnership
 from tests.unit.onyx.tools.code_mode.fakes import LIMITS
@@ -94,10 +99,7 @@ def _entry(
         enabled_in_chat=enabled,
         available_in_chat=available,
         may_suggest_unprompted=may_suggest,
-        integration_id=int(entry_id.split(":")[1])
-        if entry_id.startswith("integration:")
-        else None,
-        catalog_key=entry_id.split(":")[1] if entry_id.startswith("catalog:") else None,
+        integration_id=int(entry_id.split(":")[1]),
     )
 
 
@@ -116,13 +118,8 @@ LINEAR = _entry(
     description="Issues and projects",
     enabled=True,
 )
-JIRA = _entry(
-    "catalog:jira",
-    "Jira",
-    DirectoryState.NOT_SET_UP,
-    available=False,
-    may_suggest=True,
-)
+# Only an admin can make Jira available to the user.
+JIRA = _entry("integration:4", "Jira", DirectoryState.NOT_AVAILABLE, available=False)
 # The agent and the chat's tool options leave Asana out.
 ASANA = _entry("integration:3", "Asana", DirectoryState.NOT_CONNECTED, available=False)
 ENTRIES = [GITHUB, LINEAR, JIRA, ASANA]
@@ -274,9 +271,9 @@ def test_an_offer_shows_a_card_and_does_not_pause_the_turn(
     for tool, arguments in (
         (
             SuggestPluginsTool(turn),
-            {"intent": "required", "plugin_ids": ["integration:2", "catalog:jira"]},
+            {"intent": "required", "plugin_ids": ["integration:2", "integration:4"]},
         ),
-        (SuggestConnectorsTool(turn), {"uuids": ["integration:2", "catalog:jira"]}),
+        (SuggestConnectorsTool(turn), {"uuids": ["integration:2", "integration:4"]}),
     ):
         result = tool.run(_invocation(arguments), ToolContext())
         assert not isinstance(result, PendingToolInput)
@@ -317,7 +314,7 @@ def test_suggest_plugins_takes_one_to_three_ids_and_one_unprompted(
         )
     refused = tool.run(
         _invocation(
-            {"intent": "proactive", "plugin_ids": ["integration:1", "catalog:jira"]}
+            {"intent": "proactive", "plugin_ids": ["integration:1", "integration:4"]}
         ),
         ToolContext(),
     )
@@ -344,17 +341,20 @@ def test_an_unprompted_offer_needs_an_entry_that_may_be_offered_unprompted(
     )
     assert isinstance(shown, ToolResult) and not shown.is_error
     # The turn remembers it, so the next search no longer offers it.
-    assert turn.offered_unprompted == {"integration:1"}
+    assert turn.offered_unprompted == {1}
 
 
+@pytest.mark.parametrize("entry_id", ["integration:99", "catalog:jira"])
 def test_an_offer_refuses_an_id_that_the_directory_does_not_have(
-    turn: ConnectorTurn,
+    turn: ConnectorTurn, entry_id: str
 ) -> None:
+    """The directory has only integrations: an app that nobody set up gets
+    no card."""
     result = SuggestConnectorsTool(turn).run(
-        _invocation({"uuids": ["integration:99"]}), ToolContext()
+        _invocation({"uuids": [entry_id]}), ToolContext()
     )
     assert isinstance(result, ToolResult) and result.is_error
-    assert "integration:99" in result.content
+    assert entry_id in result.content
 
 
 def test_request_connector_auth_shows_the_card_and_changes_no_connection(
@@ -381,6 +381,29 @@ def test_request_connector_auth_shows_the_card_and_changes_no_connection(
         "scopes": ["repo"],
         "question_request_ids": [],
     }
+
+
+@pytest.mark.parametrize(
+    "scopes",
+    [
+        ["repo"] * (MAX_REQUESTED_SCOPES + 1),
+        ["r" * (MAX_REQUESTED_SCOPE_CHARS + 1)],
+    ],
+)
+def test_request_connector_auth_refuses_too_many_or_too_long_scopes(
+    scopes: list[str],
+) -> None:
+    """The model learns why, and no card is stored or streamed."""
+    with pytest.raises(ToolCallException) as refused:
+        parse_tool_arguments(
+            RequestConnectorAuthArguments,
+            {
+                "connector_id": "integration:1",
+                "target_link_id": "connection:7",
+                "requested_scopes": scopes,
+            },
+        )
+    assert "requested_scopes" in refused.value.llm_facing_message
 
 
 def test_request_connector_auth_refuses_an_app_that_the_user_cannot_see(
@@ -428,11 +451,11 @@ def test_a_turn_suggests_one_plugin_proactively(turn: ConnectorTurn) -> None:
     )
     assert isinstance(shown, ToolResult) and not shown.is_error
     second = tool.run(
-        _invocation({"intent": "proactive", "plugin_ids": ["catalog:jira"]}),
+        _invocation({"intent": "proactive", "plugin_ids": ["integration:4"]}),
         ToolContext(),
     )
     assert isinstance(second, ToolResult) and second.is_error
-    assert turn.offered_unprompted == {"integration:1"}
+    assert turn.offered_unprompted == {1}
 
 
 def test_an_auth_failure_names_the_ids_of_each_familys_functions() -> None:
