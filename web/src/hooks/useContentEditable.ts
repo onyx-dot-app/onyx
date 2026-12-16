@@ -242,6 +242,25 @@ export function useContentEditable({
     wrapper.style.height = `${clamped}px`;
   }, [wrapperRef, minHeight, maxHeight]);
 
+  // A paste tile gets its content after the input measured itself, and the
+  // content can go to a new row. So the input also follows the size of its
+  // content. The next frame does the work: a size change inside the
+  // observer's own call is an observer loop error.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(resize);
+    });
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [resize]);
+
   const setMentions = useCallback((next: PlacedMention[]) => {
     setMentionsState((current) =>
       current.length === next.length &&
