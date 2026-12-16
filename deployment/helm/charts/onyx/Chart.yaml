@@ -26,6 +26,13 @@ annotations:
         OpenSearch restarts once and cannot be downgraded afterwards, so take
         a snapshot before upgrading. The default opensearchJavaOpts no longer
         sets -XX:-UseBASE64Intrinsics.
+    - kind: security
+      description: Bump the code-interpreter subchart to 0.4.12. Its API pod
+        gets a short-lived service account token instead of the automounted
+        one, its Role no longer grants watch on pods, a NetworkPolicy lets
+        only the api-server and slack-bot pods call it, and on Kubernetes
+        1.30+ a ValidatingAdmissionPolicy limits its service account to
+        executor pods.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
@@ -71,6 +78,6 @@ dependencies:
     repository: https://charts.min.io/
     condition: minio.enabled
   - name: code-interpreter
-    version: 0.4.10
+    version: 0.4.12
     repository: https://onyx-dot-app.github.io/python-sandbox/
     condition: codeInterpreter.enabled
