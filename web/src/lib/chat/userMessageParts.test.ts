@@ -67,15 +67,32 @@ describe("userMessageParts", () => {
     });
   });
 
-  it("reads a mention in a link target as its text", () => {
-    const [label] = inline("[x](https://a.test/review)", [
-      { type: "skill", name: "review", index: 18 },
+  it("reads a mention in a link target as its text, and does not show it", () => {
+    expect(
+      inline("[x](https://a.test/review)", [
+        { type: "skill", name: "review", index: 18 },
+      ])
+    ).toEqual([{ text: "x", marks: "link", href: "https://a.test/review" }]);
+  });
+
+  it("keeps a bracket pair and its target in a bare URL", () => {
+    expect(inline("https://example.com/?q=[x](y)/z")).toEqual([
+      {
+        text: "https://example.com/?q=[x](y)/z",
+        marks: "link",
+        href: "https://example.com/?q=[x](y)/z",
+      },
     ]);
-    expect(label).toEqual({
-      text: "x",
-      marks: "link",
-      href: "https://a.test/review",
-    });
+  });
+
+  it("ends a bare URL at the end of an escaped label", () => {
+    expect(inline("\\[https://a.test](https://b.test)")).toEqual([
+      { text: "[", marks: "" },
+      { text: "https://a.test", marks: "link", href: "https://a.test" },
+      { text: "](", marks: "" },
+      { text: "https://b.test", marks: "link", href: "https://b.test" },
+      { text: ")", marks: "" },
+    ]);
   });
 
   it("gives each part of a URL around a mention the whole URL", () => {
