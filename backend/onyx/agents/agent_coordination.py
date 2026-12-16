@@ -113,7 +113,11 @@ class ToolApprovals(Protocol):
     """
 
     def request_approval(
-        self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
         """A request to wait for, a result for a call that cannot wait, or None
         when a standing grant approves the call or the call needs no approval.
@@ -121,7 +125,8 @@ class ToolApprovals(Protocol):
         first, such as an approval that no person gave. The call is
         `nested_call`
         when `tool_call`, a call of the run's step, makes it for the model, and
-        `tool_call` otherwise."""
+        `tool_call` otherwise. `tool` is what the run's tools gave for the
+        call (AgentTool.approval_tool)."""
         ...
 
     def request_input(

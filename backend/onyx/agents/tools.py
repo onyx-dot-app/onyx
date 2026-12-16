@@ -396,7 +396,7 @@ class AgentTool:
         | None = None,
         interrupted_result: ToolResult | None = None,
         display_name: str | None = None,
-        approval_required: Collection[str] = (),
+        approval_tool: Callable[[str], object | None] | None = None,
         # Takes the run's ID, the call's ID, its arguments and the run's
         # cancellation.
         prepare_arguments: Callable[
@@ -436,9 +436,11 @@ class AgentTool:
         self.merge_arguments = merge_arguments
         self.interrupted_result = interrupted_result
         self.display_name = display_name
-        # Names of calls, this tool's own or those it makes for the model, that
-        # wait for the user's approval before they run.
-        self.approval_required = frozenset(approval_required)
+        # For a call's name, this tool's own call or one that it makes for the
+        # model: what the run's ToolApprovals asks the user's approval with,
+        # or None for a call that runs without approval. It reads the tool's
+        # current functions, so a function that joins the run is gated too.
+        self.approval_tool = approval_tool
 
     def snapshot(self) -> "AgentTool":
         definition = self.definition.model_copy(deep=True)
@@ -453,7 +455,7 @@ class AgentTool:
             merge_arguments=self.merge_arguments,
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,
-            approval_required=self.approval_required,
+            approval_tool=self.approval_tool,
             prepare_arguments=self.prepare_arguments,
             binding=self.binding,
         )

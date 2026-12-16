@@ -154,12 +154,13 @@ class ToolBatch:
             decision = self.run.config.hooks.before_tool_call(self._context(call))
             if decision is not None:
                 return decision
-        if call.name not in self.run.config.approval_required:
+        gated = self.run.config.approval_tool(call.name)
+        if gated is None:
             return None
         approvals = self.run.approvals
         if approvals is None:
             return cannot_ask_result(call.name)
-        decision = approvals.request_approval(self.run, tool_call, nested_call)
+        decision = approvals.request_approval(self.run, tool_call, nested_call, gated)
         if isinstance(decision, PendingToolInput):
             return decision.model_copy(update={"approval": True})
         if isinstance(decision, ToolProgress):
@@ -453,7 +454,7 @@ class ToolBatch:
             or tool.merge_arguments is None
             or tool.prepare_arguments is not None
             or self.run.config.hooks.before_tool_call is not None
-            or call.name in self.run.config.approval_required
+            or self.run.config.approval_tool(call.name) is not None
             or not call.arguments_complete
             or call.argument_error
             or self.message.stop_reason == "length"
@@ -637,7 +638,7 @@ class ToolBatch:
             else None,
             nested_calls=_NestedCallGate(self, call, self.message_id, self.step.index)
             if self.run.config.hooks.before_tool_call is not None
-            or self.run.config.approval_required
+            or self.run.config.approval_tools
             else None,
             run_work=self.run.work,
             input_requests=_InputRequests(self, call, self.message_id, self.step.index),

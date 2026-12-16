@@ -1917,6 +1917,7 @@ class _FormApprovals(ToolApprovals):
         run: Run,  # noqa: ARG002
         tool_call: ToolCall,  # noqa: ARG002
         nested_call: ToolCall | None,  # noqa: ARG002
+        tool: object,  # noqa: ARG002
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
         raise NotImplementedError("No call of these tests asks for approval")
 

@@ -229,8 +229,9 @@ Agent (history, checkpoint, tools, feature, on_drained)
 
 **Live paths.** No product tool returns `ChildRunWait`, so no parent waits on a foreground child.
 Checkpoint transfer is live for chat tool approvals and the root's
-questions: the runtime gates calls of `AgentTool.approval_required` through
-the coordinator's `ToolApprovals`
+questions: the runtime gates each call that a run tool's
+`AgentTool.approval_tool` names (read per call, so a code mode function that
+joins the run is gated too) through the coordinator's `ToolApprovals`
 (`chat/run_store.py:ChatRunStore.request_approval`), the question tool returns
 a `RESULT` request (`chat/tool_questions.py:open_tool_question`), an MCP server's form is a `FORM`
 request that a call opens while it runs (`ToolInvocation.input_requests`,

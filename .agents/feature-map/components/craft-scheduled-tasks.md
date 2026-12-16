@@ -302,9 +302,9 @@ with no approver or an eval run (`RUN_WITHOUT_ASKING`) gets only the tools
 that never ask. `ChatFeature` adds the tools to the root only, before code
 mode wraps its tools, and saves that it has them
 (`ChatFeatureState.schedule_tools`) so a restored root gets them again; the
-turn's `adopt_root` (`chat/execution.py`) gates the root's own tools and the
-functions of its programs in its run store (`ChatRunStore.add_gated_tools`),
-new or restored. The chat of a
+turn's `adopt_root` (`chat/execution.py`) records the actions of the root's
+own tools and the functions of its programs in its run store
+(`ChatRunStore.add_tool_identities`), new or restored. The chat of a
 scheduled run (`get_run_of_chat_session`, read in `prepare_chat_turn`) and an
 anonymous user get no tools, so a run makes no tasks. `operations.update_task`
 compiles a new schedule (an editor payload, or calendar text from a tool) in

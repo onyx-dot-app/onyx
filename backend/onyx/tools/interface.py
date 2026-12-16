@@ -410,6 +410,12 @@ class Tool(abc.ABC):
     def is_available(cls, db_session: Session) -> bool:  # noqa: ARG003
         return True
 
+    def approval_tool(self, name: str) -> "Tool | None":
+        """The gated tool of a call of `name`, this tool's own call or one
+        that it makes for the model; None for a call that runs without
+        approval."""
+        return self if name == self.name and self.approval is not None else None
+
     def approval_details(
         self,
         arguments: dict[str, JsonValue],  # noqa: ARG002
@@ -467,7 +473,8 @@ class Tool(abc.ABC):
         with, for the model's ``arguments``: the preset argument values, then
         the PreToolUse plugin hooks' result, with the preset values kept. This
         runs before the user's approval, so the approval shows these
-        arguments. `run_id` is None for a call that no approval step follows.
+        arguments. `run_id` is None for a call that no run's step prepared
+        (`_prepared`).
         Raises ToolCallException when a preset value is not available or a
         hook refuses the call."""
         arguments = self._with_argument_overrides(arguments)
@@ -680,11 +687,7 @@ class Tool(abc.ABC):
             continue_open_input=continue_open_input,
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,
-            approval_required=[
-                tool.name
-                for tool in (self, *self.inner_tools)
-                if tool.approval is not None
-            ],
+            approval_tool=self.approval_tool,
             binding=(
                 f"integration_action:{self.integration_action.action_id}"
                 if self.integration_action is not None
