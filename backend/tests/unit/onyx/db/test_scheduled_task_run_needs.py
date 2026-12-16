@@ -53,7 +53,9 @@ def test_a_run_does_not_need_an_integration_whose_sign_in_works(
         patch(f"{_MODULE}.unmet_needs", return_value=[_LINEAR, _JIRA]),
         patch(
             f"{_MODULE}.signed_in",
-            side_effect=lambda integration_id, *_: integration_id in working,
+            side_effect=lambda integration_id, user, _: (
+                user is run.task.user and integration_id in working
+            ),
         ),
         patch(f"{_MODULE}.mark_run_status") as mark_run_status,
         patch(f"{_MODULE}.notify_run_owner__no_commit"),

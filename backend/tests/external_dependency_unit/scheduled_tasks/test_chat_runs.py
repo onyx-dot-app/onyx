@@ -176,6 +176,14 @@ def cleanup(db_session: Session, owner: User) -> Generator[list[int], None, None
         delete_integrations(db_session, integration_ids)
 
 
+@pytest.fixture
+def nothing_signed_in() -> Generator[None, None, None]:
+    """The made-up integrations of the test's cards do not work for the
+    owner, whatever integrations the database holds."""
+    with patch("onyx.db.scheduled_task.signed_in", return_value=False):
+        yield
+
+
 def _task(
     db_session: Session,
     owner: User,
@@ -1668,6 +1676,7 @@ def test_only_a_connect_card_fails_a_finished_run(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    nothing_signed_in: None,  # noqa: ARG001
 ) -> None:
     task = _task(db_session, owner)
     plain, _ = _run_with_response(db_session, task, RunStatus.COMPLETE, message="ok")
@@ -1690,6 +1699,7 @@ def test_only_an_unanswered_needed_card_fails_a_finished_run(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    nothing_signed_in: None,  # noqa: ARG001
 ) -> None:
     """A proactive card and a card answered Connect do not fail the run; a
     card that a subagent of the run showed does."""
@@ -1742,6 +1752,7 @@ def test_a_follow_up_turn_fails_while_an_earlier_needed_card_is_unanswered(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    nothing_signed_in: None,  # noqa: ARG001
 ) -> None:
     """The run's turn needs two apps and the owner connects one: the hidden
     follow-up turn that the connection starts finishes, and the run fails on
@@ -1791,6 +1802,7 @@ def test_a_new_offer_replaces_the_open_card_of_its_app(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    nothing_signed_in: None,  # noqa: ARG001
 ) -> None:
     """A later offer of the app closes the run's open card of it and opens
     the newest one, which stays needed although the later offer was
@@ -2120,6 +2132,7 @@ def test_a_run_records_a_need_whose_card_was_answered_not_now_before_the_sync(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    nothing_signed_in: None,  # noqa: ARG001
 ) -> None:
     run, _, [card] = _needs_failed_run(db_session, owner, (11, "Linear"))
     resolve_question_requests__no_commit(
@@ -2142,6 +2155,7 @@ def test_a_run_records_a_need_whose_card_an_owner_turn_replaced_before_the_sync(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    nothing_signed_in: None,  # noqa: ARG001
 ) -> None:
     run, response, _ = _needs_failed_run(db_session, owner, (11, "Linear"))
     offer_apps__no_commit(
@@ -2163,6 +2177,7 @@ def test_a_run_resumes_once_each_recorded_integration_works(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    nothing_signed_in: None,  # noqa: ARG001
 ) -> None:
     """Owner turns and the owner's messages during a step do not change the
     record or the status; Connect resumes the run only once every recorded
@@ -2216,6 +2231,7 @@ def test_no_follow_up_starts_while_the_run_waits_for_recorded_integrations(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
+    nothing_signed_in: None,  # noqa: ARG001
 ) -> None:
     """The owner connects one of two recorded integrations: the run stays
     failed, and no follow-up turn starts in its chat until the last one
