@@ -30,7 +30,7 @@ from onyx.integrations.chat_tools import (
     build_integration_chat_tools,
     chat_apps,
 )
-from onyx.integrations.service import check_chat_can_use
+from onyx.integrations.service import check_chat_can_use, signed_in
 from onyx.tools.interface import Tool
 from onyx.tools.models import IntegrationChatRequest
 from onyx.tools.tool_implementations.question.models import ConnectTarget
@@ -83,7 +83,15 @@ def answer_connect_card__no_commit(
             chat_session.id,
             db_session,
         )
-        resume_needs_integration_run__no_commit(db_session, chat_session.id)
+        resume_needs_integration_run__no_commit(
+            db_session,
+            chat_session.id,
+            lambda integration_id: (
+                (recorded := get_integration_by_id(integration_id, db_session))
+                is not None
+                and signed_in(recorded, user, db_session)
+            ),
+        )
     return True
 
 

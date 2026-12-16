@@ -15,7 +15,13 @@ from fastapi import Request
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
-from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
+from onyx.agents.models import (
+    ExecutionStatus,
+    InputSource,
+    RunFailure,
+    RunFailureKind,
+    RunStatus,
+)
 from onyx.agents.tools import ToolInvocation
 from onyx.background.celery.tasks.scheduled_tasks.tasks import (
     NO_RESPONSE_OLDER_THAN,
@@ -59,8 +65,10 @@ from onyx.db.enums import (
     ScheduledTaskTriggerSource,
 )
 from onyx.db.models import (
+    AcceptedChatInput,
     ApprovalRequest,
     ChatMessage,
+    ChatResponseItem,
     ChatSession,
     Integration,
     IntegrationActionPolicy,
@@ -80,7 +88,6 @@ from onyx.db.scheduled_task import (
     ANSWER_RESUME_GRACE,
     create_scheduled_task,
     get_run,
-    get_run_response,
     get_scheduled_task,
     has_in_flight_run_for_task,
     insert_run,
@@ -288,8 +295,10 @@ def _connect_card(
     *,
     proactive: bool = False,
     outcome: QuestionOutcome | None = None,
+    answer: str | None = None,
 ) -> UUID:
-    """The response showed a connect card for an app named `name`."""
+    """The response showed a connect card for an app named `name`, which
+    ended with `outcome` and the option `answer` when they are given."""
     request_id = uuid4()
     create_question_request__no_commit(
         db_session,
@@ -312,7 +321,12 @@ def _connect_card(
     )
     if outcome is not None:
         resolve_question_requests__no_commit(
-            db_session, outcome, question_request_ids=[request_id]
+            db_session,
+            outcome,
+            question_request_ids=[request_id],
+            answers=[{"question_id": CONNECT_QUESTION_ID, "option_labels": [answer]}]
+            if answer is not None
+            else None,
         )
     return request_id
 
@@ -1674,8 +1688,8 @@ def test_only_an_unanswered_needed_card_fails_a_finished_run(
     owner: User,
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
-    """A proactive card and an answered card do not fail the run; a card that
-    a subagent of the run showed does."""
+    """A proactive card and a card answered Connect do not fail the run; a
+    card that a subagent of the run showed does."""
     task = _task(db_session, owner)
     proactive, proactive_response = _run_with_response(
         db_session, task, RunStatus.COMPLETE, message="ok"
@@ -1685,7 +1699,16 @@ def test_only_an_unanswered_needed_card_fails_a_finished_run(
         db_session, task, RunStatus.COMPLETE, message="ok"
     )
     db_session.flush()
-    _connect_card(db_session, answered_response, outcome=QuestionOutcome.ANSWERED)
+    connected = _connect_card(
+        db_session,
+        answered_response,
+        outcome=QuestionOutcome.ANSWERED,
+        answer=CONNECTED_LABEL,
+    )
+    # Answered before the response ended, so no follow-up turn is due.
+    db_session.get_one(QuestionRequest, connected).resolved_at = datetime(
+        2000, 1, 1, tzinfo=timezone.utc
+    )
     delegated, delegated_response = _run_with_response(
         db_session, task, RunStatus.COMPLETE, message="ok"
     )
@@ -1723,7 +1746,13 @@ def test_a_follow_up_turn_fails_while_an_earlier_needed_card_is_unanswered(
     task = _task(db_session, owner)
     run, response = _run_with_response(db_session, task, RunStatus.COMPLETE)
     db_session.flush()
-    _connect_card(db_session, response, "Linear", outcome=QuestionOutcome.ANSWERED)
+    _connect_card(
+        db_session,
+        response,
+        "Linear",
+        outcome=QuestionOutcome.ANSWERED,
+        answer=CONNECTED_LABEL,
+    )
     _connect_card(db_session, response, "GitHub")
     connected = ChatMessage(
         chat_session_id=response.chat_session_id,
@@ -2019,83 +2048,174 @@ def test_a_sync_keeps_a_resumed_run_running_until_its_follow_up_starts(
     assert run.status == ScheduledTaskRunStatus.SUCCEEDED
 
 
-def test_the_run_owns_its_chat_until_the_owners_first_message(
+def _needs_failed_run(
+    db_session: Session, owner: User, *apps: tuple[int, str]
+) -> tuple[ScheduledTaskRun, ChatMessage, list[UUID]]:
+    """A run whose response ended after showing a needed card for each of
+    `apps` (integration id, name)."""
+    run, response = _run_with_response(
+        db_session, _task(db_session, owner), RunStatus.COMPLETE, message="ok"
+    )
+    db_session.flush()
+    cards, _ = offer_apps__no_commit(
+        db_session,
+        chat_session_id=response.chat_session_id,
+        response_id=response.id,
+        tool_call_id="offer",
+        targets=[
+            ConnectTarget(integration_id=integration_id, name=name)
+            for integration_id, name in apps
+        ],
+    )
+    db_session.commit()
+    return run, response, [UUID(card) for card in cards]
+
+
+def _owner_turn(db_session: Session, after: ChatMessage) -> ChatMessage:
+    """The owner's message in the run chat and its response."""
+    question = ChatMessage(
+        chat_session_id=after.chat_session_id,
+        parent_message_id=after.id,
+        message="And the rest?",
+        token_count=3,
+        message_type=MessageType.USER,
+    )
+    db_session.add(question)
+    db_session.flush()
+    response = ChatMessage(
+        chat_session_id=after.chat_session_id,
+        parent_message_id=question.id,
+        message="",
+        token_count=3,
+        message_type=MessageType.ASSISTANT,
+        response_status=RunStatus.COMPLETE,
+    )
+    db_session.add(response)
+    db_session.flush()
+    return response
+
+
+def _synced(db_session: Session, run: ScheduledTaskRun) -> ScheduledTaskRun:
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    db_session.expire_all()
+    return run
+
+
+def test_a_run_records_a_need_whose_card_was_answered_not_now_before_the_sync(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
-    """A hidden follow-up of the run's response is the run's. After the
-    owner's first message, the chat is the owner's: no later response is the
-    run's, a card of the owner's turns does not fail the run, and Connect
-    does not resume the run."""
-    run, response = _run_with_response(
-        db_session, _task(db_session, owner), RunStatus.COMPLETE
+    run, _, [card] = _needs_failed_run(db_session, owner, (11, "Linear"))
+    resolve_question_requests__no_commit(
+        db_session,
+        QuestionOutcome.ANSWERED,
+        question_request_ids=[card],
+        answers=[
+            {"question_id": CONNECT_QUESTION_ID, "option_labels": [NOT_CONNECTED_LABEL]}
+        ],
     )
-    start = datetime.now(timezone.utc) - timedelta(hours=1)
-    response.time_sent = start
+    db_session.commit()
 
-    def message(
-        parent: ChatMessage, message_type: MessageType, minutes: int
-    ) -> ChatMessage:
-        row = ChatMessage(
-            chat_session_id=response.chat_session_id,
-            parent_message_id=parent.id,
-            message="",
-            token_count=0,
-            message_type=message_type,
-            response_status=RunStatus.COMPLETE
-            if message_type == MessageType.ASSISTANT
-            else None,
-            time_sent=start + timedelta(minutes=minutes),
-        )
-        db_session.add(row)
-        db_session.flush()
-        return row
+    _synced(db_session, run)
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    assert run.missing_integration_ids == [11]
 
-    hidden = message(
-        message(response, MessageType.AGENT_RESULTS, 1), MessageType.ASSISTANT, 1
+
+def test_a_run_records_a_need_whose_card_an_owner_turn_replaced_before_the_sync(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    run, response, _ = _needs_failed_run(db_session, owner, (11, "Linear"))
+    offer_apps__no_commit(
+        db_session,
+        chat_session_id=response.chat_session_id,
+        response_id=_owner_turn(db_session, response).id,
+        tool_call_id="again",
+        targets=[ConnectTarget(integration_id=11, name="Linear", proactive=True)],
     )
-    run_card = _connect_card(db_session, hidden)
-    db_session.get_one(QuestionRequest, run_card).created_at = start + timedelta(
-        minutes=1
+    db_session.commit()
+
+    _synced(db_session, run)
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.missing_integration_ids == [11]
+    assert run.error_detail == "Linear"
+
+
+def test_a_run_resumes_once_each_recorded_integration_works(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """Owner turns and the owner's messages during a step do not change the
+    record or the status; Connect resumes the run only once every recorded
+    integration works, and clears the record."""
+    run, response, _ = _needs_failed_run(
+        db_session, owner, (11, "Linear"), (12, "Jira")
     )
+    _synced(db_session, run)
+    assert sorted(run.missing_integration_ids or []) == [11, 12]
     assert run.chat_session_id is not None
     chat_session_id = run.chat_session_id
-    assert get_run_response(db_session, chat_session_id) == hidden
 
-    def failed() -> None:
-        mark_run_status(
-            db_session=db_session,
-            run_id=run.id,
-            status=ScheduledTaskRunStatus.FAILED,
-            error_class=ScheduledTaskErrorClass.NEEDS_INTEGRATION,
+    later = _owner_turn(db_session, response)
+    item_id = str(uuid4())
+    db_session.add(
+        ChatResponseItem(
+            id=item_id,
+            chat_message_id=later.id,
+            step_index=0,
+            message=AssistantMessage(id=item_id, content=[TextContent(text="On it")]),
+            inputs=[
+                AcceptedChatInput(
+                    id="owner", source=InputSource.HUMAN, content="Faster, please"
+                )
+            ],
+            generation_status=ExecutionStatus.COMPLETE,
         )
-        db_session.commit()
-
-    failed()
-    resume_needs_integration_run__no_commit(db_session, chat_session_id)
-    db_session.expire_all()
-    assert run.status == ScheduledTaskRunStatus.RUNNING
-
-    failed()
-    owners = message(message(hidden, MessageType.USER, 2), MessageType.ASSISTANT, 2)
-    _connect_card(db_session, owners, "Jira")
-    message(message(owners, MessageType.AGENT_RESULTS, 3), MessageType.ASSISTANT, 3)
+    )
     db_session.commit()
-    assert get_run_response(db_session, chat_session_id) == hidden
-    resume_needs_integration_run__no_commit(db_session, chat_session_id)
+    assert _synced(db_session, run).status == ScheduledTaskRunStatus.FAILED
+
+    resume_needs_integration_run__no_commit(
+        db_session, chat_session_id, lambda integration_id: integration_id == 11
+    )
+    db_session.commit()
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.FAILED
+    assert sorted(run.missing_integration_ids or []) == [11, 12]
 
-    # Only the run's open needed card fails the run, not the owner's.
-    resolve_question_requests__no_commit(
-        db_session, QuestionOutcome.ANSWERED, question_request_ids=[run_card]
-    )
-    mark_run_status(
-        db_session=db_session, run_id=run.id, status=ScheduledTaskRunStatus.RUNNING
-    )
-    db_session.commit()
-    sync_chat_run__no_commit(db_session, run)
+    resume_needs_integration_run__no_commit(db_session, chat_session_id, lambda _: True)
     db_session.commit()
     db_session.expire_all()
-    assert run.status == ScheduledTaskRunStatus.SUCCEEDED
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+    assert run.missing_integration_ids is None
+
+
+def test_a_run_of_an_earlier_version_resumes_on_any_connect_answer(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    run, _ = _run_with_response(
+        db_session, _task(db_session, owner), RunStatus.COMPLETE
+    )
+    mark_run_status(
+        db_session=db_session,
+        run_id=run.id,
+        status=ScheduledTaskRunStatus.FAILED,
+        error_class=ScheduledTaskErrorClass.NEEDS_INTEGRATION,
+    )
+    db_session.commit()
+    assert run.missing_integration_ids is None
+    assert run.chat_session_id is not None
+
+    resume_needs_integration_run__no_commit(
+        db_session, run.chat_session_id, lambda _: False
+    )
+    db_session.commit()
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.RUNNING

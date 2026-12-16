@@ -77,17 +77,23 @@ A run starts without a check of its integrations. Its chat has the connector
 directory functions, so when it needs an integration of the task that it
 cannot use (the owner must sign in, only an admin can fix the sign-in, or an
 admin turned it off or made it not available), the agent shows a connect card
-in the run's chat and finishes without it. A response that ends while the
-chat has an open card for a needed app (not a proactive one) fails the run
-(`db/chat_connections.py:needed_app_names`, `ScheduledTaskErrorClass.NEEDS_INTEGRATION`,
-its `error_detail` is only the app names; the run history and the chat tool
-build the sentence) and the owner gets one "needs an integration"
-notification; the next fires run as usual. The card stays open in the chat's
-requests dock after the run. Its Connect answer (the card sees the sign-in)
-moves the run back to RUNNING (`resume_needs_integration_run__no_commit`, refused with a
-400 while another run of the task is queued, running or awaiting approval,
-under the task row lock as run-now) and starts the hidden follow-up turn of the
-chat; the run's response is then that follow-up's
+in the run's chat and finishes without it. A response that ends while a
+needed app (not a proactive one) is not connected (its latest card that no
+new offer superseded is open or answered Not now,
+`db/chat_connections.py:unmet_needs`) fails the run
+(`ScheduledTaskErrorClass.NEEDS_INTEGRATION`, its `error_detail` is only the
+app names; the run history and the chat tool build the sentence). The run
+records those integrations (`ScheduledTaskRun.missing_integration_ids`); later
+cards, Not now answers and the owner's messages do not change the record or
+the status. The owner gets one "needs an integration" notification; the next
+fires run as usual. The card stays open in the chat's requests dock after the
+run. A Connect answer in the chat moves the run back to RUNNING once each
+recorded integration works for the owner (`integrations/service.py:signed_in`,
+`resume_needs_integration_run__no_commit`, refused with a 400 while another
+run of the task is queued, running or awaiting approval, under the task row
+lock as run-now), clears the record, and starts the hidden follow-up turn of
+the chat. A run of an earlier version has no record and resumes on any
+Connect answer; the run's response is then that follow-up's
 (`db/scheduled_task.py:get_run_response`: the prompt's response, or a later
 response to a hidden `AGENT_RESULTS` question), and the sync follows it. A
 suspended response with no request that waits for the owner is resuming after

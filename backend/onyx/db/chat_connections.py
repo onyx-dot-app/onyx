@@ -15,14 +15,22 @@ the chat's next turn starts by itself (`follow_up_due`).
 """
 
 from collections.abc import Sequence
-from datetime import datetime
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import String, and_, cast, exists, func, or_, select, type_coerce
+from sqlalchemy import (
+    String,
+    and_,
+    cast,
+    exists,
+    false,
+    func,
+    or_,
+    select,
+    type_coerce,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
-from sqlalchemy.sql.selectable import ScalarSelect
 
 from onyx.configs.constants import MessageType
 from onyx.db.chat import lock_agent
@@ -80,6 +88,8 @@ class ConnectOffer(BaseModel):
     target: ConnectTarget
     # None while the card is open.
     outcome: QuestionOutcome | None
+    # The user answered Connect.
+    connected: bool
 
 
 class Connection(BaseModel):
@@ -104,9 +114,16 @@ def list_offers(db_session: Session, chat_session_id: UUID) -> list[ConnectOffer
             request_id=request_id,
             target=ConnectTarget.model_validate(target),
             outcome=outcome,
+            connected=connected,
         )
-        for request_id, target, outcome in db_session.execute(
-            select(QuestionRequest.id, _TARGET, QuestionRequest.outcome)
+        for request_id, target, outcome, connected in db_session.execute(
+            select(
+                QuestionRequest.id,
+                _TARGET,
+                QuestionRequest.outcome,
+                # An open card has no answers.
+                func.coalesce(_CONNECTED, false()),
+            )
             .where(QuestionRequest.chat_session_id == chat_session_id, _OFFER)
             .order_by(QuestionRequest.created_at, QuestionRequest.id)
         )
@@ -258,30 +275,17 @@ def follow_up_due(db_session: Session, response_id: int) -> bool:
     )
 
 
-def needed_app_names(
-    db_session: Session,
-    chat_session_id: UUID,
-    *,
-    created_before: ScalarSelect[datetime],
-) -> list[str]:
-    """The apps of the chat's open cards that the agent offered because the
-    task needs them (not proactively), by name: the cards created before
-    `created_before`, or each card while it is NULL."""
-    return list(
-        dict.fromkeys(
-            db_session.scalars(
-                select(_TARGET["name"].astext)
-                .where(
-                    QuestionRequest.chat_session_id == chat_session_id,
-                    _OFFER,
-                    QuestionRequest.outcome.is_(None),
-                    _TARGET["proactive"].as_boolean().is_not(True),
-                    or_(
-                        created_before.is_(None),
-                        QuestionRequest.created_at < created_before,
-                    ),
-                )
-                .order_by(QuestionRequest.created_at, QuestionRequest.id)
-            )
-        )
-    )
+def unmet_needs(db_session: Session, chat_session_id: UUID) -> list[ConnectTarget]:
+    """The apps that the chat's agents offered because the task needs them
+    and that the user did not connect, in the order they were offered: for
+    each app, its latest card that no new offer superseded, when that card
+    is needed (not proactive) and open or answered Not now."""
+    latest: dict[str, ConnectOffer] = {}
+    for offer in list_offers(db_session, chat_session_id):
+        if offer.outcome is not QuestionOutcome.CANCELLED:
+            latest[app_id(offer.target)] = offer
+    return [
+        offer.target
+        for offer in latest.values()
+        if not offer.target.proactive and not offer.connected
+    ]
