@@ -816,7 +816,10 @@ needs with their state for the user ([[skills#plugin-upload]]). The plugin page'
 integrations available" (the list row shows the description); a `kind: plugin` page reads `GET /plugins/{id}`
 (`lib/plugins/hooks.ts:usePluginDetail`) for its Skills, Integrations and Hooks tabs
 (the Hooks tab and the upload preview list the hook entries with
-`sections/plugins/PluginHookList.tsx`)
+`sections/plugins/PluginHookList.tsx`; the upload preview and the entry
+dialog of the marketplace confirm step list a bundle's warnings, what Onyx
+skips, as plain muted lines with `PluginWarningList` under a
+`PreviewSection` heading, both in `sections/plugins/`)
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
 SKILL.md and supporting files (`GET /plugins/{id}/preview?path=`, each file

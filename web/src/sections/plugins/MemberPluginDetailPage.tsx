@@ -326,6 +326,7 @@ function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
       id: "chat",
       title: t("skills.chatColumn"),
       width: { weight: 35 },
+      truncate: true,
       cell: (skill) => {
         const name = chatSkillName(pluginId, skill.path);
         return (

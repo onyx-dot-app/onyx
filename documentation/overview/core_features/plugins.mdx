@@ -266,28 +266,29 @@ A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` fi
     Enter the repository as `owner/repo` or as its GitHub URL. To add Anthropic's plugin marketplace, click **Use Anthropic's official marketplace**. If `marketplace.json` is not at the root of the repository, enter the **Folder** that holds `.claude-plugin/marketplace.json`. To use a branch, tag or commit that is not the default branch, enter it in **Branch, Tag or Commit**. Click **Continue**.
   </Step>
   <Step title="Confirm the source and the plugins">
-    Onyx shows the source that it read: the repository, the folder, the branch, tag or commit, and the commit. Below it, Onyx shows each entry with its name, and with its description and version when Onyx has them. An entry that Onyx cannot add also shows a state. For each entry that Onyx can add, **Will install** lists its skills and the integrations that it needs. If Onyx cannot read the marketplace, the form shows the reason. Click **Back** to change the source.
+    Onyx shows the source that it read: the repository, the folder, the branch, tag or commit, and the commit. Below it, a table lists the plugins, ten to a page. Each row shows the name of the plugin, and its description and version when Onyx has them. **Installs** shows how many skills the plugin adds and how many integrations it needs. **Status** shows the state of the entry. Click a row to see the skills, the integrations, and the parts that Onyx skips. If Onyx cannot read the marketplace, the form shows the reason. Click **Back** to change the source.
   </Step>
   <Step title="Add the marketplace">
     Click **Add marketplace**. Onyx adds the marketplace, starts the first sync and opens the marketplace page. The plugins show on the **Plugins** page when the sync is done.
   </Step>
 </Steps>
 
-An entry that Onyx can add shows no state. An entry that Onyx cannot add has one of these states:
+The **Status** column of the confirm step shows one of these states:
 
 | State | What it means |
 | --- | --- |
-| **Cannot install** | Onyx cannot add the entry, for example because its folder is missing or its plugin is not valid. The entry shows the reason. |
-| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run, such as agents, LSP servers or hooks that Onyx skips. The entry says why. |
+| **Will install** | Onyx read the plugin, and the sync adds it. |
+| **With skipped parts** | The sync adds the plugin without some of its parts, for example the commands that use `${CLAUDE_PLUGIN_ROOT}`. Click the row. **Skipped by Onyx** gives the reason for each part. |
+| **Checked during sync** | The confirm step did not build the entry. The entry comes from another GitHub repository or, in a very large marketplace, is past what the confirm step builds. The row shows what `marketplace.json` says about the entry. The sync reads it. |
+| **Cannot install** | Onyx cannot add the entry, for example because its folder is missing or its plugin is not valid. The row shows the reason. |
+| **Not yet supported** | The entry comes from a source that Onyx does not read, such as npm or a Git host that is not GitHub, or the plugin has only parts that Onyx does not run, such as agents, LSP servers or hooks that Onyx skips. The row says why. |
 
-The confirm step also lists entries that it did not build, without a state: entries from another GitHub repository, and, in a very large marketplace, the entries past what the confirm step builds. It shows what `marketplace.json` says about them. The sync reads them.
-
-The confirm step counts the plugins in the marketplace and shows them first, ten to a page. Click **Show N entries that Onyx cannot use** to see the others. If you already added the marketplace, or your organization already gets it, the confirm step says so and you cannot add it again.
+The heading above the table counts the plugins that the sync adds, and the table starts on these plugins. The status filter after the search field starts at **Will install**. Choose **Cannot use** or **All** to see the entries that Onyx cannot add. Choose **With skipped parts** to see only the plugins that have parts that Onyx skips. The search matches the name of an entry and the text under the name. If Onyx can add no entry, the table starts on **All**. If you already added the marketplace, or your organization already gets it, the confirm step says so and you cannot add it again.
 
 <img
   className="rounded-image"
   src="/assets/overview/core_features/plugins/add_marketplace_pages.webp"
-  alt="The confirm step of Add marketplace shows ten plugins of 301, with the page controls under the list"
+  alt="The confirm step of Add marketplace shows ten plugins of 301 in a table, each with what it installs and its status, and the page controls under the rows"
 />
 
 An entry can point to a folder of the same repository, or to another repository on github.com. Onyx reads the same plugin parts as for an [upload](#upload-a-plugin). Onyx follows symbolic links as a checkout of the repository does, if they point to a file or folder in the same repository. A plugin that keeps a link that Onyx cannot follow, or a file name that is not UTF-8 text, is blocked and shows the reason. One sync adds new or changed plugins up to the skill size limit of one user, and stops reading after a time limit. When a limit stops a sync after it read at least one plugin, Onyx starts the next sync on its own. If the marketplace has no new commit, the next sync reads only the plugins that the earlier syncs did not read. A new commit starts the next sync again from the first plugin. The marketplace shows **Syncing** while these syncs run. A plugin that is still not added shows the reason. **Sync now** reads every plugin of the marketplace again. If a sync fails, the marketplace shows the error, and the next sync starts when you click **Sync now**.

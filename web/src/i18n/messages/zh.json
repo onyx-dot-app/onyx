@@ -17263,10 +17263,19 @@
         "failedTitle": "Onyx 无法读取此市场",
         "version": "v{version}",
         "willInstall": "将安装",
-        "skills": "{count, plural, one {技能} other {技能}}：{names}",
-        "showUnusable": "{count, plural, one {显示 # 个 Onyx 无法使用的条目} other {显示 # 个 Onyx 无法使用的条目}}",
-        "hideUnusable": "隐藏 Onyx 无法使用的条目",
-        "remoteSource": "来自 {repository}"
+        "remoteSource": "来自 {repository}",
+        "tableLabel": "插件",
+        "search": "搜索插件",
+        "noMatches": "没有与搜索匹配的插件。",
+        "pluginColumn": "插件",
+        "installsColumn": "安装内容",
+        "installs": "{skills, plural, =0 {} other {# 个技能}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} other {# 个集成}}",
+        "withSkippedParts": "有跳过的部分",
+        "cannotUse": "无法使用",
+        "checkedDuringSync": "同步时检查",
+        "openDetails": "显示 {name} 的详情",
+        "skippedByOnyx": "Onyx 跳过的内容",
+        "close": "关闭"
       },
       "add": {
         "menuItem": "添加市场",

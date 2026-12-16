@@ -17263,10 +17263,19 @@
         "failedTitle": "Onyx kann dieses Marketplace nicht lesen",
         "version": "v{version}",
         "willInstall": "Wird installiert",
-        "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
-        "showUnusable": "{count, plural, one {# Eintrag anzeigen, den Onyx nicht verwenden kann} other {# Einträge anzeigen, die Onyx nicht verwenden kann}}",
-        "hideUnusable": "Einträge ausblenden, die Onyx nicht verwenden kann",
-        "remoteSource": "Aus {repository}"
+        "remoteSource": "Aus {repository}",
+        "tableLabel": "Plugins",
+        "search": "Plugins durchsuchen",
+        "noMatches": "Keine Plugins passen zu Ihrer Suche.",
+        "pluginColumn": "Plugin",
+        "installsColumn": "Installiert",
+        "installs": "{skills, plural, =0 {} one {# Skill} other {# Skills}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} one {# Integration} other {# Integrationen}}",
+        "withSkippedParts": "Mit übersprungenen Teilen",
+        "cannotUse": "Nicht verwendbar",
+        "checkedDuringSync": "Prüfung bei der Synchronisierung",
+        "openDetails": "Details zu {name} anzeigen",
+        "skippedByOnyx": "Von Onyx übersprungen",
+        "close": "Schließen"
       },
       "add": {
         "menuItem": "Marketplace hinzufügen",

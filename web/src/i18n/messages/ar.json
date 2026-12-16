@@ -17263,10 +17263,19 @@
         "failedTitle": "لا يستطيع Onyx قراءة هذا السوق",
         "version": "v{version}",
         "willInstall": "سيتم تثبيتها",
-        "skills": "{count, plural, one {المهارة} other {المهارات}}: {names}",
-        "showUnusable": "{count, plural, one {إظهار # إدخال لا يمكن لـ Onyx استخدامه} other {إظهار # إدخالات لا يمكن لـ Onyx استخدامها}}",
-        "hideUnusable": "إخفاء الإدخالات التي لا يمكن لـ Onyx استخدامها",
-        "remoteSource": "من {repository}"
+        "remoteSource": "من {repository}",
+        "tableLabel": "الإضافات",
+        "search": "البحث في الإضافات",
+        "noMatches": "لا توجد إضافات تطابق البحث.",
+        "pluginColumn": "الإضافة",
+        "installsColumn": "ما سيُثبَّت",
+        "installs": "{skills, plural, =0 {} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} one {تكامل واحد} two {تكاملان} few {# تكاملات} many {# تكاملًا} other {# تكامل}}",
+        "withSkippedParts": "مع أجزاء متخطّاة",
+        "cannotUse": "لا يمكن استخدامها",
+        "checkedDuringSync": "يُفحص أثناء المزامنة",
+        "openDetails": "عرض تفاصيل {name}",
+        "skippedByOnyx": "ما تخطّاه Onyx",
+        "close": "إغلاق"
       },
       "add": {
         "menuItem": "إضافة سوق",

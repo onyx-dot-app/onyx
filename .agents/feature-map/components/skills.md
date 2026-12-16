@@ -101,8 +101,12 @@
   and install settings change in Onyx; a personal one has neither. On the web, the Plugins tab Add menu
   (`sections/customize/AddSkillMenu.tsx`) has Add marketplace
   (`sections/marketplaces/AddMarketplaceForm.tsx`: source, then a confirm
-  step with the resolved source, each entry's Will install list, and each
-  `CHECKED_DURING_SYNC` entry with what the marketplace file says about it). On the
+  step with the resolved source and a table of the entries,
+  `sections/marketplaces/MarketplacePreview.tsx`, with a search and a status
+  filter. A row shows what the entry installs and one status badge; a
+  `CHECKED_DURING_SYNC` entry shows what the marketplace file says about it. A
+  row with skills, needed integrations, another repository or warnings opens
+  its details in `MarketplacePreviewEntryModal`, in the same folder). On the
   Customize tab the marketplaces are subpages
   (`sections/marketplaces/MarketplacesPages.tsx`), opened by the Manage
   marketplaces button at the end of the Plugins source pills (the Plugins
@@ -138,8 +142,9 @@
   plugins it deletes; Sync now and Replace login only with create:plugins).
   Members see
   company marketplaces read-only (`can_manage` false: no row menu, no Sync
-  now). The confirm step asks for the type before the entries and lists ready
-  entries first; the others fold behind one button. On the Plugins tab
+  now). The confirm step asks for the type before the entries. Its table
+  starts on the entries that the sync adds, which the heading counts; the
+  status filter shows the others, and all entries when the sync adds none. On the Plugins tab
   (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin is
   in its company marketplace's section (`lib/customize/skills.ts:skillSection`).
   The plugin page
@@ -1233,7 +1238,10 @@ publishes.
     that name is taken). The bundle refuses two skills of one name, command
     skills included (a skill named command-review next to
     the command file review.md), as
-    `uq_plugin_skill_version_name` does. The hook config
+    `uq_plugin_skill_version_name` does. Onyx skips a command that uses
+    `CLAUDE_PLUGIN_ROOT`, and all such commands of a plugin share one warning
+    that names them (`skills/plugin_commands.py:command_skill_files`); each
+    other skipped command has a warning of its own. The hook config
     (the bundle's hooks.json and plugin.json `hooks`, Claude Code hook spec) is
     read by `skills/plugin_hooks.py:read_plugin_hooks` into
     `plugin_version.hooks`: every entry, with `unsupported_reason` for one
@@ -1534,7 +1542,7 @@ publishes.
     current plugins. Its local entries get the statuses that a sync stores.
     Remote entries, and local ones past the budget, come back
     `CHECKED_DURING_SYNC` with what the marketplace file says about them. The web counts them with the ready
-    entries in one "{name}: N plugins to add" line, without a badge.
+    entries in one "{name}: N plugins to add" line, with the badge Checked during sync.
     `utils/github.py:_with_github_retries`
     runs each whole GitHub operation (a lookup, or an archive download with
     its login fallback and body read) again after a transient failure: 429,

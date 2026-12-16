@@ -374,6 +374,46 @@ test("a plugin with hooks lists each hook and why Onyx skips one", async () => {
   ).toBeInTheDocument();
 });
 
+test("the preview lists what Onyx skips as plain muted text", async () => {
+  const skillWarning =
+    "The folder skills/rev holds the skill 'review'. Onyx uses the name 'review'.";
+  const commandsWarning =
+    "Onyx skips 13 commands that use the plugin's files through CLAUDE_PLUGIN_ROOT, because Onyx does not give commands those files: modernize, modernize-assess.";
+  // The server can give one sentence two times.
+  const repeatedWarning =
+    "Onyx skips a 'skills' value that is not a folder path.";
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": () =>
+      preview({
+        skills: [
+          {
+            path: "skills/rev",
+            name: "review",
+            description: "Review a diff.",
+            warnings: [skillWarning],
+          },
+        ],
+        warnings: [commandsWarning, repeatedWarning, repeatedWarning],
+      }),
+  });
+  renderModal();
+  await choose(zip("review-kit.zip"));
+
+  expect(await screen.findByText("Warnings")).toBeInTheDocument();
+  const lines = [
+    screen.getByText(skillWarning),
+    screen.getByText(commandsWarning),
+    ...screen.getAllByText(repeatedWarning),
+  ];
+  expect(lines).toHaveLength(4);
+  for (const line of lines) {
+    expect(line).toHaveClass("text-text-03");
+    expect(line.className).not.toMatch(/status-(warning|error)/);
+  }
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
 test("a zip with the files of the current version says it changes nothing", async () => {
   mockFetch({
     "/api/integrations": [],

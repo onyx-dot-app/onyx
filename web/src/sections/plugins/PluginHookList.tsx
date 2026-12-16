@@ -37,6 +37,7 @@ export default function PluginHookList({
         id: "event",
         title: t("columns.event"),
         width: { weight: 24 },
+        truncate: true,
         cell: ({ hook }) => (
           <Section gap={0} alignItems="start" height="auto">
             <Text
@@ -65,6 +66,7 @@ export default function PluginHookList({
         id: "command",
         title: t("columns.command"),
         width: { weight: 56 },
+        truncate: true,
         cell: ({ hook }) => (
           <Section gap={0} alignItems="start" height="auto">
             {hook.arguments ? (
