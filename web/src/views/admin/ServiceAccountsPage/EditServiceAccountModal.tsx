@@ -16,14 +16,14 @@ import {
   addUserToGroup,
   removeUserFromGroup,
 } from "@/views/admin/UsersPage/svc";
-import type { APIKey } from "@/views/admin/ServiceAccountsPage/types";
+import type { ApiKeyDescriptor } from "@onyx-ai/shared/api";
 import { cn } from "@opal/utils";
 
 const setsAreEqual = (a: Set<number>, b: Set<number>): boolean =>
   a.size === b.size && Array.from(a).every((value) => b.has(value));
 
 interface EditServiceAccountModalProps {
-  apiKey: APIKey;
+  apiKey: ApiKeyDescriptor;
   onClose: () => void;
   onMutate: () => void;
 }

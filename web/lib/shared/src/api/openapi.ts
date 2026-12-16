@@ -12502,6 +12502,12 @@ export interface components {
              * @default []
              */
             group_ids: number[];
+            /** Restrict Personas */
+            restrict_personas?: boolean | null;
+            /** Allowed Persona Ids */
+            allowed_persona_ids?: number[] | null;
+            /** Can Read Chat History */
+            can_read_chat_history?: boolean | null;
         };
         /**
          * AbridgedSearchDoc
@@ -12898,6 +12904,21 @@ export interface components {
             api_key_name?: string | null;
             /** Groups */
             groups: components["schemas"]["UserGroupInfo"][];
+            /**
+             * Restrict Personas
+             * @default false
+             */
+            restrict_personas: boolean;
+            /**
+             * Allowed Persona Ids
+             * @default []
+             */
+            allowed_persona_ids: number[];
+            /**
+             * Can Read Chat History
+             * @default true
+             */
+            can_read_chat_history: boolean;
             /**
              * User Id
              * Format: uuid

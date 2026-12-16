@@ -7620,6 +7620,22 @@
           "unexpectedError": "An unexpected error occurred.",
           "updateFailed": "Error updating service account - {detail}",
           "updated": "Successfully updated service account!"
+        },
+        "publicKeyHint": "A key in public HTML, such as a website widget, should allow only the widget's agent and turn chat history off.",
+        "agents": {
+          "restrict": {
+            "title": "Restrict to Specific Agents",
+            "description": "The key can chat only with the agents you pick. Its chats use only the agent's search tool."
+          },
+          "select": {
+            "title": "Allowed Agents",
+            "placeholder": "Pick agents"
+          },
+          "required": "Pick at least one agent"
+        },
+        "chatHistory": {
+          "title": "Can Read Chat History",
+          "description": "When this is off, the key cannot list or search its chats. It can still open a chat by its ID."
         }
       },
       "keyModal": {
@@ -7688,7 +7704,11 @@
           "tooltip": "More"
         },
         "name": {
-          "unnamed": "Unnamed"
+          "unnamed": "Unnamed",
+          "restrictedBadge": {
+            "label": "Restricted",
+            "tooltip": "This key can chat only with specific agents."
+          }
         },
         "regenerateButton": {
           "tooltip": "Regenerate"

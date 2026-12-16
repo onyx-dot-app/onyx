@@ -7620,6 +7620,22 @@
           "unexpectedError": "Ocorreu um erro inesperado.",
           "updateFailed": "Erro ao atualizar a conta de serviço - {detail}",
           "updated": "Conta de serviço atualizada com sucesso!"
+        },
+        "publicKeyHint": "Uma chave em HTML público, como um widget de site, deve permitir apenas o agente do widget e desativar o histórico de chats.",
+        "agents": {
+          "restrict": {
+            "title": "Restringir a agentes específicos",
+            "description": "A chave só pode conversar com os agentes escolhidos. Os chats dela usam apenas a ferramenta de busca do agente."
+          },
+          "select": {
+            "title": "Agentes permitidos",
+            "placeholder": "Escolha agentes"
+          },
+          "required": "Escolha pelo menos um agente"
+        },
+        "chatHistory": {
+          "title": "Pode ler o histórico de chats",
+          "description": "Quando desativado, a chave não pode listar nem pesquisar seus chats. Ela ainda pode abrir um chat pelo ID."
         }
       },
       "keyModal": {
@@ -7688,7 +7704,11 @@
           "tooltip": "Mais"
         },
         "name": {
-          "unnamed": "Sem nome"
+          "unnamed": "Sem nome",
+          "restrictedBadge": {
+            "label": "Restrita",
+            "tooltip": "Esta chave só pode conversar com agentes específicos."
+          }
         },
         "regenerateButton": {
           "tooltip": "Regenerar"

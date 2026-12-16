@@ -7620,6 +7620,22 @@
           "unexpectedError": "Une erreur inattendue est survenue.",
           "updateFailed": "Erreur lors de la mise à jour du compte de service : {detail}",
           "updated": "Compte de service mis à jour avec succès !"
+        },
+        "publicKeyHint": "Une clé dans du HTML public, comme un widget de site web, doit autoriser uniquement l'agent du widget et désactiver l'historique des chats.",
+        "agents": {
+          "restrict": {
+            "title": "Limiter à des agents précis",
+            "description": "La clé peut discuter uniquement avec les agents choisis. Ses chats utilisent uniquement l'outil de recherche de l'agent."
+          },
+          "select": {
+            "title": "Agents autorisés",
+            "placeholder": "Choisir des agents"
+          },
+          "required": "Choisissez au moins un agent"
+        },
+        "chatHistory": {
+          "title": "Peut lire l'historique des chats",
+          "description": "Si cette option est désactivée, la clé ne peut pas lister ni rechercher ses chats. Elle peut toujours ouvrir un chat par son ID."
         }
       },
       "keyModal": {
@@ -7688,7 +7704,11 @@
           "tooltip": "Plus"
         },
         "name": {
-          "unnamed": "Sans nom"
+          "unnamed": "Sans nom",
+          "restrictedBadge": {
+            "label": "Limitée",
+            "tooltip": "Cette clé peut discuter uniquement avec des agents précis."
+          }
         },
         "regenerateButton": {
           "tooltip": "Régénérer"

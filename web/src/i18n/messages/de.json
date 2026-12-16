@@ -7620,6 +7620,22 @@
           "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten.",
           "updateFailed": "Fehler beim Aktualisieren des Dienstkontos - {detail}",
           "updated": "Dienstkonto erfolgreich aktualisiert!"
+        },
+        "publicKeyHint": "Ein Schlüssel in öffentlichem HTML, zum Beispiel in einem Website-Widget, sollte nur den Agenten des Widgets erlauben und den Chatverlauf ausschalten.",
+        "agents": {
+          "restrict": {
+            "title": "Auf bestimmte Agenten beschränken",
+            "description": "Der Schlüssel kann nur mit den ausgewählten Agenten chatten. Seine Chats verwenden nur das Suchwerkzeug des Agenten."
+          },
+          "select": {
+            "title": "Erlaubte Agenten",
+            "placeholder": "Agenten auswählen"
+          },
+          "required": "Wählen Sie mindestens einen Agenten aus"
+        },
+        "chatHistory": {
+          "title": "Darf Chatverlauf lesen",
+          "description": "Wenn dies aus ist, kann der Schlüssel seine Chats nicht auflisten oder durchsuchen. Er kann einen Chat weiterhin über seine ID öffnen."
         }
       },
       "keyModal": {
@@ -7688,7 +7704,11 @@
           "tooltip": "Mehr"
         },
         "name": {
-          "unnamed": "Ohne Namen"
+          "unnamed": "Ohne Namen",
+          "restrictedBadge": {
+            "label": "Beschränkt",
+            "tooltip": "Dieser Schlüssel kann nur mit bestimmten Agenten chatten."
+          }
         },
         "regenerateButton": {
           "tooltip": "Neu erzeugen"
