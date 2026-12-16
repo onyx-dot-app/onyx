@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "채팅 헤더 텍스트"
       },
+      "colors": {
+        "accent": {
+          "description": "버튼과 로고를 채우고 링크와 선택한 항목에 색을 입힙니다. 읽기 쉽도록 Onyx가 필요에 따라 더 밝게 또는 어둡게 조정합니다.",
+          "label": "강조 색상"
+        },
+        "base": {
+          "description": "페이지 배경입니다. 모든 표면, 테두리, 텍스트 색조가 이 색상에서 만들어집니다. 라이트 모드는 밝은 기본 색상을, 다크 모드는 어두운 기본 색상을 선택한 그대로 표시합니다. 다른 모드에서는 색조를 유지합니다.",
+          "label": "기본 색상"
+        },
+        "contrast": {
+          "description": "텍스트와 배경의 차이입니다. 가장 낮은 설정에서도 텍스트는 읽기 쉽게 유지됩니다.",
+          "label": "대비"
+        },
+        "enterpriseTooltip": "테마 색상은 Enterprise 플랜 기능입니다.",
+        "picker": {
+          "tooltip": "색상 선택"
+        },
+        "previewMode": {
+          "dark": "다크",
+          "description": "이 페이지를 라이트 모드 또는 다크 모드로 표시합니다. 내 모드 설정은 바뀌지 않습니다.",
+          "label": "미리보기 모드",
+          "light": "라이트"
+        }
+      },
       "consent": {
         "description": "사용자가 애플리케이션에 액세스하기 전에 알림을 읽고 동의하도록 요구합니다.",
         "label": "알림 동의 필수"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "알림 동의 문구는 필수입니다",
+          "invalidHexColor": "#990000 같은 16진수 색상을 입력하세요",
           "invalidUrl": "유효한 URL이어야 합니다",
           "maxChars": "최대 {count}자",
           "noticeContentRequired": "알림 내용은 필수입니다",

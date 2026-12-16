@@ -11,12 +11,15 @@ import {
   InputSwitch,
   Tabs,
   Badge,
+  Popover,
+  Text,
 } from "@opal/components";
 import Preview from "@/app/ee/admin/theme/Preview";
 import CharacterCount from "@/refresh-components/CharacterCount";
 import { InputImage } from "@opal/components";
 import { Disabled } from "@opal/core";
 import { useFormikContext } from "formik";
+import { useTheme } from "next-themes";
 import {
   forwardRef,
   useEffect,
@@ -26,10 +29,22 @@ import {
   useState,
 } from "react";
 import type { PreviewHighlightTarget } from "./Preview";
-import { SvgEdit } from "@opal/icons";
+import { SvgEdit, SvgMoon, SvgSun } from "@opal/icons";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { PlanTag } from "@/lib/tiers/components";
+import { Section } from "@opal/layouts";
+import { ThemeColorsStyle } from "@/lib/settings/components";
+import {
+  DEFAULT_CONTRAST,
+  MAX_CONTRAST,
+  MIN_CONTRAST,
+  isHexColor,
+  themeColorsOf,
+} from "@/lib/settings/themeColors";
+import { PaneSlider } from "@/sections/model-selector/setting-controls";
+import { HexColorPicker } from "react-colorful";
+import type { IconProps, RichStr } from "@opal/types";
 
 interface AppearanceThemeSettingsProps {
   selectedLogo: File | null;
@@ -74,6 +89,8 @@ export const AppearanceThemeSettings = forwardRef<
   const noticeContentInputRef = useRef<HTMLTextAreaElement>(null);
   const consentPromptTextAreaRef = useRef<HTMLTextAreaElement>(null);
   const customHelpLinkUrlInputRef = useRef<HTMLInputElement>(null);
+  const baseColorInputRef = useRef<HTMLInputElement>(null);
+  const accentColorInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementHeaderInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementContentInputRef = useRef<HTMLTextAreaElement>(null);
   const prevShowFirstVisitNoticeRef = useRef<boolean>(
@@ -110,6 +127,8 @@ export const AppearanceThemeSettings = forwardRef<
       // Focus on the first field with an error, in priority order
       const fieldRefs = [
         { name: "application_name", ref: applicationNameInputRef },
+        { name: "theme_base_color", ref: baseColorInputRef },
+        { name: "theme_accent_color", ref: accentColorInputRef },
         { name: "custom_greeting_message", ref: greetingMessageInputRef },
         { name: "custom_header_content", ref: headerContentInputRef },
         {
@@ -362,6 +381,30 @@ export const AppearanceThemeSettings = forwardRef<
           </div>
         </FormField>
       </div>
+
+      <LiveThemePreview />
+      <Section flexDirection="row" alignItems="start" gap={2}>
+        <ThemeColorField
+          name="theme_base_color"
+          label={t("colors.base.label")}
+          description={t("colors.base.description")}
+          placeholder="#ffffff"
+          inputRef={baseColorInputRef}
+          enterpriseTier={enterpriseTier}
+        />
+        <ThemeColorField
+          name="theme_accent_color"
+          label={t("colors.accent.label")}
+          description={t("colors.accent.description")}
+          placeholder="#1c1c1c"
+          inputRef={accentColorInputRef}
+          enterpriseTier={enterpriseTier}
+        />
+      </Section>
+      <Section flexDirection="row" alignItems="start" gap={2}>
+        <ThemeContrastField enterpriseTier={enterpriseTier} />
+        <ThemeModePreviewField />
+      </Section>
 
       <Divider />
 
@@ -835,3 +878,203 @@ export const AppearanceThemeSettings = forwardRef<
     </div>
   );
 });
+
+function SvgColorSwatch({ size, ...props }: IconProps) {
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} {...props}>
+      <rect
+        x="1"
+        y="1"
+        width="14"
+        height="14"
+        rx="3"
+        fill="var(--swatch-color)"
+        stroke="var(--border-02)"
+      />
+    </svg>
+  );
+}
+
+interface ThemeValues {
+  theme_base_color: string;
+  theme_accent_color: string;
+  theme_contrast: number | null;
+}
+
+// Renders after the saved theme's style tag, so the unsaved values win. It
+// writes every token, so a cleared field shows stock and not the saved value.
+function LiveThemePreview() {
+  const { values } = useFormikContext<ThemeValues>();
+  return <ThemeColorsStyle colors={themeColorsOf(values)} complete />;
+}
+
+type ThemeMode = "light" | "dark";
+
+function applyMode(mode: ThemeMode) {
+  const root = document.documentElement;
+  root.classList.toggle("dark", mode === "dark");
+  root.classList.toggle("light", mode === "light");
+  root.style.colorScheme = mode;
+}
+
+// Previews either mode without changing the admin's own setting. A change of
+// the admin's mode (such as an OS switch) reapplies the preview over it.
+function ThemeModePreviewField() {
+  const t = useTranslations("admin.theme");
+  const { resolvedTheme } = useTheme();
+  const [preview, setPreview] = useState<ThemeMode | null>(null);
+  const userMode: ThemeMode = resolvedTheme === "dark" ? "dark" : "light";
+  // Declared before the preview effect so cleanup restores the latest mode.
+  const userModeRef = useRef(userMode);
+  useEffect(() => {
+    userModeRef.current = userMode;
+  }, [userMode]);
+
+  useEffect(() => {
+    if (!preview) return;
+    applyMode(preview);
+    return () => applyMode(userModeRef.current);
+  }, [preview, userMode]);
+
+  const mode: ThemeMode = preview ?? userMode;
+  return (
+    <FormField state="idle" className="flex-1">
+      <FormField.Label>{t("colors.previewMode.label")}</FormField.Label>
+      <FormField.Control>
+        <Tabs
+          value={mode}
+          onValueChange={(value) =>
+            setPreview(value === "dark" ? "dark" : "light")
+          }
+        >
+          <Tabs.List>
+            <Tabs.Trigger value="light" icon={SvgSun}>
+              {t("colors.previewMode.light")}
+            </Tabs.Trigger>
+            <Tabs.Trigger value="dark" icon={SvgMoon}>
+              {t("colors.previewMode.dark")}
+            </Tabs.Trigger>
+          </Tabs.List>
+        </Tabs>
+      </FormField.Control>
+      <FormField.Description>
+        {t("colors.previewMode.description")}
+      </FormField.Description>
+    </FormField>
+  );
+}
+
+interface ThemeContrastFieldProps {
+  enterpriseTier: boolean;
+}
+
+function ThemeContrastField({ enterpriseTier }: ThemeContrastFieldProps) {
+  const t = useTranslations("admin.theme");
+  const { values, setFieldValue } = useFormikContext<ThemeValues>();
+  return (
+    <FormField state="idle" className="flex-1">
+      <FormField.Label>
+        {t("colors.contrast.label")}
+        {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
+      </FormField.Label>
+      <PaneSlider
+        value={values.theme_contrast ?? DEFAULT_CONTRAST}
+        min={MIN_CONTRAST}
+        max={MAX_CONTRAST}
+        step={1}
+        disabled={!enterpriseTier}
+        aria-label={t("colors.contrast.label")}
+        onValueChange={(value) => setFieldValue("theme_contrast", value)}
+      />
+      <FormField.Description>
+        {t("colors.contrast.description")}
+      </FormField.Description>
+    </FormField>
+  );
+}
+
+interface ThemeColorFieldProps {
+  name: "theme_base_color" | "theme_accent_color";
+  label: string | RichStr;
+  description: string | RichStr;
+  placeholder: string;
+  inputRef: React.Ref<HTMLInputElement>;
+  enterpriseTier: boolean;
+}
+
+function ThemeColorField({
+  name,
+  label,
+  description,
+  placeholder,
+  inputRef,
+  enterpriseTier,
+}: ThemeColorFieldProps) {
+  const t = useTranslations("admin.theme");
+  const { values, errors, setFieldValue } = useFormikContext<ThemeValues>();
+  const value = values[name];
+  const error = errors[name];
+  // An empty or invalid field shows the light-mode stock color.
+  const shownColor = isHexColor(value) ? value : placeholder;
+  const swatchStyle: React.CSSProperties & Record<"--swatch-color", string> = {
+    "--swatch-color": shownColor,
+  };
+
+  return (
+    <FormField state={error ? "error" : "idle"} className="flex-1">
+      <FormField.Label>
+        <Text font="main-ui-action" color="inherit">
+          {label}
+        </Text>
+        {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
+      </FormField.Label>
+      <FormField.Control asChild>
+        <InputTypeIn
+          ref={inputRef}
+          data-label={`${name}-input`}
+          monospace
+          clearButton
+          placeholder={placeholder}
+          tooltip={enterpriseTier ? undefined : t("colors.enterpriseTooltip")}
+          variant={!enterpriseTier ? "disabled" : error ? "error" : undefined}
+          leftChildren={
+            <div style={swatchStyle}>
+              <Popover>
+                <Popover.Trigger asChild>
+                  <Button
+                    icon={SvgColorSwatch}
+                    prominence="internal"
+                    size="sm"
+                    disabled={!enterpriseTier}
+                    tooltip={t("colors.picker.tooltip")}
+                    aria-label={t("colors.picker.tooltip")}
+                  />
+                </Popover.Trigger>
+                <Popover.Content
+                  align="start"
+                  padding={2}
+                  // A click here bubbles through the portal to the field, which
+                  // would take focus and close the picker mid-drag.
+                  onClick={(event) => event.preventDefault()}
+                >
+                  <HexColorPicker
+                    color={shownColor}
+                    onChange={(color) => setFieldValue(name, color)}
+                  />
+                </Popover.Content>
+              </Popover>
+            </div>
+          }
+          value={value}
+          onChange={(e) => setFieldValue(name, e.target.value.trim())}
+        />
+      </FormField.Control>
+      <FormField.Description>
+        <Text font="secondary-body" color="inherit">
+          {description}
+        </Text>
+      </FormField.Description>
+      <FormField.Message messages={{ error }} />
+    </FormField>
+  );
+}

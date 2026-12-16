@@ -1,3 +1,4 @@
+import re
 from enum import Enum
 from typing import Any, List
 from urllib.parse import urlparse
@@ -63,6 +64,12 @@ APPEARANCE_FIELD_MAX_LENGTHS: dict[str, int] = {
 }
 
 
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+THEME_COLOR_FIELDS: set[str] = {"theme_base_color", "theme_accent_color"}
+THEME_FIELDS: set[str] = THEME_COLOR_FIELDS | {"theme_contrast"}
+
+
 class EnterpriseSettings(BaseModel):
     """General settings that only apply to the Enterprise Edition of Onyx
 
@@ -104,6 +111,19 @@ class EnterpriseSettings(BaseModel):
 
     custom_help_link_url: str | None = None
     custom_help_link_label: str | None = None
+
+    theme_base_color: str | None = None
+    theme_accent_color: str | None = None
+    theme_contrast: int | None = Field(default=None, ge=0, le=100)
+
+    @field_validator(*THEME_COLOR_FIELDS)
+    @classmethod
+    def _validate_theme_color(cls, v: str | None) -> str | None:
+        if not v:
+            return None
+        if not _HEX_COLOR.fullmatch(v):
+            raise ValueError("Theme colors must be hex colors such as #990000")
+        return v.lower()
 
     @field_validator("custom_help_link_url")
     @classmethod

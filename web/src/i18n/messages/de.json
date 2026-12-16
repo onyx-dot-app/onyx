@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "Text der Chat-Kopfzeile"
       },
+      "colors": {
+        "accent": {
+          "description": "Füllt Schaltflächen und das Logo und färbt Links und ausgewählte Elemente. Onyx macht die Farbe bei Bedarf heller oder dunkler, damit sie lesbar bleibt.",
+          "label": "Akzentfarbe"
+        },
+        "base": {
+          "description": "Der Seitenhintergrund. Alle Flächen, Rahmen und Textfarben werden daraus erzeugt. Der helle Modus zeigt eine helle Basisfarbe wie gewählt, der dunkle Modus eine dunkle. Der andere Modus behält den Farbton.",
+          "label": "Basisfarbe"
+        },
+        "contrast": {
+          "description": "Wie stark sich der Text vom Hintergrund abhebt. Auch die niedrigste Stufe hält den Text lesbar.",
+          "label": "Kontrast"
+        },
+        "enterpriseTooltip": "Designfarben sind eine Funktion des Enterprise-Plans.",
+        "picker": {
+          "tooltip": "Farbe auswählen"
+        },
+        "previewMode": {
+          "dark": "Dunkel",
+          "description": "Zeigt diese Seite im hellen oder dunklen Modus. Ihre eigene Moduseinstellung ändert sich nicht.",
+          "label": "Vorschaumodus",
+          "light": "Hell"
+        }
+      },
       "consent": {
         "description": "Verlangt, dass der Benutzer den Hinweis liest und ihm zustimmt, bevor er auf die Anwendung zugreift.",
         "label": "Zustimmung zum Hinweis verlangen"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "Zustimmungsaufforderung zum Hinweis ist erforderlich",
+          "invalidHexColor": "Geben Sie eine Hex-Farbe wie #990000 ein",
           "invalidUrl": "Muss eine gültige URL sein",
           "maxChars": "Maximal {count} Zeichen",
           "noticeContentRequired": "Hinweis-Inhalt ist erforderlich",

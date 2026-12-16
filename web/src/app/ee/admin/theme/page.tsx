@@ -16,6 +16,11 @@ import * as Yup from "yup";
 import { EnterpriseSettings } from "@/lib/settings/types";
 import useSWR, { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import {
+  MAX_CONTRAST,
+  MIN_CONTRAST,
+  isHexColor,
+} from "@/lib/settings/themeColors";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { AdminBanner } from "@/lib/banner/interfaces";
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
@@ -99,6 +104,14 @@ export default function ThemePage() {
 
   const maxCharsMessage = (count: number) =>
     t("page.validation.maxChars", { count });
+
+  const hexColorSchema = Yup.string()
+    .nullable()
+    .test(
+      "hex-color",
+      t("page.validation.invalidHexColor"),
+      (value) => !value || isHexColor(value)
+    );
 
   const validationSchema = Yup.object().shape({
     application_name: Yup.string()
@@ -191,6 +204,9 @@ export default function ThemePage() {
               Yup.string().url().isValidSync(value)
           ),
       }),
+    theme_base_color: hexColorSchema,
+    theme_accent_color: hexColorSchema,
+    theme_contrast: Yup.number().nullable().min(MIN_CONTRAST).max(MAX_CONTRAST),
     system_announcement_enabled: Yup.boolean().nullable(),
     system_announcement_header: Yup.string()
       .trim()
@@ -244,6 +260,9 @@ export default function ThemePage() {
         custom_help_link_url: enterpriseSettings?.custom_help_link_url || "",
         custom_help_link_label:
           enterpriseSettings?.custom_help_link_label || "",
+        theme_base_color: enterpriseSettings?.theme_base_color || "",
+        theme_accent_color: enterpriseSettings?.theme_accent_color || "",
+        theme_contrast: enterpriseSettings?.theme_contrast ?? null,
         system_announcement_enabled: !!currentBanner,
         system_announcement_header: currentBanner?.title || "",
         system_announcement_content: currentBanner?.content || "",
@@ -294,6 +313,9 @@ export default function ThemePage() {
           consent_screen_prompt: values.consent_screen_prompt || null,
           custom_help_link_url: values.custom_help_link_url?.trim() || null,
           custom_help_link_label: values.custom_help_link_label?.trim() || null,
+          theme_base_color: values.theme_base_color || null,
+          theme_accent_color: values.theme_accent_color || null,
+          theme_contrast: values.theme_contrast,
         });
 
         // Only touch the banner after the settings save succeeds, and only when

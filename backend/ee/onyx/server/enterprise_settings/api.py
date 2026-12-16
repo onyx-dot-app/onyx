@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from ee.onyx.db.scim import ScimDAL
 from ee.onyx.db.user_tenant_mapping import resolve_tenant_id
 from ee.onyx.server.enterprise_settings.models import (
+    THEME_FIELDS,
     AnalyticsScriptUpload,
     EnterpriseSettings,
 )
@@ -197,8 +198,8 @@ def admin_ee_put_settings(
     settings: EnterpriseSettings,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> None:
-    # Custom help link is Enterprise-only. Enforced here so a crafted request
-    # cannot bypass the disabled field in the UI.
+    # Enforced here so a crafted request cannot bypass the disabled fields in
+    # the UI.
     if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         existing = load_settings()
         if (
@@ -208,6 +209,13 @@ def admin_ee_put_settings(
             raise OnyxError(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
                 "Custom help link requires the Enterprise plan.",
+            )
+        if settings.model_dump(include=THEME_FIELDS) != existing.model_dump(
+            include=THEME_FIELDS
+        ):
+            raise OnyxError(
+                OnyxErrorCode.FEATURE_NOT_AVAILABLE,
+                "Theme settings require the Enterprise plan.",
             )
 
     store_settings(settings)

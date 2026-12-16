@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "Texto del encabezado del chat"
       },
+      "colors": {
+        "accent": {
+          "description": "Rellena los botones y el logotipo, y colorea los enlaces y los elementos seleccionados. Onyx lo aclara u oscurece cuando hace falta para que siga siendo legible.",
+          "label": "Color de acento"
+        },
+        "base": {
+          "description": "El fondo de la página. Todas las superficies, bordes y tonos de texto se generan a partir de él. El modo claro muestra una base clara tal como se eligió y el modo oscuro una oscura. El otro modo conserva su tono.",
+          "label": "Color base"
+        },
+        "contrast": {
+          "description": "Cuánto se separa el texto del fondo. El ajuste más bajo mantiene el texto legible.",
+          "label": "Contraste"
+        },
+        "enterpriseTooltip": "Los colores del tema son una función del plan Enterprise.",
+        "picker": {
+          "tooltip": "Elegir un color"
+        },
+        "previewMode": {
+          "dark": "Oscuro",
+          "description": "Muestra esta página en modo claro u oscuro. Tu propia configuración de modo no cambia.",
+          "label": "Modo de vista previa",
+          "light": "Claro"
+        }
+      },
       "consent": {
         "description": "Exige que el usuario lea y acepte el aviso antes de acceder a la aplicación.",
         "label": "Requerir consentimiento del aviso"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "El mensaje de consentimiento del aviso es obligatorio",
+          "invalidHexColor": "Introduce un color hexadecimal como #990000",
           "invalidUrl": "Debe ser una URL válida",
           "maxChars": "Máximo de {count} caracteres",
           "noticeContentRequired": "El contenido del aviso es obligatorio",

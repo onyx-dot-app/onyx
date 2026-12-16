@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "聊天页眉文本"
       },
+      "colors": {
+        "accent": {
+          "description": "填充按钮和徽标，并为链接和选中项着色。Onyx 会在需要时调亮或调暗，以保持可读。",
+          "label": "强调色"
+        },
+        "base": {
+          "description": "页面背景。所有界面、边框和文字色调都由它生成。浅色模式按所选显示浅色基础颜色，深色模式按所选显示深色基础颜色。另一模式保留其色相。",
+          "label": "基础颜色"
+        },
+        "contrast": {
+          "description": "文字与背景的差异程度。最低设置下文字仍然清晰可读。",
+          "label": "对比度"
+        },
+        "enterpriseTooltip": "主题颜色是 Enterprise 方案的功能。",
+        "picker": {
+          "tooltip": "选择颜色"
+        },
+        "previewMode": {
+          "dark": "深色",
+          "description": "以浅色或深色模式显示此页面。您自己的模式设置不会改变。",
+          "label": "预览模式",
+          "light": "浅色"
+        }
+      },
       "consent": {
         "description": "要求用户在访问应用之前阅读并同意该通知。",
         "label": "要求同意通知"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "必须填写通知同意提示",
+          "invalidHexColor": "请输入十六进制颜色，例如 #990000",
           "invalidUrl": "必须是有效的 URL",
           "maxChars": "最多 {count} 个字符",
           "noticeContentRequired": "必须填写通知内容",
