@@ -9,6 +9,7 @@ import os
 import time
 import unicodedata
 from collections.abc import Generator
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from onyx.connectors.directory.connector import (
 )
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.models import ConnectorFailure, Document, DocumentFailure
+from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 
 _ALLOWED_ROOTS_ENV = "DIRECTORY_CONNECTOR_ALLOWED_ROOTS"
 
@@ -541,3 +543,112 @@ def test_intermediate_symlink_swap_yields_failure_not_document(
     assert isinstance(result, ConnectorFailure), (
         f"expected ConnectorFailure, got {type(result).__name__}: {result!r}"
     )
+
+
+def test_same_size_edit_with_restored_mtime_advances_doc_updated_at(
+    source_root: Path,
+) -> None:
+    """Regression for the CodeRabbit Runde 4 finding (Major).
+
+    A same-size edit whose mtime is restored (rsync -a, tar) is admitted by
+    its ctime, but doc_updated_at has to come from that same change timestamp:
+    with only the restored mtime the stored timestamp equals the new one and
+    the content-hash gate (which skips TabularSections) keeps the old content.
+    """
+    path = source_root / "report.txt"
+    path.write_text("alpha,1")
+    restored_mtime = time.time() - 3600
+    os.utime(path, (restored_mtime, restored_mtime))
+
+    connector = _make_connector(source_root, batch_size=10)
+    first = _documents(_run_to_completion(connector, start=0, end=time.time() + 10))
+    assert len(first) == 1
+    first_updated_at = first[0].doc_updated_at
+
+    time.sleep(0.01)
+    path.write_text("alpha,2")  # same byte size
+    os.utime(path, (restored_mtime, restored_mtime))  # restore the mtime
+    edited_ctime = path.stat().st_ctime
+
+    second = _documents(
+        _run_to_completion(connector, start=restored_mtime, end=time.time() + 10)
+    )
+    assert len(second) == 1
+    assert second[0].doc_updated_at == datetime.fromtimestamp(
+        max(restored_mtime, edited_ctime), tz=timezone.utc
+    )
+    assert second[0].doc_updated_at > first_updated_at
+
+
+class _FixedHeartbeat(IndexingHeartbeatInterface):
+    """A pruning-style heartbeat: the stop flag is read, progress recorded."""
+
+    def __init__(self, stop: bool = False) -> None:
+        self.stop = stop
+        self.progress_calls: list[tuple[str, int]] = []
+
+    def should_stop(self) -> bool:
+        return self.stop
+
+    def progress(self, tag: str, amount: int) -> None:
+        self.progress_calls.append((tag, amount))
+
+
+def test_slim_preflight_stop_signal_raises_instead_of_empty_listing(
+    source_root: Path,
+) -> None:
+    """A stopped preflight must raise, not yield no documents: an empty
+    listing would read as every document deleted."""
+    (source_root / "only.txt").write_text("one file")
+
+    connector = _make_connector(source_root, batch_size=10)
+    heartbeat = _FixedHeartbeat(stop=True)
+    with pytest.raises(RuntimeError, match="stop signal"):
+        list(connector.retrieve_all_slim_docs(callback=heartbeat))
+
+
+def test_slim_preflight_emits_heartbeat_batches_while_walking(
+    source_root: Path,
+) -> None:
+    """The pruning caller passes no callback to retrieve_all_slim_docs: the
+    heartbeat has to come out as an empty batch so the caller keeps checking
+    its stop signal and renewing its lock during the walk (CodeRabbit
+    Runde 4, Minor)."""
+    directories = 64 + 5  # past the first heartbeat interval
+    for index in range(directories):
+        subdirectory = source_root / f"d{index:03d}"
+        subdirectory.mkdir()
+        (subdirectory / "file.txt").write_text("x")
+
+    connector = _make_connector(source_root, batch_size=100)
+    batches = list(connector.retrieve_all_slim_docs())
+
+    assert batches[0] == []  # heartbeat before the listing
+    slim_ids = [slim.id for batch in batches for slim in batch]
+    assert len(slim_ids) == directories
+
+
+def test_slim_listing_honours_caller_stop_between_heartbeat_batches(
+    source_root: Path,
+) -> None:
+    """Mirrors extract_ids_from_runnable_connector, which passes no callback
+    to the connector and only sees the batches it yields: a stop that fires
+    while the walk runs must end the listing before any document id is read."""
+    directories = 64 + 5
+    for index in range(directories):
+        subdirectory = source_root / f"d{index:03d}"
+        subdirectory.mkdir()
+        (subdirectory / "file.txt").write_text("x")
+
+    connector = _make_connector(source_root, batch_size=100)
+    caller_heartbeat = _FixedHeartbeat()
+    delivered: list[list[Any]] = []
+    with pytest.raises(RuntimeError, match="Stop signal"):
+        for batch in connector.retrieve_all_slim_docs():
+            if caller_heartbeat.should_stop():
+                raise RuntimeError("extract_ids: Stop signal detected")
+            delivered.append(batch)
+            caller_heartbeat.progress("extract_ids", len(batch))
+            caller_heartbeat.stop = True
+
+    assert delivered == [[]]  # the heartbeat batch, no document ids

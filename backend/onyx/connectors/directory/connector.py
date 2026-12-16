@@ -8,6 +8,7 @@ files use Onyx's existing native file-processing path one at a time.
 import hashlib
 import os
 import re
+import time
 import unicodedata
 from collections.abc import Generator, Iterator
 from datetime import datetime, timezone
@@ -50,6 +51,11 @@ _ALLOWED_ROOTS_ENV = "DIRECTORY_CONNECTOR_ALLOWED_ROOTS"
 _DEFAULT_MAX_FILE_SIZE_MB = 512
 _DEFAULT_MAX_DIRECTORIES_PER_BATCH = 1000
 _SOURCE_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+# The slim preflight walks the whole tree before its first document id. A
+# heartbeat every N scanned directories or seconds keeps the pruning caller
+# checking its stop signal and renewing its lock during that walk.
+_SLIM_PREFLIGHT_HEARTBEAT_DIRECTORIES = 64
+_SLIM_PREFLIGHT_HEARTBEAT_SECONDS = 5.0
 
 
 class CurrentDirectory(BaseModel):
@@ -395,13 +401,18 @@ class DirectoryConnector(
         try:
             with open(absolute_path, "rb", opener=no_follow_opener) as file_handle:
                 stat_before = os.fstat(file_handle.fileno())
+                # The change timestamp is the later of mtime and ctime: a
+                # same-size edit that restores the mtime (rsync -a, tar)
+                # still advances ctime. It admits the file into a poll window
+                # and is its doc_updated_at, so a ctime-admitted edit with an
+                # unchanged size and mtime advances the stored timestamp.
+                change_timestamp = max(stat_before.st_mtime, stat_before.st_ctime)
 
                 if apply_time_window:
                     effective_start = max(
                         0.0, float(start or 0) - self.poll_overlap_seconds
                     )
                     effective_end = float(end) if end is not None else float("inf")
-                    change_timestamp = max(stat_before.st_mtime, stat_before.st_ctime)
                     if not effective_start <= change_timestamp <= effective_end:
                         return None
 
@@ -427,7 +438,7 @@ class DirectoryConnector(
                     "file_display_name": file_name,
                     "title": file_name,
                     "doc_updated_at": datetime.fromtimestamp(
-                        stat_before.st_mtime, tz=timezone.utc
+                        change_timestamp, tz=timezone.utc
                     ).isoformat(),
                     "link": source_link,
                     "directory_source": self.source_id,
@@ -501,7 +512,7 @@ class DirectoryConnector(
         document.title = file_name
         document.semantic_identifier = normalized
         document.doc_updated_at = datetime.fromtimestamp(
-            stat_before.st_mtime, tz=timezone.utc
+            change_timestamp, tz=timezone.utc
         )
         document.metadata.pop("id", None)
         document.metadata.update(
@@ -586,13 +597,18 @@ class DirectoryConnector(
         )
         return checkpoint
 
-    def _iter_candidate_relative_paths(self) -> Iterator[str]:
+    def _iter_directory_scans(self) -> Iterator[tuple[str, list[str]]]:
+        """(directory, candidate file names) in walk order."""
         self._validate_root_available()
         pending_directories = [""]
         while pending_directories:
             relative_directory = pending_directories.pop()
             file_names, subdirectories = self._scan_directory(relative_directory)
             pending_directories.extend(subdirectories)
+            yield relative_directory, file_names
+
+    def _iter_candidate_relative_paths(self) -> Iterator[str]:
+        for relative_directory, file_names in self._iter_directory_scans():
             for file_name in file_names:
                 yield str(PurePosixPath(relative_directory) / file_name)
 
@@ -605,12 +621,34 @@ class DirectoryConnector(
     ) -> GenerateSlimDocumentOutput:
         del start, end
         candidate_paths: list[str] = []
-        for relative_path in self._iter_candidate_relative_paths():
-            if callback and callback.should_stop():
-                return
-            candidate_paths.append(relative_path)
-            if callback and len(candidate_paths) % 1000 == 0:
-                callback.progress("directory_slim_preflight", 1000)
+        # The minimum_prune_files check needs the total before the first
+        # document id is yielded, so the walk cannot yield the listing itself.
+        # An empty heartbeat batch at a bounded interval keeps a pruning
+        # caller that passes no callback checking its stop signal and
+        # renewing its lock during a long walk. A partial walk would read as
+        # deleted files, so a stop signal raises.
+        scanned_directories = 0
+        last_heartbeat = time.monotonic()
+        for relative_directory, file_names in self._iter_directory_scans():
+            if callback is not None and callback.should_stop():
+                raise RuntimeError("directory_slim_preflight: stop signal detected")
+            candidate_paths.extend(
+                str(PurePosixPath(relative_directory) / file_name)
+                for file_name in file_names
+            )
+            scanned_directories += 1
+            heartbeat_due = (
+                scanned_directories % _SLIM_PREFLIGHT_HEARTBEAT_DIRECTORIES == 0
+                or time.monotonic() - last_heartbeat
+                >= _SLIM_PREFLIGHT_HEARTBEAT_SECONDS
+            )
+            if not heartbeat_due:
+                continue
+            last_heartbeat = time.monotonic()
+            if callback is not None:
+                callback.progress("directory_slim_preflight", len(candidate_paths))
+            else:
+                yield []
         if len(candidate_paths) < self.minimum_prune_files:
             raise ConnectorValidationError(
                 "Directory prune preflight found fewer files than the configured "
@@ -619,17 +657,17 @@ class DirectoryConnector(
 
         batch: list[SlimDocument | HierarchyNode] = []
         for relative_path in candidate_paths:
-            if callback and callback.should_stop():
-                return
+            if callback is not None and callback.should_stop():
+                raise RuntimeError("directory_slim: stop signal detected")
             batch.append(SlimDocument(id=self._document_id(relative_path)))
             if len(batch) >= self.batch_size:
                 yield batch
-                if callback:
+                if callback is not None:
                     callback.progress("directory_slim", len(batch))
                 batch = []
         if batch:
             yield batch
-            if callback:
+            if callback is not None:
                 callback.progress("directory_slim", len(batch))
 
     @override
