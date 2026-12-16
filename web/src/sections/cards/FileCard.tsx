@@ -29,10 +29,9 @@ function Removable({ onRemove, children }: RemovableProps) {
   return (
     <Hoverable.Root group="fileCard" width="fit">
       <div className="relative">
-        {/* Not more than 0.125rem out of the card: a card in the corner of
-            a rounded container, such as the input bar, keeps its button
-            whole. */}
-        <div className="absolute -start-0.5 -top-0.5 z-10">
+        {/* Not out of the card: a card in the corner of a rounded
+            container, such as the input bar, keeps its button whole. */}
+        <div className="absolute start-0 top-0 z-10">
           <Hoverable.Item group="fileCard" variant="appear-on-hover">
             <Button
               icon={SvgX}

@@ -1568,8 +1568,11 @@ const AppInputBar = React.memo(function AppInputBar({
             {...(!showFiles ? { inert: true } : {})}
             className={cn(
               "transition-all duration-150",
+              // 0.25rem of padding and a card's 0.75rem radius make the
+              // bar's 1rem radius, so the corners are concentric, as at
+              // the buttons below.
               showFiles
-                ? "opacity-100 p-1.5"
+                ? "opacity-100 p-1"
                 : "opacity-0 p-0 overflow-hidden pointer-events-none"
             )}
           >
