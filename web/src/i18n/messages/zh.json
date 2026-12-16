@@ -12286,8 +12286,8 @@
           "tooltip": "编辑"
         },
         "foldButton": {
-          "collapseLabel": "收起",
-          "expandLabel": "显示完整消息"
+          "collapseLabel": "折叠",
+          "expandLabel": "展开"
         }
       },
       "imageTool": {

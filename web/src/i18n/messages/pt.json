@@ -12286,8 +12286,8 @@
           "tooltip": "Editar"
         },
         "foldButton": {
-          "collapseLabel": "Mostrar menos",
-          "expandLabel": "Mostrar mensagem completa"
+          "collapseLabel": "Recolher",
+          "expandLabel": "Expandir"
         }
       },
       "imageTool": {
