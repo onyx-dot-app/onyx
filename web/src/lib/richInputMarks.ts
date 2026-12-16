@@ -48,22 +48,31 @@ const FENCE_OPEN = /^ {0,3}(`{3,})[^`]*$/;
 const FENCE_CLOSE = /^ {0,3}(`{3,})[ \t]*$/;
 const LINK_SOURCE = /\[([^[\]]+)\]\(([^()\s]+)\)/y;
 const LINK_SOURCES = new RegExp(LINK_SOURCE.source, "g");
-const URL_SOURCE = /https?:\/\/[^\s<>]+/y;
+const URL_START = /https?:\/\//y;
+const URL_END = /[\s<>]/;
 const URL_TRAILING = /[.,;:!?)\]'"*_~]+$/;
 
-/** Where the label that holds `url` ends in it, or the length of `url`.
- * `](` ends a label, so it ends a URL that the label holds. A `]` that
- * closes a `[` of the URL is part of the URL. */
-function labelEnd(url: string): number {
+/** The text of the URL that starts at `from` in `line`, or null. The URL
+ * ends at a space, at `<` or `>`, or at the `](` that ends the label that
+ * holds it. A `]` that closes a `[` of the URL is part of the URL. The scan
+ * stops at the end of the URL, so a long line of URLs costs one pass. */
+function urlAt(line: string, from: number): string | null {
+  URL_START.lastIndex = from;
+  if (!URL_START.test(line)) return null;
   let open = 0;
-  for (let i = 0; i < url.length; i++) {
-    if (url[i] === "[") open++;
-    else if (url[i] === "]") {
-      if (open === 0 && url[i + 1] === "(") return i;
+  const schemeEnd = URL_START.lastIndex;
+  let end = schemeEnd;
+  for (; end < line.length; end++) {
+    const char = line.charAt(end);
+    if (URL_END.test(char)) break;
+    if (char === "[") open++;
+    else if (char === "]") {
+      if (open === 0 && line[end + 1] === "(") break;
       if (open > 0) open--;
     }
   }
-  return url.length;
+  // A scheme with no text after it is not a URL.
+  return end > schemeEnd ? line.slice(from, end) : null;
 }
 const ESCAPABLE = /[\\`*_~[\]()#+\-.!]/;
 
@@ -234,10 +243,8 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
       char === "h" &&
       (i === contentStart || !/\w/.test(line.charAt(i - 1)))
     ) {
-      URL_SOURCE.lastIndex = i;
-      const url = URL_SOURCE.exec(line);
-      if (url) {
-        const raw = url[0].slice(0, labelEnd(url[0]));
+      const raw = urlAt(line, i);
+      if (raw !== null) {
         let length = raw.replace(URL_TRAILING, "").length;
         // A `)` that closes a `(` of the URL is part of the URL, as in a
         // Wikipedia title.
@@ -697,10 +704,23 @@ function insertAtLineStart(
 /** The selection starts in the block element that starts a line at
  * `offset`, and not at the end of the block before it. */
 function startsInBlockAt(flat: FlatText, offset: number): boolean {
-  const block = flat.blocks[flat.breaks.indexOf(offset)];
   const selection = window.getSelection();
-  if (!block || !selection?.rangeCount) return false;
-  return block.contains(selection.getRangeAt(0).startContainer);
+  if (!selection?.rangeCount) return false;
+  const start = selection.getRangeAt(0).startContainer;
+  // An empty block element has the offset of the block after it.
+  return flat.blocks.some(
+    (block, index) => flat.breaks[index] === offset && block.contains(start)
+  );
+}
+
+/** The block element of `root` that holds `node`, or `root`. */
+function blockOf(root: HTMLElement, node: Node): Element {
+  let element = node instanceof Element ? node : node.parentElement;
+  while (element && element !== root) {
+    if (BLOCK_TAGS.has(element.tagName)) return element;
+    element = element.parentElement;
+  }
+  return root;
 }
 
 function runLength(text: string, from: number, step: 1 | -1, char: string) {
@@ -943,15 +963,29 @@ export function readTaskBoxes(
   const origin = frame.getBoundingClientRect();
   // The check box is 1rem wide and high, in the middle of the text.
   const size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const flat = flatten(root);
+  // The rest of the line of each box. A line ends at a line break or at a
+  // block element.
+  const labels = new Map<Element, string>();
+  for (const { node, start } of flat.nodes) {
+    const element = node.parentElement;
+    if (!element?.matches(`[${MARK_ATTRIBUTE}~="task"]`)) continue;
+    const from = start + node.length;
+    const lineBreak = flat.text.indexOf("\n", from);
+    const end = Math.min(
+      lineBreak === -1 ? flat.text.length : lineBreak,
+      flat.breaks.find((at) => at >= from) ?? flat.text.length
+    );
+    // The text as the page shows it: a tile gives its own text, which the
+    // flat text does not hold.
+    labels.set(element, flatRange(root, from, end).toString().trim());
+  }
   return Array.from(elements, (element) => {
     const rect = element.getBoundingClientRect();
-    const rest = document.createRange();
-    rest.selectNodeContents(root);
-    rest.setStartAfter(element);
     return {
       element,
       done: element.matches(`[${MARK_ATTRIBUTE}~="done"]`),
-      label: (rest.toString().split("\n", 1)[0] ?? "").trim(),
+      label: labels.get(element) ?? "",
       selected: false,
       top:
         rect.top +
@@ -1068,14 +1102,28 @@ export function deleteTaskBoxAtCaret(
 ): boolean {
   const selection = selectionOffsets(root);
   if (!selection || selection.start !== selection.end) return false;
+  const caret = selection.start;
   const unit = taskUnits(root).find(
-    ({ start, end }) => selection.start === (forward ? start : end)
+    ({ start, end }) => caret === (forward ? start : end)
   );
   if (!unit) return false;
-  flatRange(root, unit.start, unit.end).deleteContents();
-  // The box can stay as an empty element.
-  unit.element.remove();
-  selectOffsets(root, unit.start, unit.start);
+  // A place between two block elements is the end of the first and the
+  // start of the second. The box is at the caret only when the two are in
+  // one block. If not, the key joins the two lines, as the browser does it.
+  const selected = window.getSelection();
+  const container = selected?.getRangeAt(0).startContainer;
+  if (!container || blockOf(root, container) !== blockOf(root, unit.element)) {
+    return false;
+  }
+  // The range starts at the box and the caret stays where the box was. The
+  // flat offset of a box that starts a block element is also the end of the
+  // block before it, and that place is in a different block.
+  const range = flatRange(root, unit.start, unit.end);
+  range.setStartBefore(unit.element);
+  range.deleteContents();
+  range.collapse(true);
+  selected.removeAllRanges();
+  selected.addRange(range);
   return true;
 }
 

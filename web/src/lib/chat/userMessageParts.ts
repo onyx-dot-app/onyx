@@ -59,6 +59,8 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
 
   const inline: Inline[] = [];
   let offset = 0;
+  // The labels and the runs are in text order, so one pass reads both.
+  let nextLabel = 0;
   for (const run of runs) {
     if (typeof run !== "string") {
       const names = markName(flags[offset] ?? 0).split(" ");
@@ -79,7 +81,10 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
       if (name.startsWith("delimiter")) continue;
       const styled: StyledText = { text, marks: name };
       if (name.split(" ").includes("link")) {
-        const label = labels.find(({ start, end }) => at >= start && at < end);
+        while ((labels[nextLabel]?.end ?? Infinity) <= at) nextLabel++;
+        const candidate = labels[nextLabel];
+        const label =
+          candidate && at >= candidate.start ? candidate : undefined;
         // A bare URL is its own target. A mention or a mark can split it
         // into runs, and each run opens the whole URL.
         const href = label ? label.href : original(...linkRun(flags, at));

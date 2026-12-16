@@ -161,6 +161,12 @@ function PasteTileView({
   const contentRef = useRef<HTMLDivElement>(null);
   const fromKeyboard = openTile === tile.element;
   const open = !disabled && (fromKeyboard || hovered || pinned);
+  // The popover takes focus only when it opens. Text that is already open
+  // under the pointer stays open when the keyboard opens the tile, so the
+  // text area gets focus here.
+  useEffect(() => {
+    if (fromKeyboard) contentRef.current?.querySelector("textarea")?.focus();
+  }, [fromKeyboard]);
 
   const setHoveredAfter = useCallback((next: boolean, delay: number) => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
