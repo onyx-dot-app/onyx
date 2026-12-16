@@ -92,8 +92,13 @@ export default function ThemeColorSettings({ saved }: ThemeColorSettingsProps) {
       accepted.current = colors;
       return;
     }
-    sent.current = accepted.current;
-    setDraft(draftOf(accepted.current));
+    // A newer save or edit owns what shows, so revert only this save's colors.
+    if (sent.current === colors) sent.current = accepted.current;
+    setDraft((current) =>
+      sameColors(colorsOf(current), colors)
+        ? draftOf(accepted.current)
+        : current
+    );
   }, []);
 
   useEffect(() => {
