@@ -36,8 +36,8 @@ Click **Customize** in the rail, the thin column at the far left. The Customize 
 Each Customize page is a catalog. The filter row under the title has **Discover** and **Created by you**:
 
 - **Discover** lists what your organization and Onyx give you, in sections. On **Plugins**, the sections are **From your organization**, with the plugins that your organization published or that other people shared with you, then one section for each company marketplace, with the marketplace name.
-- Each section shows 8 items. Click **Show all (N)** under a section to see all its items. During a search, each section shows all the items that match.
-- **Created by you** lists the items that you added, also after you publish them.
+- Each section shows 8 items. Click **Show all (N)** under a section to see all its items, 12 to a page. During a search, each section shows the items that match, also 12 to a page.
+- **Created by you** lists the items that you added, also after you publish them, 12 to a page.
 - Each item is a card with an icon, a name and a description. Click the card to open the item on its own page. The right end of the card shows your state, for example **\+** to install it, or **...** with **Uninstall** when it is installed. For all the states, see the tables for [skills](/overview/core_features/skills#browse-and-inspect-skills), [plugins](#install-or-uninstall-a-plugin) and [integrations](#connect-an-integration).
 
 The sidebar lists the items that you installed from the open page under **Installed**. To search them, point to **Installed**, then click the search icon. Click an item to open it. An item opens on its own page. The path at the top, for example **Plugins > GitHub**, takes you back.
@@ -273,7 +273,13 @@ An entry that Onyx can add shows no state. An entry that Onyx cannot add has one
 
 The confirm step also lists entries that it did not build, without a state: entries from another GitHub repository, and, in a very large marketplace, the entries past what the confirm step builds. It shows what `marketplace.json` says about them. The sync reads them.
 
-The confirm step counts the plugins in the marketplace and shows them first. Click **Show N entries that Onyx cannot use** to see the others. If you already added the marketplace, or your organization already gets it, the confirm step says so and you cannot add it again.
+The confirm step counts the plugins in the marketplace and shows them first, ten to a page. Click **Show N entries that Onyx cannot use** to see the others. If you already added the marketplace, or your organization already gets it, the confirm step says so and you cannot add it again.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/plugins/add_marketplace_pages.webp"
+  alt="The confirm step of Add marketplace shows ten plugins of 301, with the page controls under the list"
+/>
 
 An entry can point to a folder of the same repository, or to another repository on github.com. Onyx reads the same plugin parts as for an [upload](#upload-a-plugin). Onyx follows symbolic links as a checkout of the repository does, if they point to a file or folder in the same repository. A plugin that keeps a link that Onyx cannot follow, or a file name that is not UTF-8 text, is blocked and shows the reason. One sync adds new or changed plugins up to the skill size limit of one user, and stops reading after a time limit. When a limit stops a sync after it read at least one plugin, Onyx starts the next sync on its own. If the marketplace has no new commit, the next sync reads only the plugins that the earlier syncs did not read. A new commit starts the next sync again from the first plugin. The marketplace shows **Syncing** while these syncs run. A plugin that is still not added shows the reason. **Sync now** reads every plugin of the marketplace again. If a sync fails, the marketplace shows the error, and the next sync starts when you click **Sync now**.
 

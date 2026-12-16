@@ -9,7 +9,7 @@ import {
 } from "@/lib/customize/paths";
 import type { SettingsTrailItem } from "@opal/layouts";
 
-/** The URL params that make a list view as the user left it. */
+/** The URL params that keep a list's filter, opened sections and search. */
 export const CUSTOMIZE_LIST_PARAMS = ["filter", "expanded", "q"];
 
 /** The query of each list view as the user last left it, by the list's path,

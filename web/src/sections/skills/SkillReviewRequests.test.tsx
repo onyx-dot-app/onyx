@@ -370,6 +370,73 @@ describe("SkillReviewRequests", () => {
     );
   });
 
+  it("comes back to the page of the list that the review was opened from", async () => {
+    const user = setupUser();
+    const many = Array.from({ length: 12 }, (_, index) =>
+      request({
+        skill_id: `skill-${index + 1}`,
+        name: `skill-${String(index + 1).padStart(2, "0")}`,
+        version_id: `version-${index + 1}`,
+      })
+    );
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/review-requests") return many;
+      if (url === "/api/plugins/skill-12/versions/version-12")
+        return {
+          description: "",
+          instructions_markdown: "Instructions.",
+          files: [],
+          plugin: null,
+        };
+      if (url.startsWith("/api/plugins/skill-12/versions/version-12/file"))
+        return { text: "Instructions.", published_text: null };
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    expect(await screen.findByText("skill-10")).toBeVisible();
+    expect(screen.queryByText("skill-12")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Review skill-12" })
+    );
+    const review = await screen.findByRole("dialog");
+    // A review beside the list closes the list with it in a browser, which
+    // jsdom does not show. Stacked on the list, it leaves the list open.
+    expect(review).toHaveAttribute("data-nested");
+    await user.click(within(review).getByRole("button", { name: "Close" }));
+
+    expect(await screen.findByText("skill-12")).toBeVisible();
+    expect(screen.queryByText("skill-10")).not.toBeInTheDocument();
+  });
+
+  it("sorts every request, not only the shown page", async () => {
+    const user = setupUser();
+    const many = Array.from({ length: 12 }, (_, index) =>
+      request({
+        skill_id: `skill-${index + 1}`,
+        name: `skill-${String(index + 1).padStart(2, "0")}`,
+        version_id: `version-${index + 1}`,
+      })
+    );
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/review-requests") return many;
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    expect(await screen.findByText("skill-01")).toBeVisible();
+
+    // One click sorts up, which is the given order. A second sorts down.
+    const header = screen.getByRole("columnheader", { name: /Skill/ });
+    await user.click(within(header).getByRole("button"));
+    await user.click(within(header).getByRole("button"));
+
+    expect(await screen.findByText("skill-12")).toBeVisible();
+    expect(screen.queryByText("skill-01")).not.toBeInTheDocument();
+  });
+
   it("goes back from the deny step to the review", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);

@@ -43,6 +43,7 @@ import {
   firstLines,
   MAX_SHOWN_LINES,
 } from "@/sections/customize/SkillFileView";
+import { LIST_PAGE_SIZE } from "@/lib/customize/catalog";
 
 type ReviewDecision = "approve" | "deny";
 
@@ -203,40 +204,42 @@ export default function SkillReviewRequests({
           </Button>
         }
       />
-      {reviewing ? (
-        <SkillReviewModal
-          request={reviewing}
-          busy={busy}
-          onDecide={(decision, reason) =>
-            void review(reviewing, decision, reason)
-          }
-          onClose={() => setReviewing(null)}
-        />
-      ) : (
-        <Modal open={listOpen} onOpenChange={setListOpen}>
-          <Modal.Content width="lg">
-            <Modal.Header
-              icon={SvgBlocks}
-              title={t("title")}
-              description={t("description")}
-              onClose={() => setListOpen(false)}
+      <Modal open={listOpen} onOpenChange={setListOpen}>
+        <Modal.Content width="lg">
+          <Modal.Header
+            icon={SvgBlocks}
+            title={t("title")}
+            description={t("description")}
+            onClose={() => setListOpen(false)}
+          />
+          <Modal.Body>
+            <Section alignItems="stretch" height="auto">
+              <Table
+                appearance="list"
+                label={t("title")}
+                items={requests}
+                columns={columns}
+                getRowId={(row) => row.version_id}
+                pageSize={LIST_PAGE_SIZE}
+                size={2.25}
+              />
+            </Section>
+          </Modal.Body>
+          {/* The review stacks on the list, which stays open under it and so
+              keeps its page and its sort. Mounted beside the list, the review
+              closes the list when it closes. */}
+          {reviewing && (
+            <SkillReviewModal
+              request={reviewing}
+              busy={busy}
+              onDecide={(decision, reason) =>
+                void review(reviewing, decision, reason)
+              }
+              onClose={() => setReviewing(null)}
             />
-            <Modal.Body>
-              <Section alignItems="stretch" height="auto">
-                <Table
-                  appearance="list"
-                  label={t("title")}
-                  items={requests}
-                  columns={columns}
-                  getRowId={(row) => row.version_id}
-                  pageSize={false}
-                  size={2.25}
-                />
-              </Section>
-            </Modal.Body>
-          </Modal.Content>
-        </Modal>
-      )}
+          )}
+        </Modal.Content>
+      </Modal>
     </>
   );
 }

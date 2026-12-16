@@ -41,6 +41,7 @@ import {
 } from "@/sections/customize/useListCrumb";
 import { usePanel } from "@/lib/customize/hooks";
 import {
+  CATALOG_PAGE_SIZE,
   SECTION_PREVIEW,
   isInstalled,
   type CatalogFilter,
@@ -50,6 +51,7 @@ import {
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import PagedList from "@/sections/customize/PagedList";
 
 /** The search of a tab's list, kept in `?q=` so a link opens it and the
  * list crumb returns to it. It also records the list's query for the crumb
@@ -371,8 +373,10 @@ export interface CatalogSectionData extends CatalogSection<CatalogCard> {
 
 interface CatalogSectionBlockProps {
   section: CatalogSectionData;
-  /** Shows every card, as during a search. */
+  /** Shows the cards in pages with no Show all, as during a search. */
   full: boolean;
+  /** The search text. A new search starts at the first page. */
+  query: string;
   /** Show all opened the section. */
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
@@ -383,6 +387,7 @@ interface CatalogSectionBlockProps {
 function CatalogSectionBlock({
   section,
   full,
+  query,
   expanded,
   onExpandedChange,
 }: CatalogSectionBlockProps) {
@@ -441,9 +446,17 @@ function CatalogSectionBlock({
           </Button>
         )}
       </Section>
-      <CatalogCards
-        items={capped ? section.items.slice(0, SECTION_PREVIEW) : section.items}
-      />
+      {capped ? (
+        <CatalogCards items={section.items.slice(0, SECTION_PREVIEW)} />
+      ) : (
+        <PagedList
+          items={section.items}
+          pageSize={CATALOG_PAGE_SIZE}
+          resetKey={query}
+        >
+          {(shown) => <CatalogCards items={shown} />}
+        </PagedList>
+      )}
       {count > SECTION_PREVIEW && !full && (
         <Button
           prominence="secondary"
@@ -519,7 +532,8 @@ export function CustomizeCatalog({
   const filters = canCreate || mine !== undefined || chosen === "mine";
   const filter = filters ? chosen : "discover";
   // The sections that Show all opened (`?expanded=`), with the filter in the
-  // URL, so a subpage's list crumb returns to the list as the user left it.
+  // URL, so a subpage's list crumb returns to the list with them, at its
+  // first page.
   const expanded = new Set(
     searchParams.get("expanded")?.split(",").filter(Boolean) ?? []
   );
@@ -631,7 +645,13 @@ export function CustomizeCatalog({
           </Text>
         )
       ) : filter === "mine" ? (
-        <CatalogCards items={shown[0]?.items ?? []} />
+        <PagedList
+          items={shown[0]?.items ?? []}
+          pageSize={CATALOG_PAGE_SIZE}
+          resetKey={query}
+        >
+          {(cards) => <CatalogCards items={cards} />}
+        </PagedList>
       ) : (
         // A filter link drops `?expanded=`, so Show all starts closed.
         shown.map((section) => (
@@ -639,6 +659,7 @@ export function CustomizeCatalog({
             key={section.id}
             section={section}
             full={searching}
+            query={query}
             expanded={expanded.has(section.id)}
             onExpandedChange={(open) => setExpanded(section.id, open)}
           />
