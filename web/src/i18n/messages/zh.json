@@ -11945,19 +11945,14 @@
           "readingLabel": "正在读取标签页..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enter 发送 · Ctrl 或 Command + Enter 加入队列",
           "multiModelHint": "比较模型时无法加入队列。请选择一个模型以使用队列。",
           "attachmentsHint": "请在此回复结束后发送附件。",
           "chooseResponseHint": "请先选择回复，再将消息加入队列。",
           "incognitoHint": "在无痕聊天中，请等待回复结束。",
           "sendHint": "在此回复的下一步发送",
           "interruptHint": "中断当前工作并发送此消息",
-          "sendLabel": "发送",
-          "queueLabel": "排队",
-          "interruptKeyboardHint": "Enter 中断 · Ctrl 或 Command + Enter 加入队列",
           "interruptLabel": "中断",
-          "waitHint": "请等待回复完成。",
-          "ctrlKey": "Ctrl"
+          "waitHint": "请等待回复完成。"
         },
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "再次粘贴以展开"
-        },
-        "queuedMessagesHint": {
-          "text": "编辑排队的消息"
         },
         "sendButton": {
           "initializingTooltip": "正在初始化沙盒...",
@@ -12053,12 +12045,6 @@
           "tooltip": "移除排队的消息",
           "ariaLabel": "移除排队的消息：{message}"
         },
-        "editHint": {
-          "label": "编辑"
-        },
-        "removeHint": {
-          "label": "移除"
-        },
         "editButton": {
           "tooltip": "编辑队列中的消息",
           "clearDraftTooltip": "请清空草稿后再编辑队列中的消息",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "中断当前工作并发送此消息",
           "ariaLabel": "立即发送：{message}"
-        },
-        "sendHint": {
-          "label": "立即发送"
         }
       },
       "pendingMessages": {

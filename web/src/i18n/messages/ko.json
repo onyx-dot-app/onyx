@@ -11945,19 +11945,14 @@
           "readingLabel": "탭 읽는 중..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enter로 전송 · Ctrl 또는 Command + Enter로 대기열에 추가",
           "multiModelHint": "모델을 비교하는 동안에는 대기열에 추가할 수 없습니다. 대기열을 사용하려면 모델을 하나 선택하세요.",
           "attachmentsHint": "이 응답이 끝난 후 첨부 파일을 보내세요.",
           "chooseResponseHint": "메시지를 대기열에 추가하기 전에 응답을 선택하세요.",
           "incognitoHint": "시크릿 채팅에서는 응답이 끝날 때까지 기다리세요.",
           "sendHint": "이 응답의 다음 단계에서 전송",
           "interruptHint": "현재 작업을 중단하고 이 메시지 전송",
-          "sendLabel": "전송",
-          "queueLabel": "대기열",
-          "interruptKeyboardHint": "Enter로 중단 · Ctrl 또는 Command + Enter로 대기열에 추가",
           "interruptLabel": "중단",
-          "waitHint": "응답이 끝날 때까지 기다리세요.",
-          "ctrlKey": "Ctrl"
+          "waitHint": "응답이 끝날 때까지 기다리세요."
         },
         "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "다시 붙여넣으면 펼쳐집니다"
-        },
-        "queuedMessagesHint": {
-          "text": "대기 중인 메시지 편집"
         },
         "sendButton": {
           "initializingTooltip": "샌드박스 초기화 중...",
@@ -12053,12 +12045,6 @@
           "tooltip": "대기 중인 메시지 제거",
           "ariaLabel": "대기 중인 메시지 삭제: {message}"
         },
-        "editHint": {
-          "label": "편집"
-        },
-        "removeHint": {
-          "label": "제거"
-        },
         "editButton": {
           "tooltip": "대기열 메시지 편집",
           "clearDraftTooltip": "대기열 메시지를 편집하려면 초안을 비우세요",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "현재 작업을 중단하고 이 메시지 전송",
           "ariaLabel": "지금 보내기: {message}"
-        },
-        "sendHint": {
-          "label": "지금 전송"
         }
       },
       "pendingMessages": {

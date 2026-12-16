@@ -11945,19 +11945,14 @@
           "readingLabel": "タブを読み取り中..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enterで送信 · CtrlまたはCommand + Enterでキューに追加",
           "multiModelHint": "モデルの比較中はキューに追加できません。キューを使うにはモデルを1つ選んでください。",
           "attachmentsHint": "この応答が終わってから添付ファイルを送信してください。",
           "chooseResponseHint": "メッセージをキューに追加する前に応答を選択してください。",
           "incognitoHint": "シークレットチャットでは応答が終わるまでお待ちください。",
           "sendHint": "この応答の次のステップで送信",
           "interruptHint": "現在の処理を中断してこのメッセージを送信",
-          "sendLabel": "送信",
-          "queueLabel": "キュー",
-          "interruptKeyboardHint": "Enterで中断 · CtrlまたはCommand + Enterでキューに追加",
           "interruptLabel": "中断",
-          "waitHint": "応答が終わるまでお待ちください。",
-          "ctrlKey": "Ctrl"
+          "waitHint": "応答が終わるまでお待ちください。"
         },
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "もう一度貼り付けると展開します"
-        },
-        "queuedMessagesHint": {
-          "text": "でキュー内のメッセージを編集"
         },
         "sendButton": {
           "initializingTooltip": "サンドボックスを初期化中...",
@@ -12053,12 +12045,6 @@
           "tooltip": "キュー内のメッセージを削除",
           "ariaLabel": "キュー内のメッセージを削除: {message}"
         },
-        "editHint": {
-          "label": "編集"
-        },
-        "removeHint": {
-          "label": "削除"
-        },
         "editButton": {
           "tooltip": "キュー内のメッセージを編集",
           "clearDraftTooltip": "キュー内のメッセージを編集するには下書きを空にしてください",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "現在の処理を中断してこのメッセージを送信",
           "ariaLabel": "今すぐ送信: {message}"
-        },
-        "sendHint": {
-          "label": "今すぐ送信"
         }
       },
       "pendingMessages": {

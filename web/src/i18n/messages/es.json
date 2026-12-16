@@ -11945,19 +11945,14 @@
           "readingLabel": "Leyendo la pestaña..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enter para enviar · Ctrl o Command + Enter para poner en cola",
           "multiModelHint": "No se pueden poner mensajes en cola al comparar modelos. Elige un modelo para usar la cola.",
           "attachmentsHint": "Envía los archivos adjuntos cuando termine esta respuesta.",
           "chooseResponseHint": "Elige una respuesta antes de poner un mensaje en cola.",
           "incognitoHint": "Espera a que termine la respuesta en el chat de incógnito.",
           "sendHint": "Enviar en el siguiente paso de esta respuesta",
           "interruptHint": "Interrumpir el trabajo actual y enviar este mensaje",
-          "sendLabel": "Enviar",
-          "queueLabel": "En cola",
-          "interruptKeyboardHint": "Enter para interrumpir · Ctrl o Command + Enter para poner en cola",
           "interruptLabel": "Interrumpir",
-          "waitHint": "Espera a que termine la respuesta.",
-          "ctrlKey": "Ctrl"
+          "waitHint": "Espera a que termine la respuesta."
         },
         "questionAttachmentsHint": "Las respuestas a las preguntas del agente no pueden incluir archivos. Quita los archivos para responder.",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "Pega de nuevo para expandir"
-        },
-        "queuedMessagesHint": {
-          "text": "para editar los mensajes en cola"
         },
         "sendButton": {
           "initializingTooltip": "Inicializando el sandbox...",
@@ -12053,12 +12045,6 @@
           "tooltip": "Quitar mensaje en cola",
           "ariaLabel": "Quitar mensaje en cola: {message}"
         },
-        "editHint": {
-          "label": "Editar"
-        },
-        "removeHint": {
-          "label": "Quitar"
-        },
         "editButton": {
           "tooltip": "Editar mensaje en cola",
           "clearDraftTooltip": "Borra tu borrador para editar un mensaje en cola",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "Interrumpir el trabajo actual y enviar este mensaje",
           "ariaLabel": "Enviar ahora: {message}"
-        },
-        "sendHint": {
-          "label": "Enviar ahora"
         }
       },
       "pendingMessages": {

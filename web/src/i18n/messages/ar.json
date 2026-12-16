@@ -11945,19 +11945,14 @@
           "readingLabel": "جارٍ قراءة التبويب..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enter للإرسال · Ctrl أو Command + Enter للإضافة إلى القائمة",
           "multiModelHint": "لا يمكن إضافة الرسائل إلى قائمة الانتظار أثناء مقارنة النماذج. اختر نموذجًا واحدًا لاستخدام قائمة الانتظار.",
           "attachmentsHint": "أرسل الملفات المرفقة بعد انتهاء هذا الرد.",
           "chooseResponseHint": "اختر ردًا قبل إضافة رسالة إلى قائمة الانتظار.",
           "incognitoHint": "انتظر انتهاء الرد في المحادثة المتخفية.",
           "sendHint": "الإرسال في الخطوة التالية من هذه الاستجابة",
           "interruptHint": "مقاطعة العمل الحالي وإرسال هذه الرسالة",
-          "sendLabel": "إرسال",
-          "queueLabel": "إضافة للقائمة",
-          "interruptKeyboardHint": "Enter للمقاطعة · Ctrl أو Command + Enter للإضافة إلى القائمة",
           "interruptLabel": "مقاطعة",
-          "waitHint": "انتظر حتى ينتهي الرد.",
-          "ctrlKey": "Ctrl"
+          "waitHint": "انتظر حتى ينتهي الرد."
         },
         "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "الصق مرة أخرى للتوسيع"
-        },
-        "queuedMessagesHint": {
-          "text": "لتعديل الرسائل في قائمة الانتظار"
         },
         "sendButton": {
           "initializingTooltip": "جارٍ تهيئة بيئة التشغيل...",
@@ -12053,12 +12045,6 @@
           "tooltip": "إزالة الرسالة من قائمة الانتظار",
           "ariaLabel": "إزالة الرسالة من قائمة الانتظار: {message}"
         },
-        "editHint": {
-          "label": "تعديل"
-        },
-        "removeHint": {
-          "label": "إزالة"
-        },
         "editButton": {
           "tooltip": "تعديل رسالة في قائمة الانتظار",
           "clearDraftTooltip": "امسح المسودة لتعديل رسالة في قائمة الانتظار",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "مقاطعة العمل الحالي وإرسال هذه الرسالة",
           "ariaLabel": "إرسال الآن: {message}"
-        },
-        "sendHint": {
-          "label": "إرسال الآن"
         }
       },
       "pendingMessages": {

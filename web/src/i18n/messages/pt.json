@@ -11945,19 +11945,14 @@
           "readingLabel": "Lendo a aba..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enter para enviar · Ctrl ou Command + Enter para enfileirar",
           "multiModelHint": "Não é possível colocar mensagens na fila ao comparar modelos. Escolha um modelo para usar a fila.",
           "attachmentsHint": "Envie os arquivos anexados após esta resposta terminar.",
           "chooseResponseHint": "Escolha uma resposta antes de colocar uma mensagem na fila.",
           "incognitoHint": "Aguarde a resposta terminar no chat anônimo.",
           "sendHint": "Enviar na próxima etapa desta resposta",
           "interruptHint": "Interromper o trabalho atual e enviar esta mensagem",
-          "sendLabel": "Enviar",
-          "queueLabel": "Fila",
-          "interruptKeyboardHint": "Enter para interromper · Ctrl ou Command + Enter para enfileirar",
           "interruptLabel": "Interromper",
-          "waitHint": "Aguarde a resposta terminar.",
-          "ctrlKey": "Ctrl"
+          "waitHint": "Aguarde a resposta terminar."
         },
         "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "Cole novamente para expandir"
-        },
-        "queuedMessagesHint": {
-          "text": "para editar as mensagens na fila"
         },
         "sendButton": {
           "initializingTooltip": "Inicializando o sandbox...",
@@ -12053,12 +12045,6 @@
           "tooltip": "Remover mensagem da fila",
           "ariaLabel": "Remover mensagem da fila: {message}"
         },
-        "editHint": {
-          "label": "Editar"
-        },
-        "removeHint": {
-          "label": "Remover"
-        },
         "editButton": {
           "tooltip": "Editar mensagem na fila",
           "clearDraftTooltip": "Limpe seu rascunho para editar uma mensagem na fila",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "Interromper o trabalho atual e enviar esta mensagem",
           "ariaLabel": "Enviar agora: {message}"
-        },
-        "sendHint": {
-          "label": "Enviar agora"
         }
       },
       "pendingMessages": {
