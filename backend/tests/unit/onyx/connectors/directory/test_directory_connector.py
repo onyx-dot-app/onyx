@@ -655,6 +655,57 @@ def test_slim_listing_honours_caller_stop_between_heartbeat_batches(
     assert delivered == [[]]  # the heartbeat batch, no document ids
 
 
+def test_source_link_for_leading_backslash_uses_native_path(
+    source_root: Path,
+) -> None:
+    """CodeRabbit Runde 6 (Minor): ``link_base_url`` serves the native
+    directory tree, so the link is built from the native relative path with
+    each segment percent-encoded. A POSIX file ``\\notes.txt`` must keep its
+    literal backslash (``%5Cnotes.txt``) instead of collapsing into a leading
+    empty path segment (``.../docs//notes.txt``)."""
+    name = "\\notes.txt"
+    (source_root / name).write_text("content")
+
+    connector = _make_connector(
+        source_root, batch_size=10, link_base_url="https://files.example/docs"
+    )
+    results = _run_to_completion(connector, start=0, end=time.time() + 10)
+    documents = _documents(results)
+    assert len(documents) == 1
+    section_links = [section.link for section in documents[0].sections]
+    assert section_links == ["https://files.example/docs/%5Cnotes.txt"]
+    # Display-normalized metadata and the raw-path identity stay unchanged.
+    assert documents[0].metadata["relative_path"] == "/notes.txt"
+    assert documents[0].id == connector._document_id(name)
+
+
+def test_source_link_encodes_native_relative_path(source_root: Path) -> None:
+    """Counter-check: ordinary and nested native paths keep their URL form;
+    a literal backslash inside a name is encoded, never turned into a
+    separator."""
+    (source_root / "notes.txt").write_text("root")
+    nested = source_root / "sub"
+    nested.mkdir()
+    (nested / "b.txt").write_text("nested")
+    (source_root / "a\\b.txt").write_text("literal backslash")
+
+    connector = _make_connector(
+        source_root, batch_size=10, link_base_url="https://files.example/docs"
+    )
+    results = _run_to_completion(connector, start=0, end=time.time() + 10)
+    documents = _documents(results)
+    links = {
+        document.metadata["relative_path"]: document.sections[0].link
+        for document in documents
+    }
+    assert links == {
+        "notes.txt": "https://files.example/docs/notes.txt",
+        "sub/b.txt": "https://files.example/docs/sub/b.txt",
+        "a/b.txt": "https://files.example/docs/a%5Cb.txt",
+    }
+    assert connector._source_link("a\\b.txt") == "https://files.example/docs/a%5Cb.txt"
+
+
 def test_leading_backslash_filename_is_indexed_and_listed(source_root: Path) -> None:
     """CodeRabbit Runde 5 (Minor): a POSIX file named ``\\notes.txt`` is
     display-normalized to ``/notes.txt``. Validating that display form as a
