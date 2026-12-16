@@ -75,6 +75,20 @@ describe("userMessageParts", () => {
     ).toEqual([{ text: "x", marks: "link", href: "https://a.test/review" }]);
   });
 
+  it("gives each label and each bare URL of a line its own target", () => {
+    const runs = inline(
+      "[a](https://a.test) b [c](https://c.test) https://d.test [e](https://e.test)"
+    );
+    expect(
+      runs.flatMap((run) => ("href" in run && run.href ? [run.href] : []))
+    ).toEqual([
+      "https://a.test",
+      "https://c.test",
+      "https://d.test",
+      "https://e.test",
+    ]);
+  });
+
   it("keeps a bracket pair and its target in a bare URL", () => {
     expect(inline("https://example.com/?q=[x](y)/z")).toEqual([
       {

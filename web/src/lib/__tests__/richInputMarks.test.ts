@@ -527,6 +527,38 @@ describe("task boxes", () => {
     expect(el.querySelector('[data-md~="task"]')).toBeNull();
   });
 
+  it("ends the text of a box at a line break element and at a block element", () => {
+    const el = mount("- [ ] a<br>- [x] b");
+    decorateMarks(el);
+    expect(readTaskBoxes(el, el).map(({ label }) => label)).toEqual(["a", "b"]);
+    const blocks = mount("<div>- [ ] one two</div><div>- [x] three</div>");
+    decorateMarks(blocks);
+    expect(readTaskBoxes(blocks, blocks).map(({ label }) => label)).toEqual([
+      "one two",
+      "three",
+    ]);
+  });
+
+  it("deletes a box at the start of a block element only for a caret in that block", () => {
+    const el = mount("<div>hello</div><div>[ ] task</div>");
+    decorateMarks(el);
+    select(el.children[0]?.firstChild ?? null, 5);
+    expect(deleteTaskBoxAtCaret(el, true)).toBe(false);
+    expect(el.children[1]?.textContent).toBe("[ ] task");
+    select(el.children[1] ?? null, 0);
+    expect(deleteTaskBoxAtCaret(el, true)).toBe(true);
+    expect(el.children[0]?.textContent).toBe("hello");
+    expect(el.children[1]?.textContent).toBe("task");
+  });
+
+  it("deletes a box at the end of a block element only for a caret in that block", () => {
+    const el = mount("<div>[ ] </div><div>b</div>");
+    decorateMarks(el);
+    select(el.children[1]?.firstChild ?? null, 0);
+    expect(deleteTaskBoxAtCaret(el, false)).toBe(false);
+    expect(el.children[0]?.textContent).toBe("[ ] ");
+  });
+
   it("does not delete where the caret is not at a box", () => {
     const el = mount("- [ ] a");
     decorateMarks(el);
