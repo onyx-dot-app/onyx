@@ -60,7 +60,10 @@ from onyx.llm.constants import (
     WELL_KNOWN_PROVIDER_NAMES,
     LlmProviderNames,
 )
-from onyx.llm.custom_config_mapping import map_custom_config_to_model_kwargs
+from onyx.llm.custom_config_mapping import (
+    map_custom_config_to_model_kwargs,
+    unsafe_custom_config_problems,
+)
 from onyx.llm.decisions.factory import build_decision_client
 from onyx.llm.decisions.models import (
     DecisionProvider,
@@ -438,6 +441,14 @@ def _reject_assume_role_in_multi_tenant(custom_config: dict[str, str] | None) ->
         return
     if any(custom_config.get(key) for key in _BEDROCK_ASSUME_ROLE_CONFIG_KEYS):
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, _ASSUME_ROLE_MULTI_TENANT_ERROR)
+
+
+def _reject_unsafe_custom_config(
+    provider: str, custom_config: dict[str, str] | None
+) -> None:
+    problems = unsafe_custom_config_problems(provider, custom_config)
+    if problems:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, " ".join(problems))
 
 
 def _validate_llm_base_urls(
@@ -826,6 +837,7 @@ def test_llm_configuration(
         custom_config=test_custom_config,
     )
     _reject_assume_role_in_multi_tenant(test_custom_config)
+    _reject_unsafe_custom_config(test_llm_request.provider, test_custom_config)
     _validate_llm_base_urls(
         test_llm_request.provider, test_llm_request.api_base, test_custom_config
     )
@@ -1495,6 +1507,9 @@ def put_llm_provider(
         custom_config=llm_provider_upsert_request.custom_config,
     )
     _reject_assume_role_in_multi_tenant(llm_provider_upsert_request.custom_config)
+    _reject_unsafe_custom_config(
+        llm_provider_upsert_request.provider, llm_provider_upsert_request.custom_config
+    )
     _validate_llm_base_urls(
         llm_provider_upsert_request.provider,
         llm_provider_upsert_request.api_base,
