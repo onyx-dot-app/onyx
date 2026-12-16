@@ -45,6 +45,7 @@ from onyx.tools.tool_implementations.memory.search_chats_tool import search_chat
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.tools.conftest import (
     create_chat,
+    current_memory_version,
     memory_content,
 )
 
@@ -57,7 +58,7 @@ def _run(
     old_str: str | None = None,
     new_str: str | None = None,
 ) -> MemorySaved | MemoryDeleted:
-    """A change without a version check, as the daily memory pass makes."""
+    """A change made against the file's current text."""
     return change_memory(
         MemoryRequest(
             command=command,
@@ -65,6 +66,7 @@ def _run(
             content=content,
             old_str=old_str,
             new_str=new_str,
+            if_version=current_memory_version(user_id, path),
         ),
         user_id,
         None,

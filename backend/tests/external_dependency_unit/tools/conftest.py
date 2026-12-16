@@ -9,9 +9,14 @@ from onyx.db.chat import (
     create_new_chat_message,
     get_or_create_root_message,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IncognitoRecordMode
-from onyx.db.memory import get_memory_file
+from onyx.db.memory import get_memory_file, memory_version
 from onyx.db.models import User
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryToolError,
+    normalize_memory_path,
+)
 from tests.external_dependency_unit.conftest import MakeTestUser
 
 
@@ -25,6 +30,18 @@ def memory_content(user_id: UUID, path: str, db_session: Session) -> str | None:
     db_session.expire_all()
     memory = get_memory_file(user_id, path, db_session)
     return memory.memory_text if memory else None
+
+
+def current_memory_version(user_id: UUID, path: str | None) -> str | None:
+    """The version of a memory file's current text, for a test change made
+    against it; None for a missing file or an invalid path."""
+    try:
+        normalized = normalize_memory_path(path)
+    except MemoryToolError:
+        return None
+    with get_session_with_current_tenant() as db_session:
+        memory = get_memory_file(user_id, normalized, db_session)
+        return memory_version(memory.memory_text) if memory else None
 
 
 def create_chat(

@@ -11,12 +11,19 @@ from onyx.db.memory import list_memory_line_sources, write_memory_file
 from onyx.db.models import MemoryLineSource, User
 from onyx.tools.models import MemoryRequest
 from onyx.tools.tool_implementations.memory.memory_tool import change_memory
-from tests.external_dependency_unit.tools.conftest import create_chat
+from tests.external_dependency_unit.tools.conftest import (
+    create_chat,
+    current_memory_version,
+)
 
 
 def _run(user: User, chat_id: UUID, **args: str) -> None:
+    """A change made against the file's current text."""
     change_memory(
-        MemoryRequest(**args),  # ty: ignore[invalid-argument-type]
+        MemoryRequest(
+            **args,  # ty: ignore[invalid-argument-type]
+            if_version=current_memory_version(user.id, args.get("path")),
+        ),
         user.id,
         chat_id,
         can_read=True,
