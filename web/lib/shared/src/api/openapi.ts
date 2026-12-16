@@ -15308,11 +15308,6 @@ export interface components {
             result?: string | null;
             /** Error */
             error?: string | null;
-            /**
-             * Validation Failed
-             * @default false
-             */
-            validation_failed: boolean;
             /** Status */
             status?: ("completed" | "failed" | "timed_out" | "cancelled" | "terminated" | "running") | null;
             /** Duration Seconds */

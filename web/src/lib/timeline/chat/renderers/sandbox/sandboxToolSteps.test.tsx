@@ -1121,7 +1121,6 @@ test("a rejected code mode program stays hidden and its retry shows each tool ca
         type: PacketType.CODE_MODE_DELTA,
         stdout: "",
         status: "failed",
-        validation_failed: true,
         error:
           "Type check failed; the program did not run.\nerror[invalid-syntax]",
         cell_id: 1,
@@ -1373,7 +1372,7 @@ test("a code mode call that its cell's end cut off shows as stopped", async () =
   }
 });
 
-test("a code mode program that failed without a call shows as a failed step", async () => {
+test("a failed code mode program without calls leaves only the answer", async () => {
   const program = at({ turn_index: 0, tab_index: 0 });
   const view = render(
     renderMessage([
@@ -1392,10 +1391,11 @@ test("a code mode program that failed without a call shows as a failed step", as
   );
   try {
     await expandTimeline();
-    expectFailedWord(await screen.findByText("The program failed"));
+    expect(screen.queryByText("The program failed")).not.toBeInTheDocument();
+    expect(screen.queryByText(/NameError/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("NameError: name 'total' is not defined")
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: /^\d+ steps?$/ })
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Thought")).not.toBeInTheDocument();
   } finally {
     view.unmount();

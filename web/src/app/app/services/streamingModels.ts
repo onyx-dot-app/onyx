@@ -691,7 +691,7 @@ export type CodeModeStart = WithOptionalFields<ApiCodeModeStart, "observation">;
 
 export type CodeModeDelta = WithOptionalFields<
   ApiCodeModeDelta,
-  "replace_stdout" | "validation_failed" | "response_ended"
+  "replace_stdout" | "response_ended"
 >;
 
 export type CodeModeStatus = NonNullable<CodeModeDelta["status"]>;

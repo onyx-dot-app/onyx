@@ -12481,11 +12481,6 @@
         "collapseButton": {
           "ariaLabel": "Zeitleiste einklappen"
         },
-        "codeMode": {
-          "failed": {
-            "status": "Das Programm ist fehlgeschlagen"
-          }
-        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Rechercheplan"

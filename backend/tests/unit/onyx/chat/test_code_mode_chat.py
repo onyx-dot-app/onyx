@@ -299,25 +299,6 @@ def test_failed_code_mode_without_details_reports_the_error() -> None:
     assert (final.status, final.error) == ("failed", "program output")
 
 
-def test_validation_failure_reaches_live_and_replayed_deltas() -> None:
-    execution = CodeModeExecutionResult(
-        cell_id=1, status="failed", validation_failed=True, error="invalid syntax"
-    )
-    message = _result_message(execution, is_error=True)
-    stored = StoredToolResult.model_validate(message, from_attributes=True)
-    replay = StoredToolResult.model_validate_json(stored.model_dump_json())
-    live = tool_renderer(_call(), PLACEMENT)
-    live.start()
-    for output in (
-        live.complete(message),
-        tool_renderer(_call(), PLACEMENT).complete(replay),
-    ):
-        final = output[-2].obj
-        assert isinstance(final, packets.CodeModeDelta)
-        assert final.validation_failed
-        assert (final.status, final.error) == ("failed", execution.error)
-
-
 def test_code_mode_result_survives_storage_and_checkpoints() -> None:
     execution = _execution(stdout="a\x00b").model_copy(
         update={

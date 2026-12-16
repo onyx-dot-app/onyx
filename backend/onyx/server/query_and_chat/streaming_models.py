@@ -512,7 +512,6 @@ class CodeModeDelta(BaseObj):
     replace_stdout: bool = False
     result: str | None = None
     error: str | None = None
-    validation_failed: bool = False
     # Set only on the final delta.
     status: CodeModeStatus | None = None
     duration_seconds: float | None = None
