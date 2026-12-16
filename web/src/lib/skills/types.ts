@@ -3,6 +3,11 @@
  * `backend/onyx/server/features/skill/models.py`.
  */
 
+import type {
+  GitHubSkillNotImported,
+  SkillBundleFile,
+  SkillDeniedReview,
+} from "@onyx-ai/shared/api";
 import type { SkillMarketplace } from "@/lib/marketplaces/types";
 import type { PluginDetail } from "@/lib/plugins/types";
 
@@ -170,11 +175,6 @@ export type SkillEditableDetail = CustomSkill & {
 
 export type PublishAction = "publish" | "review" | "off";
 
-export interface SkillDeniedReview {
-  version_number: number;
-  reason: string | null;
-}
-
 export type SkillVersionReviewStatus =
   | "draft"
   | "pending"
@@ -212,11 +212,6 @@ export interface SkillReviewRequest {
   version_created_at: string;
 }
 
-export interface SkillBundleFile {
-  path: string;
-  size: number;
-}
-
 export interface SkillBundleContents {
   name: string;
   description: string;
@@ -226,12 +221,6 @@ export interface SkillBundleContents {
 
 export interface GitHubImportedSkill {
   skill: CustomSkill;
-}
-
-export interface GitHubSkillNotImported {
-  path: string;
-  name: string;
-  reason: string;
 }
 
 export interface GitHubSkillsImportResult {

@@ -1,5 +1,6 @@
 "use client";
 
+import type { PluginSkillSummary } from "@onyx-ai/shared/api";
 import {
   canManageSkill,
   canChangeOrganizationAccess,
@@ -52,7 +53,7 @@ import {
 } from "@/lib/customize/paths";
 import { usePluginDetail } from "@/lib/plugins/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
-import type { PluginDetail, PluginSkillSummary } from "@/lib/plugins/types";
+import type { PluginDetail } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
   useChatSkillName,

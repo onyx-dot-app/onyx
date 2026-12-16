@@ -1,3 +1,4 @@
+import type { PluginSkillSummary } from "@onyx-ai/shared/api";
 import {
   isInstalled,
   sortByName,
@@ -5,7 +6,7 @@ import {
   type SectionKey,
 } from "@/lib/customize/catalog";
 import { skillOrigin } from "@/lib/customize/sources";
-import type { PluginSkillSummary } from "@/lib/plugins/types";
+
 import type { Skill, SkillsList } from "@/lib/skills/types";
 
 /** A row of the Skills page with its state and shown name: a skill on its

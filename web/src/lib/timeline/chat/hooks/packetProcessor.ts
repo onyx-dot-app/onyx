@@ -1,9 +1,9 @@
+import type { CitationInfo } from "@onyx-ai/shared/api";
 import {
   Packet,
   PacketType,
   StreamingCitation,
   StopReason,
-  CitationInfo,
   SearchToolDocumentsDelta,
   FetchToolDocuments,
   PostgresToolDocuments,

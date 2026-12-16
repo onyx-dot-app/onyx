@@ -1,5 +1,6 @@
 "use client";
 
+import type { SkillBundleFile } from "@onyx-ai/shared/api";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, MessageCard, Text } from "@opal/components";
@@ -19,11 +20,7 @@ import {
 import type { PreparedSkillFilesUpload } from "@/lib/skills/bundleUpload";
 import { useSkillLimitCopy } from "@/lib/skills/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type {
-  SkillBundleFile,
-  SkillEditableDetail,
-  SkillVersion,
-} from "@/lib/skills/types";
+import type { SkillEditableDetail, SkillVersion } from "@/lib/skills/types";
 import { type InstructionsDisplayMode } from "@/sections/skills/InstructionsDisplayModeToggle";
 import SkillVersionPicker from "@/sections/skills/SkillVersionPicker";
 import useSkillVersionActions from "@/sections/skills/useSkillVersionActions";

@@ -1,7 +1,7 @@
 import type {
   APIKeyArgs,
   APIKey,
-} from "@/views/admin/ServiceAccountsPage/interfaces";
+} from "@/views/admin/ServiceAccountsPage/types";
 
 const API_KEY_URL = "/api/admin/api-key";
 

@@ -1,3 +1,8 @@
+import type {
+  DocumentTypeCount,
+  HierarchyBreakdownEntry,
+  PendingBackfillSnapshot,
+} from "@onyx-ai/shared/api";
 import type { ConnectorManageRole } from "@/lib/connectors/accessType";
 import type { UUID } from "crypto";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
@@ -115,19 +120,6 @@ export interface CCPairManageAccessRow {
   /** The group's size, for the row's description. */
   member_count: number;
   manager_count: number;
-}
-
-/** Mirrors `PendingBackfillSnapshot` in `backend/onyx/server/documents/models.py`. */
-export interface PendingBackfillSnapshot {
-  window_start: string;
-  window_end: string;
-  requested_at: string;
-  /** It runs with a config other than the saved one. */
-  scoped: boolean;
-  attempt_id: number | null;
-  failure_count: number;
-  /** A failed backfill is retried after this time. */
-  retry_after: string | null;
 }
 
 /** Mirrors `PaginatedReturn[IndexAttemptSnapshot]`. */
@@ -253,17 +245,6 @@ export type HierarchyNodeType =
   | "channel"
   | "mailbox";
 
-/** One breakdown row: a node the config names or the hierarchy has, and the pair's documents under it. Mirrors `HierarchyBreakdownEntry`. */
-export interface HierarchyBreakdownEntry {
-  /** The id the connector config uses for the node, such as a Confluence space key. */
-  raw_node_id: string;
-  /** `null` when the config names a node the hierarchy does not have. */
-  display_name: string | null;
-  link: string | null;
-  /** `null` when the config names the node but no document sits under it. `0` for a node the config does not name. */
-  doc_count: number | null;
-}
-
 /** Where a pair's documents come from, by node type. Mirrors `CCPairHierarchyBreakdown`. */
 export interface CCPairHierarchyBreakdown {
   nodes_by_type: Partial<Record<HierarchyNodeType, HierarchyBreakdownEntry[]>>;
@@ -312,14 +293,6 @@ export interface CCPairRunsResponse {
   total_items: number;
   kinds: CCPairRunKind[];
   status_counts: Record<CCPairRunStatusGroup, number>;
-}
-
-/** Mirrors `DocumentTypeCount`: a type's size is complete only when `sized_count` equals `count`. */
-export interface DocumentTypeCount {
-  mime_type: string;
-  count: number;
-  sized_count: number;
-  size_bytes: number | null;
 }
 
 /** Mirrors `CCPairDocumentTypeBreakdown`, the pair's indexed documents per source MIME type. */
@@ -415,13 +388,6 @@ export interface PaginatedIndexAttemptErrors {
 export interface TargetedReindexRequest {
   error_ids?: number[];
   targets?: { cc_pair_id: number; document_id: string }[];
-}
-
-/** Response from `POST /manage/admin/indexing/targeted-reindex`. */
-export interface TargetedReindexResponse {
-  targeted_reindex_job_id: number;
-  queued_count: number;
-  skipped_count: number;
 }
 
 /** Job status payload from `GET /manage/admin/indexing/targeted-reindex/{job_id}`. */

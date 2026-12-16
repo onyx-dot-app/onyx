@@ -8,6 +8,37 @@ import type {
   IntegrationConnected,
   ToolQuestionAnswer,
   ToolQuestionInput,
+  AgentResponseDelta,
+  ChangedSkill,
+  ChatHeartbeat,
+  CitationInfo,
+  CustomToolErrorInfo,
+  CustomToolStart,
+  DeepResearchPlanDelta,
+  DeepResearchPlanStart,
+  ExecOutputDelta,
+  FileReaderResult,
+  FileReaderStart,
+  ImageGenerationToolStart,
+  IntermediateReportDelta,
+  IntermediateReportStart,
+  MemoryToolNoAccess,
+  OpenUrlStart,
+  OpenUrlUrls,
+  PythonToolDelta,
+  PythonToolStart,
+  ReasoningDelta,
+  ReasoningDone,
+  ReasoningStart,
+  ReplayEnd,
+  ResearchAgentStart,
+  SearchToolFilterDelta,
+  SearchToolQueriesDelta,
+  ShowWidgetStart,
+  ToolQuestionOption,
+  ToolResultFile,
+  WidgetGuideStart,
+  WriteStdinStart,
 } from "@onyx-ai/shared/api";
 
 // Base interface for all streaming objects
@@ -148,11 +179,6 @@ export interface MessageStart extends BaseObj {
   pre_answer_processing_seconds?: number;
 }
 
-export interface MessageDelta extends BaseObj {
-  content: string;
-  type: "message_delta";
-}
-
 export interface MessageEnd extends BaseObj {
   type: "message_end";
 }
@@ -195,20 +221,6 @@ export interface SearchToolStart extends BaseObj {
   is_internet_search?: boolean;
 }
 
-export interface SearchToolQueriesDelta extends BaseObj {
-  type: "search_tool_queries_delta";
-  queries: string[];
-}
-
-export interface SearchToolFilterDelta extends BaseObj {
-  type: "search_tool_filter_delta";
-  // Connector/source values this search is scoped to (empty == all)
-  sources: string[];
-  // Applied time window as ISO datetime strings; either bound may be open-ended
-  time_filter_start?: string | null;
-  time_filter_end?: string | null;
-}
-
 export interface SearchToolDocumentsDelta extends BaseObj {
   type: "search_tool_documents_delta";
   documents: OnyxDocument[];
@@ -223,26 +235,9 @@ export interface GeneratedImage {
   shape?: ImageShape;
 }
 
-export interface ImageGenerationToolStart extends BaseObj {
-  type: "image_generation_start";
-}
-
 export interface ImageGenerationToolDelta extends BaseObj {
   type: "image_generation_final";
   images: GeneratedImage[];
-}
-
-export interface PythonToolStart extends BaseObj {
-  type: "python_tool_start";
-  code: string;
-}
-
-export interface PythonToolDelta extends BaseObj {
-  type: "python_tool_delta";
-  stdout: string;
-  stderr: string;
-  file_ids: string[];
-  exit_code?: number | null;
 }
 
 export interface ToolCallArgumentDelta extends BaseObj {
@@ -252,37 +247,11 @@ export interface ToolCallArgumentDelta extends BaseObj {
   argument_deltas: Record<string, unknown>;
 }
 
-export interface FetchToolStart extends BaseObj {
-  type: "open_url_start";
-}
-
-export interface FetchToolUrls extends BaseObj {
-  type: "open_url_urls";
-  urls: string[];
-}
-
 export interface FetchToolDocuments extends BaseObj {
   type: "open_url_documents";
   documents: OnyxDocument[];
   /** The requested URLs (as in `open_url_urls`) these documents answer. */
   urls?: string[];
-}
-
-// Custom Tool Packets
-export interface CustomToolErrorInfo {
-  is_auth_error: boolean;
-  is_unreachable: boolean;
-  status_code: number | null;
-  message: string;
-}
-
-export interface CustomToolStart extends BaseObj {
-  type: "custom_tool_start";
-  // The name the model calls; custom and MCP tools use a qualified name.
-  tool_name: string;
-  // The name users see.
-  display_name: string;
-  tool_id?: number | null;
 }
 
 export interface CustomToolArgs extends BaseObj {
@@ -305,13 +274,6 @@ export interface CustomToolDelta extends BaseObj {
   /** The names and types of `file_ids`, when the tool knows them. */
   files?: ToolResultFile[] | null;
   error?: CustomToolErrorInfo | null;
-}
-
-/** A file that a tool result saved, such as an image of an MCP result. */
-export interface ToolResultFile {
-  file_id: string;
-  name: string;
-  mime_type: string;
 }
 
 // A call that failed without public error details (backend
@@ -362,21 +324,6 @@ export function readCustomToolCall(
   return call;
 }
 
-// File Reader Packets
-export interface FileReaderStart extends BaseObj {
-  type: "file_reader_start";
-}
-
-export interface FileReaderResult extends BaseObj {
-  type: "file_reader_result";
-  file_name: string;
-  file_id: string;
-  start_char: number;
-  end_char: number;
-  total_chars: number;
-  preview_start: string;
-  preview_end: string;
-}
 // Memory Tool Packets
 export type MemoryCommand =
   | "list"
@@ -411,10 +358,6 @@ export interface MemoryToolDelta extends BaseObj {
   query?: string | null;
   /** Whether the call changed memory; absent in calls saved before it was reported. */
   changed?: boolean | null;
-}
-
-export interface MemoryToolNoAccess extends BaseObj {
-  type: "memory_tool_no_access";
 }
 
 // Postgres Tool Packets
@@ -456,44 +399,12 @@ export interface PostgresToolStart extends BaseObj {
   query?: PostgresToolQuery;
 }
 
-/** The guide step of a visual: the guide's modules that the model read. */
-export interface WidgetGuideStart extends BaseObj {
-  type: "widget_guide_start";
-  modules: string[];
-}
-
-/**
- * A visual, once its call's arguments are complete, and on replay. `complete`
- * is false when the run stopped during the call: `widget_code` is then the
- * part that was written.
- */
-export interface ShowWidgetStart extends BaseObj {
-  type: "show_widget_start";
-  title: string;
-  widget_code: string;
-  complete: boolean;
-}
-
 export interface PostgresToolDocuments extends BaseObj {
   type: "postgres_tool_documents";
   documents: OnyxDocument[];
   // Set for a failed query, which has no documents. Empty when the
   // backend withholds the text.
   error?: string | null;
-}
-
-// Reasoning Packets
-export interface ReasoningStart extends BaseObj {
-  type: "reasoning_start";
-}
-
-export interface ReasoningDelta extends BaseObj {
-  type: "reasoning_delta";
-  reasoning: string;
-}
-
-export interface ReasoningDone extends BaseObj {
-  type: "reasoning_done";
 }
 
 // Citation Packets
@@ -506,37 +417,6 @@ export interface CitationStart extends BaseObj {
   type: "citation_start";
 }
 
-// Individual citation info packet (sent during streaming from backend)
-export interface CitationInfo extends BaseObj {
-  type: "citation_info";
-  citation_number: number;
-  document_id: string;
-}
-
-// Deep Research Plan Packets
-export interface DeepResearchPlanStart extends BaseObj {
-  type: "deep_research_plan_start";
-}
-
-export interface DeepResearchPlanDelta extends BaseObj {
-  type: "deep_research_plan_delta";
-  content: string;
-}
-
-export interface ResearchAgentStart extends BaseObj {
-  type: "research_agent_start";
-  research_task: string;
-}
-
-export interface IntermediateReportStart extends BaseObj {
-  type: "intermediate_report_start";
-}
-
-export interface IntermediateReportDelta extends BaseObj {
-  type: "intermediate_report_delta";
-  content: string;
-}
-
 export interface IntermediateReportCitedDocs extends BaseObj {
   type: "intermediate_report_cited_docs";
   cited_docs: OnyxDocument[] | null;
@@ -547,20 +427,6 @@ export interface ExecCommandStart extends BaseObj {
   type: "exec_command_start";
   cmd: string;
   workdir: string | null;
-}
-
-export interface WriteStdinStart extends BaseObj {
-  type: "write_stdin_start";
-  session_id: string;
-  // Empty when the call only polls the session for output
-  chars: string;
-}
-
-// Live stdout and stderr in arrival order: a preview that exec_end's output
-// replaces. A replay sends no deltas.
-export interface ExecOutputDelta extends BaseObj {
-  type: "exec_output_delta";
-  text: string;
 }
 
 export type ExecCompletion =
@@ -615,15 +481,6 @@ export interface ApplyPatchFileChange {
   path: string;
   change: "add" | "update" | "delete";
   move_path: string | null;
-}
-
-// A skill that a skill file tool call created or saved
-export interface ChangedSkill {
-  id: string;
-  name: string;
-  created: boolean;
-  // False when the files equal the skill's current version
-  changed: boolean;
 }
 
 export interface ApplyPatchEnd extends BaseObj {
@@ -696,21 +553,11 @@ export type CodeModeDelta = WithOptionalFields<
 
 export type CodeModeStatus = NonNullable<CodeModeDelta["status"]>;
 
-export type ChatObj = MessageStart | MessageDelta | MessageEnd;
+export type ChatObj = MessageStart | AgentResponseDelta | MessageEnd;
 
 export type StopObj = Stop;
 
-// Connection keepalive emitted during silent stretches; carries no run state
-export interface ChatHeartbeat extends BaseObj {
-  type: "chat_heartbeat";
-}
-
 export type ChatHeartbeatObj = ChatHeartbeat;
-
-// Ends the replayed prefix of a continuation stream; carries no run state
-export interface ReplayEnd extends BaseObj {
-  type: "replay_end";
-}
 
 export type SectionEndObj = SectionEnd;
 
@@ -737,8 +584,8 @@ export type PythonToolObj =
   | SectionEnd
   | PacketError;
 export type FetchToolObj =
-  | FetchToolStart
-  | FetchToolUrls
+  | OpenUrlStart
+  | OpenUrlUrls
   | FetchToolDocuments
   | SectionEnd
   | PacketError;
@@ -890,12 +737,6 @@ export interface ToolApprovalResolved extends BaseObj {
 }
 
 export type ToolApprovalObj = ToolApprovalRequest | ToolApprovalResolved;
-
-// Question Packets
-export interface ToolQuestionOption {
-  label: string;
-  description: string;
-}
 
 /** The integration that a connect card offers. */
 export type { ConnectTarget };

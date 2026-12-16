@@ -1,4 +1,8 @@
-import type { ActionSettings, TaskActionView } from "@onyx-ai/shared/api";
+import type {
+  AdvancedPayload,
+  ActionSettings,
+  TaskActionView,
+} from "@onyx-ai/shared/api";
 import type {
   ConnectionState,
   IntegrationKind,
@@ -38,10 +42,6 @@ export interface IntervalPayload {
 export interface DailyWeeklyPayload {
   time_of_day: string; // "HH:MM"
   weekdays: number[];
-}
-
-export interface AdvancedPayload {
-  cron: string;
 }
 
 export type EditorPayload =
@@ -158,10 +158,6 @@ export interface ScheduledTaskPatchBody {
 
 export interface ScheduledTaskListResponse {
   items: ScheduledTaskListItem[];
-}
-
-export interface UnviewedTaskCountResponse {
-  count: number;
 }
 
 export type TaskActionSettings = Pick<ActionSettings, "default" | "actions">;

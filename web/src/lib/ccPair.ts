@@ -1,3 +1,4 @@
+import type { CcPairRunsResolveMatchingResponse } from "@onyx-ai/shared/api";
 import { parseErrorDetail, type ErrorResponseBody } from "@/lib/fetcher";
 import {
   ConnectorCredentialPairStatus,
@@ -124,17 +125,11 @@ export interface CCPairRunsMatchingFilter {
   cc_pair_ids: number[] | null;
 }
 
-export interface CCPairRunsResolveMatchingResponse {
-  resolved_count: number;
-  /** The pairs that had a run marked. */
-  cc_pair_ids: number[];
-}
-
 /** Marks every open run the filter matches resolved, on the pair or, for null, on every pair the caller operates. */
 export async function resolveMatchingRuns(
   ccPairId: number | null,
   filter: CCPairRunsMatchingFilter
-): Promise<CCPairRunsResolveMatchingResponse> {
+): Promise<CcPairRunsResolveMatchingResponse> {
   const response = await postJson(
     ccPairId === null
       ? "/api/manage/admin/index-monitoring/runs/resolve"

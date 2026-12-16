@@ -1,5 +1,6 @@
 "use client";
 
+import type { AdminBanner } from "@onyx-ai/shared/api";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
 import { SettingsLayouts, toast } from "@opal/layouts";
@@ -22,7 +23,7 @@ import {
   isHexColor,
 } from "@/lib/settings/themeColors";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { AdminBanner } from "@/lib/banner/interfaces";
+
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
 
 const route = ADMIN_ROUTES.THEME;

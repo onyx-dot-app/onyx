@@ -1,6 +1,7 @@
+import type { ChromeContext } from "@onyx-ai/shared/api";
 import { DocumentInfoPacket, StreamStopInfo } from "@/lib/search/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
-import type { ChromeContext } from "@/lib/extension/chromeContext";
+
 import { mutate } from "swr";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";

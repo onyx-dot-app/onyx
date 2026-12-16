@@ -1,9 +1,8 @@
+import type { RejectedFile, UserFileDeleteResult } from "@onyx-ai/shared/api";
 import type {
   Project,
   CategorizedFiles,
   ProjectFile,
-  RejectedFile,
-  UserFileDeleteResult,
   UserFileStatus,
   ProjectDetails,
 } from "@/lib/projects/types";

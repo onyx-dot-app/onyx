@@ -1,5 +1,4 @@
-import { StandardAnswerCategory } from "@/lib/types";
-
+import type { StandardAnswerCategory } from "@onyx-ai/shared/api";
 export type StandardAnswerCategoryResponse =
   | EEStandardAnswerCategoryResponse
   | NoEEAvailable;

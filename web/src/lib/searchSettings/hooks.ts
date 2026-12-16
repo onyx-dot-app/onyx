@@ -9,6 +9,7 @@
  * settings like feature flags or UI preferences.
  */
 
+import type { ReindexErrorRow, ReindexProgress } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -16,8 +17,6 @@ import {
   ConfiguredEmbeddingProvider,
   EmbeddingModelResponse,
   LLMContextualCost,
-  ReindexErrorRow,
-  ReindexProgress,
   SavedSearchSettings,
   VectorQuantizationSupport,
 } from "@/lib/searchSettings/types";

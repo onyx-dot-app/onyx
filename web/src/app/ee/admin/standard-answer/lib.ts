@@ -1,7 +1,4 @@
-export interface StandardAnswerCategoryCreationRequest {
-  name: string;
-}
-
+import type { StandardAnswerCategoryCreationRequest } from "@onyx-ai/shared/api";
 export interface StandardAnswerCreationRequest {
   keyword: string;
   answer: string;
