@@ -13119,6 +13119,7 @@
         "offer": {
           "title": "{requester} 建议连接 {name}",
           "description": "连接 {name} 即可在此聊天中使用。在你决定期间，回复会继续进行。",
+          "reconnectDescription": "重新连接 {name} 以在此聊天中使用它。你决定期间回复会继续。",
           "adminDescription": "请让管理员为你开通 {name}。",
           "setUpDescription": "还没有人设置 {name}。设置后，你的组织即可在聊天中使用它。",
           "setUp": {
@@ -17143,6 +17144,10 @@
         "connect": {
           "label": "连接",
           "ariaLabel": "连接 {name}"
+        },
+        "reconnect": {
+          "label": "重新连接",
+          "ariaLabel": "重新连接 {name}"
         },
         "disconnect": {
           "label": "断开连接",

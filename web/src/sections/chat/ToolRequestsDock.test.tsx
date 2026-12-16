@@ -459,8 +459,57 @@ test("waiting approvals and questions show before newer app offers", async () =>
 
   expect(screen.getByTestId("tool-approval-card")).toBeVisible();
   expect(shownTool()).toBe("create_issue");
-  await setupUser().click(screen.getByRole("button", { name: /Next/ }));
+  // The offer is not one of the requests to step through while the
+  // approval waits; it shows once the approval is decided.
+  expect(
+    screen.queryByRole("button", { name: /Next/ })
+  ).not.toBeInTheDocument();
+  act(() =>
+    useToolRequestUi.getState().recordStatus("create_issue", "approved")
+  );
   expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  jest.restoreAllMocks();
+});
+
+test("a connect card that arrives keeps the request that pauses the turn on screen", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([question(1, null, [2]), answer(2, 1, [request("send_message")])]);
+  renderDock();
+  expect(shownTool()).toBe("send_message");
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [request("send_message"), connectOffer("c")]),
+    ])
+  );
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(shownTool()).toBe("send_message");
+  jest.restoreAllMocks();
+});
+
+test("a request that pauses the turn replaces a connect card on screen", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([question(1, null, [2]), answer(2, 1, [connectOffer("c")])]);
+  renderDock();
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [connectOffer("c"), request("send_message")]),
+    ])
+  );
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(shownTool()).toBe("send_message");
   jest.restoreAllMocks();
 });
 

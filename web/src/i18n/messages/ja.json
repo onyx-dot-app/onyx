@@ -13119,6 +13119,7 @@
         "offer": {
           "title": "{requester} が {name} の接続を提案しています",
           "description": "このチャットで使うには {name} を接続してください。決めている間も応答は続きます。",
+          "reconnectDescription": "このチャットで使うには {name} に再接続してください。決めている間も応答は続きます。",
           "adminDescription": "{name} を利用できるように管理者に依頼してください。",
           "setUpDescription": "{name} はまだ設定されていません。組織がチャットで使えるように設定してください。",
           "setUp": {
@@ -17143,6 +17144,10 @@
         "connect": {
           "label": "接続",
           "ariaLabel": "{name} を接続"
+        },
+        "reconnect": {
+          "label": "再接続",
+          "ariaLabel": "{name} に再接続"
         },
         "disconnect": {
           "label": "接続を解除",

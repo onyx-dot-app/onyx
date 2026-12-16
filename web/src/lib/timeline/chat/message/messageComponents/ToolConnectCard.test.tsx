@@ -313,7 +313,7 @@ test("an admin who manages an unavailable app gets Manage, not Ask your admin", 
   ).toBeInTheDocument();
 });
 
-test("a shared sign-in that only an admin makes says so and has no link", async () => {
+test("a shared sign-in that only an admin makes says so once and has no link", async () => {
   mockIntegrations.current = [
     makeMemberIntegration({
       auth_mode: "shared",
@@ -324,10 +324,30 @@ test("a shared sign-in that only an admin makes says so and has no link", async 
     }),
   ];
   renderCard({ ...LINEAR, needs_admin: true });
+  // The status read that would show the button's reason line.
+  await act(async () => {});
   expect(
-    await screen.findByText("Ask your admin to fix this.")
+    screen.getByText("Ask your admin to make Linear available to you.")
   ).toBeInTheDocument();
+  expect(screen.queryByText("Ask your admin to fix this.")).toBeNull();
   expect(screen.queryByRole("link", { name: "Connect" })).toBeNull();
+});
+
+test("an offer to sign in again says Reconnect", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      access: makeAccess({ state: "not_connected", reason: "sign_in_expired" }),
+    }),
+  ];
+  renderCard();
+  expect(
+    await screen.findByRole("button", { name: "Reconnect Linear" })
+  ).toHaveTextContent("Reconnect");
+  expect(
+    screen.getByText(
+      "Reconnect Linear to use it in this chat. The response goes on while you decide."
+    )
+  ).toBeInTheDocument();
 });
 
 test("an app that left the user's list links to its page", async () => {

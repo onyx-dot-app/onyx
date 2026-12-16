@@ -13119,6 +13119,7 @@
         "offer": {
           "title": "{requester} schlägt vor, {name} zu verbinden",
           "description": "Verbinde {name}, um es in diesem Chat zu nutzen. Die Antwort läuft weiter, während du entscheidest.",
+          "reconnectDescription": "Verbinde {name} erneut, um es in diesem Chat zu verwenden. Die Antwort läuft weiter, während du entscheidest.",
           "adminDescription": "Bitte deinen Admin, {name} für dich verfügbar zu machen.",
           "setUpDescription": "{name} ist noch nicht eingerichtet. Richte es ein, damit deine Organisation es im Chat nutzen kann.",
           "setUp": {
@@ -17143,6 +17144,10 @@
         "connect": {
           "label": "Verbinden",
           "ariaLabel": "{name} verbinden"
+        },
+        "reconnect": {
+          "label": "Erneut verbinden",
+          "ariaLabel": "{name} erneut verbinden"
         },
         "disconnect": {
           "label": "Trennen",

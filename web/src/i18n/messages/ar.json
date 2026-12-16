@@ -13119,6 +13119,7 @@
         "offer": {
           "title": "يقترح {requester} ربط {name}",
           "description": "اربط {name} لاستخدامه في هذه المحادثة. يستمر الرد بينما تقرر.",
+          "reconnectDescription": "أعد الاتصال بـ {name} لاستخدامه في هذه المحادثة. يستمر الرد بينما تقرر.",
           "adminDescription": "اطلب من المسؤول إتاحة {name} لك.",
           "setUpDescription": "لم يُعِدّ أحد {name} بعد. أعِدّه حتى تتمكن مؤسستك من استخدامه في المحادثة.",
           "setUp": {
@@ -17143,6 +17144,10 @@
         "connect": {
           "label": "اتصال",
           "ariaLabel": "اتصال {name}"
+        },
+        "reconnect": {
+          "label": "إعادة الاتصال",
+          "ariaLabel": "إعادة الاتصال بـ {name}"
         },
         "disconnect": {
           "label": "قطع الاتصال",

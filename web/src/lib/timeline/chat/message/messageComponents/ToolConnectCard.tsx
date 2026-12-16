@@ -20,6 +20,7 @@ import {
   NOT_CONNECTED_LABEL,
 } from "@/lib/chat/toolQuestions";
 import { integrationHref, setUpCatalogEntryHref } from "@/lib/customize/paths";
+import { signsInAgain } from "@/lib/integrations/connect";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
@@ -159,6 +160,11 @@ export default function ToolConnectCard({
     integration.access.can_manage;
   const catalogKey = target.catalog_key ?? null;
   const scopes = target.scopes ?? [];
+  // The user signs in again: for more scopes, or to a sign-in that stopped
+  // working. The text and the button say so alike.
+  const reconnect =
+    scopes.length > 0 ||
+    (integration !== null && signsInAgain(integration.access));
   const subtitle =
     catalogKey !== null
       ? t("offer.setUpDescription", { name })
@@ -168,7 +174,9 @@ export default function ToolConnectCard({
           ? t("offer.adminDescription", { name })
           : scopes.length > 0
             ? t("offer.scopesDescription", { name, scopes: scopes.join(", ") })
-            : t("offer.description", { name });
+            : reconnect
+              ? t("offer.reconnectDescription", { name })
+              : t("offer.description", { name });
   return (
     <div
       ref={cardRef}
@@ -254,6 +262,9 @@ export default function ToolConnectCard({
               // says so.
               <IntegrationConnectButton
                 integration={integration}
+                // The subtitle already says to ask an admin.
+                hideReason={target.needs_admin}
+                reconnect={reconnect}
                 returnPath={locationKey(pathname, searchParams.toString())}
                 size="sm"
                 prominence="primary"

@@ -694,7 +694,7 @@ test("closing the API key form of an integration that is on leaves it on", async
   );
   const u = user();
   await u.click(
-    await screen.findByRole("button", { name: "Connect Reports API" })
+    await screen.findByRole("button", { name: "Reconnect Reports API" })
   );
   await screen.findByRole("dialog");
   await u.keyboard("{Escape}");
@@ -707,7 +707,7 @@ test("closing the API key form of an integration that is on leaves it on", async
   ).toBe(false);
 });
 
-test("an expired sign-in shows its reason and Connect", async () => {
+test("an expired sign-in shows its reason and Reconnect", async () => {
   open(
     makeMemberIntegration({
       status: {
@@ -720,7 +720,9 @@ test("an expired sign-in shows its reason and Connect", async () => {
   );
   expect(await screen.findByText("Your sign-in expired.")).toBeVisible();
   expect(screen.getByText("Not connected")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Connect Linear" })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Reconnect Linear" })
+  ).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Disconnect Linear" })
   ).not.toBeInTheDocument();

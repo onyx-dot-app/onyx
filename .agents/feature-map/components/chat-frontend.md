@@ -185,8 +185,10 @@
   input bar and its model selector row (`sections/chat/ToolRequestsDock.tsx`,
   rendered by `views/AppPage.tsx`, also above `SubagentBar` in the subagent
   view, and by the extension page `app/nrf/NRFPage.tsx`): the requests of every reply of the chat, of their background
-  subagents and of multi-model answers, newest first, with app offers (connect
-  cards, which pause nothing) after the approvals and questions. One selector decides
+  subagents and of multi-model answers, newest first. App offers (connect
+  cards, which pause nothing; only the newest card of each app) show only while
+  no approval or question waits, so a request that pauses the turn always takes
+  the dock's place over a card, and stepping stays among those requests. One selector decides
   where each request is (`lib/chat/toolApprovals.ts:toolRequestState`, from
   the packets and this client's local decisions): `waiting`, `decided`
   (this client decided or answered, the resolution has not arrived) or
