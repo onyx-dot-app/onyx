@@ -116,7 +116,10 @@
   and border (`app/css/content-editable.css`). Ctrl/Cmd+B, I, U and Shift+X
   toggle delimiters around the selection. Shift+Enter in a list item starts
   the next item, from any number, and an empty item leaves the list. The
-  sent bubble still shows the source text.
+  sent bubble reads the same marks (`lib/chat/userMessageParts.ts`) but
+  drops the delimiters, and a link with an `http(s)` target is an anchor.
+  Find reads the same runs (`lib/chatFind/match.ts:userSegments`), so keep a
+  mark an inline element in the bubble: a block element splits a find run.
 - **Subagents can continue after the answer ends.** The header's activity
   card opens when agents start and lists each one with its run time and its
   own Stop button, which stops that agent and the agents below it. The

@@ -1,5 +1,6 @@
 import {
   BLOCK_TAGS,
+  TILE_PLACEHOLDER,
   boundaryToFlatOffset,
   resolveFlatOffset,
 } from "@/lib/contentEditable";
@@ -28,7 +29,6 @@ const STYLE_NAMES: readonly (readonly [number, string])[] = [
   [LINK, "link"],
 ];
 
-const TILE = "￼";
 const HEADING = /^ {0,3}(#{1,6})[ \t]/;
 const LIST_ITEM = /^([ \t]*)(?:([-*+])|(\d+)\.) /;
 const FENCE_OPEN = /^ {0,3}(`{3,})[^`]*$/;
@@ -36,6 +36,21 @@ const FENCE_CLOSE = /^ {0,3}(`{3,})[ \t]*$/;
 const LINK_SOURCE = /\[([^[\]]+)\]\(([^()\s]+)\)/y;
 const URL_SOURCE = /https?:\/\/[^\s<>]+/y;
 const URL_TRAILING = /[.,;:!?)\]'"*_~]+$/;
+
+/** Where the label that holds `url` ends in it, or the length of `url`.
+ * `](` ends a label, so it ends a URL that the label holds. A `]` that
+ * closes a `[` of the URL is part of the URL. */
+function labelEnd(url: string): number {
+  let open = 0;
+  for (let i = 0; i < url.length; i++) {
+    if (url[i] === "[") open++;
+    else if (url[i] === "]") {
+      if (open === 0 && url[i + 1] === "(") return i;
+      if (open > 0) open--;
+    }
+  }
+  return url.length;
+}
 const ESCAPABLE = /[\\`*_~[\]()#+\-.!]/;
 
 /** The `data-md` value for one character's marks, or `""` for plain text. */
@@ -56,7 +71,11 @@ function isSpace(char: string | undefined): boolean {
 }
 
 function isPunctuation(char: string | undefined): boolean {
-  return char !== undefined && char !== TILE && /[\p{P}\p{S}]/u.test(char);
+  return (
+    char !== undefined &&
+    char !== TILE_PLACEHOLDER &&
+    /[\p{P}\p{S}]/u.test(char)
+  );
 }
 
 interface DelimiterRun {
@@ -99,7 +118,9 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
     const hashes = (heading[1] ?? "").length;
     const hashStart = heading[0].length - 1 - hashes;
     set(0, line.length, hashes << HEADING_SHIFT);
-    set(hashStart, hashStart + hashes, DELIMITER);
+    // The space after the hashes is part of the delimiter, so a view that
+    // hides delimiters does not start the heading with a space.
+    set(hashStart, heading[0].length, DELIMITER);
     i = heading[0].length;
   } else if (list) {
     set((list[1] ?? "").length, list[0].length - 1, LIST);
@@ -169,7 +190,18 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
       URL_SOURCE.lastIndex = i;
       const url = URL_SOURCE.exec(line);
       if (url) {
-        const length = url[0].replace(URL_TRAILING, "").length;
+        const raw = url[0].slice(0, labelEnd(url[0]));
+        let length = raw.replace(URL_TRAILING, "").length;
+        // A `)` that closes a `(` of the URL is part of the URL, as in a
+        // Wikipedia title.
+        let open = 0;
+        for (const part of raw.slice(0, length)) {
+          if (part === "(") open++;
+          else if (part === ")") open--;
+        }
+        for (; open > 0 && raw[length] === ")"; open--) length++;
+        // A URL in a link's label ends with the label, not in its target.
+        if (i < linkTailStart) length = Math.min(length, linkTailStart - i);
         set(i, i + length, LINK);
         i += length;
         continue;
@@ -283,6 +315,20 @@ export function inlineMarks(text: string): Uint16Array {
   return flags;
 }
 
+/** The first offset and the end offset of the link text that holds `offset`:
+ * a whole bare URL, or a whole label. Marks inside it do not end it. */
+export function linkRun(flags: Uint16Array, offset: number): [number, number] {
+  const linked = (at: number) => {
+    const bits = flags[at] ?? 0;
+    return (bits & LINK) !== 0 && !(bits & DELIMITER);
+  };
+  let start = offset;
+  let end = offset;
+  while (start > 0 && linked(start - 1)) start--;
+  while (linked(end)) end++;
+  return [start, end];
+}
+
 export type ListBreak =
   | { kind: "continue"; marker: string }
   | { kind: "exit"; length: number };
@@ -337,7 +383,7 @@ function flatten(root: HTMLElement): FlatText {
       if (child.nodeType !== Node.ELEMENT_NODE) return;
       const element = child as Element;
       if (element.hasAttribute("data-rich-tile")) {
-        flat.text += TILE;
+        flat.text += TILE_PLACEHOLDER;
       } else if (element.tagName === "BR") {
         flat.text += "\n";
       } else {
@@ -365,9 +411,32 @@ function flatMarks({ text, breaks }: FlatText): Uint16Array {
   return flags;
 }
 
-interface MarkRun {
+export interface MarkRun {
+  /** The `data-md` value, as `markName` gives it. */
   name: string;
   text: string;
+}
+
+/** `text` as runs of equal marks. `flags[start]` holds the marks of its
+ * first character. */
+export function markRuns(
+  text: string,
+  flags: Uint16Array,
+  start = 0
+): MarkRun[] {
+  const runs: MarkRun[] = [];
+  let runStart = 0;
+  for (let k = 1; k <= text.length; k++) {
+    if (k < text.length && flags[start + k] === flags[start + runStart]) {
+      continue;
+    }
+    runs.push({
+      name: markName(flags[start + runStart] ?? 0),
+      text: text.slice(runStart, k),
+    });
+    runStart = k;
+  }
+  return runs;
 }
 
 interface DirtyNode {
@@ -382,18 +451,7 @@ function dirtyNodes(flat: FlatText): DirtyNode[] {
   for (const { node, start } of flat.nodes) {
     const text = node.data;
     if (!text) continue;
-    const runs: MarkRun[] = [];
-    let runStart = 0;
-    for (let k = 1; k <= text.length; k++) {
-      if (k < text.length && flags[start + k] === flags[start + runStart]) {
-        continue;
-      }
-      runs.push({
-        name: markName(flags[start + runStart] ?? 0),
-        text: text.slice(runStart, k),
-      });
-      runStart = k;
-    }
+    const runs = markRuns(text, flags, start);
     const parent = node.parentElement;
     const span = parent && isMarkSpan(parent) ? parent : null;
     const current = span?.getAttribute(MARK_ATTRIBUTE) ?? "";

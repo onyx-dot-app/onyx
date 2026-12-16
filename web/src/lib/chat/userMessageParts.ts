@@ -3,11 +3,94 @@ import remarkParse from "remark-parse";
 import { parseCodeFence, type CodeFence } from "@/lib/answerText/codeFence";
 import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
+import { TILE_PLACEHOLDER } from "@/lib/contentEditable";
+import { inlineMarks, linkRun, markName, markRuns } from "@/lib/richInputMarks";
 
 type UserCode = { kind: "code"; text: string } & CodeFence;
 type Prose = { kind: "text"; start: number; text: string };
-type Inline = string | (PlacedMention & { token: string });
+type MentionRun = PlacedMention & { token: string };
+/** A run of prose with one set of marks, without the Markdown delimiters. */
+export interface StyledText {
+  text: string;
+  /** The `data-md` value (`lib/richInputMarks.ts`), or `""` for plain text. */
+  marks: string;
+  /** The target of a link, when it is an `http(s)` URL. */
+  href?: string;
+}
+type Inline = StyledText | MentionRun;
 type UserMessagePart = UserCode | { kind: "text"; inline: Inline[] };
+
+const LINK_SOURCE = /\[([^[\]]+)\]\(([^()\s]+)\)/g;
+
+/** Reads the marks of `runs` as the composer does, across the mentions, and
+ * drops the delimiters. */
+function styleInline(runs: (string | MentionRun)[]): Inline[] {
+  const source = runs
+    .map((run) => (typeof run === "string" ? run : TILE_PLACEHOLDER))
+    .join("");
+  const flags = inlineMarks(source);
+  // A mention is one placeholder in `source`. A link target reads the
+  // mention's own text there.
+  const tokens = new Map<number, string>();
+  let position = 0;
+  for (const run of runs) {
+    if (typeof run !== "string") tokens.set(position, run.token);
+    position += typeof run === "string" ? run.length : TILE_PLACEHOLDER.length;
+  }
+  const original = (from: number, to: number) => {
+    let text = "";
+    for (let at = from; at < to; at++) text += tokens.get(at) ?? source[at];
+    return text;
+  };
+  const isDelimiter = (at: number) =>
+    markName(flags[at] ?? 0)
+      .split(" ")
+      .includes("delimiter");
+  // Only a link that the marks read as one: its `[` is a delimiter. An
+  // escaped `\[` or a label across lines is text, and a URL in it keeps
+  // its own target.
+  const labels = Array.from(source.matchAll(LINK_SOURCE))
+    .filter((match) => isDelimiter(match.index))
+    .map((match) => {
+      const end = match.index + 1 + (match[1] ?? "").length;
+      // The target starts after the `](` that ends the label.
+      const target = end + 2;
+      return {
+        start: match.index + 1,
+        end,
+        href: original(target, target + (match[2] ?? "").length),
+      };
+    });
+
+  const inline: Inline[] = [];
+  let offset = 0;
+  for (const run of runs) {
+    if (typeof run !== "string") {
+      // A mention in the target of a link does not show, as the target
+      // does not. The link's `href` holds its text.
+      if (!isDelimiter(offset)) inline.push(run);
+      offset += TILE_PLACEHOLDER.length;
+      continue;
+    }
+    let start = offset;
+    offset += run.length;
+    for (const { text, name } of markRuns(run, flags, start)) {
+      const at = start;
+      start += text.length;
+      if (name.startsWith("delimiter")) continue;
+      const styled: StyledText = { text, marks: name };
+      if (name.split(" ").includes("link")) {
+        const label = labels.find(({ start, end }) => at >= start && at < end);
+        // A bare URL is its own target. A mention or a mark can split it
+        // into runs, and each run opens the whole URL.
+        const href = label ? label.href : original(...linkRun(flags, at));
+        if (/^https?:\/\//i.test(href)) styled.href = href;
+      }
+      inline.push(styled);
+    }
+  }
+  return inline;
+}
 
 const parser = unified().use(remarkParse);
 const FENCE = /^ {0,3}(?:`{3,}|~{3,})/m;
@@ -63,7 +146,7 @@ export function userMessageParts(
   let tileIndex = 0;
   return blocks.map((block) => {
     if (block.kind === "code") return block;
-    const inline: Inline[] = [];
+    const inline: (string | MentionRun)[] = [];
     let offset = 0;
     for (; tileIndex < placed.length; tileIndex++) {
       const mention = placed[tileIndex]!;
@@ -75,6 +158,6 @@ export function userMessageParts(
       inline.push({ ...mention, token: block.text.slice(start, offset) });
     }
     if (offset < block.text.length) inline.push(block.text.slice(offset));
-    return { kind: "text", inline };
+    return { kind: "text", inline: styleInline(inline) };
   });
 }

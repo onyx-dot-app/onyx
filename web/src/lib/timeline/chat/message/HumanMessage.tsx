@@ -21,7 +21,7 @@ import FileDisplay from "./FileDisplay";
 import { Hoverable } from "@opal/core";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
-import { userMessageParts } from "@/lib/chat/userMessageParts";
+import { userMessageParts, type StyledText } from "@/lib/chat/userMessageParts";
 import { useIsSharedChat } from "@/lib/chat/hooks";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
@@ -41,6 +41,24 @@ interface HumanMessageBubbleProps {
   mentions?: ComposedMention[];
   /** Marks the text for find in chat (`chatFindTextKey`). */
   findKey?: string;
+}
+
+/** A run of the question with its marks, styled as in the composer
+ * (`app/css/content-editable.css`). */
+function StyledRun({ run }: { run: StyledText }) {
+  if (run.href)
+    return (
+      <a
+        href={run.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-md={run.marks}
+      >
+        {run.text}
+      </a>
+    );
+  if (!run.marks) return run.text;
+  return <span data-md={run.marks}>{run.text}</span>;
 }
 
 export function HumanMessageBubble({
@@ -73,12 +91,12 @@ export function HumanMessageBubble({
           fileName={part.fileName}
         />
       );
-    const inline = part.inline.map((run) =>
-      typeof run === "string" ? (
-        run
+    const inline = part.inline.map((run, runIndex) =>
+      "marks" in run ? (
+        <StyledRun key={`text-${runIndex}`} run={run} />
       ) : (
         <span
-          key={run.index}
+          key={`mention-${run.index}`}
           data-testid="mention-chip"
           data-mention-type={run.type}
           data-rich-tile=""
@@ -111,7 +129,8 @@ export function HumanMessageBubble({
   return (
     <div
       data-testid="human-message-bubble"
-      className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5"
+      // Inline code has the bubble's own fill, so it takes a lighter one here.
+      className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5 [&_[data-md~=code]]:bg-background-tint-00"
       onCopy={(e) => {
         const selection = window.getSelection();
         if (selection) {

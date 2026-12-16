@@ -39,7 +39,7 @@ export function setCursorBeforeNode(node: Node): void {
 }
 
 // Stands in for an atomic tile, so a tile's text never reads as typed text.
-const TILE_PLACEHOLDER = "\uFFFC";
+export const TILE_PLACEHOLDER = "\uFFFC";
 
 /** Text split at the caret: `before` ends at the caret, `after` starts there. */
 export interface CaretText {
