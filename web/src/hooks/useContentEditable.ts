@@ -360,6 +360,17 @@ export function useContentEditable({
     if (caretOnEdgeLine(el, "bottom")) wrapper.scrollTop = wrapper.scrollHeight;
   }, [wrapperRef]);
 
+  // A caret that moves to the last line without an edit (an arrow key,
+  // Ctrl/Cmd+End, a click) must clear the bottom fade too.
+  useEffect(() => {
+    function handleCaretMove() {
+      if (document.activeElement === ref.current) revealLastLine();
+    }
+    document.addEventListener("selectionchange", handleCaretMove);
+    return () =>
+      document.removeEventListener("selectionchange", handleCaretMove);
+  }, [revealLastLine]);
+
   const toggleInlineMark = useCallback(
     (delimiter: string) => {
       const el = ref.current;
