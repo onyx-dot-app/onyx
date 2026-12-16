@@ -568,7 +568,9 @@ def test_recent_chats_lists_newest_first_within_a_range(
 
     def titles(**arguments: JsonValue) -> list[str]:
         result = _call(tool, arguments)
-        assert result.details == MemoryResult(command="recent_chats", path=None)
+        assert result.details == MemoryResult(
+            command="recent_chats", path=None, changed=False
+        )
         return [chat["title"] for chat in _json(result)["chats"]]
 
     assert titles() == ["Newer", "Older", "Oldest"]
@@ -772,7 +774,7 @@ def test_personal_context_search_merges_memories_and_chats(
         ("user", '2026-03-04 · "Errands": I left the blazer at the dry cleaner.'),
     ]
     assert result.details == MemoryResult(
-        command="search_personal_context", path=None, query="blazer"
+        command="search_personal_context", path=None, query="blazer", changed=False
     )
     blank = _call(tool, {"query": " "})
     failed = json.loads(blank.content)

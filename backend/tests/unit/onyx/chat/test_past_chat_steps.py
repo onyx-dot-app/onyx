@@ -45,7 +45,7 @@ def test_a_saved_past_chat_call_replays_as_a_memory_step(
             "tool_name": name,
             "content": '{"results": []}',
             "details": MemoryResult(
-                command=command, path=None, query=query
+                command=command, path=None, query=query, changed=False
             ).model_dump(),
         }
     )
@@ -54,7 +54,10 @@ def test_a_saved_past_chat_call_replays_as_a_memory_step(
     objects = [packet.obj for packet in renderer.start() + renderer.complete(stored)]
 
     assert objects[0] == MemoryToolStart(command=command, query=query)
-    assert MemoryToolDelta(command=command, path=None, query=query) in objects
+    assert (
+        MemoryToolDelta(command=command, path=None, query=query, changed=False)
+        in objects
+    )
     assert isinstance(objects[-1], SectionEnd)
     # The step shows no raw result.
     assert not any(isinstance(obj, CustomToolDelta) for obj in objects)

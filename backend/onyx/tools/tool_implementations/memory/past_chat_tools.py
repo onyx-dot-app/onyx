@@ -175,8 +175,11 @@ class _PastChatTool(Tool):
         return ToolResult(content=f"Error: {message}", is_error=True)
 
     def _step(self, query: str | None) -> MemoryResult:
-        """The details of a call that succeeded: its memory step."""
-        return MemoryResult(command=self.STEP_COMMAND, path=None, query=query)
+        """The details of a call that succeeded: its memory step, which reads
+        chats and never changes memory."""
+        return MemoryResult(
+            command=self.STEP_COMMAND, path=None, query=query, changed=False
+        )
 
     def _read(
         self, arguments: dict[str, JsonValue], context: ToolContext
