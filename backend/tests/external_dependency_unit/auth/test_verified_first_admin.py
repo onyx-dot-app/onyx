@@ -58,13 +58,22 @@ def verification_required(monkeypatch: pytest.MonkeyPatch, emails: list[str]) ->
                 user is not None
                 and user.id != other_than
                 and user.is_verified
+                and user.is_active
                 and is_user_admin(user)
             ):
                 return True
         return False
 
+    def admin_exists(db_session: Session, *, other_than: UUID) -> bool:
+        for email in emails:
+            user = get_user_by_email(email, db_session)
+            if user is not None and user.id != other_than and is_user_admin(user):
+                return True
+        return False
+
     monkeypatch.setattr(db_users_module, "verified_admin_exists", verified_admin_exists)
-    monkeypatch.setattr(users_module, "verified_admin_exists", verified_admin_exists)
+    monkeypatch.setattr(db_users_module, "admin_exists", admin_exists)
+    monkeypatch.setattr(users_module, "admin_exists", admin_exists)
 
 
 async def _register(
@@ -168,6 +177,30 @@ async def test_lost_first_admin_grant_is_repaired_at_login(
         manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
         await manager.on_after_login(stranded)
     assert is_user_admin(_reload(db_session, email))
+
+
+@pytest.mark.usefixtures("tenant_context", "verification_required")
+@pytest.mark.asyncio
+async def test_login_does_not_replace_a_deactivated_admin(
+    db_session: Session, emails: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = f"deactivated_admin_{uuid4().hex[:8]}@example.com"
+    member = f"basic_member_{uuid4().hex[:8]}@example.com"
+    emails.extend([admin, member])
+    await _register(monkeypatch, admin, [0, 1], verified=True)
+    await _register(monkeypatch, member, [1, 2], verified=True)
+    assert is_user_admin(_reload(db_session, admin))
+
+    # SCIM deactivates the only admin, so no active verified admin remains.
+    _reload(db_session, admin).is_active = False
+    db_session.commit()
+
+    basic = _reload(db_session, member)
+    assert basic.is_verified
+    async with get_async_session_context_manager() as session:
+        manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+        await manager.on_after_login(basic)
+    assert not is_user_admin(_reload(db_session, member))
 
 
 @pytest.mark.usefixtures("tenant_context", "verification_required")

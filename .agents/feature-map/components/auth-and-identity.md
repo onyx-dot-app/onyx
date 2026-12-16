@@ -209,8 +209,8 @@ SSO or a magic link, gets admin when no other verified web-login admin exists
 (`onyx/db/users.py:grant_admin_to_verified_user__no_commit`,
 serialized by the group membership lock). Verification only adds Admin; it
 does not change other group memberships. If that grant fails after the
-account is verified, login and `/me` retry it while no verified admin exists
-(`onyx/auth/users.py:grant_first_admin_if_missing`). Verification checks the allowed
+account is verified, login retries it only while no account holds admin
+access, active or not (`onyx/auth/users.py:grant_first_admin_if_missing`). Verification checks the allowed
 email domains again with a strict settings read. A magic link click that
 verifies an account runs the same hook.
 

@@ -155,6 +155,7 @@ from onyx.db.sandbox import (
 )
 from onyx.db.sso_provider import lock_sso_provider_for_share
 from onyx.db.users import (
+    admin_exists,
     assign_user_to_default_groups__no_commit,
     delete_user_from_db__no_commit,
     fetch_user_by_id,
@@ -167,7 +168,6 @@ from onyx.db.users import (
     promote_placeholder_to_web_login__no_commit,
     reconcile_user_email__no_commit,
     user_is_admin,
-    verified_admin_exists,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import (
@@ -370,7 +370,11 @@ def _assign_default_groups__no_commit(
 
 
 def _grant_verified_admin(
-    user_id: uuid.UUID, *, is_default_admin: bool, source: str
+    user_id: uuid.UUID,
+    *,
+    is_default_admin: bool,
+    source: str,
+    first_admin_only: bool = False,
 ) -> bool:
     """Add a verified web-login user to the Admin group if
     grant_admin_to_verified_user__no_commit allows it, and record the grant."""
@@ -386,7 +390,10 @@ def _grant_verified_admin(
         # Grant only: the account already has its groups, and an admin may
         # have changed them.
         granted = grant_admin_to_verified_user__no_commit(
-            db_session, db_user, is_default_admin=is_default_admin
+            db_session,
+            db_user,
+            is_default_admin=is_default_admin,
+            first_admin_only=first_admin_only,
         )
         db_session.commit()
         email = db_user.email
@@ -407,10 +414,10 @@ def _grant_verified_admin(
 
 def grant_first_admin_if_missing(user: User) -> bool:
     """Retry a first-admin grant that verification did not commit, for
-    example after a lock timeout. With verification required and no verified
-    admin, a verified user gets admin at login or on /me. A seeded admin email
-    is not granted again here, so an admin that another admin removed stays
-    removed."""
+    example after a lock timeout. With verification required, a verified user
+    gets admin at login only while no account holds admin access. A
+    deactivated or unverified admin still counts, so this cannot pick a new
+    admin after setup is complete."""
     if (
         not admin_waits_for_verification()
         or not user.is_verified
@@ -420,13 +427,16 @@ def grant_first_admin_if_missing(user: User) -> bool:
         return False
     try:
         with get_session_with_current_tenant() as db_session:
-            if verified_admin_exists(db_session, other_than=user.id):
+            if admin_exists(db_session, other_than=user.id):
                 return False
         return _grant_verified_admin(
-            user.id, is_default_admin=False, source="no_verified_admin"
+            user.id,
+            is_default_admin=False,
+            source="no_admin",
+            first_admin_only=True,
         )
     except Exception:
-        # The next login or /me request tries again.
+        # The next login tries again.
         logger.exception("Could not grant the first admin to user %s", user.id)
         return False
 
@@ -1666,7 +1676,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             request=request,
         )
 
-        grant_first_admin_if_missing(user)
+        # The grant can wait on the membership lock.
+        await asyncio.to_thread(grant_first_admin_if_missing, user)
 
         emit_audit_event(
             AuditAction.LOGIN,

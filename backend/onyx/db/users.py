@@ -879,8 +879,9 @@ def assign_user_to_default_groups__no_commit(
     db_session: Session,
     user: User,
     is_admin: bool = False,
-) -> None:
-    """Assign a newly created user to the appropriate default group.
+) -> bool:
+    """Assign a newly created user to the appropriate default group. Returns
+    whether this call added the membership.
 
     Does NOT commit — callers must commit the session themselves so that
     group assignment can be part of the same transaction as user creation.
@@ -896,7 +897,7 @@ def assign_user_to_default_groups__no_commit(
         AccountType.EXT_PERM_USER,
         AccountType.ANONYMOUS,
     ):
-        return
+        return False
 
     target_group_name = (
         DEFAULT_ADMIN_GROUP_NAME if is_admin else DEFAULT_BASIC_GROUP_NAME
@@ -927,7 +928,7 @@ def assign_user_to_default_groups__no_commit(
         .first()
     )
     if existing is not None:
-        return
+        return False
 
     savepoint = db_session.begin_nested()
     try:
@@ -943,11 +944,12 @@ def assign_user_to_default_groups__no_commit(
         # between our SELECT and INSERT. The savepoint isolates the failure
         # so the outer transaction (user creation) stays intact.
         savepoint.rollback()
-        return
+        return False
 
     logger.info(
         "Assigned user %s to default group '%s'", user.email, default_group.name
     )
+    return True
 
 
 def verified_admin_exists(db_session: Session, *, other_than: UUID) -> bool:
@@ -972,19 +974,45 @@ def verified_admin_exists(db_session: Session, *, other_than: UUID) -> bool:
     )
 
 
+def admin_exists(db_session: Session, *, other_than: UUID) -> bool:
+    """Whether an account other than ``other_than`` holds admin access, active
+    or not, verified or not."""
+    return bool(
+        db_session.scalar(
+            select(
+                select(User.id)  # ty: ignore[no-matching-overload]
+                .where(
+                    User.id != other_than,
+                    holds_granted_permission(
+                        User.id, Permission.FULL_ADMIN_PANEL_ACCESS
+                    ),
+                )
+                .exists()
+            )
+        )
+    )
+
+
 def grant_admin_to_verified_user__no_commit(
-    db_session: Session, user: User, *, is_default_admin: bool
+    db_session: Session,
+    user: User,
+    *,
+    is_default_admin: bool,
+    first_admin_only: bool = False,
 ) -> bool:
     """Add a user with a verified email to the Admin default group when they
     are a configured default admin, or when no verified admin exists yet.
-    Changes no other membership. Returns whether admin access was granted.
+    With ``first_admin_only``, grant only while no account holds admin access.
+    Changes no other membership. Returns whether this call added admin access.
     Does NOT commit; the membership lock serializes two users who race for
     the first admin."""
     lock_group_membership(db_session)
-    if not is_default_admin and verified_admin_exists(db_session, other_than=user.id):
+    if first_admin_only:
+        if admin_exists(db_session, other_than=user.id):
+            return False
+    elif not is_default_admin and verified_admin_exists(db_session, other_than=user.id):
         return False
-    assign_user_to_default_groups__no_commit(db_session, user, is_admin=True)
-    return True
+    return assign_user_to_default_groups__no_commit(db_session, user, is_admin=True)
 
 
 def promote_placeholder_to_web_login__no_commit(
