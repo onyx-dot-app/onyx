@@ -84,8 +84,20 @@ OAuth-provider bearer (onyx_oat_ prefix)    -> that grant's user; never falls ba
 session cookie or mobile bearer             -> fastapi-users strategy (AUTH_BACKEND)
 JWT bearer (if a JWT public key URL is set) -> _check_for_saml_and_jwt
 PAT (USER type only)                        -> its owner; request.state.token_scopes = pat.scopes
-API key                                     -> its SERVICE_ACCOUNT user, only if that user is active
+API key                                     -> its SERVICE_ACCOUNT user, only if that user is active;
+                                               a key with restrict_personas gets token_scopes = [write:chat]
 ```
+
+**API key chat scope.** `ApiKey.restrict_personas` with `api_key__persona`
+holds a key to a list of agents, and `ApiKey.can_read_chat_history` decides
+whether it can list and search its chats (`db/api_key.py:ApiKeyChatScope`).
+Each key has its own service account, so code that has only the user looks
+the scope up with `fetch_api_key_chat_scope`. `prepare_chat_turn` refuses an
+agent outside the list, also on a session made before the restriction, and a
+restricted key's turn is `ChatTurnSetup.search_only`: the agent's model, its
+internal search tool and nothing else (`chat/execution.py:construct_chat_tools`).
+A key without chat history gets no memories or past-chat tools, and
+`get-user-chat-sessions` and `/chat/search` refuse it.
 
 Each branch sets `request.state.usage_credential`, which usage limits and audit
 read. `optional_user` then commits its read transaction, so a streamed chat

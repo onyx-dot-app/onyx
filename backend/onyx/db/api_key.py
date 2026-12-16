@@ -3,7 +3,8 @@ from collections.abc import Sequence
 from typing import NamedTuple
 
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import or_, select
+from pydantic import BaseModel
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
@@ -20,7 +21,7 @@ from onyx.configs.constants import (
     UNNAMED_KEY_PLACEHOLDER,
 )
 from onyx.db.enums import AccountType
-from onyx.db.models import ApiKey, User
+from onyx.db.models import ApiKey, ApiKey__Persona, Persona, User
 from onyx.db.permissions import SKIP_USER_PERMISSIONS, lock_group_membership
 from onyx.db.users import (
     UserDeleteCleanup,
@@ -48,6 +49,127 @@ class ApiKeyAuthResult(NamedTuple):
     # The Discord bot's service key: only the bot creates an ownerless key
     # with its name, and no key can be renamed to it.
     is_discord_bot: bool
+    # A key restricted to a list of agents reaches only the chat routes.
+    restrict_personas: bool
+
+
+class ApiKeyChatScope(BaseModel):
+    """What chats a key's service account can have."""
+
+    # None: any agent that the account can use.
+    allowed_persona_ids: list[int] | None
+    can_read_chat_history: bool
+
+    @property
+    def is_restricted(self) -> bool:
+        """A restricted key chats only with its agents, and its turns get
+        only the agent's search tool."""
+        return self.allowed_persona_ids is not None
+
+    def allows_persona(self, persona_id: int | None) -> bool:
+        return self.allowed_persona_ids is None or (
+            persona_id is not None and persona_id in self.allowed_persona_ids
+        )
+
+
+def fetch_api_key_chat_scope(db_session: Session, user: User) -> ApiKeyChatScope | None:
+    """The scope of the key behind `user`, a service account; None for every
+    other user. Each key has its own service account, and the key is the
+    account's only credential, so the account's turns, also those that the
+    server continues later, carry the key's scope."""
+    if user.account_type != AccountType.SERVICE_ACCOUNT:
+        return None
+    api_key = db_session.scalar(select(ApiKey).where(ApiKey.user_id == user.id))
+    if api_key is None:
+        return None
+    return ApiKeyChatScope(
+        allowed_persona_ids=_allowed_persona_ids(db_session, api_key.id)
+        if api_key.restrict_personas
+        else None,
+        can_read_chat_history=api_key.can_read_chat_history,
+    )
+
+
+def require_api_key_persona(db_session: Session, user: User, persona_id: int) -> None:
+    """Refuse an agent that the key behind `user` may not chat with."""
+    scope = fetch_api_key_chat_scope(db_session, user)
+    if scope is not None and not scope.allows_persona(persona_id):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            f"This API key cannot use agent {persona_id}.",
+        )
+
+
+def require_api_key_chat_history(db_session: Session, user: User) -> None:
+    """Refuse a list or search of the chats of a key without chat history."""
+    scope = fetch_api_key_chat_scope(db_session, user)
+    if scope is not None and not scope.can_read_chat_history:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "This API key cannot list or search chats.",
+        )
+
+
+def _allowed_persona_ids(db_session: Session, api_key_id: int) -> list[int]:
+    return sorted(
+        db_session.scalars(
+            select(ApiKey__Persona.persona_id).where(
+                ApiKey__Persona.api_key_id == api_key_id
+            )
+        ).all()
+    )
+
+
+def _set_allowed_personas__no_commit(
+    db_session: Session, api_key: ApiKey, api_key_args: APIKeyArgs
+) -> None:
+    """Apply the agent and chat history settings that `api_key_args` gives.
+    A setting that it leaves None keeps its value."""
+    if api_key_args.can_read_chat_history is not None:
+        api_key.can_read_chat_history = api_key_args.can_read_chat_history
+    if api_key_args.restrict_personas is not None:
+        api_key.restrict_personas = api_key_args.restrict_personas
+    if api_key_args.allowed_persona_ids is None:
+        return
+    persona_ids = set(api_key_args.allowed_persona_ids)
+    found = set(
+        db_session.scalars(
+            select(Persona.id).where(
+                Persona.id.in_(persona_ids), Persona.deleted.is_(False)
+            )
+        ).all()
+    )
+    if missing := sorted(persona_ids - found):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, f"These agents do not exist: {missing}"
+        )
+    db_session.execute(
+        delete(ApiKey__Persona).where(ApiKey__Persona.api_key_id == api_key.id)
+    )
+    db_session.add_all(
+        ApiKey__Persona(api_key_id=api_key.id, persona_id=persona_id)
+        for persona_id in sorted(persona_ids)
+    )
+
+
+def _api_key_descriptor(
+    db_session: Session,
+    api_key: ApiKey,
+    groups: list[UserGroupInfo],
+    *,
+    api_key_value: str | None = None,
+) -> ApiKeyDescriptor:
+    return ApiKeyDescriptor(
+        api_key_id=api_key.id,
+        api_key_display=api_key.api_key_display,
+        api_key=api_key_value,
+        api_key_name=api_key.name,
+        user_id=api_key.user_id,
+        groups=groups,
+        restrict_personas=api_key.restrict_personas,
+        allowed_persona_ids=_allowed_persona_ids(db_session, api_key.id),
+        can_read_chat_history=api_key.can_read_chat_history,
+    )
 
 
 def get_api_key_email_pattern() -> str:
@@ -66,12 +188,10 @@ def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
         include_default=True,
     )
     return [
-        ApiKeyDescriptor(
-            api_key_id=api_key.id,
-            api_key_display=api_key.api_key_display,
-            api_key_name=api_key.name,
-            user_id=api_key.user_id,
-            groups=[
+        _api_key_descriptor(
+            db_session,
+            api_key,
+            [
                 UserGroupInfo(id=gid, name=gname)
                 for gid, gname in groups_by_user.get(api_key.user_id, [])
             ],
@@ -88,12 +208,10 @@ def fetch_api_key(db_session: Session, api_key_id: int) -> ApiKeyDescriptor | No
     groups_by_user = batch_get_user_groups(
         db_session, [api_key.user_id], include_default=True
     )
-    return ApiKeyDescriptor(
-        api_key_id=api_key.id,
-        api_key_display=api_key.api_key_display,
-        api_key_name=api_key.name,
-        user_id=api_key.user_id,
-        groups=[
+    return _api_key_descriptor(
+        db_session,
+        api_key,
+        [
             UserGroupInfo(id=gid, name=gname)
             for gid, gname in groups_by_user.get(api_key.user_id, [])
         ],
@@ -137,6 +255,7 @@ async def fetch_api_key_auth_result(
         api_key_display=row.api_key_display,
         is_discord_bot=row.owner_id is None
         and row.name == DISCORD_SERVICE_API_KEY_NAME,
+        restrict_personas=row.restrict_personas,
     )
 
 
@@ -177,18 +296,18 @@ def insert_api_key(
         owner_id=user_id,
     )
     db_session.add(api_key_row)
+    db_session.flush()
+    _set_allowed_personas__no_commit(db_session, api_key_row, api_key_args)
 
     set_user_groups__no_commit(db_session, api_key_user_id, api_key_args.group_ids)
 
     db_session.commit()
 
-    return ApiKeyDescriptor(
-        api_key_id=api_key_row.id,
-        api_key_display=api_key_row.api_key_display,
-        api_key=api_key,
-        api_key_name=api_key_args.name,
-        user_id=api_key_user_id,
-        groups=get_user_groups(db_session, api_key_user_id, include_default=True),
+    return _api_key_descriptor(
+        db_session,
+        api_key_row,
+        get_user_groups(db_session, api_key_user_id, include_default=True),
+        api_key_value=api_key,
     )
 
 
@@ -221,17 +340,14 @@ def update_api_key(
 
     # Replace all group memberships with the specified groups
     set_user_groups__no_commit(db_session, api_key_user.id, api_key_args.group_ids)
+    _set_allowed_personas__no_commit(db_session, existing_api_key, api_key_args)
 
     db_session.commit()
 
-    return ApiKeyDescriptor(
-        api_key_id=existing_api_key.id,
-        api_key_display=existing_api_key.api_key_display,
-        api_key_name=api_key_args.name,
-        user_id=existing_api_key.user_id,
-        groups=get_user_groups(
-            db_session, existing_api_key.user_id, include_default=True
-        ),
+    return _api_key_descriptor(
+        db_session,
+        existing_api_key,
+        get_user_groups(db_session, existing_api_key.user_id, include_default=True),
     )
 
 
@@ -257,15 +373,11 @@ def regenerate_api_key(db_session: Session, api_key_id: int) -> ApiKeyDescriptor
 
     db_session.commit()
 
-    return ApiKeyDescriptor(
-        api_key_id=existing_api_key.id,
-        api_key_display=existing_api_key.api_key_display,
-        api_key=new_api_key,
-        api_key_name=existing_api_key.name,
-        user_id=existing_api_key.user_id,
-        groups=get_user_groups(
-            db_session, existing_api_key.user_id, include_default=True
-        ),
+    return _api_key_descriptor(
+        db_session,
+        existing_api_key,
+        get_user_groups(db_session, existing_api_key.user_id, include_default=True),
+        api_key_value=new_api_key,
     )
 
 

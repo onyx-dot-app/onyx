@@ -110,6 +110,7 @@ from onyx.skills.hook_runtime import (
     tool_presets,
 )
 from onyx.skills.models import PluginServers
+from onyx.tools.constants import INTERNAL_SEARCH_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.plugin_hooks import (
@@ -766,6 +767,7 @@ class ChatTurnExecution:
             # results to follow.
             with_subagents = (
                 self._dispatch_pending_messages is not None
+                and not self.setup.search_only
                 and self.setup.new_msg_req.accepts_follow_ups
                 and len(self.setup.responses) == 1
             )
@@ -1285,6 +1287,14 @@ def construct_chat_tools(
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
         )
+        # A restricted API key's turn gets the agent's search tool and
+        # nothing else: none of the tools below, no sandbox and no hooks.
+        if setup.search_only:
+            return (
+                [tool for tool in tools if tool.name == INTERNAL_SEARCH_TOOL_NAME],
+                None,
+                None,
+            )
         # The agent searches the apps that this chat does not load, and
         # offers them on a connect card.
         if setup.connector_tools:

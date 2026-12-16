@@ -91,6 +91,7 @@ from onyx.configs.constants import (
     MessageType,
     MilestoneRecordType,
 )
+from onyx.db.api_key import fetch_api_key_chat_scope
 from onyx.db.chat import (
     checkpoint_from_summary,
     create_new_chat_message,
@@ -264,11 +265,15 @@ def _select_models(
     llm_overrides: list[LLMOverride] | None,
     litellm_additional_headers: dict[str, str] | None,
     db_session: Session,
+    *,
+    agent_model_only: bool = False,
 ) -> list[tuple[LLM, str]]:
     # Check managed-provider cost limits before accepting each client.
     selected_models: list[tuple[LLM, str]] = []
     selected_overrides: list[LLMOverride | None] = (
-        list(llm_overrides or [])
+        [None]
+        if agent_model_only
+        else list(llm_overrides or [])
         if llm_overrides
         else [new_msg_req.llm_override or chat_session.llm_override]
     )
@@ -458,6 +463,36 @@ def prepare_chat_turn(
     try:
         with get_session_with_current_tenant() as db_session:
             chat_session = _load_session(new_msg_req, user, db_session)
+            # The key behind a service account decides its agents, and
+            # whether its chats may read what earlier chats left.
+            key_scope = fetch_api_key_chat_scope(db_session, user)
+            if key_scope is not None and not key_scope.allows_persona(
+                chat_session.persona_id
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                    f"This API key cannot use agent {chat_session.persona_id}.",
+                )
+            # A restricted key's turn is a basic chat with the agent's search
+            # tool: the agent's model, no other tool, and no request headers.
+            search_only = key_scope is not None and key_scope.is_restricted
+            keeps_history_private = key_scope is not None and (
+                search_only or not key_scope.can_read_chat_history
+            )
+            if search_only and (llm_overrides or new_msg_req.llm_override is not None):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    "This API key uses the agent's model; remove the model override.",
+                )
+            if search_only and new_msg_req.mentions:
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    "This API key cannot use skills or deep research.",
+                )
+            if search_only:
+                litellm_additional_headers = None
+                custom_tool_additional_headers = None
+                mcp_headers = None
             # A run that cannot wait for a decision is not offered an Ask
             # action: an anonymous user cannot decide, and a usage-only
             # incognito turn has no run store to wait in.
@@ -481,13 +516,19 @@ def prepare_chat_turn(
                 else None
             )
             saved_headers = chat_session.tool_argument_headers
-            argument_headers = turn_argument_headers__no_commit(
-                db_session,
-                chat_session,
-                request_headers if queued_headers is None else queued_headers,
-                user_id=user.id,
-                save=record_mode_persists_content(chat_session.incognito_record_mode),
-                complete=queued_headers is not None,
+            argument_headers = (
+                {}
+                if search_only
+                else turn_argument_headers__no_commit(
+                    db_session,
+                    chat_session,
+                    request_headers if queued_headers is None else queued_headers,
+                    user_id=user.id,
+                    save=record_mode_persists_content(
+                        chat_session.incognito_record_mode
+                    ),
+                    complete=queued_headers is not None,
+                )
             )
             # A regeneration commits nothing here; its reservation saves these.
             headers_changed = chat_session.tool_argument_headers != saved_headers
@@ -641,8 +682,19 @@ def prepare_chat_turn(
             preferences = fetch_user_preferences(user, db_session)
             # The admin's memory switch overrides the user's.
             memory_enabled = load_memory_enabled()
-            use_memories = memory_enabled and preferences.use_memories
-            enable_memory_tool = memory_enabled and preferences.enable_memory_tool
+            use_memories = (
+                memory_enabled
+                and preferences.use_memories
+                and not keeps_history_private
+            )
+            enable_memory_tool = (
+                memory_enabled
+                and preferences.enable_memory_tool
+                and not keeps_history_private
+            )
+            search_past_chats = (
+                preferences.search_past_chats and not keeps_history_private
+            )
             selected_models = _select_models(
                 new_msg_req,
                 chat_session,
@@ -651,6 +703,7 @@ def prepare_chat_turn(
                 llm_overrides,
                 litellm_additional_headers,
                 db_session,
+                agent_model_only=search_only,
             )
             if (
                 runs_parked_model
@@ -688,6 +741,7 @@ def prepare_chat_turn(
             # owner, which any user can open, gets none).
             owned_turn = (
                 not user.is_anonymous
+                and not search_only
                 and chat_session.user_id == user.id
                 and new_msg_req.origin
                 not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
@@ -867,6 +921,7 @@ def prepare_chat_turn(
             # saved step declared it (restoration.py:restore_chat_agent).
             question_tool = (
                 approval_mode == ApprovalMode.INTERACTIVE
+                and not search_only
                 and not agent_host
                 and len(selected_models) == 1
             )
@@ -880,6 +935,7 @@ def prepare_chat_turn(
             # run makes no tasks.
             schedule_tools = (
                 not user.is_anonymous
+                and not search_only
                 and not agent_host
                 and len(selected_models) == 1
                 and not scheduled_run_chat
@@ -888,7 +944,9 @@ def prepare_chat_turn(
             # act on: a signed-in user's interactive chat gets them, and so
             # does the chat of a scheduled run, whose owner connects later.
             connector_tools = (
-                not user.is_anonymous and approval_mode == ApprovalMode.INTERACTIVE
+                not user.is_anonymous
+                and not search_only
+                and approval_mode == ApprovalMode.INTERACTIVE
             )
             # The skill authoring tools change the user's skills: only the
             # owner's own turn gets them (as the sandbox tools), and the chat
@@ -905,7 +963,11 @@ def prepare_chat_turn(
             # The turn's skills; each model run keeps those that its tools
             # can use (chat/execution.py). The pickers and mentions take only
             # the skills that every run can use.
-            turn_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
+            turn_skills = (
+                []
+                if search_only
+                else list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
+            )
             chat_skills = skills_for_tools(turn_skills, ())
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
@@ -1157,6 +1219,8 @@ def prepare_chat_turn(
                 chat_session.id, session_files
             )
             memory = get_memories(user, preferences, db_session)
+            if keeps_history_private:
+                memory = memory.without_memories()
             project_instructions = (
                 chat_session.project.instructions if chat_session.project else None
             )
@@ -1241,6 +1305,17 @@ def prepare_chat_turn(
                 replace_base_system_prompt=persona.replace_base_system_prompt,
             )
             tool_configuration = capture_persona_tool_configuration(persona, db_session)
+            if search_only:
+                tool_configuration = tool_configuration.model_copy(
+                    update={
+                        "tools": [
+                            tool
+                            for tool in tool_configuration.tools
+                            if tool.in_code_tool_id == SEARCH_TOOL_ID
+                        ],
+                        "integration_links": [],
+                    }
+                )
             previous_run_id = (
                 next(
                     (
@@ -1460,7 +1535,8 @@ def prepare_chat_turn(
             user_memory_context=memory,
             use_memories=use_memories,
             enable_memory_tool=enable_memory_tool,
-            search_past_chats=preferences.search_past_chats,
+            search_past_chats=search_past_chats,
+            search_only=search_only,
             chat_skills=turn_skills,
             skill_authoring=skill_authoring,
             agent_definitions=built_in_agent_definitions(
