@@ -200,6 +200,8 @@ to block server-side request forgery.
   hosts. Cloud metadata addresses stay blocked, and `open_url` still refuses loopback. Use only on a trusted network,
   for example to reach a local LLM backend.
 
+At every level, including **Disabled**, Onyx refuses link-local addresses, cloud metadata addresses, and the Kubernetes API of the cluster that Onyx runs in (the `kubernetes.default` service names and the `KUBERNETES_SERVICE_HOST` address). This applies to each outbound request that Onyx validates, also to redirects and to host names that resolve to these addresses.
+
 This one control replaces the older per-path environment variables.
 They now only seed the default level when nothing has been saved here:
 `OPEN_URL_VALIDATE_SSRF=false` or `MCP_SERVER_ALLOW_LOOPBACK=true` seeds **Disabled**,

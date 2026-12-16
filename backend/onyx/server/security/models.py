@@ -25,7 +25,8 @@ class SSRFProtectionLevel(str, Enum):
     # RFC1918 LAN hosts. Loopback (the app host itself) and cloud-metadata stay
     # blocked; open_url and web connectors behave exactly as at VALIDATE_LLM.
     ALLOW_PRIVATE_NETWORK = "allow_private_network"
-    # Allow all outbound requests (trusted networks / local LLM backends).
+    # Allow private and loopback targets (trusted networks / local LLM
+    # backends). Link-local, cloud metadata and the cluster API stay blocked.
     DISABLED = "disabled"
 
 

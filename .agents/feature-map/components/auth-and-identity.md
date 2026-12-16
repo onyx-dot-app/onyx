@@ -164,7 +164,13 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    URL that an admin, a user or the LLM sets goes through the SSRF guard.** Use
    `utils/url.py:ssrf_safe_get` or `ssrf_safe_request`, which resolve DNS once
    and connect to the checked IP, so a rebinding DNS server cannot swap the
-   target. A client that cannot use them checks the URL with
+   target. Every policy and level refuses the floor in `_is_targeted_blocked_ip`
+   and `is_always_blocked_hostname`: unspecified, link-local and cloud metadata
+   addresses, the Kubernetes API service address (`CLUSTER_API_ADDRESSES`, from
+   `KUBERNETES_SERVICE_HOST`), and the metadata and
+   `kubernetes[.default[.svc...]]` names. LLM model discovery
+   (`server/manage/llm/api.py`) uses `ssrf_safe_request` with this floor.
+   A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`
    before it navigates.
