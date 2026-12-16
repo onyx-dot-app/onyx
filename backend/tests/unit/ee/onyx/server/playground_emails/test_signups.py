@@ -153,6 +153,17 @@ class TestTellRefusedSignups:
         assert sent == ["waiting@acme.com"]
         assert _refused(cache, 1) == set()
 
+    def test_a_person_told_today_is_not_told_again_tomorrow(
+        self, cache: FakeCache, sent: list[str]
+    ) -> None:
+        _refuse_on(cache, 1, "again@acme.com")
+        _refuse_on(cache, 0, "again@acme.com")
+
+        assert self._tell() == ToldSignups(sent=1)
+
+        assert sent == ["again@acme.com"]
+        assert _refused(cache, 0) == set()
+
     def test_tells_the_older_day_first(
         self, cache: FakeCache, sent: list[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:

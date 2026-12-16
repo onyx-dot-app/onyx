@@ -115,6 +115,9 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
         _refused_key(utc_day(now - timedelta(days=days_back)))
         for days_back in _DAYS_TO_TELL
     ]
+    # A person told today may also be on today's list. We remove them from it
+    # too, so tomorrow's run does not tell them again.
+    every_list = [*keys, _refused_key(utc_day(now))]
     told = ToldSignups()
     failures_in_a_row = 0
     addresses = _addresses_to_tell(cache, keys, deadline)
@@ -128,7 +131,7 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
             break
         # They signed up or joined a workspace since we turned them away.
         if user_owns_a_tenant(member.decode()):
-            _forget(cache, keys, member)
+            _forget(cache, every_list, member)
             continue
         try:
             send_lifecycle_email(member.decode(), SIGNUPS_OPEN)
@@ -139,6 +142,6 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
             cache.set(_retry_after_key(member), "1", ex=_RETRY_AFTER_S)
             continue
         failures_in_a_row = 0
-        _forget(cache, keys, member)
+        _forget(cache, every_list, member)
         told.sent += 1
     return told
