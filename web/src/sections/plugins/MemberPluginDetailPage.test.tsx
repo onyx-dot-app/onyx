@@ -1021,7 +1021,7 @@ test("the Overview lists the first skills, links to the rest and copies no chat 
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
   expect(
-    await screen.findByText("In chat: /big-kit:task-5 · Do task 5.")
+    await screen.findByText("In chat: \u2066/big-kit:task-5\u2069 · Do task 5.")
   ).toBeVisible();
   expect(screen.queryByText(/Do task 6\./)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Copy \// })).toBeNull();
@@ -1594,9 +1594,14 @@ test("a plugin shows the name that picks each of its skills in chat", async () =
   const user = setupUser();
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  // Only the skill that chat offers has a name.
+  // Only the skill that chat offers has a name. It reads left to right in
+  // a right-to-left language too, also inside the Overview's sentence.
+  expect(await screen.findByText("/onyx:deep-research:run")).toHaveAttribute(
+    "dir",
+    "ltr"
+  );
   expect(
-    await screen.findByText("/onyx:deep-research:run")
+    screen.getByText("In chat: \u2066/onyx:deep-research:run\u2069 · Research.")
   ).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Copy /onyx:deep-research:run" })
@@ -1612,6 +1617,10 @@ test("a plugin shows the name that picks each of its skills in chat", async () =
     "/onyx:deep-research:run",
   ]);
   expect(cells("Read the draft skill")).toEqual(["draftDraft.", ""]);
+  expect(within(table).getByText("/onyx:deep-research:run")).toHaveAttribute(
+    "dir",
+    "ltr"
+  );
   // A skill's page names it in chat on its Overview, not in the header.
   await user.click(screen.getByRole("row", { name: "Read the run skill" }));
   const panel = await screen.findByRole("tabpanel");

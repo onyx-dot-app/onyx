@@ -258,13 +258,17 @@ function SkillRows({ pluginId, skills, onOpenSkill }: SkillRowsProps) {
   const t = useTranslations("plugins.member.detail.skills");
   const customizeCopy = useTranslations("customize");
   const chatSkillName = useChatSkillName();
-  // A skill that chat offers shows the name that picks it.
+  // A skill that chat offers shows the name that picks it. The isolate
+  // marks (LRI, PDI) keep the name left to right in a right-to-left
+  // sentence.
   function summary(skill: PluginSkillSummary): string {
     const name = chatSkillName(pluginId, skill.path);
     return name === null
       ? skill.description
       : customizeCopy("skills.subtitle", {
-          source: t("inChat", { name: `${MENTION_TRIGGER}${name}` }),
+          source: t("inChat", {
+            name: `\u2066${MENTION_TRIGGER}${name}\u2069`,
+          }),
           description: skill.description,
         });
   }
@@ -335,6 +339,8 @@ function SkillsTab({ pluginId, plugin, onOpenSkill }: SkillsTabProps) {
             <Text
               font="main-ui-mono"
               color="text-03"
+              // A chat name reads left to right in a right-to-left language.
+              dir="ltr"
               maxLines={1}
               overflowTooltip
             >

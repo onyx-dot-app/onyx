@@ -407,6 +407,65 @@ test("Connect turns on an integration that needs no sign-in", async () => {
     )
   );
 });
+
+test.each([
+  ["Connect", false],
+  ["Disconnect", true],
+])(
+  "a pending %s keeps its label and loader while the refresh changes the state",
+  async (action, startsConnected) => {
+    const notConnected = makeMemberIntegration({
+      auth_mode: "shared",
+      status: connected,
+      access: makeAccess({ user_choice: null, user_enabled: false }),
+    });
+    const isConnected = makeMemberIntegration({
+      auth_mode: "shared",
+      status: connected,
+      access: makeAccess({ state: "connected", reason: null }),
+    });
+    let changed = false;
+    let releasePolicies = () => {};
+    const policies = new Promise<void>((resolve) => {
+      releasePolicies = resolve;
+    });
+    open(startsConnected ? isConnected : notConnected, {
+      "/api/integrations": () => [
+        changed !== startsConnected ? isConnected : notConnected,
+      ],
+      "/api/action-policies/integration/1": async () => {
+        if (changed) await policies;
+        return { users_can_save_always_allow: false, actions: [] };
+      },
+      "PUT /api/integrations/1/enabled": () => {
+        changed = true;
+        return isConnected;
+      },
+      "DELETE /api/integrations/1/connection": () => {
+        changed = true;
+        return notConnected;
+      },
+    });
+    const other = startsConnected ? "Connect" : "Disconnect";
+    await user().click(
+      await screen.findByRole("button", { name: `${action} Linear` })
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Connected") !== null).toBe(!startsConnected)
+    );
+    const button = screen.getByRole("button", { name: `${action} Linear` });
+    expect(button).toHaveTextContent(action);
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(
+      screen.queryByRole("button", { name: `${other} Linear` })
+    ).not.toBeInTheDocument();
+    releasePolicies();
+    expect(
+      await screen.findByRole("button", { name: `${other} Linear` })
+    ).not.toHaveAttribute("aria-busy");
+  }
+);
+
 test("a connected Required integration shows its badge and no Disconnect", async () => {
   open(
     makeMemberIntegration({
