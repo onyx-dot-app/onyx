@@ -11945,19 +11945,14 @@
           "readingLabel": "Lecture de l'onglet..."
         },
         "pendingMessages": {
-          "keyboardHint": "Entrée pour envoyer · Ctrl ou Commande + Entrée pour mettre en attente",
           "multiModelHint": "La file d'attente n'est pas disponible pendant la comparaison de modèles. Choisissez un modèle pour mettre des messages en file.",
           "attachmentsHint": "Envoyez les pièces jointes une fois cette réponse terminée.",
           "chooseResponseHint": "Choisissez une réponse avant de mettre un message en file.",
           "incognitoHint": "Attendez la fin de la réponse dans le chat incognito.",
           "sendHint": "Envoyer à la prochaine étape de cette réponse",
           "interruptHint": "Interrompre le travail en cours et envoyer ce message",
-          "sendLabel": "Envoyer",
-          "queueLabel": "En attente",
-          "interruptKeyboardHint": "Entrée pour interrompre · Ctrl ou Commande + Entrée pour mettre en attente",
           "interruptLabel": "Interrompre",
-          "waitHint": "Attendez la fin de la réponse.",
-          "ctrlKey": "Ctrl"
+          "waitHint": "Attendez la fin de la réponse."
         },
         "questionAttachmentsHint": "Les réponses aux questions de l'agent ne peuvent pas inclure de fichiers. Retirez les fichiers pour répondre.",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "Collez à nouveau pour développer"
-        },
-        "queuedMessagesHint": {
-          "text": "pour modifier les messages en attente"
         },
         "sendButton": {
           "initializingTooltip": "Initialisation du bac à sable...",
@@ -12053,12 +12045,6 @@
           "tooltip": "Retirer le message en attente",
           "ariaLabel": "Retirer le message en attente : {message}"
         },
-        "editHint": {
-          "label": "Modifier"
-        },
-        "removeHint": {
-          "label": "Retirer"
-        },
         "editButton": {
           "tooltip": "Modifier le message en file",
           "clearDraftTooltip": "Videz votre brouillon pour modifier un message en file",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "Interrompre le travail en cours et envoyer ce message",
           "ariaLabel": "Envoyer maintenant : {message}"
-        },
-        "sendHint": {
-          "label": "Envoyer maintenant"
         }
       },
       "pendingMessages": {

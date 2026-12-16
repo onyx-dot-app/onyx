@@ -20,7 +20,7 @@ import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import { cn } from "@opal/utils";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import { Disabled } from "@opal/core";
-import { Button, Text, Keycap, ShadowDiv } from "@opal/components";
+import { Button, Text, ShadowDiv } from "@opal/components";
 import { SvgArrowUp, SvgLoader, SvgStop } from "@opal/icons";
 import { useContentEditable } from "@/hooks/useContentEditable";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
@@ -343,23 +343,12 @@ const BaseInputBar = memo(
           <div className="flex justify-between items-center w-full p-1 min-h-[40px]">
             <div className="flex flex-row items-center gap-2">
               {bottomLeftSlot}
-              {pasteExpandHintVisible ? (
+              {pasteExpandHintVisible && (
                 <div className="flex items-center gap-1 select-none">
                   <Text font="secondary-body" color="text-02">
                     {t("baseInputBar.pasteExpandHint.text")}
                   </Text>
                 </div>
-              ) : (
-                !message &&
-                queueEnabled &&
-                queue.length > 0 && (
-                  <div className="flex items-center gap-1 select-none">
-                    <Keycap>↑</Keycap>
-                    <Text font="secondary-body" color="text-02">
-                      {t("baseInputBar.queuedMessagesHint.text")}
-                    </Text>
-                  </div>
-                )
               )}
             </div>
             <div className="flex flex-row items-center gap-1">

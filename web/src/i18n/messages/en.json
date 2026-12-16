@@ -11945,19 +11945,14 @@
           "readingLabel": "Reading tab..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enter to send · Ctrl or Command + Enter to queue",
           "multiModelHint": "Queueing is unavailable while comparing models. Choose one model to queue messages.",
           "attachmentsHint": "Send attached files after this response finishes.",
           "chooseResponseHint": "Choose a response before queueing a message.",
           "incognitoHint": "Wait for the response to finish in incognito chat.",
           "sendHint": "Send at the next step of this response",
           "interruptHint": "Interrupt current work and send this message",
-          "sendLabel": "Send",
-          "queueLabel": "Queue",
-          "interruptKeyboardHint": "Enter to interrupt · Ctrl or Command + Enter to queue",
           "interruptLabel": "Interrupt",
-          "waitHint": "Wait for the response to finish.",
-          "ctrlKey": "Ctrl"
+          "waitHint": "Wait for the response to finish."
         },
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "Paste again to expand"
-        },
-        "queuedMessagesHint": {
-          "text": "to edit queued messages"
         },
         "sendButton": {
           "initializingTooltip": "Initializing sandbox...",
@@ -12053,12 +12045,6 @@
           "tooltip": "Remove queued message",
           "ariaLabel": "Remove queued message: {message}"
         },
-        "editHint": {
-          "label": "Edit"
-        },
-        "removeHint": {
-          "label": "Remove"
-        },
         "editButton": {
           "tooltip": "Edit queued message",
           "clearDraftTooltip": "Clear your draft to edit a queued message",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "Interrupt current work and send this message",
           "ariaLabel": "Send now: {message}"
-        },
-        "sendHint": {
-          "label": "Send Now"
         }
       },
       "pendingMessages": {

@@ -2,7 +2,6 @@
 
 import { useMicBlocked } from "@/lib/voice/hooks";
 import { useNoModelsTooltip } from "@/lib/common/hooks";
-import useBrowserInfo from "@/hooks/useBrowserInfo";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
@@ -97,7 +96,6 @@ import {
 } from "@opal/icons";
 import {
   Button,
-  Keycap,
   MessageCard,
   Presence,
   SelectButton,
@@ -319,7 +317,6 @@ const AppInputBar = React.memo(function AppInputBar({
     editingRef.current = editing;
   }, [editing]);
   const { user, isAdmin } = useUser();
-  const { isMac } = useBrowserInfo();
   const sendDelivery = user?.preferences.interrupt_on_send
     ? "interrupt"
     : "send";
@@ -1256,7 +1253,7 @@ const AppInputBar = React.memo(function AppInputBar({
       </div>
 
       {/* One row, so the hints cannot overlap. */}
-      {(hasPendingInput || questionRefusesFiles) && (
+      {((hasPendingInput && !canSubmitPending) || questionRefusesFiles) && (
         <Section
           flexDirection="row"
           justifyContent="end"
@@ -1277,7 +1274,7 @@ const AppInputBar = React.memo(function AppInputBar({
               {t("appInputBar.questionAttachmentsHint")}
             </Text>
           )}
-          {hasPendingInput && (
+          {hasPendingInput && !canSubmitPending && (
             <Section
               flexDirection="row"
               justifyContent="end"
@@ -1286,43 +1283,17 @@ const AppInputBar = React.memo(function AppInputBar({
               gap={1}
               data-testid="pending-message-hint"
               role="note"
-              aria-label={
-                !canSubmitPending
-                  ? pendingMessageHint
-                  : sendDelivery === "interrupt"
-                    ? t("appInputBar.pendingMessages.interruptKeyboardHint")
-                    : t("appInputBar.pendingMessages.keyboardHint")
-              }
+              aria-label={pendingMessageHint}
               className="min-w-0"
             >
-              {canSubmitPending ? (
-                <>
-                  <Keycap>↵</Keycap>
-                  <Text font="secondary-body" color="text-03" maxLines={1}>
-                    {t(
-                      sendDelivery === "interrupt"
-                        ? "appInputBar.pendingMessages.interruptLabel"
-                        : "appInputBar.pendingMessages.sendLabel"
-                    )}
-                  </Text>
-                  <Keycap>
-                    {isMac ? "⌘" : t("appInputBar.pendingMessages.ctrlKey")}
-                  </Keycap>
-                  <Keycap>↵</Keycap>
-                  <Text font="secondary-body" color="text-03" maxLines={1}>
-                    {t("appInputBar.pendingMessages.queueLabel")}
-                  </Text>
-                </>
-              ) : (
-                <Text
-                  font="secondary-body"
-                  color="text-03"
-                  maxLines={1}
-                  overflowTooltip
-                >
-                  {pendingMessageHint}
-                </Text>
-              )}
+              <Text
+                font="secondary-body"
+                color="text-03"
+                maxLines={1}
+                overflowTooltip
+              >
+                {pendingMessageHint}
+              </Text>
             </Section>
           )}
         </Section>

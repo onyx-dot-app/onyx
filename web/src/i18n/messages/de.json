@@ -11945,19 +11945,14 @@
           "readingLabel": "Tab wird gelesen..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enter zum Senden · Strg oder Command + Enter zum Einreihen",
           "multiModelHint": "Beim Vergleichen von Modellen ist das Einreihen nicht verfügbar. Wählen Sie ein Modell, um Nachrichten einzureihen.",
           "attachmentsHint": "Senden Sie angehängte Dateien nach dieser Antwort.",
           "chooseResponseHint": "Wählen Sie eine Antwort aus, bevor Sie eine Nachricht einreihen.",
           "incognitoHint": "Warten Sie im Inkognito-Chat, bis die Antwort fertig ist.",
           "sendHint": "Im nächsten Schritt dieser Antwort senden",
           "interruptHint": "Aktuelle Arbeit unterbrechen und diese Nachricht senden",
-          "sendLabel": "Senden",
-          "queueLabel": "Einreihen",
-          "interruptKeyboardHint": "Enter zum Unterbrechen · Strg oder Command + Enter zum Einreihen",
           "interruptLabel": "Unterbrechen",
-          "waitHint": "Warten Sie, bis die Antwort fertig ist.",
-          "ctrlKey": "Strg"
+          "waitHint": "Warten Sie, bis die Antwort fertig ist."
         },
         "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
         "readOnly": {
@@ -11971,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "Erneut einfügen zum Erweitern"
-        },
-        "queuedMessagesHint": {
-          "text": "zum Bearbeiten der Nachrichten in der Warteschlange"
         },
         "sendButton": {
           "initializingTooltip": "Sandbox wird initialisiert...",
@@ -12053,12 +12045,6 @@
           "tooltip": "Nachricht aus der Warteschlange entfernen",
           "ariaLabel": "Nachricht aus der Warteschlange entfernen: {message}"
         },
-        "editHint": {
-          "label": "Bearbeiten"
-        },
-        "removeHint": {
-          "label": "Entfernen"
-        },
         "editButton": {
           "tooltip": "Eingereihte Nachricht bearbeiten",
           "clearDraftTooltip": "Leeren Sie Ihren Entwurf, um eine eingereihte Nachricht zu bearbeiten",
@@ -12067,9 +12053,6 @@
         "sendButton": {
           "tooltip": "Aktuelle Arbeit unterbrechen und diese Nachricht senden",
           "ariaLabel": "Jetzt senden: {message}"
-        },
-        "sendHint": {
-          "label": "Jetzt senden"
         }
       },
       "pendingMessages": {
