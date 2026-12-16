@@ -520,11 +520,12 @@ function Footer() {
           // give the shadow breathing room. However, that extra space adds visible gap
           // between the input and the Footer. To compensate, we remove the Footer's top
           // padding on a chat page, the user's own or a shared one: both
-          // render `ChatShell`.
+          // render `ChatShell`. The bottom padding equals that 14px spacer, so
+          // the text sits midway between the input and the window's edge.
           //
           // There is a corresponding note inside `AppInputBar.tsx` and `AppPage.tsx`
           // explaining this. Please refer to those notes as well.
-          appPosition.isChattable() ? "pb-2" : "py-2"
+          appPosition.isChattable() ? "pb-3.5" : "py-2"
         )}
       >
         <Text
