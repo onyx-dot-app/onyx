@@ -1,12 +1,15 @@
 import base64
 import smtplib
+import threading
 from datetime import UTC, datetime
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid, parseaddr
+from typing import Any
 
 import sendgrid
+from email_validator import EmailNotValidError, validate_email
 from sendgrid.helpers.mail import (
     Attachment,
     Content,
@@ -25,8 +28,12 @@ from onyx.configs.app_configs import (
     EMAIL_ARCHIVE_BCC_ADDRESSES,
     EMAIL_CONFIGURED,
     EMAIL_FROM,
+    EMAIL_PROVIDER,
+    EMAIL_PROVIDER_SES,
     MAGIC_LINK_TTL_SECONDS,
     SENDGRID_API_KEY,
+    SES_CONFIGURATION_SET,
+    SES_REGION,
     SMTP_PASS,
     SMTP_PORT,
     SMTP_SERVER,
@@ -46,6 +53,10 @@ logger = setup_logger()
 
 # A mail server that stops answering must not hold the caller forever.
 _EMAIL_SEND_TIMEOUT_SECONDS = 30
+
+# No sesv2 type stubs are installed.
+_ses_client: Any = None
+_ses_client_lock = threading.Lock()
 
 HTML_EMAIL_TEMPLATE = """\
 <!DOCTYPE html>
@@ -222,6 +233,19 @@ def send_email(
     if not EMAIL_CONFIGURED:
         raise ValueError("Email is not configured.")
 
+    if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
+        send_email_with_ses(
+            user_email,
+            subject,
+            html_body,
+            text_body,
+            mail_from,
+            inline_png,
+            archive=archive,
+            reply_to=reply_to,
+        )
+        return
+
     if SENDGRID_API_KEY:
         send_email_with_sendgrid(
             user_email,
@@ -316,23 +340,18 @@ def send_email_with_sendgrid(
         logger.warning("Unexpected status code %s", response.status_code)
 
 
-def send_email_with_smtplib(
+def _build_mime_message(
     user_email: str,
     subject: str,
     html_body: str,
     text_body: str,
-    mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
-    *,
-    archive: bool = True,
-    reply_to: str | None = None,
-) -> None:
+    mail_from: str,
+    inline_png: tuple[str, bytes] | None,
+    reply_to: str | None,
+) -> MIMEMultipart:
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
     msg["To"] = user_email
-    archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
-    if not mail_from:
-        raise ValueError("EMAIL_FROM must be set when SMTP_USER is not provided")
     msg["From"] = mail_from
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain="onyx.app")
@@ -358,6 +377,26 @@ def send_email_with_smtplib(
     else:
         html_part = MIMEText(html_body, "html")
         msg.attach(html_part)
+    return msg
+
+
+def send_email_with_smtplib(
+    user_email: str,
+    subject: str,
+    html_body: str,
+    text_body: str,
+    mail_from: str = EMAIL_FROM,
+    inline_png: tuple[str, bytes] | None = None,
+    *,
+    archive: bool = True,
+    reply_to: str | None = None,
+) -> None:
+    archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
+    if not mail_from:
+        raise ValueError("EMAIL_FROM must be set when SMTP_USER is not provided")
+    msg = _build_mime_message(
+        user_email, subject, html_body, text_body, mail_from, inline_png, reply_to
+    )
 
     with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS) as s:
         if SMTP_STARTTLS:
@@ -365,6 +404,87 @@ def send_email_with_smtplib(
         if SMTP_USER and SMTP_PASS:
             s.login(SMTP_USER, SMTP_PASS)
         s.send_message(msg, to_addrs=[user_email, *archive_bcc_addresses])
+
+
+def _get_ses_client() -> Any:
+    global _ses_client
+    with _ses_client_lock:
+        if _ses_client is None:
+            import boto3
+            from botocore.config import Config
+
+            _ses_client = boto3.client(
+                "sesv2",
+                region_name=SES_REGION,
+                config=Config(
+                    connect_timeout=10,
+                    read_timeout=_EMAIL_SEND_TIMEOUT_SECONDS,
+                    retries={"max_attempts": 3, "mode": "standard"},
+                ),
+            )
+        return _ses_client
+
+
+def _to_ses_address(address: str) -> str:
+    """SES needs Punycode for a non-ASCII domain. The stored address keeps
+    its Unicode form. email_validator uses IDNA2008, as for the stored address;
+    the IDNA2003 stdlib codec maps a domain such as faß.de to fass.de."""
+    name, addr = parseaddr(address)
+    if addr.isascii():
+        return address
+    try:
+        ascii_addr = validate_email(addr, check_deliverability=False).ascii_email
+    except EmailNotValidError:
+        return address
+    if ascii_addr is None:
+        return address
+    return formataddr((name, ascii_addr)) if name else ascii_addr
+
+
+def send_email_with_ses(
+    user_email: str,
+    subject: str,
+    html_body: str,
+    text_body: str,
+    mail_from: str = EMAIL_FROM,
+    inline_png: tuple[str, bytes] | None = None,
+    *,
+    archive: bool = True,
+    reply_to: str | None = None,
+) -> None:
+    """Send through Amazon SES. Credentials come from the default AWS chain.
+    A raw MIME message keeps the inline logo that the HTML references."""
+    if not mail_from:
+        raise ValueError("EMAIL_FROM must be set to send email through SES")
+    archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
+    to_address = _to_ses_address(user_email)
+    from_address = _to_ses_address(mail_from)
+    msg = _build_mime_message(
+        to_address,
+        subject,
+        html_body,
+        text_body,
+        from_address,
+        inline_png,
+        _to_ses_address(reply_to) if reply_to else None,
+    )
+    destination: dict[str, Any] = {"ToAddresses": [to_address]}
+    if archive_bcc_addresses:
+        destination["BccAddresses"] = [
+            _to_ses_address(address) for address in archive_bcc_addresses
+        ]
+    request: dict[str, Any] = {
+        "FromEmailAddress": from_address,
+        "Destination": destination,
+        "Content": {"Raw": {"Data": msg.as_bytes()}},
+    }
+    if SES_CONFIGURATION_SET:
+        request["ConfigurationSetName"] = SES_CONFIGURATION_SET
+    try:
+        _get_ses_client().send_email(**request)
+    except Exception:
+        logger.exception("Failed to send email through SES")
+        raise
 
 
 def send_subscription_cancellation_email(user_email: str) -> None:

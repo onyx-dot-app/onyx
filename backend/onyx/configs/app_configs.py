@@ -348,7 +348,7 @@ MOBILE_SSO_CODE_TTL_SECONDS = int(os.environ.get("MOBILE_SSO_CODE_TTL_SECONDS") 
 if MOBILE_SSO_CODE_TTL_SECONDS < 1:
     raise ValueError("MOBILE_SSO_CODE_TTL_SECONDS must be >= 1")
 # Sign in with a link sent by email, next to the password form and SSO. Off by
-# default. Needs a working email sender (SMTP or SendGrid).
+# default. Needs a working email sender (SMTP, SendGrid or SES).
 MAGIC_LINK_ENABLED = os.environ.get("MAGIC_LINK_ENABLED", "").lower() == "true"
 # The emailed link carries a random token; the shared cache holds the token's
 # hash for this long. Long enough to open the inbox on another device, short
@@ -455,7 +455,30 @@ EMAIL_ARCHIVE_BCC_ADDRESSES = tuple(
 )
 
 SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY") or ""
-EMAIL_CONFIGURED = (bool(SMTP_SERVER) and bool(EMAIL_FROM)) or bool(SENDGRID_API_KEY)
+
+# "ses" sends through Amazon SES with the default AWS credential chain (IAM
+# role, IRSA), so no mail secret is stored. Unset keeps the older selection:
+# SendGrid when its key is set, otherwise SMTP.
+EMAIL_PROVIDER_SES = "ses"
+_EMAIL_PROVIDER_RAW = (os.environ.get("EMAIL_PROVIDER") or "").strip().lower()
+EMAIL_PROVIDER: str | None = _EMAIL_PROVIDER_RAW or None
+if EMAIL_PROVIDER is not None and EMAIL_PROVIDER != EMAIL_PROVIDER_SES:
+    logger.warning(
+        "EMAIL_PROVIDER=%r is not supported; using SendGrid or SMTP settings",
+        _EMAIL_PROVIDER_RAW,
+    )
+    EMAIL_PROVIDER = None
+# botocore reads AWS_DEFAULT_REGION but not AWS_REGION, so read it here. Unset
+# lets botocore use AWS_DEFAULT_REGION or the profile region.
+SES_REGION = os.environ.get("SES_REGION") or os.environ.get("AWS_REGION") or None
+SES_CONFIGURATION_SET = os.environ.get("SES_CONFIGURATION_SET") or None
+
+if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
+    EMAIL_CONFIGURED = bool(EMAIL_FROM)
+else:
+    EMAIL_CONFIGURED = (bool(SMTP_SERVER) and bool(EMAIL_FROM)) or bool(
+        SENDGRID_API_KEY
+    )
 
 # If set, Onyx will listen to the `expires_at` returned by the identity
 # provider (e.g. Okta, Google, etc.) and force the user to re-authenticate
