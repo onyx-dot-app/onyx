@@ -1,5 +1,9 @@
 import { varsDark, varsLight } from "@onyx-ai/shared/native";
-import { themeColorsCss, type ThemeColors } from "@/lib/settings/themeColors";
+import {
+  mergeThemeColors,
+  themeColorsCss,
+  type ThemeColors,
+} from "@/lib/settings/themeColors";
 
 const NONE: ThemeColors = { base: null, accent: null, contrast: null };
 const LIGHT = "html:root";
@@ -184,5 +188,15 @@ describe("themeColorsCss complete", () => {
         expect(vars[name]).toBe(stock[name]);
       }
     }
+  });
+});
+
+describe("mergeThemeColors", () => {
+  it("takes each color the user set and the workspace's for the rest", () => {
+    const workspace = { base: "#fdf8ee", accent: "#990000", contrast: 60 };
+    expect(mergeThemeColors(workspace, NONE)).toEqual(workspace);
+    expect(
+      mergeThemeColors(workspace, { ...NONE, accent: "#003366", contrast: 0 })
+    ).toEqual({ base: "#fdf8ee", accent: "#003366", contrast: 0 });
   });
 });

@@ -762,6 +762,10 @@ class UserPreferences(Base):
     # UI language. None = follow Settings.default_language.
     language: Mapped[str | None] = mapped_column(String, nullable=True)
     chat_background: Mapped[str | None] = mapped_column(String, nullable=True)
+    # None follows the workspace theme, field by field.
+    theme_base_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    theme_accent_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    theme_contrast: Mapped[int | None] = mapped_column(Integer, nullable=True)
     default_app_mode: Mapped[DefaultAppMode] = mapped_column(
         Enum(DefaultAppMode, native_enum=False),
         nullable=False,

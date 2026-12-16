@@ -15785,6 +15785,26 @@
       "dynamicConversations": {
         "title": "Dynamische Unterhaltungen",
         "description": "Nachrichten werden beim Scrollen durch lange Unterhaltungen geladen und entladen. Das verbessert die Leistung, aber Screenreader können entladene Nachrichten nicht erreichen. Deaktivieren Sie diese Option, damit alle Nachrichten geladen bleiben."
+      },
+      "colors": {
+        "accent": {
+          "description": "Füllt Schaltflächen und das Logo und färbt Links und ausgewählte Elemente. Onyx macht die Farbe bei Bedarf heller oder dunkler, damit sie lesbar bleibt.",
+          "title": "Akzentfarbe"
+        },
+        "base": {
+          "description": "Der Seitenhintergrund. Alle Flächen, Rahmen und Textfarben werden daraus erzeugt. Der helle Modus zeigt eine helle Basisfarbe wie gewählt, der dunkle Modus eine dunkle. Der andere Modus behält den Farbton.",
+          "title": "Basisfarbe"
+        },
+        "contrast": {
+          "description": "Wie stark sich der Text vom Hintergrund abhebt. Auch die niedrigste Stufe hält den Text lesbar.",
+          "title": "Kontrast"
+        },
+        "description": "Ihre eigenen Farben. Ein leeres Feld übernimmt die Farben des Workspace.",
+        "picker": {
+          "tooltip": "Farbe auswählen"
+        },
+        "reset": "Zurücksetzen",
+        "title": "Farben"
       }
     },
     "chats": {

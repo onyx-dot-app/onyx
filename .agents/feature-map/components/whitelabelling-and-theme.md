@@ -22,6 +22,11 @@
   and contrast).
   After a save, the change shows without a deploy, for signed-in users and on the login page. The customer guide is
   `documentation/admins/advanced_configs/white_labeling.mdx`.
+- **A user** on an Enterprise workspace sets their own base color, accent
+  color and contrast in Settings &gt; Appearance &gt; Colors. An empty color,
+  or a contrast the user has not moved, follows the workspace theme. Reset
+  clears all three. Below Enterprise the saved colors stay stored but do not
+  apply.
 - **A bad logo upload fails with a clear error:** a file over 5 MB, a file that
   is not a real PNG or JPEG, or an image that is too large in pixels.
 - **A visitor** on a workspace with no branding sees the stock Onyx logo and
@@ -140,7 +145,9 @@ welcome and auth pages); and the theme page's preview
    `admin_ee_put_settings` refuses a change to `custom_help_link_url`,
    `custom_help_link_label` or a `THEME_FIELDS` field below
    `Tier.ENTERPRISE`. If the UI disables another field by tier, add the same
-   check here, or the API will accept it.
+   check here, or the API will accept it. The user's own colors save through
+   `PATCH /user/theme-colors` (`onyx/server/manage/users.py`), which makes the
+   same check against the user's saved values.
 5. `clamp-on-load` **Over-long stored strings are trimmed on load, not
    rejected.**
    `ee/onyx/server/enterprise_settings/store.py:_clamp_appearance_fields` trims each field to
@@ -185,10 +192,12 @@ welcome and auth pages); and the theme page's preview
     that every background, border and text token resolves through, separately
     in the light and dark blocks. The accent sets `--theme-primary-*`,
     `--action-selection-*` and `--action-text-link-05`, shifted per mode to
-    stay readable. The root layout renders the CSS from
-    `fetchEnterpriseSettingsSS` so the first paint has it, then
-    `WorkspaceThemeColors` follows `useSettings`. The theme page renders the
-    unsaved values over the whole page as its preview. Text on a primary fill
+    stay readable. The user's own colors replace the workspace's field by
+    field (`mergeThemeColors`). The root layout renders the CSS from
+    `fetchEnterpriseSettingsSS` and the appearance cookie (which carries the
+    user's colors) so the first paint has it, then `AppThemeColors` follows
+    `useSettings` and `/me`. The theme page and the user's Colors section
+    render their unsaved values over the whole page as a preview. Text on a primary fill
     must use `theme-primary-foreground`, not `text-inverted-05`, or it loses
     contrast on a light accent. The CSS is built only from parsed hex and a
     clamped number, never from the stored string, because the settings route

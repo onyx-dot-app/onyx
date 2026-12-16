@@ -174,14 +174,18 @@ Language falls back from `UserPreferences.language` to `Settings.default_languag
 the `NEXT_LOCALE` cookie, so the UI and the answers use the same language.
 
 **Appearance cookie.** `PATCH /user/appearance` saves the fonts and the
-accessibility preferences. It and `GET /me` call
+accessibility preferences, and `PATCH /user/theme-colors` saves the user's
+theme colors. They and `GET /me` call
 `server/manage/users.py:set_appearance_cookie`, which keeps the
 `onyx_appearance` cookie (a form-encoded query string) equal to the saved
-first-paint values: the fonts and motion. `set_preference_cookie` writes both
+first-paint values: the fonts, motion and theme colors (only on the
+Enterprise tier). `set_preference_cookie` writes both
 preference cookies with the same attributes. `web/src/app/layout.tsx` parses
 it with `web/src/lib/appearance/preferences.ts:parseAppearanceCookie` and
 renders the `data-interface-font` / `data-response-font` / `data-motion`
 attributes on `<html>`, so the first paint has the saved fonts and motion.
+`parseThemeColorsCookie` reads the theme colors for the same first paint
+(see [[whitelabelling-and-theme]]).
 `web/src/providers/AppearancePreferencesProvider.tsx` is the one client owner
 of the appearance preferences. It applies the saved values to `<html>` after a
 save or a newer `/me`, wraps the app in `MotionConfig`, sets the toast

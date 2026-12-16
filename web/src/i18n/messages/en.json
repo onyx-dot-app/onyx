@@ -15785,6 +15785,26 @@
       "dynamicConversations": {
         "title": "Dynamic Conversations",
         "description": "Load and unload messages as you scroll long conversations. This improves performance, but screen readers can't reach unloaded messages. Turn this off to keep every message loaded."
+      },
+      "colors": {
+        "accent": {
+          "description": "Fills buttons and the logo, and colors links and selected items. Onyx makes it lighter or darker where needed so it stays readable.",
+          "title": "Accent Color"
+        },
+        "base": {
+          "description": "The page background. Every surface, border and text shade is built from it. Light mode shows a light base as picked and dark mode shows a dark one. The other mode keeps its hue.",
+          "title": "Base Color"
+        },
+        "contrast": {
+          "description": "How far the text sits from the background. The lowest setting still keeps text readable.",
+          "title": "Contrast"
+        },
+        "description": "Your own colors. An empty field follows the workspace colors.",
+        "picker": {
+          "tooltip": "Pick a color"
+        },
+        "reset": "Reset",
+        "title": "Colors"
       }
     },
     "chats": {

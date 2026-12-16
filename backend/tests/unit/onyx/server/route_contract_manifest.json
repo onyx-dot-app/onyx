@@ -442,6 +442,7 @@
   "PATCH /user/personalization": "basic",
   "PATCH /user/pinned-assistants": "basic",
   "PATCH /user/projects/{project_id}": "basic",
+  "PATCH /user/theme-colors": "basic",
   "PATCH /user/theme-preference": "basic",
   "PATCH /users/me": "current_user_dependency",
   "PATCH /users/{id}": "current_user_dependency",

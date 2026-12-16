@@ -15785,6 +15785,26 @@
       "dynamicConversations": {
         "title": "Conversations dynamiques",
         "description": "Charge et décharge les messages lorsque vous faites défiler de longues conversations. Cela améliore les performances, mais les lecteurs d'écran ne peuvent pas accéder aux messages déchargés. Désactivez cette option pour garder tous les messages chargés."
+      },
+      "colors": {
+        "accent": {
+          "description": "Remplit les boutons et le logo, et colore les liens et les éléments sélectionnés. Onyx l'éclaircit ou l'assombrit si nécessaire pour qu'elle reste lisible.",
+          "title": "Couleur d'accent"
+        },
+        "base": {
+          "description": "L'arrière-plan de la page. Toutes les surfaces, bordures et nuances de texte en sont dérivées. Le mode clair affiche une base claire telle quelle et le mode sombre une base sombre. L'autre mode garde sa teinte.",
+          "title": "Couleur de base"
+        },
+        "contrast": {
+          "description": "L'écart entre le texte et l'arrière-plan. Le réglage le plus bas garde le texte lisible.",
+          "title": "Contraste"
+        },
+        "description": "Vos propres couleurs. Un champ vide suit les couleurs de l’espace de travail.",
+        "picker": {
+          "tooltip": "Choisir une couleur"
+        },
+        "reset": "Réinitialiser",
+        "title": "Couleurs"
       }
     },
     "chats": {

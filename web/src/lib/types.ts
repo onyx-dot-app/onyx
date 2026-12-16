@@ -35,6 +35,10 @@ export interface UserPreferences {
   // UI language, mirrors the backend SupportedLanguage enum
   language: Locale | null;
   chat_background: string | null;
+  // null follows the workspace theme, field by field.
+  theme_base_color: string | null;
+  theme_accent_color: string | null;
+  theme_contrast: number | null;
   default_app_mode: "AUTO" | "CHAT" | "SEARCH";
   // The browser that the agent uses in new chats
   default_browser: "SANDBOX" | "CHROME";

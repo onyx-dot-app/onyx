@@ -4,9 +4,9 @@ import pytest
 from pydantic import ValidationError
 
 from ee.onyx.server.enterprise_settings.api import admin_ee_put_settings
-from ee.onyx.server.enterprise_settings.models import THEME_FIELDS, EnterpriseSettings
+from ee.onyx.server.enterprise_settings.models import EnterpriseSettings
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.settings.models import Tier
+from onyx.server.settings.models import THEME_FIELDS, Tier
 
 
 def test_theme_colors_are_normalized_hex() -> None:
