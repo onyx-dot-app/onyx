@@ -391,9 +391,17 @@ def _channel_probe_pages(
 def _channel_matches_scope(
     channel: dict[str, Any], scope: SlackConnectorConfig | None
 ) -> bool:
-    return scope is None or channel_in_scope(
+    if scope is None:
+        return True
+    # The connector strips a leading # from includes before matching regexes.
+    includes = (
+        [pattern.removeprefix("#") for pattern in scope.channels]
+        if scope.channels
+        else None
+    )
+    return channel_in_scope(
         cast(ChannelType, channel),
-        channels_to_include=scope.channels,
+        channels_to_include=includes,
         include_regex_enabled=scope.channel_regex_enabled,
         channels_to_exclude=scope.exclude_channels,
         exclude_regex_enabled=scope.exclude_channel_regex_enabled,

@@ -364,7 +364,13 @@ def test_grid_private_history_does_not_call_history_outside_configured_scope() -
     gateway.fetch_channel_history.assert_not_called()
 
 
-def test_public_history_samples_second_grid_workspace() -> None:
+@pytest.mark.parametrize(
+    ("pattern", "regex_enabled"),
+    [("#included", False), ("#included", True), ("included", True)],
+)
+def test_public_history_samples_second_grid_workspace(
+    pattern: str, regex_enabled: bool
+) -> None:
     gateway = coherent_gateway()
     gateway.check_auth.return_value = auth_response(enterprise_id="E123")
     gateway.list_teams.side_effect = page_side_effect(
@@ -388,12 +394,39 @@ def test_public_history_samples_second_grid_workspace() -> None:
 
     _run(
         "slack_message_history_read",
-        _context(gateway, connector_specific_config={"channels": ["#included"]}),
+        _context(
+            gateway,
+            connector_specific_config={
+                "channels": [pattern],
+                "channel_regex_enabled": regex_enabled,
+            },
+        ),
     )
 
     gateway.fetch_channel_history.assert_called_once_with(
         variant=SlackChannelVariant.PUBLIC, channel_id="C2", limit=1
     )
+
+
+@pytest.mark.parametrize("pattern", ["#example", "example"])
+@pytest.mark.parametrize(
+    "check_id",
+    ["slack_private_message_history_read", "slack_private_channel_member_listing"],
+)
+def test_private_probes_match_configured_include_regex(
+    pattern: str, check_id: str
+) -> None:
+    gateway = _grid_private_history_gateway(second_has_channel=True)
+    config = {"channels": [pattern], "channel_regex_enabled": True}
+
+    _run(check_id, _context(gateway, connector_specific_config=config))
+
+    if check_id == "slack_private_message_history_read":
+        gateway.fetch_channel_history.assert_called_once_with(
+            variant=SlackChannelVariant.PRIVATE, channel_id="C2", limit=1
+        )
+    else:
+        gateway.list_channel_members.assert_called_once_with(channel_id="C2")
 
 
 def test_private_member_probe_respects_configured_scope() -> None:
