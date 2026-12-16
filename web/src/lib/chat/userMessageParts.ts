@@ -163,7 +163,10 @@ export function userMessageParts(
   text: string,
   mentions: readonly ComposedMention[] = []
 ): UserMessagePart[] {
-  const blocks = splitUserBlocks(text);
+  // The composer reads each line break of its editor as a newline, the
+  // browser's filler break after the last line too, so a sent message can
+  // end in newlines. Literal text would show them as empty lines.
+  const blocks = splitUserBlocks(text.trimEnd());
   const placed = mentions.length
     ? placeMentions(
         text,
