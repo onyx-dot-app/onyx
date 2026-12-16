@@ -346,7 +346,7 @@ describe("breakListLine", () => {
 
   it("moves an empty nested item one level out", () => {
     const el = mount("- a\n  - b\n  - ");
-    select(el.firstChild, 15);
+    select(el.firstChild, 14);
     expect(breakListLine(el)).toBe(true);
     expect(el.textContent).toBe("- a\n  - b\n- ");
     expect(caretOffset(el)).toBe(12);
