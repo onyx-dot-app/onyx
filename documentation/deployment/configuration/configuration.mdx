@@ -299,7 +299,7 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `PASSWORD_AUTH_ENABLED`: Set to `false` to turn off password login and password signup, or `true` to keep them on. When set, it wins over **Disable Password Login & Signup** in the admin panel. Onyx does not check for an enabled SSO provider, so configure and test SSO first. Unset by default.
 
-    `MAGIC_LINK_ENABLED`: Add "Get a link by email" to the sign-in page. Needs SMTP or SendGrid. See [Basic Auth](/deployment/authentication/basic#sign-in-with-an-email-link).
+    `MAGIC_LINK_ENABLED`: Add "Get a link by email" to the sign-in page. Needs SMTP, SendGrid or Amazon SES. See [Basic Auth](/deployment/authentication/basic#sign-in-with-an-email-link).
 
     `TRACK_EXTERNAL_IDP_EXPIRY`: Honor the `expires_at` field returned by the external identity provider. Disabled be default because many auth providers have very short expiry times.
 
@@ -344,6 +344,12 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
     `EMAIL_FROM`: From email address
 
     `SENDGRID_API_KEY`: Alternative to SMTP for email delivery.
+
+    `EMAIL_PROVIDER`: Set to `ses` to send email through Amazon SES with the default AWS credentials, such as an IAM role for the service account. Onyx then ignores the SMTP and SendGrid settings. See [Amazon SES](/deployment/authentication/basic#send-email-through-amazon-ses).
+
+    `SES_REGION`: AWS region of the SES identity. Defaults to `AWS_REGION`.
+
+    `SES_CONFIGURATION_SET`: Optional SES configuration set for delivery events.
 
     `ENABLE_EMAIL_INVITES`: Enable email invitations
   </Accordion>

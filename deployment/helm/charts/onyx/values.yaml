@@ -1840,6 +1840,12 @@ configMap:
   # SMTP_PASS: ""
   # 'your-email@company.com' SMTP_USER missing used instead
   EMAIL_FROM: ""
+  # "ses" sends email through Amazon SES with the pod's AWS credentials (IRSA), no SMTP or SendGrid secret
+  EMAIL_PROVIDER: ""
+  # SES region; defaults to AWS_REGION
+  SES_REGION: ""
+  # Optional SES configuration set for delivery events
+  SES_CONFIGURATION_SET: ""
   # Optional comma-separated BCC archive recipients for all emails except sign-in links
   EMAIL_ARCHIVE_BCC_ADDRESSES: ""
   # "true" turns on sign-in with a link sent by email. Needs the SMTP settings above.

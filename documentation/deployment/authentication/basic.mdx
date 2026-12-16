@@ -39,7 +39,7 @@ A value you set in the admin panel overrides the environment variable. An empty 
 
 ## Email Verification
 
-Set `REQUIRE_EMAIL_VERIFICATION=true` to make new users confirm their email address before they can sign in. Onyx needs an SMTP server to send the verification email.
+Set `REQUIRE_EMAIL_VERIFICATION=true` to make new users confirm their email address before they can sign in. Onyx needs an SMTP server, SendGrid or Amazon SES to send the verification email.
 
 With verification on, a self-hosted deployment gives admin access only to a verified account:
 
@@ -83,13 +83,31 @@ Without verification, the first account to sign up becomes the admin, even if th
 
 If you use Gmail, create an [App Password](https://support.google.com/accounts/answer/185833) and use it as `SMTP_PASS`. Set `SMTP_STARTTLS=false` if your server does not support STARTTLS.
 
-The same SMTP settings send invitation emails. Set `ENABLE_EMAIL_INVITES=true` to email new users when an admin invites them.
+### Send Email Through Amazon SES
+
+On AWS, Onyx can send email through Amazon SES with the AWS credentials of the API server, for example an IAM role for the service account (IRSA) on EKS. You do not store an SMTP password or a SendGrid key.
+
+1. In Amazon SES, verify the domain or the address that you use as the sender. If the SES account is in the sandbox, also verify each recipient, or request production access.
+2. Give the API server role permission for `ses:SendEmail` on the sender identity. If you use a configuration set, give the permission on the configuration set too.
+3. Set these variables:
+
+```yaml
+REQUIRE_EMAIL_VERIFICATION: "true"
+EMAIL_PROVIDER: ses
+SES_REGION: us-east-1                      # Region of the SES identity
+EMAIL_FROM: noreply@your-domain.com        # A verified SES identity
+SES_CONFIGURATION_SET: your-configuration-set  # Optional
+```
+
+When `EMAIL_PROVIDER` is `ses`, Onyx ignores the SMTP and SendGrid settings.
+
+The same email settings send invitation emails. Set `ENABLE_EMAIL_INVITES=true` to email new users when an admin invites them.
 
 ## Sign In With an Email Link
 
 Set `MAGIC_LINK_ENABLED=true` to add **Get a link by email** to the sign-in page. A user types their email address and Onyx sends a link. One click signs them in. No password is needed.
 
-- Onyx sends the link with the same email settings as email verification: SMTP, or SendGrid with `SENDGRID_API_KEY`. Without them the option does not show.
+- Onyx sends the link with the same email settings as email verification: SMTP, SendGrid with `SENDGRID_API_KEY`, or Amazon SES with `EMAIL_PROVIDER=ses`. Without them the option does not show.
 - Set `WEB_DOMAIN` to the address where users open Onyx. The link points there.
 - A link works once and expires after 15 minutes. One address gets at most one link a minute.
 - The link signs in at once in the browser that asked for it. Opened anywhere else, for example on a phone, the page asks for the email address the link was sent to. A wrong address uses the link up.
