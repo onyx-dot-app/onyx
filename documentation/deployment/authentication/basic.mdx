@@ -7,7 +7,7 @@ icon: "user-lock"
 Email and password sign-in is on in Onyx by default. On self-hosted Onyx, setting up SSO can turn it off.
 See [Disable Password Login & Signup](#sign-up-controls).
 
-- The first user who signs up becomes the admin.
+- The first user who signs up becomes the admin. With [email verification](#email-verification) on, the first user who verifies their email address becomes the admin.
 - Every later user signs up with an email and password, or signs in with SSO if you add a provider.
 - Admins invite users and approve requests at **Admin Panel → Permissions → Users**.
 
@@ -50,6 +50,14 @@ An empty setting falls back to the environment value.
 
 Set `REQUIRE_EMAIL_VERIFICATION=true` to make new users confirm their email address before they can sign in.
 Onyx needs an SMTP server to send the verification email.
+
+With verification on, a self-hosted deployment gives admin access only to a verified account:
+
+- An account that is not verified cannot use Onyx or the API, and it is not an admin.
+- The first account to verify its email address becomes the admin. An account that verifies after an admin exists becomes a basic user.
+- Onyx checks the **Allowed Email Domains** again when a user verifies.
+
+Without verification, the first account to sign up becomes the admin, even if the person does not own that email address. Turn verification on, or create the admin account before you make the deployment reachable.
 
 <Tabs>
   <Tab title="Docker Compose">
