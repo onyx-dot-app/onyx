@@ -128,9 +128,10 @@ def wakes_for_results(
     """Whether unread finished results start an idle recipient's next run.
 
     A finished result that no wait holds starts it. A wait holds its results
-    until none of its runs is active and no message that dispatch would start
-    is queued for its agents; a result starts the run once every wait that
-    holds it is released. `waits` is read only when a result could wake.
+    until none of its runs keeps it open (`AgentWait.held_open_by`) and no
+    message that dispatch would start is queued for its agents; a result
+    starts the run once every wait that holds it is released. `waits` is
+    read only when a result could wake.
     """
     if (
         latest_status is None
@@ -158,13 +159,7 @@ def _held_by_open_wait(
 ) -> bool:
     return any(
         wait.holds(result.agent_id, result.root_response_id)
-        and (
-            wait.queued
-            or any(
-                other.is_active and wait.holds(other.agent_id, other.root_response_id)
-                for other in results
-            )
-        )
+        and (wait.queued or any(wait.held_open_by(other) for other in results))
         for wait in waits
     )
 
@@ -709,6 +704,7 @@ def agent_waits(
                 if result.details.agent_ids is not None
                 else None,
                 queued=False,
+                parked_agents_hold=True,
             )
         )
     waits.extend(
@@ -781,7 +777,12 @@ def _spawn_step_waits(
             continue
         steps[(response_id, step_index)].add(agent_id)
     return [
-        AgentWait(response_id=response_id, agent_ids=frozenset(agents), queued=False)
+        AgentWait(
+            response_id=response_id,
+            agent_ids=frozenset(agents),
+            queued=False,
+            parked_agents_hold=False,
+        )
         for (response_id, _), agents in steps.items()
         if len(agents) > 1
     ]

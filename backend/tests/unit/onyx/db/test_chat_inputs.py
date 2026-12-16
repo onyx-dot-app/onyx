@@ -97,6 +97,7 @@ def _result(
     *,
     root: int = _WAIT_RESPONSE,
     stopped: bool = False,
+    parked: bool = False,
 ) -> AgentResultState:
     return AgentResultState(
         recipient_id=_ROOT,
@@ -107,18 +108,22 @@ def _result(
         failure=RunFailure(kind=RunFailureKind.STOPPED_BY_USER, message="Stopped")
         if stopped
         else None,
+        parked=parked,
     )
 
 
-def _wait(agents: set[UUID] | None, *, queued: bool = False) -> AgentWait:
+def _wait(
+    agents: set[UUID] | None, *, queued: bool = False, step: bool = False
+) -> AgentWait:
     return AgentWait(
         response_id=_WAIT_RESPONSE,
         agent_ids=frozenset(agents) if agents is not None else None,
         queued=queued,
+        parked_agents_hold=not step,
     )
 
 
-_DONE, _RUNNING = RunStatus.COMPLETE, RunStatus.RUNNING
+_DONE, _RUNNING, _SUSPENDED = RunStatus.COMPLETE, RunStatus.RUNNING, RunStatus.SUSPENDED
 
 
 @pytest.mark.parametrize(
@@ -147,6 +152,23 @@ _DONE, _RUNNING = RunStatus.COMPLETE, RunStatus.RUNNING
         ),
         # Stopped runs wake nobody, with or without a wait.
         ([_result(_ALPHA, RunStatus.CANCELLED, stopped=True)], [_wait(None)], False),
+        # An agent that waits for the user holds a wait call's results, not a step's.
+        (
+            [_result(_ALPHA, _DONE), _result(_BETA, _SUSPENDED, parked=True)],
+            [_wait({_ALPHA, _BETA})],
+            False,
+        ),
+        (
+            [_result(_ALPHA, _DONE), _result(_BETA, _SUSPENDED, parked=True)],
+            [_wait({_ALPHA, _BETA}, step=True)],
+            True,
+        ),
+        # Until it parks, it keeps working, so it holds a step's results too.
+        (
+            [_result(_ALPHA, _DONE), _result(_BETA, _SUSPENDED)],
+            [_wait({_ALPHA, _BETA}, step=True)],
+            False,
+        ),
     ],
     ids=[
         "held",
@@ -157,6 +179,9 @@ _DONE, _RUNNING = RunStatus.COMPLETE, RunStatus.RUNNING
         "queued",
         "overlapping",
         "stopped",
+        "parked_holds_a_call",
+        "parked_releases_a_step",
+        "suspended_holds_a_step",
     ],
 )
 def test_a_wait_holds_its_results_until_its_agents_finish(

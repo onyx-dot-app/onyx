@@ -610,11 +610,19 @@ class AgentWait(BaseModel):
     response_id: int
     agent_ids: frozenset[UUID] | None
     queued: bool
+    # False for a step's wait: the root never asked to wait, so finished
+    # results don't wait for a person to answer a parked agent.
+    parked_agents_hold: bool
 
     def holds(self, agent_id: UUID, root_response_id: int) -> bool:
         return root_response_id <= self.response_id and (
             self.agent_ids is None or agent_id in self.agent_ids
         )
+
+    def held_open_by(self, result: AgentResultState) -> bool:
+        """Whether `result`'s run keeps this wait's results held."""
+        working = result.is_active if self.parked_agents_hold else result.is_running
+        return working and self.holds(result.agent_id, result.root_response_id)
 
 
 class AgentInboxWork(BaseModel):

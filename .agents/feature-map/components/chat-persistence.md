@@ -275,6 +275,8 @@ the root's unread results from those agents' runs that belong to its root respon
 earlier one. `wakes_for_results` applies one rule to an idle root: a finished result that no
 wait holds wakes it at once; held results wake it together once none of their wait's runs is
 active and no message that dispatch would start (`can_start_input`) is queued for its agents.
+A step's wait does not count a parked run, which waits for the user
+(`AgentWait.parked_agents_hold`), so the step's finished agents report without it.
 A result held by several waits wakes the root only when all of them are released. Interrupted runs leave no result, so they count
 as finished; a wait whose runs left only stopped results wakes nobody. The follow-up reads the
 results, so a wait wakes the root once. A step reads a bounded number of results

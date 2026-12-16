@@ -1,7 +1,7 @@
 """The root reads its agents' results: with `wait_agent` it answers them once,
 and without a wait tool (the Claude tool shape) it answers the agents of one
-step together, once all of them finish. Each result says which agents the root
-started still run.
+step together, once each of them finishes or waits for the user. Each result
+says which agents the root started still run.
 
 Each test runs real chat turns against Postgres with a scripted model. Child
 runs release through the run store, whose release event dispatches the root's
@@ -39,6 +39,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import (
     ChatInput,
     ChatMessage,
+    ChatResponseCheckpoint,
     ChatResponseItem,
     ChatSession,
     User,
@@ -788,6 +789,42 @@ def test_a_claude_root_that_ends_empty_waits_for_its_agents(
         for message in workers.root_requests[-1].messages
         if isinstance(message, AssistantMessage)
     )
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+@pytest.mark.parametrize(
+    ("family", "wakes"),
+    [(ToolFamily.CLAUDE, True), (ToolFamily.OPENAI, False)],
+    ids=["step", "wait_call"],
+)
+def test_an_agent_that_waits_for_the_user_holds_only_a_wait_call(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    family: ToolFamily,
+    wakes: bool,
+) -> None:
+    """A parked agent waits for a person. A Claude step's finished results
+    start a follow-up without it, and a `wait_agent` call keeps holding them."""
+    workers = Workers(("alpha", "beta"), family=family)
+    _start(chat, owner, workers, monkeypatch)
+    _finish(db_session, chat, workers, "alpha")
+    assert read_chat_inbox(db_session, chat.id).next_turn is None
+    # Beta parks only in this transaction, so its live run never sees it.
+    beta = _worker_responses(db_session, chat.id)["beta"]
+    beta.response_status = RunStatus.SUSPENDED
+    db_session.add(ChatResponseCheckpoint(chat_message_id=beta.id, state={}))
+    db_session.flush()
+    try:
+        woke = read_chat_inbox(db_session, chat.id).next_turn is not None
+    finally:
+        db_session.rollback()
+    _finish(db_session, chat, workers, "beta")
+    _settled(db_session, chat.id, 2)
+    [follow_up] = _follow_ups(db_session, chat.id)
+    assert follow_up.message == "Answer with alpha, beta"
+    assert woke is wakes
 
 
 @pytest.mark.usefixtures("idle_turn_work")
