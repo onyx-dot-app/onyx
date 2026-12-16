@@ -12,6 +12,7 @@ import {
   Tabs,
   Badge,
   Popover,
+  Text,
 } from "@opal/components";
 import Preview from "@/app/ee/admin/theme/Preview";
 import CharacterCount from "@/refresh-components/CharacterCount";
@@ -43,7 +44,7 @@ import {
 } from "@/lib/settings/themeColors";
 import { PaneSlider } from "@/sections/model-selector/setting-controls";
 import { HexColorPicker } from "react-colorful";
-import type { IconProps } from "@opal/types";
+import type { IconProps, RichStr } from "@opal/types";
 
 interface AppearanceThemeSettingsProps {
   selectedLogo: File | null;
@@ -994,8 +995,8 @@ function ThemeContrastField({ enterpriseTier }: ThemeContrastFieldProps) {
 
 interface ThemeColorFieldProps {
   name: "theme_base_color" | "theme_accent_color";
-  label: string;
-  description: string;
+  label: string | RichStr;
+  description: string | RichStr;
   placeholder: string;
   inputRef: React.Ref<HTMLInputElement>;
   enterpriseTier: boolean;
@@ -1022,7 +1023,9 @@ function ThemeColorField({
   return (
     <FormField state={error ? "error" : "idle"} className="flex-1">
       <FormField.Label>
-        {label}
+        <Text font="main-ui-action" color="inherit">
+          {label}
+        </Text>
         {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
       </FormField.Label>
       <FormField.Control asChild>
@@ -1066,7 +1069,11 @@ function ThemeColorField({
           onChange={(e) => setFieldValue(name, e.target.value.trim())}
         />
       </FormField.Control>
-      <FormField.Description>{description}</FormField.Description>
+      <FormField.Description>
+        <Text font="secondary-body" color="inherit">
+          {description}
+        </Text>
+      </FormField.Description>
       <FormField.Message messages={{ error }} />
     </FormField>
   );
