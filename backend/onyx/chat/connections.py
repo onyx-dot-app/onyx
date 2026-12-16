@@ -19,7 +19,6 @@ from onyx.db.chat import get_chat_session_by_id, lock_agent
 from onyx.db.chat_connections import Connection, connections_since_previous_turn
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
-from onyx.db.integration import get_integration_by_id
 from onyx.db.models import ChatSession, User
 from onyx.db.question_request import resolve_question_requests__no_commit
 from onyx.db.scheduled_task import resume_needs_integration_run__no_commit
@@ -30,7 +29,7 @@ from onyx.integrations.chat_tools import (
     build_integration_chat_tools,
     chat_apps,
 )
-from onyx.integrations.service import check_chat_can_use, signed_in
+from onyx.integrations.service import check_chat_can_use
 from onyx.tools.interface import Tool
 from onyx.tools.models import IntegrationChatRequest
 from onyx.tools.tool_implementations.question.models import ConnectTarget
@@ -79,15 +78,7 @@ def answer_connect_card__no_commit(
             chat_session.id,
             db_session,
         )
-        resume_needs_integration_run__no_commit(
-            db_session,
-            chat_session.id,
-            lambda integration_id: (
-                (recorded := get_integration_by_id(integration_id, db_session))
-                is not None
-                and signed_in(recorded, user, db_session)
-            ),
-        )
+        resume_needs_integration_run__no_commit(db_session, chat_session.id, user)
     return True
 
 
