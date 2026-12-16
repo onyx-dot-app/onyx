@@ -28,7 +28,7 @@ export interface WindowedRowProps {
  * When a row above the viewport changes height (a placeholder mounts, or
  * mounted content grows), what is on screen must stay still. Browsers with
  * native scroll anchoring (`overflow-anchor`) do this themselves. In others,
- * the row moves the scroll position by the same amount.
+ * the controller corrects the scroll position once per layout.
  *
  * A row that holds focus stays mounted. Outside a ChatScrollContainer, or
  * with dynamic conversations off (`DynamicConversationsContext`), the row
@@ -58,7 +58,7 @@ export default function WindowedRow({
 }: WindowedRowProps) {
   const scrollContainer = useOptionalScrollContainer();
   const dynamicConversations = useContext(DynamicConversationsContext);
-  const adjustAnchor = scrollContainer?.adjustAnchor;
+  const observeRowHeight = scrollContainer?.observeRowHeight;
   const observeNearViewport = scrollContainer?.observeNearViewport;
   const rowRef = useRef<HTMLDivElement>(null);
   const hasFocusRef = useRef(false);
@@ -90,21 +90,9 @@ export default function WindowedRow({
 
   useEffect(() => {
     const row = rowRef.current;
-    if (!adjustAnchor || !row) return;
-
-    const nativeAnchoring = CSS.supports("overflow-anchor", "auto");
-    let previousHeight = row.offsetHeight;
-    // Measure before paint. The controller defers corrections during input.
-    const observer = new ResizeObserver(() => {
-      const height = row.offsetHeight;
-      const delta = height - previousHeight;
-      previousHeight = height;
-      heightCache.set(id, height);
-      if (delta !== 0 && !nativeAnchoring) adjustAnchor(row, delta);
-    });
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, [adjustAnchor, heightCache, id]);
+    if (row)
+      return observeRowHeight?.(row, (height) => heightCache.set(id, height));
+  }, [observeRowHeight, heightCache, id]);
 
   return (
     <div

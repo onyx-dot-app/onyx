@@ -1836,7 +1836,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     `lib/chatScroll/scrollController.ts` per session. The controller owns
     three modes. In `following`, it keeps the view at the end as content
     grows. In `reading`, native anchoring keeps a row in place. Where the
-    browser lacks anchoring, `WindowedRow` reports height changes. The
+    browser lacks anchoring, one observer reports all row height changes in each layout. The
     controller uses the rows' original positions to keep the reader's
     place. Changes to rows the reader scrolled past no longer count.
     In `gliding`, an explicit send or jump runs

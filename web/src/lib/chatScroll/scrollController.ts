@@ -5,6 +5,7 @@ import {
   atEnd,
   measure,
   observeChatLayout,
+  observeRowHeights,
   type RowChange,
   showJumpButton,
   TURN_TOP_OFFSET_PX,
@@ -122,6 +123,17 @@ export function createScrollController(
 
   const input = listenForScrollInput(view, cancelMotion, onScroll, reconcile);
   const layout = observeChatLayout(view, content, schedule);
+
+  const rows = observeRowHeights((changes) => {
+    if (glide) return;
+    const scrollTop = view.scrollTop;
+    for (const [row, delta] of changes) {
+      const pending = pendingAnchors.get(row);
+      if (pending) pending.delta += delta;
+      else pendingAnchors.set(row, { delta, scrollTop });
+    }
+    if (!input.active()) reconcile();
+  });
 
   function onScroll(user: boolean) {
     const position = measure(view);
@@ -256,13 +268,7 @@ export function createScrollController(
     prepareReveal,
     scrollToBottom: (behavior: ScrollBehavior = "smooth") => navigate(behavior),
     scrollToNewTurn: () => navigate("smooth", options.anchorSelector),
-    adjustAnchor(row: HTMLElement, delta: number) {
-      if (glide) return;
-      const pending = pendingAnchors.get(row);
-      if (pending) pending.delta += delta;
-      else pendingAnchors.set(row, { delta, scrollTop: view.scrollTop });
-      if (!input.active()) reconcile();
-    },
+    observeRowHeight: rows.observe,
     releaseFollowing() {
       cancelMotion();
       pendingAnchors.clear();
@@ -272,6 +278,7 @@ export function createScrollController(
       cancelMotion();
       input.dispose();
       layout.dispose();
+      rows.dispose();
       if (frame !== undefined) cancelAnimationFrame(frame);
     },
   };

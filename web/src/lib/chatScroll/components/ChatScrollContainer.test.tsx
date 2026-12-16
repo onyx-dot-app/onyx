@@ -602,32 +602,6 @@ test("returning to the end after a collapse and expansion resumes following", as
   expect(container.scrollTop).toBe(630);
 });
 
-function ResizingRow() {
-  const scroll = useOptionalScrollContainer();
-  return (
-    <button onClick={(event) => scroll?.adjustAnchor(event.currentTarget, 30)}>
-      Resize row
-    </button>
-  );
-}
-
-test("manual anchoring above a reader waits for a scrollbar drag to finish", async () => {
-  const { container, userScroll, grow, settleInput } = renderChat({
-    children: <ResizingRow />,
-  });
-  userScroll(400);
-  fireEvent.pointerDown(container);
-  await grow(30);
-  fireEvent.click(screen.getByRole("button", { name: "Resize row" }));
-  settleInput();
-  expect(container.scrollTop).toBe(400);
-  fireEvent.pointerUp(window);
-  settleInput();
-  expect(container.scrollTop).toBe(430);
-  await grow(20);
-  expect(container.scrollTop).toBe(430);
-});
-
 test("reflow that clamps a held view to a new end preserves reading", async () => {
   const { container, grow, userScroll, settleInput } = renderChat();
   userScroll(588);

@@ -6,7 +6,20 @@ import { ScrollContainerProvider } from "@/lib/chatScroll/components/ScrollConta
 
 const ROW_DISTANCE_PX = 400;
 
-const resizeCallbacks = new Map<Element, () => void>();
+const resizeCallbacks = new Map<Element, ResizeObserverCallback>();
+
+function notifyResize(...targets: Element[]) {
+  const batches = new Map<ResizeObserverCallback, ResizeObserverEntry[]>();
+  for (const target of targets) {
+    const callback = resizeCallbacks.get(target);
+    if (!callback) throw new Error("Expected an observed row");
+    const batch = batches.get(callback) ?? [];
+    batch.push({ target } as ResizeObserverEntry);
+    batches.set(callback, batch);
+  }
+  for (const [callback, entries] of batches)
+    callback(entries, {} as ResizeObserver);
+}
 const resizeTargets: Element[] = [];
 let intersectionObservers = 0;
 const originalIntersectionObserver = global.IntersectionObserver;
@@ -47,10 +60,9 @@ beforeEach(() => {
     constructor(private readonly callback: ResizeObserverCallback) {}
     observe(target: Element) {
       resizeTargets.push(target);
-      resizeCallbacks.set(target, () =>
-        this.callback([], this as unknown as ResizeObserver)
-      );
+      resizeCallbacks.set(target, this.callback);
     }
+    unobserve() {}
     disconnect() {}
   } as unknown as typeof ResizeObserver;
 });
@@ -70,7 +82,7 @@ function Chat({ root }: { root: HTMLDivElement }) {
       contentWrapperRef={contentWrapperRef}
       prepareReveal={() => undefined}
       releaseFollowing={() => {}}
-      adjustAnchor={() => {}}
+      observeRowHeight={() => undefined}
     >
       <WindowedRow id="message-1" initiallyMounted heightCache={new Map()}>
         First message
@@ -92,7 +104,7 @@ test("a row mounted while the chat was short stays mounted once the chat grows",
   expect(resizeTargets.filter((target) => target === root)).toHaveLength(1);
 
   height = 720;
-  act(() => resizeCallbacks.get(root)?.());
+  act(() => notifyResize(root));
   expect(screen.getByText("First message")).toBeInTheDocument();
   expect(screen.getByText("Second message")).toBeInTheDocument();
   expect(intersectionObservers).toBe(2);
@@ -133,6 +145,23 @@ test.each([
     expect(view.scrollTop).toBe(expected);
   }
 );
+
+test("manual anchoring waits for a drag to finish and only applies once", () => {
+  const { view, resize, release } = renderResizingChat();
+  resize("First", 30);
+  expect(view.scrollTop).toBe(600);
+  release(600);
+  expect(view.scrollTop).toBe(630);
+  resize("First", 30);
+  expect(view.scrollTop).toBe(630);
+});
+
+test("simultaneous resizes preserve an idle reader regardless of observer order", () => {
+  const { view, release, resizeTogether } = renderResizingChat();
+  release(600);
+  resizeTogether({ Third: 20, First: 30 });
+  expect(view.scrollTop).toBe(650);
+});
 
 function renderResizingChat() {
   jest.spyOn(CSS, "supports").mockReturnValue(false);
@@ -181,13 +210,20 @@ function renderResizingChat() {
   view.scrollTop = 600;
   fireEvent.scroll(view);
   fireEvent.pointerDown(view);
-  return {
-    view,
-    resize(name: string, delta: number) {
+  function resizeTogether(changes: Record<string, number>) {
+    const targets = Object.entries(changes).map(([name, delta]) => {
       const row = rows.find((item) => item.name === name);
       if (!row) throw new Error(name);
       row.delta = delta;
-      act(() => resizeCallbacks.get(screen.getByText(name))?.());
+      return screen.getByText(name);
+    });
+    act(() => notifyResize(...targets));
+  }
+  return {
+    view,
+    resizeTogether,
+    resize(name: string, delta: number) {
+      resizeTogether({ [name]: delta });
     },
     release(top: number) {
       view.scrollTop = top;

@@ -13,6 +13,44 @@ export function atEnd(position: ReturnType<typeof measure>) {
   return position.gap < 1;
 }
 
+// A single observer delivers all rows in one layout before paint. Applying
+// corrections per row would mix old and new coordinates within the batch.
+export function observeRowHeights(
+  onResize: (changes: Map<HTMLElement, number>) => void
+) {
+  const rows = new WeakMap<
+    HTMLElement,
+    { height: number; save: (height: number) => void }
+  >();
+  const observer = new ResizeObserver((entries) => {
+    const changes = CSS.supports("overflow-anchor", "auto")
+      ? null
+      : new Map<HTMLElement, number>();
+    for (const { target } of entries) {
+      if (!(target instanceof HTMLElement)) continue;
+      const row = rows.get(target);
+      if (!row) continue;
+      const height = target.offsetHeight;
+      const delta = height - row.height;
+      row.height = height;
+      row.save(height);
+      if (delta) changes?.set(target, delta);
+    }
+    if (changes?.size) onResize(changes);
+  });
+  return {
+    observe(row: HTMLElement, save: (height: number) => void) {
+      rows.set(row, { height: row.offsetHeight, save });
+      observer.observe(row);
+      return () => {
+        observer.unobserve(row);
+        rows.delete(row);
+      };
+    },
+    dispose: () => observer.disconnect(),
+  };
+}
+
 export interface RowChange {
   delta: number;
   scrollTop: number;

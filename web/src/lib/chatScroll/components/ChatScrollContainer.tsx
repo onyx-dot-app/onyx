@@ -188,9 +188,9 @@ const ChatScrollContainer = React.memo(
       []
     );
 
-    const adjustAnchor = useCallback(
-      (row: HTMLElement, delta: number) =>
-        controller.current?.adjustAnchor(row, delta),
+    const observeRowHeight = useCallback(
+      (row: HTMLElement, save: (height: number) => void) =>
+        controller.current?.observeRowHeight(row, save),
       []
     );
 
@@ -209,7 +209,7 @@ const ChatScrollContainer = React.memo(
           sessionId={sessionId}
           prepareReveal={prepareReveal}
           releaseFollowing={releaseFollowing}
-          adjustAnchor={adjustAnchor}
+          observeRowHeight={observeRowHeight}
         >
           <div
             key={sessionId}

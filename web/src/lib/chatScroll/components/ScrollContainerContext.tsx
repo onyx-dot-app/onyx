@@ -19,8 +19,11 @@ interface ScrollContainerContextType {
     target: Element,
     onChange: (near: boolean) => void
   ) => () => void;
-  /** Report row height changes where native anchoring is unavailable. */
-  adjustAnchor: (row: HTMLElement, delta: number) => void;
+  /** Track measured heights for placeholders and scroll anchoring. */
+  observeRowHeight: (
+    row: HTMLElement,
+    save: (height: number) => void
+  ) => (() => void) | undefined;
   /** Stops idle following before the fold expands. Returns the scroll to run after expansion. */
   prepareReveal: (row: Element) => ((cancelled?: boolean) => void) | undefined;
   /** Stops following and any glide, so a scroll the app makes stays put. */
@@ -94,7 +97,7 @@ export function ScrollContainerProvider({
   sessionId,
   prepareReveal,
   releaseFollowing,
-  adjustAnchor,
+  observeRowHeight,
 }: {
   children: React.ReactNode;
 } & Omit<ScrollContainerContextType, "observeNearViewport">) {
@@ -115,7 +118,7 @@ export function ScrollContainerProvider({
       observeNearViewport,
       prepareReveal,
       releaseFollowing,
-      adjustAnchor,
+      observeRowHeight,
     }),
     [
       scrollContainerRef,
@@ -124,7 +127,7 @@ export function ScrollContainerProvider({
       observeNearViewport,
       prepareReveal,
       releaseFollowing,
-      adjustAnchor,
+      observeRowHeight,
     ]
   );
 
