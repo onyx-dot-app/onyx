@@ -117,10 +117,11 @@ jobs:
           KIND_CLUSTER=$(kubectl config current-context | sed 's/kind-//')
           echo "Kind cluster: $KIND_CLUSTER"
 
+          ONYX_TAG=$(yq '.global.version' deployment/helm/charts/onyx/ci/ct-values.yaml)
           IMAGES=(
             "ghcr.io/cloudnative-pg/cloudnative-pg:1.27.0"
             "quay.io/opstree/redis:v7.0.15"
-            "docker.io/onyxdotapp/onyx-web-server:latest"
+            "docker.io/onyxdotapp/onyx-web-server:${ONYX_TAG}"
           )
 
           for image in "${IMAGES[@]}"; do
