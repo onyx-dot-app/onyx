@@ -7,14 +7,19 @@ from uuid import uuid4
 
 import pytest
 from pydantic import JsonValue
+from pydantic_monty import Monty
 
 from onyx.agents.tools import ToolInvocation, ToolResult
 from onyx.db.enums import IncognitoRecordMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
+from onyx.server.query_and_chat.streaming_models import MemoryToolDelta
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeExposure,
+    MemoryCommand,
+    MemoryRequest,
+    MemoryResult,
     MemoryStepCommand,
     ToolContext,
 )
@@ -24,13 +29,16 @@ from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
 from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS, BioTool
 from onyx.tools.tool_implementations.memory.memory_tool import (
+    READING_OFF_CHANGE_MESSAGE,
     MemoryAppendTool,
     MemoryDeleteTool,
     MemoryListTool,
     MemoryReadTool,
     MemoryStrReplaceTool,
     MemoryTool,
+    MemoryToolError,
     MemoryWriteTool,
+    check_memory_change,
     memory_step,
 )
 from tests.unit.onyx.agents.fakes import FakeModelClient
@@ -121,14 +129,15 @@ def test_claude_schemas_follow_the_trained_shapes() -> None:
         {"type": "string"},
         {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 20},
     ]
-    assert parameters["memory_write"]["required"] == ["path", "content", "if_version"]
+    # A change to existing text needs its version; an addition needs none.
+    assert parameters["memory_write"]["required"] == ["path", "content"]
     assert parameters["memory_str_replace"]["required"] == [
         "path",
         "old_str",
         "new_str",
         "if_version",
     ]
-    assert parameters["memory_append"]["required"] == ["path", "content", "if_version"]
+    assert parameters["memory_append"]["required"] == ["path", "content"]
     assert parameters["memory_delete"]["required"] == ["path", "if_version"]
 
 
@@ -149,6 +158,27 @@ def test_reading_is_refused_when_memories_are_not_read(
     result = _invoke(tool(1, uuid4(), None, False, MagicMock()), arguments)
     assert result.is_error
     assert "turned off reading memories" in result.text
+    # Appending needs no version with reading off, and the model learns how.
+    assert "memory_append" in result.text
+    assert "needs no if_version" in result.text
+
+
+def test_bio_with_reading_off_says_why_nothing_changed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A forget request with reading off plans nothing; the model must not
+    tell the user that the memory did not exist."""
+    monkeypatch.setattr(
+        f"{MODULE}.bio_tool.plan_memory_changes", MagicMock(return_value=[])
+    )
+    monkeypatch.setattr(f"{MODULE}.bio_tool.list_memory_files", lambda *_: [])
+    monkeypatch.setattr(
+        f"{MODULE}.bio_tool.get_session_with_current_tenant", MagicMock()
+    )
+    bio = BioTool(1, uuid4(), None, False, MagicMock())
+    result = _invoke(bio, {"new_information": "Forget that I live in Portland"})
+    assert result.is_error
+    assert READING_OFF_CHANGE_MESSAGE in result.text
 
 
 @pytest.mark.parametrize(
@@ -280,3 +310,88 @@ def test_claude_memory_functions_keep_the_trained_order() -> None:
         "memory_append",
         "memory_delete",
     ]
+
+
+def test_a_program_passes_the_version_it_read_to_each_change() -> None:
+    """The versions that memory_read and memory_write return are str, so
+    the programs that pass them on type-check."""
+    stubs = build_tool_stubs(CODE_MODE_SHAPES[ToolFamily.CLAUDE], _claude_tools())
+    code = (
+        "memory = await tools.memory_read(path='/MEMORY.md')\n"
+        "version = memory['files'][0]['version']\n"
+        "saved = await tools.memory_append(path='/MEMORY.md', content='- a', "
+        "if_version=version)\n"
+        "saved = await tools.memory_write(path='/MEMORY.md', content='- b', "
+        "if_version=saved['version'])\n"
+        "await tools.memory_str_replace(path='/MEMORY.md', old_str='- b', "
+        "new_str='- c', if_version=saved['version'])\n"
+        "await tools.memory_delete(path='/MEMORY.md', if_version=version)\n"
+    )
+    with (
+        Monty(min_processes=1, max_processes=1) as pool,
+        pool.checkout(
+            type_check=True,
+            type_check_stubs=stubs.program_text(code),
+            type_check_format="concise",
+        ) as session,
+    ):
+        assert session.feed_start(code) is not None
+
+
+def test_a_bio_call_that_changes_nothing_reports_no_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        f"{MODULE}.bio_tool.plan_memory_changes", MagicMock(return_value=[])
+    )
+    monkeypatch.setattr(f"{MODULE}.bio_tool.list_memory_files", lambda *_: [])
+    monkeypatch.setattr(
+        f"{MODULE}.bio_tool.get_session_with_current_tenant", MagicMock()
+    )
+    llm = MagicMock()
+    llm.config.max_input_tokens = 200_000
+    result = _invoke(_bio(llm), {"new_information": "The user lives in Portland"})
+    assert isinstance(result.details, MemoryResult)
+    assert result.details.changed is False
+    assert MemoryToolDelta.from_details(result.details).changed is False
+
+
+def test_a_saved_memory_result_without_a_change_report_streams_none() -> None:
+    """The web then counts it by its command, as before."""
+    saved = MemoryResult.model_validate(
+        {"type": "memory_file_result", "command": "write", "path": "a.md"}
+    )
+    assert MemoryToolDelta.from_details(saved).changed is None
+
+
+_EXISTING = "- Lives in Berlin"
+
+
+@pytest.mark.parametrize(
+    "command, current, can_read, refusal",
+    [
+        # An addition overwrites nothing, so it needs no version.
+        ("append", _EXISTING, True, None),
+        ("write", None, True, None),
+        ("create", None, True, None),
+        # A change to existing text needs the version it was made against.
+        ("write", _EXISTING, True, "needs if_version"),
+        ("str_replace", _EXISTING, True, "needs if_version"),
+        ("delete", _EXISTING, True, "needs if_version"),
+        # With reading off the model has no versions: only additions pass.
+        ("append", _EXISTING, False, None),
+        ("write", None, False, None),
+        ("write", _EXISTING, False, READING_OFF_CHANGE_MESSAGE),
+        ("str_replace", _EXISTING, False, READING_OFF_CHANGE_MESSAGE),
+        ("delete", _EXISTING, False, READING_OFF_CHANGE_MESSAGE),
+    ],
+)
+def test_only_a_change_to_existing_text_needs_its_version(
+    command: MemoryCommand, current: str | None, can_read: bool, refusal: str | None
+) -> None:
+    request = MemoryRequest(command=command, path="MEMORY.md")
+    if refusal is None:
+        check_memory_change(request, "MEMORY.md", current, can_read)
+        return
+    with pytest.raises(MemoryToolError, match=refusal):
+        check_memory_change(request, "MEMORY.md", current, can_read)

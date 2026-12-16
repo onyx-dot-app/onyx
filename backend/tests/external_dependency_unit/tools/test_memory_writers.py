@@ -19,6 +19,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.memory.memory_tool import (
+    READING_OFF_CHANGE_MESSAGE,
     MemoryAppendTool,
     MemoryChangeTool,
     MemoryDeleteTool,
@@ -177,7 +178,23 @@ def test_a_version_for_a_missing_file_says_to_make_it(user: User) -> None:
         {"path": "new.md", "content": "- a", "if_version": VERSION},
     )
     assert result.is_error
-    assert "pass if_version new" in result.text
+    assert "leave out if_version" in result.text
+
+
+def test_an_append_without_a_version_adds_to_the_file(
+    user: User, db_session: Session
+) -> None:
+    """An addition overwrites nothing, so it needs no version; a change to
+    existing text does."""
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    appended = _call(MemoryAppendTool, user, {"path": "MEMORY.md", "content": "- a"})
+    assert not appended.is_error
+    made = _call(MemoryWriteTool, user, {"path": "new.md", "content": "- b"})
+    assert not made.is_error
+    refused = _call(MemoryWriteTool, user, {"path": "MEMORY.md", "content": "- c"})
+    assert refused.is_error
+    assert "needs if_version" in refused.text
+    assert memory_content(user.id, "MEMORY.md", db_session) == f"{MEMORY}\n- a"
 
 
 def test_with_reading_off_a_model_can_only_add(user: User, db_session: Session) -> None:
@@ -213,7 +230,7 @@ def test_with_reading_off_a_model_can_only_add(user: User, db_session: Session) 
             can_read=False,
         )
         assert refused.is_error
-        assert "turned off reading memories" in refused.text
+        assert READING_OFF_CHANGE_MESSAGE in refused.text
         assert "Berlin" not in refused.text
     assert memory_content(user.id, "MEMORY.md", db_session) == f"{MEMORY}\n- Has a cat"
 

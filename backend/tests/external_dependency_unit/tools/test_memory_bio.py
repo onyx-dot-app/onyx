@@ -17,6 +17,9 @@ from onyx.llm.models import AssistantMessage, GenerationRequest, TextContent, To
 from onyx.prompts.memory_dreaming import REMEMBER_HIDDEN_MEMORY
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.memory.bio_tool import BioTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    READING_OFF_CHANGE_MESSAGE,
+)
 from tests.external_dependency_unit.tools.conftest import memory_content
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
@@ -150,19 +153,14 @@ def test_a_plan_runs_only_on_the_files_it_read(user: User, db_session: Session) 
     assert memory_content(user.id, "MEMORY.md", db_session) == changed
 
 
-def test_with_reading_off_the_planner_sees_no_file_and_only_adds(
+def test_with_reading_off_the_planner_sees_no_file_and_adds(
     user: User, db_session: Session
 ) -> None:
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
     planner = Planner(
         [
-            {
-                "command": "str_replace",
-                "path": "MEMORY.md",
-                "old_str": "- Lives in Berlin",
-                "new_str": "- Lives in Oslo",
-            },
             {"command": "append", "path": "MEMORY.md", "content": "- Lives in Oslo"},
+            {"command": "create", "path": "places/oslo.md", "content": "- Flat"},
         ]
     )
     result = _run(_bio(user, planner, can_read=False), "The user lives in Oslo")
@@ -173,27 +171,36 @@ def test_with_reading_off_the_planner_sees_no_file_and_only_adds(
     assert memory_content(user.id, "MEMORY.md", db_session) == (
         f"{MEMORY}\n- Lives in Oslo"
     )
+    assert memory_content(user.id, "places/oslo.md", db_session) == "- Flat"
 
 
-def test_with_reading_off_a_plan_without_additions_saves_nothing(
-    user: User, db_session: Session
-) -> None:
-    """The planner cannot see memory, so an empty plan says nothing about
-    what memory holds."""
-    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
-    planner = Planner(
+@pytest.mark.parametrize(
+    "plan",
+    [
+        [],
         [
+            {"command": "append", "path": "MEMORY.md", "content": "- Lives in Oslo"},
             {
                 "command": "str_replace",
                 "path": "MEMORY.md",
                 "old_str": "- Lives in Berlin",
-                "new_str": "- Lives in Oslo",
-            }
-        ]
+                "new_str": "",
+            },
+        ],
+    ],
+    ids=["nothing_planned", "a_removal"],
+)
+def test_with_reading_off_a_plan_that_changes_memory_saves_nothing(
+    user: User, db_session: Session, plan: list[dict[str, JsonValue]]
+) -> None:
+    """The model learns why, so it does not tell the user that the memory
+    did not exist."""
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    result = _run(
+        _bio(user, Planner(plan), can_read=False), "Forget that I live in Berlin"
     )
-    result = _run(_bio(user, planner, can_read=False), "The user lives in Oslo")
     assert result.is_error
-    assert "nothing was saved" in result.text
+    assert READING_OFF_CHANGE_MESSAGE in result.text
     assert "already holds" not in result.text
     assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
 

@@ -43,10 +43,12 @@ from onyx.tools.models import (
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
+    MemoryDeleted,
     MemoryFileInfo,
     MemoryFiles,
     MemoryFileText,
     MemoryListing,
+    MemoryReadError,
     MemoryRequest,
     MemoryResult,
     MemorySaved,
@@ -86,7 +88,13 @@ INCOGNITO_MESSAGE = (
 )
 READING_OFF_MESSAGE = (
     "The user turned off reading memories, so you cannot see them. You can "
-    "still save new memories."
+    "still add to memory: memory_append adds text to the end of a file and "
+    "needs no if_version."
+)
+# The refusal of every change but an addition while reading is off.
+READING_OFF_CHANGE_MESSAGE = (
+    "The user turned off reading memories, so memory can only be added to; "
+    "nothing was changed or removed."
 )
 
 
@@ -255,27 +263,33 @@ def apply_memory_command(
 def check_memory_change(
     request: MemoryRequest, path: str, current: str | None, can_read: bool
 ) -> None:
-    """Refuse a change that is not made against the file's current text, so
-    no chat, agent or dream overwrites a change it has not seen. With reading
-    off, the model sees no file, so it can only add: make a file or append to
-    one. Raises MemoryToolError."""
+    """A change that modifies existing text carries the version it was made
+    against, so no chat, agent or dream overwrites text it has not seen. An
+    addition (an append, or a file that does not exist) overwrites nothing
+    and needs none. With reading off the model has no versions, so only
+    additions pass, and a refusal shows no text. Raises MemoryToolError."""
+    adds = request.command == "append" or current is None
     if not can_read:
-        if current is None or request.command == "append":
+        if adds:
             return
-        raise MemoryToolError(
-            f"The user turned off reading memories, so you cannot see {path} "
-            "and can only add new entries to it. Nothing was saved."
-        )
+        raise MemoryToolError(READING_OFF_CHANGE_MESSAGE)
     version = request.if_version
     if version is None:
-        return
+        if adds:
+            return
+        raise MemoryToolError(
+            f"{path} exists, so changing it needs if_version: the version from "
+            f"your most recent memory_read or memory_write of {path}. Nothing "
+            "was saved."
+        )
     if version == NEW_FILE_VERSION:
         if current is not None:
             raise MemoryConflict(f"{path} already exists.", current)
         return
     if current is None:
         raise MemoryToolError(
-            f"{path} does not exist. To make it, pass if_version {NEW_FILE_VERSION}."
+            f"{path} does not exist. To make it, leave out if_version or pass "
+            f"{NEW_FILE_VERSION}."
         )
     if memory_version(current) != version:
         raise MemoryConflict(
@@ -290,7 +304,7 @@ def change_memory(
     chat_session_id: UUID | None,
     *,
     can_read: bool,
-) -> MemorySaved:
+) -> MemorySaved | MemoryDeleted:
     """Make one change under the user's memory write lock. Raises
     MemoryToolError."""
     path = normalize_memory_path(request.path)
@@ -300,7 +314,9 @@ def change_memory(
         apply_memory_command(request, edit.files, edit.replacements)
         new = edit.files.get(path)
         check_cancelled()
-    return MemorySaved(path=path, version=None if new is None else memory_version(new))
+    if new is None:
+        return MemoryDeleted(path=path)
+    return MemorySaved(path=path, version=memory_version(new))
 
 
 def memory_error_result(error: MemoryToolError) -> ToolResult:
@@ -469,7 +485,7 @@ class MemoryListTool(MemoryTool):
         )
         return ToolResult(
             content=listing.model_dump_json(exclude_none=True),
-            details=MemoryResult(command="list", path=None),
+            details=MemoryResult(command="list", path=None, changed=False),
         )
 
 
@@ -493,32 +509,38 @@ class MemoryReadTool(MemoryTool):
             return ToolResult(content=f"Error: {READING_OFF_MESSAGE}", is_error=True)
         paths = [args.path] if isinstance(args.path, str) else args.path
         texts: list[MemoryFileText] = []
+        errors: list[MemoryReadError] = []
         with get_session_with_current_tenant() as db_session:
             for asked in paths:
                 try:
                     path = normalize_memory_path(asked)
                 except MemoryToolError as error:
-                    texts.append(MemoryFileText(path=asked, error=str(error)))
+                    errors.append(MemoryReadError(path=asked, error=str(error)))
                     continue
                 file = get_memory_file(self._user_id, path, db_session)
+                if file is None:
+                    errors.append(
+                        MemoryReadError(
+                            path=f"/{path}",
+                            error=f"/{path} does not exist. memory_list lists the "
+                            "files.",
+                        )
+                    )
+                    continue
                 texts.append(
                     MemoryFileText(
-                        path=f"/{path}",
-                        error=f"/{path} does not exist. memory_list lists the files.",
-                    )
-                    if file is None
-                    else MemoryFileText(
                         path=f"/{path}",
                         content=file.memory_text,
                         version=memory_version(file.memory_text),
                         updated_at=file.updated_at.isoformat(),
                     )
                 )
-        read = [text.path.removeprefix("/") for text in texts if text.error is None]
         return ToolResult(
-            content=MemoryFiles(files=texts).model_dump_json(exclude_none=True),
+            content=MemoryFiles(files=texts, errors=errors).model_dump_json(),
             details=MemoryResult(
-                command="read", path=read[0] if len(read) == 1 else None
+                command="read",
+                path=texts[0].path.removeprefix("/") if len(texts) == 1 else None,
+                changed=False,
             ),
         )
 
@@ -546,7 +568,9 @@ class MemoryChangeTool(MemoryTool):
             content=saved.model_copy(
                 update={"path": f"/{saved.path}"}
             ).model_dump_json(),
-            details=MemoryResult(command=request.command, path=saved.path),
+            details=MemoryResult(
+                command=request.command, path=saved.path, changed=True
+            ),
         )
 
 
@@ -580,6 +604,13 @@ class MemoryDeleteTool(MemoryChangeTool):
     NAME = "memory_delete"
     DESCRIPTION = MEMORY_DELETE_DESCRIPTION
     ARGUMENTS = MemoryDeleteArguments
+
+    @property
+    def code_mode_result(self) -> CodeModeResultSpec:
+        return CodeModeResultSpec(
+            kind=CodeModeResultKind.JSON_OBJECT, model=MemoryDeleted
+        )
+
     code_mode_namespace = "memory"
     code_mode_namespace_description = MEMORY_NAMESPACE_DESCRIPTION
 

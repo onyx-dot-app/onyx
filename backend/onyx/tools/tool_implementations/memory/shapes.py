@@ -74,14 +74,15 @@ class MemoryWriteArguments(ToolArguments[MemoryRequest]):
             "Size-capped; oversized writes are rejected with the limit in the error."
         )
     )
-    if_version: str = Field(
+    if_version: str | None = Field(
+        default=None,
         description=(
-            f"{_VERSION_DESCRIPTION}. For a file that does not yet exist (not shown "
-            "in the listing), pass the literal word new (without quotes). For any "
-            "file already in the listing, memory_read it first to get its version "
-            "token — the listing itself does not contain version tokens. Never "
+            f"{_VERSION_DESCRIPTION}. Required to overwrite a file that exists: "
+            "memory_read it first to get its version token — the listing itself "
+            "does not contain version tokens. Leave it out, or pass the literal "
+            "word new (without quotes), for a file that does not yet exist. Never "
             "invent a value."
-        )
+        ),
     )
 
     def request(self) -> MemoryRequest:
@@ -139,11 +140,13 @@ class MemoryAppendArguments(ToolArguments[MemoryRequest]):
             "results are rejected with the limit in the error."
         ),
     )
-    if_version: str = Field(
+    if_version: str | None = Field(
+        default=None,
         description=(
             f"{_VERSION_DESCRIPTION}, or the literal word new (without quotes) for "
-            "a file that does not yet exist. Never invent a value."
-        )
+            "a file that does not yet exist. Optional: an append overwrites "
+            "nothing, so it can leave this out. Never invent a value."
+        ),
     )
 
     def request(self) -> MemoryRequest:

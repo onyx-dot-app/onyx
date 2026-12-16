@@ -36,7 +36,7 @@ def _call(arguments: dict[str, JsonValue], response: str) -> ToolCall:
         ({"command": "view", "path": None}, MemoryToolDelta(command="view")),
         (
             {"memory": "Keeps bees"},
-            MemoryToolDelta(command="append", path="MEMORY.md"),
+            MemoryToolDelta(command="append", path="MEMORY.md", changed=True),
         ),
         ({"command": "move", "path": "MEMORY.md"}, None),
         # Calls in the Claude shape, with /memories paths.
@@ -109,5 +109,5 @@ def test_a_saved_result_of_the_earlier_tool_replays_as_an_addition() -> None:
         }
     )
     assert _saved_memory_delta(call) == MemoryToolDelta(
-        command="append", path="MEMORY.md"
+        command="append", path="MEMORY.md", changed=True
     )

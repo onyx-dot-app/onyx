@@ -234,12 +234,14 @@ MemoryChangeTool._run                        tools/tool_implementations/memory/m
   change_memory         -> under edit_memory's lock: check_memory_change, apply_memory_command
     stale version, "new" on an existing file, failed match -> MemoryConflict: current text + version
     bad path, over a limit -> MemoryToolError, nothing saved
-  result: path + new version; MemoryResult details -> live packet (MemoryToolDelta: command, path)
+  result: path + new version; MemoryResult details (with `changed`) -> live packet
+    (MemoryToolDelta: command, path, changed); the web titles a step "Updated memory"
+    only when `changed` is true (saved calls without it count by their command)
 BioTool._run               -> incognito refused; plan from the files that fit the model;
                               a plan that changes (not adds to) a file the
-                              planner could not read saves nothing;
-                              refused when a planned file changed; else applies the
-                              whole plan, or nothing when one change fails
+                              planner could not read saves nothing; each change
+                              carries the version the planner read, through
+                              check_memory_change; the whole plan, or nothing
 ```
 Each function class owns its step command (`MemoryTool.STEP_COMMAND`,
 `MemoryTool.step`), and `chat/renderer.py` reads it from the class of the
@@ -296,18 +298,20 @@ paths read it; find them with `git grep -n load_settings backend`.
    (`tools/tool_constructor.py:construct_tools`, [[tools-framework]]).
 3. `memory-edit-by-text` **Memory edits match text, and name the version
    they were made against.** `str_replace` needs `old_str` exactly once in
-   the file's current text. Each Claude change passes `if_version`: the first
-   12 hex characters of `db/memory.py:memory_hash` (`memory_version`) from the
-   model's last read or write, or `new` for a file that must not exist.
-   `tools/tool_implementations/memory/memory_tool.py:check_memory_change` refuses any other version, and the
+   the file's current text. A change that modifies existing text passes
+   `if_version`: the first 12 hex characters of `db/memory.py:memory_hash`
+   (`memory_version`) from the model's last read or write, or `new` for a
+   file that must not exist. An addition (an append, or a file that does not
+   exist) overwrites nothing and needs none, so `if_version` is optional for
+   `memory_append` and `memory_write`.
+   `tools/tool_implementations/memory/memory_tool.py:check_memory_change` owns this rule; it refuses any other version, and the
    result shows the current version and text (past 9,000 characters, only the
    version and an instruction to read again), so one retry succeeds. Writers
    for one user also take an advisory lock in `edit_memory`, so two racing
    writers with the same version land one change and refuse the other. With
-   reading off a change can only add: append to a file, or make one; a
-   refusal then shows no text. `bio` and the dream pass no version: `bio`
-   checks that each file its plan names is still at the version the planner
-   read. The MEMORY.md in the prompt can be older than the file: each turn reads
+   reading off the model has no versions, so only additions pass, and a
+   refusal shows no text. `bio` passes the version that its planner read (no
+   version with reading off); the dream applies its changes directly. The MEMORY.md in the prompt can be older than the file: each turn reads
    the current memory, and while a chat's prompt cache lives the chat
    context snapshot keeps the prompt's MEMORY.md and tells of the new text
    in a reminder (`chat/context_snapshot.py`, [[context-assembly]]). Do not

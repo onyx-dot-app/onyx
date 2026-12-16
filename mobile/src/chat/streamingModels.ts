@@ -282,6 +282,7 @@ export interface MemoryToolDelta extends BaseObj {
   removed: string | null;
   added: string | null;
   query?: string | null;
+  changed?: boolean | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {

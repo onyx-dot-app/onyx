@@ -14,6 +14,7 @@ import { Section } from "@opal/layouts";
 import {
   constructCurrentMemoryState,
   isMemoryRead,
+  isMemoryWrite,
   MemoryState,
 } from "./memoryStateUtils";
 
@@ -38,6 +39,11 @@ function useMemoryStatus(state: MemoryState) {
       const failed = t("checkFailed.status");
       return { status: failed, doneStatus: failed };
     }
+    return { status: t("checking.status"), doneStatus: t("checked.status") };
+  }
+  // A call that ended without changing memory, such as a `bio` call that
+  // found the fact already saved.
+  if (state.change && !isMemoryWrite(state.change)) {
     return { status: t("checking.status"), doneStatus: t("checked.status") };
   }
   // A write that ended, or that the stream left open, with no change saved

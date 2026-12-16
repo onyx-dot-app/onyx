@@ -141,26 +141,39 @@ class MemoryListing(BaseModel):
 
 
 class MemoryFileText(BaseModel):
-    """One memory file as `memory_read` returns it; `error` alone for a path
-    that cannot be read."""
+    """One memory file as `memory_read` returns it."""
 
     path: str
-    content: str | None = None
-    version: str | None = None
-    updated_at: str | None = None
-    error: str | None = None
+    content: str
+    version: str
+    updated_at: str
+
+
+class MemoryReadError(BaseModel):
+    """A path that `memory_read` could not read."""
+
+    path: str
+    error: str
 
 
 class MemoryFiles(BaseModel):
+    # Only files that exist, so each has its version for a change.
     files: list[MemoryFileText]
+    errors: list[MemoryReadError] = []
 
 
 class MemorySaved(BaseModel):
     """A memory change that was saved."""
 
     path: str
-    # The file's new version token; None after a delete.
-    version: str | None
+    # The file's new version token.
+    version: str
+
+
+class MemoryDeleted(BaseModel):
+    """A memory file that was deleted."""
+
+    path: str
 
 
 class SearchChatsQueryArguments(BaseModel):
@@ -208,6 +221,9 @@ class MemoryResult(BaseModel):
     command: MemoryStepCommand
     path: str | None
     query: str | None = None
+    # Whether the call changed memory. None only in results saved before
+    # calls reported it.
+    changed: bool | None = None
 
 
 class LegacyMemoryResult(BaseModel):

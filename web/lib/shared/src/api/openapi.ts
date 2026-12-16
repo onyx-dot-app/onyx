@@ -20402,6 +20402,8 @@ export interface components {
             path?: string | null;
             /** Query */
             query?: string | null;
+            /** Changed */
+            changed?: boolean | null;
         };
         /** MemoryToolNoAccess */
         MemoryToolNoAccess: {

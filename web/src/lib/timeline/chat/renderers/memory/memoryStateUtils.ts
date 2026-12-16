@@ -11,6 +11,8 @@ export interface MemoryChange {
   command: MemoryCommand;
   path: string | null;
   query: string | null;
+  /** Whether the call changed memory, as the backend reports it. */
+  changed: boolean | null;
 }
 
 export interface MemoryState {
@@ -28,11 +30,11 @@ export interface MemoryState {
 export const isMemoryRead = (command: MemoryCommand | null): boolean =>
   command === "list" || command === "read" || command === "view";
 
-/** A change that saved memory; a `bio` call that changed nothing has no path. */
+/** A call that changed memory. Calls saved before the backend reported it
+ * count by their command. */
 export const isMemoryWrite = (change: MemoryChange): boolean =>
-  !isMemoryRead(change.command) &&
-  change.command !== "search_chats" &&
-  !(change.command === "remember" && change.path === null);
+  change.changed ??
+  (!isMemoryRead(change.command) && change.command !== "search_chats");
 
 /** Constructs the current memory state from memory tool packets. */
 export function constructCurrentMemoryState(
@@ -60,7 +62,12 @@ export function constructCurrentMemoryState(
     path: delta?.path ?? start?.path ?? null,
     query: delta?.query ?? start?.query ?? null,
     change: delta
-      ? { command: delta.command, path: delta.path, query: delta.query ?? null }
+      ? {
+          command: delta.command,
+          path: delta.path,
+          query: delta.query ?? null,
+          changed: delta.changed ?? null,
+        }
       : null,
     isComplete,
   };

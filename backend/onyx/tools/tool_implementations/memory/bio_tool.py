@@ -35,6 +35,9 @@ from onyx.tools.models import (
 from onyx.tools.tool_implementations.memory.memory_tool import (
     CLAUDE_MEMORY_TOOLS,
     INCOGNITO_MESSAGE,
+    NEW_FILE_VERSION,
+    READING_OFF_CHANGE_MESSAGE,
+    MemoryConflict,
     MemoryTool,
     MemoryToolError,
     apply_memory_command,
@@ -92,8 +95,8 @@ class BioTool(MemoryTool):
                 if self._can_read
                 else (REMEMBER_HIDDEN_MEMORY, [])
             )
-        # The plan's model call runs outside the memory write lock; the plan
-        # runs only while each file it names is as the planner read it.
+        # The plan's model call runs outside the memory write lock; each change
+        # carries the version that the planner read.
         try:
             planned = plan_memory_changes(args.new_information, memory, self._llm)
         except Exception:
@@ -103,76 +106,77 @@ class BioTool(MemoryTool):
                 "nothing was saved. Try again.",
                 is_error=True,
             )
-        # The planner saw no text of an unread file, so it may only add to it;
-        # with reading off it may only add.
-        commands = [
-            c
-            for c in planned
-            if c.command in ("append", "create")
-            or (
-                self._can_read
-                and (c.path or "").strip().removeprefix("/") not in unread
-            )
-        ]
-        not_read = sorted({c.path or "" for c in planned if c not in commands} - {""})
-        unread_note = (
-            f" {', '.join(not_read)} could not be changed, only added to: "
-            + (
-                "the user turned off reading memories."
-                if not self._can_read
-                else "memory is too large for bio to read them."
-            )
-            if not_read
-            else ""
+        # The planner saw no text of an unread file, so it may only add to it.
+        # A plan that changes one can depend on that change, such as a move
+        # into it, so none of it runs. With reading off, the memory
+        # operations refuse every change but an addition.
+        not_read = sorted(
+            {
+                path
+                for c in planned
+                if c.command not in ("append", "create")
+                and (path := (c.path or "").strip().removeprefix("/")) in unread
+            }
         )
-        # A plan that changes an unread file can depend on that change, such
-        # as a move into it, so none of it runs. With reading off the plan
-        # keeps only additions, which depend on nothing.
-        if not commands or (not_read and self._can_read):
+        if not_read:
+            return ToolResult(
+                content=f"Error: nothing was saved. {', '.join(not_read)} could "
+                "not be changed, only added to: memory is too large for bio to "
+                "read them.",
+                is_error=True,
+            )
+        if not planned:
             return (
                 ToolResult(
-                    content="Error: nothing was saved." + unread_note,
+                    content=f"Error: nothing was saved. {READING_OFF_CHANGE_MESSAGE}",
                     is_error=True,
                 )
-                if not_read or not self._can_read
+                if not self._can_read
                 else ToolResult(
                     content="Memory already holds this, so nothing changed.",
-                    details=MemoryResult(command="remember", path=None),
+                    details=MemoryResult(command="remember", path=None, changed=False),
                 )
             )
         saved: list[str] = []
+        # Each change carries the version of the text it was planned against:
+        # the planner's read, then the plan's own earlier change. With reading
+        # off check_memory_change lets only additions pass.
+        expected = dict(versions_read)
         try:
             # All or nothing: a plan that moves an entry must not keep only
             # its removal.
             with edit_memory(self._user_id, self._chat_session_id) as edit:
-                for command in commands:
+                for command in planned:
                     path = normalize_memory_path(command.path)
-                    current = edit.files.get(path)
-                    if (
-                        None if current is None else memory_version(current)
-                    ) != versions_read.get(path):
-                        raise MemoryToolError(
-                            "Memory changed after this change was planned, so "
-                            "nothing was saved. Call bio again."
-                        )
-                for command in commands:
-                    request = command.request()
-                    path = normalize_memory_path(request.path)
-                    check_memory_change(
-                        request, path, edit.files.get(path), self._can_read
+                    request = command.request().model_copy(
+                        update={"if_version": expected.get(path, NEW_FILE_VERSION)}
                     )
+                    try:
+                        check_memory_change(
+                            request, path, edit.files.get(path), self._can_read
+                        )
+                    except MemoryConflict as conflict:
+                        raise MemoryToolError(
+                            "Memory changed after this change was planned. "
+                            "Call bio again."
+                        ) from conflict
                     apply_memory_command(request, edit.files, edit.replacements)
+                    new = edit.files.get(path)
+                    if new is None:
+                        expected.pop(path, None)
+                    else:
+                        expected[path] = memory_version(new)
                     if path not in saved:
                         saved.append(path)
                 check_cancelled()
         except MemoryToolError as error:
             return ToolResult(
-                content=f"Error: nothing was saved. {error}{unread_note}",
+                content=f"Error: nothing was saved. {error}",
                 is_error=True,
             )
         return ToolResult(
-            content=f"Saved to {', '.join(saved)}.{unread_note}",
-            details=MemoryResult(command="remember", path=saved[0]),
+            content=f"Saved to {', '.join(saved)}.",
+            details=MemoryResult(command="remember", path=saved[0], changed=True),
         )
 
 

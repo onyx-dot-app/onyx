@@ -63,30 +63,54 @@ describe("constructCurrentMemoryState", () => {
     expect(state.change).toBeNull();
   });
 
-  it.each(["list", "read", "write", "append", "delete", "remember"] as const)(
-    "counts %s as a read only when it reads",
-    (command) => {
-      const reads = command === "list" || command === "read";
-      expect(isMemoryRead(command)).toBe(reads);
-      expect(isMemoryWrite({ command, path: "a.md", query: null })).toBe(
-        !reads
-      );
+  it.each([true, false])(
+    "counts a call as a write exactly when it reports changed=%s",
+    (changed) => {
+      expect(
+        isMemoryWrite({
+          command: "remember",
+          path: "MEMORY.md",
+          query: null,
+          changed,
+        })
+      ).toBe(changed);
     }
   );
 
-  it("does not count a bio call that changed nothing as a write", () => {
-    expect(
-      isMemoryWrite({ command: "remember", path: null, query: null })
-    ).toBe(false);
-    expect(
-      isMemoryWrite({ command: "remember", path: "MEMORY.md", query: null })
-    ).toBe(true);
+  it("takes the reported change from the delta", () => {
+    const state = constructCurrentMemoryState(
+      packets(
+        { type: PacketType.MEMORY_TOOL_START, command: "remember" },
+        {
+          type: PacketType.MEMORY_TOOL_DELTA,
+          command: "remember",
+          path: null,
+          changed: false,
+        },
+        { type: PacketType.SECTION_END }
+      )
+    );
+    expect(state.change && isMemoryWrite(state.change)).toBe(false);
   });
 
-  it.each(["view", "search_chats"] as const)(
-    "does not count %s as a write",
+  // Calls saved before the backend reported a change count by their command.
+  it.each(["list", "read", "write", "append", "delete", "remember"] as const)(
+    "counts an unreported %s as a read only when it reads",
     (command) => {
-      expect(isMemoryWrite({ command, path: null, query: null })).toBe(false);
+      const reads = command === "list" || command === "read";
+      expect(isMemoryRead(command)).toBe(reads);
+      expect(
+        isMemoryWrite({ command, path: "a.md", query: null, changed: null })
+      ).toBe(!reads);
+    }
+  );
+
+  it.each(["view", "search_chats"] as const)(
+    "does not count an unreported %s as a write",
+    (command) => {
+      expect(
+        isMemoryWrite({ command, path: null, query: null, changed: null })
+      ).toBe(false);
     }
   );
 });

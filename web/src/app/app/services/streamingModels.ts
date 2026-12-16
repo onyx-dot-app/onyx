@@ -396,6 +396,8 @@ export interface MemoryToolDelta extends BaseObj {
   command: MemoryCommand;
   path: string | null;
   query?: string | null;
+  /** Whether the call changed memory; absent in calls saved before it was reported. */
+  changed?: boolean | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {

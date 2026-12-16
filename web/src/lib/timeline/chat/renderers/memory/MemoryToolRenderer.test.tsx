@@ -88,7 +88,8 @@ test("a memory call the user stopped keeps its running title", () => {
 
 function savedCall(
   command: MemoryCommand,
-  path: string | null
+  path: string | null,
+  changed?: boolean
 ): MemoryToolPacket[] {
   return [
     { placement, obj: { type: PacketType.MEMORY_TOOL_START, command, path } },
@@ -98,6 +99,7 @@ function savedCall(
         type: PacketType.MEMORY_TOOL_DELTA,
         command,
         path,
+        changed,
       },
     },
     { placement, obj: { type: PacketType.SECTION_END } },
@@ -174,6 +176,15 @@ test.each<{
     ).toBeInTheDocument();
   }
 );
+
+test.each<{ changed: boolean; title: string }>([
+  { changed: true, title: "Updated memory" },
+  // A bio call that found the fact already saved changed nothing.
+  { changed: false, title: "Checked memory" },
+])("a done call that reports changed=$changed is titled $title", (c) => {
+  renderStep(savedCall("remember", null, c.changed));
+  expect(screen.getByText(c.title)).toBeInTheDocument();
+});
 
 test("a running read is titled without its file", () => {
   renderRow(

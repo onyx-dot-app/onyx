@@ -27,7 +27,13 @@ from onyx.db.models import ChatSession, ScheduledTask, ScheduledTaskRun, User
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolResult
-from onyx.tools.models import MemoryCommand, MemoryRequest, MemorySaved, ToolContext
+from onyx.tools.models import (
+    MemoryCommand,
+    MemoryDeleted,
+    MemoryRequest,
+    MemorySaved,
+    ToolContext,
+)
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryListTool,
     MemoryReadTool,
@@ -50,7 +56,7 @@ def _run(
     content: str | None = None,
     old_str: str | None = None,
     new_str: str | None = None,
-) -> MemorySaved:
+) -> MemorySaved | MemoryDeleted:
     """A change without a version check, as the daily memory pass makes."""
     return change_memory(
         MemoryRequest(
@@ -160,16 +166,13 @@ def test_read_returns_content_and_version(user: User) -> None:
             user.id,
             path=["MEMORY.md", "missing.md", "../x.md", "empty.md"],
         ).text
-    )["files"]
-    assert [f["path"] for f in several] == [
-        "/MEMORY.md",
-        "/missing.md",
-        "../x.md",
-        "/empty.md",
-    ]
-    assert "does not exist" in several[1]["error"]
-    assert "not a valid memory path" in several[2]["error"]
-    assert several[3]["content"] == ""
+    )
+    # Only files that exist, each with its version; the rest are errors.
+    assert [f["path"] for f in several["files"]] == ["/MEMORY.md", "/empty.md"]
+    assert several["files"][1]["content"] == ""
+    assert [e["path"] for e in several["errors"]] == ["/missing.md", "../x.md"]
+    assert "does not exist" in several["errors"][0]["error"]
+    assert "not a valid memory path" in several["errors"][1]["error"]
     assert _call(MemoryReadTool, user.id, path=[]).is_error
     assert _call(MemoryReadTool, user.id, path=[f"{i}.md" for i in range(21)]).is_error
 
@@ -256,7 +259,7 @@ def test_str_replace_is_literal(
 
 def test_delete(user: User, db_session: Session) -> None:
     _run(user.id, "create", "old.md", "stale")
-    assert _run(user.id, "delete", "old.md") == MemorySaved(path="old.md", version=None)
+    assert _run(user.id, "delete", "old.md") == MemoryDeleted(path="old.md")
     assert memory_content(user.id, "old.md", db_session) is None
     with pytest.raises(MemoryToolError, match="does not exist"):
         _run(user.id, "delete", "old.md")
@@ -354,8 +357,9 @@ def test_users_never_see_each_others_files(
     _run(owner.id, "create", "MEMORY.md", "- Owner secret")
 
     assert json.loads(_call(MemoryListTool, other.id).text) == {"files": []}
-    [file] = json.loads(_call(MemoryReadTool, other.id, path="MEMORY.md").text)["files"]
-    assert "does not exist" in file["error"]
+    read = json.loads(_call(MemoryReadTool, other.id, path="MEMORY.md").text)
+    assert read["files"] == []
+    assert "does not exist" in read["errors"][0]["error"]
     _run(other.id, "create", "MEMORY.md", "- Other note")
     assert memory_content(owner.id, "MEMORY.md", db_session) == "- Owner secret"
 

@@ -105,5 +105,7 @@ class SearchChatsTool(Tool):
             )
         return ToolResult(
             content=text,
-            details=MemoryResult(command="search_chats", path=None, query=args.query),
+            details=MemoryResult(
+                command="search_chats", path=None, query=args.query, changed=False
+            ),
         )
