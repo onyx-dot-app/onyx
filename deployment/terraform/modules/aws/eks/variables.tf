@@ -429,7 +429,7 @@ variable "cluster_admin_principal_arn" {
 
 variable "node_imds_hop_limit" {
   type        = number
-  description = "IMDSv2 PUT response hop limit on the main, document-index and GPU node groups, and on any node group in eks_managed_node_groups that does not set its own metadata_options. 1 stops pods on the pod network from reaching the node IAM role; 2 lets them. IMDSv2 tokens are always required. A change rolls the nodes of each group."
+  description = "IMDSv2 PUT response hop limit on the main, document-index and GPU node groups, and on any node group in eks_managed_node_groups that does not set its own metadata_options. 1 stops pods on the pod network from reaching the node IAM role; 2 lets them. Node groups that use the module metadata_options also require IMDSv2 tokens. A change replaces the nodes of each group, as the group's update policy allows."
   default     = 1
 
   validation {

@@ -303,7 +303,8 @@ Key inputs include:
 - `node_imds_hop_limit` (default 1). See "Node instance metadata" below
 
 #### Node instance metadata
-Every node group requires IMDSv2. `node_imds_hop_limit` sets the hop limit on the main,
+By default, node groups require IMDSv2. A group in `eks_managed_node_groups` that sets its own
+`metadata_options` keeps them. `node_imds_hop_limit` sets the hop limit on the main,
 document-index, and GPU node groups, and on each group in `eks_managed_node_groups` that does not
 set its own `metadata_options`. With the default of 1, pods on the pod network cannot get the
 node IAM role credentials from IMDS. The sandbox node groups always use 1.
@@ -479,7 +480,8 @@ The `eks` module now sets IMDS hop limit 1 on the main, document-index, and GPU
 node groups (was 2), through `node_imds_hop_limit`. This is a security default:
 pods can no longer get the node IAM role credentials. The plan shows:
 - A new launch template version for each of these node groups. EKS replaces
-  their nodes one at a time.
+  their nodes as the update policy of each node group allows (the upstream
+  default is up to 33% of the nodes at a time).
 - An in-place update of the `aws-load-balancer-controller` Helm release, which
   now sets `vpcId` and `region`. Without these values the controller reads the
   VPC ID from IMDS at start and fails when the hop limit is 1.
