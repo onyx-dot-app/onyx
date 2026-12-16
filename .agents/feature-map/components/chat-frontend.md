@@ -120,6 +120,12 @@
   drops the delimiters, and a link with an `http(s)` target is an anchor.
   Find reads the same runs (`lib/chatFind/match.ts:userSegments`), so keep a
   mark an inline element in the bubble: a block element splits a find run.
+- **An answer with other versions swaps in place.** The row of such an
+  answer has one React key for all its versions
+  (`sections/chat/ChatUI.tsx:AnswerSwap`), so the left and right buttons
+  swap the answer with Opal's `Presence.Swap` and do not remount the row.
+  The row's DOM id is still the shown message's row id. The rows after it,
+  which belong to the other version's branch, change at once.
 - **Subagents can continue after the answer ends.** The header's activity
   card opens when agents start and lists each one with its run time and its
   own Stop button, which stops that agent and the agents below it. The
