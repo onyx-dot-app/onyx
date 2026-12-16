@@ -11,6 +11,7 @@ import unicodedata
 from collections.abc import Generator
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -652,3 +653,107 @@ def test_slim_listing_honours_caller_stop_between_heartbeat_batches(
             caller_heartbeat.stop = True
 
     assert delivered == [[]]  # the heartbeat batch, no document ids
+
+
+def test_leading_backslash_filename_is_indexed_and_listed(source_root: Path) -> None:
+    """CodeRabbit Runde 5 (Minor): a POSIX file named ``\\notes.txt`` is
+    display-normalized to ``/notes.txt``. Validating that display form as a
+    native path raised ConnectorValidationError inside _scan_directory and
+    aborted checkpointed indexing and slim enumeration."""
+    name = "\\notes.txt"
+    (source_root / name).write_text("content")
+
+    connector = _make_connector(source_root, batch_size=10)
+    results = _run_to_completion(connector, start=0, end=time.time() + 10)
+    documents = _documents(results)
+    assert len(documents) == 1
+    assert documents[0].metadata["relative_path"] == "/notes.txt"
+
+    slim_batches = list(connector.retrieve_all_slim_docs(start=None, end=None))
+    slim_ids = [slim.id for batch in slim_batches for slim in batch]
+    assert slim_ids == [documents[0].id]
+
+
+def _slow_single_directory_heartbeat_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> dict[str, int]:
+    """Makes one directory scan look slow: every candidate check advances a
+    fake monotonic clock past the preflight heartbeat interval, so the
+    heartbeat has to fire inside the directory scan."""
+    import onyx.connectors.directory.connector as connector_module
+
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(
+        connector_module,
+        "time",
+        SimpleNamespace(monotonic=lambda: clock["now"]),
+    )
+    seen = {"entries": 0}
+    original_is_candidate = DirectoryConnector._is_candidate_file
+
+    def slow_is_candidate(self: DirectoryConnector, relative_path: str) -> bool:
+        seen["entries"] += 1
+        clock["now"] += 6.0
+        return original_is_candidate(self, relative_path)
+
+    monkeypatch.setattr(DirectoryConnector, "_is_candidate_file", slow_is_candidate)
+    return seen
+
+
+def test_slim_preflight_heartbeats_during_a_single_slow_directory(
+    source_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CodeRabbit Runde 5 reply (thread 4916052043): the heartbeat must also
+    fire while one large or slow directory is still being scanned, not only
+    between directories."""
+    total_files = 5
+    for index in range(total_files):
+        (source_root / f"file-{index}.txt").write_text(str(index))
+
+    seen = _slow_single_directory_heartbeat_probe(monkeypatch)
+    connector = _make_connector(source_root, batch_size=100)
+
+    batches = connector.retrieve_all_slim_docs()
+    first_batch = next(batches)
+    assert first_batch == []  # heartbeat emitted from inside the scan
+    assert seen["entries"] < total_files
+
+    slim_ids = [slim.id for batch in [first_batch, *list(batches)] for slim in batch]
+    assert len(slim_ids) == total_files
+    assert len(set(slim_ids)) == total_files
+
+
+def test_slim_preflight_progress_callback_fires_during_a_single_slow_directory(
+    source_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    total_files = 5
+    for index in range(total_files):
+        (source_root / f"file-{index}.txt").write_text(str(index))
+
+    seen = _slow_single_directory_heartbeat_probe(monkeypatch)
+
+    class _RecordingHeartbeat(_FixedHeartbeat):
+        def __init__(self) -> None:
+            super().__init__()
+            self.entries_at_progress: list[tuple[str, int]] = []
+
+        def progress(self, tag: str, amount: int) -> None:
+            super().progress(tag, amount)
+            self.entries_at_progress.append((tag, seen["entries"]))
+
+    heartbeat = _RecordingHeartbeat()
+    connector = _make_connector(source_root, batch_size=100)
+    slim_ids = [
+        slim.id
+        for batch in connector.retrieve_all_slim_docs(callback=heartbeat)
+        for slim in batch
+    ]
+    assert len(set(slim_ids)) == total_files
+
+    preflight_progress = [
+        entries
+        for tag, entries in heartbeat.entries_at_progress
+        if tag == "directory_slim_preflight"
+    ]
+    assert preflight_progress
+    assert min(preflight_progress) < total_files
