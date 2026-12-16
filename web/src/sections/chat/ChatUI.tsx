@@ -430,7 +430,10 @@ const ChatUI = React.memo(function ChatUI({
       // switch swaps the answer inside the row and does not remount the row.
       const switchable = !!parentMessage && siblings.length > 1;
       const answer = (
-        <>
+        // Keyed by the answer: a swap without animation (reduced motion)
+        // keeps the instance, and one answer's local state must not show
+        // in the next.
+        <React.Fragment key={messageReactComponentKey}>
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
               rawPackets={message.packets}
@@ -475,7 +478,7 @@ const ChatUI = React.memo(function ChatUI({
               alwaysShowFooter={i === messages.length - 1}
             />
           )}
-        </>
+        </React.Fragment>
       );
 
       return (
