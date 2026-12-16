@@ -233,6 +233,31 @@ esac`)
 	}
 }
 
+func TestRun_ownDataTargetUsesTheServersAndItsDatabase(t *testing.T) {
+	f := newFixture(t)
+	binary := f.venvAlembic(t, "")
+	f.docker(t, `case "$1 $2 $4" in
+"inspect -f ods-servers-relational_db-1") echo true ;;
+"port ods-servers-relational_db-1 "*) echo 0.0.0.0:25432 ;;
+*) exit 1 ;;
+esac`)
+	t.Setenv("POSTGRES_DB", "postgres")
+	target := f.target()
+	target.Project, target.Mode, target.Managed = "data-0123abcd-onyx", devstack.OwnData, true
+	target.Servers = devstack.ServersProject
+	target.Data = map[string]string{"POSTGRES_DB": "data_0123abcd_onyx"}
+	if err := Current(target, SchemaDefault); err != nil {
+		t.Fatal(err)
+	}
+	env, err := os.ReadFile(binary + ".env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(env), "port=25432\n") || !strings.Contains(string(env), "db=data_0123abcd_onyx\n") {
+		t.Fatalf("Alembic did not use the servers and the stack's database: %s", env)
+	}
+}
+
 func TestRun_commandArguments(t *testing.T) {
 	cases := []struct {
 		name string

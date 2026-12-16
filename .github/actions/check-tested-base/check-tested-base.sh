@@ -17,7 +17,8 @@
 # descendant whose passing run tested a head that contains this PR's head.
 # That run tested the PR only together with the PRs up to the descendant, so
 # all of them must be in the merge queue. A PR in a GitHub stack also merges
-# only with every open PR of its stack (gh stack merge).
+# only with every open PR of its stack (gh stack merge), and only descendants
+# in that stack count: the top PR of the stack runs the suite itself.
 #
 # Needs contents:read, pull-requests:write, and statuses:read. The only write
 # is dequeue_stack: when a stack cannot merge, it takes the stack out of the
@@ -220,6 +221,7 @@ STACK_PRS=""
 if [[ -n "${stack_json}" && "${stack_json}" != "null" ]]; then
   STACK_NUMBER="$(jq -r '.number' <<<"${stack_json}")"
   STACK_PRS="$(stack_snapshot <<<"${stack_json}")"
+  STACK_MEMBERS=" $(cut -d: -f1 <<<"${STACK_PRS}" | tr '\n' ' ')"
   too_deep "$(jq '[.entries.nodes[].pullRequest | select(.state == "OPEN")] | length' <<<"${stack_json}")" && exit 1
   load_queue
   missing=""
@@ -382,6 +384,12 @@ descendants() {
     children="$(jq -r --arg ref "${ref}" '.[] | select(.baseRefName == $ref) | [.number, .headRefName, .headRefOid] | @tsv' <<<"${OPEN_PRS}")"
     while IFS=$'\t' read -r number head_ref head_sha; do
       [[ -z "${number}" ]] && continue
+      # A stack merges without the PRs stacked on it from outside the stack,
+      # and its top PR runs the suites itself (see stack-position).
+      if [[ -n "${STACK_PRS}" && "${STACK_MEMBERS}" != *" ${number} "* ]]; then
+        echo "PR #${number} is not in stack #${STACK_NUMBER}. Ignoring it and the PRs above it." >&2
+        continue
+      fi
       printf '%s\t%s\t%s\n' "${number}" "${head_sha}" "${chain}${number} "
       refs+=("${head_ref}")
       chains+=("${chain}${number} ")

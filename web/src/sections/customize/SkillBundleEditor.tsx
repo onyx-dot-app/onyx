@@ -1,16 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
   CompactMarkdown,
+  FileTree,
   InputTextArea,
-  LineItemButton,
-  Text,
 } from "@opal/components";
 import { Section, SplitCard, toast } from "@opal/layouts";
-import { SvgFileText, SvgPlus, SvgTrash } from "@opal/icons";
+import { SvgPlus, SvgTrash } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import type { PreparedSkillFilesUpload } from "@/lib/skills/bundleUpload";
 import SkillFilesPicker from "@/sections/skills/SkillFilesPicker";
@@ -18,7 +17,9 @@ import InstructionsDisplayModeToggle, {
   type InstructionsDisplayMode,
 } from "@/sections/skills/InstructionsDisplayModeToggle";
 import SkillFileView, {
+  FileText,
   isMarkdownPath,
+  skillFileLinks,
   type SkillFileSource,
 } from "@/sections/customize/SkillFileView";
 
@@ -77,13 +78,18 @@ interface SkillBundleEditorProps {
   /** What happens to an added file, shown in place of its contents when
    * they are not text. */
   addedFileNote: string | RichStr;
-  /** The URL of a saved file's text; undefined for a user who may not read
-   * the files of the skill. */
+  /** The URL of a saved file's text; unset where every file is an upload, as
+   * on the create page. */
   savedFileUrl?: (path: string) => string;
+  /** The rows above the card, given the controls for the shown file: the
+   * Rendered and Markdown toggle and, while editing, Remove. Unset, a row
+   * holds only those controls, at its end. */
+  header?: (controls: ReactNode) => ReactNode;
 }
 
-/** The files of a skill beside a viewer of the selected file. While editing,
- * SKILL.md is a text field and files can be added or removed. */
+/** The files of a skill as a folder tree beside a viewer of the selected
+ * file, with a divider that resizes the tree. While editing, SKILL.md is a
+ * text field and files can be added or removed. */
 export default function SkillBundleEditor({
   files,
   editing,
@@ -98,6 +104,7 @@ export default function SkillBundleEditor({
   onPreparingChange,
   addedFileNote,
   savedFileUrl,
+  header,
 }: SkillBundleEditorProps) {
   const t = useTranslations("customize.skillPage.contents");
   const [selected, setSelected] = useState(SKILL_MD);
@@ -112,102 +119,128 @@ export default function SkillBundleEditor({
     : selectedFile && savedFileUrl
       ? { kind: "saved", url: savedFileUrl(selectedFile.path) }
       : undefined;
+  const paths = new Set([SKILL_MD, ...listed.map((file) => file.path)]);
+
+  const renders = shown === SKILL_MD || (source && isMarkdownPath(shown));
+  const controls = (
+    <>
+      {/* Hidden, not removed, for a file with no rendered view, so the
+          controls beside it keep their place. */}
+      <div
+        className={renders ? undefined : "invisible"}
+        inert={!renders}
+        aria-hidden={!renders || undefined}
+      >
+        <InstructionsDisplayModeToggle value={mode} onChange={onModeChange} />
+      </div>
+      {editing && selectedFile && (
+        <Button
+          prominence="tertiary"
+          icon={SvgTrash}
+          disabled={busy}
+          aria-label={t("removeFile", { name: shown })}
+          tooltip={t("removeFile", { name: shown })}
+          onClick={() => onRemove(selectedFile.path)}
+        />
+      )}
+    </>
+  );
 
   return (
-    <SplitCard
-      minHeight={32}
-      aside={
-        files === null ? undefined : (
-          <>
-            <Section gap={0.25} alignItems="stretch" height="auto">
-              {[{ path: SKILL_MD, size: null, upload: null }, ...listed].map(
-                (file) => (
-                  <LineItemButton
-                    key={file.path}
-                    icon={SvgFileText}
-                    title={file.path}
-                    titleMaxLines={1}
-                    state={file.path === shown ? "selected" : "empty"}
-                    selectVariant="select-heavy"
-                    onClick={() => setSelected(file.path)}
-                  />
-                )
-              )}
-            </Section>
-            {editing && (
-              <SkillFilesPicker
-                icon={SvgPlus}
-                label={t("addFile")}
-                disabled={busy}
-                onChange={onAdd}
-                onPreparingChange={onPreparingChange}
-                onError={(message) => toast.error(message)}
-              />
-            )}
-          </>
-        )
-      }
-    >
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        alignItems="center"
-        height="auto"
-        gap={1}
-      >
-        <Text as="p" font="secondary-mono" color="text-03" maxLines={1}>
-          {`/${shown}`}
-        </Text>
+    <Section gap={2} alignItems="stretch" height="auto" grow={1}>
+      {header ? (
+        header(controls)
+      ) : (
         <Section
           flexDirection="row"
           justifyContent="end"
           alignItems="center"
-          width="auto"
           height="auto"
           gap={0.5}
         >
-          {(shown === SKILL_MD || (source && isMarkdownPath(shown))) && (
-            <InstructionsDisplayModeToggle
-              value={mode}
-              onChange={onModeChange}
+          {controls}
+        </Section>
+      )}
+      <SplitCard
+        grow
+        minHeight={24}
+        resizable
+        resizeLabel={t("resize")}
+        aside={
+          files === null ? undefined : (
+            <>
+              <FileTree
+                aria-label={t("files")}
+                paths={[...paths]}
+                pinned={SKILL_MD}
+                selected={shown}
+                onSelect={setSelected}
+              />
+              {editing && (
+                <SkillFilesPicker
+                  icon={SvgPlus}
+                  label={t("addFile")}
+                  disabled={busy}
+                  onChange={onAdd}
+                  onPreparingChange={onPreparingChange}
+                  onError={(message) => toast.error(message)}
+                />
+              )}
+            </>
+          )
+        }
+      >
+        <Section
+          // A new file opens at its top; a mode change keeps the place.
+          key={shown}
+          role="region"
+          aria-label={shown}
+          tabIndex={0}
+          justifyContent="start"
+          alignItems="stretch"
+          height="auto"
+          gap={1}
+          grow={1}
+          basis={0}
+          // Lines up the first line of the file with the first tree row.
+          padding={[1, 0, 0, 0]}
+          className="min-h-0 overflow-y-auto"
+        >
+          {shown !== SKILL_MD ? (
+            source && (
+              <SkillFileView
+                path={shown}
+                source={source}
+                rendered={mode === "rendered"}
+                links={skillFileLinks(shown, paths, setSelected)}
+              />
+            )
+          ) : mode === "rendered" ? (
+            <CompactMarkdown
+              components={skillFileLinks(SKILL_MD, paths, setSelected)}
+            >
+              {preview}
+            </CompactMarkdown>
+          ) : editing ? (
+            <InputTextArea
+              aria-label={t("editorLabel")}
+              mono
+              autoResize
+              rows={18}
+              value={text}
+              onChange={(event) => onTextChange(event.target.value)}
+              variant={busy ? "disabled" : "internal"}
             />
-          )}
-          {editing && selectedFile && (
-            <Button
-              prominence="tertiary"
-              icon={SvgTrash}
-              disabled={busy}
-              aria-label={t("removeFile", { name: shown })}
-              tooltip={t("removeFile", { name: shown })}
-              onClick={() => onRemove(selectedFile.path)}
+          ) : (
+            <FileText
+              path={SKILL_MD}
+              text={text}
+              rendered={false}
+              links={skillFileLinks(SKILL_MD, paths, setSelected)}
             />
           )}
         </Section>
-      </Section>
-      {shown !== SKILL_MD ? (
-        source ? (
-          <SkillFileView
-            path={shown}
-            source={source}
-            rendered={mode === "rendered"}
-          />
-        ) : (
-          <Text as="p" font="secondary-body" color="text-03">
-            {t("noPreview")}
-          </Text>
-        )
-      ) : mode === "raw" ? (
-        <InputTextArea
-          aria-label={t("editorLabel")}
-          mono
-          rows={18}
-          value={text}
-          onChange={(event) => onTextChange(event.target.value)}
-          variant={!editing ? "readOnly" : busy ? "disabled" : "internal"}
-        />
-      ) : (
-        <CompactMarkdown>{preview}</CompactMarkdown>
-      )}
-    </SplitCard>
+      </SplitCard>
+    </Section>
   );
 }

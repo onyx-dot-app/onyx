@@ -5,6 +5,26 @@ import type { Mention } from "@/lib/chat/types";
 /** Value stored in a tile's `data-tile-type` for `/` mention tiles. */
 export const MENTION_TILE_TYPE = "mention";
 
+/** Value stored in a tile's `data-tile-type` for pasted text. */
+export const PASTE_TILE_TYPE = "paste";
+
+/** The selector of the paste tiles in an input. */
+export const PASTE_TILE_SELECTOR = `[data-rich-tile][data-tile-type="${PASTE_TILE_TYPE}"]`;
+
+/** A paste tile in an input and the text that it holds. */
+export interface PasteTile {
+  element: HTMLElement;
+  text: string;
+}
+
+/** The paste tiles in `root`, in text order. */
+export function pasteTiles(root: HTMLElement): PasteTile[] {
+  return Array.from(
+    root.querySelectorAll<HTMLElement>(PASTE_TILE_SELECTOR),
+    (element) => ({ element, text: element.getAttribute("data-text") ?? "" })
+  );
+}
+
 /** Whether `el` is a mention rich tile. */
 export function isMentionTile(el: Element | null): boolean {
   return el?.getAttribute("data-tile-type") === MENTION_TILE_TYPE;
@@ -37,15 +57,11 @@ export function getPasteTileMeta(text: string): string {
 }
 
 // Path data mirrored from @opal/icons — keep in sync with:
-//   clipboard.tsx (SvgClipboard, viewBox 0 0 16 16)
 //   link.tsx (SvgLink, viewBox 0 0 16 16)
 //   x.tsx (SvgX, viewBox 0 0 28 28)
 // We can't import the React icon components here because paste tiles are
 // created as raw DOM nodes inside a contentEditable div (React doesn't
 // manage the div's children), so we build the SVGs imperatively.
-const CLIPBOARD_PATH =
-  "M10.6667 2.66665H12C12.3536 2.66665 12.6927 2.80712 12.9428 3.05717C13.1928 3.30722 13.3333 3.64636 13.3333 3.99998V13.3333C13.3333 13.6869 13.1928 14.0261 12.9428 14.2761C12.6927 14.5262 12.3536 14.6666 12 14.6666H3.99999C3.64637 14.6666 3.30723 14.5262 3.05718 14.2761C2.80713 14.0261 2.66666 13.6869 2.66666 13.3333V3.99998C2.66666 3.64636 2.80713 3.30722 3.05718 3.05717C3.30723 2.80712 3.64637 2.66665 3.99999 2.66665H5.33332M10.6667 2.66665V1.99998C10.6667 1.63179 10.3682 1.33331 9.99999 1.33331H5.99999C5.6318 1.33331 5.33332 1.63179 5.33332 1.99998V2.66665M10.6667 2.66665V3.33331C10.6667 3.7015 10.3682 3.99998 9.99999 3.99998H5.99999C5.6318 3.99998 5.33332 3.7015 5.33332 3.33331V2.66665";
-
 const SPARKLE_PATH =
   "M1.5 8C5.11111 6.91667 6.91667 5.11111 8 1.5C9.08333 5.11111 10.8889 6.91667 14.5 8C10.8889 9.08333 9.08333 10.8889 8 14.5C6.91667 10.8889 5.11111 9.08333 1.5 8Z";
 
@@ -69,18 +85,7 @@ interface TileSpec {
   icon: IconSpec;
 }
 
-const PASTE_TILE_SPEC: TileSpec = {
-  tagColor: "default",
-  icon: {
-    paths: [CLIPBOARD_PATH],
-    viewBox: "0 0 16 16",
-    size: 14,
-    strokeWidth: 1.5,
-    strokeLinecap: "round",
-  },
-};
-
-// Spec per mention kind; other tiles use the paste spec.
+// Spec per mention kind.
 const MENTION_TILE_SPECS: Record<Mention["type"], TileSpec> = {
   skill: {
     tagColor: "info",
@@ -156,10 +161,13 @@ export function setRichTileText(
   content: RichTileText
 ): void {
   tile.setAttribute("data-text", content.text);
-  tile.title =
-    content.text.length > TILE_TITLE_MAX_CHARS
-      ? content.text.slice(0, TILE_TITLE_MAX_CHARS) + "…"
-      : content.text;
+  // A paste tile shows its text in a popover, not in a native tooltip.
+  if (tile.getAttribute("data-tile-type") !== PASTE_TILE_TYPE) {
+    tile.title =
+      content.text.length > TILE_TITLE_MAX_CHARS
+        ? content.text.slice(0, TILE_TITLE_MAX_CHARS) + "…"
+        : content.text;
+  }
   tile.setAttribute("aria-label", content.label);
   const previewEl = tile.querySelector(".rich-input-tile-preview");
   if (previewEl) {
@@ -198,7 +206,7 @@ export function createRichInputTileNode(
   const { mention } = config;
 
   const tile = document.createElement("span");
-  tile.contentEditable = "false";
+  tile.setAttribute("contenteditable", "false");
   tile.setAttribute("data-rich-tile", "");
   tile.setAttribute("data-tile-type", config.type);
   if (mention !== undefined) {
@@ -207,9 +215,15 @@ export function createRichInputTileNode(
     if (mention.type === "integration")
       tile.setAttribute("data-mention-id", String(mention.integration_id));
   }
+  // A paste tile is an empty host: `sections/input/PasteTiles.tsx` renders
+  // an Opal `Tag` into it.
+  if (mention === undefined) {
+    tile.className = "rich-input-tile-host";
+    setRichTileText(tile, config);
+    return tile;
+  }
   tile.className = "rich-input-tile";
-  const spec =
-    mention !== undefined ? MENTION_TILE_SPECS[mention.type] : PASTE_TILE_SPEC;
+  const spec = MENTION_TILE_SPECS[mention.type];
   const tagColor = BADGE_COLORS[spec.tagColor];
   const textClass = badgeTextClass(spec.tagColor);
   tile.classList.add(...tagColor.bg.split(" "));
@@ -250,6 +264,72 @@ export function createRichInputTileNode(
   return tile;
 }
 
+/** The sibling of `node`, or of the mark span (`richInputMarks.ts`) that
+ * `node` is at the edge of. */
+function siblingPastMark(
+  node: Node,
+  side: "previousSibling" | "nextSibling"
+): Node | null {
+  const sibling = node[side];
+  if (sibling) return sibling;
+  const parent = node.parentElement;
+  return parent?.hasAttribute("data-md") ? parent[side] : null;
+}
+
+function isRichTile(node: Node | null | undefined): node is HTMLElement {
+  return node instanceof HTMLElement && node.hasAttribute("data-rich-tile");
+}
+
+/**
+ * Moves the selection's focus past the tiles that follow it on its row.
+ * Chrome does not move a caret to the line end when the caret is directly
+ * before a tile, so the caller moves it past the tiles first and then lets
+ * the browser finish the move.
+ */
+export function moveFocusPastTiles(extend: boolean): void {
+  const selection = window.getSelection();
+  const node = selection?.focusNode;
+  if (!selection || !node || node.nodeType !== Node.ELEMENT_NODE) return;
+  let offset = selection.focusOffset;
+  let rowTop: number | null = null;
+  for (;;) {
+    const child = node.childNodes[offset];
+    if (!isRichTile(child)) break;
+    const { top } = child.getBoundingClientRect();
+    // A tile on the next row belongs to another line.
+    if (rowTop !== null && Math.abs(top - rowTop) > child.offsetHeight / 2) {
+      break;
+    }
+    rowTop = top;
+    offset++;
+  }
+  if (offset === selection.focusOffset) return;
+  if (extend) selection.extend(node, offset);
+  else selection.collapse(node, offset);
+}
+
+/**
+ * Deletes the one character that the caret is next to when that character is
+ * the only text between two tiles. Chrome puts a `<br>` in its place, which
+ * moves the second tile to a new line. Returns whether it deleted.
+ */
+export function deleteCharBetweenTiles(backward: boolean): boolean {
+  const selection = window.getSelection();
+  if (!selection?.isCollapsed) return false;
+  const node = selection.focusNode;
+  if (!(node instanceof Text) || node.length !== 1) return false;
+  if (selection.focusOffset !== (backward ? 1 : 0)) return false;
+  const parent = node.parentNode;
+  if (!isRichTile(node.previousSibling) || !isRichTile(node.nextSibling)) {
+    return false;
+  }
+  if (!parent) return false;
+  const offset = Array.prototype.indexOf.call(parent.childNodes, node);
+  node.remove();
+  selection.collapse(parent, offset);
+  return true;
+}
+
 export function getAdjacentRichTile(
   range: Range,
   direction: "before" | "after"
@@ -260,7 +340,7 @@ export function getAdjacentRichTile(
 
   if (direction === "before") {
     if (startContainer.nodeType === Node.TEXT_NODE && startOffset === 0) {
-      candidate = startContainer.previousSibling;
+      candidate = siblingPastMark(startContainer, "previousSibling");
     } else if (
       startContainer.nodeType === Node.ELEMENT_NODE &&
       startOffset > 0
@@ -272,7 +352,7 @@ export function getAdjacentRichTile(
       startContainer.nodeType === Node.TEXT_NODE &&
       startOffset === (startContainer.textContent?.length ?? 0)
     ) {
-      candidate = startContainer.nextSibling;
+      candidate = siblingPastMark(startContainer, "nextSibling");
     } else if (startContainer.nodeType === Node.ELEMENT_NODE) {
       candidate = startContainer.childNodes[startOffset] ?? null;
     }

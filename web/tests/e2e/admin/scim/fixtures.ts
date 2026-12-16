@@ -7,7 +7,7 @@
  *   (GET starts as 200+null; POST creates a token and GET returns it)
  */
 
-import { test as base, expect, Page } from "@playwright/test";
+import { test as base, expect, Page } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import type { ScimTokenResponse } from "@/views/admin/ScimPage/types";
 

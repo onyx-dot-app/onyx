@@ -46,6 +46,10 @@ class TenantUsageLimitState(BaseModel):
     """What the control plane says about one playground tenant's limits."""
 
     trial_start: datetime | None = None
+    # When the trial ends. A sales extension moves it.
+    trial_end: datetime | None = None
+    # When the read-only week after the trial ends and the data is deleted.
+    delete_at: datetime | None = None
     limits: dict[UsageType, int] = {}
 
     @field_validator("limits", mode="before")
@@ -206,6 +210,16 @@ class SignUpDomainState(str, Enum):
     EMAIL_USED = "email_used"
     ACTIVE_TENANT = "active_tenant"
     LIMIT_REACHED = "limit_reached"
+
+
+class CompanyInfoResponse(BaseModel):
+    """The control plane's answer to `POST /company-info`."""
+
+    found: bool
+    company_name: str | None = None
+    industry: str | None = None
+    employee_count: int | None = None
+    size: str | None = None
 
 
 class TenantByDomainResponse(BaseModel):

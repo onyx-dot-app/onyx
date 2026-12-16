@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
@@ -102,7 +102,7 @@ test.describe("Custom REST app", () => {
     await integrations.fillDetectedApi({
       name,
       url: upstream.specUrl(name),
-      detected: "REST API, 2 endpoints",
+      detected: "rest",
     });
     createdId = await integrations.submit();
     await detail.expectLoaded(name);
@@ -114,12 +114,12 @@ test.describe("Custom REST app", () => {
       detail.policyButton(TICKET_ACTIONS.create.summary, "Ask")
     ).toHaveAttribute("aria-pressed", "true");
 
-    await detail.openTab("Configuration");
+    await detail.openTab("Overview");
     await detail.expectBaseUrl(upstream.apiBaseUrl);
     const movedBaseUrl = `${upstream.apiBaseUrl}/v2`;
     await detail.replaceBaseUrl(movedBaseUrl);
     await detail.reload();
-    await detail.openTab("Configuration");
+    await detail.openTab("Overview");
     await detail.expectBaseUrl(movedBaseUrl);
   });
 
@@ -138,7 +138,7 @@ test.describe("Custom REST app", () => {
         fileName: "openapi.yaml",
         text: ticketsOpenApiYaml(name, upstream.apiBaseUrl),
       },
-      detected: "REST API, 2 endpoints",
+      detected: "rest",
     });
     createdId = await integrations.submit();
     await detail.expectLoaded(name);
@@ -149,7 +149,7 @@ test.describe("Custom REST app", () => {
     await expect(
       detail.policyButton(TICKET_ACTIONS.create.summary, "Ask")
     ).toHaveAttribute("aria-pressed", "true");
-    await detail.openTab("Configuration");
+    await detail.openTab("Overview");
     await detail.expectBaseUrl(upstream.apiBaseUrl);
   });
 });

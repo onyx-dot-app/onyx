@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any, Dict, List, Literal, Optional, Protocol, Tuple, TypeVar, cast
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import jwt
 from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
@@ -122,6 +122,7 @@ from onyx.configs.constants import (
     DANSWER_API_KEY_PREFIX,
     FASTAPI_USERS_AUTH_COOKIE_NAME,
     PASSWORD_SPECIAL_CHARS,
+    SIGNUP_CODE_COOKIE_NAME,
     UNNAMED_KEY_PLACEHOLDER,
     AuthBackend,
     MilestoneRecordType,
@@ -181,6 +182,7 @@ from onyx.redis.redis_pool import (
     retrieve_auth_token_data,
     retrieve_ws_token_data,
 )
+from onyx.server.features.playground_onboarding.store import seed_onboarding
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes,
 )
@@ -218,6 +220,7 @@ from onyx.utils.timing import log_function_time
 from onyx.utils.url import add_url_params, sanitize_next_url
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import (
+    IS_PLAYGROUND,
     MULTI_TENANT,
     POSTGRES_DEFAULT_SCHEMA,
     async_return_default_schema,
@@ -628,6 +631,15 @@ def _upgrade_placeholder_to_web_login__no_commit(
     return seat_added
 
 
+def signup_code_from_request(request: Request | None) -> str | None:
+    """The code from a Cloud sign-up link, which the web keeps in a cookie.
+
+    Next percent-encodes a cookie value and Starlette does not decode it.
+    """
+    code = request.cookies.get(SIGNUP_CODE_COOKIE_NAME) if request else None
+    return unquote(code) if code else None
+
+
 async def resolve_tenant_for_user(email: str, request: Request | None = None) -> str:
     """Workspace to bind a user to. An explicit override wins, since an SSO login
     knows its workspace before the user row exists."""
@@ -852,6 +864,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             email=user_create.email,
             referral_source=referral_source,
             request=request,
+            signup_code=signup_code_from_request(request),
         )
         user: User
 
@@ -1166,6 +1179,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             oauth_name=oauth_name,
             account_id=account_id,
             start_new_team=start_new_team,
+            # The cookie is SameSite=Lax, so it comes back with the IdP redirect.
+            signup_code=signup_code_from_request(request),
         )
 
         if not tenant_id:
@@ -1391,6 +1406,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         *,
         start_new_team: bool = False,
         referral_source: str | None = None,
+        signup_code: str | None = None,
     ) -> User:
         """Sign in the holder of ``email`` after they clicked the link we mailed.
 
@@ -1414,6 +1430,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             referral_source=referral_source,
             request=request,
             start_new_team=start_new_team,
+            signup_code=signup_code,
         )
         if not tenant_id:
             raise RuntimeError("Tenant provisioning returned no tenant.")
@@ -1560,6 +1577,14 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     db_session, user, is_admin=is_admin
                 )
                 db_session.commit()
+
+            # The workspace creator answers the playground's onboarding. A
+            # failure costs the onboarding, not the sign-up.
+            if IS_PLAYGROUND and user_count == 1:
+                try:
+                    seed_onboarding(user.id)
+                except Exception:
+                    logger.exception("Could not start the playground onboarding")
 
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
@@ -2719,7 +2744,10 @@ def get_anonymous_user() -> User:
         is_verified=True,
         is_superuser=False,
         account_type=AccountType.ANONYMOUS,
+        # permission-assignment: allow the anonymous user is never saved
         effective_permissions=[Permission.BASIC_ACCESS.value],
+        # permission-assignment: allow the anonymous user is never saved
+        is_group_manager=False,
     )
     return user
 
@@ -3148,6 +3176,10 @@ class OAuth2AuthorizeResponse(BaseModel):
     authorization_url: str
 
 
+# Signed-state key the web callback route reads to show the progress page.
+PROGRESS_PAGE_STATE_KEY = "progress_page"
+
+
 def generate_state_token(
     data: Dict[str, Any],
     secret: SecretType,
@@ -3450,6 +3482,10 @@ def get_oauth_router(
         # Playground: "start a new team" rides the signed state through the IdP.
         if request.query_params.get("start_new_team") == "true":
             state_data["start_new_team"] = "true"
+        # Playground: the web callback first shows a progress page, because the
+        # callback may build a new workspace. A native app needs a plain redirect.
+        if IS_PLAYGROUND and mobile_redirect_uri is None:
+            state_data[PROGRESS_PAGE_STATE_KEY] = "true"
         # No-op for web; for mobile, marks the signed state for complete_mobile_sso.
         apply_mobile_state(
             state_data, mobile_redirect_uri, app_state, app_code_challenge

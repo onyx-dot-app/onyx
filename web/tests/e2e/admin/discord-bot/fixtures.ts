@@ -7,7 +7,7 @@
  * - Mock data for guilds and channels (since real Discord integration isn't available in tests)
  */
 
-import { test as base, expect, Page } from "@playwright/test";
+import { test as base, expect, Page } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 

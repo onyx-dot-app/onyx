@@ -17,9 +17,13 @@ export function useSkillAudience() {
   const marketplaceTitle = useMarketplaceTitle();
 
   /** Who gets the skill or plugin: its owner, its sharing or its policy.
-   * A built-in has no sharing; its policy applies. */
+   * Every user gets an available built-in, and no one turns it off. */
   function label(skill: Skill): string {
-    if (skill.public_permission === null && skill.source === "custom")
+    if (skill.source === "builtin")
+      return policyCopy.label(
+        skill.is_available === false ? "NOT_AVAILABLE" : "REQUIRED"
+      );
+    if (skill.public_permission === null)
       return skill.is_personal
         ? (skill.owner?.email ?? t("adminTable.private"))
         : t("adminTable.shared");

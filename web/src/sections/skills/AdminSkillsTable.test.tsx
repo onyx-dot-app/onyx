@@ -5,10 +5,11 @@ import AdminSkillsTable, {
 } from "@/sections/skills/AdminSkillsTable";
 import {
   ORGANIZATION_LIBRARY,
+  builtinFixture,
   customFixture,
   githubMarketplace,
 } from "@/lib/skills/__fixtures__/picker";
-import type { CustomSkill } from "@/lib/skills/types";
+import type { Skill } from "@/lib/skills/types";
 
 let mockIsMobile = false;
 jest.mock("@/hooks/useScreenSize", () => ({
@@ -66,7 +67,7 @@ const viewed = customFixture({
   published_version_number: null,
 });
 
-function renderTable(skills: CustomSkill[]) {
+function renderTable(skills: Skill[]) {
   const onShare = jest.fn();
   const onOpen = jest.fn();
   render(
@@ -86,7 +87,8 @@ function renderTable(skills: CustomSkill[]) {
 test("shows the audience of each skill, with no groups, source column or switch", () => {
   renderTable([published, viewed]);
   const row = screen.getByRole("row", { name: "Open weekly-report" });
-  expect(within(row).getAllByText("Required", { exact: true })).toHaveLength(2);
+  // Audience says Required; the name has no Required badge.
+  expect(within(row).getAllByText("Required", { exact: true })).toHaveLength(1);
   // Group access shows only on the skill's own page.
   expect(within(row).queryByText(/Sales/)).toBeNull();
   expect(within(row).queryByText("Organization library")).toBeNull();
@@ -115,7 +117,7 @@ test("the footer shows only the pages, and the bar counts the selection", async 
   ).not.toBeInTheDocument();
 });
 
-test("Share calls back and Uninstall asks first for an editor, and a viewer gets no Share", async () => {
+test("Share calls back and Delete asks first, naming the skill, for an editor, and a viewer gets no Share", async () => {
   const user = setupUser();
   const { onShare, onOpen } = renderTable([published, viewed]);
 
@@ -128,7 +130,7 @@ test("Share calls back and Uninstall asks first for an editor, and a viewer gets
   await user.click(
     screen.getByRole("button", { name: "More for weekly-report" })
   );
-  await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+  await user.click(screen.getByRole("menuitem", { name: "Delete" }));
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByText("weekly-report")).toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -203,8 +205,10 @@ test("the group filter offers the groups of the chosen source", async () => {
   });
   renderTable([library, upload]);
 
-  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
-  await user.click(screen.getByRole("option", { name: "Users' uploads" }));
+  await user.click(
+    screen.getByRole("combobox", { name: "Filter by marketplace" })
+  );
+  await user.click(screen.getByRole("option", { name: /^Made by members/ }));
   expect(
     screen.queryByRole("row", { name: "Open library-skill" })
   ).not.toBeInTheDocument();
@@ -214,7 +218,45 @@ test("the group filter offers the groups of the chosen source", async () => {
   ).toEqual(["All groups", "Ops"]);
 });
 
-test("the source filter lists the library, the uploads, then each marketplace by its shown title", async () => {
+test("the marketplace and group filters sit side by side in their own boxes, after the search", () => {
+  const summary = (group_id: number, group_name: string) => ({
+    group_id,
+    group_name,
+    permission: null,
+    installation_policy: null,
+  });
+  renderTable([
+    customFixture({
+      id: "library",
+      name: "library-skill",
+      marketplace: ORGANIZATION_LIBRARY,
+      group_summaries: [summary(1, "Sales")],
+    }),
+    customFixture({
+      id: "upload",
+      name: "upload-skill",
+      group_summaries: [summary(2, "Ops")],
+    }),
+  ]);
+
+  const search = screen.getByRole("searchbox", { name: "Search skills" });
+  const source = screen.getByRole("combobox", {
+    name: "Filter by marketplace",
+  });
+  const group = screen.getByRole("combobox", { name: "Filter by group" });
+  let bar = search.parentElement;
+  while (bar && !(bar.contains(source) && bar.contains(group)))
+    bar = bar.parentElement;
+  const boxes = Array.from(bar?.children ?? []);
+  const indexOf = (element: HTMLElement) =>
+    boxes.findIndex((box) => box.contains(element));
+  // The search, then each filter in its own box of the same row.
+  expect(indexOf(search)).toBe(0);
+  expect(indexOf(source)).toBe(1);
+  expect(indexOf(group)).toBe(2);
+});
+
+test("the marketplace filter lists the library, the uploads, then each marketplace by its shown title", async () => {
   const user = setupUser();
   const personal = customFixture({
     id: "personal",
@@ -234,13 +276,15 @@ test("the source filter lists the library, the uploads, then each marketplace by
   const upload = customFixture({ id: "upload", name: "upload-skill" });
   renderTable([personal, upload, company, library]);
 
-  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
+  await user.click(
+    screen.getByRole("combobox", { name: "Filter by marketplace" })
+  );
   expect(
     screen.getAllByRole("option").map((option) => option.textContent)
   ).toEqual([
-    "All sources",
-    "Organization library",
-    "Users' uploads",
+    "All marketplaces",
+    "Organization librarySkills and plugins published to the organization.",
+    "Made by membersPrivate skills and plugins that members made or uploaded.",
     "acme/plugins",
     "acme/plugins (personal)",
   ]);
@@ -255,6 +299,53 @@ test("the source filter lists the library, the uploads, then each marketplace by
   ).not.toBeInTheDocument();
 });
 
+test("the marketplace filter groups the organization's marketplaces and Onyx's built-ins", async () => {
+  const user = setupUser();
+  const library = customFixture({
+    id: "library",
+    name: "library-skill",
+    marketplace: ORGANIZATION_LIBRARY,
+  });
+  const upload = customFixture({ id: "upload", name: "upload-skill" });
+  const builtIn = builtinFixture({ name: "deep-research", kind: "plugin" });
+  renderTable([builtIn, upload, library]);
+
+  const filter = () =>
+    screen.getByRole("combobox", { name: "Filter by marketplace" });
+  await user.click(filter());
+  expect(screen.getByText("From your organization")).toBeVisible();
+  expect(screen.getByText("From Onyx")).toBeVisible();
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent)
+  ).toEqual([
+    "All marketplaces",
+    "All",
+    "Organization librarySkills and plugins published to the organization.",
+    "Made by membersPrivate skills and plugins that members made or uploaded.",
+    "Onyx librarySkills and plugins that Onyx provides.",
+  ]);
+
+  await user.click(screen.getByRole("option", { name: "All" }));
+  expect(
+    screen.getByRole("row", { name: "Open library-skill" })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("row", { name: "Open upload-skill" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open deep-research" })
+  ).not.toBeInTheDocument();
+
+  await user.click(filter());
+  await user.click(screen.getByRole("option", { name: /^Onyx library/ }));
+  expect(
+    screen.getByRole("row", { name: "Open deep-research" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open library-skill" })
+  ).not.toBeInTheDocument();
+});
+
 test("a picked source that empties is dropped, and does not come back with its items", async () => {
   const user = setupUser();
   const company = customFixture({
@@ -263,7 +354,7 @@ test("a picked source that empties is dropped, and does not come back with its i
     marketplace: githubMarketplace(),
   });
   const upload = customFixture({ id: "upload", name: "upload-skill" });
-  function Table({ skills }: { skills: CustomSkill[] }) {
+  function Table({ skills }: { skills: Skill[] }) {
     return (
       <FilteredTable
         skills={skills}
@@ -277,7 +368,9 @@ test("a picked source that empties is dropped, and does not come back with its i
     );
   }
   const { rerender } = render(<Table skills={[company, upload]} />);
-  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
+  await user.click(
+    screen.getByRole("combobox", { name: "Filter by marketplace" })
+  );
   await user.click(screen.getByRole("option", { name: "acme/plugins" }));
   expect(
     screen.queryByRole("row", { name: "Open upload-skill" })
@@ -379,4 +472,32 @@ test("the search matches each word anywhere in a row's search text", async () =>
   expect(
     screen.queryByRole("row", { name: "Open sql-helper" })
   ).not.toBeInTheDocument();
+});
+
+test("a built-in plugin's row has no Share and cannot be selected or deleted", async () => {
+  const user = setupUser();
+  renderTable([
+    builtinFixture({
+      name: "deep-research",
+      kind: "plugin",
+      can_delete: false,
+    }),
+  ]);
+
+  expect(screen.getByText("Required")).toBeInTheDocument();
+  expect(
+    screen.getByRole("checkbox", { name: "Select deep-research" })
+  ).toHaveAttribute("aria-disabled", "true");
+  await user.click(
+    screen.getByRole("button", { name: "More for deep-research" })
+  );
+  expect(
+    screen.queryByRole("menuitem", { name: "Share" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", { name: "Delete" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("menuitem", { name: "View details" })
+  ).toBeInTheDocument();
 });

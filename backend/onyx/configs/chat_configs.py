@@ -54,9 +54,6 @@ CHAT_HEARTBEAT_INTERVAL_S = int(os.environ.get("CHAT_HEARTBEAT_INTERVAL_S") or "
 LLM_FIRST_CHUNK_MAX_RETRIES = max(
     0, int(os.environ.get("LLM_FIRST_CHUNK_MAX_RETRIES") or "2")
 )
-# Socket-read timeout for deep-research report calls — bounds inter-chunk gaps
-# (including a zero-chunk stall), not total generation time.
-DR_REPORT_LLM_TIMEOUT_S = int(os.environ.get("DR_REPORT_LLM_TIMEOUT_S") or "60")
 # Timeout for non-streaming secondary LLM flows (e.g. search section-relevance
 # classification and section-expansion selection). These are short, low-effort
 # calls; the bound exists so a stalled provider connection fails fast into the
@@ -105,10 +102,6 @@ USE_SEMANTIC_KEYWORD_EXPANSIONS_BASIC_SEARCH = (
 )
 
 COMPRESSION_TRIGGER_RATIO = float(os.environ.get("COMPRESSION_TRIGGER_RATIO", "0.75"))
-
-SKIP_DEEP_RESEARCH_CLARIFICATION = (
-    os.environ.get("SKIP_DEEP_RESEARCH_CLARIFICATION", "false").lower() == "true"
-)
 
 # Bound execution separately from a caller waiting for its saved response.
 CHAT_EXECUTION_TIMEOUT_S = 3600

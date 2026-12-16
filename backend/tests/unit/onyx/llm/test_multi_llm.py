@@ -652,8 +652,37 @@ def test_reasoning_off_floors_always_thinking_models_at_low(model_name: str) -> 
     # These reject disabled thinking, so off lands on the least they accept
     # instead of silence, which the API would fill with its own default.
     kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.OFF)
-    assert kwargs["thinking"] == {"type": "adaptive"}
+    assert kwargs["thinking"]["type"] == "adaptive"
     assert kwargs["output_config"] == {"effort": "low"}
+
+
+@pytest.mark.parametrize(
+    "model_name, drops_mismatched_thinking",
+    [
+        ("claude-fable-5-2", True),
+        ("claude-mythos-5-1", True),
+        ("claude-opus-5-5", True),
+        ("claude-sonnet-5-5", True),
+        ("claude-fable-5", False),
+        ("claude-opus-5", False),
+        ("claude-sonnet-5", False),
+    ],
+)
+def test_thinking_bound_to_the_conversation_drops_mismatched_blocks(
+    model_name: str, drops_mismatched_thinking: bool
+) -> None:
+    # A replayed block after a changed message fails these models' requests.
+    kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.MEDIUM)
+    beta = (kwargs.get("extra_headers") or {}).get("anthropic-beta", "")
+    if drops_mismatched_thinking:
+        assert kwargs["thinking"] == {
+            "type": "adaptive",
+            "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+        }
+        assert "thinking-binding-controls-2026-08-01" in beta.split(",")
+    else:
+        assert "block_binding" not in kwargs["thinking"]
+        assert "thinking-binding-controls" not in beta
 
 
 @pytest.mark.parametrize(
@@ -729,6 +758,38 @@ def test_reasoning_off_for_gemini_uses_lowest_accepted_level(
         kwargs = mock_completion.call_args.kwargs
         assert kwargs.get("reasoning_effort") == expected_effort
         assert "reasoning" not in kwargs
+
+
+@pytest.mark.parametrize(
+    "model_name, expected_effort",
+    [
+        ("z-ai/glm-5.3-flash", "low"),
+        ("z-ai/glm-5.4", "low"),
+        ("z-ai/glm-5.2", None),
+    ],
+)
+def test_reasoning_off_for_openrouter_glm_uses_lowest_accepted_level(
+    model_name: str, expected_effort: str | None
+) -> None:
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=LlmProviderNames.OPENROUTER,
+        model_name=model_name,
+        max_input_tokens=get_max_input_tokens(
+            model_provider=LlmProviderNames.OPENROUTER,
+            model_name=model_name,
+        ),
+    )
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.model_is_reasoning_model", return_value=True),
+    ):
+        mock_completion.return_value = []
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        list(llm.stream_raw(messages, reasoning_effort=ReasoningEffort.OFF))
+        assert mock_completion.call_args.kwargs.get("reasoning_effort") == (
+            expected_effort
+        )
 
 
 def test_keeps_temperature_for_other_models(

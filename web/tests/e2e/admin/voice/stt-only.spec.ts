@@ -1,6 +1,7 @@
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Page } from "@tests/e2e/fixtures/base";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
+import { ChatPage } from "@tests/e2e/chat/ChatPage";
 
 const USER_VOICE_STATUS_API = "**/api/voice/status";
 
@@ -33,14 +34,14 @@ test.describe("Voice STT without TTS (ENG-3927)", () => {
     await page.goto("/app");
     await page.waitForLoadState("networkidle");
 
-    await expect(page.getByLabel("Start recording")).toBeVisible({
+    const chatPage = new ChatPage(page);
+    await expect(chatPage.inputBar.micButton).toBeVisible({
       timeout: 10000,
     });
 
     await sendMessage(page, "Say hello");
 
-    // TTS playback button only renders on agent messages when
-    // tts_enabled is true. With STT-only, the button must be absent.
+    // No text-to-speech model is set, so the toolbar has no read-aloud button
     await expect(page.getByTestId("AgentMessage/tts-button")).toHaveCount(0);
   });
 });

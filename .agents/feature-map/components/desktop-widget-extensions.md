@@ -2,8 +2,8 @@
 
 > Thin clients that bring Onyx outside the main web app: a Tauri desktop
 > shell, a chat widget that a site embeds, and a Chrome extension. None runs
-> product logic, and only the widget and the desktop launcher call the chat
-> endpoints themselves.
+> product logic, and only the widget, the desktop launcher and the example
+> widget proxy (`examples/widget-proxy/`) call the chat endpoints themselves.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
 **Edition:** CE. JWT passthrough for the widget works on single-tenant
@@ -23,7 +23,11 @@ deployments only.
   box. Answers stream as in the main app. There is no login screen. The site
   owner either puts a scoped API key in the page, or gives the widget a
   `tokenProvider` function that returns the visitor's own IdP token, so each
-  visitor acts as their own Onyx user. The transcript survives a reload in the
+  visitor acts as their own Onyx user. A third option is the example proxy in
+  `examples/widget-proxy/`, which the site owner hosts: it checks the visitor
+  with the owner's auth code, calls Onyx with an API key that never reaches the
+  page, and can add per-visitor `additional_context` and `mcp_headers` to each
+  message. The transcript survives a reload in the
   same tab for 24 hours. The admin guide is
   `documentation/deployment/configuration/website_widget.mdx`.
 - **A Chrome user** gets a side panel with the full web app, a "select text
@@ -36,10 +40,9 @@ deployments only.
 - **A chat can use the user's Chrome** once an admin turns on "Use the User's
   Chrome" (off by default). Onyx asks per site with the normal tool
   approval card in the chat. The side panel chat uses its own Chrome, in the
-  panel's window; when that Chrome is not connected, or for incognito,
-  multi-model and Deep Research turns, it gets no browser. The panel hides
-  "Read this tab" except for multi-model turns; it shows in place of the
-  Deep Research button, so a Deep Research turn does not get it. The web chat uses Chrome while its "Your Chrome"
+  panel's window; when that Chrome is not connected, or for incognito and
+  multi-model turns, it gets no browser. The panel hides
+  "Read this tab" except for multi-model turns. The web chat uses Chrome while its "Your Chrome"
   switch in Actions is on; a new chat starts from the user's default
   browser. The chat's activity card lists the agent's tab, with Show in
   Chrome and Stop. Onyx streams no picture of the tab: the agent works in
@@ -218,6 +221,10 @@ request: the `tokenProvider` result, else the API key, else it throws. The
 widget reads a `tokenProvider` at request time because the host page often
 sets it after the element mounts. In passthrough mode the backend verifies the
 JWT (RS256) in `backend/onyx/auth/jwt.py:verify_jwt_token`.
+A host can also assign `headersProvider`; `ApiService.getHeaders` merges its
+headers into each request but keeps its own `Authorization` and
+`Content-Type`. The page controls these headers, so a tool that must trust a
+header value (such as a Pendo visitor ID) needs the proxy to set it.
 
 **Chrome extension.** The popup, options, welcome, side panel and new tab
 pages are React pages built with Opal (`extensions/chrome/src/ui/pages/`).

@@ -23,7 +23,7 @@ export class AppShellPage {
     this.page = page;
     this.newSession = page.getByTestId("AppSidebar/new-session");
     this.exploreScheduledTasks = page.getByRole("link", {
-      name: "Explore Tasks",
+      name: "Explore Automations",
       exact: true,
     });
     this.integrationsLink = page.getByRole("link", {

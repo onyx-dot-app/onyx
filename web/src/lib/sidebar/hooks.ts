@@ -75,6 +75,27 @@ function windowOfUrl(url: string): SidebarWindow {
   return sidebarWindow(pathname);
 }
 
+/** A link to a fresh new session, optionally with its input filled in. A
+ * click clears the session being left, as the New Session tab does; a link
+ * with an input leaves the composer in Chat mode. */
+export function useNewSessionLink(): (userPrompt?: string) => LinkProps {
+  const appPosition = useAppPosition();
+  const resetNewSession = useResetNewSession();
+  return (userPrompt) => {
+    const newSession = appPosition.linkToNewSession(userPrompt);
+    return {
+      href: newSession.href,
+      onClick: (event) => {
+        const handledBefore = event.defaultPrevented;
+        newSession.onClick(event);
+        if (!handledBefore && event.defaultPrevented) {
+          resetNewSession(userPrompt === undefined ? undefined : "chat");
+        }
+      },
+    };
+  };
+}
+
 /**
  * Each window's home: where its rail tab goes while the window is shown, and
  * where the sidebar's logo and the New Session tab go. Chats' home is a new
@@ -82,20 +103,11 @@ function windowOfUrl(url: string): SidebarWindow {
  */
 export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
   const navigation = useNavigation();
-  const appPosition = useAppPosition();
-  const resetNewSession = useResetNewSession();
+  const newSessionLink = useNewSessionLink();
   const { adminCapabilities } = useUser();
   const page = (path: Route) => navigation.linkTo(path, { scroll: false });
-  const newSession = appPosition.linkToNewSession();
   return {
-    chat: {
-      href: newSession.href,
-      onClick: (event) => {
-        const handledBefore = event.defaultPrevented;
-        newSession.onClick(event);
-        if (!handledBefore && event.defaultPrevented) resetNewSession();
-      },
-    },
+    chat: newSessionLink(),
     agents: page("/app/agents"),
     scheduled: page(SCHEDULED_TASKS_PATH),
     customize: page(CUSTOMIZE_PATH),

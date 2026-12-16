@@ -144,6 +144,16 @@ Status checked against LiteLLM v1.100.4 (2026-10-27):
    STATUS: STILL NEEDED - v1.100.4 keeps markers only on parts that are already
            `input_text`, and LiteLLM rejects that type in a user message.
 
+12. Eager Tool Input Streaming Dropped (_patch_anthropic_eager_input_streaming):
+   - AnthropicConfig._map_tool_helper copies only the tool fields that it knows
+     (cache_control, defer_loading, allowed_callers, input_examples) to the
+     Anthropic tool, so `eager_input_streaming` never reaches the Claude API,
+     and the API holds a tool's input until it validates it
+   - Our patch copies the field onto a user-defined tool. The Claude API,
+     Vertex AI, Bedrock's invoke route and Azure AI Foundry all map tools here;
+     Bedrock's Converse route builds its own tool spec and drops it
+   STATUS: STILL NEEDED - v1.100.4 has no `eager_input_streaming` anywhere.
+
 """
 
 import re
@@ -1140,6 +1150,29 @@ def _patch_responses_bridge_keeps_breakpoints() -> None:
     )
 
 
+def _patch_anthropic_eager_input_streaming() -> None:
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
+    if (
+        AnthropicConfig._map_tool_helper.__name__
+        == "_patched_anthropic_map_tool_helper"
+    ):
+        return
+    original_map_tool_helper = AnthropicConfig._map_tool_helper
+
+    def _patched_anthropic_map_tool_helper(self: Any, tool: Any) -> Any:
+        mapped, mcp_server = original_map_tool_helper(self, tool)
+        if (
+            mapped is not None
+            and mapped.get("type") == "custom"
+            and tool.get("eager_input_streaming") is True
+        ):
+            cast(dict[str, Any], mapped)["eager_input_streaming"] = True
+        return mapped, mcp_server
+
+    AnthropicConfig._map_tool_helper = _patched_anthropic_map_tool_helper  # type: ignore[method-assign]
+
+
 def apply_monkey_patches() -> None:
     """
     Apply all necessary monkey patches to LiteLLM for compatibility.
@@ -1158,6 +1191,7 @@ def apply_monkey_patches() -> None:
     - Patching OpenRouterChatCompletionStreamingHandler.chunk_parser to keep the served model
     - Patching VertexGeminiConfig for Gemini 4+ thinking and content-less candidates
     - Patching the responses bridge to keep cache breakpoints on user text parts
+    - Patching the Anthropic tool mapping to keep `eager_input_streaming`
     """
     _patch_ollama_chunk_parser()
     _patch_responses_reasoning_summary_newlines()
@@ -1170,3 +1204,4 @@ def apply_monkey_patches() -> None:
     _patch_openrouter_routed_model()
     _patch_vertex_gemini_newer_models()
     _patch_responses_bridge_keeps_breakpoints()
+    _patch_anthropic_eager_input_streaming()

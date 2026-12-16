@@ -65,6 +65,7 @@ from onyx.tools.tool_implementations.question.models import (
     ToolQuestionAnswer,
 )
 from onyx.tools.tool_implementations.question.shapes import QUESTION_TOOL_NAMES
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.chat.test_wait_agent import (
     ScriptedLLM,
 )
@@ -420,9 +421,9 @@ def test_the_default_agent_asks_to_connect_an_integration_that_is_not_turned_on(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"X-Key": "{api_key}"},
     )
-    give_access(db_session, [integration], published=True)
+    give_access(db_session, [integration])
     db_session.commit()
-    connect_name = f"app__{integration.id}__connect"
+    connect_name = model_tool_name(integration.name, "connect")
     requests: list[GenerationRequest] = []
 
     def generate(
@@ -482,7 +483,9 @@ def test_the_default_agent_asks_to_connect_an_integration_that_is_not_turned_on(
         # The resumed run got the integration's tools in place of the connect tool.
         resumed = [tool.name for tool in requests[-1].tools]
         assert connect_name not in resumed
-        assert any(name.startswith(f"mcp__{integration.id}__") for name in resumed)
+        assert any(
+            name.startswith(model_tool_name(integration.name, "")) for name in resumed
+        )
     finally:
         assert chat_turn_work.wait_idle(timeout=30)
         delete_integrations(db_session, [integration.id])

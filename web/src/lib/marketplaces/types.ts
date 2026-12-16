@@ -1,4 +1,5 @@
-import type { PluginNeed, PluginUnusedPart } from "@/lib/plugins/types";
+import type { PluginNeedView } from "@onyx-ai/shared/api";
+import type { PluginUnusedPart } from "@/lib/plugins/types";
 import type { SkillInstallationPolicy } from "@/lib/skills/types";
 
 export type MarketplaceScope = "personal" | "company";
@@ -56,7 +57,7 @@ export interface MarketplacePreviewEntry {
   description: string | null;
   version: string | null;
   skills: MarketplacePreviewSkill[];
-  needs: PluginNeed[];
+  needs: PluginNeedView[];
   warnings: string[];
 }
 
@@ -127,10 +128,12 @@ export interface MarketplaceList {
   marketplaces: MarketplaceSummary[];
 }
 
+/** `onyx` is the marketplace of the built-ins, which Onyx ships. */
 export type MarketplaceKind =
   | "user_uploads"
   | "organization_library"
-  | "github";
+  | "github"
+  | "onyx";
 
 export interface SkillMarketplace {
   id: string;

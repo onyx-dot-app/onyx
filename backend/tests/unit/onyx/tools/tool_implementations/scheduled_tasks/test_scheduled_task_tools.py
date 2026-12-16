@@ -10,6 +10,7 @@ import pytest
 from onyx.chat.execution import _schedule_tools
 from onyx.chat.models import ChatTurnSetup
 from onyx.db.enums import (
+    ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
@@ -54,7 +55,6 @@ def _task(run_status: ScheduledTaskRunStatus | None) -> ScheduledTaskListItem:
         editor_state=None,
         status=ScheduledTaskStatus.ACTIVE,
         next_run_at=NOW,
-        integration_problems=[],
         last_run=None
         if run_status is None
         else RunSummary(
@@ -148,6 +148,19 @@ def test_the_latest_run_reads_as_its_recorded_status_and_result(
         else:
             assert isinstance(latest, dict)
             assert {key: latest[key] for key in result} == result
+
+
+def test_a_run_that_needs_an_integration_asks_the_user_to_act() -> None:
+    task = _task(ScheduledTaskRunStatus.FAILED)
+    assert task.last_run is not None
+    task.last_run.error_class = ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    task.last_run.error_detail = "Slack"
+    details = task_view(task, SCHEDULE_SHAPES[ToolFamily.CLAUDE])["run_details"]
+    assert isinstance(details, dict)
+    latest = details["latest_result"]
+    assert isinstance(latest, dict)
+    assert latest["requires_user_action"] is True
+    assert latest["content_text"] == "Connect Slack in the run chat to finish this run."
 
 
 def test_a_task_with_no_run_has_no_run_details() -> None:

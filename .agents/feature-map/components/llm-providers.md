@@ -180,16 +180,16 @@ Decisions section of Default Models
 "Disable Auto Approval" with `SvgSlash`, not Chat Default) through
 `POST`/`DELETE /admin/llm/default-auto-approval`, and the admin listing and
 the member listing (`GET /llm/provider`) return it as `default_auto_approval`;
-the composer's approvals menu reads the member one. It is not an optional role in the
+the composer's approvals menu (Manual or Auto) reads the member one. It is not an optional role in the
 provider modal's default changes: one remaining decision model takes it over,
 two or more also offer "Disable Auto Approval", and with none the role clears
-and Auto acts as Ask. The chat run store builds its `DecisionClient` with
+and each chat acts as Manual. The chat run store builds its `DecisionClient` with
 `llm/factory.py:get_auto_approval_client` (`get_role_decision_client` with
-`decision_only=False`) for each call of an Auto action ([[mcp-and-custom-tools]]
+`decision_only=False`) for each Ask call in a chat in the Auto approval mode ([[mcp-and-custom-tools]]
 Chat approvals), and so does the sandbox proxy for a request of a chat VM
-command ([[craft-external-apps]]). It answers one predicate and gives no reason;
+command ([[sandbox-egress-proxy]]). It answers one predicate and gives no reason;
 a call is safe only at `AUTO_APPROVAL_MIN_SAFE_PROBABILITY` (0.9) or more. It
-has no fallback: with no model, Auto acts as Ask, because the model that made a
+has no fallback: with no model, an Auto call asks, because the model that made a
 call must not judge it.
 
 `get_default_utility_llm` runs the managed-key cost check itself and skips the
@@ -475,6 +475,20 @@ voice row holds the Scribe model.
     sections. A new write path that adds flows must check `row_flow_types`.
     A row that holds a voice model or a voice default cannot be limited to
     agents.
+18. `claude-eager-input-streaming` **Claude streams tool input only with
+    `eager_input_streaming`.** Without it, the Claude API holds a tool's input
+    until it validates it, so the browser gets a visual's or a program's code
+    at the end (`chat/renderer.py` streams it). `_completion` sets the field
+    on every tool of a request for Claude 4.6 or later
+    (`llm/model_capabilities.py:anthropic_identity_streams_tool_input_eagerly`;
+    older deployments can reject it) to the Claude API, Bedrock, Vertex AI or
+    Azure AI Foundry (`llm/multi_llm.py:_EAGER_INPUT_STREAMING_PROVIDERS`), and
+    `llm/litellm_singleton/monkey_patches.py:_patch_anthropic_eager_input_streaming`
+    stops LiteLLM from dropping it. Gateways that serve the Messages API do not
+    get it, and Bedrock's Converse route drops it. The API then sends input
+    that it has not validated: JSON that does not parse, or that a token
+    limit cuts off, ends as a call with `argument_error`, and the model gets an
+    error result.
 
 ---
 

@@ -12,6 +12,7 @@ from collections import deque
 from collections.abc import (
     Callable,
     Coroutine,
+    Generator,
     Iterable,
     Iterator,
     MutableMapping,
@@ -876,7 +877,7 @@ def parallel_yield(gens: list[Iterator[R]], max_workers: int = 10) -> Iterator[R
 
 def drain(
     items: Sequence[_T], listing: Callable[[_T], Iterator[R]], workers: int
-) -> Iterator[R]:
+) -> Generator[R, None, None]:
     """Every item listed, ``workers`` at a time, each worker taking the next
     item off a shared queue so a slow item holds back only its own worker."""
     if workers <= 1 or len(items) <= 1:

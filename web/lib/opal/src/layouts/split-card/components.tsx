@@ -28,6 +28,9 @@ interface SplitCardProps {
   minHeight?: number;
   /** Fill the parent's height, with each pane scrolling on its own. */
   fill?: boolean;
+  /** Take the free height of a flex column, at least `minHeight`, with
+   * each pane scrolling on its own. */
+  grow?: boolean;
   /** Let the user drag the divider to resize the aside. */
   resizable?: boolean;
   /** The divider's accessible name, when `resizable`. */
@@ -41,13 +44,14 @@ function SplitCard({
   children,
   minHeight,
   fill,
+  grow,
   resizable,
   resizeLabel,
 }: SplitCardProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; rem: number } | null>(null);
   const [asideRem, setAsideRem] = useState(DEFAULT_ASIDE_REM);
-  const scroll = fill ? "min-h-0 overflow-y-auto" : "";
+  const scroll = fill || grow ? "min-h-0 overflow-y-auto" : "";
 
   function clamp(rem: number): number {
     const row = rowRef.current?.getBoundingClientRect().width ?? 0;
@@ -63,6 +67,10 @@ function SplitCard({
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    // A selection, such as one that a double-click leaves, would start a
+    // native drag that ends the resize after a few pixels.
+    event.preventDefault();
+    window.getSelection()?.removeAllRanges();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, rem: asideRem };
   }
@@ -92,12 +100,16 @@ function SplitCard({
       rounding={4}
       padding={0}
       height={fill ? "full" : "fit"}
+      className={grow ? "flex flex-1 flex-col" : undefined}
     >
       <Section
         ref={rowRef}
         flexDirection="row"
         alignItems="stretch"
-        height={fill ? "full" : "auto"}
+        // A zero height keeps the panes' content out of the card's minimum
+        // height, so the card shrinks to `minHeight` and the panes scroll.
+        height={grow ? 0 : fill ? "full" : "auto"}
+        grow={grow ? 1 : undefined}
         gap={0}
         minHeight={minHeight}
         className="max-sm:flex-col"

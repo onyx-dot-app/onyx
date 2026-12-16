@@ -14,7 +14,12 @@ from pydantic import BaseModel, Field, JsonValue
 from onyx.llm import models as app
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import model_needs_formatting_reenabled
-from onyx.llm.models import AnyThinkingBlock, ContentPart, ReasoningItemBlock
+from onyx.llm.models import (
+    AnyThinkingBlock,
+    ContentPart,
+    ReasoningItemBlock,
+    TextContentPart,
+)
 from onyx.tools.tool_name import sanitize_tool_name
 
 if TYPE_CHECKING:
@@ -82,7 +87,9 @@ class AssistantMessage(CacheableMessage):
 
 class ToolMessage(CacheableMessage):
     role: Literal["tool"] = "tool"
-    content: str
+    # Parts only on a route that takes images in a tool result
+    # (`tool_results_take_images`).
+    content: str | list[ContentPart]
     tool_call_id: str
 
 
@@ -261,7 +268,12 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
     if isinstance(message, app.ToolResultMessage):
         if not message.tool_call_id:
             raise ValueError("Provider tool messages require tool_call_id")
-        return ToolMessage(content=message.content, tool_call_id=message.tool_call_id)
+        return ToolMessage(
+            content=[TextContentPart(text=message.content), *message.model_parts]
+            if message.model_parts
+            else message.content,
+            tool_call_id=message.tool_call_id,
+        )
     raise TypeError(f"Unsupported message type: {type(message).__name__}")
 
 
@@ -305,6 +317,8 @@ def cache_split_stats(
             isinstance(message, app.UserMessage)
             and not isinstance(message.content, str)
             and any(isinstance(part, app.ImageContentPart) for part in message.content)
+            or isinstance(message, app.ToolResultMessage)
+            and message.model_parts
             or isinstance(message, app.AssistantMessage)
             and any(not isinstance(part, app.TextContent) for part in message.content)
         ):

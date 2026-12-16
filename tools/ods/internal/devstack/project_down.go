@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
@@ -41,6 +42,9 @@ type ProjectResult struct {
 	RemovedVolumes  bool
 	ReleasedLeases  int
 	RemovedOwner    bool
+	// KeptData reports an own-data stack whose data stays on the shared
+	// servers, also when volumes were to be removed.
+	KeptData bool
 }
 
 // StopProject stops the application processes recorded for project,
@@ -113,7 +117,7 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 	result := &ProjectResult{Row: row}
 	var stack *Stack
 	if row.StateDir != "" && pathExists(row.StateDir) {
-		stack = &Stack{StateDir: row.StateDir, Project: row.Project, Mode: row.Mode, Root: row.Root}
+		stack = &Stack{StateDir: row.StateDir, Project: row.Project, Mode: row.Mode, Root: row.Root, Registry: registry}
 		release, err := stack.Lock(ctx, "stack down --project", opts.LockWait)
 		if err != nil {
 			return nil, err
@@ -131,6 +135,24 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 			return nil, err
 		}
 		defer release()
+	}
+	// The listing can be old, so the users are read again under the lock.
+	if (row.Mode == SharedModelServer || row.Mode == SharedServers) && !opts.Force && registry != nil {
+		uses, kind := usesModelServer(row.Project), "model server"
+		if row.Mode == SharedServers {
+			uses, kind = usesServers, "servers"
+		}
+		users, err := stackUsers(registry, "", uses, false)
+		if err != nil {
+			return nil, err
+		}
+		if len(users) > 0 {
+			names := make([]string, 0, len(users))
+			for _, user := range users {
+				names = append(names, user.Project)
+			}
+			return nil, fmt.Errorf("the shared %s %s serves %s; it stops with the last of them, or add --force to stop it now", kind, row.Project, strings.Join(names, ", "))
+		}
 	}
 
 	if stack != nil {
@@ -162,8 +184,11 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 		if st != nil {
 			if !opts.Force && liveInWorktree(st) {
 				flag := ""
-				if row.Mode == Isolated {
+				switch row.Mode {
+				case Isolated:
 					flag = "--isolated "
+				case OwnData:
+					flag = "--own-data "
 				}
 				return nil, fmt.Errorf("project %s still runs in the worktree %s; run 'cd %s && ods %sstack down', or add --force to stop it from here", row.Project, st.Root, shellQuote(st.Root), flag)
 			}
@@ -193,12 +218,33 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 			return result, err
 		}
 	}
+	// The volumes of the shared servers hold the data of every own-data
+	// stack, so they are never removed here.
+	volumes := opts.Volumes && row.Mode != SharedServers && row.Mode != OwnData
 	if infra && !elsewhere {
-		if err := compose(ctx, row.Project, opts.Volumes); err != nil {
-			return result, err
+		// An own-data stack has no containers; its data stays on the
+		// shared servers.
+		if row.Mode == OwnData {
+			result.KeptData = true
+		} else {
+			if err := compose(ctx, row.Project, volumes); err != nil {
+				return result, err
+			}
+			result.ComposeDown = true
 		}
-		result.ComposeDown = true
-		if opts.Volumes {
+		if stack != nil && registry != nil {
+			st, err := stack.ReadState()
+			if err == nil && st != nil {
+				err = stack.leaveServers(ctx, st, compose, opts.LockWait)
+			}
+			if err == nil && st != nil {
+				err = stack.leaveModelServer(ctx, st, compose, opts.LockWait)
+			}
+			if err != nil {
+				return result, err
+			}
+		}
+		if volumes {
 			// Compose exits 0 when Docker keeps a volume that a container uses.
 			listVolumes := opts.Discover.ListVolumes
 			if listVolumes == nil {

@@ -54,6 +54,12 @@ export {
   type LineItemButtonProps,
 } from "@opal/components/buttons/line-item-button/components";
 
+/* FileTree */
+export {
+  FileTree,
+  type FileTreeProps,
+} from "@opal/components/file-tree/components";
+
 /* SidebarTab */
 export {
   SidebarTab,
@@ -149,6 +155,7 @@ export {
 } from "@opal/components/text/components";
 export {
   default as CompactMarkdown,
+  MarkdownLink,
   type CompactMarkdownProps,
 } from "@opal/components/text/CompactMarkdown";
 
@@ -179,7 +186,14 @@ export {
   Fold,
   FOLD_OPEN_MS,
   type FoldProps,
+  type FoldScrollAreaProps,
 } from "@opal/components/fold/components";
+
+/* CometEdge */
+export {
+  CometEdge,
+  type CometEdgeProps,
+} from "@opal/components/comet-edge/components";
 
 /* Presence */
 export {
@@ -211,6 +225,15 @@ export {
   LogLine,
   type LogLineProps,
 } from "@opal/components/lines/log-line/components";
+
+/* Keycap */
+export {
+  Keycap,
+  KeyHints,
+  type KeycapProps,
+  type KeyHint,
+  type KeyHintsProps,
+} from "@opal/components/keycap/components";
 
 /* Divider */
 export {

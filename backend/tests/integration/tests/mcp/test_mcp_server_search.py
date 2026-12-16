@@ -8,6 +8,7 @@ import os
 from collections.abc import Awaitable, Callable
 from contextlib import ExitStack
 from typing import Any
+from uuid import uuid4
 
 import httpx2
 import pytest
@@ -128,7 +129,7 @@ def test_mcp_document_search_flow(
     api_key = APIKeyManager.create(user_performing_action=admin_user)
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
 
-    doc_text = "MCP happy path search document"
+    doc_text = f"MCP happy path search document {uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, doc_text, api_key)
 
     headers = auth_headers(admin_user, name="mcp-search-flow")
@@ -241,7 +242,7 @@ def test_mcp_search_filters_by_document_set(
         user_performing_action=admin_user,
     )
 
-    shared_phrase = "document-set-filter-shared-phrase"
+    shared_phrase = f"document-set-filter-{uuid4().hex}"
     in_set_content = f"{shared_phrase} inside curated set"
     out_of_set_content = f"{shared_phrase} outside curated set"
 
@@ -343,7 +344,7 @@ def test_mcp_search_scopes_to_agent(
         user_performing_action=admin_user,
     )
 
-    shared_phrase = "agent-scope-shared-phrase"
+    shared_phrase = f"agent-scope-{uuid4().hex}"
     in_scope_content = f"{shared_phrase} inside the agent's knowledge"
     out_of_scope_content = f"{shared_phrase} outside the agent's knowledge"
 

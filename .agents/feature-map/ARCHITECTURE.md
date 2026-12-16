@@ -21,7 +21,7 @@ that applies to every new route, table, task or LLM call, read
 | MCP server | `backend/onyx/mcp_server_main.py` | Onyx as an MCP server. No database; forwards each call to the API server. | [[mcp-server]] |
 | Webhook server | `backend/onyx/webhook_server_main.py` | Receives connector events that sources push, under `/webhook`. It serves only `/health` and `/metrics`; no event route exists. Off unless Helm `webhookServer.enabled` or the Compose `webhook` profile turns it on. It refuses to start under `MULTI_TENANT`, because an unauthenticated request carries no tenant. | [[connectors]] |
 | Harness sandboxes | `deployment/helm/charts/onyx/templates/harness-sandbox-podtemplate.yaml` | Container sandboxes of chat's agent harness where there is no KVM (Docker containers on Compose). Firecracker VMs run on KVM nodes through the host agent. | [[craft-sandboxes]] |
-| Sandbox egress proxy | `backend/onyx/sandbox_proxy/` | Every outbound request from a sandbox. | [[craft-external-apps]] |
+| Sandbox egress proxy | `backend/onyx/sandbox_proxy/` | Every outbound request from a sandbox. | [[sandbox-egress-proxy]] |
 | Nginx | `deployment/data/nginx/` | Routes `/api`, SAML and SCIM to the API server, `/mcp` to the MCP server, `/webhook` to the webhook server, the rest to the web server. In Compose, the `/webhook` upstream resolves at request time, so nginx starts when that server is off (`deployment/data/nginx/webhook.conf.inc`). `/mcp/oauth/callback` is an exact match that goes to the web server (`deployment/data/nginx/mcp.conf.inc.template`). | None ([PATHS.md](PATHS.md#not-mapped)). [[mcp-server]] owns the `/mcp` routing. |
 
 [[background-jobs]] lists the Celery workers and their roles.
@@ -176,7 +176,7 @@ ChatTurnExecution.run: one chat-response thread per model
   ChatRunStore: response ownership lease and record  [[agent-runtime]]
     (sessions that keep content only)
   open the trace, the agent of ChatFeature           [[agent-runtime]]
-    (or DeepResearchFeature) from its agent()
+    from its agent()
     .start, each step:
     ChatFeature._prepare_step: prompt and tool set     [[context-assembly]]
     compaction when history passes the budget        [[agent-runtime]]
@@ -209,7 +209,7 @@ generation spans -> user_usage                       [[observability]]
   `handle_stream_message_objects` in its own process, so it skips the route's
   `Depends` checks. It calls `check_token_rate_limits` itself, but no API-call
   cap applies ([[slack-bot]]). The Discord bot, the widget and API callers
-  use the HTTP route. Deep research and its research subagents run
+  use the HTTP route. Chat's subagents run
   on the same shared runtime ([[agent-runtime]]). The acting user for each
   caller is in [CROSS-CUTTING.md](CROSS-CUTTING.md).
 - **Budgets lag.** Usage reaches `user_usage` from tracing spans in batches, so

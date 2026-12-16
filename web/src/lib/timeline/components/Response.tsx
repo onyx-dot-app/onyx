@@ -35,19 +35,22 @@ const CURSOR_GLIDE_MS = 250;
 
 /**
  * One item of a response, in arrival order. A `run` is a run card, `text` is
- * answer text (or anything that lines up with it, such as the cursor), and a
- * `card` is a block such as an image, a notice or an approval card. Every
- * kind but `run` punches in to the run card's content (`ResponseInset`).
+ * answer text (or anything that lines up with it, such as the cursor), a
+ * `card` is a block such as an image, a notice or an approval card, and a
+ * `question` is a follow-up question of the turn. `text` and `card` punch in
+ * to the run card's content (`ResponseInset`); `run` and `question` render
+ * as they are.
  */
 export interface ResponseItem {
-  kind: "run" | "text" | "card";
+  /**
+   * A run or question card is a padded surface and sits at the response's
+   * edge. A notice, such as a stopped response's card, has its own border and
+   * padding, so it sits there too. Every other item punches in to line up
+   * with a run card's icon (`ResponseInset`).
+   */
+  kind: "run" | "text" | "card" | "question" | "notice";
   key: React.Key;
   node: React.ReactNode;
-  /**
-   * A `card` that is a step row of its own: no inset, and the step list's
-   * 0.5rem gap above it instead of 0.75rem.
-   */
-  flush?: boolean;
   /**
    * Play the entry even when the item is present on the first render. Unset,
    * only items that arrive later play it.
@@ -59,6 +62,7 @@ export interface ResponseProps {
   items: ResponseItem[];
   /** The response still works; see `ResponseCursorScope`. */
   working?: boolean;
+  "data-testid"?: string;
 }
 
 interface Point {
@@ -240,7 +244,7 @@ export function ResponseCursorScope({
 
 /**
  * A response's layout: its items in arrival order,
- * 0.75rem apart, every item but a run card punched in (`ResponseInset`).
+ * one flat list 0.5rem apart, `text` and `card` items punched in (`ResponseInset`).
  *
  * The spacing is the column's gap, so an item that renders nothing (a hidden
  * run) takes no space. An item that arrives after the response first renders
@@ -250,7 +254,11 @@ export function ResponseCursorScope({
  * Text that takes the cursor item's place appears at once too: the cursor
  * moves into it.
  */
-export function Response({ items, working = false }: ResponseProps) {
+export function Response({
+  items,
+  working = false,
+  "data-testid": testId,
+}: ResponseProps) {
   const [initialKeys] = useState(() => new Set(items.map((item) => item.key)));
   // The keys of the previous render, and the text that took the cursor
   // item's place in the last change. They update together: a state update
@@ -288,10 +296,26 @@ export function Response({ items, working = false }: ResponseProps) {
 
   return (
     <ResponseCursorScope working={working}>
-      <Section alignItems="stretch" gap={3} height="auto">
+      <Section alignItems="stretch" gap={2} height="auto" data-testid={testId}>
         {items.map((item, index) => {
           if (item.kind === "run") {
             return <React.Fragment key={item.key}>{item.node}</React.Fragment>;
+          }
+          if (item.kind === "question") {
+            // A follow-up is a message of its own: 4rem from the reply's
+            // items around it (3.5rem plus the column's 0.5rem gap), as
+            // messages sit apart. It has no toolbar band of its own.
+            return (
+              <div
+                key={item.key}
+                className={cn(
+                  index > 0 && "mt-14",
+                  index < items.length - 1 && "mb-14"
+                )}
+              >
+                {item.node}
+              </div>
+            );
           }
           const appear =
             item.appear ??
@@ -304,17 +328,17 @@ export function Response({ items, working = false }: ResponseProps) {
             <div
               key={item.key}
               className={cn(
-                item.flush && index > 0 && "-mt-1",
                 appear &&
                   index > 0 &&
-                  "transition-[margin-top] duration-200 ease-out motion-reduce:transition-none",
-                appear &&
-                  index > 0 &&
-                  (item.flush ? "starting:-mt-4" : "starting:-mt-3")
+                  "transition-[margin-top] duration-200 ease-out motion-reduce:transition-none starting:-mt-2"
               )}
             >
               <Presence appear={appear} grow>
-                <ResponseInset flush={item.flush}>{item.node}</ResponseInset>
+                {item.kind === "notice" ? (
+                  item.node
+                ) : (
+                  <ResponseInset>{item.node}</ResponseInset>
+                )}
               </Presence>
             </div>
           );

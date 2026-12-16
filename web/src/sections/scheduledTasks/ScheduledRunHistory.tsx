@@ -225,6 +225,8 @@ export default function ScheduledRunHistory({
     const summary = run.summary ? answerPlainText(run.summary) : "";
     if (summary) return summary;
     if (closedReason(run) === "retired") return t("retiredDetail");
+    if (run.error_class === "needs_integration" && run.error_detail)
+      return t("needsIntegration", { names: run.error_detail });
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });
     if (run.error_class)

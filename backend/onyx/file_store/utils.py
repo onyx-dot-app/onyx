@@ -37,7 +37,10 @@ from onyx.file_store.models import (
     InMemoryChatFile,
     UserFileMetadata,
 )
-from onyx.server.query_and_chat.chat_utils import mime_type_to_chat_file_type
+from onyx.server.query_and_chat.chat_utils import (
+    mime_type_to_chat_file_type,
+    tool_output_chat_file_type,
+)
 from onyx.utils.b64 import get_image_type
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
@@ -180,7 +183,11 @@ def load_chat_file_by_id(file_id: str) -> InMemoryChatFile:
     corresponding row in the ``user_file`` table."""
     file_store = get_default_file_store()
     file_record = file_store.read_file_record(file_id)
-    chat_file_type = mime_type_to_chat_file_type(file_record.file_type)
+    chat_file_type = (
+        tool_output_chat_file_type(file_record.file_type)
+        if file_record.file_origin == FileOrigin.CHAT_IMAGE_GEN
+        else mime_type_to_chat_file_type(file_record.file_type)
+    )
 
     file_io = file_store.read_file(file_id, mode="b")
     return InMemoryChatFile(

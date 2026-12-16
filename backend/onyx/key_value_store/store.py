@@ -4,9 +4,9 @@ from typing import cast
 from onyx.cache.interface import CacheBackend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.kv_store import (
-    add_kv_store_row__no_commit,
     delete_kv_store_row__no_commit,
     fetch_kv_store_row,
+    upsert_kv_store_row__no_commit,
 )
 from onyx.key_value_store.interface import KeyValueStore, KvKeyNotFoundError
 from onyx.utils.logger import setup_logger
@@ -43,13 +43,7 @@ class PgRedisKVStore(KeyValueStore):
             )
 
         with get_session_with_current_tenant() as db_session:
-            obj = fetch_kv_store_row(db_session, key)
-            if obj:
-                obj.value = val
-                obj.encrypted_value = None
-            else:
-                delete_kv_store_row__no_commit(db_session, key)  # just in case
-                add_kv_store_row__no_commit(db_session, key, val)
+            upsert_kv_store_row__no_commit(db_session, key, val)
             db_session.commit()
 
     def load(self, key: str, refresh_cache: bool = False) -> JSON_ro:

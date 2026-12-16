@@ -95,9 +95,13 @@ class BackgroundRunStream:
         self._activity_tool: str | None = None
         self._presenter = ResponsePresenter(Emitter(self._write), tool_ids=tool_ids)
         self._buffer.open()
-        self._write_pointer()
+        # Readers find the stream through the pointer, so the saved output is
+        # in the buffer before it.
         if run.snapshot(include_children=False).steps:
             self._replay_saved(tenant_id)
+            with self._lock:
+                self._buffer.flush()
+        self._write_pointer()
         self._unsubscribe = run.subscribe(self._consume)
         threading.Thread(
             target=self._tick, name="agent-stream-flush", daemon=True

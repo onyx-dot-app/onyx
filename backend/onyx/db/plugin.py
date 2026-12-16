@@ -37,7 +37,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from onyx.auth.permissions import has_global_permission, has_permission
+from onyx.auth.permissions import (
+    has_global_permission,
+    has_permission,
+    request_token_allows,
+)
 from onyx.auth.scoped_permissions import assert_within_scope
 from onyx.db.enums import (
     MarketplaceKind,
@@ -551,8 +555,9 @@ class StoredVersionContent(BaseModel):
 
 
 def get_stored_version_content(
-    version_id: UUID, db_session: Session
+    version_id: UUID, db_session: Session, path: str = ""
 ) -> StoredVersionContent:
+    """The SKILL.md fields are those of the skill in folder ``path``."""
     row = db_session.execute(
         select(
             PluginVersion.bundle_file_id,
@@ -565,7 +570,7 @@ def get_stored_version_content(
             PluginSkill,
             and_(
                 PluginSkill.plugin_version_id == PluginVersion.id,
-                PluginSkill.path == "",
+                PluginSkill.path == path,
             ),
         )
         .where(PluginVersion.id == version_id)
@@ -771,6 +776,20 @@ def get_plugin_current_version_id(plugin_id: UUID, db_session: Session) -> UUID 
     )
 
 
+def assert_can_create_plugins(user: User | None) -> None:
+    """A scoped plugin manager holds the token by scope. The token of the
+    request must allow it too."""
+    if (
+        user is None
+        or has_permission(user, Permission.CREATE_PLUGINS) is PermissionAuthority.NONE
+        or not request_token_allows(Permission.CREATE_PLUGINS)
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You do not have the permission to add plugins or skills. Ask an admin.",
+        )
+
+
 def create_plugin__no_commit(
     plugin_id: UUID,
     name: str,
@@ -778,6 +797,7 @@ def create_plugin__no_commit(
     author: User,
     db_session: Session,
 ) -> Plugin:
+    assert_can_create_plugins(author)
     marketplace_id = get_or_create_user_uploads__no_commit(author.id, db_session)
     if plugin_name_taken(marketplace_id, name, db_session):
         raise plugin_name_taken_error(
@@ -822,6 +842,8 @@ def create_synced_plugin__no_commit(
 ) -> Plugin:
     if content.manifest is None:
         raise RuntimeError("Bug: a synced plugin has a manifest.")
+    if marketplace.owner_user_id is not None:
+        assert_can_create_plugins(created_by)
     plugin_id = uuid4()
     version_id = uuid4()
     plugin = Plugin(

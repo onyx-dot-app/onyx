@@ -1,4 +1,4 @@
-import { test, expect, Page, type Request } from "@playwright/test";
+import { test, expect, Page, type Request } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "../utils/auth";
 import { FilePreviewPanelPage } from "@tests/e2e/pages/FilePreviewPanelPage";
 import * as fs from "fs";

@@ -74,15 +74,15 @@ export class CustomizePage {
     await expect(this.skillRow(name)).toBeVisible();
   }
 
-  /** Uninstall on the page of the user's own skill deletes it, after a
+  /** The trash on the page of the user's own skill deletes it, after a
    * confirmation, and returns to the skills. */
-  async deleteOwnSkillWithUninstall(name: string): Promise<void> {
+  async deleteOwnSkill(name: string): Promise<void> {
     await this.cardLink(name).click();
     await expect(this.page).toHaveURL(
       /\/app\/customize\/skills\/[0-9a-f-]{36}/
     );
     await this.page
-      .getByRole("button", { name: "Uninstall", exact: true })
+      .getByRole("button", { name: "Delete skill", exact: true })
       .click();
     const dialog = this.page.getByRole("dialog", { name: "Delete skill" });
     const response = this.page.waitForResponse(
@@ -110,10 +110,10 @@ export class CustomizePage {
   }
 
   /** A catalog card, with its badge and controls: the card has no role of
-   * its own, so find it by the link of its name. */
+   * its own, so find it by its name, a link when the item has a page. */
   private card(name: string): Locator {
     return this.cards().filter({
-      has: this.page.getByRole("link", { name, exact: true }),
+      has: this.page.getByText(name, { exact: true }),
     });
   }
 
@@ -126,17 +126,16 @@ export class CustomizePage {
     return this.card(name);
   }
 
-  /** The + of a catalog card: it installs, and signs in when the
-   * integration needs the user's account. A Required one that needs the
-   * user's sign-in has Sign in instead. */
-  installButton(name: string): Locator {
+  /** Connect on a catalog card: it turns the integration on and signs in
+   * when the integration needs the user's account. */
+  connectButton(name: string): Locator {
     return this.page.getByRole("button", {
-      name: `Install ${name}`,
+      name: `Connect ${name}`,
       exact: true,
     });
   }
 
-  /** The "…" of an installed card, with Uninstall. */
+  /** The "…" of an installed skill or plugin card, with Uninstall. */
   moreButton(name: string): Locator {
     return this.page.getByRole("button", {
       name: `More for ${name}`,
@@ -144,16 +143,61 @@ export class CustomizePage {
     });
   }
 
-  /** Waits for a member's state of an integration on the catalog: an
-   * installed one has the "…" menu; a Required one has the Required badge
-   * and no "…", as the member cannot uninstall it; one to install, which
-   * also signs in, has the +; one the user cannot use is not shown. A
-   * Required one that needs the user's sign-in has Sign in, not the +. */
+  /** The "…" of an integration card, with Disconnect and Delete. */
+  integrationMenuButton(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `More actions for ${name}`,
+      exact: true,
+    });
+  }
+
+  private disconnectMenuItem(): Locator {
+    return this.page.getByRole("menuitem", { name: "Disconnect", exact: true });
+  }
+
+  /** Whether the "…" menu of an integration card has Disconnect. A card
+   * with no Disconnect and no Delete has no menu. */
+  private async expectDisconnectInMenu(
+    name: string,
+    present: boolean
+  ): Promise<void> {
+    const menu = this.integrationMenuButton(name);
+    if (!present && (await menu.count()) === 0) return;
+    await menu.click();
+    await expect(this.disconnectMenuItem()).toHaveCount(present ? 1 : 0);
+    await this.page.keyboard.press("Escape");
+    await expect(this.disconnectMenuItem()).toHaveCount(0);
+  }
+
+  /** The plus of a catalog entry card: a link to the personal setup page,
+   * as is the whole card. */
+  setUpLink(name: string): Locator {
+    return this.integrationRow(name).getByRole("link", {
+      name: `Set up ${name}`,
+      exact: true,
+    });
+  }
+
+  /** Waits for a member's state of an integration on the catalog, with the
+   * same words as every surface: Connected has the badge and Disconnect in
+   * the card's "…" menu; Required has the badge and its state and no
+   * Disconnect; Not connected has Connect; Not available has its reason
+   * and no action; a catalog entry that the user can set up as their own
+   * has the Set up plus; an integration the user cannot see is absent.
+   * `reason` is the card's line of a Not available card. */
   async expectIntegrationState(
     name: string,
-    state: "on" | "required" | "install" | "no_access"
+    state:
+      | "connected"
+      | "required"
+      | "not_connected"
+      | "not_available"
+      | "set_up"
+      | "absent",
+    reason?: string
   ): Promise<void> {
-    if (state === "no_access") {
+    const row = this.integrationRow(name);
+    if (state === "absent") {
       // The catalog loads after the search field shows; a failed load shows
       // no cards either, so it must not count as absent.
       await expect(
@@ -164,34 +208,96 @@ export class CustomizePage {
           exact: true,
         })
       ).toHaveCount(0);
-      await expect(this.integrationRow(name)).toHaveCount(0);
+      await expect(row).toHaveCount(0);
       return;
     }
-    if (state === "install") {
-      await expect(this.installButton(name)).toBeVisible();
+    if (state === "not_connected") {
+      await expect(this.connectButton(name)).toBeVisible();
       return;
     }
-    if (state === "on") await expect(this.moreButton(name)).toBeVisible();
-    else
+    await expect(this.connectButton(name)).toHaveCount(0);
+    if (state === "set_up") {
+      // A user who can set it up sees only Set up, not the member state.
+      await expect(this.setUpLink(name)).toBeVisible();
+      await expect(row.getByText("Not available", { exact: true })).toHaveCount(
+        0
+      );
+      return;
+    }
+    if (state === "not_available") {
       await expect(
-        this.integrationRow(name).getByText("Required", { exact: true })
+        row.getByText("Not available", { exact: true })
       ).toBeVisible();
-    await expect(this.installButton(name)).toHaveCount(0);
-    if (state === "required")
-      await expect(this.moreButton(name)).toHaveCount(0);
+      await expect(
+        row.getByRole("button", { name: `Set up ${name}`, exact: true })
+      ).toHaveCount(0);
+      if (reason !== undefined)
+        await expect(row.getByText(reason, { exact: true })).toBeVisible();
+      return;
+    }
+    if (state === "connected") {
+      await expect(row.getByText("Connected", { exact: true })).toBeVisible();
+      await this.expectDisconnectInMenu(name, true);
+      return;
+    }
+    await expect(row.getByText("Required", { exact: true })).toBeVisible();
+    await this.expectDisconnectInMenu(name, false);
   }
 
-  /** Installs an integration that needs no sign-in from its catalog card. */
-  async installIntegration(name: string): Promise<void> {
+  /** The card is in a section of the catalog, such as "From Onyx". */
+  async expectInSection(name: string, section: string): Promise<void> {
+    await expect(
+      this.page
+        .getByRole("region", { name: section, exact: true })
+        .locator(".opal-select-card")
+        .filter({ has: this.page.getByText(name, { exact: true }) })
+    ).toBeVisible();
+  }
+
+  /** Connects an integration that needs no sign-in from its catalog card. */
+  async connectIntegration(name: string): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
         /\/api\/integrations\/\d+\/enabled$/.test(
           new URL(candidate.url()).pathname
         ) && candidate.request().method() === "PUT"
     );
-    await this.installButton(name).click();
+    await this.connectButton(name).click();
     expect((await response).ok()).toBeTruthy();
-    await this.expectIntegrationState(name, "on");
+    await this.expectIntegrationState(name, "connected");
+  }
+
+  /** Clicks Connect on a card whose sign-in runs in a new tab, and returns
+   * that tab. */
+  async startOAuthConnect(name: string): Promise<Page> {
+    const tab = this.page.context().waitForEvent("page");
+    await this.connectButton(name).click();
+    return tab;
+  }
+
+  /** Disconnects an integration from the "…" menu of its card. */
+  async disconnectIntegration(name: string): Promise<void> {
+    await this.integrationMenuButton(name).click();
+    await this.disconnectMenuItem().click();
+    await this.expectIntegrationState(name, "not_connected");
+  }
+
+  /** Install from a plugin's catalog card. */
+  async installPlugin(name: string): Promise<void> {
+    await this.page
+      .getByRole("button", { name: `Install ${name}`, exact: true })
+      .click();
+  }
+
+  /** Uninstall from the "…" menu of a plugin's catalog card. */
+  async uninstallPlugin(name: string): Promise<void> {
+    await this.moreButton(name).click();
+    await this.page
+      .getByRole("menuitem", { name: "Uninstall", exact: true })
+      .click();
+    await expect(
+      this.page.getByRole("button", { name: `Install ${name}`, exact: true })
+    ).toBeVisible();
   }
 
   async search(query: string): Promise<void> {
@@ -211,8 +317,8 @@ export class CustomizePage {
   }
 
   /** Adds a personal MCP server from the Add menu of the Integrations tab
-   * ("For me" only) and returns the new integration id. The page then shows
-   * the integration on its Overview tab. */
+   * ("For me" only) on the member route and returns the new integration id.
+   * The page then shows the integration on its Overview tab. */
   async addMcpServer(details: {
     name: string;
     url: string;
@@ -220,9 +326,7 @@ export class CustomizePage {
     oauth?: { client: { clientId: string; clientSecret: string } | null };
   }): Promise<number> {
     await this.openAddMenu();
-    await this.page
-      .getByRole("menuitem", { name: "MCP server", exact: true })
-      .click();
+    await this.page.getByRole("menuitem", { name: /^MCP server/ }).click();
     const addPage = new AdminIntegrationsPage(this.page);
     const form = addPage.addForm;
     await expect(form).toBeVisible();
@@ -242,7 +346,7 @@ export class CustomizePage {
     ).toHaveCount(0);
     const response = this.page.waitForResponse(
       (candidate) =>
-        new URL(candidate.url()).pathname === "/api/admin/integrations" &&
+        new URL(candidate.url()).pathname === "/api/integrations" &&
         candidate.request().method() === "POST"
     );
     await form.getByRole("button", { name: "Add", exact: true }).click();

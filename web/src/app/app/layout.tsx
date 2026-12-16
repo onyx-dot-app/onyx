@@ -8,6 +8,7 @@ import AppSidebar from "@/sections/sidebar/AppSidebar";
 import { RootLayout } from "@opal/layouts";
 import { AppChrome } from "@/layouts/chromes";
 import RequiredIntegrationGate from "@/sections/integrations/RequiredIntegrationGate";
+import PlaygroundOnboardingGate from "@/sections/playground-onboarding/PlaygroundOnboardingGate";
 
 export interface LayoutProps {
   children: React.ReactNode;
@@ -32,6 +33,7 @@ export default async function Layout({ children }: LayoutProps) {
             <AppChrome>{children}</AppChrome>
           </RootLayout.Root>
         </RequiredIntegrationGate>
+        <PlaygroundOnboardingGate />
       </VoiceModeProvider>
     </ProjectsProvider>
   );

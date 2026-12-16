@@ -45,34 +45,49 @@ export function useCodeHighlighter(
 }
 
 interface Highlighted {
-  code: string;
+  source: string;
   highlighter: CodeHighlighter;
   lines: string[];
+  state: GrammarState | undefined;
 }
 
 /**
- * `code` as highlighted HTML lines, or null until they are ready. The work
- * runs after paint, a slice of lines per task, so plain text shows first and
- * the page stays responsive while a long file highlights.
+ * Highlight complete lines after paint, yielding between slices. When a
+ * stream appends lines, resume from the last completed line's grammar state.
+ * While it catches up, callers can render the unprocessed suffix as text.
  */
 export function useHighlightedLines(
   code: string,
-  language: string | undefined
-): string[] | null {
-  const highlighter = useCodeHighlighter(code ? language : undefined);
+  language: string | undefined,
+  streaming = false
+): Highlighted | null {
+  const highlighter = useCodeHighlighter(
+    code && code.length <= MAX_HIGHLIGHTED_CHARACTERS ? language : undefined
+  );
+  const end = streaming ? code.lastIndexOf("\n") : code.length;
+  const source = end < 0 ? null : code.slice(0, end);
   const [highlighted, setHighlighted] = useState<Highlighted | null>(null);
+  const prefix =
+    highlighted &&
+    highlighted.highlighter === highlighter &&
+    (source === highlighted.source ||
+      source?.startsWith(highlighted.source + "\n"))
+      ? highlighted
+      : null;
 
   useEffect(() => {
-    if (!highlighter) return;
-    const source = code.split(/\r?\n/);
-    const lines: string[] = [];
-    let state: GrammarState | undefined;
+    if (!highlighter || source === null || prefix?.source === source) return;
+    const pending = (
+      prefix ? source.slice(prefix.source.length + 1) : source
+    ).split(/\r?\n/);
+    const lines = prefix ? [...prefix.lines] : [];
+    let state = prefix?.state;
     let next = 0;
     let timer: ReturnType<typeof setTimeout>;
-    function highlightSlice(active: CodeHighlighter) {
+    function highlightSlice(active: CodeHighlighter, completed: string) {
       try {
         const slice = active.highlight(
-          source.slice(next, next + LINES_PER_TASK).join("\n"),
+          pending.slice(next, next + LINES_PER_TASK).join("\n"),
           state
         );
         lines.push(...slice.lines);
@@ -82,17 +97,20 @@ export function useHighlightedLines(
         return;
       }
       next += LINES_PER_TASK;
-      if (next < source.length) {
-        timer = setTimeout(() => highlightSlice(active), 0);
+      if (next < pending.length) {
+        timer = setTimeout(() => highlightSlice(active, completed), 0);
       } else {
-        setHighlighted({ code, highlighter: active, lines });
+        setHighlighted({
+          source: completed,
+          highlighter: active,
+          lines,
+          state,
+        });
       }
     }
-    timer = setTimeout(() => highlightSlice(highlighter), 0);
+    timer = setTimeout(() => highlightSlice(highlighter, source), 0);
     return () => clearTimeout(timer);
-  }, [code, highlighter, language]);
+  }, [source, highlighter, language, prefix]);
 
-  return highlighted?.code === code && highlighted.highlighter === highlighter
-    ? highlighted.lines
-    : null;
+  return prefix;
 }

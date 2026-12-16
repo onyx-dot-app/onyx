@@ -10,29 +10,25 @@ import type { Components } from "react-markdown";
 
 import { useTypewriter } from "@/hooks/useTypewriter";
 import { Text } from "@opal/components";
-import {
-  ChatPacket,
-  PacketType,
-  StopReason,
-} from "@/app/app/services/streamingModels";
+import { ChatPacket, StopReason } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
   FullChatState,
 } from "@/lib/timeline/chat/message/messageComponents/types";
-import { isFinalAnswerComplete } from "@/app/app/services/packetUtils";
 import {
-  stripPartialCitations,
-  ScrollableTable,
+  getTextContent,
+  isFinalAnswerComplete,
+} from "@/app/app/services/packetUtils";
+import { stripPartialCitations } from "@/lib/answerText/utils";
+import {
   MarkdownImage,
   MarkdownLinkContent,
 } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 import { BlinkingBar } from "../../BlinkingBar";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { MemoizedAnchor } from "@/lib/timeline/chat/message/MemoizedTextComponents";
-import {
-  createCitationResolver,
-  tableToCopyContent,
-} from "@/lib/timeline/chat/message/tableCopyUtils";
+import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUtils";
+import { MarkdownTable } from "@/lib/answerText/scrollableMarkdown";
 import { InMessageImage } from "@/app/app/components/files/images/InMessageImage";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
 import { useInResponse } from "@/lib/timeline/components/Response";
@@ -131,17 +127,7 @@ export const MessageTextRenderer: MessageRenderer<
     isAwaitingAutoPlaybackStart,
   } = useVoiceMode();
 
-  const fullContent = packets
-    .map((packet) => {
-      if (
-        packet.obj.type === PacketType.MESSAGE_DELTA ||
-        packet.obj.type === PacketType.MESSAGE_START
-      ) {
-        return packet.obj.content;
-      }
-      return "";
-    })
-    .join("");
+  const fullContent = getTextContent(packets);
 
   const shouldUseAutoPlaybackSync =
     autoPlayback &&
@@ -351,22 +337,11 @@ export const MessageTextRenderer: MessageRenderer<
           {children}
         </ol>
       ),
-      table: ({ node, className, children, ...rest }) => (
-        <ScrollableTable
-          className={className}
-          getCopyContent={
-            node
-              ? () =>
-                  tableToCopyContent(
-                    node,
-                    createCitationResolver(docs, citations)
-                  )
-              : undefined
-          }
-          {...rest}
-        >
-          {children}
-        </ScrollableTable>
+      table: (props) => (
+        <MarkdownTable
+          {...props}
+          resolveCitation={createCitationResolver(docs, citations)}
+        />
       ),
     }),
     [docs, citations]

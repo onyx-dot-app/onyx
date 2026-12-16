@@ -4,6 +4,7 @@ import ChatScrollContainer, {
   ChatScrollContainerHandle,
 } from "@/lib/chatScroll/components/ChatScrollContainer";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
+import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 
 function OpenableRow() {
   const { rowRef, onToggle } = useRevealOnOpen();
@@ -12,6 +13,14 @@ function OpenableRow() {
       <button onClick={() => onToggle(true)}>Open</button>
       <button onClick={() => onToggle(false)}>Close</button>
     </div>
+  );
+}
+
+/** A step inside a run card: toggling it releases the chat's following. */
+function ContainedStep() {
+  const scrollContainer = useOptionalScrollContainer();
+  return (
+    <button onClick={() => scrollContainer?.releaseFollowing()}>Step</button>
   );
 }
 
@@ -85,6 +94,14 @@ function renderChat({
 
   const flushFrames = () =>
     act(() => frames.splice(0).forEach((callback) => callback(0)));
+  /** Runs frames 16ms apart until none is left, as an ease needs. */
+  const flushEase = () => {
+    const startedAt = performance.now();
+    for (let step = 1; frames.length > 0 && step <= 500; step++) {
+      const now = startedAt + step * 16;
+      act(() => frames.splice(0).forEach((callback) => callback(now)));
+    }
+  };
   /** Content below grows: the observers react on the next frame. */
   const grow = async (by: number) => {
     await act(async () => {
@@ -115,6 +132,7 @@ function renderChat({
     ref,
     container,
     grow,
+    flushEase,
     userScroll,
     layoutMove,
     settleInput,
@@ -213,6 +231,14 @@ test("opening a row in an idle view at the end does not jump to the end after th
     children: <OpenableRow />,
   });
   settleInput();
+  // The open row's top is at the top of the view and its bottom is below
+  // it: no reveal move fits, and following would scroll past its top.
+  jest
+    .spyOn(container, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, 400));
+  jest
+    .spyOn(screen.getByTestId("openable-row"), "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, 600));
   const open = screen.getByRole("button", { name: "Open" });
   fireEvent.pointerDown(open);
   fireEvent.pointerUp(open);
@@ -247,42 +273,48 @@ test("closing a step before its reveal keeps following the reply", async () => {
 test.each([false, true])(
   "reveals the fold unless the user scrolls first (%s)",
   (scrollsFirst) => {
-    const { container, userScroll, settleInput } = renderChat({
+    const { container, flushEase, userScroll, settleInput } = renderChat({
       children: <OpenableRow />,
     });
     jest
       .spyOn(window, "matchMedia")
       .mockReturnValue({ matches: false } as MediaQueryList);
-    container.scrollBy = jest.fn();
     jest
       .spyOn(container, "getBoundingClientRect")
       .mockReturnValue(new DOMRect(0, 0, 500, 400));
     const row = screen.getByTestId("openable-row");
+    // The row moves up as the view scrolls down; its bottom starts 60px
+    // below the viewport.
+    const startTop = container.scrollTop;
     jest
       .spyOn(row, "getBoundingClientRect")
-      .mockReturnValue(new DOMRect(0, 250, 500, 210));
+      .mockImplementation(
+        () => new DOMRect(0, 250 - (container.scrollTop - startTop), 500, 210)
+      );
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     if (scrollsFirst) {
       act(() => jest.advanceTimersByTime(1));
       userScroll(500);
     }
+    flushEase();
     settleInput();
-    if (scrollsFirst) expect(container.scrollBy).not.toHaveBeenCalled();
+    if (scrollsFirst) expect(container.scrollTop).toBe(500);
+    // The ease stops with up to 0.5px still hidden.
     else
-      expect(container.scrollBy).toHaveBeenCalledWith(
-        expect.objectContaining({ top: 60 })
-      );
+      expect(
+        Math.abs(container.scrollTop - (startTop + 60))
+      ).toBeLessThanOrEqual(0.5);
   }
 );
 
 test("a step whose run card closed before its reveal does not scroll", () => {
-  const { container, settleInput } = renderChat({
+  const { container, flushEase, settleInput } = renderChat({
     children: <OpenableRow />,
   });
   jest
     .spyOn(window, "matchMedia")
     .mockReturnValue({ matches: false } as MediaQueryList);
-  container.scrollBy = jest.fn();
+  const startTop = container.scrollTop;
   jest
     .spyOn(container, "getBoundingClientRect")
     .mockReturnValue(new DOMRect(0, 0, 500, 400));
@@ -292,6 +324,64 @@ test("a step whose run card closed before its reveal does not scroll", () => {
     .mockReturnValue(new DOMRect(0, 250, 500, 210));
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
   row.setAttribute("inert", "");
+  flushEase();
   settleInput();
-  expect(container.scrollBy).not.toHaveBeenCalled();
+  expect(container.scrollTop).toBe(startTop);
+});
+
+test("a contained step toggled during a fitting reveal keeps the view from following", async () => {
+  const { container, flushEase, settleInput, grow } = renderChat({
+    children: (
+      <>
+        <OpenableRow />
+        <ContainedStep />
+      </>
+    ),
+  });
+  jest
+    .spyOn(window, "matchMedia")
+    .mockReturnValue({ matches: false } as MediaQueryList);
+  jest
+    .spyOn(container, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, 400));
+  jest
+    .spyOn(screen.getByTestId("openable-row"), "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 100, 500, 100));
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+  act(() => jest.advanceTimersByTime(1));
+  fireEvent.click(screen.getByRole("button", { name: "Step" }));
+  flushEase();
+  settleInput();
+  await grow(48);
+  expect(container.scrollTop).toBe(600);
+});
+
+test("two fitting reveals in quick succession keep the view following", async () => {
+  const { container, flushEase, settleInput, grow } = renderChat({
+    children: (
+      <>
+        <OpenableRow />
+        <OpenableRow />
+      </>
+    ),
+  });
+  jest
+    .spyOn(window, "matchMedia")
+    .mockReturnValue({ matches: false } as MediaQueryList);
+  jest
+    .spyOn(container, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, 400));
+  for (const row of screen.getAllByTestId("openable-row")) {
+    jest
+      .spyOn(row, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 100, 500, 100));
+  }
+  const [first, second] = screen.getAllByRole("button", { name: "Open" });
+  fireEvent.click(first!);
+  act(() => jest.advanceTimersByTime(1));
+  fireEvent.click(second!);
+  flushEase();
+  settleInput();
+  await grow(48);
+  expect(container.scrollTop).toBe(648);
 });

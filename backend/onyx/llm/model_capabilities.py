@@ -29,7 +29,9 @@ from onyx.llm.api_surfaces import (
     OPENAI_COMPATIBLE_SURFACES,
     LlmApiSurface,
     is_claude_name,
+    resolve_api_surface,
     resolve_serving_provider,
+    uses_anthropic_messages_route,
 )
 from onyx.llm.constants import BEDROCK_MODEL_TOKEN_LIMITS, LlmProviderNames
 from onyx.llm.model_catalog import CHAT_MODES
@@ -552,6 +554,47 @@ def is_true_openai_model(model_provider: str, model_name: str) -> bool:
         return False
 
 
+# Gemini reads the images inside a function response from this version on.
+# Gemini 2.x takes the request but does not see them.
+_GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION = (3, 0)
+
+
+def tool_results_take_images(
+    model_provider: str,
+    model_name: str,
+    deployment_name: str | None,
+    custom_config: dict[str, str] | None,
+) -> bool:
+    """True when the request route and the model take images inside a tool
+    result. Follows the routing of `LitellmLLM._completion`: the responses
+    bridge serves a true OpenAI model on OpenAI, Azure or a LiteLLM proxy, and
+    a gateway set to the Responses surface. OpenAI Chat Completions takes only
+    text in a tool message. On Bedrock Converse, Claude and Nova take an image
+    in a tool result; Mistral Pixtral rejects it ("doesn't support the image
+    field for user messages"). On Vertex AI, Claude takes the Anthropic
+    Messages format, and Gemini sees images in a function response only from
+    Gemini 3."""
+    names = model_identity_names(model_name, deployment_name)
+    surface = resolve_api_surface(model_provider, custom_config)
+    if surface is LlmApiSurface.OPENAI_RESPONSES or uses_anthropic_messages_route(
+        model_provider, custom_config, deployment_name or model_name
+    ):
+        return True
+    if surface is not None:
+        return False
+    if model_provider == LlmProviderNames.ANTHROPIC:
+        return True
+    if model_provider in (LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE):
+        return is_claude_model(names) or any("nova-" in n.lower() for n in names)
+    if model_provider == LlmProviderNames.VERTEX_AI:
+        return is_claude_model(names) or any(
+            (version := parse_gemini_version(n.lower().split("/")[-1])) is not None
+            and version >= _GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION
+            for n in names
+        )
+    return any(is_true_openai_model(model_provider, name) for name in names)
+
+
 def is_openai_registry_model_name(model_name: str) -> bool:
     """Name-only OpenAI-registry check, with any gateway vendor prefix removed.
 
@@ -647,9 +690,21 @@ _ANTHROPIC_THINKING_MIN_VERSION = (3, 7)
 
 _ANTHROPIC_ALWAYS_THINKING_TIERS = ("fable", "mythos")
 
+# Fine-grained tool streaming (`eager_input_streaming`) lists Claude 4.6 and
+# later; older deployments can reject the field.
+_ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION = (4, 6)
+
 _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION = (5, 5)
 
 _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION = (5, 5)
+
+_ANTHROPIC_THINKING_BINDING_MIN_VERSION = {
+    "fable": (5, 1),
+    "mythos": (5, 1),
+    "opus": (5, 5),
+    "sonnet": (5, 5),
+    "haiku": (5, 5),
+}
 
 
 def _normalize_anthropic_name(model_name: str) -> str | None:
@@ -739,6 +794,13 @@ def anthropic_identity_is_always_thinking(model_names: Sequence[str]) -> bool:
     return name is not None and anthropic_thinking_is_always_on(name)
 
 
+def anthropic_identity_streams_tool_input_eagerly(model_names: Sequence[str]) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and _anthropic_meets_version(
+        name, _ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION
+    )
+
+
 def anthropic_identity_turns_thinking_off_between_tools(
     model_names: Sequence[str],
 ) -> bool:
@@ -768,6 +830,21 @@ def anthropic_turns_thinking_off_between_tools(model_name: str) -> bool:
     )
 
 
+def anthropic_binds_thinking_to_conversation(model_name: str) -> bool:
+    """True for the models whose thinking block is valid only while the system
+    prompt, the tools and every message before it are unchanged."""
+    tier = _anthropic_tier(model_name)
+    min_version = _ANTHROPIC_THINKING_BINDING_MIN_VERSION.get(tier or "")
+    return min_version is not None and _anthropic_meets_version(model_name, min_version)
+
+
+def anthropic_identity_binds_thinking_to_conversation(
+    model_names: Sequence[str],
+) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and anthropic_binds_thinking_to_conversation(name)
+
+
 def anthropic_omits_sampling_params(model_name: str) -> bool:
     return _anthropic_meets_version(
         model_name, _ANTHROPIC_ADAPTIVE_THINKING_MIN_VERSION
@@ -792,6 +869,25 @@ def gemini_lowest_thinking_level_is_low(model_name: str) -> bool:
         return False
     version = parse_gemini_version(name)
     return version is not None and version >= _GEMINI_FLASH_NO_MINIMAL_MIN_VERSION
+
+
+# OpenRouter lists reasoning as mandatory from GLM 5.3, with "low" as the lowest
+# effort, and rejects effort "none".
+_GLM_ALWAYS_REASONING_MIN_VERSION = (5, 3)
+
+_GLM_VERSION_PATTERN = re.compile(r"(?:^|[^a-z0-9])glm-(\d+)(?:[.-](\d{1,2})(?!\d))?")
+
+
+def parse_glm_version(model_name: str) -> tuple[int, int] | None:
+    match = _GLM_VERSION_PATTERN.search(model_name.lower())
+    if match is None:
+        return None
+    return (int(match.group(1)), int(match.group(2) or 0))
+
+
+def glm_lowest_reasoning_level_is_low(model_name: str) -> bool:
+    version = parse_glm_version(model_name)
+    return version is not None and version >= _GLM_ALWAYS_REASONING_MIN_VERSION
 
 
 def model_identity_names(
@@ -892,7 +988,9 @@ def supported_reasoning_efforts(
     # A model that always thinks honors no off on any route, gateway included,
     # so offering the level would promise a saving that never arrives.
     always_thinking = anthropic_identity_is_always_thinking(model_names) or any(
-        gemini_lowest_thinking_level_is_low(name) for name in model_names
+        gemini_lowest_thinking_level_is_low(name)
+        or glm_lowest_reasoning_level_is_low(name)
+        for name in model_names
     )
     efforts = [] if always_thinking else [ReasoningEffort.OFF]
     efforts += [ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH]

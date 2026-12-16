@@ -1,4 +1,5 @@
-"""Scripted OpenAI-compatible chat-completions server for integration tests."""
+"""Scripted OpenAI-compatible chat-completions and image server for integration
+tests."""
 
 import json
 import os
@@ -29,6 +30,8 @@ _COMPLETION_ID = "chatcmpl-mock"
 _FRAGMENTS = 3
 _GATE_TIMEOUT_S = 60
 _GATE_HEARTBEAT_INTERVAL_S = 0.25
+# An 8x8 blue PNG.
+_IMAGE_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGNkYPjPgA0wYRUdtBIAy0MBD1YkjLoAAAAASUVORK5CYII="
 
 
 @dataclass
@@ -185,22 +188,26 @@ def _sse(
     reply: Reply, body: dict[str, Any], gate: threading.Event | None = None
 ) -> Iterator[str]:
     model = str(body.get("model", ""))
+
+    def hold(gate: threading.Event) -> Iterator[str]:
+        deadline = time.monotonic() + _GATE_TIMEOUT_S
+        while not gate.wait(
+            min(_GATE_HEARTBEAT_INTERVAL_S, _GATE_TIMEOUT_S)
+            if reply.heartbeat_while_paused
+            else _GATE_TIMEOUT_S
+        ):
+            if time.monotonic() >= deadline:
+                raise TimeoutError("mock LLM stream gate was not released")
+            # Whitespace reaches adapters that discard empty transport heartbeats.
+            yield _delta(model, {"content": " "})
+
     yield _delta(model, {"role": "assistant", "content": ""})
     for piece in _fragments(reply.reasoning or ""):
         yield _delta(model, {"reasoning_content": piece})
     for index, piece in enumerate(_fragments(reply.text or "")):
         yield _delta(model, {"content": piece})
         if index == 0 and gate is not None:
-            deadline = time.monotonic() + _GATE_TIMEOUT_S
-            while not gate.wait(
-                min(_GATE_HEARTBEAT_INTERVAL_S, _GATE_TIMEOUT_S)
-                if reply.heartbeat_while_paused
-                else _GATE_TIMEOUT_S
-            ):
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("mock LLM stream gate was not released")
-                # Whitespace reaches adapters that discard empty transport heartbeats.
-                yield _delta(model, {"content": " "})
+            yield from hold(gate)
     if reply.error_after_text is not None:
         error = {"message": reply.error_after_text, "type": "server_error"}
         yield f"data: {json.dumps({'error': error})}\n\n"
@@ -216,6 +223,9 @@ def _sse(
                 function = {"arguments": call_fragments[position]}
                 call_delta = {"index": index, "function": function}
                 yield _delta(model, {"tool_calls": [call_delta]})
+        # A reply without text holds after the first part of its arguments.
+        if position == 0 and gate is not None and not reply.text:
+            yield from hold(gate)
     yield _delta(model, {}, finish=_finish_reason(reply))
     if (body.get("stream_options") or {}).get("include_usage"):
         yield _chunk(model, [], usage=_usage(body, reply))
@@ -330,6 +340,18 @@ def create_app() -> FastAPI:
                 _sse(reply, body, gate), media_type="text/event-stream"
             )
         return JSONResponse(_completion(reply, body))
+
+    @app.post("/scripts/{script_id}/v1/images/generations")
+    async def image_generations(
+        script_id: str,  # noqa: ARG001
+        request: Request,
+    ) -> Response:
+        """Every script returns the same image. Image calls are not scripted."""
+        body: dict[str, Any] = await request.json()
+        image = {"b64_json": _IMAGE_B64, "revised_prompt": body.get("prompt", "")}
+        return JSONResponse(
+            {"created": int(time.time()), "data": [image] * body.get("n", 1)}
+        )
 
     return app
 

@@ -27,6 +27,7 @@ from onyx.cache.interface import CacheLockLostError
 from onyx.chat.agent import (
     ChatFeature,
     build_chat_agent,
+    chat_agent_types,
     chat_subagent_factory,
 )
 from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S
@@ -50,7 +51,6 @@ from onyx.chat.models import (
 from onyx.chat.persistence import ChatResponsePersistence
 from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.chat.presentation import ResponsePresenter, overall_stop
-from onyx.chat.prompt_utils import build_language_section
 from onyx.chat.restoration import restore_chat_agent, restore_subagent
 from onyx.chat.run_store import (
     RETRYABLE_START_ERRORS,
@@ -65,7 +65,6 @@ from onyx.chat.tool_approvals import StorelessAutoApprovals
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
     MAX_LLM_CYCLES,
-    SKIP_DEEP_RESEARCH_CLARIFICATION,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
 from onyx.db.chat_checkpoint import chat_has_checkpoint, resumable_parked_runs
@@ -75,16 +74,12 @@ from onyx.db.chat_subagents import load_chat_branch
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import record_mode_persists_content
 from onyx.db.models import User
-from onyx.deep_research.agent import DeepResearchFeature
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.models import ExtractedContextFiles
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
 from onyx.llm.factory import (
     get_auto_approval_client,
-    get_llm_token_counter,
     get_search_selection_llm,
 )
 from onyx.llm.interfaces import LLM
@@ -152,6 +147,11 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
     SkillsReadTool,
+)
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
+from onyx.tools.tool_implementations.widgets.widget_tools import (
+    ShowWidgetTool,
+    WidgetGuideTool,
 )
 from onyx.tracing.framework.create import ChatTraceMetadata, trace
 from onyx.utils.audit import (
@@ -376,6 +376,8 @@ class ChatTurnExecution:
         self._resume_deferred = False
         self._stopped_by_user = False
         self._stopped_models: set[int] = set()
+        # Models whose saved output this turn replays now.
+        self._replaying_models: set[int] = set()
         self._response_stops: dict[int, OverallStop] = {}
         self._last_refresh = self._last_stop_check = time.monotonic()
         self._deadline_at = datetime.now(timezone.utc) + timedelta(
@@ -411,20 +413,24 @@ class ChatTurnExecution:
             clear_status_then_finish()
 
     def _publish(self, packet: Packet) -> None:
-        # A resolution reports a saved outcome, such as the rejection or
-        # cancellation of a Stop, so the card shows it after the turn stops.
-        if not self.cancellation.cancelled or isinstance(
-            packet.obj, (ToolApprovalResolved, ToolQuestionResolved)
+        # After a Stop, only saved outcomes still go out: a resolution, such as
+        # the rejection or cancellation of a Stop, so the card shows it; and
+        # the replay of a resumed response with its end, which readers wait
+        # for.
+        if self.cancellation.cancelled and not isinstance(
+            packet.obj, (ToolApprovalResolved, ToolQuestionResolved, ReplayEnd)
         ):
-            self.delivery.publish(packet)
-            if isinstance(packet.obj, OverallStop):
-                with self._lock:
-                    self._stopped_models.add(packet.placement.model_index or 0)
+            with self._lock:
+                if (packet.placement.model_index or 0) not in self._replaying_models:
+                    return
+        self.delivery.publish(packet)
+        if isinstance(packet.obj, OverallStop):
+            with self._lock:
+                self._stopped_models.add(packet.placement.model_index or 0)
 
     def run(self, *, startup_error: BaseException | None = None) -> None:
-        research = self.setup.is_deep_research
         with trace(
-            "run_deep_research" if research else "chat",
+            "chat",
             group_id=str(self.setup.chat_session_id),
             metadata=ChatTraceMetadata(
                 chat_session_id=str(self.setup.chat_session_id),
@@ -745,7 +751,7 @@ class ChatTurnExecution:
                 and len(self.setup.responses) == 1
             )
 
-            def adopt_root(feature: ChatFeature | DeepResearchFeature) -> None:
+            def adopt_root(feature: ChatFeature) -> None:
                 """Adopt a new or restored root, once its run store is bound."""
                 if store is not None:
                     store.add_gated_tools(feature.application_tools)
@@ -753,15 +759,8 @@ class ChatTurnExecution:
                 persistence.tool_ids = {
                     tool.name: tool.id for tool in feature.application_tools
                 }
-                if isinstance(feature, DeepResearchFeature):
-                    if self.setup.research_tool_id is None:
-                        raise ValueError("Deep research tool configuration is missing")
-                    persistence.tool_ids[RESEARCH_AGENT_TOOL_NAME] = (
-                        self.setup.research_tool_id
-                    )
-                else:
-                    persistence.initial_citations = dict(feature.initial_citations)
-                    self._timezone = feature.timezone
+                persistence.initial_citations = dict(feature.initial_citations)
+                self._timezone = feature.timezone
 
             new_root = (
                 create_chat_agent(
@@ -777,16 +776,8 @@ class ChatTurnExecution:
             )
             if new_root is not None:
                 _, feature = new_root
-                tools = (
-                    feature.application_tools
-                    if isinstance(feature, DeepResearchFeature)
-                    else feature.configured_tools
-                )
-                attach_tool_hooks = (
-                    None
-                    if isinstance(feature, DeepResearchFeature)
-                    else feature.attach_tool_hooks
-                )
+                tools = feature.configured_tools
+                attach_tool_hooks = feature.attach_tool_hooks
                 on_root_drained = None
             else:
                 tools, sandbox, attach_tool_hooks = construct_chat_tools(
@@ -875,7 +866,13 @@ class ChatTurnExecution:
                     execution, replay = read_suspended_response_replay(
                         db_session, resumed_id
                     )
-                presenter.replay(execution.response, replay, execution.presentation)
+                with self._lock:
+                    self._replaying_models.add(index)
+                try:
+                    presenter.replay(execution.response, replay, execution.presentation)
+                finally:
+                    with self._lock:
+                        self._replaying_models.discard(index)
                 replayed = True
                 resumed = store.resume(
                     str(resumed_id),
@@ -1027,7 +1024,7 @@ def bind_run_store(
     root_response: RunStore | None,
     on_child_released: Callable[[], None] | None,
     on_root_drained: Callable[[], None] | None,
-    on_root_restored: Callable[[ChatFeature | DeepResearchFeature], None] | None = None,
+    on_root_restored: Callable[[ChatFeature], None] | None = None,
     on_root_parked: Callable[[Run], None] | None = None,
     attach_tool_hooks: ToolHookAttacher | None = None,
 ) -> tuple[ChatRunStore, AgentCoordinator]:
@@ -1081,6 +1078,7 @@ def bind_run_store(
             restore_chat_agent,
             llm=llm,
             tools=tools,
+            chat_session_id=setup.chat_session_id,
             user_identity=setup.user_identity,
             use_memories=setup.use_memories,
             on_root_drained=on_root_drained,
@@ -1094,6 +1092,14 @@ def bind_run_store(
             schedule_tools=_schedule_tools(setup, user),
             attach_tool_hooks=attach_tool_hooks,
             subagent_factory=lambda depth: chat_subagent_factory(
+                setup=setup,
+                llm=llm,
+                tools=tools,
+                inject_memories=setup.use_memories,
+                depth=depth,
+                attach_tool_hooks=attach_tool_hooks,
+            ),
+            agent_types=lambda depth: chat_agent_types(
                 setup=setup,
                 llm=llm,
                 tools=tools,
@@ -1131,8 +1137,6 @@ def host_agent_work(
     ):
         try:
             response = setup.responses[0]
-            if setup.is_deep_research:
-                raise ValueError("Agent work requires a chat agent")
             # The host restores only child agents, so no root ends the
             # sandbox turn.
             tools, _, attach_tool_hooks = construct_chat_tools(
@@ -1229,6 +1233,7 @@ def construct_chat_tools(
             file_reader_tool_config=FileReaderToolConfig(
                 user_file_ids=setup.available_files.user_file_ids,
                 chat_file_ids=setup.available_files.chat_file_ids,
+                chat_has_tool_files=setup.available_files.chat_has_tool_files,
             ),
             tool_options=setup.new_msg_req.tool_options,
             search_usage_forcing_setting=setup.search_params.search_usage,
@@ -1244,6 +1249,11 @@ def construct_chat_tools(
         # tool does.
         if not session_files_fit_in_prompt(setup.session_files):
             tools.append(ListFilesTool(setup.chat_session_id, setup.session_files))
+        # An Onyx chat session shows visuals, whatever the agent's tool
+        # selection.
+        if setup.renders_rich_answers:
+            widget_shape = WIDGET_SHAPES[llm.config.tool_family]
+            tools += [WidgetGuideTool(widget_shape), ShowWidgetTool(widget_shape)]
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
         # user's current skills.
@@ -1308,7 +1318,7 @@ def construct_chat_tools(
 
 
 def _check_before_root_start(
-    feature: ChatFeature | DeepResearchFeature, cancellation: CancellationSignal
+    feature: ChatFeature, cancellation: CancellationSignal
 ) -> None:
     """Raise when the turn was stopped before its new root starts. That agent
     does not start, so its drain does not end the sandbox turn that the
@@ -1316,7 +1326,7 @@ def _check_before_root_start(
     try:
         cancellation.check()
     except BaseException:
-        if isinstance(feature, ChatFeature) and feature.sandbox_turn is not None:
+        if feature.sandbox_turn is not None:
             feature.sandbox_turn.end()
         raise
 
@@ -1357,8 +1367,13 @@ def _attach_plugin_hooks(
             continue
         tool.plugin_hooks_attached = True
         action = tool.integration_action
-        integration_action = (action.integration_id, action.action) if action else None
-        names = claude_tool_names(tool.name, integration_action, servers.names)
+        # A hook names an MCP tool by its server and its name there.
+        integration_action = (
+            (action.integration_id, action.mcp_server_id, action.key)
+            if action
+            else None
+        )
+        names = claude_tool_names(tool.name, integration_action, servers)
         tool.argument_overrides = preset_argument_overrides(
             tool_presets(turn_hooks.hooks, names, integration_action, servers),
             argument_headers,
@@ -1398,7 +1413,7 @@ def create_chat_agent(
     auto_detect_search_filters: bool,
     *,
     with_subagents: bool,
-) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
+) -> tuple[Agent, ChatFeature]:
     """The root agent of a new response, and its feature."""
     tools, turn, attach_tool_hooks = construct_chat_tools(
         setup, user, response_index, cancellation, auto_detect_search_filters
@@ -1417,40 +1432,6 @@ def create_chat_agent(
 
     agent_id = str(setup.chat_session_id)
 
-    if setup.is_deep_research:
-        feature = DeepResearchFeature(
-            allowed_tools=tools,
-            additional_context=setup.additional_context,
-            context_files=ExtractedContextFiles(
-                file_texts=[],
-                image_files=setup.extracted_context_files.image_files,
-                use_as_search_filter=False,
-                total_token_count=sum(
-                    image.token_count
-                    for image in setup.extracted_context_files.image_files
-                ),
-                file_metadata=[],
-                uncapped_token_count=None,
-            ),
-            llm=llm,
-            token_counter=get_llm_token_counter(llm),
-            user_identity=setup.user_identity,
-            language_section=build_language_section(
-                setup.user_memory_context.user_info.language
-            ),
-            reasoning_effort=setup.reasoning_effort,
-            all_injected_file_metadata=setup.all_injected_file_metadata,
-            skip_clarification=SKIP_DEEP_RESEARCH_CLARIFICATION
-            or setup.skip_clarification,
-        )
-        return (
-            feature.agent(
-                AgentState(messages=list(setup.messages), checkpoint=setup.checkpoint),
-                agent_id=agent_id,
-                previous_run_id=setup.previous_run_id,
-            ),
-            feature,
-        )
     return build_chat_agent(
         AgentState(messages=list(setup.messages), checkpoint=setup.checkpoint),
         agent_id,

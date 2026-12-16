@@ -1,36 +1,28 @@
 @reference "#reference.css";
 
-.opal-fold-grid {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 150ms ease-out 100ms;
-}
-
-.opal-fold-content {
-  opacity: 0;
-  transition: opacity 100ms ease-in;
-}
-
-.opal-fold-grid[data-open="true"] {
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 150ms ease-out;
-}
-
-.opal-fold-content[data-open="true"] {
-  opacity: 1;
-  transition: opacity 100ms ease-out 150ms;
-}
-
+/* The fold's box: `Fold` animates its height (Web Animations API) and clips
+   what is past it. Clipped, not a scroll container, so focus or
+   scrollIntoView cannot scroll the content while the height animates. */
 .opal-fold-inner {
-  @apply overflow-hidden;
-  min-height: 0;
+  overflow: clip;
+  /* A clip does not reset a flex or grid item's automatic minimum size as a
+     scroll container does, so wide content would widen the fold past its
+     parent. */
+  min-width: 0;
 }
 
-.opal-fold-grid,
-.opal-fold-grid[data-open="true"],
-.opal-fold-content,
-.opal-fold-content[data-open="true"] {
-  @variant motion-reduce {
-    transition: none;
-  }
+/* A block formatting context, so a child's margin stays inside the content:
+   the clip keeps it hidden in a closed fold, and the measured height counts
+   it. */
+.opal-fold-content {
+  display: flow-root;
+}
+
+/* Closed from the server render on: the inline styles come only from an
+   effect, after hydration. */
+.opal-fold[data-visible="false"] .opal-fold-inner {
+  height: 0;
+}
+.opal-fold[data-visible="false"] .opal-fold-content {
+  opacity: 0;
 }

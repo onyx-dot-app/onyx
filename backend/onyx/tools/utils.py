@@ -6,7 +6,6 @@ from onyx.db.document import check_docs_exist
 from onyx.db.llm import fetch_existing_llm_providers
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.model_capabilities import find_model_obj, get_model_map
-from onyx.tools.interface import Tool
 
 
 def explicit_tool_calling_supported(model_provider: str, model_name: str) -> bool:
@@ -39,15 +38,3 @@ def is_document_search_available(db_session: Session) -> bool:
     docs_exist = check_docs_exist(db_session)
     connectors_exist = check_connectors_exist(db_session)
     return docs_exist or connectors_exist
-
-
-def generate_tools_description(tools: list[Tool]) -> str:
-    if not tools:
-        return ""
-    if len(tools) == 1:
-        return tools[0].name
-    if len(tools) == 2:
-        return f"{tools[0].name} and {tools[1].name}"
-
-    names = [tool.name for tool in tools[:-1]]
-    return ", ".join(names) + f", and {tools[-1].name}"

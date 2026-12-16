@@ -1,5 +1,10 @@
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
-import ChatUI, { ChatUIProps } from "@/sections/chat/ChatUI";
+import ChatUI, {
+  type ChatUIProps,
+  type ChatViewSource,
+} from "@/sections/chat/ChatUI";
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { preserveFailedMessages } from "@/lib/chat/settleChatSession";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -70,7 +75,6 @@ const props: ChatUIProps = {
   onMessageSelection: jest.fn(),
   stopGenerating: jest.fn(),
   onSubmit: jest.fn(async () => {}),
-  deepResearchEnabled: true,
   onResubmit: jest.fn(),
 };
 
@@ -609,8 +613,12 @@ test("only the latest answer shows its actions without hover", async () => {
         .getByText(text)
         .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
     ).getByTestId("AgentMessage/toolbar");
-  expect(toolbarOf("Earlier answer").closest(".opacity-0")).not.toBeNull();
-  expect(toolbarOf("Latest answer").closest(".opacity-0")).toBeNull();
+  expect(
+    toolbarOf("Earlier answer").closest("[data-hoverable-revealed]")
+  ).toBeNull();
+  expect(
+    toolbarOf("Latest answer").closest("[data-hoverable-revealed]")
+  ).not.toBeNull();
 });
 
 test.each([
@@ -682,7 +690,7 @@ test.each([
           .getByText(text)
           .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!
       ).getByTestId("message-time");
-      expect(time.closest(".opacity-0") === null).toBe(shown);
+      expect(time.closest("[data-hoverable-revealed]") !== null).toBe(shown);
     }
   }
 );
@@ -844,4 +852,44 @@ test("a sent message offers Edit only while the chat is idle", () => {
   expect(
     screen.queryByTestId("HumanMessage/edit-button")
   ).not.toBeInTheDocument();
+});
+
+test("a shared chat shows its own chat without the owner's controls", async () => {
+  const tree = new Map<number, Message>([
+    [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+    [2, savedAnswer(2, "First version", "Test model", false)],
+    [3, savedAnswer(3, "Second version", "Test model", false)],
+  ]);
+  const source: ChatViewSource = {
+    messages: getLatestMessageChain(tree),
+    messageTree: tree,
+    chatState: "input",
+    error: null,
+    loadError: null,
+    hasOlderMessages: false,
+  };
+  // The mode hides the controls, even where the owner's actions are given
+  render(
+    <SharedChatContext.Provider value={true}>
+      <ChatUI {...props} source={source} onEditMessage={jest.fn()} />
+    </SharedChatContext.Provider>
+  );
+  await act(async () => {});
+
+  // The source's chat, not the store's open chat
+  expect(screen.queryByText("Provider declined the request")).toBeNull();
+  expect(screen.getByText("Second version")).toBeVisible();
+  const answer = screen.getByTestId("onyx-ai-message");
+  expect(within(answer).getByTestId("AgentMessage/copy-button")).toBeTruthy();
+  // The answer's own model, as a read-only label
+  expect(within(answer).getByText("Test model")).toBeVisible();
+  for (const control of [
+    "AgentMessage/regenerate",
+    "AgentMessage/like-button",
+    "AgentMessage/dislike-button",
+    "MessageSwitcher/container",
+  ]) {
+    expect(within(answer).queryByTestId(control)).toBeNull();
+  }
+  expect(screen.queryByTestId("HumanMessage/edit-button")).toBeNull();
 });

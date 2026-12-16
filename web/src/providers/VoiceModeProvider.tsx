@@ -13,6 +13,7 @@ import { useVoiceStatus } from "@/hooks/useVoiceStatus";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
 import { stripMarkdownForTTS as cleanTextForTTS } from "@/lib/voice/utils";
 import { fetchWebSocketToken } from "@/lib/websocketToken";
+import { meterAudio, primeLevelMeter } from "@/lib/voice/levelMeter";
 
 /** WebSocket path for TTS streaming (backend-direct, used in dev) */
 const TTS_WS_PATH = "/voice/synthesize/stream";
@@ -98,6 +99,14 @@ interface VoiceModeContextType {
   registerManualTTSMuteHandler: (
     handler: ((muted: boolean) => void) | null
   ) => void;
+  /** Register the playing manual read-aloud's stop, so `stopReadAloud` can
+   *  reach it. A new read-aloud first stops the one registered before it. */
+  registerManualTTSStopHandler: (handler: () => void) => void;
+  /** Unregister a read-aloud's stop when it stops; a newer read-aloud's
+   *  stop stays. */
+  unregisterManualTTSStopHandler: (handler: () => void) => void;
+  /** Stops every read-aloud: voice mode's and a message's manual one. */
+  stopReadAloud: () => void;
 }
 
 const VoiceModeContext = createContext<VoiceModeContextType | null>(null);
@@ -166,6 +175,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const manualTTSMuteHandlerRef = useRef<((muted: boolean) => void) | null>(
     null
   );
+  const manualTTSStopHandlerRef = useRef<(() => void) | null>(null);
 
   const [audioProgress, setAudioProgress] = useState(0);
   const [totalSpokenCharCount, setTotalSpokenCharCount] = useState(0);
@@ -175,6 +185,13 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const mediaSourceRef = useRef<MediaSource | null>(null);
   const sourceBufferRef = useRef<SourceBuffer | null>(null);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
+  // Releases the live waveform's tap on the audio element.
+  const releaseMeterRef = useRef<() => void>(() => {});
+
+  // The live waveform's audio context starts on the first click or key.
+  useEffect(() => {
+    primeLevelMeter();
+  }, []);
   const audioUrlRef = useRef<string | null>(null);
   const pendingChunksRef = useRef<Uint8Array[]>([]);
   const isAppendingRef = useRef(false);
@@ -297,6 +314,8 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       URL.revokeObjectURL(audioUrlRef.current);
       audioUrlRef.current = null;
     }
+    releaseMeterRef.current();
+    releaseMeterRef.current = () => {};
     if (audioElementRef.current) {
       audioElementRef.current.pause();
       audioElementRef.current.src = "";
@@ -320,6 +339,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     audioElementRef.current = new Audio();
     audioUrlRef.current = URL.createObjectURL(mediaSourceRef.current);
     audioElementRef.current.src = audioUrlRef.current;
+    releaseMeterRef.current = meterAudio(audioElementRef.current);
 
     audioElementRef.current.onplay = () => {
       if (!isPlayingRef.current) {
@@ -596,6 +616,8 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       audioUrlRef.current = null;
     }
 
+    releaseMeterRef.current();
+    releaseMeterRef.current = () => {};
     if (audioElementRef.current) {
       audioElementRef.current.pause();
       audioElementRef.current.src = "";
@@ -985,6 +1007,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       }
       wsRef.current = null;
       connectingWsRef.current = null;
+      releaseMeterRef.current();
       if (audioElementRef.current) {
         try {
           audioElementRef.current.pause();
@@ -1003,6 +1026,21 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isAudioSyncActive = autoPlayback && (isTTSPlaying || isTTSLoading);
+
+  const registerManualTTSStopHandler = useCallback((handler: () => void) => {
+    const previous = manualTTSStopHandlerRef.current;
+    manualTTSStopHandlerRef.current = handler;
+    // Each message's button has its own player: one read-aloud at a time.
+    if (previous && previous !== handler) previous();
+  }, []);
+  const unregisterManualTTSStopHandler = useCallback((handler: () => void) => {
+    if (manualTTSStopHandlerRef.current === handler)
+      manualTTSStopHandlerRef.current = null;
+  }, []);
+  const stopReadAloud = useCallback(() => {
+    stopTTS({ manual: true });
+    manualTTSStopHandlerRef.current?.();
+  }, [stopTTS]);
 
   return (
     <VoiceModeContext.Provider
@@ -1025,6 +1063,9 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         toggleTTSMute,
         setManualTTSPlaying: setIsManualTTSPlaying,
         registerManualTTSMuteHandler,
+        registerManualTTSStopHandler,
+        unregisterManualTTSStopHandler,
+        stopReadAloud,
       }}
     >
       {children}

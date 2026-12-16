@@ -14,11 +14,13 @@ from onyx.agents.models import (
     PreparedStep,
     RunHooks,
     RunState,
+    RunStatus,
     StepInput,
     StepResult,
     ToolCallContext,
 )
 from onyx.agents.runtime import Agent, Run, RunFailed
+from onyx.agents.tool_execution import MAX_TOOL_CALLS_PER_STEP
 from onyx.agents.tools import (
     AgentTool,
     ChildRunWait,
@@ -52,6 +54,9 @@ from tests.unit.onyx.agents.fakes import (
     FakeRunStore,
     run_agent,
 )
+
+# Room for the calls and results of a step at the call limit.
+LARGE_STEP_INPUT_TOKENS = 200_000
 
 
 def scripted(*messages: AssistantMessage) -> FakeModelClient:
@@ -87,6 +92,84 @@ def echo(
         if sequential
         else ToolExecutionMode.PARALLEL,
     )
+
+
+def test_step_over_the_call_limit_gets_error_results_and_the_run_continues() -> None:
+    count = MAX_TOOL_CALLS_PER_STEP + 1
+    executed: list[str] = []
+    requests: list[GenerationRequest] = []
+    replies = iter([calls(count), answer()])
+
+    def generate(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        requests.append(request)
+        return next(replies)
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        executed.append(invocation.call_id)
+        return ToolResult(content=invocation.call_id)
+
+    agent = Agent(
+        FakeModelClient(generate, max_input_tokens=LARGE_STEP_INPUT_TOKENS),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[echo(execute)],
+    )
+    result = run_agent(agent, max_steps=2)
+
+    assert result.stop_reason == RunStatus.COMPLETE
+    assert result.output.text == "done"
+    assert not executed
+    results = [
+        message
+        for message in requests[-1].messages
+        if isinstance(message, ToolResultMessage)
+    ]
+    assert [message.tool_call_id for message in results] == [
+        str(index) for index in range(count)
+    ]
+    assert all(message.is_error for message in results)
+    assert all(
+        f"sent {count} tool calls" in message.text
+        and f"at most {MAX_TOOL_CALLS_PER_STEP} tool calls" in message.text
+        for message in results
+    )
+
+
+def test_step_at_the_call_limit_runs_its_calls() -> None:
+    agent = Agent(
+        FakeModelClient(
+            scripted(calls(MAX_TOOL_CALLS_PER_STEP), answer()).reply,
+            max_input_tokens=LARGE_STEP_INPUT_TOKENS,
+        ),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[echo()],
+    )
+    runs: list[Run] = []
+    run_agent(agent, runs=runs, max_steps=2)
+
+    snapshot = runs[-1].snapshot()
+    assert snapshot is not None
+    results = [
+        message
+        for message in snapshot.messages
+        if isinstance(message, ToolResultMessage)
+    ]
+    assert [(message.text, message.is_error) for message in results] == [
+        (str(index), False) for index in range(MAX_TOOL_CALLS_PER_STEP)
+    ]
+
+
+def test_step_limit_ends_a_model_that_stays_over_the_call_limit() -> None:
+    agent = Agent(
+        FakeModelClient(
+            lambda _request, _signal: calls(MAX_TOOL_CALLS_PER_STEP + 1),
+            max_input_tokens=LARGE_STEP_INPUT_TOKENS,
+        ),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[echo()],
+    )
+    assert run_agent(agent, max_steps=3).stop_reason == RunStatus.LIMIT
 
 
 def test_parallel_tool_completes_before_an_earlier_blocked_call() -> None:

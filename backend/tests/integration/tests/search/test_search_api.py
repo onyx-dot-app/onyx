@@ -56,7 +56,6 @@ def test_basic_search_returns_results(
     # The route in the text keeps each run's document unique in the shared index.
     doc_content = _unique(f"search api integration test document {route}")
     doc = DocumentManager.seed_doc_with_content(cc_pair, doc_content, api_key)
-    DocumentManager.wait_until_searchable([doc_content], admin_user)
 
     resp = client.post(
         f"{API_SERVER_URL}{route}",
@@ -88,9 +87,6 @@ def test_document_set_filtering(
     excluded_content = f"{shared_phrase} excluded"
     DocumentManager.seed_doc_with_content(cc_pair_in, included_content, api_key)
     DocumentManager.seed_doc_with_content(cc_pair_out, excluded_content, api_key)
-    DocumentManager.wait_until_searchable(
-        [included_content, excluded_content], admin_user
-    )
 
     doc_set = DocumentSetManager.create(
         cc_pair_ids=[cc_pair_in.id],
@@ -138,7 +134,6 @@ def test_acl_enforcement(
 
     doc_content = _unique("restricted acl search document")
     DocumentManager.seed_doc_with_content(restricted_cc_pair, doc_content, api_key)
-    DocumentManager.wait_until_searchable([doc_content], privileged_user)
 
     allowed_resp = _search(doc_content, privileged_user)
     assert allowed_resp.status_code == 200
@@ -169,9 +164,6 @@ def test_persona_scoped_search(
     excluded_content = f"{shared_phrase} out of scope"
     DocumentManager.seed_doc_with_content(cc_pair_in, included_content, api_key)
     DocumentManager.seed_doc_with_content(cc_pair_out, excluded_content, api_key)
-    DocumentManager.wait_until_searchable(
-        [included_content, excluded_content], admin_user
-    )
 
     doc_set = DocumentSetManager.create(
         cc_pair_ids=[cc_pair_in.id],
@@ -220,7 +212,6 @@ def test_read_search_scoped_pat_can_search(
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     doc_content = _unique("scoped pat search api document")
     doc = DocumentManager.seed_doc_with_content(cc_pair, doc_content, api_key)
-    DocumentManager.wait_until_searchable([doc_content], admin_user)
 
     raw_token = PATManager.create_scoped(
         name="search-scoped-pat",

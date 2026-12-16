@@ -2,19 +2,9 @@
 
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown } from "@opal/components";
-import { useScreenSize } from "@opal/hooks";
-import {
-  SvgEdit,
-  SvgMoreHorizontal,
-  SvgPauseCircle,
-  SvgPlayCircle,
-  SvgTrash,
-  SvgZap,
-} from "@opal/icons";
+import { SvgPauseCircle, SvgPlayCircle } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import TaskActionPoliciesSummary from "@/sections/scheduledTasks/TaskActionPoliciesSummary";
-import TaskIntegrationAlert from "@/sections/scheduledTasks/TaskIntegrationAlert";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import {
   TASK_REFRESH_INTERVAL_MS,
@@ -48,8 +38,8 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   const t = useTranslations("scheduledTasks.detail");
   const tActions = useTranslations("scheduledTasks.actions");
   const tStatus = useTranslations("scheduledTasks");
+  const headerCopy = useTranslations("customize.detail.header");
   const navigation = useNavigation();
-  const { isMobile } = useScreenSize();
   const searchParams = useSearchParams();
   const timeFormat = useScheduledTaskFormat();
   const tasksCrumb = useTasksCrumb();
@@ -131,7 +121,6 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
           : undefined
       }
       description={schedule}
-      status={task && <TaskIntegrationAlert task={task} />}
       loading={isLoading}
       notFound={notFound ? t("notFound") : false}
       error={!notFound && error && !task ? t("loadFailed") : false}
@@ -143,74 +132,44 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
           scroll: false,
         })
       }
-      actions={
-        task
-          ? [
-              <Button
-                key="run"
-                icon={SvgZap}
-                prominence="secondary"
-                disabled={actions.busy}
-                onClick={actions.runNow}
-                data-testid="run-scheduled-task-now"
-                aria-label={isMobile ? tActions("runNow") : undefined}
-                tooltip={isMobile ? tActions("runNow") : undefined}
-              >
-                {isMobile ? undefined : tActions("runNow")}
-              </Button>,
-              <Button
-                key="edit"
-                icon={SvgEdit}
-                prominence="secondary"
-                aria-label={isMobile ? tActions("edit") : undefined}
-                tooltip={isMobile ? tActions("edit") : undefined}
-                {...navigation.linkTo(editScheduledTaskHref(task.id))}
-              >
-                {isMobile ? undefined : tActions("edit")}
-              </Button>,
-              <Dropdown key="menu" align="end">
-                <Dropdown.Trigger asChild>
-                  <Button
-                    prominence="tertiary"
-                    icon={SvgMoreHorizontal}
-                    aria-label={t("menu")}
-                    tooltip={t("menu")}
-                  />
-                </Dropdown.Trigger>
-                <Dropdown.Data
-                  label={t("menu")}
-                  items={[
-                    ...(task.status === "COMPLETED"
-                      ? []
-                      : [
-                          {
-                            kind: "action" as const,
-                            id: "status",
-                            icon:
-                              task.status === "ACTIVE"
-                                ? SvgPauseCircle
-                                : SvgPlayCircle,
-                            title: tActions(
-                              task.status === "ACTIVE" ? "pause" : "resume"
-                            ),
-                            disabled: actions.busy,
-                            onSelect: actions.toggleStatus,
-                          },
-                        ]),
+      header={
+        task && {
+          edit: {
+            label: headerCopy("edit", { kind: "automation" }),
+            href: editScheduledTaskHref(task.id),
+          },
+          remove: {
+            label: headerCopy("delete", { kind: "automation" }),
+            disabled: actions.busy,
+            onClick: actions.requestDelete,
+          },
+          overflow: {
+            label: t("menu"),
+            items:
+              task.status === "COMPLETED"
+                ? []
+                : [
                     {
                       kind: "action",
-                      id: "delete",
-                      icon: SvgTrash,
-                      title: tActions("delete"),
-                      danger: true,
+                      id: "status",
+                      icon:
+                        task.status === "ACTIVE"
+                          ? SvgPauseCircle
+                          : SvgPlayCircle,
+                      title: tActions(
+                        task.status === "ACTIVE" ? "pause" : "resume"
+                      ),
                       disabled: actions.busy,
-                      onSelect: actions.requestDelete,
+                      onSelect: actions.toggleStatus,
                     },
-                  ]}
-                />
-              </Dropdown>,
-            ]
-          : undefined
+                  ],
+          },
+          secondary: {
+            label: tActions("runNow"),
+            disabled: actions.busy,
+            onClick: actions.runNow,
+          },
+        }
       }
     >
       {actions.modal}

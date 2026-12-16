@@ -5,13 +5,14 @@ from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, wait
 from datetime import datetime, timedelta, timezone
 from typing import IO
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 from uuid import UUID, uuid4
 
 import pytest
 from pydantic_core import to_json
 
 from onyx.agents.models import ToolResultContext
+from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
@@ -33,7 +34,13 @@ from onyx.tools.constants import (
     EXECUTE_CODE_TOOL_NAME,
     OPEN_URL_TOOL_NAME,
 )
-from onyx.tools.models import SearchResult, SearchResults
+from onyx.tools.models import (
+    CustomToolCallSummary,
+    SearchResult,
+    SearchResults,
+    ToolContext,
+    ToolResultFile,
+)
 from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.code_mode.prompt import (
     format_content,
@@ -61,6 +68,9 @@ from onyx.tools.tool_implementations.sandbox.spill import (
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.tools.tool_implementations.utils import truncation_marker
+from onyx.tools.tool_implementations.widgets.models import WIDGET_MODULES
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
+from onyx.tools.tool_implementations.widgets.widget_tools import WidgetGuideTool
 
 _START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -309,6 +319,29 @@ def test_a_bounded_library_result_past_the_steps_budget_stays_whole(
     assert turn.files == {}
 
 
+@pytest.mark.parametrize("family", list(ToolFamily))
+def test_the_widget_guide_with_every_module_reaches_the_model_whole(
+    turn: _FakeVMTurn, family: ToolFamily
+) -> None:
+    shape = WIDGET_SHAPES[family]
+    guide = WidgetGuideTool(shape).run(
+        ToolInvocation(
+            call_id="call",
+            arguments={"modules": list(WIDGET_MODULES)},
+            cancellation=CancellationSignal(),
+            update=lambda _progress: None,
+        ),
+        Mock(spec=ToolContext),
+    )
+    assert isinstance(guide, ToolResult)
+    assert len(guide.content) > spill.RESULT_MAX_CHARS
+
+    result = _spill(turn, guide, name=shape.guide_name)
+
+    assert result.content == guide.content
+    assert turn.files == {}
+
+
 def test_a_large_result_goes_to_the_chat_directory_with_a_preview(
     turn: _FakeVMTurn,
 ) -> None:
@@ -324,6 +357,24 @@ def test_a_large_result_goes_to_the_chat_directory_with_a_preview(
     )
     assert f"Preview (last 1,000 characters):\n{'t' * 1_000}\n" in result.content
     assert result.content.endswith("</persisted-output>")
+
+
+def test_a_spilled_mcp_result_keeps_its_files(turn: _FakeVMTurn) -> None:
+    files = [ToolResultFile(file_id="file-1", name="chart.png", mime_type="image/png")]
+    text = "x" * 60_000
+    details = CustomToolCallSummary(
+        tool_name="mcp__charts",
+        response_type="json",
+        tool_result={"tool_result": text},
+        files=files,
+    )
+
+    result = _spill(turn, ToolResult(content=text, details=details))
+
+    assert result.content.startswith("<persisted-output")
+    assert isinstance(result.details, CustomToolCallSummary)
+    assert result.details.tool_result is None
+    assert result.details.files == files
 
 
 def test_a_result_over_the_byte_limit_saves_a_utf8_prefix(

@@ -21,8 +21,11 @@
   @apply bg-background-neutral-00 border border-border-02;
 }
 
-.opal-checkbox-surface[data-state="unchecked"]:hover:not([data-disabled]) {
-  @apply border-border-03;
+.opal-checkbox-surface[data-state="unchecked"]:hover:not([data-disabled]),
+.opal-checkbox-surface[data-state="unchecked"][data-interaction="hover"]:not(
+  [data-disabled]
+) {
+  @apply border-border-03 bg-background-tint-03;
 }
 
 .opal-checkbox-surface[data-state="unchecked"]:focus-visible:not(
@@ -37,7 +40,13 @@
 }
 
 .opal-checkbox-surface[data-state="checked"]:hover:not([data-disabled]),
-.opal-checkbox-surface[data-state="indeterminate"]:hover:not([data-disabled]) {
+.opal-checkbox-surface[data-state="indeterminate"]:hover:not([data-disabled]),
+.opal-checkbox-surface[data-state="checked"][data-interaction="hover"]:not(
+  [data-disabled]
+),
+.opal-checkbox-surface[data-state="indeterminate"][data-interaction="hover"]:not(
+  [data-disabled]
+) {
   @apply bg-action-selection-04;
 }
 

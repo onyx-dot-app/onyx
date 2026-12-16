@@ -2,15 +2,23 @@
 
 import pytest
 
-from onyx.chat.models import PersonaPromptConfig, PromptMetadata
+from onyx.chat.models import PersonaPromptConfig, PromptMetadata, StepReplay
 from onyx.chat.prompt_formatting import prompt_metadata
-from onyx.chat.prompt_utils import build_chat_prompt, prepare_prompt
+from onyx.chat.prompt_utils import (
+    build_chat_prompt,
+    build_step_context,
+    prepare_prompt,
+)
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
+from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     Message,
     SystemMessage,
+    TextContent,
+    ThinkingBlock,
+    ThinkingContent,
     ToolResultMessage,
     UserMessage,
 )
@@ -109,7 +117,6 @@ def test_citation_results_do_not_change_prompt_prefix(
             results=results,
             previous_results=results,
             is_last_step=False,
-            tool_family=ToolFamily.OPENAI,
         )
         for results in ([], [result])
     ]
@@ -204,12 +211,16 @@ def test_followup_preserves_complete_prefix_with_project_text_and_images() -> No
     "model_name, family",
     [("claude-haiku-4-5", ToolFamily.CLAUDE), ("gpt-6-luna", ToolFamily.OPENAI)],
 )
-def test_memory_section_is_a_user_message_for_claude_only(
+def test_memory_section_stays_out_of_the_users_turn(
     model_name: str, family: ToolFamily, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Claude models get the user details and MEMORY.md in a user message
-    after the system prompt, as Claude Code gives MEMORY.md; other models get
-    them in the system prompt. Either way they are in the cacheable prefix."""
+    """The user details and MEMORY.md are a system message for every model.
+    Anthropic joins consecutive user messages into one turn, so a memory user
+    message joined the user's first question and Claude read the question as
+    a line of the memory. The memory stays in the cacheable prefix, and the
+    head breakpoint still caches the base prompt across users."""
+    from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+
     from onyx.context.models import UserInfo, UserMemoryContext
     from onyx.llm.interfaces import LLMConfig
     from onyx.llm.model_request import SystemMessage as ProviderSystemMessage
@@ -246,12 +257,9 @@ def test_memory_section_is_a_user_message_for_claude_only(
         results=[],
         previous_results=[],
         is_last_step=False,
-        tool_family=config.tool_family,
     )
     user_info = prompt.user_info_prompt
-    assert user_info is not None and "- Keeps bees" in user_info.text
-    claude = family is ToolFamily.CLAUDE
-    assert isinstance(user_info, UserMessage if claude else SystemMessage)
+    assert isinstance(user_info, SystemMessage) and "- Keeps bees" in user_info.text
 
     prepared = prepare_prompt(
         [UserMessage(content="Question")],
@@ -276,23 +284,114 @@ def test_memory_section_is_a_user_message_for_claude_only(
     messages, _stats = prepare_request_messages(
         GenerationRequest(messages=prepared), config
     )
-    if claude:
-        # The skills catalog and agent role stay system messages; LiteLLM
-        # moves them into Anthropic's system block. The head breakpoint
-        # caches the base prompt across users.
-        assert [type(message) for message in messages] == [
-            ProviderSystemMessage,
-            ProviderUserMessage,
-            ProviderSystemMessage,
-            ProviderSystemMessage,
-            ProviderUserMessage,
-        ]
-        assert "- Keeps bees" not in str(messages[0].content)
-        assert "- Keeps bees" in str(messages[1].content)
-        assert messages[0].cache_control == {"type": "ephemeral"}
-    else:
+    if family is ToolFamily.OPENAI:
         assert [type(message) for message in messages] == [
             ProviderSystemMessage,
             ProviderUserMessage,
         ]
         assert "- Keeps bees" in str(messages[0].content)
+        return
+
+    assert "- Keeps bees" not in str(messages[0].content)
+    assert messages[0].cache_control == {"type": "ephemeral"}
+    request = AnthropicConfig().transform_request(
+        model=model_name,
+        messages=[
+            message.model_dump(mode="json", exclude_none=True) for message in messages
+        ],
+        optional_params={"max_tokens": 1},
+        litellm_params={},
+        headers={},
+    )
+    turns = request["messages"]
+    assert [turn["role"] for turn in turns] == ["user"]
+    assert [block["text"] for block in turns[0]["content"]] == ["Question"]
+    assert any("- Keeps bees" in block["text"] for block in request["system"])
+
+
+def test_thinking_model_keeps_each_step_context_in_place() -> None:
+    config = LLMConfig(
+        model_provider="anthropic",
+        model_name="claude-fable-5-2",
+        temperature=0,
+        max_input_tokens=200_000,
+    )
+
+    def thinking(text: str) -> ThinkingContent:
+        return ThinkingContent(
+            text="", blocks=[ThinkingBlock(thinking="", signature=text)]
+        )
+
+    def reminder(text: str) -> list[Message]:
+        return build_step_context(
+            [],
+            reminder_message=UserMessage(
+                content=text, metadata=PromptMetadata(is_reminder=True)
+            ),
+            context_files=None,
+            token_counter=len,
+        )
+
+    def assemble(
+        messages: list[Message],
+        step_context: list[Message],
+        earlier: dict[str, list[Message]],
+        history_length: int | None = None,
+    ) -> list[tuple[str, str]]:
+        prepared = prepare_prompt(
+            messages,
+            system_prompt=SystemMessage(content="System"),
+            custom_agent_prompt=None,
+            reminder_message=None,
+            context_files=None,
+            token_counter=len,
+            search_passage_cache={},
+            llm_config=config,
+            step_replay=StepReplay(
+                history_length=len(messages)
+                if history_length is None
+                else history_length,
+                context=step_context,
+                earlier_context=earlier,
+                thinking_ids=frozenset(earlier),
+            ),
+        )
+        return [
+            (message.role, message.model_dump_json(include={"content"}))
+            for message in prepared
+        ]
+
+    earlier_turn = AssistantMessage(
+        id="earlier-run:0",
+        content=[thinking("earlier"), TextContent(text="Earlier answer")],
+    )
+    turn: list[Message] = [UserMessage(content="Earlier question"), earlier_turn]
+    turn.append(UserMessage(content="Question"))
+    first_context = reminder("First reminder")
+    first = assemble(turn, first_context, {})
+    step = AssistantMessage(
+        id="run:0", content=[thinking("first step"), TextContent(text="Checking")]
+    )
+    second = assemble(
+        [*turn, step, ToolResultMessage(tool_call_id="c", tool_name="t", content="R")],
+        reminder("Second reminder"),
+        {"run:0": first_context},
+    )
+
+    # Everything sent before a step's thinking is resent unchanged.
+    assert second[: len(first)] == first
+    assert "First reminder" in second[len(first) - 1][1]
+    assert "first step" in second[len(first)][1]
+    # An earlier turn's thinking went with context history no longer holds.
+    assert all('earlier"' not in content for _, content in first)
+    assert any("Earlier answer" in content for _, content in first)
+
+    # A compacted history no longer matches the context, so no thinking is sent.
+    compacted = assemble(
+        [UserMessage(content="Question"), step],
+        reminder("Second reminder"),
+        {"run:0": first_context},
+        history_length=6,
+    )
+    assert all("first step" not in content for _, content in compacted)
+    assert all("First reminder" not in content for _, content in compacted)

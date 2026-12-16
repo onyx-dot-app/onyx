@@ -93,6 +93,26 @@ test("a Files reload that ends after a newer chat load keeps the newer list", as
   expect(listedIds()).toEqual(["v2"]);
 });
 
+test("a page reload publishes the tree and approvals version together", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockResolvedValue(
+      new Response(JSON.stringify({ ...page([]), approvals_version: "v1" }))
+    );
+  const versions: (string | undefined)[] = [];
+  const unsubscribe = useChatSessionStore.subscribe((state, previous) => {
+    const session = state.sessions.get(SESSION_ID);
+    if (session?.messageTree !== previous.sessions.get(SESSION_ID)?.messageTree)
+      versions.push(session?.approvalsVersion);
+  });
+  try {
+    await reloadLatestChatPage(SESSION_ID);
+    expect(versions).toEqual(["v1"]);
+  } finally {
+    unsubscribe();
+  }
+});
+
 test("a chat load that ends after a newer Files reload keeps the newer list", async () => {
   const stale = Promise.withResolvers<Response>();
   jest.spyOn(global, "fetch").mockReturnValue(stale.promise);

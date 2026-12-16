@@ -43,6 +43,7 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     CodeModeShape,
 )
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
+from onyx.tools.tool_implementations.mcp.file_references import ImageResolver
 
 RESTORED_RUNNING_MESSAGE = (
     "Execution was interrupted before it finished and was not run again. Its tool "
@@ -327,11 +328,14 @@ class WaitCodeTool(Tool):
 
 
 def with_code_mode(
-    tools: list[Tool], shape: CodeModeShape
+    tools: list[Tool],
+    shape: CodeModeShape,
+    image_resolver: ImageResolver | None = None,
 ) -> tuple[list[Tool], CodeCells | None]:
     """Offer each tool as its `code_mode_exposure` declares: DIRECT tools stay
     direct, the others become Python functions inside programs of the shape's
-    run tool.
+    run tool. Programs show the images that `image_resolver` reads with
+    image().
 
     The run and wait tools share the returned cells of each run; None when no
     tool is a function. Raises ValueError for a tool that waits for child runs
@@ -351,7 +355,7 @@ def with_code_mode(
     ]
     if not inner:
         return tools, None
-    cells = CodeCells(shape)
+    cells = CodeCells(shape, image_resolver)
     code_tool = CodeModeTool(inner, cells=cells, limits=SandboxLimits())
     return [
         *(tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT),

@@ -1,3 +1,9 @@
+/* BlockLoader */
+export {
+  BlockLoader,
+  type BlockLoaderProps,
+} from "@opal/loaders/block-loader/components";
+
 /* CardLoader */
 export {
   CardLoader,

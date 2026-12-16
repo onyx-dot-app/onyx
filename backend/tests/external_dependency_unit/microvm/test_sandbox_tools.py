@@ -14,7 +14,7 @@ from collections.abc import Callable, Generator, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from typing import Any
-from unittest.mock import ANY, MagicMock, call, patch
+from unittest.mock import ANY, MagicMock, call
 from uuid import UUID, uuid4
 
 import pytest
@@ -76,7 +76,6 @@ from onyx.db.enums import (
     ApprovalDecision,
     ChatSessionSharedStatus,
     IncognitoRecordMode,
-    PluginInstallationPolicy,
     SandboxStatus,
     UserFileStatus,
 )
@@ -106,7 +105,6 @@ from onyx.db.search_settings import get_current_search_settings
 from onyx.db.skill import delete_skill
 from onyx.db.tools import get_builtin_tool
 from onyx.db.users import fetch_user_by_id
-from onyx.deep_research.agent import DeepResearchFeature
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -283,13 +281,11 @@ from tests.external_dependency_unit.code_mode_helpers import (
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.craft.db_helpers import make_chat_custom_skill
-from tests.external_dependency_unit.db.test_chat_tool_options import (
-    ResearchCapableModel,
-)
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_mcp_integration,
+    stored_action_id,
 )
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
@@ -312,7 +308,7 @@ from tests.external_dependency_unit.mock_search_provider import (
     use_mock_web_provider,
 )
 from tests.unit.onyx.agents.fakes import ScriptedLLM
-from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
+from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, FakeTool
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
@@ -702,18 +698,19 @@ def test_a_program_call_whose_saved_output_is_cut_is_marked_truncated(
 
 
 @pytest.fixture
-def gated_integration(db_session: Session) -> Generator[int, None, None]:
+def gated_integration(
+    db_session: Session, chat: SandboxChat
+) -> Generator[tuple[int, int], None, None]:
+    """The integration id and the id of its `ACTION`."""
     integration, _ = make_mcp_integration(
         db_session,
         server_url="https://example.com/mcp",
         name=f"sandbox_gate_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[chat.user.id])
     integration_id = integration.id
-    yield integration_id
+    yield integration_id, stored_action_id(db_session, integration_id, ACTION)
     assert chat_turn_work.wait_idle(timeout=30)
     delete_integrations(db_session, [integration_id])
 
@@ -724,11 +721,11 @@ def test_a_turn_that_parks_for_approval_and_its_resumed_root_each_end_the_turn(
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     chat: SandboxChat,
-    gated_integration: int,
+    gated_integration: tuple[int, int],
 ) -> None:
     ended = _ended_turns(monkeypatch, sandbox)
     sent: list[str] = []
-    gated = _gated(gated_integration, sent)
+    gated = _gated(*gated_integration, sent)
     real_construct_tools = construct_tools
 
     def with_gated_tool(**kwargs: Any) -> list[Tool]:
@@ -2143,12 +2140,12 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
     enabled: bool,
 ) -> None:
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: enabled)
-    built: list[tuple[Agent, ChatFeature | DeepResearchFeature]] = []
+    built: list[tuple[Agent, ChatFeature]] = []
     create_chat_agent = execution.create_chat_agent
 
     def recorded_create_chat_agent(
         *args: Any, **kwargs: Any
-    ) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
+    ) -> tuple[Agent, ChatFeature]:
         created = create_chat_agent(*args, **kwargs)
         built.append(created)
         return created
@@ -2190,41 +2187,6 @@ def test_every_agent_gets_the_sandbox_tools_when_harness_sandboxes_run(
         else:
             assert tools == []
             assert agent.on_drained is None
-
-
-@pytest.mark.usefixtures("node", "sandbox")
-def test_a_deep_research_turn_offers_no_sandbox(
-    db_session: Session, user: User
-) -> None:
-    chat_session_id = create_chat_session(
-        db_session, "research", user.id, persona_id=DEFAULT_PERSONA_ID
-    ).id
-    with (
-        patch(
-            "onyx.chat.process_message.get_llm_for_persona",
-            return_value=ResearchCapableModel(),
-        ),
-        patch("onyx.chat.process_message.check_llm_cost_limit_for_provider"),
-    ):
-        setup = process_message.prepare_chat_turn(
-            SendMessageRequest(
-                message="Research the market",
-                chat_session_id=chat_session_id,
-                deep_research=True,
-            ),
-            user,
-            llm_overrides=None,
-        )
-    try:
-        assert not setup.sandbox_tools
-        agent, feature = execution.create_chat_agent(
-            setup, user, 0, CancellationSignal(), False, with_subagents=False
-        )
-    finally:
-        setup.admission.release()
-    assert isinstance(feature, DeepResearchFeature)
-    assert not {tool.name for tool in feature.application_tools} & SANDBOX_NAMES
-    assert agent.on_drained is None
 
 
 def test_concurrent_first_calls_create_one_terminated_sandbox_row(
@@ -3390,11 +3352,11 @@ def test_a_parked_response_lists_its_published_file_once_and_a_chat_delete_delet
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     chat: SandboxChat,
-    gated_integration: int,
+    gated_integration: tuple[int, int],
     resume: bool,
 ) -> None:
     sandbox.write_file(chat.ref(db_session), "report.md", b"# Report\n")
-    gated = _gated(gated_integration, [])
+    gated = _gated(*gated_integration, [])
     real_construct_tools = construct_tools
 
     def with_gated_tool(**kwargs: Any) -> list[Tool]:
@@ -3481,11 +3443,17 @@ def test_a_publish_of_too_many_files_publishes_none(
     assert _published_records(db_session, tools.ref.session_id) == []
 
 
-def _offer_mcp_tool(
-    monkeypatch: pytest.MonkeyPatch, name: str, text: Callable[[str], str]
-) -> None:
-    """Add to the turn's tools an MCP tool whose result for a call is
-    `text(call_id)`, in the shape of MCPTool's results."""
+def _offer_result_tool(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    text: Callable[[str], str],
+    *,
+    builtin: bool = False,
+) -> str:
+    """Add to the turn's tools a tool whose result for a call is
+    `text(call_id)`, in the shape of MCPTool's results: an MCP tool, or with
+    `builtin` a tool that the model calls by `name` itself. Returns the name
+    that the model calls the tool by."""
 
     def run(invocation: ToolInvocation, _context: ToolContext) -> ToolResult:
         value: dict[str, JsonValue] = {"tool_result": text(invocation.call_id)}
@@ -3496,12 +3464,18 @@ def _offer_mcp_tool(
             ),
         )
 
-    tool = FakeMCPTool(name, run, {"type": "object", "properties": {}})
+    parameters: dict[str, JsonValue] = {"type": "object", "properties": {}}
+    tool: Tool = (
+        FakeTool(name, run, parameters=parameters)
+        if builtin
+        else FakeMCPTool(name, run, parameters)
+    )
     real_construct_tools = construct_tools
     monkeypatch.setattr(
         "onyx.chat.execution.construct_tools",
         lambda **kwargs: [*real_construct_tools(**kwargs), tool],
     )
+    return tool.name
 
 
 def _calls_step(name: str, call_ids: Sequence[str]) -> Delta:
@@ -3580,8 +3554,8 @@ def test_a_large_mcp_result_spills_to_the_vm_and_the_history_keeps_the_preview(
     node: RunningFakeAgent,
     chat: SandboxChat,
 ) -> None:
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     parts = chat.send(llm)
 
     full = json.dumps({"tool_result": _big("big")})
@@ -3628,9 +3602,9 @@ def test_results_after_the_step_budget_is_used_up_spill(
     def text(call_id: str) -> str:
         return call_id + "x" * 45_000
 
-    _offer_mcp_tool(monkeypatch, "fetch_page", text)
+    fetch_page = _offer_result_tool(monkeypatch, "fetch_page", text)
     call_ids = [f"page{index}" for index in range(5)]
-    llm = ChatLLM([_calls_step("fetch_page", call_ids), Delta(content="Done.")])
+    llm = ChatLLM([_calls_step(fetch_page, call_ids), Delta(content="Done.")])
     chat.send(llm)
 
     shown = {call_id: last_tool_text(llm, call_id) for call_id in call_ids}
@@ -3659,8 +3633,8 @@ def test_a_large_result_that_the_vm_cannot_take_keeps_its_head_and_tail(
     node.agent.write_failures[ANY_PATH] = WriteFailure(
         SandboxDaemonErrorReason.INTERNAL
     )
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     chat.send(llm)
 
     full = json.dumps({"tool_result": _big("big")})
@@ -3688,7 +3662,7 @@ def test_a_large_citeable_tool_result_stays_whole(
     chat: SandboxChat,
     name: str,
 ) -> None:
-    _offer_mcp_tool(monkeypatch, name, _big)
+    _offer_result_tool(monkeypatch, name, _big, builtin=True)
     llm = ChatLLM([tool_step(name, "found", {}), Delta(content="Done.")])
     chat.send(llm)
 
@@ -4068,8 +4042,8 @@ def test_a_chat_without_a_sandbox_keeps_a_large_result_whole(
     chat: SandboxChat,
 ) -> None:
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: False)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
-    llm = ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
+    llm = ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")])
     chat.send(llm)
 
     value = {"tool_result": _big("big")}
@@ -4150,7 +4124,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
     steps: list[Delta],
 ) -> None:
     monkeypatch.setattr(purge, "HARNESS_SANDBOX_CONFIGURED", True)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
     chats = [
         SandboxChat(
             user=user,
@@ -4164,7 +4138,7 @@ def test_a_chat_purge_deletes_only_its_own_spilled_results(
     for chat in chats:
         chat.send(
             ChatLLM(
-                [*steps, tool_step("fetch_report", "big", {}), Delta(content="Done.")]
+                [*steps, tool_step(fetch_report, "big", {}), Delta(content="Done.")]
             )
         )
     ref = chats[0].ref(db_session)
@@ -4190,7 +4164,7 @@ def test_the_oldest_spilled_results_of_any_chat_go_past_the_vm_limit(
 ) -> None:
     # Two results of about 60,000 bytes do not fit.
     monkeypatch.setattr(spill, "TOOL_RESULTS_MAX_BYTES", 100_000)
-    _offer_mcp_tool(monkeypatch, "fetch_report", _big)
+    fetch_report = _offer_result_tool(monkeypatch, "fetch_report", _big)
     chats = [
         SandboxChat(
             user=user,
@@ -4208,9 +4182,7 @@ def test_the_oldest_spilled_results_of_any_chat_go_past_the_vm_limit(
         return [path for path in _spills(node, ref) if path.startswith(prefix)]
 
     for chat in chats:
-        chat.send(
-            ChatLLM([tool_step("fetch_report", "big", {}), Delta(content="Done.")])
-        )
+        chat.send(ChatLLM([tool_step(fetch_report, "big", {}), Delta(content="Done.")]))
         # Eviction runs after the write returns.
         _wait_until(lambda: sum(map(len, _spills(node, ref).values())) <= 100_000)
 

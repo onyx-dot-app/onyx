@@ -508,4 +508,23 @@ describe("AgentTimeline while a tool call waits for the user", () => {
       expect(screen.getByText(label)).toBeVisible();
     }
   );
+
+  it("insets the waiting run card once inside the hoisted step cards", () => {
+    render(
+      <AgentTimeline
+        turnGroups={parallelTurn}
+        chatState={{ agent }}
+        hasDisplayContent={false}
+        awaitingUser="approval"
+      />
+    );
+
+    const insets = document.querySelectorAll(
+      ".ps-\\(--timeline-agent-message-padding-left\\)"
+    );
+    const label = screen.getByText("Waiting for your approval...");
+    expect(
+      Array.from(insets).filter((inset) => inset.contains(label))
+    ).toHaveLength(1);
+  });
 });

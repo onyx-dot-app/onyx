@@ -14,9 +14,13 @@ from onyx.auth.scoped_permissions import assert_within_scope, within_scope
 from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
 from onyx.db.constants import SLACK_BOT_PERSONA_PREFIX
 from onyx.db.document_access import get_accessible_documents_by_ids
-from onyx.db.document_set import filter_document_set_ids_by_user_access
+from onyx.db.document_set import (
+    DOCUMENT_SET_SUMMARY_LOADS,
+    filter_document_set_ids_by_user_access,
+)
 from onyx.db.enums import (
     AccountType,
+    LinkValue,
     Permission,
     PermissionAuthority,
     PersonaSharePermission,
@@ -26,17 +30,15 @@ from onyx.db.hierarchy import filter_accessible_hierarchy_node_ids
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     legacy_tool_integration_links,
-    list_persona_integration_links,
     list_persona_integration_snapshots,
+    list_persona_link_settings,
     list_persona_mcp_tools,
     list_persona_openapi_tools,
     write_persona_integration_links__no_commit,
 )
 from onyx.db.models import (
-    ConnectorCredentialPair,
     Document,
     DocumentSet,
-    FederatedConnector__DocumentSet,
     HierarchyNode,
     Integration,
     Persona,
@@ -52,6 +54,7 @@ from onyx.db.models import (
     UserGroup,
 )
 from onyx.db.notification import create_notification
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_sharing import (
     get_persona_access_level,
     get_user_group_ids_for_user,
@@ -64,7 +67,8 @@ from onyx.db.scoped_permissions import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.models import ActionSettings, LinkValue, PersonaIntegrationLink
+from onyx.integrations.models import PersonaIntegrationLink
+from onyx.prompts.chat_prompts import DEFAULT_SYSTEM_PROMPT
 from onyx.server.features.persona.models import (
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
@@ -698,7 +702,9 @@ def create_update_persona(
         select(Persona)
         .where(Persona.id == persona.id)
         .options(
-            selectinload(Persona.user_shares).selectinload(Persona__User.user),
+            selectinload(Persona.user_shares)
+            .selectinload(Persona__User.user)
+            .options(*SKIP_USER_PERMISSIONS),
             selectinload(Persona.group_shares).selectinload(
                 Persona__UserGroup.user_group
             ),
@@ -1021,6 +1027,18 @@ def _build_persona_filters(
     return stmt
 
 
+def has_custom_personas(db_session: Session) -> bool:
+    """An agent someone in the workspace made: not built in, not a Slack bot's,
+    not deleted."""
+    stmt = _build_persona_filters(
+        select(Persona),
+        include_default=False,
+        include_slack_bot_personas=False,
+        include_deleted=False,
+    )
+    return bool(db_session.scalar(select(stmt.exists())))
+
+
 def _user_may_view_persona_owner_email(user: User, persona: Persona) -> bool:
     """Owner email is PII — only the persona's owner or an admin may see it."""
     return (
@@ -1045,21 +1063,12 @@ def get_minimal_persona_snapshots_for_user(
     stmt = stmt.options(
         selectinload(Persona.tools),
         selectinload(Persona.labels),
-        selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
+        selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
         selectinload(Persona.hierarchy_nodes),
         selectinload(Persona.attached_documents).selectinload(
             Document.parent_hierarchy_node
         ),
-        selectinload(Persona.user),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
         # groups feeds the per-agent edit affordance (persona_edit_within_scope);
         # eager-load it so stamping the page's permissions isn't an N+1.
         selectinload(Persona.groups),
@@ -1101,22 +1110,15 @@ def get_persona_snapshots_for_user(
             Document.parent_hierarchy_node
         ),
         selectinload(Persona.labels),
-        selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
-        selectinload(Persona.user),
+        selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.user_files),
-        selectinload(Persona.users),
+        selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.groups),
         selectinload(Persona.owner_group),
-        selectinload(Persona.user_shares).selectinload(Persona__User.user),
+        selectinload(Persona.user_shares)
+        .selectinload(Persona__User.user)
+        .options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.group_shares).selectinload(Persona__UserGroup.user_group),
     )
 
@@ -1213,17 +1215,8 @@ def get_minimal_persona_snapshots_paginated(
             Document.parent_hierarchy_node
         ),
         selectinload(Persona.labels),
-        selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
-        selectinload(Persona.user),
+        selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
         # groups feeds the per-agent edit affordance (persona_edit_within_scope);
         # eager-load it so stamping the page's permissions isn't an N+1.
         selectinload(Persona.groups),
@@ -1297,22 +1290,15 @@ def get_persona_snapshots_paginated(
             Document.parent_hierarchy_node
         ),
         selectinload(Persona.labels),
-        selectinload(Persona.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
-        selectinload(Persona.user),
+        selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
+        selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.user_files),
-        selectinload(Persona.users),
+        selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.groups),
         selectinload(Persona.owner_group),
-        selectinload(Persona.user_shares).selectinload(Persona__User.user),
+        selectinload(Persona.user_shares)
+        .selectinload(Persona__User.user)
+        .options(*SKIP_USER_PERMISSIONS),
         selectinload(Persona.group_shares).selectinload(Persona__UserGroup.user_group),
     )
 
@@ -1764,7 +1750,14 @@ def upsert_persona(
 
     # ensure all specified tools are valid
     if tools:
-        validate_persona_tools(tools, db_session, user_files or ())
+        if user_files is not None:
+            files_after_save: Sequence[UserFile] = user_files
+        elif existing_persona is not None:
+            # An update that omits user_file_ids keeps the agent's saved files.
+            files_after_save = existing_persona.user_files
+        else:
+            files_after_save = ()
+        validate_persona_tools(tools, db_session, files_after_save)
 
     if existing_persona:
         # Built-in personas can only be updated through YAML configuration.
@@ -1903,23 +1896,23 @@ def _write_persona_integrations(
     ``integration_links``, the old tool ids replace the links of the
     integrations that have a custom tool or an old MCP tool. A link whose MCP
     tool selection did not change keeps its settings."""
-    rows = list_persona_integration_links(db_session, persona_id)
-    existing = {row.integration_id for row in rows}
+    stored = list_persona_link_settings(db_session, persona_id)
+    existing = set(stored)
     if integration_links is not None:
         links = list(integration_links)
     else:
         legacy_ids = {link.integration_id for link in legacy_links}
-        selected: dict[int, set[str]] = {}
-        for integration_id, tool, is_selected in list_persona_mcp_tools(
+        selected: dict[int, set[int]] = {}
+        for integration_id, _, action_id, is_selected in list_persona_mcp_tools(
             persona_id, db_session
         ):
-            names = selected.setdefault(integration_id, set())
-            if is_selected:
-                names.add(tool.name)
+            action_ids = selected.setdefault(integration_id, set())
+            if is_selected and action_id is not None:
+                action_ids.add(action_id)
         requested = {
             link.integration_id: {
-                key
-                for key, value in link.action_settings.actions.items()
+                action_id
+                for action_id, value in link.action_settings.actions.items()
                 if value is not LinkValue.BLOCKED
             }
             for link in legacy_links
@@ -1936,13 +1929,10 @@ def _write_persona_integrations(
         dropped = (openapi_integrations | selected.keys()) - legacy_ids
         links = [
             PersonaIntegrationLink(
-                integration_id=row.integration_id,
-                action_settings=ActionSettings.model_validate(
-                    row.action_settings or {}
-                ),
+                integration_id=integration_id, action_settings=settings
             )
-            for row in rows
-            if row.integration_id not in dropped | changed_mcp
+            for integration_id, settings in stored.items()
+            if integration_id not in dropped | changed_mcp
         ]
     linked = {link.integration_id for link in links}
     links += [link for link in legacy_links if link.integration_id not in linked]
@@ -2286,7 +2276,9 @@ def update_default_assistant_configuration(
     persona = lock_default_assistant__no_commit(db_session)
 
     if update_system_prompt:
-        persona.system_prompt = system_prompt
+        persona.system_prompt = (
+            None if system_prompt == DEFAULT_SYSTEM_PROMPT else system_prompt
+        )
 
     if tool_ids is not None:
         tools = _get_selectable_tools(db_session, tool_ids)

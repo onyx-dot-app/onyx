@@ -13,9 +13,15 @@ import AdminTable, {
 } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { pluginSearchText } from "@/lib/customize/plugins";
-import { skillOrigin } from "@/lib/customize/sources";
+import {
+  keptMarketplaceFilter,
+  marketplaceFilterGroups,
+  matchesMarketplaceFilter,
+  skillOrigin,
+  type MarketplaceFilterOption,
+} from "@/lib/customize/sources";
 import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
-import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
+import { SvgArrowUpRight, SvgShare, SvgTrash } from "@opal/icons";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import GroupFilter, { useGroupFilter } from "@/sections/skills/GroupFilter";
 import useScreenSize from "@/hooks/useScreenSize";
@@ -26,7 +32,8 @@ import {
   hasUnpublishedChanges,
 } from "@/lib/skills/sharing";
 import type { PluginEnablement, PluginNoun } from "@/lib/skills/hooks";
-import type { CustomSkill } from "@/lib/skills/types";
+import { isCustomSkill } from "@/lib/plugins/directory";
+import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import { usePluginBulkActions } from "@/sections/skills/usePluginBulkActions";
 
@@ -44,23 +51,24 @@ export const NO_ADMIN_SKILLS_FILTERS: AdminSkillsFilters = {
 
 interface AdminSkillsTableProps {
   /** Every row. The table's source filter, group filter and search narrow
-   * them. */
-  skills: readonly CustomSkill[];
-  /** The search text, kept by the page. A change clears the selection. */
+   * them. A built-in row only opens. */
+  skills: readonly Skill[];
+  /** The search text, kept by the page. A change keeps the selected rows
+   * that stay visible. */
   search: Omit<SearchableTableSearch, "readOnly">;
   /** The filter selections, kept by the page so that they stay while an
-   * item's page shows. A change clears the selection. */
+   * item's page shows. A change keeps the selected rows that stay visible. */
   filters: AdminSkillsFilters;
   onFiltersChange: (filters: AdminSkillsFilters) => void;
   enablement: Pick<PluginEnablement, "isPending" | "enabledOf">;
   noun: PluginNoun;
-  onOpen: (skill: CustomSkill) => void;
+  onOpen: (skill: Skill) => void;
   onShare: (skill: CustomSkill) => void;
   /** The table's name. @default "Custom skills" */
   label?: string;
   /** The plugin of a row that is one skill of a plugin; that row only
    * opens, and its plugin page shares and uninstalls it. */
-  pluginOf?: (skill: CustomSkill) => string | null;
+  pluginOf?: (skill: Skill) => string | null;
   /** Shown with no rows to show. `filtered` is true while the source or group
    * filter is set. */
   emptyState: (filtered: boolean) => ReactNode;
@@ -84,41 +92,71 @@ export default function AdminSkillsTable({
 }: AdminSkillsTableProps) {
   const t = useTranslations("skills.adminTable");
   const filterCopy = useTranslations("customize.adminSource");
+  const sectionCopy = useTranslations("customize.catalog.sections");
   const locale = useLocale();
   const { ref: searchRef, value: query, onChange, placeholder } = search;
 
   const marketplaceTitle = useMarketplaceTitle();
   const audience = useSkillAudience();
-  // The source filter: the library, the uploads, then each marketplace by
-  // its shown title.
+  // The marketplace filter: the organization's library, uploads and GitHub
+  // marketplaces by their shown title, then Onyx's built-ins.
   const sourced = skills.map((skill) => {
     const origin = skillOrigin(skill);
-    const option =
+    const option: MarketplaceFilterOption & { rank: number } =
       origin.kind === "marketplace"
         ? {
             value: `marketplace:${origin.marketplace.id}`,
             title: marketplaceTitle(origin.marketplace),
+            owner: "organization",
             rank: 2,
           }
         : origin.kind === "library"
-          ? { value: "library", title: filterCopy("library"), rank: 0 }
-          : { value: "upload", title: filterCopy("upload"), rank: 1 };
+          ? {
+              value: "library",
+              title: filterCopy("library"),
+              description: filterCopy("libraryDescription"),
+              owner: "organization",
+              rank: 0,
+            }
+          : origin.kind === "builtin"
+            ? {
+                value: "builtin",
+                title: filterCopy("builtin"),
+                description: filterCopy("builtinDescription"),
+                owner: "onyx",
+                rank: 3,
+              }
+            : {
+                value: "upload",
+                title: filterCopy("upload"),
+                description: filterCopy("uploadDescription"),
+                owner: "organization",
+                rank: 1,
+              };
     return { skill, option };
   });
   const sourceOptions = [
     ...new Map(sourced.map(({ option }) => [option.value, option])).values(),
-  ]
-    .sort(
-      (a, b) =>
-        a.rank - b.rank ||
-        a.title.localeCompare(b.title, locale, { sensitivity: "base" })
-    )
-    .map(({ value, title }) => ({ value, title }));
-  const source = sourceOptions.some((option) => option.value === filters.source)
-    ? filters.source
-    : null;
+  ].sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.title.localeCompare(b.title, locale, { sensitivity: "base" })
+  );
+  const sourceGroups = marketplaceFilterGroups(sourceOptions, {
+    organization: {
+      title: sectionCopy("organization"),
+      all: filterCopy("organizationAll"),
+    },
+    // Onyx has one marketplace, so it takes no row for all of them.
+    onyx: { title: sectionCopy("builtin") },
+  });
+  const source = keptMarketplaceFilter(
+    filters.source,
+    sourceOptions,
+    sourceGroups
+  );
   const fromSource = sourced.flatMap(({ skill, option }) =>
-    source === null || option.value === source ? [skill] : []
+    matchesMarketplaceFilter(option, source) ? [skill] : []
   );
   const groupFilter = useGroupFilter(fromSource, filters.group);
   // A source or group whose last item is gone is dropped, so it does not
@@ -148,23 +186,24 @@ export default function AdminSkillsTable({
   );
   const bulk = usePluginBulkActions({
     // A plugin's skills change with their plugin, on the Plugins page.
-    items: rows.filter((skill) => pluginOf(skill) === null),
+    items: rows
+      .filter(isCustomSkill)
+      .filter((skill) => pluginOf(skill) === null),
     enablement,
     noun,
   });
   const tagCopy = useTranslations("customize.skills.tag");
-  const stateCopy = useTranslations("customize.catalog.state");
   const cardCopy = useTranslations("cards");
-  const menuCopy = useTranslations("customize.skills.menu");
   const sourceCopy = useTranslations("customize.skills");
   const { isMobile } = useScreenSize();
 
-  const columns: TableColumn<CustomSkill>[] = [
+  const columns: TableColumn<Skill>[] = [
     {
       kind: "qualifier",
       selectLabel: (skill) => t("select", { name: skill.name }),
       // The bulk actions change a whole plugin, and need edit access.
       selectDisabledReason: (skill) => {
+        if (skill.source === "builtin") return t("selectReason.builtIn");
         const plugin = pluginOf(skill);
         if (plugin !== null) return t("selectReason.pluginSkill", { plugin });
         if (!canManageSkill(skill))
@@ -185,18 +224,17 @@ export default function AdminSkillsTable({
           description={withPlugin(skill)}
           descriptionOverflowTooltip={false}
           badge={
+            // Audience says when a skill is Required.
             skill.is_valid === false
               ? { title: tagCopy("invalid"), color: "error" }
-              : skill.installation_policy === "REQUIRED"
-                ? { title: stateCopy("required"), color: "info" }
-                : skill.pending_version_number !== null
-                  ? { title: tagCopy("pending"), color: "warning" }
-                  : hasUnpublishedChanges(skill)
-                    ? {
-                        title: cardCopy("skill.tags.unpublished.label"),
-                        color: "warning",
-                      }
-                    : undefined
+              : skill.pending_version_number !== null
+                ? { title: tagCopy("pending"), color: "warning" }
+                : hasUnpublishedChanges(skill)
+                  ? {
+                      title: cardCopy("skill.tags.unpublished.label"),
+                      color: "warning",
+                    }
+                  : undefined
           }
         />
       ),
@@ -208,13 +246,16 @@ export default function AdminSkillsTable({
       width: { weight: 10 },
       cell: (skill) => (
         <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {t("version", {
-            current: skill.current_version_number ?? 1,
-            published:
-              skill.published_version_number === null
-                ? "none"
-                : String(skill.published_version_number),
-          })}
+          {/* A built-in ships with Onyx and has no saved versions. */}
+          {isCustomSkill(skill)
+            ? t("version", {
+                current: skill.current_version_number ?? 1,
+                published:
+                  skill.published_version_number === null
+                    ? "none"
+                    : String(skill.published_version_number),
+              })
+            : "—"}
         </Text>
       ),
     },
@@ -242,7 +283,9 @@ export default function AdminSkillsTable({
               title: t("viewDetails"),
               onSelect: () => onOpen(skill),
             },
-            ...(pluginOf(skill) === null && canShareSkill(skill)
+            ...(pluginOf(skill) === null &&
+            isCustomSkill(skill) &&
+            canShareSkill(skill)
               ? [
                   {
                     kind: "action" as const,
@@ -253,7 +296,7 @@ export default function AdminSkillsTable({
                   },
                 ]
               : []),
-            ...(pluginOf(skill) !== null
+            ...(pluginOf(skill) !== null || !isCustomSkill(skill)
               ? []
               : [
                   {
@@ -262,8 +305,8 @@ export default function AdminSkillsTable({
                       {
                         kind: "action" as const,
                         id: "delete",
-                        icon: SvgXCircle,
-                        title: menuCopy("uninstall"),
+                        icon: SvgTrash,
+                        title: t("delete"),
                         danger: true,
                         disabled: !skill.can_delete,
                         onSelect: () => bulk.confirmDelete([skill]),
@@ -276,7 +319,7 @@ export default function AdminSkillsTable({
       ),
     },
   ];
-  function withPlugin(skill: CustomSkill): string {
+  function withPlugin(skill: Skill): string {
     const plugin = pluginOf(skill);
     return plugin === null
       ? skill.description
@@ -309,41 +352,32 @@ export default function AdminSkillsTable({
         emptyState={emptyState(source !== null || group !== null)}
         search={{
           value: query,
-          onChange: (next) => {
-            onChange(next);
-            bulk.reset();
-          },
+          onChange,
           placeholder,
           ref: searchRef,
           readOnly: bulk.busy,
         }}
-        filters={
-          <>
-            {sourceOptions.length > 1 && (
-              <AdminSourceFilter
-                label={filterCopy("label")}
-                allLabel={filterCopy("all")}
-                value={source}
-                options={sourceOptions}
-                disabled={bulk.busy}
-                onChange={(next) => {
-                  onFiltersChange({ source: next, group });
-                  bulk.reset();
-                }}
-              />
-            )}
-            {groupFilter.groups.length > 0 && (
-              <GroupFilter
-                filter={groupFilter}
-                disabled={bulk.busy}
-                onChange={(next) => {
-                  onFiltersChange({ source, group: next });
-                  bulk.reset();
-                }}
-              />
-            )}
-          </>
-        }
+        filters={[
+          sourceOptions.length > 1 && (
+            <AdminSourceFilter
+              key="source"
+              label={filterCopy("label")}
+              allLabel={filterCopy("all")}
+              value={source}
+              options={sourceGroups}
+              disabled={bulk.busy}
+              onChange={(next) => onFiltersChange({ source: next, group })}
+            />
+          ),
+          groupFilter.groups.length > 0 && (
+            <GroupFilter
+              key="group"
+              filter={groupFilter}
+              disabled={bulk.busy}
+              onChange={(next) => onFiltersChange({ source, group: next })}
+            />
+          ),
+        ]}
         actions={bulk.toolbarActions}
       />
       {bulk.modals}

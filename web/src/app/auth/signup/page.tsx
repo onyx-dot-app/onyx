@@ -1,14 +1,23 @@
+import { cookies } from "next/headers";
 import { redirect } from "@opal/navigation";
 import { User } from "@/lib/types";
 import { getCurrentUserSS } from "@/lib/users/svcSS";
 import { getAuthTypeMetadataSS, getAuthUrlSS } from "@/lib/auth/svcSS";
-import { START_NEW_TEAM_PARAM } from "@/lib/auth/paths";
+import {
+  SIGNUP_CODE_COOKIE_NAME,
+  SIGNUP_CODE_PARAM,
+  START_NEW_TEAM_PARAM,
+} from "@/lib/auth/paths";
 import { AuthTypeMetadata } from "@/lib/auth/types";
+import { showsPlaygroundCard, showsSignupCodeNotice } from "@/lib/auth/utils";
 import { EmailPasswordForm, SignInButton } from "@/lib/auth/components";
 import MagicLinkSignIn from "@/app/auth/login/MagicLinkSignIn";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import ReferralSourceSelector from "./ReferralSourceSelector";
 import AuthErrorDisplay from "@/components/auth/AuthErrorDisplay";
+import PlaygroundSignInCard from "@/sections/auth/playground/PlaygroundSignInCard";
+import PlaygroundSignInForm from "@/sections/auth/playground/PlaygroundSignInForm";
+import SignupCodeNotice from "@/sections/auth/SignupCodeNotice";
 import { Text } from "@opal/components";
 import { AuthLayouts } from "@opal/layouts";
 import { cn } from "@opal/utils";
@@ -69,7 +78,34 @@ const Page = async (props: {
       startNewTeam
     );
   }
+
+  if (showsPlaygroundCard(authTypeMetadata)) {
+    return (
+      <PlaygroundSignInCard>
+        <AuthErrorDisplay searchParams={searchParams} />
+        <PlaygroundSignInForm
+          authUrl={authUrl}
+          nextUrl={nextUrl ?? null}
+          startNewTeam={startNewTeam}
+          defaultEmail={defaultEmail}
+        >
+          <ReferralSourceSelector />
+        </PlaygroundSignInForm>
+      </PlaygroundSignInCard>
+    );
+  }
+
   const appName = await fetchAppName();
+
+  // The proxy sets the cookie on the response to a sign-up link, so the first
+  // render sees only the query parameter.
+  const hasSignupCode =
+    Boolean(searchParams?.[SIGNUP_CODE_PARAM]) ||
+    (await cookies()).has(SIGNUP_CODE_COOKIE_NAME);
+  const signupCodeNotice = showsSignupCodeNotice(authTypeMetadata, {
+    hasSignupCode,
+    invitedEmail: defaultEmail ?? null,
+  });
 
   return (
     <AuthFlowContainer authState="signup">
@@ -93,6 +129,11 @@ const Page = async (props: {
               {t("signup.subtitle.text", { appName })}
             </Text>
           </div>
+          {signupCodeNotice && (
+            <div className="w-full mt-6">
+              <SignupCodeNotice />
+            </div>
+          )}
           {cloud && authUrl && (
             <div className="w-full justify-center mt-6">
               <SignInButton authorizeUrl={authUrl} />

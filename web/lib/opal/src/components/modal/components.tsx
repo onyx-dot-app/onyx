@@ -11,7 +11,7 @@ import type {
   WithoutStyles,
 } from "@opal/types";
 import type { ContentColor } from "@opal/layouts/content/components";
-import { Button, ShadowDiv, Tooltip } from "@opal/components";
+import { Button, ShadowDiv, Tooltip, type TextColor } from "@opal/components";
 import { Content, Section, type SectionProps } from "@opal/layouts";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { SvgX } from "@opal/icons";
@@ -103,8 +103,11 @@ const useModalContext = () => {
   return context;
 };
 
-type ModalWidth = Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
+type ModalWidth =
+  | Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">
+  | "viewport";
 type ModalHeight = Extract<SizeVariants, "fit" | "sm" | "lg" | "full">;
+type ModalPlacement = "center" | "end";
 
 interface ModalContentProps extends WithoutStyles<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
@@ -113,6 +116,13 @@ interface ModalContentProps extends WithoutStyles<
 
   width?: ModalWidth;
   height?: ModalHeight;
+  /**
+   * `center` (default): a card near the top of the page. `end`: a full-height
+   * panel against the end edge of the viewport that slides in from it; its
+   * width is 28rem (the viewport on small screens) and `width`/`height` do not
+   * apply.
+   */
+  placement?: ModalPlacement;
   /** CSS length limiting the modal height, within the available viewport. */
   maxHeight?: string;
 
@@ -147,6 +157,7 @@ function ModalContent({
   children,
   width = "xl",
   height = "fit",
+  placement = "center",
   maxHeight,
   preventAccidentalClose = true,
   skipOverlay = false,
@@ -261,7 +272,9 @@ function ModalContent({
   // area beside the sidebar) instead of the viewport.
   const { centerX, hasContainerCenter } = useContainerCenter();
 
-  const containerStyle: React.CSSProperties | undefined = hasContainerCenter
+  const centerOnContainer =
+    hasContainerCenter && width !== "viewport" && placement === "center";
+  const containerStyle: React.CSSProperties | undefined = centerOnContainer
     ? ({
         left: centerX,
         "--tw-enter-translate-x": "-50%",
@@ -285,10 +298,12 @@ function ModalContent({
       : containerStyle;
 
   const positionerData = {
-    "data-width": width,
+    ...(placement === "center" && { "data-width": width }),
+    "data-placement": placement,
     ...(depth > 0 && { "data-nested": "" }),
     ...(covered && { "data-covered": "" }),
-    ...(!hasContainerCenter && { "data-viewport-centered": "" }),
+    ...(placement === "center" &&
+      !centerOnContainer && { "data-viewport-centered": "" }),
   };
 
   // Internal handlers are defined after the props spread so callers cannot
@@ -402,6 +417,8 @@ interface ModalHeaderProps extends Omit<WithoutStyles<SectionProps>, "title"> {
   moreIcon2?: IconFunctionComponent;
   /** Colour of the icon and title, as on `Content`. */
   color?: ContentColor;
+  /** Overrides the title colour only; the icon keeps `color`'s. */
+  titleColor?: Exclude<TextColor, "inherit">;
   title: string | RichStr;
   description?: string | RichStr;
   onClose?: () => void;
@@ -413,6 +430,7 @@ function ModalHeader({
   moreIcon1,
   moreIcon2,
   color,
+  titleColor,
   title,
   description,
   onClose,
@@ -483,6 +501,7 @@ function ModalHeader({
                 moreIcon1={moreIcon1}
                 moreIcon2={moreIcon2}
                 color={color}
+                titleColor={titleColor}
                 title={title}
                 description={description}
               />

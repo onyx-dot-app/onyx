@@ -4,7 +4,6 @@ import {
   ValidSources,
 } from "@/lib/connectors/types/source";
 import { flushToolOptions, useToolConfiguration } from "@/lib/tools/hooks";
-import useDeepResearchToggle from "@/hooks/useDeepResearchToggle";
 import { effectiveChatPreference } from "@/lib/tools/chat";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
@@ -41,11 +40,6 @@ jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => mockActiveAgent,
 }));
 
-let mockIncognitoEnabled = false;
-jest.mock("@/providers/IncognitoProvider", () => ({
-  useIncognito: () => ({ incognitoEnabled: mockIncognitoEnabled }),
-}));
-
 const SIGNED_IN: Pick<User, "id" | "email" | "is_anonymous_user"> = {
   id: "user",
   email: "user@example.com",
@@ -71,8 +65,8 @@ jest.mock("@/providers/UserProvider", () => ({
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
   mockChatId = "abc";
-  mockIncognitoEnabled = false;
   mockActiveAgent = undefined;
   mockUser = SIGNED_IN;
   mockIntegrationIds = [];
@@ -223,6 +217,24 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
     }
   );
 
+  test.each([
+    [
+      { type: "action", integration_id: 11, action_id: 5 },
+      { type: "action", integration_id: 11, action_id: 5 },
+    ],
+    [{ type: "action", integration_id: 11, action: "create_issue" }, null],
+  ])(
+    "a stored preferred action is kept only with its id (%j)",
+    (stored, read) => {
+      sessionStorage.setItem(
+        "onyx:tools:new:7",
+        JSON.stringify({ tools: {}, preferredAction: stored })
+      );
+      const { result } = renderHook(() => useToolConfiguration(7));
+      expect(result.current.preferredAction).toEqual(read);
+    }
+  );
+
   test("a hand-off to a new chat carries the filters and is read once", () => {
     const { result, unmount } = renderHook(() => useToolConfiguration(7));
     act(() => {
@@ -241,6 +253,54 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
     leave();
     const { result: again } = renderHook(() => useToolConfiguration(7));
     expect(again.current.filters.selectedSources).toBeNull();
+  });
+
+  test("keeps its approval mode for the next new chat, for each account", () => {
+    const { result, unmount } = renderHook(() => useToolConfiguration(7));
+    act(() => result.current.setApprovalMode("auto"));
+    unmount();
+
+    const { result: back, unmount: leave } = renderHook(() =>
+      useToolConfiguration(7)
+    );
+    expect(back.current.approvalMode).toBe("auto");
+    leave();
+
+    mockUser = { ...SIGNED_IN, id: "another-user" };
+    const { result: other } = renderHook(() => useToolConfiguration(7));
+    expect(other.current.approvalMode).toBe("default");
+  });
+
+  test("a hand-off survives the account loading, and its approval mode wins", () => {
+    localStorage.setItem("onyx:tools:new-chat-approval-mode:user", "default");
+    sessionStorage.setItem(
+      "onyx:tools:new:7",
+      JSON.stringify({
+        tools: {},
+        filters: { selectedSources: ["notion"] },
+        approvalMode: "auto",
+      })
+    );
+    mockUser = null;
+    const { result, rerender } = renderHook(() => useToolConfiguration(7));
+    expect(result.current.filters.selectedSources).toEqual(["notion"]);
+    expect(result.current.approvalMode).toBe("auto");
+
+    mockUser = SIGNED_IN;
+    rerender();
+    expect(result.current.filters.selectedSources).toEqual(["notion"]);
+    expect(result.current.approvalMode).toBe("auto");
+  });
+
+  test("a handed-off approval mode wins over the stored one", () => {
+    const { result, unmount } = renderHook(() => useToolConfiguration(7));
+    act(() => result.current.setApprovalMode("auto"));
+    act(() => result.current.handOffToNewChatWith(8));
+    unmount();
+    localStorage.removeItem("onyx:tools:new-chat-approval-mode:user");
+
+    const { result: handedOff } = renderHook(() => useToolConfiguration(8));
+    expect(handedOff.current.approvalMode).toBe("auto");
   });
 });
 
@@ -516,51 +576,6 @@ test("a send's chosen tools carry over to the chat it creates and are saved ther
   expect(reloaded.result.current.disabledToolIds).toEqual([2]);
 });
 
-test("Deep Research and a tool preference are mutually exclusive", async () => {
-  openSavedChats();
-  const { result } = renderHook(() => {
-    const configuration = useToolConfiguration();
-    const research = useDeepResearchToggle({
-      chatSessionId: "abc",
-      agentId: 7,
-      toolConfiguration: configuration,
-    });
-    return { configuration, research };
-  });
-  await act(async () =>
-    result.current.configuration.setToolState(1, () => "preferred")
-  );
-  await act(async () => result.current.research.toggleDeepResearch());
-  expect(result.current.configuration.preferredToolId).toBeNull();
-  expect(result.current.research.deepResearchEnabled).toBe(true);
-  await act(async () =>
-    result.current.configuration.setToolState(2, () => "preferred")
-  );
-  expect(result.current.research.deepResearchEnabled).toBe(false);
-  expect(result.current.configuration.preferredToolId).toBe(2);
-});
-
-test("incognito masks Deep Research and leaving incognito restores it", () => {
-  const { result, rerender } = renderHook(() =>
-    useDeepResearchToggle({
-      chatSessionId: "abc",
-      agentId: 1,
-      toolConfiguration: {
-        preferredToolId: null,
-        clearPreferredTool: jest.fn(),
-      },
-    })
-  );
-  act(() => result.current.toggleDeepResearch());
-  expect(result.current.deepResearchEnabled).toBe(true);
-  mockIncognitoEnabled = true;
-  rerender();
-  expect(result.current.deepResearchEnabled).toBe(false);
-  mockIncognitoEnabled = false;
-  rerender();
-  expect(result.current.deepResearchEnabled).toBe(true);
-});
-
 test("a tool change saves only the tools, so the saved filters stay as they are", async () => {
   const saved: ChatToolOptions = {
     allowed: null,
@@ -681,11 +696,7 @@ test("a tool change keeps a saved preferred tool that the composer cannot offer"
 
 test("a saved preferred action stays through a tool switch and a tool pin releases it", async () => {
   mockIntegrationIds = [11, 12];
-  const action = {
-    type: "action",
-    integration_id: 11,
-    action: "create_issue",
-  } as const;
+  const action = { type: "action", integration_id: 11, action_id: 5 } as const;
   const saved: ChatToolOptions = {
     allowed: null,
     preferred: action,
@@ -712,11 +723,7 @@ test("a saved preferred action stays through a tool switch and a tool pin releas
 
 test("a integration that is no longer on the agent is off, so its saved action is not sent", () => {
   mockIntegrationIds = [12];
-  const action = {
-    type: "action",
-    integration_id: 11,
-    action: "create_issue",
-  } as const;
+  const action = { type: "action", integration_id: 11, action_id: 5 } as const;
   openSavedChats({
     abc: {
       allowed: null,
@@ -1045,7 +1052,7 @@ describe("useToolConfiguration: integrations of the agent", () => {
       allowed: [
         { type: "capability", tool_id: 1 },
         { type: "capability", tool_id: 2 },
-        { type: "integration", integration_id: 11, actions: ["listOrders"] },
+        { type: "integration", integration_id: 11, action_ids: [31] },
         { type: "integration", integration_id: 12 },
       ],
       preferred: null,
@@ -1061,7 +1068,7 @@ describe("useToolConfiguration: integrations of the agent", () => {
     const [, init] = patchesOf(fetchSpy)[0]!;
     expect(JSON.parse(String(init.body)).allowed).toEqual([
       { type: "capability", tool_id: 1 },
-      { type: "integration", integration_id: 11, actions: ["listOrders"] },
+      { type: "integration", integration_id: 11, action_ids: [31] },
       { type: "integration", integration_id: 12 },
     ]);
   });

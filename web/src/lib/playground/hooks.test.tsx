@@ -6,6 +6,7 @@ import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { NextIntlClientProvider } from "next-intl";
 import englishMessages from "@/i18n/messages/en.json";
 import {
+  usePlaygroundCapTooltips,
   usePlaygroundRestriction,
   usePlaygroundRestrictions,
 } from "@/lib/playground/hooks";
@@ -15,9 +16,24 @@ import {
 } from "@/lib/playground/types";
 import { useSettings } from "@/lib/settings/hooks";
 
+import type { SalesHandoff } from "@/lib/playground-sales/types";
+import {
+  ASK_ADMIN_HANDOFF,
+  NO_HANDOFF,
+} from "@tests/setup/salesHandoffTestUtils";
+
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: jest.fn(),
 }));
+
+let mockHandoff: SalesHandoff = NO_HANDOFF;
+jest.mock("@/lib/playground-sales/hooks", () => ({
+  useSalesHandoff: () => mockHandoff,
+}));
+
+afterEach(() => {
+  mockHandoff = NO_HANDOFF;
+});
 
 const mockUseSettings = useSettings as jest.MockedFunction<typeof useSettings>;
 
@@ -164,4 +180,18 @@ test("a surface without a feature key is never restricted", () => {
   });
   expect(result.current.restricted).toBe(false);
   expect(result.current.reason).toBeUndefined();
+});
+
+test("a control disabled at a cap tells a member to contact their admin", () => {
+  mockHandoff = ASK_ADMIN_HANDOFF;
+  const { result } = renderHook(() => usePlaygroundCapTooltips(), { wrapper });
+  expect(result.current.connectors).toBe(
+    "The playground's connector limit is reached. Remove one to add another. Contact your admin."
+  );
+  expect(result.current.mcpServers).toMatch(
+    /MCP servers.*Contact your admin\.$/
+  );
+  expect(result.current.customApis).toMatch(
+    /custom APIs.*Contact your admin\.$/
+  );
 });

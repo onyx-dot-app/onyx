@@ -1,3 +1,4 @@
+import type { ActionSettings } from "@onyx-ai/shared/api";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { ToolSnapshot } from "@/lib/tools/types";
 import { DocumentSetSummary, MinimalUserSnapshot } from "@/lib/types";
@@ -55,15 +56,9 @@ export interface PersonaOwnerGroup {
   name: string;
 }
 
-/** `persona__integration.action_settings`. A missing key inherits. */
-export interface AgentActionSettings {
-  default?: LinkValue;
-  actions?: Record<string, LinkValue>;
-  /** Per action key: argument name to value template. The model does not see
-   * these arguments. A template is literal text with `{{header.Name}}`
-   * placeholders, filled from the chat request headers. */
-  argument_overrides?: Record<string, Record<string, string>>;
-}
+/** The settings of an agent's integration, by action id. A missing action
+ * inherits. */
+export type AgentActionSettings = Partial<ActionSettings>;
 
 export interface AgentIntegrationInput {
   integration_id: number;

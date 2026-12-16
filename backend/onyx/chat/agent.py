@@ -1,6 +1,7 @@
 import time
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial
+from uuid import UUID
 
 from pydantic import JsonValue
 
@@ -33,10 +34,12 @@ from onyx.chat.models import (
     PersonaPromptConfig,
     PromptMetadata,
     StagedChatFiles,
+    StepReplay,
 )
 from onyx.chat.prompt_utils import (
     SearchPassageCache,
     build_chat_prompt,
+    build_step_context,
     callable_tools,
     prepare_prompt,
 )
@@ -55,6 +58,10 @@ from onyx.context.search.models import SearchDoc, new_or_changed
 from onyx.db.memory import MEMORY_INDEX_PATH
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
+from onyx.llm.model_capabilities import (
+    anthropic_identity_binds_thinking_to_conversation,
+    model_identity_names,
+)
 from onyx.llm.model_request import estimate_text_tokens
 from onyx.llm.models import (
     AssistantMessage,
@@ -71,12 +78,15 @@ from onyx.prompts.chat_prompts import (
     ADDITIONAL_CONTEXT_PROMPT,
     ROOT_AGENT_INSTRUCTIONS,
     SUBAGENT_INSTRUCTIONS,
+    SUBAGENT_ROLE,
 )
 from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
+    CustomToolCallSummary,
     MemorySeen,
     ToolContext,
     ToolPreference,
@@ -100,6 +110,8 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
 )
+from onyx.tools.tool_implementations.mcp.file_references import image_file
+from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGE_BYTES
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_TOOL_NAMES,
 )
@@ -138,6 +150,7 @@ from onyx.tools.tool_implementations.subagents.shapes import (
     WAIT_AGENT_TOOL_NAMES,
 )
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
+    AgentType,
     InterruptAgentTool,
     ListAgentsTool,
     SendMessageTool,
@@ -145,6 +158,7 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
     WaitAgentTool,
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.tracing.flows import LLMFlow
 
 # What the model reads when a Stop hook makes its turn go on.
@@ -160,6 +174,33 @@ def _offered_preference(
     if preference is None or not any(tool.matches(preference) for tool in tools):
         return None
     return preference
+
+
+# Each tool that has a name per tool family, by its names.
+_SHAPED_TOOL_NAMES: tuple[frozenset[str], ...] = (
+    SHELL_TOOL_NAMES,
+    SPAWN_TOOL_NAMES,
+    WAIT_AGENT_TOOL_NAMES,
+    SKILLS_READ_TOOL_NAMES,
+    OPEN_URL_TOOL_NAMES,
+    QUESTION_TOOL_NAMES,
+    SCHEDULE_CREATE_TOOL_NAMES,
+    SCHEDULE_FIND_TOOL_NAMES,
+    WIDGET_GUIDE_TOOL_NAMES,
+)
+
+
+def _step_index(message_id: str) -> int | None:
+    _, _, index = message_id.rpartition(":")
+    return int(index) if index.isdigit() else None
+
+
+def _names(tool_name: str) -> frozenset[str]:
+    """The tool's names across the tool families."""
+    return next(
+        (names for names in _SHAPED_TOOL_NAMES if tool_name in names),
+        frozenset({tool_name}),
+    )
 
 
 class ChatFeature(AgentFeature):
@@ -192,8 +233,12 @@ class ChatFeature(AgentFeature):
         question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
         schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
         shows_command_approvals: bool = False,
+        renders_diagrams: bool = False,
         timezone: str = "UTC",
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+        agent_types: Sequence[AgentType] = (),
+        definition: AgentDefinition | None = None,
+        chat_session_id: UUID | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -202,17 +247,31 @@ class ChatFeature(AgentFeature):
         model's tool family (LLMConfig.tool_family) selects the shapes of the
         code mode tools, the agent tools, the question tool and the scheduled
         task tools. `shows_command_approvals`: a client streams this agent's
-        progress (`ToolContext`). `timezone` is the user's IANA time zone,
-        for the date in the prompt and for new tasks."""
+        progress (`ToolContext`). `renders_diagrams`: that client renders
+        Mermaid code blocks, so the prompt says so. `timezone` is the user's IANA time zone,
+        for the date in the prompt and for new tasks. `agent_types`: the
+        typed agents the spawn tool can start. `definition`: the agent's own
+        type, which bounds its tools and steps and gives its prompt. Its
+        children are not bounded by it. `chat_session_id`: the chat whose
+        files code mode programs show with image(); None for a chat that keeps
+        no files."""
         self.llm = llm
+        self.definition = definition
+        if definition is not None:
+            tools = [tool for tool in tools if definition.offers(_names(tool.name))]
+        if is_subagent:
+            tools = [tool for tool in tools if not tool.root_agent_only]
         self.shows_command_approvals = shows_command_approvals
+        self.renders_diagrams = renders_diagrams
         self.timezone = timezone
         tool_family = llm.config.tool_family
         agent_shape = AGENT_SHAPES[tool_family]
         # The fixed system block for the agent's role: a subagent, or a root
         # that can start agents.
         self.agent_instructions: str | None = None
-        if is_subagent:
+        if definition is not None:
+            self.agent_instructions = f"{SUBAGENT_ROLE}\n\n{definition.prompt}"
+        elif is_subagent:
             self.agent_instructions = SUBAGENT_INSTRUCTIONS
         elif create_subagent is not None:
             self.agent_instructions = ROOT_AGENT_INSTRUCTIONS.format(
@@ -235,7 +294,13 @@ class ChatFeature(AgentFeature):
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
         self.application_tools, self.code_cells = (
-            with_code_mode(self.configured_tools, CODE_MODE_SHAPES[tool_family])
+            with_code_mode(
+                self.configured_tools,
+                CODE_MODE_SHAPES[tool_family],
+                None
+                if chat_session_id is None
+                else partial(image_file, chat_session_id, MAX_MCP_IMAGE_BYTES),
+            )
             if code_mode
             else (list(self.configured_tools), None)
         )
@@ -315,16 +380,28 @@ class ChatFeature(AgentFeature):
         self.persona = persona
         self.base_system_prompt = base_system_prompt
         self.reminders_enabled = reminders_enabled
+        # These models invalidate a thinking block when anything before it
+        # changes, so each step's context is resent ahead of that step's message.
+        self.replays_step_context = anthropic_identity_binds_thinking_to_conversation(
+            model_identity_names(
+                llm.config.model_name,
+                llm.config.deployment_name,
+                llm.config.base_model,
+            )
+        )
+        self._step_contexts: dict[int, list[Message]] = {}
 
         if create_subagent is not None:
             # A new list: code mode can return the configured tools themselves.
             # An agent at the nesting limit keeps the tools that reach existing agents.
-            self.application_tools = [
-                *self.application_tools,
+            agent_tools: list[Tool] = [
                 *(
                     [
                         SpawnAgentTool(
-                            create_subagent, agent_shape, max_steps=self.max_steps
+                            create_subagent,
+                            agent_shape,
+                            max_steps=self.max_steps,
+                            agent_types=agent_types,
                         )
                     ]
                     if can_spawn
@@ -347,6 +424,14 @@ class ChatFeature(AgentFeature):
                             ),
                         )
                     ]
+                ),
+            ]
+            self.application_tools = [
+                *self.application_tools,
+                *(
+                    tool
+                    for tool in agent_tools
+                    if definition is None or definition.offers(_names(tool.name))
                 ),
             ]
         self._ask_to_connect: (
@@ -405,16 +490,7 @@ class ChatFeature(AgentFeature):
             tool.name for tool in (code_tool.inner_tools if code_tool else [])
         }
         self._own_names: dict[str, str] = {}
-        for names in (
-            SHELL_TOOL_NAMES,
-            SPAWN_TOOL_NAMES,
-            WAIT_AGENT_TOOL_NAMES,
-            SKILLS_READ_TOOL_NAMES,
-            OPEN_URL_TOOL_NAMES,
-            QUESTION_TOOL_NAMES,
-            SCHEDULE_CREATE_TOOL_NAMES,
-            SCHEDULE_FIND_TOOL_NAMES,
-        ):
+        for names in _SHAPED_TOOL_NAMES:
             own = next((name for name in names if name in offered), None)
             if own is not None:
                 self._own_names |= dict.fromkeys(names - {own}, own)
@@ -477,6 +553,7 @@ class ChatFeature(AgentFeature):
             on_finish=None if self.code_cells is None else self._finished_cells,
             on_suspend=None if self.code_cells is None else self._suspended_cells,
             capture_state=self.capture_state,
+            step_limit=None if self.definition is None else self.definition.max_turns,
         )
 
     def _unknown_tool_hint(self, name: str) -> str | None:
@@ -541,6 +618,7 @@ class ChatFeature(AgentFeature):
             session_files_prompt=self.session_files_prompt,
             request_context=self.additional_context,
             reminders_enabled=self.reminders_enabled,
+            renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
             elapsed_seconds=max(0.0, time.monotonic() - self.started),
             citation_sources=self.citation_processor.citation_to_doc,
@@ -550,6 +628,7 @@ class ChatFeature(AgentFeature):
             has_called_search_tool=self.has_called_search_tool,
             search_context=self.search_context,
             code_cells=self.code_cells.saved() if self.code_cells is not None else [],
+            agent_type=None if self.definition is None else self.definition.address,
         )
 
     def restore_state(self, state: Mapping[str, JsonValue]) -> None:
@@ -604,6 +683,9 @@ class ChatFeature(AgentFeature):
             sandbox_search_files=self.sandbox_turn.search_files.offer
             if self.sandbox_turn is not None
             else None,
+            sandbox_read_file=self.sandbox_turn.read_vm_file
+            if self.sandbox_turn is not None
+            else None,
             shows_command_approvals=self.shows_command_approvals,
             ask_to_connect=self._ask_to_connect,
         )
@@ -626,6 +708,7 @@ class ChatFeature(AgentFeature):
                     self._update_tool_context([message])
             # Query expansion applies to the current turn only.
             self.has_called_search_tool = False
+            self._step_contexts = {}
         received = remap_received_citations(
             state.received_inputs, self.citation_processor.citation_to_doc
         )
@@ -676,8 +759,18 @@ class ChatFeature(AgentFeature):
             preferred_tool=self.preferred_tool,
             called_name=self.called_name,
             code_mode_run_name=self.code_mode_run_name,
+            renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
-            tool_family=self.llm.config.tool_family,
+        )
+        request_context_message = (
+            UserMessage(
+                content=ADDITIONAL_CONTEXT_PROMPT.format(
+                    additional_context=self.additional_context
+                ),
+                metadata=PromptMetadata(is_reminder=True),
+            )
+            if self.additional_context
+            else None
         )
         input_messages = list(received.messages)
         if self._stop_hook_reason is not None:
@@ -688,6 +781,44 @@ class ChatFeature(AgentFeature):
                 )
             )
             self._stop_hook_reason = None
+        all_injected_file_metadata = (
+            dict(self.file_metadata) if self.file_metadata else None
+        )
+        step_replay: StepReplay | None = None
+        if self.replays_step_context:
+            history = [*state.history, *state.input_messages, *state.messages]
+            history.extend(input_messages)
+            context = build_step_context(
+                history,
+                reminder_message=prompt.reminder,
+                context_files=self.context_files,
+                token_counter=estimate_text_tokens,
+                request_context_message=request_context_message,
+                all_injected_file_metadata=all_injected_file_metadata,
+                available_tool_names=available_tool_names,
+            )
+            self._step_contexts[state.step.index] = context
+            # The runtime names a step's message "<run id>:<step index>".
+            run_steps = {
+                message.id: _step_index(message.id)
+                for message in state.messages
+                if isinstance(message, AssistantMessage) and message.id
+            }
+            earlier_context = {
+                message_id: self._step_contexts[index]
+                for message_id, index in run_steps.items()
+                if index in self._step_contexts
+            }
+            # Earlier turns' thinking, and a resumed run's, was sent with
+            # context that this agent does not hold, so it is not replayed.
+            step_replay = StepReplay(
+                history_length=len(history),
+                context=context,
+                earlier_context=earlier_context,
+                thinking_ids=frozenset(run_steps)
+                if len(earlier_context) == len(run_steps)
+                else frozenset(),
+            )
         return PreparedStep(
             input_messages=input_messages,
             allowed_tool_names=allowed_tool_names,
@@ -714,25 +845,17 @@ class ChatFeature(AgentFeature):
                 custom_agent_prompt=prompt.custom_prompt,
                 session_files_message=self.session_files_message,
                 reminder_message=prompt.reminder,
-                request_context_message=UserMessage(
-                    content=ADDITIONAL_CONTEXT_PROMPT.format(
-                        additional_context=self.additional_context
-                    ),
-                    metadata=PromptMetadata(is_reminder=True),
-                )
-                if self.additional_context
-                else None,
+                request_context_message=request_context_message,
                 context_files=self.context_files,
                 context_file_citations={
                     doc.document_id: number
                     for number, doc in self.initial_citations.items()
                 },
                 token_counter=estimate_text_tokens,
-                all_injected_file_metadata=dict(self.file_metadata)
-                if self.file_metadata
-                else None,
+                all_injected_file_metadata=all_injected_file_metadata,
                 llm_config=self.llm.config,
                 available_tool_names=available_tool_names,
+                step_replay=step_replay,
             ),
         )
 
@@ -742,6 +865,15 @@ class ChatFeature(AgentFeature):
             [part for item in result.tool_results for part in tool_result_parts(item)],
         )
         self._update_tool_context(result.tool_results)
+        tool_files = [
+            file
+            for response in result.tool_results
+            for part in tool_result_parts(response)
+            if isinstance(part.details, CustomToolCallSummary)
+            for file in part.details.files or []
+        ]
+        if tool_files and self.sandbox_turn is not None:
+            self.sandbox_turn.tool_files.offer(tool_files)
         if not result.message.tool_calls and not result.message.text:
             raise build_empty_llm_response_error(
                 llm=self.llm,
@@ -809,8 +941,10 @@ def build_chat_agent(
     question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
     schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    definition: AgentDefinition | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
+    `definition`: as `ChatFeature` takes it.
 
     `with_subagents` adds the agent tools. Only callers that deliver follow-up
     responses, such as the web chat, enable them. `depth` counts levels below
@@ -827,6 +961,18 @@ def build_chat_agent(
         )
         if with_subagents
         else None,
+        agent_types=chat_agent_types(
+            setup=setup,
+            llm=llm,
+            tools=tools,
+            inject_memories=inject_memories,
+            depth=depth + 1,
+            attach_tool_hooks=attach_tool_hooks,
+        )
+        if with_subagents
+        else (),
+        definition=definition,
+        chat_session_id=setup.chat_session_id,
         can_spawn=depth < MAX_CHILD_DEPTH,
         is_subagent=is_subagent,
         messages=state.messages,
@@ -856,6 +1002,8 @@ def build_chat_agent(
         shows_command_approvals=setup.new_msg_req.stream
         and not is_subagent
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
+        # A subagent's answer goes to its parent, not to a client.
+        renders_diagrams=not is_subagent and setup.renders_rich_answers,
     )
     agent = feature.agent(
         state,
@@ -875,8 +1023,10 @@ def chat_subagent_factory(
     inject_memories: bool,
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    definition: AgentDefinition | None = None,
 ) -> Callable[[], Agent]:
-    """Build children at `depth` as saved children are restored; children can start children."""
+    """Build children at `depth` as saved children are restored; children can
+    start children. `definition`: as `ChatFeature` takes it."""
     return lambda: build_chat_agent(
         AgentState(),
         None,
@@ -889,4 +1039,32 @@ def chat_subagent_factory(
         is_subagent=True,
         depth=depth,
         attach_tool_hooks=attach_tool_hooks,
+        definition=definition,
     )[0]
+
+
+def chat_agent_types(
+    *,
+    setup: ChatTurnSetup,
+    llm: LLM,
+    tools: list[Tool],
+    inject_memories: bool,
+    depth: int,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+) -> tuple[AgentType, ...]:
+    """The typed agents that an agent of the turn can start at `depth`."""
+    return tuple(
+        AgentType(
+            definition,
+            chat_subagent_factory(
+                setup=setup,
+                llm=llm,
+                tools=tools,
+                inject_memories=inject_memories,
+                depth=depth,
+                attach_tool_hooks=attach_tool_hooks,
+                definition=definition,
+            ),
+        )
+        for definition in setup.agent_definitions
+    )

@@ -11,7 +11,7 @@ import {
   type TableColumn,
 } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import { SvgHistory } from "@opal/icons";
+import { SvgHistory, SvgUploadCloud } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
@@ -23,15 +23,20 @@ interface SkillVersionsTabProps {
   canPublish: boolean;
   /** Reloads the skill after a restore or a publish changes it. */
   onChanged: () => Promise<void>;
+  /** Opens the upload of a new version; none when the plugin takes none. */
+  onUpload?: () => void;
 }
 
-/** A plugin's versions: Restore an older one, or publish the current one. */
+/** A plugin's versions: upload a new one, restore an older one, or publish
+ * the current one. */
 export default function SkillVersionsTab({
   skill,
   canPublish,
   onChanged,
+  onUpload,
 }: SkillVersionsTabProps) {
   const t = useTranslations("skills.modals.versions");
+  const pluginCopy = useTranslations("plugins.member.detail.actions");
   const {
     data: versions = [],
     error,
@@ -92,26 +97,6 @@ export default function SkillVersionsTab({
     },
   ];
 
-  if (isLoading) {
-    return (
-      <Section height="auto" className="min-h-40">
-        <IconLoader />
-      </Section>
-    );
-  }
-
-  if (error) {
-    return (
-      <MessageCard
-        outerPadding={1}
-        innerPadding={1}
-        variant="error"
-        title={t("loadError.title")}
-        description={t("loadError.description")}
-      />
-    );
-  }
-
   return (
     <Section gap={4} height="auto" alignItems="stretch">
       {actions.staleNotice}
@@ -121,15 +106,43 @@ export default function SkillVersionsTab({
           {t("locked")}
         </Text>
       )}
-      <Table
-        appearance="list"
-        header={false}
-        label={t("tableLabel")}
-        items={versions}
-        columns={columns}
-        getRowId={(version) => version.id}
-        pageSize={false}
-      />
+      {/* An upload does not need the history, so it stays while the history
+          loads or fails. */}
+      {onUpload && (
+        <Section flexDirection="row" justifyContent="end" height="auto">
+          <Button
+            prominence="secondary"
+            icon={SvgUploadCloud}
+            disabled={actions.disabled}
+            onClick={onUpload}
+          >
+            {pluginCopy("uploadVersion")}
+          </Button>
+        </Section>
+      )}
+      {isLoading ? (
+        <Section height="auto" className="min-h-40">
+          <IconLoader />
+        </Section>
+      ) : error ? (
+        <MessageCard
+          outerPadding={1}
+          innerPadding={1}
+          variant="error"
+          title={t("loadError.title")}
+          description={t("loadError.description")}
+        />
+      ) : (
+        <Table
+          appearance="list"
+          header={false}
+          label={t("tableLabel")}
+          items={versions}
+          columns={columns}
+          getRowId={(version) => version.id}
+          pageSize={false}
+        />
+      )}
     </Section>
   );
 }

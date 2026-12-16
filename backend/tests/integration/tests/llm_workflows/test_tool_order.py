@@ -12,9 +12,11 @@ from pydantic import BaseModel
 
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DocumentSource
+from onyx.integrations.models import ActionSettings
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.constants import OPEN_URL_TOOL_ID, SEARCH_TOOL_ID
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.integration_rows import link_persona
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -52,6 +54,8 @@ class _FamilyTools(BaseModel):
 
     code_mode: list[str]
     built_ins: list[str]
+    # An Onyx chat session gets the visuals tools, direct in code mode too.
+    visuals: list[str]
     # The user has a skill, so the skill tools are offered.
     skills: list[str]
     # The user's own turn can create and change skills.
@@ -69,6 +73,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
         built_ins=["internal_search", "open_url", "postgres_query"],
+        visuals=["read_widget_guide", "show_widget"],
         skills=["skills_list", "skills_read"],
         skill_authoring=["skill_files", "skill_apply_patch"],
         agents=[
@@ -89,6 +94,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
         built_ins=["internal_search", "web_fetch", "postgres_query"],
+        visuals=["read_me", "show_widget"],
         skills=["skills_list", "skill"],
         skill_authoring=["skill_files", "skill_edit", "skill_write"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
@@ -132,7 +138,6 @@ def test_the_model_reads_the_tools_in_rank_order(
         }
         integration_id = IntegrationManager.create(
             {
-                "for_organization": True,
                 "name": f"ping-{nonce}",
                 "description": "Ping a service",
                 "auth_mode": "none",
@@ -159,7 +164,7 @@ def test_the_model_reads_the_tools_in_rank_order(
         def _delete_persona() -> None:
             assert PersonaManager.delete(persona, user_performing_action=admin_user)
 
-        link_persona(persona.id, integration_id, {})
+        link_persona(persona.id, integration_id, ActionSettings())
         skill = SkillManager.create_custom(admin_user)
         cleanup.callback(SkillManager.delete_custom, skill, admin_user)
         session = ChatSessionManager.create(
@@ -186,11 +191,12 @@ def test_the_model_reads_the_tools_in_rank_order(
         [recorded] = mock_llm.requests_in(nonce)
         definitions = [tool["function"] for tool in recorded.body["tools"]]
         offered = [definition["name"] for definition in definitions]
-        custom_name = f"custom__{integration_id}__"
+        custom_name = model_tool_name(f"ping-{nonce}", "")
         if not CODE_MODE_ENABLED:
             # The OpenAPI tool is an integration, so it comes last.
             assert offered[:-1] == [
                 *family.built_ins,
+                *family.visuals,
                 *_MEMORY_TOOLS,
                 *family.skills,
                 *family.skill_authoring,
@@ -202,6 +208,7 @@ def test_the_model_reads_the_tools_in_rank_order(
             return
         assert offered == [
             *family.code_mode,
+            *family.visuals,
             *_MEMORY_TOOLS,
             *family.agents,
             family.question,

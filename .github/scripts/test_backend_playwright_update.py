@@ -110,6 +110,16 @@ class VerifierTests(unittest.TestCase):
         result = self.verify()
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_accepts_reordered_resolution_markers(self) -> None:
+        self.update("999.0.0")
+        lock = self.root / "uv.lock"
+        lines = lock.read_text().splitlines(keepends=True)
+        first = lines.index("resolution-markers = [\n") + 1
+        lines[first], lines[first + 1] = lines[first + 1], lines[first]
+        lock.write_text("".join(lines))
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_rejects_a_version_decrease(self) -> None:
         self.update("0.0.1")
         self.assertIn("must increase the version", self.verify().stderr)

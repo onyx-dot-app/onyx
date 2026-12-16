@@ -29,6 +29,7 @@ from onyx.agents.tool_execution import (
 from onyx.agents.tools import (
     BeforeToolCallFailed,
     InputDecision,
+    InputKind,
     NestedCallGate,
     NestedInputAnswer,
     NestedInputRequest,
@@ -39,6 +40,7 @@ from onyx.agents.tools import (
 )
 from onyx.chat.tool_results import merged_chat_files
 from onyx.context.search.models import SearchDocsResponse
+from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal, cancellation_scope
 from onyx.llm.models import (
     Message,
@@ -61,6 +63,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.code_mode.models import (
     CODE_MODE_CALL_DETAIL_TYPES,
+    MAX_SHOWN_IMAGES,
     STOPPED_BEFORE_END,
     CellCallRecord,
     CellClosing,
@@ -82,17 +85,20 @@ from onyx.tools.tool_implementations.code_mode.models import (
     LostStoreWrites,
     ObservationCut,
     ParkedProgram,
+    ProgramImage,
     SandboxLimits,
     SandboxResult,
     SavedCodeCell,
     SavedObserver,
     SavedProgram,
+    ShownImage,
     StoreCommit,
     StoreSnapshot,
     code_mode_results,
     entry_bytes,
     json_text,
     nested_call_id,
+    shown_in,
 )
 from onyx.tools.tool_implementations.code_mode.prompt import (
     closed_cell_text,
@@ -104,6 +110,7 @@ from onyx.tools.tool_implementations.code_mode.sandbox import (
     AWAITS_INPUT,
     BUSY_MESSAGE,
     CHECKOUT_POLL_SECONDS,
+    IMAGE_FUNCTION,
     MAX_RUNNING_CELLS,
     StdoutCollector,
     execute_program,
@@ -124,6 +131,10 @@ from onyx.tools.tool_implementations.code_mode.stubs import (
     ToolStubs,
     program_value,
     tool_arguments,
+)
+from onyx.tools.tool_implementations.mcp.file_references import (
+    FileReferenceError,
+    ImageResolver,
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     CommandApprovalRequest,
@@ -367,9 +378,21 @@ class CitationAllocator:
 
 
 def _call_result(
-    tool: Tool, invocation: ToolInvocation, context: ToolContext
-) -> ToolResult:
-    outcome = tool.run(invocation, context)
+    tool: Tool,
+    invocation: ToolInvocation,
+    context: ToolContext,
+    resumed: NestedInputAnswer | None,
+) -> ToolResult | NestedInputRequest:
+    """The call's result, or the request that it opened while it ran, such as
+    an MCP server's form. `resumed` continues the call with the answer to
+    that request."""
+    outcome = (
+        tool.run(invocation, context)
+        if resumed is None
+        else tool.resume(invocation, context, [resumed])
+    )
+    if isinstance(outcome, NestedInputWait) and len(outcome.requests) == 1:
+        return outcome.requests[0]
     if not isinstance(outcome, ToolResult):
         # Tools that wait for child runs are DIRECT, never program functions.
         raise TypeError(f"{tool.name} returned no result inside a program")
@@ -568,6 +591,7 @@ def _unresumed_amendment(
             stdout=stdout.text,
             calls=window_calls,
             tool_call_count=len(calls),
+            images=shown_in(saved.images, saved.window),
         )
         return _closing_amendment(
             message.tool_call_id,
@@ -596,6 +620,7 @@ def _unresumed_amendment(
         calls=window_calls,
         commit=None,
         tool_call_count=len(calls),
+        images=shown_in(saved.images, saved.window),
         lost_store_writes=saved.lost_store_writes if first else None,
     )
     content = format_content(
@@ -728,12 +753,14 @@ class CodeCell:
         store: _StoreCommits,
         invocation: ToolInvocation,
         context: ToolContext,
+        image_resolver: ImageResolver | None,
         saved: SavedCodeCell | None = None,
     ) -> None:
         """A new cell, or with `saved` a parked one saved in another process,
         which `invocation` continues or observes. `shape` names the tools in
         the text the model reads."""
         self.id = cell_id
+        self._image_resolver = image_resolver
         self._program = program
         self._shape = shape
         self._citations = citations
@@ -751,6 +778,11 @@ class CodeCell:
         # next observer while none is attached.
         self._window = 0
         self._stdout = self._collector()
+        # The images that the program showed, in order, once per file.
+        self._images: list[ProgramImage] = []
+        # image() calls that read a file now; with `_images`, they count
+        # toward MAX_SHOWN_IMAGES.
+        self._reading_images = 0
         self._events: list[CellEvent] = []
         self._progress_events = 0
         self._pending_stdout: list[str] = []
@@ -829,6 +861,7 @@ class CodeCell:
         self._saved_chars = saved.saved_chars
         self._window = saved.window
         self._stdout.write(saved.stdout)
+        self._images = list(saved.images)
         self._observations = saved.observations
         if saved.observer is not None:
             self._waiting = CellObserver(
@@ -890,6 +923,7 @@ class CodeCell:
                 requests=dict(self._requests),
                 saved_chars=self._saved_chars,
                 stdout=self._stdout.text,
+                images=list(self._images),
                 lost_store_writes=self._lost_store_writes,
                 store=store.snapshot,
                 store_writes=store.writes,
@@ -985,17 +1019,25 @@ class CodeCell:
             answered = answers[request.request.request_id]
             record = self._calls[index]
             function = functions.get(record.call.function_name)
+            action = function.tool.integration_action if function is not None else None
             unchanged = (
                 function is not None
                 and function.tool.name == record.call.tool_name
                 and function.tool.id == record.call.tool_id
+                and (action.action_id if action is not None else None)
+                == record.call.integration_action_id
                 and function.tool.tool_definition().parameters
                 == parked.parameters.get(record.call.tool_name)
             )
-            # A denial stands; an approval runs only an unchanged tool.
+            # A denial stands; an approval runs, and a form's answer
+            # continues, only an unchanged tool.
             self._answers[index] = (
                 answered
-                if unchanged or answered.answer.decision != InputDecision.APPROVE
+                if unchanged
+                or (
+                    answered.answer.decision != InputDecision.APPROVE
+                    and answered.request.request.input_kind is not InputKind.FORM
+                )
                 else ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True)
             )
         self._requests.clear()
@@ -1160,6 +1202,7 @@ class CodeCell:
             calls=self._window_calls(final=True),
             commit=self._commit,
             tool_call_count=len(self._calls),
+            images=shown_in(self._images, self._window),
             result=None if ended is None else ended.result,
             error=None if ended is None else ended.error,
         )
@@ -1308,6 +1351,7 @@ class CodeCell:
             calls=self._window_calls(final=final),
             commit=self._commit,
             tool_call_count=len(self._calls),
+            images=shown_in(self._images, self._window),
             lost_store_writes=self._lost_store_writes if observer.number == 0 else None,
         )
         cut = ObservationCut(
@@ -1480,6 +1524,7 @@ class CodeCell:
                 function_names=frozenset(program.stubs.functions),
                 plain_functions=store.functions,
                 async_functions=program.stubs.async_functions,
+                blocking_functions={IMAGE_FUNCTION: self._image},
                 global_values=program.stubs.global_values,
                 handler=self._call,
                 cancellation=self._stopping,
@@ -1571,9 +1616,10 @@ class CodeCell:
                     is_error=True,
                 )
             self._requests.clear()
-        if self._gate is not None:
+        ender = self._gate or self._source.input_requests
+        if ender is not None:
             for request in requests:
-                self._gate.withdraw(request)
+                ender.withdraw(request)
         return False
 
     def _release_slot(self) -> None:
@@ -1635,9 +1681,10 @@ class CodeCell:
         finally:
             with self._lock:
                 self._release_slot()
-            if self._gate is not None:
+            ender = self._gate or self._source.input_requests
+            if ender is not None:
                 for request in requests:
-                    self._gate.withdraw(request)
+                    ender.withdraw(request)
 
     def _print(self, text: str) -> None:
         with self._lock:
@@ -1653,16 +1700,89 @@ class CodeCell:
                 self._yielded = self._take(self._observer, final=False)
                 self._changed.notify_all()
 
+    def _image(self, ref: object) -> str:
+        """Answer a program's image() call, on a call thread: the model gets
+        the image that `ref` names with the observation of the window in
+        which it is shown. Returns its chat file ID."""
+        if not isinstance(ref, str) or not ref.strip():
+            raise TypeError(
+                "image() takes the ID of a file of this chat or the path of a "
+                "file in your VM, as a str."
+            )
+        if self._image_resolver is None:
+            raise ValueError("This chat keeps no files, so it shows no images.")
+        reference = ref.strip()
+        with self._lock:
+            # A chat file does not change, so a repeated ID reuses its image;
+            # a VM file can change, so each call reads its path again.
+            known = next(
+                (
+                    image.image.file_id
+                    for image in self._images
+                    if image.image.file_id == reference
+                    or (image.reference == reference and not image.image.saved)
+                ),
+                None,
+            )
+            if known is not None:
+                return known
+            if len(self._images) + self._reading_images >= MAX_SHOWN_IMAGES:
+                raise ValueError(
+                    f"A program can show at most {MAX_SHOWN_IMAGES} images."
+                )
+            self._reading_images += 1
+            reader = self._context.sandbox_read_file
+        try:
+            found = self._image_resolver(reference, reader, self._stopping)
+        except BaseException as error:
+            with self._lock:
+                self._reading_images -= 1
+            if isinstance(error, FileReferenceError):
+                raise ValueError(str(error)) from error
+            if isinstance(error, AgentCancelled):
+                raise RuntimeError(CANCELLED_CALL_MESSAGE) from error
+            raise
+        with self._lock:
+            # The read gives its slot to its image in one step, so a parallel
+            # call cannot take the slot.
+            self._reading_images -= 1
+            # A stopped program, or one that ended without awaiting the call,
+            # shows nothing more.
+            shown = not self._stopping.cancelled
+            if shown and all(
+                image.image.file_id != found.file_id for image in self._images
+            ):
+                self._images.append(
+                    ProgramImage(
+                        reference=reference,
+                        window=self._window,
+                        image=ShownImage(
+                            file_id=found.file_id, saved=found.saved_from_vm
+                        ),
+                    )
+                )
+        if not shown and found.saved_from_vm:
+            # The chat's delete finds only the files that its images list.
+            get_default_file_store().delete_file(found.file_id, error_on_missing=False)
+        return found.file_id
+
     def _call(self, external: ExternalCall) -> object:
         with self._lock:
             record = self._calls.get(external.index)
             answered = self._answers.pop(external.index, None)
+        resumed = (
+            answered
+            if isinstance(answered, NestedInputAnswer)
+            and answered.request.request.input_kind is InputKind.FORM
+            else None
+        )
         answer: ToolResult | None = (
             answered
             if isinstance(answered, ToolResult)
             else answered.answer.result
             or ToolResult(content=DENIED_CALL_MESSAGE, is_error=True)
             if answered is not None
+            and resumed is None
             and answered.answer.decision != InputDecision.APPROVE
             else None
         )
@@ -1688,6 +1808,11 @@ class CodeCell:
                         id=nested_call_id(self._call_id, external.index),
                         tool_name=function.tool.name,
                         tool_id=function.tool.id,
+                        integration_action_id=(
+                            function.tool.integration_action.action_id
+                            if function.tool.integration_action is not None
+                            else None
+                        ),
                         display_name=function.tool.display_name,
                         function_name=function.function_name,
                         arguments=_bounded_arguments(
@@ -1765,13 +1890,19 @@ class CodeCell:
             if isinstance(decided, NestedInputRequest):
                 with self._lock:
                     self._requests[external.index] = decided
-                    if decided.request.approval:
-                        # The call keeps its request's ID through its end, so
-                        # replay shows the request on the call.
-                        waiting = self._calls[external.index]
-                        waiting.call = waiting.call.model_copy(
-                            update={"approval_id": decided.request.request_id}
-                        )
+                    # The call keeps its request's ID through its end, so
+                    # replay shows the request on the call.
+                    waiting = self._calls[external.index]
+                    waiting.call = waiting.call.model_copy(
+                        update={"approval_id": decided.request.request_id}
+                        if decided.request.approval
+                        else {
+                            "question_request_ids": [
+                                *waiting.call.question_request_ids,
+                                decided.request.request_id,
+                            ]
+                        }
+                    )
                 return AWAITS_INPUT
             return self._run_call(
                 function,
@@ -1781,6 +1912,7 @@ class CodeCell:
                 source,
                 decided,
                 arguments_prepared=prepared,
+                resumed=resumed,
             )
         except AgentCancelled as error:
             # The program sees an error; the cell's end records the call as
@@ -1817,6 +1949,7 @@ class CodeCell:
         decided: ToolResult | None,
         *,
         arguments_prepared: bool = False,
+        resumed: NestedInputAnswer | None = None,
     ) -> object:
         cites = function.result.cites and decided is None
         start = (
@@ -1829,7 +1962,7 @@ class CodeCell:
             if decided is not None:
                 result = decided
             else:
-                result = self._tool_result(
+                outcome = self._tool_result(
                     function,
                     started,
                     arguments,
@@ -1837,7 +1970,22 @@ class CodeCell:
                     source,
                     start,
                     arguments_prepared=arguments_prepared,
+                    resumed=resumed,
                 )
+                if isinstance(outcome, NestedInputRequest):
+                    with self._lock:
+                        self._requests[started.index] = outcome
+                        waiting = self._calls[started.index]
+                        waiting.call = waiting.call.model_copy(
+                            update={
+                                "question_request_ids": [
+                                    *waiting.call.question_request_ids,
+                                    outcome.request.request_id,
+                                ]
+                            }
+                        )
+                    return AWAITS_INPUT
+                result = outcome
             details = durable_details(result.details)
             if isinstance(details, SearchDocsResponse):
                 used = dict(details.citation_mapping)
@@ -1874,7 +2022,8 @@ class CodeCell:
         citation_start: int,
         *,
         arguments_prepared: bool = False,
-    ) -> ToolResult:
+        resumed: NestedInputAnswer | None = None,
+    ) -> ToolResult | NestedInputRequest:
         inner_tool = function.tool
         inner_context = context.model_copy(
             update={
@@ -1892,6 +2041,7 @@ class CodeCell:
             arguments=arguments,
             arguments_prepared=arguments_prepared,
             in_program=True,
+            input_requests=source.input_requests,
             cancellation=self._stopping,
             update=lambda progress: self._send(
                 CodeModeCallProgress(
@@ -1918,7 +2068,7 @@ class CodeCell:
             else nullcontext(),
             cancellation_scope(self._stopping),
         ):
-            return _call_result(inner_tool, inner_invocation, inner_context)
+            return _call_result(inner_tool, inner_invocation, inner_context, resumed)
 
     def _record(self, call: CodeModeCall) -> None:
         """Bound, keep and send an ended call; the caller holds the lock."""
@@ -1943,8 +2093,13 @@ class CodeCells:
     user's input is saved when the run suspends (`saved`, `restore`).
     """
 
-    def __init__(self, shape: CodeModeShape) -> None:
+    def __init__(
+        self, shape: CodeModeShape, image_resolver: ImageResolver | None = None
+    ) -> None:
+        """`image_resolver` reads the images that programs show with image();
+        None for a chat that keeps no files."""
         self.shape = shape
+        self.image_resolver = image_resolver
         self._lock = threading.Lock()
         self._open()
 
@@ -1995,6 +2150,7 @@ class CodeCells:
             snapshot = self._store.snapshot(invocation.recorded_results)
             cell = CodeCell(
                 shape=self.shape,
+                image_resolver=self.image_resolver,
                 cell_id=cell_id,
                 program=program,
                 citations=self._citations,
@@ -2032,6 +2188,7 @@ class CodeCells:
                     )
                 cell = CodeCell(
                     shape=self.shape,
+                    image_resolver=self.image_resolver,
                     cell_id=cell_id,
                     program=programs(saved.code, saved.limits),
                     citations=self._citations,
@@ -2099,6 +2256,7 @@ class CodeCells:
             if saved is not None:
                 cell: CodeCell | None = CodeCell(
                     shape=self.shape,
+                    image_resolver=self.image_resolver,
                     cell_id=saved.cell_id,
                     program=programs(saved.code, saved.limits),
                     citations=self._citations,
@@ -2143,6 +2301,7 @@ class CodeCells:
                 ):
                     self._cells[saved.cell_id] = CodeCell(
                         shape=self.shape,
+                        image_resolver=self.image_resolver,
                         cell_id=saved.cell_id,
                         program=programs(saved.code, saved.limits),
                         citations=self._citations,

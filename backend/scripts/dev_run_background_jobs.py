@@ -31,6 +31,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=primary@%n",
+        "--without-gossip",
     ]
 
     cmd_worker_light = [
@@ -43,6 +44,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=8",
         "--loglevel=INFO",
         "--hostname=light@%n",
+        "--without-gossip",
     ]
 
     cmd_worker_docprocessing = [
@@ -55,6 +57,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docprocessing@%n",
+        "--without-gossip",
     ]
 
     cmd_worker_docconversion = [
@@ -67,6 +70,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docconversion@%n",
+        "--without-gossip",
     ]
 
     cmd_worker_docfetching = [
@@ -79,6 +83,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=docfetching@%n",
+        "--without-gossip",
     ]
 
     cmd_worker_heavy = [
@@ -91,6 +96,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=heavy@%n",
+        "--without-gossip",
     ]
 
     cmd_worker_monitoring = [
@@ -103,6 +109,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=monitoring@%n",
+        "--without-gossip",
     ]
 
     cmd_worker_user_file_processing = [
@@ -115,6 +122,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=user_file_processing@%n",
+        "--without-gossip",
     ]
 
     cmd_worker_scheduled_tasks = [
@@ -127,6 +135,7 @@ def run_jobs() -> None:
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
         "--hostname=scheduled_tasks@%n",
+        "--without-gossip",
     ]
 
     cmd_beat = [

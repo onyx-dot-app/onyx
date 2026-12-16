@@ -226,6 +226,22 @@ def test_marking_a_text_part_keeps_its_fields() -> None:
     ]
 
 
+def test_a_tool_result_with_images_marks_its_last_text_part() -> None:
+    text: dict[str, JsonValue] = {"type": "text", "text": "Result"}
+    image: dict[str, JsonValue] = {
+        "type": "image_url",
+        "image_url": {"url": "data:image/png;base64,AAAA"},
+    }
+    marked, options = explicit_cache_breakpoints(
+        [{"role": "tool", "tool_call_id": "c1", "content": [text, image]}]
+    )
+    assert options == {"mode": "explicit"}
+    assert marked[0]["content"] == [
+        {**text, "prompt_cache_breakpoint": {"mode": "explicit"}},
+        image,
+    ]
+
+
 def test_prefix_mark_stays_off_requests_without_explicit_caching() -> None:
     sent = _sent("openai", "gpt-4.1", _turn([], cacheable=True))
     assert "prompt_cache_options" not in sent

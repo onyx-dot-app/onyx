@@ -22,6 +22,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
 import httpx2
+import pytest
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 from fastapi_users.authentication import AuthenticationBackend, CookieTransport
@@ -29,7 +30,12 @@ from fastapi_users.jwt import decode_jwt
 from httpx_oauth.oauth2 import BaseOAuth2
 
 from onyx.auth.mobile_sso.code_store import consume_sso_code
-from onyx.auth.users import STATE_TOKEN_AUDIENCE, generate_pkce_pair, get_oauth_router
+from onyx.auth.users import (
+    PROGRESS_PAGE_STATE_KEY,
+    STATE_TOKEN_AUDIENCE,
+    generate_pkce_pair,
+    get_oauth_router,
+)
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 
 _STATE_SECRET = "test-secret"
@@ -184,6 +190,28 @@ def test_authorize_without_mobile_params_leaves_state_unmarked() -> None:
     assert "client" not in decoded
     assert "app_redirect_uri" not in decoded
     assert "app_code_challenge" not in decoded
+
+
+@pytest.mark.parametrize(
+    ("playground", "mobile", "marked"),
+    [(True, False, True), (True, True, False), (False, False, False)],
+)
+def test_only_a_playground_web_sign_in_gets_the_progress_page(
+    playground: bool, mobile: bool, marked: bool
+) -> None:
+    client, _, _, _ = _build_test_client()
+    _, challenge = generate_pkce_pair()
+    params = (
+        {"mobile_redirect_uri": _ALLOWED_REDIRECT, "app_code_challenge": challenge}
+        if mobile
+        else {}
+    )
+
+    with patch("onyx.auth.users.IS_PLAYGROUND", playground):
+        state = _authorize_and_get_state(client, params)
+
+    decoded = decode_jwt(state, _STATE_SECRET, [STATE_TOKEN_AUDIENCE])
+    assert (decoded.get(PROGRESS_PAGE_STATE_KEY) == "true") is marked
 
 
 def test_mobile_callback_returns_deep_link_with_consumable_code() -> None:

@@ -1,13 +1,13 @@
 import json
 
 from onyx.chat.prompt_utils import prepare_prompt
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.tool_results import (
     restored_result_details,
     saved_result_details,
     tool_result_sources,
 )
 from onyx.context.search.models import SearchDocsResponse
-from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.llm.models import (
     AssistantMessage,
     TextContent,

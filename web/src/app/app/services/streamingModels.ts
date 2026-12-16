@@ -1,5 +1,10 @@
 import { OnyxDocument } from "@/lib/search/types";
 import type { RecordedMention } from "@/lib/chat/types";
+import type {
+  ElicitationPrompt,
+  ToolQuestionAnswer,
+  ToolQuestionInput,
+} from "@onyx-ai/shared/api";
 
 // Base interface for all streaming objects
 interface BaseObj {
@@ -47,6 +52,11 @@ export enum PacketType {
   MEMORY_TOOL_NO_ACCESS = "memory_tool_no_access",
   POSTGRES_TOOL_START = "postgres_tool_start",
   POSTGRES_TOOL_DOCUMENTS = "postgres_tool_documents",
+
+  // Visuals: the guide step and one visual. The visual's arguments stream
+  // first as tool call argument deltas.
+  WIDGET_GUIDE_START = "widget_guide_start",
+  SHOW_WIDGET_START = "show_widget_start",
 
   // Reasoning packets
   REASONING_START = "reasoning_start",
@@ -108,6 +118,9 @@ export const CODE_MODE_TOOL_TYPE = "execute_code";
 
 // tool_type of the argument deltas that stream an image generation prompt
 export const IMAGE_GENERATION_TOOL_TYPE = "generate_image";
+
+// tool_type of the argument deltas that stream a visual's title and code
+export const SHOW_WIDGET_TOOL_TYPE = "show_widget";
 
 // Basic Message Packets
 export interface UserMessage extends BaseObj {
@@ -275,6 +288,8 @@ export interface CustomToolDelta extends BaseObj {
   tool_id?: number | null;
   /** Set for a tool with no tool row: the integration of the action. */
   integration_id?: number | null;
+  /** The kind of that integration; "mcp" wraps its payload. */
+  integration_kind?: "mcp" | "api" | null;
   response_type: string;
   data?: any;
   file_ids?: string[] | null;
@@ -420,6 +435,24 @@ export interface PostgresToolStart extends BaseObj {
   type: "postgres_tool_start";
   // The call's arguments, for the step's query summary.
   query?: PostgresToolQuery;
+}
+
+/** The guide step of a visual: the guide's modules that the model read. */
+export interface WidgetGuideStart extends BaseObj {
+  type: "widget_guide_start";
+  modules: string[];
+}
+
+/**
+ * A visual, once its call's arguments are complete, and on replay. `complete`
+ * is false when the run stopped during the call: `widget_code` is then the
+ * part that was written.
+ */
+export interface ShowWidgetStart extends BaseObj {
+  type: "show_widget_start";
+  title: string;
+  widget_code: string;
+  complete: boolean;
 }
 
 export interface PostgresToolDocuments extends BaseObj {
@@ -751,6 +784,12 @@ export type PostgresToolObj =
   | PostgresToolDocuments
   | SectionEnd
   | PacketError;
+export type WidgetGuideToolObj = WidgetGuideStart | SectionEnd | PacketError;
+export type ShowWidgetToolObj =
+  | ShowWidgetStart
+  | ToolCallArgumentDelta
+  | SectionEnd
+  | PacketError;
 export type PublishFilesToolObj =
   | PublishFilesStart
   | PublishFilesEnd
@@ -767,6 +806,8 @@ export type NewToolObj =
   | ExecToolObj
   | ApplyPatchToolObj
   | PostgresToolObj
+  | WidgetGuideToolObj
+  | ShowWidgetToolObj
   | PublishFilesToolObj;
 
 export type ReasoningObj =
@@ -883,16 +924,17 @@ export interface ToolQuestion {
   /** Set on the one question of a connect request: its card connects this
    * integration, and its two options are the outcomes. */
   connect?: ConnectTarget | null;
-}
-
-/**
- * The user's answer to one question: its chosen options, in the question's
- * order, a note, or both.
- */
-export interface ToolQuestionAnswer {
-  question_id: string;
-  option_labels: string[];
-  user_note?: string | null;
+  /** A typed field that the user fills in place of options (a field of an
+   * MCP server's form); its text goes in `value`. */
+  input?: ToolQuestionInput | null;
+  /** The user can leave the question unanswered. */
+  optional?: boolean;
+  /** The option labels, or the one text of `input`, that the card fills
+   * first. */
+  defaults?: string[];
+  /** The description of a form field, when it says more than its title
+   * (`question`). */
+  description?: string | null;
 }
 
 /** A question call waits for the user's answers; placed at the call. */
@@ -901,6 +943,11 @@ export interface ToolQuestionRequest extends BaseObj {
   question_request_id: string;
   tool_call_id: string;
   questions: ToolQuestion[];
+  /** The background subagent that asks; null for the reply's own calls. Its
+   * questions wait on their own: no stop of the reply closes them. */
+  agent_name: string | null;
+  /** Set on the form of an MCP server; the card can decline it. */
+  elicitation?: ElicitationPrompt | null;
 }
 
 /**
@@ -911,7 +958,7 @@ export interface ToolQuestionRequest extends BaseObj {
 export interface ToolQuestionResolved extends BaseObj {
   type: "tool_question_resolved";
   question_request_id: string;
-  outcome: "answered" | "cancelled";
+  outcome: "answered" | "declined" | "cancelled";
   answered_via?: "card" | "message" | null;
   answers?: ToolQuestionAnswer[] | null;
   message?: string | null;

@@ -21,6 +21,7 @@ from fastapi_users import exceptions
 
 from onyx.auth.schemas import UserCreate
 from onyx.auth.users import UserManager, _upgrade_placeholder_to_web_login__no_commit
+from onyx.configs.constants import SIGNUP_CODE_COOKIE_NAME
 from onyx.db.enums import AccountType
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1297,3 +1298,94 @@ class TestStandardUpgradeVerification:
 
         assert sync_user.is_verified is expected_verified
         assert sync_user.account_type == AccountType.STANDARD
+
+
+class TestCloudSignupCode:
+    """A sign-up link's code rides a cookie. Each sign-up path hands it to the
+    tenant step, which decides whether a new workspace is allowed."""
+
+    @staticmethod
+    def _refusing_tenant_step(mock_fetch_ee: MagicMock) -> AsyncMock:
+        """Stops the sign-up at the tenant step, where the code arrives."""
+        tenant_step = AsyncMock(
+            side_effect=OnyxError(
+                OnyxErrorCode.REGISTRATION_DISABLED, "CLOUD_SIGNUP_CODE_REQUIRED"
+            )
+        )
+        mock_fetch_ee.side_effect = lambda _module, attribute, _default: (
+            tenant_step if attribute == "get_or_provision_tenant" else MagicMock()
+        )
+        return tenant_step
+
+    @staticmethod
+    def _request(cookies: dict[str, str]) -> Any:
+        return SimpleNamespace(cookies=cookies, headers={}, state=SimpleNamespace())
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("cookies", "code"),
+        [
+            ({SIGNUP_CODE_COOKIE_NAME: "spring-launch"}, "spring-launch"),
+            # Next percent-encodes the cookie value. Starlette does not decode it.
+            ({SIGNUP_CODE_COOKIE_NAME: "partner%2Facme%2B2026"}, "partner/acme+2026"),
+            ({}, None),
+        ],
+        ids=["sign-up link", "code that the web encoded", "no link"],
+    )
+    @patch("onyx.auth.users.enforce_signup_rate_limit", new_callable=AsyncMock)
+    @patch("onyx.auth.users.verify_email_domain")
+    @patch("onyx.auth.users.get_security_settings")
+    @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
+    async def test_password_sign_up_passes_the_code(
+        self,
+        mock_fetch_ee: MagicMock,
+        mock_get_settings: MagicMock,
+        mock_verify_domain: MagicMock,  # noqa: ARG002
+        mock_rate_limit: AsyncMock,  # noqa: ARG002
+        mock_user_create: UserCreate,
+        cookies: dict[str, str],
+        code: str | None,
+    ) -> None:
+        mock_get_settings.return_value = SimpleNamespace(
+            password_auth_enabled=True, valid_email_domains=()
+        )
+        tenant_step = self._refusing_tenant_step(mock_fetch_ee)
+        user_manager = UserManager(MagicMock())
+        _mock_user_manager_methods(user_manager)
+
+        with pytest.raises(OnyxError) as exc:
+            await user_manager.create(
+                mock_user_create, safe=True, request=self._request(cookies)
+            )
+
+        assert exc.value.detail == "CLOUD_SIGNUP_CODE_REQUIRED"
+        assert tenant_step.await_args is not None
+        assert tenant_step.await_args.kwargs["signup_code"] == code
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("cookies", "code"),
+        [({SIGNUP_CODE_COOKIE_NAME: "spring-launch"}, "spring-launch"), ({}, None)],
+        ids=["sign-up link", "no link"],
+    )
+    @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
+    async def test_oauth_sign_up_passes_the_code(
+        self,
+        mock_fetch_ee: MagicMock,
+        cookies: dict[str, str],
+        code: str | None,
+    ) -> None:
+        tenant_step = self._refusing_tenant_step(mock_fetch_ee)
+
+        with pytest.raises(OnyxError) as exc:
+            await UserManager(MagicMock()).oauth_callback(
+                oauth_name="google",
+                access_token="token",
+                account_id="acct-123",
+                account_email="newuser@example.com",
+                request=self._request(cookies),
+            )
+
+        assert exc.value.detail == "CLOUD_SIGNUP_CODE_REQUIRED"
+        assert tenant_step.await_args is not None
+        assert tenant_step.await_args.kwargs["signup_code"] == code

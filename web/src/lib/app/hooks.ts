@@ -23,13 +23,31 @@ export function useAppDocumentTitle(): void {
   const appPosition = useAppPosition();
   const { appName } = useSettings();
   const { currentChatSession } = useChatSessions();
+  const sharedChat = appPosition.isSharedChat();
   useLayoutEffect(() => {
+    // A shared chat names its own tab (`useSharedChatDocumentTitle`)
+    if (sharedChat) return;
     const appendChatNameToDocumentTitle =
       appPosition.isChattable() && currentChatSession?.name;
     document.title = appendChatNameToDocumentTitle
       ? `${currentChatSession.name} | ${appName}`
       : appName;
-  }, [currentChatSession?.name, appName, appPosition]);
+  }, [currentChatSession?.name, appName, appPosition, sharedChat]);
+}
+
+/**
+ * The tab's title on a shared chat: the chat's name marked as shared, then
+ * the app's name, as a chat's own tab reads. `label` is the marked name.
+ */
+export function useSharedChatDocumentTitle(label: string | null): void {
+  const { appName } = useSettings();
+  // The page can stay mounted while another position shows and names the
+  // tab: on the way back the title is set again.
+  const shown = useAppPosition().isSharedChat();
+  useLayoutEffect(() => {
+    if (!shown) return;
+    document.title = label ? `${label} | ${appName}` : appName;
+  }, [label, appName, shown]);
 }
 
 export function useAdminDocumentTitle(): void {

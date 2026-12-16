@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
@@ -40,7 +40,7 @@ test.describe("Custom GraphQL app", () => {
       name,
       url: "https://tickets.example.com/graphql",
       spec: { fileName: "schema.graphql", text: SCHEMA },
-      detected: "GraphQL API, 1 query and 1 mutation",
+      detected: "graphql",
     });
     createdId = await integrations.submit();
     await detail.expectLoaded(name);
@@ -72,7 +72,7 @@ test.describe("Custom GraphQL app", () => {
       await integrations.fillDetectedApi({
         name,
         url: upstream.graphqlUrl,
-        detected: "GraphQL API, 1 query and 1 mutation",
+        detected: "graphql",
       });
       createdId = await integrations.submit();
       await detail.expectLoaded(name);

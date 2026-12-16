@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import useSWRImmutable from "swr/immutable";
+import type { Components } from "react-markdown";
+import useSWR from "swr";
 import { IconLoader } from "@opal/loaders";
 import {
   CodePanel,
   CompactMarkdown,
+  LinkButton,
+  MarkdownLink,
   MessageCard,
   Text,
 } from "@opal/components";
@@ -17,8 +20,10 @@ import {
   readUploadedFileText,
   type PreparedSkillFilesUpload,
 } from "@/lib/skills/bundleUpload";
-import type { SkillVersionFile } from "@/lib/skills/types";
+import type { SkillFileResponse } from "@onyx-ai/shared/api";
 import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
+import { URI_SCHEME_REGEX } from "@/lib/utils";
+import { textOf } from "@/lib/answerText/codeBlocks";
 
 /** The most lines a file shows. */
 export const MAX_SHOWN_LINES = 2000;
@@ -35,6 +40,53 @@ export function isMarkdownPath(path: string): boolean {
   return getLanguageFromPath(path) === "markdown";
 }
 
+/** The path in the skill that a link in the file at `from` names. Null for
+ * a link with a scheme, an absolute path, an anchor alone, or a path out of
+ * the skill. */
+export function skillFilePath(from: string, href: string): string | null {
+  const target = href.trim().split(/[?#]/, 1)[0] ?? "";
+  if (!target || URI_SCHEME_REGEX.test(target) || target.startsWith("/"))
+    return null;
+  const parts = from.split("/").slice(0, -1);
+  for (const segment of target.split("/")) {
+    let part = segment;
+    try {
+      part = decodeURIComponent(segment);
+    } catch {
+      // A malformed escape is part of the name.
+    }
+    if (part === "" || part === ".") continue;
+    if (part !== "..") parts.push(part);
+    else if (parts.pop() === undefined) return null;
+  }
+  return parts.join("/");
+}
+
+/** Markdown links in the file at `from`: a link to a file of the skill opens
+ * it with `open`, and a link with a scheme opens as `CompactMarkdown` opens
+ * it. Any other link shows as text, because it has no page in the app. */
+export function skillFileLinks(
+  from: string,
+  paths: ReadonlySet<string>,
+  open: (path: string) => void
+): Partial<Components> {
+  return {
+    a: (props) => {
+      const href = props.href ?? "";
+      const path = skillFilePath(from, href);
+      if (path !== null && paths.has(path))
+        return (
+          <LinkButton external={false} onClick={() => open(path)}>
+            {textOf(props.node?.children ?? [])}
+          </LinkButton>
+        );
+      if (URI_SCHEME_REGEX.test(href.trim()))
+        return <MarkdownLink {...props} />;
+      return <>{props.children}</>;
+    },
+  };
+}
+
 /** Where the text of a supporting file comes from. */
 export type SkillFileSource =
   /** Added in this edit: read in the browser from its upload. */
@@ -47,6 +99,8 @@ interface SkillFileViewProps {
   source: SkillFileSource;
   /** Shows a markdown file rendered, not as its source. */
   rendered: boolean;
+  /** How a rendered markdown file shows its links. */
+  links: Partial<Components>;
 }
 
 /** The text of one supporting file of a skill. */
@@ -54,6 +108,7 @@ export default function SkillFileView({
   path,
   source,
   rendered,
+  links,
 }: SkillFileViewProps) {
   return source.kind === "added" ? (
     <AddedFileView
@@ -61,9 +116,15 @@ export default function SkillFileView({
       upload={source.upload}
       note={source.note}
       rendered={rendered}
+      links={links}
     />
   ) : (
-    <SavedFileView path={path} url={source.url} rendered={rendered} />
+    <SavedFileView
+      path={path}
+      url={source.url}
+      rendered={rendered}
+      links={links}
+    />
   );
 }
 
@@ -71,12 +132,12 @@ interface SavedFileViewProps {
   path: string;
   url: string;
   rendered: boolean;
+  links: Partial<Components>;
 }
 
-function SavedFileView({ path, url, rendered }: SavedFileViewProps) {
+function SavedFileView({ path, url, rendered, links }: SavedFileViewProps) {
   const t = useTranslations("customize.skillPage.contents");
-  // A version does not change, so its files load once.
-  const { data, error } = useSWRImmutable<SkillVersionFile, Error>(
+  const { data, error } = useSWR<SkillFileResponse, Error>(
     url,
     errorHandlingFetcher
   );
@@ -95,7 +156,9 @@ function SavedFileView({ path, url, rendered }: SavedFileViewProps) {
         {t("notText")}
       </Text>
     );
-  return <FileText path={path} text={data.text} rendered={rendered} />;
+  return (
+    <FileText path={path} text={data.text} rendered={rendered} links={links} />
+  );
 }
 
 interface AddedFileViewProps {
@@ -104,6 +167,7 @@ interface AddedFileViewProps {
   /** Shown in place of a file that is not text. */
   note: string | RichStr;
   rendered: boolean;
+  links: Partial<Components>;
 }
 
 interface ReadFile {
@@ -112,7 +176,13 @@ interface ReadFile {
   text: string | null;
 }
 
-function AddedFileView({ path, upload, note, rendered }: AddedFileViewProps) {
+function AddedFileView({
+  path,
+  upload,
+  note,
+  rendered,
+  links,
+}: AddedFileViewProps) {
   const [read, setRead] = useState<ReadFile | null>(null);
   useEffect(() => {
     let current = true;
@@ -138,17 +208,21 @@ function AddedFileView({ path, upload, note, rendered }: AddedFileViewProps) {
         {note}
       </Text>
     );
-  return <FileText path={path} text={read.text} rendered={rendered} />;
+  return (
+    <FileText path={path} text={read.text} rendered={rendered} links={links} />
+  );
 }
 
 interface FileTextProps {
   path: string;
   text: string;
   rendered: boolean;
+  links: Partial<Components>;
 }
 
-/** The source highlighted by its extension, or a markdown file rendered. */
-function FileText({ path, text, rendered }: FileTextProps) {
+/** The source highlighted by its extension, or a markdown file rendered. It
+ * fills the viewer pane, which scrolls it. */
+export function FileText({ path, text, rendered, links }: FileTextProps) {
   const t = useTranslations("customize.skillPage.contents");
   const [shown, cut] = firstLines(text);
   const markdown = rendered && isMarkdownPath(path);
@@ -157,7 +231,7 @@ function FileText({ path, text, rendered }: FileTextProps) {
   if (markdown)
     return (
       <>
-        <CompactMarkdown>{shown}</CompactMarkdown>
+        <CompactMarkdown components={links}>{shown}</CompactMarkdown>
         {cut && (
           <Text as="p" font="secondary-body" color="text-03">
             {truncated}
@@ -166,8 +240,8 @@ function FileText({ path, text, rendered }: FileTextProps) {
       </>
     );
   return (
-    <CodePanel>
-      <CodePanel.Lines lineNumbers lines={lines} copyText={text} />
+    <CodePanel bare>
+      <CodePanel.Lines lineNumbers grow lines={lines} copyText={text} />
       {cut && <CodePanel.Footer title={truncated} />}
     </CodePanel>
   );

@@ -29,7 +29,6 @@ import type {
   MessageEdit,
   UnsentMessage,
 } from "@/lib/chat/types";
-import useDeepResearchToggle from "@/hooks/useDeepResearchToggle";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import useChatController from "@/hooks/useChatController";
 import useChatSessionController from "@/hooks/useChatSessionController";
@@ -43,6 +42,10 @@ import {
   useSourcesShown,
 } from "@/app/app/stores/useChatSessionStore";
 import ChatUI from "@/sections/chat/ChatUI";
+import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { useWidgetSend } from "@/lib/chat/submitUserText";
+import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
+import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import ChatActivity from "@/sections/chat/ChatActivity";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { SubagentLinksContext } from "@/lib/chat/subagents";
@@ -68,9 +71,14 @@ import { paidTierGated } from "@/ce";
 import EESearchUI from "@/ee/sections/SearchUI";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
+import ReadAloudCard from "@/sections/input/ReadAloudCard";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
 import { resendFiles } from "@/lib/projects/utils";
+import {
+  usePlaygroundReadOnly,
+  useRefreshPlaygroundTrial,
+} from "@/lib/playground-trial/hooks";
 
 const SearchUI = paidTierGated(EESearchUI);
 
@@ -81,6 +89,10 @@ interface NRFPageProps {
 export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const t = useTranslations("chat");
   const { appName, chrome_browser_available } = useSettings();
+  const playgroundReadOnly = usePlaygroundReadOnly();
+  // The NRF routes mount no chrome, so they refresh the trial themselves: an
+  // extension unlocks the composer without a reload.
+  useRefreshPlaygroundTrial();
   const { setUseOnyxAsNewTab } = useNRFPreferences();
 
   const searchParams = useSearchParams();
@@ -122,6 +134,10 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   // If no LLM provider is configured (e.g., fresh signup), the input bar is
   // disabled and a "Set up an LLM" button is shown (see bottom of component).
   const llmManager = useLlmManager(undefined, activeAgent ?? undefined);
+  const modelProviderLookup = useMemo(
+    () => buildModelProviderLookup(llmManager.llmProviders),
+    [llmManager.llmProviders]
+  );
   const multiModel = useMultiModelChat(llmManager);
 
   // Sync single-model selection to llmManager so the submission path
@@ -151,15 +167,8 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   const toolConfiguration = useToolConfiguration();
 
-  const { deepResearchEnabled, toggleDeepResearch } = useDeepResearchToggle({
-    chatSessionId: existingChatSessionId,
-    agentId: activeAgent?.id,
-    toolConfiguration,
-  });
   // A side panel chat with Chrome reads the user's tab itself, so the panel
-  // offers "Read this tab" only without Chrome or to multi-model turns. Deep
-  // Research does not count: the input bar shows this button in place of the
-  // Deep Research button, which must stay to turn Deep Research off.
+  // offers "Read this tab" only without Chrome or to multi-model turns.
   const tabReading =
     isSidePanel && (!chrome_browser_available || multiModel.isMultiModelActive);
 
@@ -189,6 +198,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       page: { current: null },
       panelToggleSlot: null,
       activitySlot,
+      headerTitleSlot: null,
     }),
     [activitySlot]
   );
@@ -361,6 +371,17 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     onSubmit,
   });
 
+  const sendWidgetPrompt = useWidgetSend({
+    chatState: currentChatState,
+    queue,
+    isMultiModelActive: multiModel.isMultiModelActive,
+    llmManager,
+    onSubmit,
+    selectedModels: multiModel.isMultiModelActive
+      ? multiModel.selectedModels
+      : undefined,
+  });
+
   const handleFileUpload = useCallback(
     async (acceptedFiles: File[]) => {
       handleMessageSpecificFileUpload(acceptedFiles);
@@ -385,7 +406,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
         onSubmit({
           ...composed,
           currentMessageFiles: currentMessageFiles,
-          deepResearch: deepResearchEnabled && !multiModel.isMultiModelActive,
           additionalContext,
           selectedModels,
         });
@@ -409,7 +429,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       hasMessages,
       onSubmit,
       currentMessageFiles,
-      deepResearchEnabled,
       submitQuery,
       tabReading,
       tabReadingEnabled,
@@ -433,17 +452,9 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       message: lastUserMsg.message,
       mentions: lastUserMsg.mentions ?? [],
       currentMessageFiles: resendFiles(lastUserMsg, currentMessageFiles),
-      deepResearch: deepResearchEnabled && !multiModel.isMultiModelActive,
       messageIdToResend: lastUserMsg.messageId,
     });
-  }, [
-    messageHistory,
-    onSubmit,
-    currentMessageFiles,
-    deepResearchEnabled,
-    multiModel.isMultiModelActive,
-    t,
-  ]);
+  }, [messageHistory, onSubmit, currentMessageFiles, t]);
 
   const handleNewChat = useCallback(() => {
     setCurrentSession(null);
@@ -543,18 +554,19 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                       isStreaming={isStreaming}
                       hideScrollbar={isSidePanel}
                     >
-                      <ChatUI
-                        activeAgent={resolvedAgent}
-                        llmManager={llmManager}
-                        setPresentingDocument={setPresentingDocument}
-                        onSubmit={onSubmit}
-                        onMessageSelection={() => {}}
-                        stopGenerating={stopGenerating}
-                        onResubmit={handleResubmitLastMessage}
-                        deepResearchEnabled={deepResearchEnabled}
-                        anchorNodeId={anchorNodeId}
-                        onEditMessage={editMessage}
-                      />
+                      <WidgetSendContext.Provider value={sendWidgetPrompt}>
+                        <ChatUI
+                          activeAgent={resolvedAgent}
+                          llmManager={llmManager}
+                          setPresentingDocument={setPresentingDocument}
+                          onSubmit={onSubmit}
+                          onMessageSelection={() => {}}
+                          stopGenerating={stopGenerating}
+                          onResubmit={handleResubmitLastMessage}
+                          anchorNodeId={anchorNodeId}
+                          onEditMessage={editMessage}
+                        />
+                      </WidgetSendContext.Provider>
                     </ChatScrollContainer>
                   </>
                 )}
@@ -593,6 +605,13 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     !isSidePanel && "max-w-(--app-page-main-content-width)"
                   )}
                 >
+                  {hasMessages && (
+                    <ToolRequestsDock
+                      modelProviderLookup={modelProviderLookup}
+                      onEmptied={() => chatInputBarRef.current?.focus()}
+                    />
+                  )}
+                  {!isSearch && <ReadAloudCard />}
                   {hasMessages && activeAgent && (
                     <div className="pb-1">
                       <MultiModelSelector
@@ -612,8 +631,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     queue={queue}
                     toolConfiguration={toolConfiguration}
                     ref={chatInputBarRef}
-                    deepResearchEnabled={deepResearchEnabled}
-                    toggleDeepResearch={toggleDeepResearch}
                     isMultiModelActive={multiModel.isMultiModelActive}
                     llmManager={llmManager}
                     initialContent={linkContent}
@@ -622,9 +639,11 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                     chatState={currentChatState}
                     activeAgent={activeAgent}
                     handleFileUpload={handleFileUpload}
+                    setPresentingDocument={setPresentingDocument}
                     disabled={
-                      !llmManager.isLoadingProviders &&
-                      !llmManager.hasAnyProvider
+                      (!llmManager.isLoadingProviders &&
+                        !llmManager.hasAnyProvider) ||
+                      playgroundReadOnly
                     }
                     {...(tabReading && {
                       tabReadingEnabled,

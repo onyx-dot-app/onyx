@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { ConfirmationModalLayout, Content, Section } from "@opal/layouts";
-import { SvgAlertTriangle, SvgShare, SvgXCircle } from "@opal/icons";
+import { SvgAlertTriangle, SvgShare, SvgTrash } from "@opal/icons";
 import {
   usePluginBulkSelection,
   type PluginNoun,
@@ -25,11 +25,9 @@ export interface PluginBulkActions {
   selectedIds: ReadonlySet<string>;
   select: (ids: ReadonlySet<string>) => void;
   busy: boolean;
-  /** Clears the selection and the failure report, as a filter change must. */
-  reset: () => void;
   /** Opens the delete confirm for exactly these skills. */
   confirmDelete: (items: CustomSkill[]) => void;
-  /** The count and bulk buttons for the toolbar, or nothing with no selection. */
+  /** The bulk menu for the toolbar, or nothing with no selection. */
   toolbarActions: ReactNode;
   /** The report of the skills the last bulk action could not change. */
   failures: ReactNode;
@@ -62,7 +60,6 @@ export function usePluginBulkActions({
     deleteModal,
     confirmDelete,
     run,
-    reset,
   } = usePluginBulkSelection({ items, enablement, noun });
 
   // A sync can remove every selected plugin; Share has nothing left to save.
@@ -71,10 +68,10 @@ export function usePluginBulkActions({
     if (nothingSelected) setSharingOpen(false);
   }, [nothingSelected, setSharingOpen]);
 
-  const toolbarActions = (
+  const toolbarActions = selectedItems.length > 0 && (
     <MoreMenu
       label={bulkCopy("moreActions")}
-      disabled={locked || selectedItems.length === 0}
+      disabled={locked}
       items={[
         {
           kind: "action",
@@ -89,8 +86,8 @@ export function usePluginBulkActions({
           items: [
             {
               kind: "action",
-              id: "uninstall",
-              icon: SvgXCircle,
+              id: "delete",
+              icon: SvgTrash,
               title: bulkCopy("delete"),
               danger: true,
               disabled: selectedItems.some((item) => !item.can_delete),
@@ -188,7 +185,6 @@ export function usePluginBulkActions({
     selectedIds,
     select,
     busy,
-    reset,
     confirmDelete,
     toolbarActions,
     failures: failureReport,

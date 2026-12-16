@@ -15,6 +15,8 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
+    MCPOAuthProviderMode,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration_connection import (
     get_connection,
@@ -23,12 +25,15 @@ from onyx.db.integration_connection import (
     set_oauth_client_credentials__no_commit,
 )
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations import service
 from onyx.integrations.connection_models import (
     SIGN_IN_REJECTED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
     read_connection_secret,
     read_oauth_client,
 )
+from onyx.integrations.integration_catalog import load_mcp_server_config
+from onyx.server.features.integrations.models import OAuthClientInput
 from onyx.server.features.mcp import oauth as mcp_oauth
 from onyx.server.features.mcp.credentials import (
     mcp_oauth_client_information_fingerprint,
@@ -37,6 +42,7 @@ from onyx.server.features.mcp.oauth import (
     TOKEN_EXPIRY_BUFFER_SECONDS,
     IntegrationTokenStorage,
     MCPClientRegistrationConflict,
+    integration_mcp_server_connection,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import make_mcp_integration
@@ -148,7 +154,40 @@ def test_refreshed_tokens_do_not_revive_a_row_that_needs_reconnect(
     assert read_connection_secret(connection).access_token == "a1"
 
 
+@pytest.mark.parametrize(
+    ("configured", "registered"),
+    [
+        (None, None),
+        (OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC, "client_secret_basic"),
+    ],
+    ids=["automatic", "http_basic"],
+)
 def test_entered_client_id_without_registration(
+    db_session: Session,
+    configured: OAuthTokenEndpointAuthMethod | None,
+    registered: str | None,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        oauth_client=new_oauth_client(
+            IntegrationOAuthProviderMode.MANUAL,
+            client_id="own-client",
+            client_secret="own-secret",
+            token_endpoint_auth_method=configured,
+        ),
+    )
+    client = asyncio.run(
+        IntegrationTokenStorage(integration.id, None).get_client_info()
+    )
+    assert client is not None
+    assert client.client_id == "own-client"
+    assert client.client_secret == "own-secret"
+    assert client.token_endpoint_auth_method == registered
+
+
+def test_a_manual_client_with_a_registration_document_is_entered(
     db_session: Session,
 ) -> None:
     integration, _ = make_mcp_integration(
@@ -159,6 +198,42 @@ def test_entered_client_id_without_registration(
             IntegrationOAuthProviderMode.MANUAL,
             client_id="own-client",
             client_secret="own-secret",
+            token_endpoint_auth_method=OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC,
+        ),
+    )
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    set_oauth_client_credentials__no_commit(
+        db_session,
+        oauth_client,
+        client_id="own-client",
+        client_secret="own-secret",
+        registration={
+            "client_info": _client("own-client").model_dump(mode="json")
+            | {"token_endpoint_auth_method": "client_secret_post"}
+        },
+    )
+    db_session.commit()
+
+    storage = IntegrationTokenStorage(integration.id, None)
+    client = asyncio.run(storage.get_client_info())
+    assert storage.entered_client_loaded is True
+    assert client is not None
+    assert client.client_secret == "own-secret"
+    assert client.token_endpoint_auth_method == "client_secret_basic"
+
+
+def test_an_entered_discovery_client_signs_in_at_the_discovered_endpoints(
+    db_session: Session,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        oauth_client=new_oauth_client(
+            IntegrationOAuthProviderMode.DISCOVERY,
+            client_id="own-client",
+            client_secret="own-secret",
         ),
     )
     client = asyncio.run(
@@ -167,7 +242,66 @@ def test_entered_client_id_without_registration(
     assert client is not None
     assert client.client_id == "own-client"
     assert client.client_secret == "own-secret"
-    assert client.token_endpoint_auth_method == "client_secret_post"
+    # No stored method: OnyxOAuthContext picks it from the server metadata.
+    assert client.token_endpoint_auth_method is None
+
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    endpoint = load_mcp_server_config(integration, db_session).endpoints[0]
+    connection = integration_mcp_server_connection(endpoint, integration, oauth_client)
+    assert connection.oauth_provider_mode is MCPOAuthProviderMode.AUTO_DISCOVERY
+
+
+@pytest.mark.parametrize(
+    ("provider_mode", "client_id", "stored"),
+    [
+        (
+            IntegrationOAuthProviderMode.MANUAL,
+            "own-client",
+            OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC,
+        ),
+        (IntegrationOAuthProviderMode.ONYX, None, None),
+        (IntegrationOAuthProviderMode.DISCOVERY, None, None),
+        (IntegrationOAuthProviderMode.DISCOVERY, "own-client", None),
+    ],
+    ids=[
+        "entered_client",
+        "onyx_client",
+        "registered_client",
+        "discovery_with_client_id",
+    ],
+)
+def test_only_an_entered_client_stores_the_client_authentication(
+    db_session: Session,
+    provider_mode: IntegrationOAuthProviderMode,
+    client_id: str | None,
+    stored: OAuthTokenEndpointAuthMethod | None,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        oauth_client=new_oauth_client(IntegrationOAuthProviderMode.DISCOVERY),
+    )
+
+    service._write_oauth_client(
+        integration,
+        OAuthClientInput(
+            provider_mode=provider_mode,
+            authorization_url="https://auth.example.test/authorize",
+            token_url="https://auth.example.test/token",
+            client_id=client_id,
+            client_secret="own-secret" if client_id else None,
+            token_endpoint_auth_method=(
+                OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
+            ),
+        ),
+        db_session=db_session,
+    )
+
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    assert oauth_client.token_endpoint_auth_method == stored
 
 
 def test_storage_loads_the_expiry_with_the_refresh_buffer(

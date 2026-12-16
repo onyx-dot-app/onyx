@@ -37,9 +37,16 @@ from onyx.file_processing.file_types import PRESENTATION_MIME_TYPE
 from onyx.file_store.file_store import get_default_file_store
 from onyx.server import usage_limits
 from onyx.server.features.persona.api import basic_router as persona_router
+from onyx.server.features.skill.api import plugin_router
 from onyx.server.query_and_chat import chat_backend
+from onyx.skills.ingest import delete_bundle_blob
 from shared_configs.contextvars import CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR
+from tests.common.craft.skill_table_isolation import (
+    restore_skill_tables,
+    snapshot_skill_tables,
+)
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.craft.db_helpers import make_chat_custom_skill
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
 )
@@ -213,6 +220,35 @@ def test_chat_file_download_holds_no_connection_during_file_read(
         assert reads == [0]
     finally:
         get_default_file_store().delete_file(upload.file_id)
+
+
+def test_skill_file_read_holds_no_connection_during_file_read(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("skill_file_connection")
+    snapshot = snapshot_skill_tables(db_session)
+    _, plugin, bundle_file_id = make_chat_custom_skill(
+        db_session,
+        user,
+        {
+            "SKILL.md": "---\nname: connection-notes\ndescription: Notes.\n---\n",
+            "notes.md": "the notes",
+        },
+    )
+    try:
+        held = _connection_counter(db_session)
+        with _recorded_file_reads(held) as reads:
+            response = _client(plugin_router, user).get(
+                f"/plugins/{plugin.id}/file", params={"path": "notes.md"}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {"text": "the notes"}
+        assert reads == [0]
+    finally:
+        db_session.rollback()
+        restore_skill_tables(db_session, snapshot)
+        delete_bundle_blob(get_default_file_store(), bundle_file_id)
 
 
 def test_chat_file_preview_holds_no_connection_during_render_and_reads(

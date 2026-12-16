@@ -1,14 +1,22 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import AppPage from "@/views/AppPage";
+import SharedAppPageLoader from "@/views/SharedAppPageLoader";
 import {
   RootLayout,
   RootLayoutRightPanelSlotContext,
   Section,
 } from "@opal/layouts";
-import { cn, markdown } from "@opal/utils";
+import { cn, copyText, markdown } from "@opal/utils";
 import { INTERACTIVE_SELECTOR } from "@/lib/utils";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 import { useTheme } from "next-themes";
@@ -30,12 +38,13 @@ import {
   Text,
   useCreateModal,
 } from "@opal/components";
-import { useSidebarState } from "@opal/layouts";
+import { toast, useSidebarState } from "@opal/layouts";
 import useScreenSize from "@/hooks/useScreenSize";
 import {
   SvgBubbleText,
   SvgEyeOff,
   SvgSearchMenu,
+  SvgLink,
   SvgShare,
   SvgSidebar,
   SvgX,
@@ -47,91 +56,95 @@ import {
   getNewSessionNavigation,
   useAppPosition,
 } from "@/lib/navigation/hooks";
+import { useActiveProject } from "@/lib/projects/hooks";
 import {
   KeptPage,
-  NavLink,
   PendingRoute,
   useNavigation,
   usePathname,
   useSearchParams,
   useUrlPathname,
+  useUrlQuery,
 } from "@opal/navigation";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import {
+  namesSharedChat,
+  sharedChatLink,
+  useOpenedSharedChats,
+} from "@/lib/chat/sharedChat";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
+import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
+import ChromeHeaderEnd, {
+  useHasChromeHeaderEnd,
+} from "@/layouts/chromes/ChromeHeaderEnd";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
+import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
+import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
+import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
 
 interface ChatTitleProps {
   sessionId: string;
   title: string;
 }
 
-/** The chat's title; with a subagent open, `chat / subagent`, as T3 Code. */
+/**
+ * The chat's title, after its project when it is in one, and before the open
+ * subagent: `project / chat / subagent`, as T3 Code. Each crumb but the last
+ * links to its page.
+ */
 function ChatTitle({ sessionId, title }: ChatTitleProps) {
+  const appPosition = useAppPosition();
+  const project = useActiveProject();
   const { shownId, hrefFor } = useSubagentNavigation();
   const { agents } = useChatSubagents(sessionId);
   const agent = shownId
     ? agents.find((candidate) => candidate.id === shownId)
     : undefined;
-  if (!agent)
-    return (
-      <Text
-        as="p"
-        font="main-ui-action"
-        color="text-04"
-        maxLines={1}
-        overflowTooltip
-      >
-        {title}
-      </Text>
-    );
-  return (
-    <Section flexDirection="row" justifyContent="start" gap={0.5} height="fit">
-      <Section alignItems="stretch" height="fit" grow={0}>
-        <NavLink
-          href={hrefFor(null)}
-          shallow
-          prefetch={false}
-          className="min-w-0 hover:underline"
-        >
-          <Text
-            as="p"
-            font="main-ui-action"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip
-          >
-            {title}
-          </Text>
-        </NavLink>
-      </Section>
-      <Text font="main-ui-action" color="text-03">
-        /
-      </Text>
-      <Section width="fit" height="fit">
-        <Text
-          as="p"
-          font="main-ui-action"
-          color="text-04"
-          wordWrap="whitespace-nowrap"
-        >
-          {subagentName(agent.path)}
-        </Text>
-      </Section>
-    </Section>
-  );
+
+  const crumbs: TitleCrumb[] = [
+    ...(project
+      ? [
+          {
+            key: "project",
+            label: project.name,
+            link: appPosition.linkToProject(project.id),
+            truncate: true,
+          },
+        ]
+      : []),
+    {
+      key: "chat",
+      label: title,
+      link: agent ? { href: hrefFor(null) } : undefined,
+      truncate: true,
+    },
+    ...(agent
+      ? [{ key: "subagent", label: subagentName(agent.path), truncate: false }]
+      : []),
+  ];
+
+  return <TitleCrumbs crumbs={crumbs} />;
 }
 
-function Header() {
+interface HeaderProps {
+  /** Receives the title's place, which a shared chat fills. */
+  titleSlotRef: (element: HTMLElement | null) => void;
+}
+
+function Header({ titleSlotRef }: HeaderProps) {
   const t = useTranslations("chat.appChrome");
   const appPosition = useAppPosition();
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
   const settings = useSettings();
+  useRefreshPlaygroundTrial();
+  const hasHeaderEnd = useHasChromeHeaderEnd();
   const { isMobile } = useScreenSize();
   const { setFolded } = useSidebarState();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
@@ -210,6 +223,17 @@ function Header() {
     navigation,
   ]);
 
+  const sharedChatId = appPosition.sharedChat();
+  const sharedChatTitle = useOpenedSharedChats(
+    (state) => state.chats.find((chat) => chat.id === sharedChatId)?.title
+  );
+  const { exportItems: sharedExportItems } = useChatExportMenu(
+    sharedChatId === null
+      ? null
+      : { id: sharedChatId, name: sharedChatTitle ?? "" },
+    true
+  );
+
   return (
     <>
       <shareModal.Provider>
@@ -225,190 +249,247 @@ function Header() {
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
-        isMobile) &&
-        !appPosition.isSharedChat() && (
-          <RootLayout.Header>
-            <div
-              className="w-full h-full flex flex-row flex-wrap justify-center items-start p-2 sm:px-4"
-              style={
-                appPosition.isChat()
-                  ? { paddingInlineEnd: `max(1rem, ${PANEL_TOGGLE_ROOM})` }
-                  : undefined
-              }
-            >
-              <div className="flex-1 min-w-0 self-stretch flex flex-row items-center gap-2">
-                {isMobile && (
-                  <Button
-                    prominence="internal"
-                    icon={SvgSidebar}
-                    aria-label={t("openSidebar.ariaLabel")}
-                    onClick={() => setFolded(false)}
-                  />
+        isMobile ||
+        appPosition.isSharedChat() ||
+        hasHeaderEnd) && (
+        <RootLayout.Header>
+          <div
+            className="w-full h-full flex flex-row flex-wrap justify-center items-start p-2 sm:px-4"
+            style={
+              appPosition.isChattable()
+                ? { paddingInlineEnd: `max(1rem, ${PANEL_TOGGLE_ROOM})` }
+                : undefined
+            }
+          >
+            <div className="flex-1 min-w-0 self-stretch flex flex-row items-center gap-2">
+              {isMobile && (
+                <Button
+                  prominence="internal"
+                  icon={SvgSidebar}
+                  aria-label={t("openSidebar.ariaLabel")}
+                  onClick={() => setFolded(false)}
+                />
+              )}
+              {incognitoEnabled &&
+                (appPosition.isChat() || appPosition.isNewSession()) && (
+                  <SelectButton
+                    chevron
+                    disabled
+                    icon={SvgEyeOff}
+                    aria-label={t("incognitoPill.ariaLabel")}
+                    data-testid="incognito-chat-pill"
+                  >
+                    {t("incognitoPill.label")}
+                  </SelectButton>
                 )}
-                {incognitoEnabled &&
-                  (appPosition.isChat() || appPosition.isNewSession()) && (
-                    <SelectButton
-                      chevron
-                      disabled
+              {businessTier &&
+                isSearchModeAvailable &&
+                !incognitoEnabled &&
+                appPosition.isNewSession() &&
+                state.phase === "idle" && (
+                  <Dropdown
+                    open={modePopoverOpen}
+                    onOpenChange={setModePopoverOpen}
+                  >
+                    <Dropdown.Trigger asChild>
+                      <SelectButton
+                        chevron
+                        aria-label={t("modeButton.ariaLabel")}
+                        icon={
+                          effectiveMode === "search"
+                            ? SvgSearchMenu
+                            : SvgBubbleText
+                        }
+                        interaction={modePopoverOpen ? "hover" : "rest"}
+                      >
+                        {effectiveMode === "search"
+                          ? t("mode.search.label")
+                          : t("mode.chat.label")}
+                      </SelectButton>
+                    </Dropdown.Trigger>
+                    <Dropdown.Data
+                      label={t("modeButton.ariaLabel")}
+                      value={effectiveMode}
+                      onSelect={(option) =>
+                        setAppMode(
+                          option.value === "search" ? "search" : "chat"
+                        )
+                      }
+                      items={[
+                        {
+                          kind: "option",
+                          value: "search",
+                          icon: SvgSearchMenu,
+                          title: t("mode.search.label"),
+                          description: t("mode.search.description"),
+                        },
+                        {
+                          kind: "option",
+                          value: "chat",
+                          icon: SvgBubbleText,
+                          title: t("mode.chat.label"),
+                          description: t("mode.chat.description"),
+                        },
+                      ]}
+                    />
+                  </Dropdown>
+                )}
+              {appPosition.isChat() &&
+                currentChatSession?.id === appPosition.chat() &&
+                currentChatSession.name && (
+                  <div className="min-w-0 px-2">
+                    <ChatTitle
+                      sessionId={currentChatSession.id}
+                      title={currentChatSession.name}
+                    />
+                  </div>
+                )}
+              {appPosition.isSharedChat() && (
+                <div ref={titleSlotRef} className="flex-1 min-w-0 px-2" />
+              )}
+            </div>
+
+            {showHeaderContent && (
+              <div className="flex flex-col items-center overflow-hidden order-last basis-full py-2 sm:py-0 sm:order-0 sm:basis-auto sm:flex-1">
+                <span className="text-center w-full">
+                  <Text color="text-03">{customHeaderContent}</Text>
+                </span>
+              </div>
+            )}
+
+            {/* Without center content, the left side takes the free room */}
+            <div
+              className={cn(
+                "flex justify-end items-center",
+                showHeaderContent ? "flex-1" : "shrink-0"
+              )}
+            >
+              {hasHeaderEnd && (
+                <FrostedDiv className="flex shrink flex-row items-center">
+                  <ChromeHeaderEnd />
+                </FrostedDiv>
+              )}
+              {(showIncognitoStart ||
+                (incognitoEnabled &&
+                  (appPosition.isChat() || appPosition.isNewSession()))) && (
+                <FrostedDiv className="flex shrink flex-row items-center">
+                  {showIncognitoStart && (
+                    <Button
                       icon={SvgEyeOff}
-                      aria-label={t("incognitoPill.ariaLabel")}
-                      data-testid="incognito-chat-pill"
-                    >
-                      {t("incognitoPill.label")}
-                    </SelectButton>
+                      prominence="tertiary"
+                      onClick={toggleIncognito}
+                      aria-label={t("incognitoStart.ariaLabel")}
+                      tooltip={t("incognitoStart.tooltip")}
+                    />
                   )}
-                {businessTier &&
-                  isSearchModeAvailable &&
-                  !incognitoEnabled &&
-                  appPosition.isNewSession() &&
-                  state.phase === "idle" && (
-                    <Dropdown
-                      open={modePopoverOpen}
-                      onOpenChange={setModePopoverOpen}
-                    >
+                  {incognitoEnabled && (
+                    <Button
+                      icon={SvgX}
+                      prominence="tertiary"
+                      onClick={() => void handleExitIncognito()}
+                      aria-label={t("incognitoExit.ariaLabel")}
+                      tooltip={t("incognitoExit.tooltip")}
+                    />
+                  )}
+                </FrostedDiv>
+              )}
+              {sharedChatId !== null &&
+                sharedChatTitle !== undefined && (
+                  // The owner's menu, for a reader: they pass the link on, as
+                  // only the owner changes who can open the chat. Only for a
+                  // chat that loaded: its title names the export, and a chat
+                  // that is not found has no link.
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <Dropdown width={60} align="end">
                       <Dropdown.Trigger asChild>
-                        <SelectButton
-                          chevron
-                          aria-label={t("modeButton.ariaLabel")}
-                          icon={
-                            effectiveMode === "search"
-                              ? SvgSearchMenu
-                              : SvgBubbleText
-                          }
-                          interaction={modePopoverOpen ? "hover" : "rest"}
-                        >
-                          {effectiveMode === "search"
-                            ? t("mode.search.label")
-                            : t("mode.chat.label")}
-                        </SelectButton>
+                        <Button
+                          icon={SvgShare}
+                          prominence="tertiary"
+                          aria-label={t("shareMenu.label")}
+                          tooltip={t("shareMenu.label")}
+                          data-testid="share-chat-button"
+                        />
                       </Dropdown.Trigger>
                       <Dropdown.Data
-                        label={t("modeButton.ariaLabel")}
-                        value={effectiveMode}
-                        onSelect={(option) =>
-                          setAppMode(
-                            option.value === "search" ? "search" : "chat"
-                          )
-                        }
+                        label={t("shareMenu.label")}
                         items={[
                           {
-                            kind: "option",
-                            value: "search",
-                            icon: SvgSearchMenu,
-                            title: t("mode.search.label"),
-                            description: t("mode.search.description"),
+                            kind: "action",
+                            id: "copy-link",
+                            icon: SvgLink,
+                            title: t("sharedChat.copyLink.label"),
+                            onSelect: () =>
+                              void copyText(sharedChatLink(sharedChatId)).catch(
+                                () =>
+                                  toast.error(
+                                    t("sharedChat.copyLink.failed.message")
+                                  )
+                              ),
                           },
-                          {
-                            kind: "option",
-                            value: "chat",
-                            icon: SvgBubbleText,
-                            title: t("mode.chat.label"),
-                            description: t("mode.chat.description"),
-                          },
+                          ...sharedExportItems,
                         ]}
                       />
                     </Dropdown>
-                  )}
-                {appPosition.isChat() &&
-                  currentChatSession?.id === appPosition.chat() &&
-                  currentChatSession.name && (
-                    <div className="min-w-0 px-2">
-                      <ChatTitle
-                        sessionId={currentChatSession.id}
-                        title={currentChatSession.name}
-                      />
-                    </div>
-                  )}
-              </div>
-
-              {showHeaderContent && (
-                <div className="flex flex-col items-center overflow-hidden order-last basis-full py-2 sm:py-0 sm:order-0 sm:basis-auto sm:flex-1">
-                  <span className="text-center w-full">
-                    <Text color="text-03">{customHeaderContent}</Text>
-                  </span>
-                </div>
-              )}
-
-              {/* Without center content, the left side takes the free room */}
-              <div
-                className={cn(
-                  "flex justify-end items-center",
-                  showHeaderContent ? "flex-1" : "shrink-0"
-                )}
-              >
-                {(showIncognitoStart ||
-                  (incognitoEnabled &&
-                    (appPosition.isChat() || appPosition.isNewSession()))) && (
-                  <FrostedDiv className="flex shrink flex-row items-center">
-                    {showIncognitoStart && (
-                      <Button
-                        icon={SvgEyeOff}
-                        prominence="tertiary"
-                        onClick={toggleIncognito}
-                        aria-label={t("incognitoStart.ariaLabel")}
-                        tooltip={t("incognitoStart.tooltip")}
-                      />
-                    )}
-                    {incognitoEnabled && (
-                      <Button
-                        icon={SvgX}
-                        prominence="tertiary"
-                        onClick={() => void handleExitIncognito()}
-                        aria-label={t("incognitoExit.ariaLabel")}
-                        tooltip={t("incognitoExit.tooltip")}
-                      />
-                    )}
                   </FrostedDiv>
                 )}
-                {appPosition.isChat() &&
-                  currentChatSession &&
-                  currentChatSession.id === appPosition.chat() &&
-                  !incognitoEnabled && (
-                    <FrostedDiv className="flex shrink flex-row items-center">
-                      <Dropdown width={60} align="end">
-                        <Dropdown.Trigger asChild>
-                          <Button
-                            icon={SvgShare}
-                            prominence="tertiary"
-                            interaction={
-                              shareModal.isOpen ? "hover" : undefined
-                            }
-                            aria-label={t("shareMenu.label")}
-                            tooltip={t("shareMenu.label")}
-                            data-testid="share-chat-button"
-                          />
-                        </Dropdown.Trigger>
-                        <Dropdown.Data
-                          label={t("shareMenu.label")}
-                          items={[
-                            {
-                              kind: "action",
-                              id: "share",
-                              icon: SvgShare,
-                              title: t("share.label"),
-                              onSelect: () => shareModal.toggle(true),
-                            },
-                            ...exportItems,
-                          ]}
+              {appPosition.isChat() &&
+                currentChatSession &&
+                currentChatSession.id === appPosition.chat() &&
+                !incognitoEnabled && (
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <Dropdown width={60} align="end">
+                      <Dropdown.Trigger asChild>
+                        <Button
+                          icon={SvgShare}
+                          prominence="tertiary"
+                          interaction={shareModal.isOpen ? "hover" : undefined}
+                          aria-label={t("shareMenu.label")}
+                          tooltip={t("shareMenu.label")}
+                          data-testid="share-chat-button"
                         />
-                      </Dropdown>
-                    </FrostedDiv>
-                  )}
-                {appPosition.isChat() &&
-                  storeSessionId !== null &&
-                  storeSessionId === appPosition.chat() &&
-                  !incognitoEnabled && (
-                    <FrostedDiv className="flex shrink flex-row items-center">
-                      <ChatActivity
-                        key={storeSessionId}
-                        sessionId={storeSessionId}
+                      </Dropdown.Trigger>
+                      <Dropdown.Data
+                        label={t("shareMenu.label")}
+                        items={[
+                          {
+                            kind: "action",
+                            id: "share",
+                            icon: SvgShare,
+                            title: t("share.label"),
+                            onSelect: () => shareModal.toggle(true),
+                          },
+                          ...exportItems,
+                        ]}
                       />
-                    </FrostedDiv>
-                  )}
-              </div>
+                    </Dropdown>
+                  </FrostedDiv>
+                )}
+              {sharedChatId !== null &&
+                sharedChatTitle !== undefined && (
+                  // A reader sees the shared chat's agents, and opens each
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <ChatActivity
+                      key={sharedChatId}
+                      sessionId={sharedChatId}
+                      shared
+                    />
+                  </FrostedDiv>
+                )}
+              {appPosition.isChat() &&
+                storeSessionId !== null &&
+                storeSessionId === appPosition.chat() &&
+                !incognitoEnabled && (
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <ChatActivity
+                      key={storeSessionId}
+                      sessionId={storeSessionId}
+                    />
+                  </FrostedDiv>
+                )}
             </div>
-          </RootLayout.Header>
-        )}
+          </div>
+        </RootLayout.Header>
+      )}
     </>
   );
 }
@@ -438,11 +519,12 @@ function Footer() {
           // To fix this, `AppPage.tsx` uses animated spacer divs around `AppInputBar` to
           // give the shadow breathing room. However, that extra space adds visible gap
           // between the input and the Footer. To compensate, we remove the Footer's top
-          // padding when `appPosition.isChat()`.
+          // padding on a chat page, the user's own or a shared one: both
+          // render `ChatShell`.
           //
           // There is a corresponding note inside `AppInputBar.tsx` and `AppPage.tsx`
           // explaining this. Please refer to those notes as well.
-          appPosition.isChat() ? "pb-2" : "py-2"
+          appPosition.isChattable() ? "pb-2" : "py-2"
         )}
       >
         <Text
@@ -465,14 +547,33 @@ export interface AppChromeProps {
 
 const CHAT_PATH = "/app";
 
-/**
- * The chat page lives here, not in /app's page: it stays mounted, hidden,
- * while another window shows, so going back to the chat shows it at once
- * instead of building it again.
- */
+/** /app shows a chat: the user's own, or with `sharedChatId` a shared one. */
 function useOnChatPath(): boolean {
   return useUrlPathname() === CHAT_PATH;
 }
+
+/**
+ * The chat page lives here, not in /app's page: it stays mounted, hidden,
+ * while another window or a shared chat shows, so going back to the chat
+ * shows it at once instead of building it again.
+ */
+function useOnOwnChat(): boolean {
+  const onChatPath = useOnChatPath();
+  const query = useUrlQuery();
+  return onChatPath && !namesSharedChat(query);
+}
+
+/**
+ * A shared chat, which the URL's query names; see `SharedAppPageLoader`.
+ * Memoized: the page registers its right panel with the chrome, and a chrome
+ * render that rendered the page again would register it again, without end.
+ */
+const SharedChatPage = memo(function SharedChatPage() {
+  const onChatPath = useOnChatPath();
+  const query = useUrlQuery();
+  if (!onChatPath || !namesSharedChat(query)) return null;
+  return <SharedAppPageLoader />;
+});
 
 /** The other pages of /app. Hidden at once when the URL names the chat. */
 function RoutedPages({ children }: { children: ReactNode }) {
@@ -481,10 +582,13 @@ function RoutedPages({ children }: { children: ReactNode }) {
 }
 
 function KeptAppPage() {
-  const onChat = useOnChatPath();
-  const firstMessage = useSearchParams().get("firstMessage") ?? undefined;
+  const onChat = useOnOwnChat();
+  const searchParams = useSearchParams();
+  const firstMessage = searchParams.get("firstMessage") ?? undefined;
   // The first mount waits for Next's URL: the page reads its chat from it.
-  const rendered = usePathname() === CHAT_PATH;
+  const rendered =
+    usePathname() === CHAT_PATH &&
+    !searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
   const [visited, setVisited] = useState(rendered);
   if (rendered && !visited) setVisited(true);
   if (!visited) return null;
@@ -503,14 +607,18 @@ export default function AppChrome({ children }: AppChromeProps) {
     null
   );
   const [activitySlot, setActivitySlot] = useState<HTMLElement | null>(null);
+  const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLElement | null>(
+    null
+  );
   const workspaceElements = useMemo(
     () => ({
       workspace: workspaceRef,
       page: pageRef,
       panelToggleSlot,
       activitySlot,
+      headerTitleSlot,
     }),
-    [panelToggleSlot, activitySlot]
+    [panelToggleSlot, activitySlot, headerTitleSlot]
   );
 
   const appPosition = useAppPosition();
@@ -638,12 +746,19 @@ export default function AppChrome({ children }: AppChromeProps) {
                 </>
               )}
 
-              <Header />
+              <Header titleSlotRef={setHeaderTitleSlot} />
               <RootLayout.MainContent>
                 <KeptAppPage />
+                <SharedChatPage />
                 <RoutedPages>
                   <PendingRoute base="/app" loader={<AppChromeLoader />}>
-                    {children}
+                    {/* Reading a chat is the point of the read-only week; the
+                        composer locks itself there. */}
+                    <PlaygroundReadOnlyRegion
+                      exempt={appPosition.isChatSurface()}
+                    >
+                      {children}
+                    </PlaygroundReadOnlyRegion>
                   </PendingRoute>
                 </RoutedPages>
               </RootLayout.MainContent>
@@ -653,6 +768,7 @@ export default function AppChrome({ children }: AppChromeProps) {
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>
         </div>
+        <ReadOnlyExplainer />
       </RootLayout.App>
     </RootLayoutRightPanelSlotContext.Provider>
   );

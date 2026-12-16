@@ -15,8 +15,13 @@ import type { RunStepProps } from "@/lib/timeline/components/RunStep";
 
 // Each row shows its status as text, so a test reads how a row ended.
 jest.mock("@/lib/timeline/components/RunStep", () => ({
-  RunStep: ({ status, title, body }: RunStepProps) => (
-    <article aria-label={String(title)}>
+  RunStep: ({ status, title, neutralTitle, body }: RunStepProps) => (
+    <article
+      aria-label={String(
+        (status === "waiting" || status === "stopped" ? neutralTitle : null) ??
+          title
+      )}
+    >
       <output>{status}</output>
       {body}
     </article>
@@ -165,6 +170,36 @@ test("a failed nested call says so without failing the research agent", () => {
   expect(rowStatus("Research Task")).toHaveTextContent("done");
   expect(rowStatus(/^Search/)).toHaveTextContent("error");
   expect(rowStatus("Research Report")).toHaveTextContent("done");
+});
+
+test("a nested call whose approval was rejected did not run, and did not fail", () => {
+  const call = searchCall({ type: PacketType.ERROR });
+  call.packets.splice(
+    1,
+    0,
+    {
+      placement,
+      obj: {
+        type: PacketType.TOOL_APPROVAL_REQUEST,
+        approval_id: "approval",
+        tool_call_id: "call",
+        tool_name: "web_search",
+        display_name: "Web search",
+        arguments: {},
+        agent_name: null,
+      },
+    },
+    {
+      placement,
+      obj: {
+        type: PacketType.TOOL_APPROVAL_RESOLVED,
+        approval_id: "approval",
+        outcome: "rejected",
+      },
+    }
+  );
+  renderStep([start, ...report, end], [call]);
+  expect(rowStatus("Web search")).toHaveTextContent("stopped");
 });
 
 test.each<[string, StopReason | undefined, ResearchAgentPacket[], string]>([

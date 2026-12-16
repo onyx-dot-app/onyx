@@ -1,19 +1,18 @@
-import { fetchErrorDetail, fetchErrorFrom } from "@/lib/fetcher";
+import { fetchErrorWithDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   AdminIntegrationDetail,
+  ConnectionTestResult,
   GraphQLConfig,
-  InstallationPolicy,
   IntegrationActionsResponse,
   IntegrationActionsUpdate,
   IntegrationCreate,
-  IntegrationGroupSettingChange,
+  IntegrationAvailabilityUpdate,
   IntegrationOAuthCallbackResult,
   IntegrationStatus,
   IntegrationUpdate,
-  IntegrationSharesUpdate,
-  IntegrationSharesView,
   MemberActionPolicies,
+  EffectivePolicy,
   PolicyValue,
   OpenApiConfigView,
   MemberIntegration,
@@ -25,11 +24,9 @@ type RequestBody =
   | IntegrationActionsUpdate
   | { fields: Record<string, string> }
   | { organization: boolean; return_path: string }
-  | { installation_policy: InstallationPolicy }
-  | { group_settings: IntegrationGroupSettingChange[] }
+  | IntegrationAvailabilityUpdate
   | { enabled: boolean }
-  | IntegrationSharesUpdate
-  | { code: string; state: string }
+  | IntegrationOAuthCallbackParams
   | { actions: Record<string, "allow" | null> }
   | { openapi_document: string }
   | { spec_url: string }
@@ -48,9 +45,7 @@ async function request(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    const error = await fetchErrorFrom(res, `Request failed (${res.status})`);
-    error.message = fetchErrorDetail(error) ?? error.message;
-    throw error;
+    throw await fetchErrorWithDetail(res, `Request failed (${res.status})`);
   }
   return res;
 }
@@ -59,43 +54,55 @@ async function request(
 export async function importOpenApiSpec(
   body: { openapi_document: string } | { spec_url: string }
 ): Promise<OpenApiConfigView> {
-  const res = await request(
-    `${SWR_KEYS.adminIntegrations}/openapi-import`,
-    "POST",
-    body
-  );
+  const res = await request(`${SWR_KEYS.integrations}/openapi`, "POST", body);
   return res.json();
 }
 
-/** The schema of an endpoint that answers introspection with no sign-in. */
+/** The schema of an endpoint that answers introspection, sent with the
+ * header template filled from `signIn.fields`, or with no sign-in. */
 export async function introspectGraphQL(
-  endpointUrl: string
+  endpointUrl: string,
+  signIn?: {
+    header_template: Record<string, string>;
+    fields: Record<string, string>;
+  }
 ): Promise<GraphQLConfig> {
-  const res = await request(
-    `${SWR_KEYS.adminIntegrations}/graphql-introspect`,
-    "POST",
-    { endpoint_url: endpointUrl }
-  );
+  const res = await request(`${SWR_KEYS.integrations}/graphql`, "POST", {
+    endpoint_url: endpointUrl,
+    ...signIn,
+  });
   return res.json();
 }
 
+/** `own`: the member route, for the user's own private integration. */
 export async function createIntegration(
-  body: IntegrationCreate
+  body: IntegrationCreate,
+  own = false
 ): Promise<AdminIntegrationDetail> {
-  const res = await request(SWR_KEYS.adminIntegrations, "POST", body);
+  const url = own ? SWR_KEYS.integrations : SWR_KEYS.adminIntegrations;
+  const res = await request(url, "POST", body);
   return res.json();
 }
 
+/** `own`: the member route, for the user's own private integration. */
 export async function updateIntegration(
   id: number,
-  body: IntegrationUpdate
+  body: IntegrationUpdate,
+  own = false
 ): Promise<AdminIntegrationDetail> {
-  const res = await request(SWR_KEYS.adminIntegration(id), "PATCH", body);
+  const url = own ? SWR_KEYS.integration(id) : SWR_KEYS.adminIntegration(id);
+  const res = await request(url, "PATCH", body);
   return res.json();
 }
 
-export async function deleteIntegration(id: number): Promise<void> {
-  await request(SWR_KEYS.adminIntegration(id), "DELETE");
+export async function deleteIntegration(
+  id: number,
+  own = false
+): Promise<void> {
+  const url = own
+    ? `${SWR_KEYS.integrations}/${id}`
+    : SWR_KEYS.adminIntegration(id);
+  await request(url, "DELETE");
 }
 
 export async function updateIntegrationActions(
@@ -111,6 +118,21 @@ export async function refreshIntegrationActions(
 ): Promise<IntegrationActionsResponse> {
   const res = await request(
     `${SWR_KEYS.adminIntegrationActions(id)}/refresh`,
+    "POST"
+  );
+  return res.json();
+}
+
+export async function testIntegrationConnection(
+  id: number,
+  actionId?: number
+): Promise<ConnectionTestResult> {
+  const query =
+    actionId === undefined
+      ? ""
+      : `?${new URLSearchParams({ action_id: String(actionId) })}`;
+  const res = await request(
+    `${SWR_KEYS.adminIntegration(id)}/test${query}`,
     "POST"
   );
   return res.json();
@@ -151,25 +173,18 @@ async function startOAuth(
   return body.authorization_url;
 }
 
-/** Sets the company install setting of an integration. */
-export async function setIntegrationInstallationPolicy(
+/** Who gets an integration, in one write: the access for everyone
+ * (`off`, `available` or `required`), the groups to change and the users
+ * that get it. A group left out keeps its setting. */
+export async function setIntegrationAvailability(
   id: number,
-  installationPolicy: InstallationPolicy
-): Promise<void> {
-  await request(SWR_KEYS.adminIntegrationInstallationPolicy(id), "PUT", {
-    installation_policy: installationPolicy,
-  });
-}
-
-/** Set the install setting of some groups. A group left out keeps its
- * setting. */
-export async function setIntegrationGroupSettings(
-  id: number,
-  groupSettings: IntegrationGroupSettingChange[]
+  body: IntegrationAvailabilityUpdate
 ): Promise<AdminIntegrationDetail> {
-  const res = await request(SWR_KEYS.adminIntegrationGroupSettings(id), "PUT", {
-    group_settings: groupSettings,
-  });
+  const res = await request(
+    SWR_KEYS.adminIntegrationAvailability(id),
+    "PUT",
+    body
+  );
   return res.json();
 }
 
@@ -201,9 +216,11 @@ export async function saveUserConnection(
   return res.json();
 }
 
+/** Disconnect: the server turns the integration off for the user and
+ * deletes the user's own connection. */
 export async function deleteUserConnection(
   id: number
-): Promise<IntegrationStatus> {
+): Promise<MemberIntegration> {
   const res = await request(
     `${SWR_KEYS.integrations}/${id}/connection`,
     "DELETE"
@@ -211,15 +228,24 @@ export async function deleteUserConnection(
   return res.json();
 }
 
-/** Exchanges the code of an OAuth callback. The code is single-use. */
+/** The query parameters of an OAuth authorization response. */
+export interface IntegrationOAuthCallbackParams {
+  state: string;
+  code: string | null;
+  iss: string | null;
+  error: string | null;
+  error_description: string | null;
+}
+
+/** Sends an OAuth callback to the backend. The code is single-use. */
 export async function completeIntegrationOAuth(
-  code: string,
-  state: string
+  params: IntegrationOAuthCallbackParams
 ): Promise<IntegrationOAuthCallbackResult> {
-  const res = await request(`${SWR_KEYS.integrations}/oauth/callback`, "POST", {
-    code,
-    state,
-  });
+  const res = await request(
+    `${SWR_KEYS.integrations}/oauth/callback`,
+    "POST",
+    params
+  );
   return res.json();
 }
 
@@ -231,7 +257,7 @@ const policySaves = new Map<number, Promise<MemberActionPolicies | null>>();
  * choices in the order the user made them. */
 export function saveMemberActionPolicies(
   id: number,
-  actions: Record<string, PolicyValue | null>
+  actions: Record<number, PolicyValue | null>
 ): Promise<MemberActionPolicies> {
   const save = (policySaves.get(id) ?? Promise.resolve(null))
     .catch(() => null)
@@ -274,13 +300,5 @@ export async function unlinkIntegrationServerUrl(
     `${SWR_KEYS.adminIntegrationServerUrls(id)}?${new URLSearchParams({ url })}`,
     "DELETE"
   );
-  return res.json();
-}
-
-export async function updateIntegrationShares(
-  id: number,
-  body: IntegrationSharesUpdate
-): Promise<IntegrationSharesView> {
-  const res = await request(SWR_KEYS.integrationAccess(id), "PUT", body);
   return res.json();
 }

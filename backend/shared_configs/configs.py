@@ -343,6 +343,14 @@ PLAYGROUND_ACTION_CALLS_PER_MINUTE = max(
 PLAYGROUND_CONNECTOR_FILE_MAX_MB = int(
     os.environ.get("PLAYGROUND_CONNECTOR_FILE_MAX_MB", "100")
 )
+# The cal.com booking page the playground's "Talk to sales" panel embeds, as
+# cal.com's "<team or user>/<event>" link. Empty hides the call choice.
+PLAYGROUND_SALES_CAL_LINK = os.environ.get(
+    "PLAYGROUND_SALES_CAL_LINK", "team/onyx/demo"
+).strip()
+# Where the playground's "Talk to sales" leads are emailed. Empty hides the
+# email choice.
+PLAYGROUND_SALES_EMAIL = os.environ.get("PLAYGROUND_SALES_EMAIL", "").strip()
 
 # Playground model price limits, in USD per million output tokens (used only
 # when IS_PLAYGROUND). The playground offers a recommended model only if it costs

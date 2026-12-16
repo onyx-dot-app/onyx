@@ -22,12 +22,12 @@ A chat turn: assemble context, run the agent loop with tools, stream packets, sa
 | [core-chat-loop](components/core-chat-loop.md) | The turn engine. It takes one user message, claims the session, runs one shared-runtime agent per selected model in its own thread, delivers packets through one turn-level delivery path, and reports one final save outcome per model. |
 | [context-assembly](components/context-assembly.md) | What the LLM sees on each step of a turn: the system prompt, the per-user block, the custom agent prompt, project files, history, file notices and the trailing reminder, kept within the token budget by the runtime's compaction. A wrong change here rarely raises an error; the answers just get worse. |
 | [streaming-protocol](components/streaming-protocol.md) | The wire contract between the chat backend and every client: the packet vocabulary, the `Placement` coordinates, the path from a worker thread to the HTTP body, and the buffer that lets a client resume a stream it lost. |
-| [tools-framework](components/tools-framework.md) | The shared machinery for every tool the chat model can call: the `Tool` interface, the built-in tool registry, per-model tool construction and gating, and research subagents. Concrete tools live in their own components; this one owns the rules that they all depend on. |
+| [tools-framework](components/tools-framework.md) | The shared machinery for every tool the chat model can call: the `Tool` interface, the built-in tool registry, per-model tool construction and gating, and subagents. Concrete tools live in their own components; this one owns the rules that they all depend on. |
 | [code-execution](components/code-execution.md) | Onyx has no Python tool: in a chat with a harness sandbox, the model runs Python with the sandbox shell tool. Code mode's run tool (`execute_code`) runs a Python program that calls the other chat tools in local Monty sandbox workers, and the sandbox tools run commands, edit files and publish files in the user's Firecracker VM. |
 | [image-generation](components/image-generation.md) | Turns a prompt, and optional reference images, into an image through one admin-chosen provider. It serves the `generate_image` chat tool and a standalone endpoint that the CLI uses. |
 | [citations](components/citations.md) | The chain that turns a retrieved document into a numbered marker the model emits, and turns that marker back into a clickable source in the UI. A break at any point in the tools, prompt, stream parser, database or renderer fails without an error. |
 | [chat-persistence](components/chat-persistence.md) | How a conversation is stored and read back: the session, the message tree and its branches, model steps, tool calls, surfaced documents, feedback, sharing, incognito, history search and retention. Each answer row is reserved before the run, marked running when the run starts, and finalized in one transaction; every reload, share link and later turn reads that record. |
-| [agent-runtime](components/agent-runtime.md) | A Python engine that runs chat and research agents through model steps and parallel tools, with child agents, cancellation, compaction and suspension. This document is the one record of which chat adapters implement its interfaces, and which runtime features no product path reaches. |
+| [agent-runtime](components/agent-runtime.md) | A Python engine that runs chat agents through model steps and parallel tools, with child agents, cancellation, compaction and suspension. This document is the one record of which chat adapters implement its interfaces, and which runtime features no product path reaches. |
 | [llm-providers](components/llm-providers.md) | Admins configure LLM providers, their models and the default model for each task, and a factory resolves the model for every call. The factory builds `LitellmLLM`, the wrapper that owns streaming, retries and managed-key cost tracking. |
 | [chat-preferences](components/chat-preferences.md) | Per-user preferences that reach the prompt (profile, language, memories), plus the workspace `Settings` store that the admin Chat Preferences page and other admin pages edit. |
 | [projects](components/projects.md) | A named set of files and instructions that one user keeps across chat sessions. This component owns the project row, its links to files and sessions, and the per-turn choice between inline files and retrieval. |
@@ -72,7 +72,7 @@ What an admin or a user configures to change how chat behaves.
 | Component | Summary |
 |---|---|
 | [agents-personas](components/agents-personas.md) | Agents (`Persona` in the database and most Python code): the configurable row of instructions, tools, knowledge and model that a user talks to. This component owns the row, who can see and change it, sharing, pins and the default assistant. |
-| [plugins](components/plugins.md) | The admin and member surfaces for MCP servers and OpenAPI actions, the Plugins pages that also host external apps, and the rules that decide whether a plugin is on in Default Chat. |
+| [plugins](components/plugins.md) | The admin and member surfaces for MCP servers and API apps (OpenAPI and GraphQL), and the rules that decide whether a plugin is on in Default Chat. |
 | [mcp-and-custom-tools](components/mcp-and-custom-tools.md) | Onyx as an MCP client to servers that an admin connects, and the OpenAPI custom tools that an admin describes with a schema: how they become `Tool` rows, how their credentials are stored and resolved, and how one call succeeds or fails. |
 | [standard-answers](components/standard-answers.md) | Admin-written canned answers that the Slack bot posts in place of an LLM answer when a message matches a keyword set or a regex. The match runs before retrieval, so the answer text never passes a document ACL. |
 | [voice](components/voice.md) | Speech-to-text (STT) and text-to-speech (TTS) for chat, through STT and TTS models of voice providers (`llm_provider` rows with the voice purpose), with one default model for each direction. |
@@ -107,19 +107,19 @@ Ways to reach Onyx other than the web chat.
 | [onyx-api](components/onyx-api.md) | The HTTP surface that external software programs against: the ordinary routes that carry the `public` tag, their reference-docs pipeline, and the router that pushes documents into the index without a connector. |
 | [mcp-server](components/mcp-server.md) | Onyx as an MCP server: an external MCP client such as Claude Code or Codex searches the company knowledge base with the user's own access. The server is a separate process with no database that forwards every call, with the caller's token, to the API server. |
 | [mobile-app](components/mobile-app.md) | The React Native and Expo client, and the bearer-token auth gateway it signs in through. It is a second client of the chat backend, built apart from the web chat frontend, with its own copy of the stream parser and packet enum. |
-| [desktop-widget-extensions](components/desktop-widget-extensions.md) | Thin clients that bring Onyx outside the main web app: a Tauri desktop shell, a chat widget that a site embeds, and a Chrome extension. None runs product logic, and only the widget and the desktop launcher call the chat endpoints themselves. |
+| [desktop-widget-extensions](components/desktop-widget-extensions.md) | Thin clients that bring Onyx outside the main web app: a Tauri desktop shell, a chat widget that a site embeds, and a Chrome extension. None runs product logic, and only the widget, the desktop launcher and the example widget proxy (`examples/widget-proxy/`) call the chat endpoints themselves. |
 | [llm-gateway](components/llm-gateway.md) | Onyx as an OpenAI- and Anthropic-compatible LLM API for external tools, authorized by a scoped Personal Access Token (PAT). Onyx picks the provider, supplies the real credential, and meters every call. |
 
 ## Sandboxes, apps and scheduled tasks
 
-The sandbox runtimes, the egress proxy and the external apps it gates, scheduled tasks, and skills.
+The sandbox runtimes, the egress proxy and the integrations it gates, scheduled tasks, and skills.
 
 | Component | Summary |
 |---|---|
 | [craft-sandboxes](components/craft-sandboxes.md) | The sandbox runtimes of chat's agent harness: Firecracker microVMs and container sandboxes (Kubernetes pods or Docker containers), the guest daemon, session saves, and the network lockdown that sends all traffic to the egress proxy. |
-| [craft-external-apps](components/craft-external-apps.md) | The egress proxy that every outbound request from a sandbox goes through, and the external apps it gates. A request to a connected app or MCP server gets an action policy check, an approval wait for Ask actions, and the real credential; other public traffic goes out with no policy check. |
+| [sandbox-egress-proxy](components/sandbox-egress-proxy.md) | The egress proxy that every outbound request from a sandbox goes through, and the integrations it gates. A request that an API app or MCP server that is on claims (an API app claims its endpoints, an MCP server its host) gets an action policy check, an approval wait for Ask actions, and the real credential, or is blocked when the user has no credential; other public traffic goes out with no policy check. |
 | [craft-scheduled-tasks](components/craft-scheduled-tasks.md) | A user schedules a prompt to run on a timer. Each fire creates a new hidden chat owned by the user, runs one chat turn of the default agent with nobody watching, and records a run row that the user opens later as a chat. |
-| [skills](components/skills.md) | Agent Skills: instruction bundles that chat agents list and read (custom skills, and on a deployment with chat VMs the chat built-ins). This component owns skill sharing, installation policy, the per-user write limit, the files a chat VM loads, and the chat skill tools. |
+| [skills](components/skills.md) | Agent Skills: instruction bundles that chat agents list and read (custom skills and the chat built-ins, of which the ones that need the sandbox are only on a deployment with chat VMs). This component owns skill sharing, installation policy, the per-user write limit, the files a chat VM loads, and the chat skill tools. |
 
 ---
 
@@ -162,8 +162,6 @@ section of [CROSS-CUTTING.md](CROSS-CUTTING.md), if one exists.
 | A paid workspace setting | [[chat-preferences#new-workspace-option]] → [[context-assembly#workspace-setting-in-prompt]] (if the prompt reads it) → [[editions-and-gating#add-paid-field]] → [[billing#add-paid-feature-to-downgrade]] |
 | A branding field | [[whitelabelling-and-theme#add-branding-field]] → [[editions-and-gating#add-paid-field]] (tier check) |
 | An MCP authentication type | [[mcp-and-custom-tools#mcp-auth-type]] → [[plugins#mcp-auth-type-ui]] |
-| A built-in app | [[craft-external-apps#built-in-app]] → [[skills#add-built-in-skill]] |
-| A new host for an existing built-in app | [[craft-external-apps#new-host-for-built-in-app]] → [[skills#add-built-in-skill]] (update the skill files) |
 | A Celery task for scheduled tasks | [[background-jobs#periodic-task]] → [[craft-scheduled-tasks#celery-task]] |
 | A skill mutation or sharing route | [[skills#add-skill-mutation-route]] |
 | Investigate a leak: a user sees a document they should not, or cannot see one they should | [[access-control#investigate-acl-mismatch]] → [[permission-sync#investigate-leak]] → [[document-index#investigate-stale-acl]] |
@@ -180,6 +178,6 @@ section of [CROSS-CUTTING.md](CROSS-CUTTING.md), if one exists.
 | Investigate a limit that did not apply, or usage that is missing | [[rate-and-usage-limits#investigate-limit-not-applied]] → [[observability#investigate-missing-usage]] |
 | Investigate a locked (access-restricted) deployment | [[billing#investigate-access-restricted]] → [[billing#load-license-locally]] → [[editions-and-gating#find-loaded-edition]] |
 | Investigate a chat bot that does not answer | [[slack-bot#investigate-no-answer]] or [[discord-bot#investigate-no-reply]] → [[standard-answers#investigate-not-fired]] |
-| Investigate a blocked or failed app call from a sandbox | [[craft-external-apps#investigate-app-call-failed]] → [[craft-sandboxes#investigate-craft-fails-to-start]] (if no proxy line appears) |
+| Investigate a blocked or failed app call from a sandbox | [[sandbox-egress-proxy#investigate-app-call-failed]] → [[craft-sandboxes#investigate-craft-fails-to-start]] (if no proxy line appears) |
 | Investigate a scheduled task that did not run | [[craft-scheduled-tasks#investigate-task-did-not-run]] |
 | Test paid features locally | [[billing#load-license-locally]] → [[editions-and-gating#test-ce-or-ee]] |

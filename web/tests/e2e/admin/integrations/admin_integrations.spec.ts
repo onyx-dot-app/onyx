@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
@@ -93,18 +93,12 @@ test.describe("Admin integrations", () => {
       name: mcpName,
       url: serverUrl,
     });
-    await integrations.selectSignIn(
-      "One account for the organization",
-      "API key"
-    );
-    await integrations.chooseOwner("For the organization");
+    await integrations.selectSignIn("API key", "Organization");
+    await integrations.fillSharedKey(API_KEY);
     createdIds.push(await integrations.submit());
-    await detail.connectOrganization({ "api key": API_KEY });
     await detail.openTab("Actions");
     await detail.refreshActions();
     await detail.setActionPolicy(MCP_TOOL, "Ask");
-    await detail.saveActions();
-    await detail.expectSetByAdmin(MCP_TOOL);
 
     // OpenAPI app with no sign-in; a schema edit adds an action.
     createdIds.push(

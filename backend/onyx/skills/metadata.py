@@ -20,12 +20,14 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.models import (
     UNUSED_FRONTMATTER_FIELDS,
+    AgentDefinition,
     SkillDocument,
     SkillMetadata,
 )
 from onyx.utils.unique_key_yaml import UniqueKeySafeLoader
 
 SKILLS_DIR: Final = "skills"
+AGENTS_DIR: Final = "agents"
 
 _FRONTMATTER_REGEX: Final[re.Pattern[str]] = re.compile(
     r"\A---[ \t]*\r?\n(?P<frontmatter>.*?)(?:\r?\n)---[ \t]*(?:\r?\n|\Z)",
@@ -205,6 +207,23 @@ def parse_skill_document(
         metadata=metadata,
         instructions_markdown=instructions_markdown.strip(),
         frontmatter=frontmatter,
+    )
+
+
+def parse_agent_definition(raw: bytes, *, name: str, address: str) -> AgentDefinition:
+    """The agent definition in an ``agents/<name>.md`` file. Raises for a
+    file that does not hold one."""
+    frontmatter, prompt = parse_skill_md_frontmatter(raw)
+    if frontmatter.get("name") != name:
+        raise ValueError(
+            f"The frontmatter field 'name' must match the file name ('{name}')"
+        )
+    return AgentDefinition.model_validate(
+        {
+            **{key: value for key, value in frontmatter.items() if key != "address"},
+            "address": address,
+            "prompt": prompt.strip(),
+        }
     )
 
 

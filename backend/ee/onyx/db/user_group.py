@@ -1,12 +1,13 @@
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from operator import and_
-from typing import NamedTuple
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import Select, delete, func, select, union_all
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.sql.elements import KeyedColumnElement
 
 from ee.onyx.db.cc_pair_data_access import (
     add_cc_pair_data_access__no_commit,
@@ -39,6 +40,10 @@ from onyx.db.connector_credential_pair import (
     verify_user_can_manage_all_cc_pairs,
 )
 from onyx.db.document import mark_cc_pair_documents_for_sync__no_commit
+from onyx.db.document_set import (
+    DOCUMENT_SET_SNAPSHOT_LOADS,
+    DOCUMENT_SET_SUMMARY_LOADS,
+)
 from onyx.db.enums import (
     AccessType,
     AccountType,
@@ -54,9 +59,7 @@ from onyx.db.models import (
     Credential__UserGroup,
     Document,
     DocumentByConnectorCredentialPair,
-    DocumentSet,
     DocumentSet__UserGroup,
-    FederatedConnector__DocumentSet,
     LLMProvider__UserGroup,
     MCPServer__UserGroup,
     PermissionGrant,
@@ -70,15 +73,11 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import (
-    recompute_permissions_for_group__no_commit,
-    recompute_user_permissions__no_commit,
-)
+from onyx.db.permissions import SKIP_USER_PERMISSIONS, lock_group_membership
 from onyx.db.users import (
     assert_admin_access_survives_removal,
     assert_group_membership_survives_removal,
     fetch_users_by_ids,
-    lock_group_membership,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -109,11 +108,7 @@ def _cleanup_user__user_group_relationships__no_commit(
     if user_ids:
         where_clause &= User__UserGroup.user_id.in_(user_ids)
 
-    user__user_group_relationships = db_session.scalars(
-        select(User__UserGroup).where(where_clause)
-    ).all()
-    for user__user_group_relationship in user__user_group_relationships:
-        db_session.delete(user__user_group_relationship)
+    db_session.execute(delete(User__UserGroup).where(where_clause))
 
 
 def _cleanup_credential__user_group_relationships__no_commit(
@@ -243,27 +238,20 @@ def _add_user_group_snapshot_eager_loads(
 ) -> Select:
     """Add eager loading options needed by UserGroup.from_model snapshot creation."""
     if include_users:
-        stmt = stmt.options(selectinload(UserGroup.users))
+        stmt = stmt.options(
+            selectinload(UserGroup.users).options(*SKIP_USER_PERMISSIONS)
+        )
     return stmt.options(
         selectinload(UserGroup.user_group_relationships),
         selectinload(UserGroup.cc_pair_relationships)
-        .selectinload(UserGroup__ConnectorCredentialPair.cc_pair)
+        .joinedload(UserGroup__ConnectorCredentialPair.cc_pair, innerjoin=True)
         .options(
-            selectinload(ConnectorCredentialPair.connector),
-            selectinload(ConnectorCredentialPair.credential).selectinload(
+            joinedload(ConnectorCredentialPair.connector, innerjoin=True),
+            joinedload(ConnectorCredentialPair.credential, innerjoin=True).joinedload(
                 Credential.user
             ),
         ),
-        selectinload(UserGroup.document_sets).options(
-            selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                ConnectorCredentialPair.connector
-            ),
-            selectinload(DocumentSet.users),
-            selectinload(DocumentSet.groups),
-            selectinload(DocumentSet.federated_connectors).selectinload(
-                FederatedConnector__DocumentSet.federated_connector
-            ),
-        ),
+        selectinload(UserGroup.document_sets).options(*DOCUMENT_SET_SNAPSHOT_LOADS),
         selectinload(UserGroup.personas).options(
             selectinload(Persona.tools),
             selectinload(Persona.hierarchy_nodes),
@@ -271,22 +259,15 @@ def _add_user_group_snapshot_eager_loads(
                 Document.parent_hierarchy_node
             ),
             selectinload(Persona.labels),
-            selectinload(Persona.document_sets).options(
-                selectinload(DocumentSet.connector_credential_pairs).selectinload(
-                    ConnectorCredentialPair.connector
-                ),
-                selectinload(DocumentSet.users),
-                selectinload(DocumentSet.groups),
-                selectinload(DocumentSet.federated_connectors).selectinload(
-                    FederatedConnector__DocumentSet.federated_connector
-                ),
-            ),
-            selectinload(Persona.user),
+            selectinload(Persona.document_sets).options(*DOCUMENT_SET_SUMMARY_LOADS),
+            selectinload(Persona.user).options(*SKIP_USER_PERMISSIONS),
             selectinload(Persona.user_files),
-            selectinload(Persona.users),
+            selectinload(Persona.users).options(*SKIP_USER_PERMISSIONS),
             selectinload(Persona.groups),
             selectinload(Persona.owner_group),
-            selectinload(Persona.user_shares).selectinload(Persona__User.user),
+            selectinload(Persona.user_shares)
+            .selectinload(Persona__User.user)
+            .options(*SKIP_USER_PERMISSIONS),
             selectinload(Persona.group_shares).selectinload(
                 Persona__UserGroup.user_group
             ),
@@ -345,6 +326,20 @@ def fetch_user_groups(
     if eager_load_for_snapshot:
         stmt = _add_user_group_snapshot_eager_loads(stmt, include_users=include_users)
     return db_session.scalars(stmt).unique().all()
+
+
+def fetch_user_group_member_ids(db_session: Session, user_group_id: int) -> list[UUID]:
+    """The ids of the members, without loading the member rows: a loaded User
+    row computes its permissions, which a roster does not need."""
+    return [
+        user_id
+        for user_id in db_session.scalars(
+            select(User__UserGroup.user_id).where(
+                User__UserGroup.user_group_id == user_group_id
+            )
+        )
+        if user_id is not None
+    ]
 
 
 def fetch_user_group_member_counts(
@@ -599,6 +594,7 @@ def set_user_group_incognito(
 
 
 def insert_user_group(db_session: Session, user_group: UserGroupCreate) -> UserGroup:
+    lock_group_membership(db_session)
     db_user_group = UserGroup(
         name=user_group.name,
         time_last_modified_by_user=func.now(),
@@ -632,8 +628,6 @@ def insert_user_group(db_session: Session, user_group: UserGroupCreate) -> UserG
         added_cc_pair_ids=user_group.cc_pair_ids,
         removed_cc_pair_ids=[],
     )
-
-    recompute_user_permissions__no_commit(user_group.user_ids, db_session)
 
     db_session.commit()
     return db_user_group
@@ -694,7 +688,7 @@ def add_users_to_user_group(
     _check_user_group_is_modifiable(db_user_group)
     _assert_default_group_update_allowed(user, db_user_group, attaching_cc_pairs=False)
 
-    current_user_ids = [user.id for user in db_user_group.users]
+    current_user_ids = fetch_user_group_member_ids(db_session, db_user_group.id)
     current_user_ids_set = set(current_user_ids)
     new_user_ids = [
         user_id for user_id in user_ids if user_id not in current_user_ids_set
@@ -859,10 +853,7 @@ def assert_cc_pairs_attachable_to_group(
 def _retains_group_admin_without(
     user: User, group_id: int, db_session: Session
 ) -> bool:
-    """Whether ``user`` would still hold global MANAGE_USER_GROUPS with ``group_id`` gone.
-
-    Reads grants directly rather than ``effective_permissions``, which still reflects the
-    membership being removed."""
+    """Whether ``user`` would still hold global MANAGE_USER_GROUPS with ``group_id`` gone."""
     granted = {
         permission.value
         for permission in db_session.scalars(
@@ -927,7 +918,7 @@ def update_user_group(
         access_level=CCPairAccessLevel.EDIT,
     )
 
-    current_user_ids = {user.id for user in db_user_group.users}
+    current_user_ids = set(fetch_user_group_member_ids(db_session, user_group_id))
     updated_user_ids = set(user_group_update.user_ids)
     added_user_ids = list(updated_user_ids - current_user_ids)
     removed_user_ids = list(current_user_ids - updated_user_ids)
@@ -1009,10 +1000,6 @@ def update_user_group(
         db_user_group.is_up_to_date = False
 
     db_user_group.time_last_modified_by_user = func.now()
-
-    recompute_user_permissions__no_commit(
-        list(set(added_user_ids) | set(removed_user_ids)), db_session
-    )
 
     db_session.commit()
 
@@ -1111,8 +1098,10 @@ def set_user_group_data_access_cc_pairs(
 
 def set_group_manager__no_commit(
     db_session: Session, *, user_id: UUID, group_id: int, is_manager: bool
-) -> None:
-    """Set manager status for an existing group member without committing."""
+) -> str:
+    """Set manager status for an existing group member without committing.
+    Returns the member's email, for the audit record."""
+    lock_group_membership(db_session)
     edge = db_session.scalar(
         select(User__UserGroup).where(
             User__UserGroup.user_id == user_id,
@@ -1122,9 +1111,15 @@ def set_group_manager__no_commit(
     if edge is None:
         raise ValueError(f"User '{user_id}' is not a member of group '{group_id}'")
     edge.is_manager = is_manager
-    # Refresh the affected user's cached is_group_manager flag; a pure manager flip
-    # (no membership change) otherwise leaves the route-gate flag stale.
-    recompute_user_permissions__no_commit([user_id], db_session)
+    email_col: KeyedColumnElement[Any] = User.__table__.c.email
+    email = db_session.scalar(
+        select(email_col).where(
+            User.id == user_id  # ty: ignore[invalid-argument-type]
+        )
+    )
+    if email is None:
+        raise RuntimeError(f"Bug: member '{user_id}' has no user row")
+    return email
 
 
 def rename_user_group(
@@ -1179,25 +1174,13 @@ def assert_group_membership_survives_deletion(
 
 
 def prepare_user_group_for_deletion(db_session: Session, user_group_id: int) -> None:
+    lock_group_membership(db_session)
     stmt = select(UserGroup).where(UserGroup.id == user_group_id)
     db_user_group = db_session.scalar(stmt)
     if db_user_group is None:
         raise ValueError(f"UserGroup with id '{user_group_id}' not found")
 
     _check_user_group_is_modifiable(db_user_group)
-
-    # Collect affected user IDs before cleanup deletes the relationships
-    affected_user_ids: list[UUID] = [
-        uid
-        for uid in db_session.execute(
-            select(User__UserGroup.user_id).where(
-                User__UserGroup.user_group_id == user_group_id
-            )
-        )
-        .scalars()
-        .all()
-        if uid is not None
-    ]
 
     _mark_user_group__cc_pair_relationships_outdated__no_commit(
         db_session=db_session, user_group_id=user_group_id
@@ -1235,8 +1218,6 @@ def prepare_user_group_for_deletion(db_session: Session, user_group_id: int) -> 
     _cleanup_llm_provider__user_group_relationships__no_commit(
         db_session=db_session, user_group_id=user_group_id
     )
-
-    recompute_user_permissions__no_commit(affected_user_ids, db_session)
 
     db_user_group.is_up_to_date = False
     db_user_group.is_up_for_deletion = True
@@ -1305,12 +1286,15 @@ def set_group_permissions_bulk__no_commit(
 
     Enables permissions in `desired_permissions`, disables any toggleable
     permission not in the set. Non-toggleable permissions are ignored.
-    Calls recompute once at the end. Does NOT commit.
+    Does NOT commit.
 
     Grants are soft-deleted: revoking flips `is_deleted`, re-granting flips it back and
     re-stamps `granted_by`/`granted_at`, so a row is INSERTed only once per group and the
     grant history survives. Readers must filter `is_deleted.is_(False)`.
     """
+    # Before the grant read: a missing grant row cannot be locked, so two
+    # concurrent setters would otherwise both insert it.
+    lock_group_membership(db_session)
 
     existing_grants = (
         db_session.execute(
@@ -1362,7 +1346,6 @@ def set_group_permissions_bulk__no_commit(
             removed.append(perm)
 
     db_session.flush()
-    recompute_permissions_for_group__no_commit(group_id, db_session)
 
     enabled = [
         g.permission

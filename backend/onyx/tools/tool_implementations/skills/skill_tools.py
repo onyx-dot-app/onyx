@@ -84,7 +84,6 @@ SKILL_READ_SHAPES: Mapping[ToolFamily, SkillReadShape] = {
     ToolFamily.CLAUDE: SkillReadShape(SKILL_TOOL_NAME, SkillArguments),
 }
 SKILLS_READ_TOOL_NAMES = frozenset(shape.name for shape in SKILL_READ_SHAPES.values())
-SKILL_TOOL_NAMES = SKILLS_READ_TOOL_NAMES | {SKILLS_LIST_TOOL_NAME}
 
 
 class _SkillTool(Tool):
@@ -207,9 +206,9 @@ def skills_catalog_message(
     called_name: Callable[[str], str] = str,
 ) -> SystemMessage | None:
     """The catalog of the user's current skills, for the prompt of an agent
-    that has `skills_list`, naming the skill tools by `called_name`. Chat,
-    Deep Research and research agents each build it once, when the agent is
-    built, so the prompt stays the same for the agent's steps."""
+    that has `skills_list`, naming the skill tools by `called_name`. Each
+    chat agent builds it once, when the agent is built, so the prompt stays
+    the same for the agent's steps."""
     list_tool = next((tool for tool in tools if isinstance(tool, SkillsListTool)), None)
     if list_tool is None:
         return None

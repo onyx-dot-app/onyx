@@ -8,8 +8,15 @@ import {
   fetchSettledChatSession,
   waitForChatResponseEnd,
 } from "@/lib/chat/sessionReadiness";
-import { processRawChatHistory, resumeStream } from "@/app/app/services/lib";
-import { settleChatSession } from "@/lib/chat/settleChatSession";
+import {
+  patchMessageToBeLatest,
+  processRawChatHistory,
+  resumeStream,
+} from "@/app/app/services/lib";
+import {
+  refreshChatSession,
+  settleChatSession,
+} from "@/lib/chat/settleChatSession";
 import { stopChatSession } from "@/lib/chat/stopChatSession";
 import { deferred } from "@tests/setup/test-utils";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
@@ -72,6 +79,7 @@ function serveSession(session: BackendChatSession) {
       approvals_version: "0",
       has_active_subagents: false,
       latest_response_id: null,
+      latest_response_status: null,
     };
     const body =
       path === SWR_KEYS.pendingChatMessages("session")
@@ -131,23 +139,166 @@ function holdHistoryLoads() {
   return loads;
 }
 
-test("a StrictMode remount cancels the first history load and applies one", async () => {
+test("an upload does not discard history or start a stream reader", async () => {
+  const loads = holdHistoryLoads();
+  mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  act(() =>
+    useChatSessionStore.getState().updateChatState("session", "uploading")
+  );
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  expect(processRawChatHistory).toHaveBeenCalledTimes(1);
+  expect(
+    useChatSessionStore.getState().sessions.get("session")?.chatState
+  ).toBe("uploading");
+  expect(fetchSettledChatSession).not.toHaveBeenCalled();
+});
+
+function branchedChat() {
+  const question: Message = {
+    type: "user",
+    nodeId: 1,
+    messageId: 1,
+    parentNodeId: null,
+    childrenNodeIds: [2, 3],
+    latestChildNodeId: 2,
+    message: "Question",
+    files: [],
+    packets: [],
+    toolCall: null,
+  };
+  const answer: Message = {
+    ...question,
+    type: "assistant",
+    nodeId: 2,
+    messageId: 2,
+    parentNodeId: 1,
+    childrenNodeIds: [],
+    latestChildNodeId: null,
+  };
+  return new Map<number, Message>([
+    [1, question],
+    [2, answer],
+    [3, { ...answer, nodeId: 3, messageId: 3 }],
+  ]);
+}
+
+test("a branch selection during reopen keeps the selection and loads saved tool options", async () => {
+  const store = useChatSessionStore.getState();
+  const options = {
+    allowed: null,
+    preferred: null,
+    internal_search_filters: null,
+  };
+  store.createSession("session", {
+    isLoaded: true,
+    toolOptions: { ...options, allowed: [] },
+    messageTree: branchedChat(),
+  });
+  const loads = holdHistoryLoads();
+  const { result } = mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  jest.mocked(patchMessageToBeLatest).mockResolvedValueOnce(new Response());
+  await act(async () => result.current.onMessageSelection(3));
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(
+        JSON.stringify({
+          ...backendSession(false),
+          tool_options: options,
+        })
+      )
+    );
+  });
+  const session = useChatSessionStore.getState().sessions.get("session");
+  expect(session?.toolOptions).toEqual(options);
+  expect(session?.messageTree.get(1)?.latestChildNodeId).toBe(3);
+  expect(session?.historyLoad).toBeNull();
+  expect(loads).toHaveLength(1);
+});
+
+test("refreshes respect a branch selection before and during its save", async () => {
+  const tree = branchedChat();
+  jest.mocked(processRawChatHistory).mockReturnValue(tree);
+  const loads = holdHistoryLoads();
+  const { result } = mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  const stale = deferred<BackendChatSession>();
+  const save = deferred<Response>();
+  jest.mocked(fetchSettledChatSession).mockReturnValueOnce(stale.promise);
+  jest.mocked(patchMessageToBeLatest).mockReturnValueOnce(save.promise);
+  const first = refreshChatSession("session", "failed");
+  act(() => result.current.onMessageSelection(3));
+  await act(async () => {
+    stale.resolve(backendSession(false));
+    await first;
+  });
+  expect(processRawChatHistory).toHaveBeenCalledTimes(1);
+  const next = refreshChatSession("session", "failed");
+  expect(fetchSettledChatSession).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    jest
+      .mocked(processRawChatHistory)
+      .mockReturnValue(
+        useChatSessionStore.getState().sessions.get("session")!.messageTree
+      );
+    save.resolve(new Response());
+    await next;
+  });
+  expect(fetchSettledChatSession).toHaveBeenCalledTimes(2);
+  expect(
+    useChatSessionStore.getState().sessions.get("session")?.messageTree.get(1)
+      ?.latestChildNodeId
+  ).toBe(3);
+});
+
+test("only the latest load of the same chat can publish its history", async () => {
+  const loads = holdHistoryLoads();
+  const earlier = mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  mountController();
+  await waitFor(() => expect(loads).toHaveLength(2));
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  expect(processRawChatHistory).not.toHaveBeenCalled();
+  earlier.unmount();
+  expect(
+    useChatSessionStore.getState().sessions.get("session")?.historyLoad?.signal
+  ).toBe(loads[1]!.signal);
+  await act(async () => {
+    loads[1]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  expect(processRawChatHistory).toHaveBeenCalledTimes(1);
+});
+
+test("a StrictMode remount consumes the document preload only once", async () => {
   const loads = holdHistoryLoads();
   mountController(StrictMode);
-  await waitFor(() => expect(loads).toHaveLength(2));
-  expect(loads[0]!.signal?.aborted).toBe(true);
-  expect(loads[1]!.signal?.aborted).toBe(false);
+  await waitFor(() => expect(loads).toHaveLength(1));
+  expect(loads[0]!.signal?.aborted).toBe(false);
   await act(async () => {
-    for (const load of loads)
-      load.response.resolve(
-        new Response(JSON.stringify(backendSession(false)))
-      );
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
   });
   await waitFor(() =>
     expect(
-      useChatSessionStore.getState().sessions.get("session")
-        ?.isFetchingChatMessages
-    ).toBe(false)
+      useChatSessionStore.getState().sessions.get("session")?.historyLoad
+    ).toBeNull()
   );
   expect(processRawChatHistory).toHaveBeenCalledTimes(1);
 });
@@ -156,9 +307,8 @@ test("opening a chat requests only its history", async () => {
   mountController();
   await waitFor(() =>
     expect(
-      useChatSessionStore.getState().sessions.get("session")
-        ?.isFetchingChatMessages
-    ).toBe(false)
+      useChatSessionStore.getState().sessions.get("session")?.historyLoad
+    ).toBeNull()
   );
   await act(async () => {});
   expect(
@@ -176,6 +326,30 @@ test("switching chats cancels the earlier history load", async () => {
   await waitFor(() => expect(loads).toHaveLength(2));
   expect(loads[0]!.signal?.aborted).toBe(true);
   expect(loads[1]!.signal?.aborted).toBe(false);
+  const { sessions } = useChatSessionStore.getState();
+  expect(sessions.get("session")?.historyLoad).toBeNull();
+  expect(sessions.get("other")?.historyLoad?.signal).toBe(loads[1]!.signal);
+});
+
+test("a send supersedes a history load without leaving the chat loading", async () => {
+  const loads = holdHistoryLoads();
+  mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  const store = useChatSessionStore.getState();
+  act(() => {
+    store.setAbortController("session", new AbortController());
+    store.updateChatState("session", "loading");
+  });
+  await act(async () => {
+    loads[0]!.response.resolve(
+      new Response(JSON.stringify(backendSession(false)))
+    );
+  });
+  expect(processRawChatHistory).not.toHaveBeenCalled();
+  expect(useChatSessionStore.getState().sessions.get("session")).toMatchObject({
+    historyLoad: null,
+    chatState: "loading",
+  });
 });
 
 test("reloaded setup stays busy until execution and history are settled", async () => {
@@ -471,15 +645,61 @@ test("a reload keeps the Sources on the answer they showed", async () => {
     );
     await waitFor(() =>
       expect(
-        useChatSessionStore.getState().sessions.get("session")
-          ?.isFetchingChatMessages
-      ).toBe(false)
+        useChatSessionStore.getState().sessions.get("session")?.historyLoad
+      ).toBeNull()
     );
     const session = useChatSessionStore.getState().sessions.get("session");
     expect(session?.rightPanel.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
     expect(session?.selectedNodeIdForDocDisplay).toBe(1);
     mounted.unmount();
   }
+});
+
+test("opening a saved chat that ends in an error from a new chat loads its history", async () => {
+  const saved = (
+    nodeId: number,
+    type: Message["type"],
+    parentNodeId: number | null,
+    childNodeId: number | null
+  ): Message => ({
+    nodeId,
+    messageId: nodeId,
+    type,
+    message: "",
+    files: [],
+    packets: [],
+    toolCall: null,
+    parentNodeId,
+    childrenNodeIds: childNodeId === null ? [] : [childNodeId],
+    latestChildNodeId: childNodeId,
+  });
+  jest.mocked(processRawChatHistory).mockImplementation(
+    () =>
+      new Map([
+        [1, saved(1, "system", null, 2)],
+        [2, saved(2, "user", 1, 3)],
+        [3, saved(3, "assistant", 2, 4)],
+        [4, saved(4, "user", 3, 5)],
+        [5, saved(5, "error", 4, null)],
+      ])
+  );
+  serveSession(backendSession(false));
+  // The input opens when the load ends, so the tree must be there by then.
+  let chainWhenLoaded: (number | null | undefined)[] | null = null;
+  let wasFetching = false;
+  const unsubscribe = useChatSessionStore.subscribe((state) => {
+    const session = state.sessions.get("session");
+    if (session?.historyLoad) wasFetching = true;
+    else if (session && wasFetching && chainWhenLoaded === null)
+      chainWhenLoaded = getLatestMessageChain(session.messageTree).map(
+        (m) => m.messageId
+      );
+  });
+  // Mounted with no loaded session, as after the new-chat page
+  mountController();
+  await waitFor(() => expect(chainWhenLoaded).not.toBeNull());
+  unsubscribe();
+  expect(chainWhenLoaded).toEqual([2, 3, 4, 5]);
 });
 
 test("returning after a disconnected Stop releases a now-idle session", async () => {

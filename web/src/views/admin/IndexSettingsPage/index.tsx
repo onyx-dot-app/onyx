@@ -26,7 +26,6 @@ import { InputHorizontal } from "@opal/layouts";
 import {
   Button,
   Card,
-  Collapsible,
   Divider,
   InputTypeIn,
   LinkButton,
@@ -126,7 +125,6 @@ import {
 import type { RichStr } from "@opal/types";
 import { ProviderCredentialsModal } from "@/views/admin/IndexSettingsPage/modals";
 import ReindexProgressBanner from "@/views/admin/IndexSettingsPage/ReindexProgressBanner";
-import CCPairIdsBackfillCard from "@/views/admin/IndexSettingsPage/CCPairIdsBackfillCard";
 import EmbeddingRateLimitCard from "@/views/admin/IndexSettingsPage/EmbeddingRateLimitCard";
 import { parseErrorDetail } from "@/lib/fetcher";
 
@@ -1307,16 +1305,24 @@ export default function IndexSettingsPage() {
       <cancelReindexModal.Provider>
         <ConfirmationModalLayout
           icon={SvgRevert}
+          color="error"
+          titleColor="text-04"
           title={t("cancelReindexModal.title")}
+          cancelLabel={t("cancelReindexModal.cancel.label")}
           submit={
             <Button variant="danger" onClick={handleCancelReindex}>
               {t("cancelReindexModal.submit.label")}
             </Button>
           }
         >
-          <Text font="main-ui-body" color="text-03" as="p">
-            {t("cancelReindexModal.description")}
-          </Text>
+          <Section gap={2} alignItems="start">
+            <Text font="main-ui-body" color="text-03" as="p">
+              {t("cancelReindexModal.description")}
+            </Text>
+            <Text font="main-ui-body" color="text-03" as="p">
+              {t("cancelReindexModal.warning")}
+            </Text>
+          </Section>
         </ConfirmationModalLayout>
       </cancelReindexModal.Provider>
 
@@ -2439,17 +2445,6 @@ export default function IndexSettingsPage() {
                   {/* Outside the re-index lock: the limit matters most during a re-index. */}
                   <Divider paddingParallel={0} paddingPerpendicular={0} />
                   <EmbeddingRateLimitCard />
-
-                  <Divider paddingParallel={0} paddingPerpendicular={0} />
-                  <Collapsible
-                    defaultOpen={false}
-                    title={t("advanced.title")}
-                    description={t("advanced.description", {
-                      appName: settings.appName,
-                    })}
-                  >
-                    <CCPairIdsBackfillCard />
-                  </Collapsible>
                 </>
               );
             }}

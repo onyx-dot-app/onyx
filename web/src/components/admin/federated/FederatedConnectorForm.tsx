@@ -35,6 +35,7 @@ import { toast } from "@opal/layouts";
 import { Badge } from "@/components/ui/badge";
 import { InputList } from "@opal/components";
 import { SvgSettings, SvgTrash } from "@opal/icons";
+import { useConnectorReturn } from "@/lib/connectors/returnTo";
 
 export interface FederatedConnectorFormProps {
   connector: ConfigurableSources;
@@ -219,6 +220,7 @@ export function FederatedConnectorForm({
 }: FederatedConnectorFormProps) {
   const t = useTranslations("admin.federated.form");
   const navigation = useNavigation();
+  const returnTo = useConnectorReturn();
   const sourceMetadata = getSourceMetadata(connector);
   const isEditMode = connectorId !== undefined;
 
@@ -510,9 +512,10 @@ export function FederatedConnectorForm({
       setIsSubmitting(false);
 
       if (result.success) {
-        // Redirect after a short delay
+        // Redirect after a short delay, to a page to go back to when one was
+        // given (such as the playground's onboarding).
         setTimeout(() => {
-          navigation.go("/admin/indexing-status");
+          navigation.go(returnTo ?? "/admin/indexing-status");
         }, 500);
       }
     } catch (error) {

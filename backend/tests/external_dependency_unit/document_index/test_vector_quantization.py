@@ -100,9 +100,9 @@ def test_vector_quantization_mapping_and_retrieval(
                 embedding_dim=EMBEDDING_DIM,
             )
 
-            mapping_properties = client._client.indices.get_mapping(index=index_name)[
-                index_name
-            ]["mappings"]["properties"]
+            mapping_properties = client._client.indices.get_mapping(
+                index=client._index_name
+            )[client._index_name]["mappings"]["properties"]
             lucene_scalar_quantization = LUCENE_SCALAR_QUANTIZATION.get(
                 vector_quantization
             )

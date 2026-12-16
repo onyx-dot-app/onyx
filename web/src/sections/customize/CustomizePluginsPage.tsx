@@ -12,7 +12,7 @@ import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { groupBySection, searchItems } from "@/lib/customize/catalog";
 import { pluginSearchText } from "@/lib/customize/plugins";
-import { catalogShows, skillSection } from "@/lib/customize/skills";
+import { skillSection } from "@/lib/customize/skills";
 import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
 import {
   isPluginId,
@@ -24,7 +24,11 @@ import {
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import type { MemberPluginEntry } from "@/lib/plugins/directory";
-import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
+import {
+  usePluginEnablement,
+  useRefreshPluginLists,
+  useSkillStatusBadge,
+} from "@/lib/skills/hooks";
 import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
 import { isPartlySupported } from "@/lib/plugins/support";
@@ -53,6 +57,7 @@ import AdminSkillsTable, {
   NO_ADMIN_SKILLS_FILTERS,
   type AdminSkillsFilters,
 } from "@/sections/skills/AdminSkillsTable";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
 /** The Plugins tab is the catalog of plugins to install; the admin panel
  * lists every plugin the admin sees in one table. In both panels a plugin,
@@ -70,6 +75,7 @@ export default function CustomizePluginsPage() {
   const marketplaceList = useMarketplaces();
   const locale = useLocale();
   const { isAdmin } = useUser();
+  const canCreate = useCanCreatePlugins();
   const revalidate = useRefreshPluginLists();
   const { skills, entries } = usePluginEntries(panel);
   const [sharing, setSharing] = useState<CustomSkill | null>(null);
@@ -95,7 +101,8 @@ export default function CustomizePluginsPage() {
   const enablement = usePluginEnablement(skills.refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
-  const addMenu = (
+  const statusBadge = useSkillStatusBadge();
+  const addMenu = canCreate && (
     <AddSkillMenu
       upload="plugin"
       onUploadPlugin={uploadPlugin}
@@ -140,7 +147,8 @@ export default function CustomizePluginsPage() {
   );
 
   if (openId) return <MemberPluginDetailPage key={openId} pluginId={openId} />;
-  if (creating)
+  // A saved link can open a creation view after the user lost create:plugins.
+  if (creating && canCreate)
     return (
       <UploadPluginFlow
         onClose={() => navigation.go(pluginsHref(panel))}
@@ -174,12 +182,14 @@ export default function CustomizePluginsPage() {
           height="auto"
           wrap
         >
-          <Button icon={SvgUploadCloud} onClick={uploadPlugin}>
-            {t("plugins.empty.upload")}
-          </Button>
+          {canCreate && (
+            <Button icon={SvgUploadCloud} onClick={uploadPlugin}>
+              {t("plugins.empty.upload")}
+            </Button>
+          )}
           {/* Only once the list loads empty: no flash for users who already
               have marketplaces. */}
-          {marketplaceList.marketplaces?.length === 0 && (
+          {canCreate && marketplaceList.marketplaces?.length === 0 && (
             <Button
               prominence="secondary"
               icon={SvgGitHub}
@@ -215,6 +225,8 @@ export default function CustomizePluginsPage() {
             innerPadding={1}
             title={t("plugins.loadFailed")}
           />
+        ) : entries.length === 0 ? (
+          emptyState
         ) : (
           <AdminSkillsTable
             skills={entries.map((entry) => entry.skill)}
@@ -268,6 +280,7 @@ export default function CustomizePluginsPage() {
       control: (
         <InstallControl
           state={state}
+          status={statusBadge(skill, state)}
           name={skill.name}
           disabled={enablement.isPending(skill.id)}
           onInstall={() => void enablement.setEnabled(skill, true)}
@@ -276,12 +289,9 @@ export default function CustomizePluginsPage() {
       ),
     };
   }
-  // The plugins the catalog shows, by section; the search filters them.
-  const shown = entries.filter((entry) =>
-    catalogShows(entry.skill, entry.state)
-  );
+  // The plugins by section; the search filters them.
   const sections = groupBySection(
-    searchItems(shown, query, locale, pluginSearchText),
+    searchItems(entries, query, locale, pluginSearchText),
     (entry) => skillSection(entry.skill),
     locale
   ).map((section) => ({ ...section, items: section.items.map(card) }));
@@ -291,8 +301,8 @@ export default function CustomizePluginsPage() {
       query={query}
       onQueryChange={setQuery}
       sections={sections}
-      canCreate
-      empty={shown.length === 0}
+      canCreate={canCreate}
+      empty={entries.length === 0}
       emptyState={emptyState}
       loading={skills.isLoading}
       error={skills.error ? t("plugins.loadFailed") : false}

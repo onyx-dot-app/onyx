@@ -50,6 +50,12 @@ export interface AddPeoplePickerProps {
   /** False when the dialog lists the picked people itself, so they do not
    * show twice. @default true */
   showStaged?: boolean;
+  /** The field's text, when the picker offers fewer than users, groups and
+   * accounts. */
+  placeholder?: string;
+  /** Why the user cannot be added now: the suggestion is off, with the
+   * reason as its tooltip. */
+  userBlockedReason?: (userId: string) => string | undefined;
 }
 
 /** The people staged in the add field, and the picker props that edit them. */
@@ -95,9 +101,12 @@ export function AddPeoplePicker({
   stagedPermission,
   stagedUsers,
   users,
+  userBlockedReason,
   showStaged = true,
+  placeholder,
 }: AddPeoplePickerProps) {
   const t = useTranslations("chat.modals.share");
+  const fieldLabel = placeholder ?? t("addPeople.searchInput.placeholder");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -149,8 +158,12 @@ export function AddPeoplePicker({
     users,
   ]);
 
-  const suggestionItems = suggestions.map(
-    (suggestion): DropdownItem => ({
+  const suggestionItems = suggestions.map((suggestion): DropdownItem => {
+    const blocked =
+      suggestion.type === "user"
+        ? userBlockedReason?.(suggestion.id)
+        : undefined;
+    return {
       kind: "option",
       value: suggestionValue(suggestion),
       title: suggestion.label,
@@ -159,12 +172,13 @@ export function AddPeoplePicker({
         suggestion.type === "group"
           ? t("addPeople.groupSuggestion.description")
           : undefined,
-      disabled: suggestion.shared,
+      disabled: suggestion.shared || !!blocked,
+      tooltip: blocked,
       tag: suggestion.shared
         ? { color: "default", title: t("addPeople.sharedTag.label") }
         : undefined,
-    })
-  );
+    };
+  });
 
   const hasStagedItems =
     showStaged && (stagedUsers.length > 0 || stagedGroups.length > 0);
@@ -246,14 +260,14 @@ export function AddPeoplePicker({
                   setQuery(event.target.value);
                   setOpen(true);
                 }}
-                placeholder={t("addPeople.searchInput.placeholder")}
-                aria-label={t("addPeople.searchInput.placeholder")}
+                placeholder={fieldLabel}
+                aria-label={fieldLabel}
                 value={query}
                 variant={disabled ? "disabled" : "primary"}
               />
             </Dropdown.Trigger>
             <Dropdown.Data
-              label={t("addPeople.searchInput.placeholder")}
+              label={fieldLabel}
               values={NO_SELECTION}
               closeOnSelect
               onSelect={(option) => {

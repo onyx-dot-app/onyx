@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from onyx.auth.permissions import SCOPED_MANAGER_PERMISSIONS_EXPANDED
 from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
-from onyx.context.search.models import CCPairAccessMode, SavedSearchSettings
+from onyx.context.search.models import SavedSearchSettings
 from onyx.db.enums import (
     AccountType,
     DefaultAppMode,
@@ -93,6 +93,11 @@ class AuthConfigResponse(BaseModel):
     # "Get a link by email" is on, an email sender is configured, and the
     # admin has not made SSO the only way in, so the sign-in page can offer it.
     magic_link_enabled: bool = False
+    # The playground deployment: the sign-in page shows the trial card.
+    is_playground: bool = False
+    # Multi-tenant: a new workspace needs the code from a sign-up link. UI hint
+    # only, provisioning enforces it.
+    signup_code_required: bool = False
     # Enabled DB-backed SSO providers, one login button each. Empty on cloud and
     # on instances with no provider rows, so the page falls back to the built-in
     # password (and Google when oauth_enabled) login.
@@ -707,32 +712,6 @@ class ReindexProgress(ReindexProgressCounts):
     stored vectors."""
 
     reembeds: bool
-
-
-class CCPairIdsBackfillStatus(BaseModel):
-    """Progress of the backfill that sets cc_pair_ids on the chunks of the
-    current index, and the search access mode that the backfill gates.
-    Document counts are current counts, so they can move while the backfill
-    runs. They are None when the backfill has not started or is complete."""
-
-    index_name: str
-    started: bool
-    completed: bool
-    # None when the stored progress has no snapshot (stored before it existed).
-    total_cc_pairs: int | None
-    pending_cc_pairs: int | None
-    total_documents: int | None
-    completed_documents: int | None
-    remaining_documents: int | None
-    current_cc_pair_name: str | None
-    access_mode: CCPairAccessMode
-    filter_enabled: bool
-    enforce_requested: bool
-    mode_editable: bool
-
-
-class CCPairAccessModeUpdateRequest(BaseModel):
-    mode: CCPairAccessMode
 
 
 class VectorQuantizationLevelSupport(BaseModel):

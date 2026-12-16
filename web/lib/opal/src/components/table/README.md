@@ -72,7 +72,7 @@ function UsersTable({ users }: { users: User[] }) {
 | `initialSorting`          | `SortingState`                                     | —                                  | Initial sort state                                                                                      |
 | `initialColumnVisibility` | `VisibilityState`                                  | —                                  | Initial column visibility                                                                               |
 | `draggable`               | `DataTableDraggableConfig`                         | —                                  | Enable drag-and-drop reordering                                                                         |
-| `onRowClick`              | `(row: TData) => void`                             | —                                  | Row click handler                                                                                       |
+| `onRowClick`              | `(row: TData) => void`                             | —                                  | Row click handler. A click on a control in the row, or on content that it portals out, does not call it |
 | `canClickRow`             | `(row: TData) => boolean`                          | —                                  | With `onRowClick`, rows that return false get no hover, focus or click; a selectable table selects them |
 | `getRowLabel`             | `(row: TData) => string`                           | —                                  | Accessible action label for clickable rows                                                              |
 | `query`                   | `string`                                           | —                                  | Filters rows to data-column values that contain it                                                      |
@@ -86,9 +86,13 @@ function UsersTable({ users }: { users: User[] }) {
 | `kind`        | Fields                                                                                                                                                                     |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `"qualifier"` | `content?` (`"checkbox" \| "icon" \| "image"`), `icon?(row)`, `imageSrc?(row)`, `imageAlt?(row)`, `selectLabel?(row)`, `selectDisabledReason?(row)`, `background?`, `avatar?` |
-| `"data"`      | `field` (a key of the row) or `id` + `value(row)`; `title`, `cell?(value, row)`, `sortable?`, `resizable?`, `hideable?`, `sortIcon?`, `weight?`, `alignment?`, `truncate?` |
+| `"data"`      | `field` (a key of the row) or `id` + `value(row)`; `title`, `cell?(value, row)`, `sortable?`, `resizable?`, `hideable?`, `sortIcon?`, `weight?`, `minWidth?`, `alignment?`, `truncate?` |
 | `"display"`   | `id`, `title?`, `cell(row)`, `width` (`{ weight, minWidth? }` or `{ fixed }`), `hideable?`, `alignment?`                                                                   |
 | `"actions"`   | `cell?(row)`, `showColumnVisibility?`, `showSorting?`, `sortingFooterText?`                                                                                                |
+
+Each `cell` is a render function, not a component: the table calls it on
+each render, so a new column array on each render keeps the cells' elements,
+focus and state. Call hooks in a component that the cell returns.
 
 `selectDisabledReason` returns why a row cannot be selected, or `null` when
 it can. A row with a reason is left out of select-all, and its checkbox is
@@ -101,6 +105,14 @@ something.
 A `field` column's value is that field; a `value` column's is whatever `value`
 returns (a string, number, boolean, null or undefined). Either way the value
 drives sorting and `query`.
+
+## Sorting
+
+A sortable data column's header has a sort button named "Sort by" plus the
+column title, and the header sets `aria-sort`. Clicks go through the two
+orders, then back to the given order. The arrow of the sorted column stays
+shown; the arrows of the other columns show on hover. The sort and the column
+widths last only while the table is mounted.
 
 ## Footer
 

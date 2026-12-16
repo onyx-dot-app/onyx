@@ -34,7 +34,9 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   that removes entries (a file delete, or an edit that leaves fewer entries)
   waits for the user's approval ([[#memory-removals-need-approval]]).
   Settings > Chat Preferences shows the files read-only, each with its last
-  update time, and links each line whose sources are known to the chats
+  update time; the memory window lists them in the Opal `FileTree` that the
+  skill Contents tab also uses (`MEMORY.md` first, then folders, then files by
+  name), and links each line whose sources are known to the chats
   that taught it; memories that the migration carried over have none
   (`memory_line_source`, written by `db/memory.py:MemoryEdit`: a new line
   takes the edit's chat, a rewritten line keeps the sources and the earliest
@@ -196,12 +198,14 @@ where each value lands.
 its text in `UserMemoryContext.memory_index`, and the other paths in
 `memory_files`. `build_user_information_prompt` shows both; the model reads
 other files with the tool. Limits are in `db/memory.py` (`MEMORY.md` 4,000
-characters, other files 20,000, 50 files). For Claude models
-(`LLMConfig.tool_family`), `build_chat_prompt` gives this section as a user
-message right after the system prompt, as Claude Code gives MEMORY.md; for
-other models it is a system message. It stays in the cacheable prefix either
-way. LiteLLM moves the later system messages (skills catalog, agent role) of
-an Anthropic request into its system block.
+characters, other files 20,000, 50 files). `build_chat_prompt` gives this
+section as a system message right after the system prompt, for every model.
+Do not make it a user message: Anthropic joins consecutive user messages into
+one turn, so the user's first message joined the end of `MEMORY.md`, and
+Claude read the request as a memory line and did not answer it. LiteLLM moves
+every system message of an Anthropic request into its system block. The head
+cache breakpoint ends after the base prompt, so the base prompt caches across
+users and a memory change does not invalidate it.
 
 The tool's arguments differ by model family
 (`tools/tool_implementations/memory/shapes.py:MEMORY_SHAPES`); both shapes

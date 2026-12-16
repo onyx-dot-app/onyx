@@ -102,7 +102,7 @@ export function credentialPairMetadata(
     access_type: accessType !== undefined ? accessType : "public",
     ...(manageAccess !== undefined
       ? { groups: [], manage_access: manageAccess }
-      : { groups: groups || null }),
+      : { groups: groups ?? [] }),
     auto_sync_options: autoSyncOptions || null,
     processing_mode: processingMode || "REGULAR",
     ...(dataAccess !== undefined && { data_access: dataAccess }),

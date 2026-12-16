@@ -30,7 +30,7 @@ export function skillSection(skill: Skill): SectionKey {
 
 /** What the user has of a skill or plugin. A required one is always on.
  * One whose current version is invalid cannot change: on, it stays on;
- * off, it is unavailable. */
+ * off, it is unavailable, and its page shows why. */
 export function skillInstallState(
   skill: Pick<Skill, "source" | "required_for_user" | "enabled" | "can_toggle">
 ): InstallState {
@@ -38,12 +38,6 @@ export function skillInstallState(
   if (skill.required_for_user) return "required";
   if (skill.enabled) return skill.can_toggle ? "installed" : "installedLocked";
   return skill.can_toggle ? "install" : "unavailable";
-}
-
-/** The catalogs show a skill or plugin that the user can act on, and the
- * user's own always. */
-export function catalogShows(skill: Skill, state: InstallState): boolean {
-  return state !== "unavailable" || skill.user_permission === "OWNER";
 }
 
 /** What a search of the Skills tab matches: the skill by its shown name
@@ -66,7 +60,7 @@ export function skillSearchText(item: SkillListItem): string {
 /** The rows of the Skills tab, by shown name (`useSkillName`): the
  * standalone skills that the member lists show, the built-ins that chat
  * offers (`useChatBuiltInSkillIds`), and the skills of the installed
- * plugins. */
+ * plugins. A built-in plugin gives one row for each of its skills. */
 export function listSkills(
   list: SkillsList,
   chatBuiltInIds: ReadonlySet<string>,
@@ -87,17 +81,22 @@ export function listSkills(
             state,
             name: entry.name,
           });
-    } else if (catalogShows(skill, state))
-      items.push({ type: "skill", skill, state, name: skillName(skill) });
+    } else items.push({ type: "skill", skill, state, name: skillName(skill) });
   }
-  for (const skill of list.builtins)
-    if (chatBuiltInIds.has(skill.id))
-      items.push({
-        type: "skill",
-        skill,
-        state: skillInstallState(skill),
-        name: skillName(skill),
-      });
+  for (const skill of list.builtins) {
+    if (!chatBuiltInIds.has(skill.id)) continue;
+    const state = skillInstallState(skill);
+    if (skill.kind === "plugin")
+      for (const entry of skill.plugin?.skills ?? [])
+        items.push({
+          type: "pluginSkill",
+          plugin: skill,
+          entry,
+          state,
+          name: entry.name,
+        });
+    else items.push({ type: "skill", skill, state, name: skillName(skill) });
+  }
   return sortByName(items, (item) => item.name, locale);
 }
 

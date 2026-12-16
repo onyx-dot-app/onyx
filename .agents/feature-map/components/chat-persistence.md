@@ -13,7 +13,10 @@
 
 ## User experience
 
-- **A user** sees the chats they own in the sidebar, newest update first.
+- **A user** sees the chats they own in the sidebar, by last activity: a new
+  user message, sent or queued, moves a chat up (`ChatSession.time_updated`,
+  set by `update_chat_session_updated_at_timestamp`); a rename or a new title
+  does not. The sidebar refetches when the server saves the message.
   Incognito sessions, `onyxbot_flow` sessions, and sessions that hold only
   the root row five minutes after creation do not appear
   (`db/chat.py:get_chat_sessions_by_user`). Opening a chat replays it as it
@@ -170,7 +173,7 @@ also name their model but never carry it. The chat shows panels only when 2+ ans
 question carry it, and then shows every answer of that question as a panel. Otherwise
 regenerations are versions (`web/src/lib/timeline/chat/message/multiModel.ts:getMultiModelChildren`).
 
-**Child sessions.** When a research or background subagent runs in a
+**Child sessions.** When a background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a
 `ChatSession` with `spawned_by_message_id` set to the parent response. It
 copies the root's user, agent, Slack flag and record mode. A child session has
@@ -187,7 +190,7 @@ its original invocation. It creates no user-message row. An ancestor can request
 a grandchild's next run without changing the grandchild's session ancestry.
 `db/chat_response.py:_ResponseWriter.store`
 refuses a run tree deeper than 8 or larger than 512 runs, and a run with more
-than 8192 messages, so a very large research turn fails its save. Hard delete and
+than 8192 messages, so a very large turn fails its save. Hard delete and
 retention treat the root and its descendants as one conversation
 (`db/chat.py:session_descendants`). A failed child start deletes the unused
 question, response and empty child session
@@ -447,7 +450,9 @@ delete deletes it (one query per message batch). Deleting the owning chat
 deletes such a version, and the other chat's card then gets not-found. Then
 the files that saved tool results list (`CustomToolCallSummary.files`, the
 media of an MCP result, also inside code mode cells,
-`_tool_result_file_ids`), which no message lists. Then
+`_tool_result_file_ids`). The answer of their turn lists them too
+(`tool_output` descriptors); the Slack thread copy drops those, so no other
+chat lists them. Then
 the checkpoint blobs by file ID prefix under the root
 session ID, then messages (tool calls,
 response items and checkpoints cascade), then `SearchDoc` rows no message links
@@ -810,5 +815,6 @@ Community downgrade clears it ([[billing]]).
   `backend/tests/external_dependency_unit/chat/` and
   `backend/tests/external_dependency_unit/db/`.
 - By hand: send, edit, switch branches, and reload. The same branch, tool
-  steps and citations must show, and the session has one root row. Run a deep
-  research turn and reload: the sub-agent steps show inside the research tool.
+  steps and citations must show, and the session has one root row. Open a chat with a
+  saved deep research response from an earlier version: the sub-agent steps
+  show inside the research tool.

@@ -1,10 +1,17 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import CatalogPage from "@/views/admin/connectors/CatalogPage";
 
-jest.mock("next/navigation", () => ({
-  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
-    "@tests/setup/mocks/nextNavigation"
-  ).nextNavigationMock,
+const mockGo = jest.fn();
+let mockSearchParams = new URLSearchParams();
+jest.mock("@opal/navigation", () => ({
+  ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
+  useNavigation: () => ({
+    ...jest
+      .requireActual<typeof import("@opal/navigation")>("@opal/navigation")
+      .useNavigation(),
+    go: mockGo,
+  }),
+  useSearchParams: () => mockSearchParams,
 }));
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ is_playground: true }),
@@ -42,5 +49,26 @@ describe("CatalogPage at the playground's connector cap", () => {
     render(<CatalogPage />);
     const buttons = screen.getAllByRole("button", { name: "Connect Slack" });
     for (const button of buttons) expect(button).toBeEnabled();
+  });
+});
+
+describe("CatalogPage opened from the playground's onboarding", () => {
+  afterEach(() => {
+    mockSearchParams = new URLSearchParams();
+    mockGo.mockReset();
+  });
+
+  it("sends the way back on to the add page", async () => {
+    mockSearchParams = new URLSearchParams({ return_to: "/app" });
+    const user = setupUser();
+    render(<CatalogPage />);
+
+    await user.click(
+      screen.getAllByRole("button", { name: "Connect Slack" })[0]!
+    );
+
+    expect(mockGo).toHaveBeenCalledWith(
+      "/admin/connectors/slack?return_to=%2Fapp"
+    );
   });
 });

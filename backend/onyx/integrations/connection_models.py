@@ -5,6 +5,7 @@ format and clears ``legacy_format``."""
 
 import datetime
 import hashlib
+import re
 from enum import Enum
 from typing import Any
 from uuid import UUID
@@ -35,16 +36,40 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 SIGN_IN_SETTINGS_CHANGED_REASON = "Your admin changed the sign-in settings"
-SIGN_IN_REJECTED_REASON = "The service no longer accepts this sign-in. Reconnect."
+SIGN_IN_REJECTED_REASON = "The service refused the sign-in. Connect it again."
+# The words of SIGN_IN_REJECTED_REASON in connections saved before they changed.
+LEGACY_SIGN_IN_REJECTED_REASON = (
+    "The service no longer accepts this sign-in. Reconnect."
+)
 SIGN_IN_EXPIRED_REASON = "The sign-in expired and cannot be renewed. Reconnect."
+SIGN_IN_SERVER_CHANGED_REASON = "The service moved to a new sign-in server. Reconnect."
+SCOPE_INSUFFICIENT_REASON = "The service needs more access. Reconnect to grant it."
+# An Onyx login integration has no token that works: the user signed in with
+# no single sign-on, or the login token cannot be renewed.
+ONYX_LOGIN_UNAVAILABLE_REASON = (
+    "Sign in to Onyx with single sign-on to use this integration."
+)
+
+
+def credential_refused_detail(
+    name: str, auth_method: IntegrationAuthMethod | None
+) -> str:
+    """The words for a service that refused the key or sign-in of a call."""
+    what = "key" if auth_method is IntegrationAuthMethod.API_KEY else "sign-in"
+    return f"{name} refused the {what}. Connect it again."
+
+
+def credential_forbidden_detail(
+    name: str, auth_method: IntegrationAuthMethod | None
+) -> str:
+    """The words for a service that refused one call with a 403: the key or
+    sign-in can be valid but have no permission for that resource."""
+    what = "key" if auth_method is IntegrationAuthMethod.API_KEY else "sign-in"
+    return f"{name} refused this request. The {what} may not have permission for it."
+
 
 OAUTH_CLIENT_INFO_KEY = "client_info"
 OAUTH_METADATA_KEY = "oauth_metadata"
-
-_PRESET_TOKEN_FIELDS = frozenset(
-    {"access_token", "refresh_token", "token_type", "expires_in", "expires_at", "scope"}
-)
-_PRESET_CLIENT_FIELDS = frozenset({"client_id", "client_secret"})
 
 
 class ConnectionSecret(BaseModel):
@@ -67,7 +92,6 @@ class OAuthClientCredentials(BaseModel):
     client_id: str | None = None
     client_secret: str | None = None
     registration: dict[str, Any] = Field(default_factory=dict)
-    host_values: dict[str, str] = Field(default_factory=dict)
 
 
 class _LegacyConnection(BaseModel):
@@ -111,41 +135,23 @@ def _unix_time(value: object) -> datetime.datetime | None:
         return None
 
 
-def _scopes(value: object) -> list[str] | None:
-    return value.split() if isinstance(value, str) and value else None
+def parse_scopes(value: object) -> list[str] | None:
+    """The scopes of a token answer or of a saved row. RFC 6749 separates
+    scopes with spaces and Slack separates them with commas, so this splits
+    on both. A saved list can hold one such string."""
+    parts = value if isinstance(value, list) else [value]
+    scopes = [
+        scope
+        for part in parts
+        if isinstance(part, str)
+        for scope in re.split(r"[\s,]+", part)
+        if scope
+    ]
+    return list(dict.fromkeys(scopes)) or None
 
 
 def _without(headers: dict[str, str], names: set[str]) -> dict[str, str]:
     return {name: value for name, value in headers.items() if name.lower() not in names}
-
-
-def preset_credentials_to_secret(
-    credentials: dict[str, Any],
-) -> tuple[ConnectionSecret, datetime.datetime | None]:
-    """Map the credential dict of a built-in provider (or the field values
-    of a custom app) to the one secret shape and its expiry."""
-    expires_at_raw = credentials.get("expires_at")
-    expires_at: datetime.datetime | None = None
-    if isinstance(expires_at_raw, str):
-        try:
-            expires_at = datetime.datetime.fromisoformat(expires_at_raw)
-        except ValueError:
-            expires_at = datetime.datetime.now(datetime.timezone.utc)
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=datetime.timezone.utc)
-    return (
-        ConnectionSecret(
-            access_token=_optional_str(credentials.get("access_token")),
-            refresh_token=_optional_str(credentials.get("refresh_token")),
-            token_type=_optional_str(credentials.get("token_type")),
-            fields={
-                key: value
-                for key, value in _str_values(credentials).items()
-                if key not in _PRESET_TOKEN_FIELDS
-            },
-        ),
-        expires_at,
-    )
 
 
 def _read_mcp_config(data: dict[str, Any]) -> _LegacyConnection:
@@ -175,7 +181,7 @@ def _read_mcp_config(data: dict[str, Any]) -> _LegacyConnection:
             headers=_without(headers, dropped),
         ),
         expires_at=_unix_time(data.get(MCPOAuthKeys.TOKEN_EXPIRES_AT.value)),
-        granted_scopes=_scopes(tokens.get("scope")),
+        granted_scopes=parse_scopes(tokens.get("scope")),
         rejected=bool(data.get("reauth_required")),
     )
 
@@ -188,7 +194,7 @@ def _read_oauth_user_token(data: dict[str, Any]) -> _LegacyConnection:
             token_type=_optional_str(data.get("token_type")),
         ),
         expires_at=_unix_time(data.get("expires_at")),
-        granted_scopes=_scopes(data.get("scope")),
+        granted_scopes=parse_scopes(data.get("scope")),
     )
 
 
@@ -210,15 +216,10 @@ def _read_legacy_connection(
             return _read_mcp_config(_dict(raw))
         case IntegrationLegacyFormat.OAUTH_USER_TOKEN:
             return _read_oauth_user_token(_dict(raw))
-        case IntegrationLegacyFormat.EXTERNAL_APP_USER:
-            data = _dict(raw)
-            if "access_token" not in data:
-                return _LegacyConnection(
-                    secret=ConnectionSecret(fields=_str_values(data))
-                )
-            secret, expires_at = preset_credentials_to_secret(data)
-            return _LegacyConnection(secret=secret, expires_at=expires_at)
-        case IntegrationLegacyFormat.EXTERNAL_APP_ORG:
+        case (
+            IntegrationLegacyFormat.EXTERNAL_APP_ORG
+            | IntegrationLegacyFormat.EXTERNAL_APP_USER
+        ):
             return _LegacyConnection(secret=ConnectionSecret(fields=_str_values(raw)))
         case IntegrationLegacyFormat.TOOL_HEADERS:
             return _read_tool_headers(raw)
@@ -230,7 +231,7 @@ def read_connection(connection: IntegrationConnection) -> ConnectionRecord:
         return ConnectionRecord(
             secret=ConnectionSecret.model_validate(raw),
             expires_at=connection.expires_at,
-            granted_scopes=connection.granted_scopes,
+            granted_scopes=parse_scopes(connection.granted_scopes),
             status=connection.status,
             status_reason=connection.status_reason,
         )
@@ -244,7 +245,7 @@ def read_connection(connection: IntegrationConnection) -> ConnectionRecord:
     return ConnectionRecord(
         secret=legacy.secret,
         expires_at=connection.expires_at or legacy.expires_at,
-        granted_scopes=connection.granted_scopes or legacy.granted_scopes,
+        granted_scopes=parse_scopes(connection.granted_scopes) or legacy.granted_scopes,
         status=status,
         status_reason=status_reason,
     )
@@ -260,10 +261,6 @@ def secret_fingerprint(secret: ConnectionSecret) -> str:
 
 def access_token_fingerprint(access_token: str) -> str:
     return hashlib.sha256(access_token.encode()).hexdigest()
-
-
-def connection_secret_fingerprint(connection: IntegrationConnection) -> str:
-    return secret_fingerprint(read_connection_secret(connection))
 
 
 def legacy_organization_defaults(
@@ -313,6 +310,18 @@ def merge_legacy_defaults(
     )
 
 
+def is_entered_client(
+    credentials: OAuthClientCredentials, provider_mode: IntegrationOAuthProviderMode
+) -> bool:
+    """An admin entered the client: it has an id, and no server registered
+    it. A manual client is always entered, also when a legacy format stored
+    it as a registration document."""
+    return bool(credentials.client_id) and (
+        provider_mode is IntegrationOAuthProviderMode.MANUAL
+        or not credentials.registration.get(OAUTH_CLIENT_INFO_KEY)
+    )
+
+
 def read_oauth_client(oauth_client: IntegrationOAuthClient) -> OAuthClientCredentials:
     registration: Any = (
         oauth_client.registration.get_value(apply_mask=False)
@@ -332,11 +341,6 @@ def read_oauth_client(oauth_client: IntegrationOAuthClient) -> OAuthClientCreden
                 else None
             ),
             registration=_dict(registration),
-            host_values=(
-                _str_values(oauth_client.additional_params)
-                if oauth_client.provider_mode is IntegrationOAuthProviderMode.PRESET
-                else {}
-            ),
         )
     data = _dict(registration)
     match IntegrationLegacyFormat(oauth_client.legacy_format):
@@ -353,17 +357,6 @@ def read_oauth_client(oauth_client: IntegrationOAuthClient) -> OAuthClientCreden
                 client_secret=_optional_str(client_info.get("client_secret"))
                 or _optional_str(data.get("client_secret")),
                 registration=new_registration,
-            )
-        case IntegrationLegacyFormat.EXTERNAL_APP_ORG:
-            values = _str_values(data)
-            return OAuthClientCredentials(
-                client_id=values.get("client_id"),
-                client_secret=values.get("client_secret"),
-                host_values={
-                    key: value
-                    for key, value in values.items()
-                    if key not in _PRESET_CLIENT_FIELDS
-                },
             )
         case _:
             raise ValueError(

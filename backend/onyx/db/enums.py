@@ -434,10 +434,11 @@ class InterfaceFont(str, PyEnum):
 
 
 class ResponseFont(str, PyEnum):
-    """Font for chat response text: the interface font, or the default font."""
+    """Font for chat response text."""
 
     MATCH = "match"
     DEFAULT = "default"
+    SERIF = "serif"
 
 
 class MotionPreference(str, PyEnum):
@@ -563,6 +564,8 @@ class QuestionOutcome(str, PyEnum):
 
     ANSWERED = "ANSWERED"
     CANCELLED = "CANCELLED"
+    # The user declined an MCP server's form on its card.
+    DECLINED = "DECLINED"
 
 
 class QuestionAnsweredVia(str, PyEnum):
@@ -620,8 +623,10 @@ class ScheduledTaskErrorClass(str, PyEnum):
     AGENT_EXCEPTION = "agent_exception"
     SUPERSEDED_BY_NEXT_FIRE = "superseded_by_next_fire"
     APPROVAL_TIMEOUT = "approval_timeout"
-    # The run waited 7 days for an integration; the task is paused.
+    # Older rows only: a run waited 7 days for an integration.
     INTEGRATION_WAIT_TIMEOUT = "integration_wait_timeout"
+    # The run stopped on a connect card; an answer resumes it.
+    NEEDS_INTEGRATION = "needs_integration"
     # The owner hard-deleted the run's chat; the run keeps no chat id.
     CHAT_DELETED = "chat_deleted"
     # The owner is inactive or lost chat access; the task is paused.
@@ -634,6 +639,7 @@ class ScheduledTaskSkipReason(str, PyEnum):
     """Well-known values for ``ScheduledTaskRun.skip_reason``."""
 
     PRIOR_IN_FLIGHT = "prior_in_flight"
+    # Older rows only: a fire skipped while a run waited for an integration.
     NEEDS_SIGN_IN = "needs_sign_in"
 
 
@@ -653,38 +659,9 @@ class SandboxStatus(str, PyEnum):
         return self in (SandboxStatus.TERMINATED, SandboxStatus.FAILED)
 
 
-class ExternalAppType(str, PyEnum):
-    """Discriminator for the External Apps OAuth dispatch layer.
-
-    Each built-in value names a provider with its own configured
-    authorize URL, token URL, scope, and response parser in
-    `external_apps.providers`. `CUSTOM` is for admin-defined apps
-    that don't go through any built-in OAuth flow (static-token
-    integrations, internal services, etc.).
-    """
-
-    GOOGLE_CALENDAR = "GOOGLE_CALENDAR"
-    GOOGLE_DRIVE = "GOOGLE_DRIVE"
-    GMAIL = "GMAIL"
-    SLACK = "SLACK"
-    LINEAR = "LINEAR"
-    GITHUB = "GITHUB"
-    HUBSPOT = "HUBSPOT"
-    NOTION = "NOTION"
-    ZENDESK = "ZENDESK"
-    CUSTOM = "CUSTOM"
-
-    @property
-    def is_built_in(self) -> bool:
-        """True for provider-backed built-ins (unique per type per tenant),
-        False for ``CUSTOM`` (admin-defined, can repeat). Use this to guard
-        paths that only make sense for a single, well-known app per type."""
-        return self is not ExternalAppType.CUSTOM
-
-
 class ActionPolicy(str, PyEnum):
     """What the egress layer does with an outbound request once it has been
-    matched to an action of a connected external app."""
+    matched to an action of a connected integration."""
 
     ALWAYS = "ALWAYS"  # auto-approve: the call proceeds without prompting
     ASK = "ASK"  # require approval: the user accepts or denies in-session
@@ -699,19 +676,6 @@ POLICY_SEVERITY: dict[ActionPolicy, int] = {
     ActionPolicy.ASK: 1,
     ActionPolicy.DENY: 2,
 }
-
-
-class GatedAppKind(str, PyEnum):
-    """Which catalog a gated egress action belongs to.
-
-    The approval pipeline (matched actions, approval rows, per-tool policy,
-    pre-approvals, session grants) is shared across surfaces; this discriminates
-    whether the target id refers to an ``external_app`` or an ``mcp_server`` row,
-    since the two live in separate tables under a single approval flow.
-    """
-
-    EXTERNAL_APP = "EXTERNAL_APP"
-    MCP_SERVER = "MCP_SERVER"
 
 
 class PatType(str, PyEnum):
@@ -867,7 +831,9 @@ class Permission(str, PyEnum):
 
     READ_AGENT_ANALYTICS = "read:agent_analytics"
     MANAGE_ACTIONS = "manage:actions"
+    CREATE_INTEGRATIONS = "create:integrations"
     MANAGE_PLUGINS = "manage:plugins"
+    CREATE_PLUGINS = "create:plugins"
     READ_QUERY_HISTORY = "read:query_history"
     MANAGE_USER_GROUPS = "manage:user_groups"
     CREATE_USER_API_KEYS = "create:user_api_keys"
@@ -1093,6 +1059,9 @@ class MarketplaceKind(str, PyEnum):
     USER_UPLOADS = "user_uploads"
     ORGANIZATION_LIBRARY = "organization_library"
     GITHUB = "github"
+    # The marketplace of the built-ins. It is code and has no row
+    # (`onyx.skills.built_in.ONYX_MARKETPLACE_ID`).
+    ONYX = "onyx"
 
 
 class PluginPublishingPolicy(str, PyEnum):
@@ -1170,9 +1139,28 @@ class IntegrationActionSource(str, PyEnum):
 
 
 class IntegrationOAuthProviderMode(str, PyEnum):
-    PRESET = "preset"
     MANUAL = "manual"
     DISCOVERY = "discovery"
+    # Onyx's own client of a catalog entry, which an admin picked. The
+    # deployment gives its ID and secret at each use; the servers publish the
+    # endpoints, as with discovery.
+    ONYX = "onyx"
+
+    @property
+    def discovers(self) -> bool:
+        """The MCP servers publish the OAuth endpoints and scopes."""
+        return self in (
+            IntegrationOAuthProviderMode.DISCOVERY,
+            IntegrationOAuthProviderMode.ONYX,
+        )
+
+
+class OAuthTokenEndpointAuthMethod(str, PyEnum):
+    """How a confidential client authenticates at the token endpoint
+    (RFC 6749 2.3.1)."""
+
+    CLIENT_SECRET_BASIC = "client_secret_basic"
+    CLIENT_SECRET_POST = "client_secret_post"
 
 
 class IntegrationConnectionStatus(str, PyEnum):
@@ -1185,6 +1173,7 @@ class IntegrationLegacyFormat(str, PyEnum):
     as it was (``legacy_format``)."""
 
     MCP_CONFIG = "mcp_config"
+    # The field values of a URL-pattern app that a migration made a REST app.
     EXTERNAL_APP_ORG = "external_app_org"
     EXTERNAL_APP_USER = "external_app_user"
     OAUTH_USER_TOKEN = "oauth_user_token"
@@ -1193,7 +1182,15 @@ class IntegrationLegacyFormat(str, PyEnum):
 
 class IntegrationActionPolicyValue(str, PyEnum):
     ALLOW = "allow"
-    AUTO = "auto"
+    ASK = "ask"
+    BLOCKED = "blocked"
+
+
+class LinkValue(str, PyEnum):
+    """The setting of one action on an agent or a task link."""
+
+    INHERIT = "inherit"
+    ALLOW = "allow"
     ASK = "ask"
     BLOCKED = "blocked"
 

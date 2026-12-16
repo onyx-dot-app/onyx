@@ -179,16 +179,16 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Allow"
-      },
-      "auto": {
-        "label": "Auto"
+        "label": "Allow",
+        "description": "Allow: Onyx runs the action without asking you."
       },
       "ask": {
-        "label": "Ask"
+        "label": "Ask",
+        "description": "Ask: Onyx asks you before each call."
       },
       "deny": {
-        "label": "Blocked"
+        "label": "Blocked",
+        "description": "Blocked: Onyx never runs the action."
       }
     },
     "switchList": {
@@ -319,9 +319,6 @@
       "serverDetails": "Server details",
       "authentication": "Authentication",
       "back": "Back"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, one {# action} other {# actions}}"
     }
   },
   "admin": {
@@ -4018,7 +4015,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "No language models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "label": "Add override"
         },
         "description": "Set negotiated per-model rates in **USD per 1M tokens**. These override the built-in price book for usage cost calculations.",
@@ -5488,10 +5484,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "Advanced Options",
-        "description": "These settings change how efficiently {appName} applies document permissions in search. They do not change which documents each user can see. Do not change them without explicit guidance from the Onyx team."
-      },
       "actions": {
         "applyForward": {
           "label": "Apply to new and updated documents"
@@ -5540,11 +5532,15 @@
         }
       },
       "cancelReindexModal": {
-        "description": "Cancelling will revert to the previous embedding model and all re-indexing progress will be lost.",
-        "submit": {
-          "label": "Cancel"
+        "cancel": {
+          "label": "Continue Re-indexing"
         },
-        "title": "Cancel Re-index"
+        "description": "Re-indexing will stop and settings will revert to their previous values.",
+        "submit": {
+          "label": "Cancel & Revert"
+        },
+        "title": "Cancel Re-indexing",
+        "warning": "Newly re-indexed documents will be discarded, and previously deleted indexes cannot be recovered."
       },
       "captioningModel": {
         "description": "This model will be used to analyze images during indexing.",
@@ -6000,61 +5996,6 @@
         "e5SmallV2": "The smallest and fastest version of the E5 line of models. If you're running {appName} on a resource constrained system, then this may be a good choice.",
         "multilingualE5Base": "For corpora in other languages besides English, this is the one to choose.",
         "multilingualE5Small": "For corpora in other languages besides English, as well as being on a resource constrained system, this is the one to choose."
-      },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "Every chunk in the search index has its connector IDs. Search uses connector-level access.",
-            "off": "Every chunk in the search index has its connector IDs. Search uses the document access lists. Connector-level access is turned off.",
-            "shadow": "Every chunk in the search index has its connector IDs. Search uses the document access lists and compares them with connector-level access."
-          },
-          "title": "Connector access update complete."
-        },
-        "notStarted": {
-          "description": "A background job will add connector IDs to the existing chunks in the search index. It starts within a few minutes.",
-          "title": "Connector access update has not started."
-        },
-        "progress": {
-          "ariaLabel": "Connector access update progress"
-        },
-        "running": {
-          "description": "A background job adds connector IDs to the existing chunks in the search index. Connector-level search access can be enforced only after it completes.",
-          "title": "Updating the search index for connector access…"
-        },
-        "status": {
-          "connectors": "{done, number} of {total, number} connectors done",
-          "connectorsLeft": "{count, plural, one {# connector left} other {# connectors left}}",
-          "current": "Current connector: {name}",
-          "documentsLeft": "{count, plural, one {# document left} other {# documents left}}"
-        },
-        "mode": {
-          "description": "How search decides which documents a user can see.",
-          "enforcePending": "Enforce is set and starts when the update completes.",
-          "enforceUnavailable": "Available after the search index update completes.",
-          "label": "Search Access Mode",
-          "options": {
-            "enforce": {
-              "description": "Search uses connector-level access.",
-              "title": "Enforce"
-            },
-            "off": {
-              "description": "Search uses the document access lists.",
-              "title": "Off"
-            },
-            "shadow": {
-              "description": "Search uses the document access lists and logs where connector-level access gives a different result.",
-              "title": "Shadow"
-            }
-          },
-          "placeholder": "Select a mode",
-          "toasts": {
-            "error": "Could not update the search access mode."
-          }
-        },
-        "loadError": {
-          "description": "Reload the page to try again.",
-          "title": "Could not load the connector access update."
-        }
       },
       "embeddingRateLimit": {
         "title": "Embedding Rate Limit",
@@ -6712,7 +6653,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "No router models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "noRoutersError": "No router models found, so users can't select Auto. Enable a router model on a gateway provider.",
           "disable": {
             "label": "Disable Auto Mode"
@@ -6786,19 +6726,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "No chat models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Chat"
         },
         "decisions": {
-          "title": "Decisions",
-          "empty": "No decision models found. Set one up in the [AI Providers]({url}) page first before continuing."
+          "title": "Decisions"
         },
         "imageGeneration": {
-          "empty": "No image models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Image Generation"
         },
         "voice": {
-          "empty": "No voice models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Voice"
         }
       }
@@ -8926,6 +8862,10 @@
           "ariaLabel": "Search users by email",
           "placeholder": "Search users by email…"
         }
+      },
+      "playgroundNote": {
+        "title": "Onyx pays for the playground's models",
+        "description": "Spend shows what your team's usage would cost on these models. On your own Onyx you set budgets per person and group."
       }
     },
     "users": {
@@ -9098,8 +9038,7 @@
         "toasts": {
           "inviteFailed": "Failed to invite users",
           "invited": "{count, plural, one {Invited # user} other {Invited # users}}",
-          "noValidEmails": "Please add at least one valid email address",
-          "talkToSales": "Talk to sales"
+          "noValidEmails": "Please add at least one valid email address"
         }
       },
       "modals": {
@@ -9984,21 +9923,24 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Connect MCP servers and apps.",
+      "description": "Connect MCP servers and APIs so that chat and agents can use their actions.",
       "search": "Search integrations",
       "open": "Open {name}",
       "loadFailed": "Could not load the integrations.",
       "add": {
+        "personal": "{share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
+        "personalDescription": "{flow, select, mcp_server {Connect a remote MCP server by its URL.} other {Connect a REST or GraphQL API. Onyx finds the endpoints from the URL or a spec.}} {share, select, yes {Only you can use it. You can share it later.} other {Only you can use it.}}",
         "label": "Add",
         "created": "Added {name}.",
         "createFailed": "Could not add the integration.",
-        "preset": {
-          "credentialRequired": "Add this value."
-        },
         "name": {
           "title": "Name",
           "placeholder": "Add a name",
           "required": "Add a name."
+        },
+        "description": {
+          "title": "Description",
+          "placeholder": "Describe what this integration does and when to use it"
         },
         "mcp": {
           "url": {
@@ -10007,24 +9949,16 @@
             "error": "Enter a valid server URL."
           },
           "probe": {
-            "public": "Found {count, plural, one {# tool} other {# tools}}. The server needs no sign-in.",
-            "oauth": "The server uses OAuth sign-in.",
             "authUnknown": "The server needs sign-in. Add an API key header or OAuth.",
             "unreachable": "Onyx cannot reach this server. Check the URL.",
-            "forbidden": "Only an admin can check this server before it is added. You can still add it."
+            "forbidden": "Only an admin can check this server before it is added. You can still add it.",
+            "forbiddenCannotAdd": "Only an admin can check this server. You cannot add integrations. Ask your admin."
           },
           "transport": {
-            "title": "Transport",
+            "title": "MCP Transport",
             "streamableHttp": "Streamable HTTP",
             "sse": "Server-sent events (SSE)"
           }
-        },
-        "owner": {
-          "title": "Owner",
-          "personal": "For me",
-          "organization": "For the organization",
-          "personalDescription": "Only you can use the integration. You can share it later.",
-          "organizationDescription": "Each user in the organization can turn the integration on."
         },
         "submit": "Add",
         "adding": "Adding…",
@@ -10039,19 +9973,36 @@
             "submit": "Import",
             "done": "{count, plural, one {Imported # endpoint.} other {Imported # endpoints.}}",
             "failed": "Could not import the spec.",
-            "noActions": "Onyx skipped every operation in the spec, so the current endpoints stay. Use another spec."
+            "noActions": "Onyx skipped every operation in the spec, so the current endpoints stay. Use another spec.",
+            "chosenTitle": "OpenAPI Spec",
+            "replace": "Replace"
           },
           "baseUrl": {
             "title": "Base URL",
             "placeholder": "https://api.example.com",
-            "required": "Add a base URL."
+            "required": "Add a base URL.",
+            "guessed": "Onyx guessed this URL. Check it.",
+            "variable": "Replace {variable} with a real value."
           },
           "endpoints": {
             "title": "Endpoints",
-            "description": "Put one endpoint on each line: the method, the path, optional query parameters and a name. Each endpoint becomes an action.",
+            "description": "Each endpoint becomes an action. Add path parameters like '{id}' and optional query parameters like ?status&limit.",
             "placeholder": "GET /tickets?status&limit List tickets",
             "required": "Add at least one endpoint.",
-            "lineError": "Line {line} ({text}): {message}"
+            "lineError": "Line {line} ({text}): {message}",
+            "selectRequired": "Select at least one endpoint.",
+            "methodLabel": "Method",
+            "pathLabel": "Path",
+            "nameLabel": "Action Name",
+            "method": "Method for endpoint {index}",
+            "path": "Path for endpoint {index}",
+            "name": "Name for endpoint {index}",
+            "pathPlaceholder": "/tickets?status&limit",
+            "namePlaceholder": "List tickets",
+            "add": "Add endpoint",
+            "remove": "Remove endpoint {index}",
+            "editAsText": "Edit as text",
+            "structuredView": "Structured view"
           }
         },
         "graphql": {
@@ -10064,7 +10015,10 @@
             "title": "Schema",
             "description": "Paste the schema in GraphQL SDL, upload a .graphql file, or load it from the endpoint. Each query and mutation becomes an action.",
             "upload": "Upload a .graphql file",
-            "required": "Add a schema."
+            "required": "Add a schema.",
+            "needsKey": "Onyx needs a key to read the schema. Upload the schema, or add one key now to read it.",
+            "needsSharedKey": "Onyx needs a key to read the schema. Upload the schema, or choose “{option}” to read it.",
+            "needsOwnKey": "Onyx needs a key to read the schema. Upload the schema, or add your API key to read it."
           },
           "introspect": {
             "submit": "Load from Endpoint",
@@ -10075,8 +10029,8 @@
         "menu": {
           "mcpServer": "MCP server",
           "customApi": "Custom API",
-          "fromCatalog": "From catalog",
-          "searchCatalog": "Search catalog apps"
+          "browse": "Browse the directory",
+          "browseDescription": "Set up an app that Onyx knows, such as GitHub or Slack."
         },
         "modal": {
           "mcp_server": {
@@ -10086,8 +10040,7 @@
           "api": {
             "title": "Add Custom API",
             "description": "Connect a REST or GraphQL API. Onyx finds the endpoints from the URL or a spec."
-          },
-          "namedTitle": "Add {name}"
+          }
         },
         "api": {
           "url": {
@@ -10109,33 +10062,37 @@
           "noActions": "Onyx skipped every operation in the spec, so it gives no actions. Use another spec, or remove the spec and enter the API base URL to add the endpoints by hand."
         },
         "detected": {
-          "openapi": "REST API, {count, plural, one {# endpoint} other {# endpoints}}",
-          "openapiSkipped": "REST API, {count, plural, one {# endpoint} other {# endpoints}}. {skipped} skipped.",
           "skippedTitle": "Skipped endpoints",
           "rest": "REST API with no spec. Add the endpoints below.",
-          "restUnreachable": "Onyx cannot reach the URL: {detail} You can still add it as a REST API with no spec. Add the endpoints below.",
+          "restUnreachable": "Onyx cannot reach this URL. Add the endpoints below.",
+          "restBlocked": "{detail} Add the endpoints below.",
           "restTooLarge": "Onyx cannot check the URL for a spec: {detail} You can still add it as a REST API with no spec, or upload a smaller spec file. Add the endpoints below.",
-          "graphql": "GraphQL API, {queries, plural, one {# query} other {# queries}} and {mutations, plural, one {# mutation} other {# mutations}}",
-          "preset": "Built-in app. Onyx calls its API."
+          "notFound": "Onyx found no API at this URL. Check it.",
+          "addByHand": "Add the endpoints by hand",
+          "unreachable": "Onyx cannot reach this URL. Check it.",
+          "restNotFound": "Onyx found no API spec at this URL. Add the endpoints below.",
+          "tryAgain": "Try again",
+          "graphqlNeedsKey": "This looks like a GraphQL API that needs a key. Add the key, or upload the schema.",
+          "skipped": "{count} skipped"
         },
         "continue": "Continue",
-        "back": "Back",
         "detecting": "Checking the URL…",
+        "locked": "Select Check Again first.",
         "advanced": "Advanced",
-        "setup": {
-          "title": "Set Up {name}",
-          "callbackUrl": "Callback URL",
-          "copyCallbackUrl": "Copy the callback URL",
-          "scopes": "Scopes",
-          "open": "Open {name}"
-        },
         "useExisting": {
           "title": "You already have {name}",
           "description": "Use it for this server instead of adding a new integration.",
           "action": "Use {name}",
           "done": "Plugins now use {name} for this server.",
           "failed": "Could not link {name}."
-        }
+        },
+        "useCatalogTitle": "{name} is in the directory",
+        "useCatalogDescription": "Set it up from its app page. That page shows the vendor steps, the redirect URI and the right sign-in.",
+        "details": {
+          "title": "Details"
+        },
+        "checkAgain": "Check Again",
+        "editUrl": "Edit URL"
       },
       "filters": {
         "mcp": "MCP servers",
@@ -10145,7 +10102,8 @@
       },
       "columns": {
         "name": "Name",
-        "installation": "Install Setting"
+        "access": "Access",
+        "state": "State"
       },
       "empty": {
         "title": "No integrations",
@@ -10155,33 +10113,23 @@
       },
       "shape": {
         "mcp_server": "MCP server",
-        "openapi": "REST app",
-        "preset": "App",
-        "custom": "URL-pattern app",
-        "graphql": "GraphQL app"
+        "openapi": "Custom API (REST)",
+        "graphql": "Custom API (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {Organization account (OAuth)} api_key {Organization API key} onyx_login {Onyx login} managed {Managed by Onyx} other {Organization account}}} individual {{method, select, oauth2 {Each user (OAuth)} api_key {Each user (API key)} onyx_login {Onyx login} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
-      "status": {
-        "needsSetup": "Needs setup",
-        "off": "Off",
-        "needsReconnect": "Needs reconnect",
-        "ready": "Ready"
-      },
+      "signInSummary": "{mode, select, none {No sign-in} shared {{method, select, oauth2 {OAuth · one account for the organization} client_credentials {OAuth · machine to machine} api_key {API key · one key for everyone} onyx_login {Pass-through (Onyx login)} managed {Managed by Onyx} other {One account for the organization}}} individual {{method, select, oauth2 {OAuth · each user signs in} api_key {API key · each user adds their own} onyx_login {Pass-through (Onyx login)} managed {Managed by Onyx} other {Each user}}} other {Unknown}}",
       "signIn": {
-        "mode": {
-          "title": "Sign-in Mode",
-          "description": "Choose who signs in to the service.",
-          "none": "No sign-in",
-          "shared": "One account for the organization",
-          "individual": "Each user signs in"
-        },
+        "title": "Sign-in",
         "method": {
           "title": "Sign-in Method",
-          "oauth2": "OAuth",
-          "apiKey": "API key",
-          "onyxLogin": "Onyx login",
-          "managed": "Managed by Onyx",
-          "clientCredentials": "Client credentials (machine to machine)"
+          "option": "{method, select, none {No sign-in} api_key {API key} oauth {OAuth} onyx_login {Pass-through (Onyx login)} other {}}",
+          "description": "{method, select, none {Onyx calls the service with no credential.} api_key {Onyx sends an API key in a request header.} oauth {Onyx gets an access token from the service's sign-in server.} onyx_login {Onyx forwards each user's Onyx login token. This needs Google or OIDC login.} other {}}",
+          "personalDescription": "{method, select, none {Onyx calls the service with no credential.} api_key {You paste your own key now. Onyx uses it only for you.} oauth {You sign in with your own account after you add it.} other {}}",
+          "personalSavedDescription": "{method, select, none {Onyx calls the service with no credential.} api_key {Save, then connect with your key.} oauth {Save, then sign in with your account.} other {}}"
+        },
+        "account": {
+          "title": "Connect As",
+          "option": "{account, select, api_shared {Organization} api_individual {Each User} individual {Each User} shared {Organization} machine {Machine to Machine} other {}}",
+          "description": "{account, select, api_shared {You paste one key now. Everyone uses it.} api_individual {Each user enters a key when they connect.} individual {Each user connects their own account.} shared {You sign in once. Everyone uses that account.} machine {Onyx gets its own token with a client ID and secret.} other {}}"
         },
         "header": {
           "name": {
@@ -10202,30 +10150,43 @@
         "oauth": {
           "providerMode": {
             "title": "OAuth Client",
-            "manual": "Enter the client details",
-            "discovery": "Register a client automatically",
-            "preset": "Use the client of the preset"
+            "option": "{mode, select, discovery {Register automatically} own {Enter client ID and secret} manual {Enter all details} onyx {Onyx's client} other {}}",
+            "optionDescription": "{mode, select, discovery {Onyx registers itself with the server. You enter nothing.} own {Use a client you created in the provider's console. Onyx reads the endpoints from the server.} manual {Enter the client and the endpoints yourself, for servers that publish no OAuth settings.} onyx {Onyx signs in with its own OAuth app.} other {}}",
+            "unsupported": "This server does not support automatic client registration.",
+            "noAnswer": "The sign-in server does not answer, so Onyx cannot read its OAuth settings. Enter all details."
           },
           "authorizationUrl": "Authorization URL",
           "tokenUrl": "Token URL",
           "urlPlaceholder": "https://",
           "urlError": "Enter a valid URL.",
+          "httpsError": "Use an https URL.",
           "clientId": "Client ID",
           "clientIdPlaceholder": "Add the client ID",
           "clientIdError": "Add a client ID.",
           "clientSecret": "Client Secret",
           "clientSecretPlaceholder": "Add the client secret",
-          "clientSecretSaved": "Saved. Enter a new secret to replace it.",
           "clientSecretError": "Add the client secret.",
+          "clientAuthentication": {
+            "title": "Client Authentication",
+            "description": "Select HTTP Basic if the server needs the client ID and secret in the Authorization header.",
+            "basic": "HTTP Basic",
+            "body": "Request body",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic (from the server)} client_secret_post {Request body (from the server)} other {From the server}}"
+          },
           "scopes": {
             "title": "Scopes",
             "description": "Separate scopes with spaces.",
             "placeholder": "For example: read write"
           }
         },
-        "clientCredentials": {
-          "description": "Onyx gets its own access token from the token URL with the client ID and secret, and renews it before it expires. No one signs in."
-        }
+        "sendAsTitle": "Send As",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (no prefix)} header {Custom header} other {Custom header template}}",
+        "keyTitle": "API Key",
+        "keyRequired": "Add the key.",
+        "recommended": "Recommended",
+        "keyRefused": "The service refused this key. Check it and try again.",
+        "personalKeyTitle": "API Key",
+        "afterAdd": "You sign in after you add it."
       },
       "detail": {
         "title": "Integration",
@@ -10240,77 +10201,82 @@
           "readOnly": "You can see this integration. You cannot change it.",
           "signIn": "Sign-in",
           "createdBy": "Added by",
-          "needsSetup": "Needs setup",
-          "needsSetupDefault": "Finish the sign-in settings on the Configuration tab.",
           "delete": {
-            "label": "Uninstall",
-            "confirmTitle": "Uninstall {name}?",
-            "confirmDescription": "Onyx removes the integration with its connections and action settings, and removes it from each agent and task. You cannot undo this.",
-            "confirm": "Uninstall"
+            "label": "Delete",
+            "confirmTitle": "Delete {name}?",
+            "confirmDescription": "Onyx removes the integration with its connections and action settings, and removes it from each agent and automation. You cannot undo this.",
+            "confirm": "Delete"
           },
-          "deleted": "Uninstalled {name}.",
-          "deleteFailed": "Could not uninstall the integration.",
-          "saveFailed": "Could not save the change.",
-          "menu": "More actions",
-          "owner": "Owner",
-          "urlPatternApp": {
-            "title": "This app uses URL patterns",
-            "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
-          },
-          "turnOn": "Turn on",
+          "deleted": "Deleted {name}.",
+          "deleteFailed": "Could not delete the integration.",
           "linkedUrls": {
             "title": "Linked plugin servers",
             "remove": "Remove {url}",
             "removeFailed": "Could not remove the link."
           },
-          "menuFor": "More actions for {name}"
+          "menuFor": "More actions for {name}",
+          "type": "Type",
+          "url": "{shape, select, mcp_server {Server URL} graphql {Endpoint URL} other {Base URL}}",
+          "openConfiguration": "Open Configuration",
+          "facts": "Summary",
+          "editSignIn": "Edit Sign-in",
+          "editDescription": "Edit Description",
+          "endpoints": "{shape, select, graphql {Schema} other {Endpoints}}",
+          "urlSaved": "Server URL saved.",
+          "addDescription": "Add a description",
+          "urlConfirm": {
+            "title": "Change the {shape, select, mcp_server {server URL} graphql {endpoint URL} other {base URL}}?",
+            "description": "{who, select, organization {You must connect the organization account of {name} again.} other {Each user must connect {name} again before they can use it.}}",
+            "submit": "{shape, select, mcp_server {Change Server URL} graphql {Change Endpoint URL} other {Change Base URL}}"
+          }
         },
         "configuration": {
           "readOnly": "You can see this integration. You cannot change it.",
           "connection": {
-            "title": "Connection",
-            "serverUrl": "Server URL",
-            "serverUrlError": "Enter a valid server URL."
+            "transportNote": "Onyx reloads the tools after a change."
           },
           "signIn": {
-            "title": "Sign-in",
             "description": "If you change the sign-in method, the client, the URLs or the scopes, each user must connect again.",
-            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect."
-          },
-          "alwaysAllow": {
-            "title": "Users Can Save Always Allow",
-            "description": "Let each user skip the approval prompt for an action that asks."
+            "clientCredentialsDescription": "When you save a change to the sign-in settings, Onyx gets a new token. Users do not need to connect.",
+            "ownDescription": "If you change the sign-in method, the client, the URLs or the scopes, you must connect again.",
+            "ownSavedConnect": "{method, select, api_key {Saved. Connect with your key now.} other {Saved. Sign in with your account now.}}",
+            "confirm": {
+              "title": "Change the sign-in?",
+              "description": "{target, select, shared {Users then act with one organization account. Connect it after you save; until then, no one can use {name}.} api_shared {Users then act with one organization key. Onyx connects the key when you save.} machine {Onyx then signs in to {name} by itself. No one needs to connect.} none {Onyx then calls {name} with no sign-in. No one needs to connect.} onyx_login {Each user then acts with their Onyx login. No one needs to connect.} other {Each user must connect {name} again before they can use it.}}",
+              "submit": "Change sign-in",
+              "ownDescription": "Onyx disconnects your {name} account. Connect again after you save.",
+              "ownNoSignIn": "Onyx deletes your saved key or sign-in. It then calls {name} with no sign-in."
+            }
           },
           "save": "Save",
           "saving": "Saving…",
-          "saved": "Saved the configuration.",
+          "saved": "{part, select, details {Saved the details.} other {Saved the configuration.}}",
           "saveFailed": "Could not save the configuration.",
           "organization": {
             "title": "Organization Connection",
-            "description": "Each user acts with this account.",
+            "description": "Everyone uses this account.",
             "connect": "Connect",
             "disconnect": "Disconnect",
             "connected": "Connected the organization account.",
             "disconnected": "Disconnected the organization account.",
             "failed": "Could not change the organization connection.",
-            "newToken": "Get new token"
+            "newToken": "Get new token",
+            "requiredNoDisconnect": "You cannot disconnect the organization account of a Required integration. Change its access first.",
+            "confirmDisconnect": {
+              "title": "Disconnect the organization account?",
+              "description": "Every member loses access to {name} until you connect the account again."
+            },
+            "reconnect": "Reconnect"
           },
-          "preset": {
-            "title": "Account settings",
-            "description": "Enter new values to replace the saved account settings and OAuth client. Leave the fields empty to keep them.",
-            "credentialRequired": "Fill in each field to replace the account settings."
-          }
+          "saveLabel": "{card, select, description {Save the description} endpoints {Save the endpoints} signIn {Save the sign-in} apps {Save the apps} advanced {Save the advanced settings} access {Save the access} other {Save}}"
         },
         "actions": {
           "loadFailed": "Could not load the actions.",
           "retry": "Retry",
-          "search": "Search actions",
-          "refresh": "Refresh",
-          "refreshed": "Refreshed the actions.",
+          "search": "{count, plural, one {Search # action} other {Search # actions}}",
+          "refresh": "Reload actions from the server",
+          "refreshed": "Found {count, plural, one {# action} other {# actions}}.",
           "refreshFailed": "Could not refresh the actions.",
-          "save": "Save",
-          "saving": "Saving…",
-          "saved": "Saved the action settings.",
           "saveFailed": "Could not save the action settings.",
           "default": {
             "title": "Default for New Actions",
@@ -10318,34 +10284,56 @@
             "unset": "Not set. Each action uses its own default.",
             "clear": "Clear"
           },
-          "usesDefault": "Uses default",
-          "setByAdmin": "Set by admin",
           "alwaysAsks": "Onyx asks before each request that matches no other action. You cannot set Allow.",
           "useDefaults": "Use defaults",
-          "readOnly": "Read-Only Actions",
-          "write": "Write Actions",
-          "other": "Other Actions",
           "empty": "This integration has no actions.",
           "connectFirst": {
             "title": "Connect the server first",
             "description": "Onyx loads the actions of an MCP server after the server is connected.",
             "open": "Open Configuration",
-            "individualDescription": "Each user signs in to this server. Connect your own account on the integration page, then click Refresh.",
-            "openIntegration": "Open Integration"
+            "individualTitle": "Connect your account to see its actions."
+          },
+          "alwaysAllow": {
+            "title": "Users Can Save Always Allow",
+            "description": "Let each user skip the approval prompt for an action that asks.",
+            "saveFailed": "Could not save the setting."
+          },
+          "settings": "Action Settings",
+          "title": "Actions",
+          "select": "Select {name}",
+          "columns": {
+            "action": "Action",
+            "permission": "Permission"
+          },
+          "badge": {
+            "readOnly": "Read-Only",
+            "write": "Write"
+          },
+          "bulk": {
+            "set": "Set the permission of {count, plural, one {# selected action} other {# selected actions}}",
+            "placeholder": "Set Permission",
+            "clear": "Clear Selection"
+          },
+          "filter": {
+            "label": "Filter by type",
+            "all": "All types",
+            "unknown": "Unknown"
           }
-        }
+        },
+        "testActionPassed": "The test call passed.",
+        "testResult": "{outcome, select, passed {Connected. {count, plural, one {# action} other {# actions}} ready.} failed {{status, select, none {The test call failed.} other {The test call failed with HTTP {status}.}}} not_connected {Connect your account to test this integration.} other {Onyx found no action to test. Onyx can test only read-only actions that need no input.}}",
+        "testRun": "Test",
+        "testConnection": "Test Connection",
+        "myAccount": {
+          "connect": "Connect my account",
+          "disconnect": "Disconnect my account"
+        },
+        "testRefused": "{method, select, api_key {{name} refused the key. Connect it again.} other {{name} refused the sign-in. Connect it again.}}",
+        "testForbidden": "{method, select, api_key {{name} refused this request. The key may not have permission for it.} other {{name} refused this request. The sign-in may not have permission for it.}}",
+        "testOrganizationFirst": "Connect the organization account first.",
+        "testRunLabel": "Test the connection of {name}",
+        "testActionLabel": "Test {action}"
       },
-      "installation": {
-        "select": "Install setting of {name}",
-        "saved": "{name} is now {policy}.",
-        "saveFailed": "Could not save the install setting.",
-        "title": "Install Setting",
-        "description": "Who in the organization gets this integration.",
-        "notAvailable": "Private. Only the owner and the people it is shared with use it.",
-        "required": "Members who sign in with their own account must connect it before they can use chat.",
-        "needsSetup": "Not available until its setup is finished."
-      },
-      "ownedBy": "Owned by {owner}",
       "groupAccess": {
         "saved": "Group settings of {name} saved.",
         "saveFailed": "Could not save the group setting."
@@ -10360,19 +10348,95 @@
         "retry": "Retry"
       },
       "bulk": {
-        "deleteTitle": "{count, plural, one {Uninstall # integration?} other {Uninstall # integrations?}}",
-        "deleted": "{count, plural, one {# integration uninstalled} other {# integrations uninstalled}}",
-        "deleteFailure": "{count, plural, one {# integration could not be uninstalled} other {# integrations could not be uninstalled}}"
+        "deleteTitle": "{count, plural, one {Delete # integration?} other {Delete # integrations?}}",
+        "deleted": "{count, plural, one {# integration deleted} other {# integrations deleted}}",
+        "deleteFailure": "{count, plural, one {# integration could not be deleted} other {# integrations could not be deleted}}"
       },
       "select": "Select {name}",
       "selectReason": {
-        "notManaged": "You can only delete your own private integrations.",
-        "onyxProvided": "Onyx provides this app, so you cannot delete it."
+        "notManaged": "You can delete only the integrations that you manage.",
+        "onyxProvided": "Onyx provides this app, so you cannot delete it.",
+        "catalogEntry": "This is an entry of the Onyx catalog, not an integration."
+      },
+      "access": {
+        "title": "Access",
+        "description": "Who in the organization can connect this integration.",
+        "select": "Access of {name}",
+        "saved": "Saved the access of {name}.",
+        "saveFailed": "Could not save the access.",
+        "off": "Only the groups and users you add can connect it.",
+        "available": "Members can connect it.",
+        "required": "Each member must connect it before they can use chat.",
+        "needsSetup": "Finish the setup first.",
+        "everyone": "Access",
+        "groups": {
+          "title": "Groups",
+          "description": "Each group follows the Access setting above. Give a group its own setting to make the integration more or less available to its members.",
+          "empty": "No group settings.",
+          "add": "Add groups",
+          "item": "{name} · {setting}",
+          "select": "Setting for {name}"
+        },
+        "users": {
+          "title": "Users",
+          "description": "Users you add here can always connect it.",
+          "empty": "No users.",
+          "add": "Add users"
+        },
+        "summary": "{state}{groups, plural, =0 {} one { · # group setting} other { · # group settings}}{users, plural, =0 {} one { · # user} other { · # users}}",
+        "edit": "Edit Access",
+        "requiredAfterSetup": "You can make it Required after the setup is done."
+      },
+      "catalog": {
+        "setUp": "Set up",
+        "setUpLabel": "Set up {name}",
+        "title": "Set up {name}",
+        "loadFailed": "Could not load the Onyx catalog.",
+        "retry": "Retry",
+        "notFound": "The Onyx catalog has no such entry.",
+        "cannotSetUp": "You cannot set up integrations from the Onyx catalog.",
+        "askAdmin": "{name} needs an OAuth app that an admin registers. Ask an admin to set it up.",
+        "ownSignIn": "Onyx opens {name} in a new tab. You sign in with your own {name} account and approve access.",
+        "steps": {
+          "title": "Create the OAuth App",
+          "description": "Do these steps in the vendor's console, then enter the client.",
+          "open": "Open",
+          "redirectUri": "Redirect URI",
+          "copyRedirectUri": "Copy the redirect URI",
+          "enableCommand": "Command to enable the APIs",
+          "copyEnableCommand": "Copy the command",
+          "beforeConnectTitle": "Before Users Connect",
+          "beforeConnectDescription": "If your {name} workspace allows only approved apps, a workspace admin or owner approves Onyx.",
+          "scopes": "Scopes Onyx Will Request",
+          "copyScopes": "Copy the scopes",
+          "scopesLoading": "Reading the scopes from the vendor...",
+          "scopesFailed": "Could not read the scopes from the vendor. Reload the page to try again.",
+          "redirectUriDescription": "Add this redirect URI to your OAuth app."
+        },
+        "submit": "Set up",
+        "submitting": "Setting up...",
+        "createFailed": "Could not set up {name}.",
+        "category": "{category, select, all {All} productivity {Productivity} development {Development} communication {Communication} sales {Sales} other {Other}}",
+        "added": "Added",
+        "refused": {
+          "title": "{name} needs an admin",
+          "inAdminTitle": "Set up {name} in the Admin panel",
+          "inAdmin": "You can set up {name} for the organization in the Admin panel. Then connect it here.",
+          "back": "Back",
+          "openAdmin": "Open Admin Panel"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Select the apps to add.",
+          "summary": "{count, plural, one {# app} other {# apps}}",
+          "required": "Select at least one app.",
+          "needsAdminClient": "Needs an OAuth app that an admin registers."
+        }
       }
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Upload Claude Code and Codex plugins, and sync marketplaces from GitHub. A plugin is a set of skills, and it lists the integrations that those skills need."
+      "description": "Upload plugins, or sync them from GitHub marketplaces. A plugin adds skills, and it can need integrations."
     },
     "serviceStatus": {
       "page": {
@@ -10812,7 +10876,7 @@
           "title": "Default for Other Actions"
         },
         "description": "Give the agent integrations. Each action uses the integration setting unless you pick another one.",
-        "effective": "{policy, select, allow {Allows} auto {Auto approves safe calls} ask {Asks} other {Blocked}} ({source, select, integration {integration setting} agentDefault {agent default} other {agent setting}})",
+        "effective": "{policy, select, allow {Allows} ask {Asks} other {Blocked}} ({source, select, integration {integration setting} agentDefault {agent default} other {agent setting}})",
         "empty": "No integrations are available to you.",
         "loadFailed": "Could not load the integrations.",
         "lock": {
@@ -10840,8 +10904,7 @@
         },
         "openIntegration": {
           "label": "Open {integration} actions"
-        },
-        "sharedWider": "Some people who can use this agent cannot use {integration}. Their chats run without it. Share {integration} with them to give them access."
+        }
       }
     },
     "filters": {
@@ -11171,11 +11234,15 @@
       "accessRestrictionIssue": {
         "description": "Account access restrictions or permissions"
       },
+      "cloudSignupHeading": {
+        "title": "New workspaces need a sign-up link"
+      },
       "cloudSupportPrompt": {
         "text": "If you continue to experience problems, please reach out to the Onyx team at <link>support@onyx.app</link>"
       },
       "code": {
         "accessDenied": "Access was denied by your identity provider.",
+        "cloudSignupCodeRequired": "This email address is not in an Onyx Cloud workspace. To create a workspace, open the sign-up link from the Onyx team. To join your team's workspace, ask your admin to invite you.",
         "consentRequired": "Your identity provider requires consent before continuing.",
         "interactionRequired": "Additional interaction with your identity provider is required.",
         "invalidScope": "The requested permissions are not available.",
@@ -11190,6 +11257,8 @@
         "playgroundEmailUsed": "You have used your playground access.",
         "playgroundFreeMail": "Use your work email.",
         "playgroundLimitReached": "Your company has used its playground access.",
+        "playgroundSignupFull": "Today's sign-ups are full. We have sent you an email. Come back tomorrow.",
+        "playgroundStillBuilding": "This is taking longer than usual. We will email you when your workspace is ready. You can close this page.",
         "serverError": "Your identity provider encountered an error. Please try again.",
         "staleSignIn": "This sign-in link has expired or is no longer valid. Please sign in again.",
         "temporarilyUnavailable": "Your identity provider is temporarily unavailable. Please try again later."
@@ -11371,9 +11440,6 @@
       "differentEmailButton": {
         "label": "Use a different email"
       },
-      "redeeming": {
-        "text": "Signing you in…"
-      },
       "requestButton": {
         "label": "Get a link by email"
       },
@@ -11406,6 +11472,61 @@
       },
       "uppercase": {
         "label": "Contains uppercase letter."
+      }
+    },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "Cited answers from your company's data"
+          },
+          "models": {
+            "text": "Models included, nothing to set up"
+          },
+          "people": {
+            "text": "Up to 5 people from your company"
+          },
+          "trial": {
+            "text": "14-day trial, no card needed"
+          }
+        },
+        "heading": {
+          "title": "What's in the playground"
+        },
+        "limits": {
+          "text": "The playground has limits and ends after the trial, then stays read-only for 7 days. It can't become your long-term workspace, but we can add a few days if you need them."
+        }
+      },
+      "factsLine": {
+        "text": "14-day trial · No card needed · Up to 5 people"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "Business or Enterprise, talk to us",
+          "title": "Onyx for your company"
+        },
+        "compare": {
+          "text": "[Compare editions]({url})"
+        },
+        "heading": {
+          "title": "Need Onyx long term?"
+        },
+        "note": {
+          "text": "The playground ends after the trial and can't become your long-term workspace."
+        },
+        "selfHost": {
+          "description": "Community Edition, free and open source",
+          "title": "Host it yourself"
+        }
+      },
+      "subtitle": {
+        "text": "Sign in with your work email to start your 14-day trial."
+      },
+      "terms": {
+        "text": "By continuing with Google or email, you agree to the [playground terms]({url}). Your workspace and its data are deleted 21 days after sign-up."
       }
     },
     "resetPassword": {
@@ -11476,6 +11597,16 @@
         "label": "Continue with Google"
       }
     },
+    "signInProgress": {
+      "settingUp": {
+        "description": "This usually takes a few seconds. A new workspace can take up to three minutes.",
+        "hint": "You can close this page. If it takes longer, we will email you when your workspace is ready.",
+        "title": "Setting up your workspace"
+      },
+      "signingIn": {
+        "text": "Signing you in…"
+      }
+    },
     "signup": {
       "cloudSignupHeading": {
         "title": "Complete your sign up"
@@ -11524,6 +11655,10 @@
       },
       "referralQuestion": {
         "label": "How did you hear about us?"
+      },
+      "signupCodeNotice": {
+        "description": "To create a workspace, open the sign-up link from the Onyx team, or [talk to sales]({salesUrl}). To join your team's workspace, sign up with the email address that your admin invited.",
+        "title": "New workspaces need a sign-up link"
       },
       "subtitle": {
         "text": "Get started with {appName}"
@@ -11622,7 +11757,7 @@
       },
       "sessionNotFound": {
         "description": "This chat session doesn't exist or has been deleted.",
-        "title": "Chat not found"
+        "title": "Chat Not Found"
       }
     },
     "appChrome": {
@@ -11656,10 +11791,18 @@
         "ariaLabel": "Open Sidebar"
       },
       "share": {
-        "label": "Share…"
+        "label": "Share"
       },
       "shareMenu": {
-        "label": "Share or export"
+        "label": "Share or Export"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "Copy Link",
+          "failed": {
+            "message": "Could not copy the link."
+          }
+        }
       }
     },
     "banners": {
@@ -11777,11 +11920,6 @@
         "attachFilesButton": {
           "tooltip": "Attach Files"
         },
-        "deepResearchButton": {
-          "disabledTooltip": "Deep Research is disabled in multi-model mode",
-          "incognitoTooltip": "Deep Research isn't available in incognito mode",
-          "label": "Deep Research"
-        },
         "incognitoNotice": {
           "text": "This chat won't appear in your history or be used for memory."
         },
@@ -11794,7 +11932,8 @@
           "placeholder": "How can I help you today?",
           "queuedPlaceholder": "Press up to edit queued messages",
           "searchPlaceholder": "Search connected sources",
-          "speakingPlaceholder": "{appName} is speaking..."
+          "speakingPlaceholder": "{appName} is speaking...",
+          "readOnlyPlaceholder": "Read-only"
         },
         "sendButton": {
           "processingFilesTooltip": "Waiting for attached file(s) to finish processing",
@@ -11805,28 +11944,19 @@
           "readLabel": "Read this tab",
           "readingLabel": "Reading tab..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Set up voice",
-          "tooltip": "Voice not configured. Set up in admin settings."
-        },
         "pendingMessages": {
-          "keyboardHint": "Enter to send · Ctrl or Command + Enter to queue",
           "multiModelHint": "Queueing is unavailable while comparing models. Choose one model to queue messages.",
           "attachmentsHint": "Send attached files after this response finishes.",
           "chooseResponseHint": "Choose a response before queueing a message.",
           "incognitoHint": "Wait for the response to finish in incognito chat.",
           "sendHint": "Send at the next step of this response",
           "interruptHint": "Interrupt current work and send this message",
-          "sendLabel": "Send",
-          "queueLabel": "Queue",
-          "interruptKeyboardHint": "Enter to interrupt · Ctrl or Command + Enter to queue",
           "interruptLabel": "Interrupt",
-          "waitHint": "Wait for the response to finish.",
-          "ctrlKey": "Ctrl"
+          "waitHint": "Wait for the response to finish."
         },
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
-        "noModels": {
-          "askAdminTooltip": "Chat isn't ready yet. Ask your admin to connect an AI model, and you're good to go."
+        "readOnly": {
+          "tooltip": "The playground is read-only: its trial has ended."
         }
       },
       "baseInputBar": {
@@ -11836,9 +11966,6 @@
         },
         "pasteExpandHint": {
           "text": "Paste again to expand"
-        },
-        "queuedMessagesHint": {
-          "text": "to edit queued messages"
         },
         "sendButton": {
           "initializingTooltip": "Initializing sandbox...",
@@ -11872,22 +11999,29 @@
           "toast": "Could not auto-start microphone"
         },
         "startRecording": {
-          "ariaLabel": "Start recording"
+          "ariaLabel": "Start Recording"
         },
         "startingRecording": {
-          "ariaLabel": "Starting recording"
+          "ariaLabel": "Starting Recording"
         },
         "stopRecording": {
-          "ariaLabel": "Stop recording"
+          "ariaLabel": "Stop Recording"
+        },
+        "blocked": {
+          "tooltip": "Microphone access is blocked. Allow it in your browser's site settings first before continuing."
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, one {# line} other {# lines}}",
+          "characters": "{count, plural, one {# character} other {# characters}}"
+        },
         "dialog": {
           "ariaLabel": "Edit pasted text"
         },
         "expandButton": {
-          "label": "Expand into input bar",
-          "tooltip": "Replace this tile with its full text inline"
+          "label": "Replace",
+          "tooltip": "Replace this tile with its full text inline."
         }
       },
       "richTile": {
@@ -11901,18 +12035,15 @@
           "removeButton": {
             "ariaLabel": "Remove pasted text"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "Task: {text}"
         }
       },
       "queuedMessageBar": {
         "discardButton": {
           "tooltip": "Remove queued message",
           "ariaLabel": "Remove queued message: {message}"
-        },
-        "editHint": {
-          "label": "edit ·"
-        },
-        "removeHint": {
-          "label": "remove"
         },
         "editButton": {
           "tooltip": "Edit queued message",
@@ -11922,17 +12053,6 @@
         "sendButton": {
           "tooltip": "Interrupt current work and send this message",
           "ariaLabel": "Send now: {message}"
-        },
-        "sendHint": {
-          "label": "send now ·"
-        }
-      },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "How can {appName} help you today"
-        },
-        "startSessionButton": {
-          "label": "Start New Session"
         }
       },
       "pendingMessages": {
@@ -11966,13 +12086,11 @@
         "modes": {
           "auto": {
             "title": "Auto",
-            "description": "A model approves safe actions. You approve the others.",
-            "noModel": "An admin must set an Auto Approval Model first.",
-            "noModelLink": "No Auto Approval Model found. Set one up in the [Default Models]({url}) page first before continuing."
+            "description": "A model approves safe actions. You approve the others."
           },
           "default": {
-            "title": "Default",
-            "description": "Each action follows its policy."
+            "title": "Manual",
+            "description": "You approve each action that asks."
           }
         }
       }
@@ -11980,7 +12098,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "User has stopped generation"
+          "text": "User stopped generation"
         },
         "timedOut": {
           "text": "The response stopped because it reached its time limit."
@@ -12134,15 +12252,32 @@
         },
         "validationError": {
           "title": "Validation Error"
+        },
+        "saveError": {
+          "title": "Save Error"
+        },
+        "streamInterrupted": {
+          "title": "Stream Interrupted"
+        },
+        "startupError": {
+          "title": "Startup Error"
+        },
+        "agentError": {
+          "title": "Agent Error"
         }
+      },
+      "navigation": {
+        "user": "User message",
+        "assistant": "Assistant reply",
+        "actions": "Jump to message actions"
       },
       "humanMessage": {
         "editButton": {
           "tooltip": "Edit"
         },
         "foldButton": {
-          "collapseLabel": "Show less",
-          "expandLabel": "Show full message"
+          "collapseLabel": "Collapse",
+          "expandLabel": "Expand"
         }
       },
       "imageTool": {
@@ -12168,9 +12303,21 @@
           "withAlt": "{alt} · Image unavailable"
         }
       },
+      "scrollableEquation": {
+        "label": "Scrollable equation"
+      },
       "markdownTable": {
+        "scrollArea": {
+          "label": "Scrollable table"
+        },
         "copyButton": {
           "label": "Copy table"
+        },
+        "expandButton": {
+          "label": "Expand table"
+        },
+        "expandedDialog": {
+          "title": "Expanded Table"
         }
       },
       "memoizedLink": {
@@ -12179,6 +12326,59 @@
         },
         "artifactError": {
           "message": "This file is not available."
+        }
+      },
+      "mermaidDiagram": {
+        "label": "Diagram",
+        "viewToggle": {
+          "showCode": "Show code",
+          "showDiagram": "Show diagram"
+        },
+        "expandButton": {
+          "label": "Expand diagram"
+        },
+        "renderError": {
+          "title": "Could not show this diagram"
+        },
+        "loading": "Loading diagram…",
+        "viewer": {
+          "canvas": {
+            "label": "Diagram area"
+          },
+          "zoomIn": {
+            "label": "Zoom in",
+            "tooltip": "Zoom in (+)"
+          },
+          "zoomOut": {
+            "label": "Zoom out",
+            "tooltip": "Zoom out (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "Fit to view",
+            "tooltip": "Fit to view (0)"
+          },
+          "download": "Download SVG"
+        },
+        "scrollArea": {
+          "label": "Scrollable diagram"
+        }
+      },
+      "widget": {
+        "label": "Visual",
+        "drawing": "Drawing",
+        "notice": {
+          "stopped": "Stopped",
+          "failed": "Could not draw this visual",
+          "unavailable": "This visual could not be shown",
+          "runtimeError": "This visual has an error"
+        },
+        "sendFailed": "Could not send the visual's message",
+        "retry": "Retry",
+        "link": {
+          "title": "Open this link?",
+          "open": "Open link",
+          "cancel": "Cancel"
         }
       },
       "messageSwitcher": {
@@ -12193,7 +12393,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "Yesterday at {time}"
+        "label": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12220,7 +12420,7 @@
       },
       "rateLimitBanner": {
         "playground": {
-          "text": "This is a playground limit. Your own Onyx has none. <link>Talk to sales</link>."
+          "text": "This is a playground limit. Your own Onyx has none."
         },
         "defaultError": {
           "text": "You've reached your usage limit."
@@ -12243,10 +12443,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "Regenerate"
-        },
-        "responseError": {
-          "text": "There was an error with the response."
+          "label": "Retry"
         }
       },
       "text": {
@@ -12817,19 +13014,19 @@
         },
         "scheduledTasks": {
           "create": {
-            "status": "{phase, select, running {Creating a scheduled task} failed {Could not create the scheduled task} canceled {Canceled} other {Created a scheduled task}}"
+            "status": "{phase, select, running {Creating an automation} failed {Could not create the automation} canceled {Canceled} other {Created an automation}}"
           },
           "update": {
-            "status": "{phase, select, running {Updating the scheduled task} failed {Could not update the scheduled task} canceled {Canceled} other {Updated the scheduled task}}"
+            "status": "{phase, select, running {Updating the automation} failed {Could not update the automation} canceled {Canceled} other {Updated the automation}}"
           },
           "delete": {
-            "status": "{phase, select, running {Deleting the scheduled task} failed {Could not delete the scheduled task} canceled {Canceled} other {Deleted the scheduled task}}"
+            "status": "{phase, select, running {Deleting the automation} failed {Could not delete the automation} canceled {Canceled} other {Deleted the automation}}"
           },
           "list": {
-            "status": "{phase, select, running {Checking scheduled tasks} failed {Could not check scheduled tasks} canceled {Canceled} other {Checked scheduled tasks}}"
+            "status": "{phase, select, running {Checking automations} failed {Could not check automations} canceled {Canceled} other {Checked automations}}"
           },
           "runNow": {
-            "status": "{phase, select, running {Starting a run of the scheduled task} failed {Could not start the scheduled task} canceled {Canceled} other {Started a run of the scheduled task}}"
+            "status": "{phase, select, running {Starting a run of the automation} failed {Could not start the automation} canceled {Canceled} other {Started a run of the automation}}"
           },
           "task": {
             "nextRun": "{schedule} · Next run {time} · {timeZone}",
@@ -12837,11 +13034,18 @@
             "paused": "{schedule} · Paused",
             "open": "Open"
           }
+        },
+        "request": {
+          "waitingForApproval": "Waiting for your approval...",
+          "waitingForAnswer": "Waiting for your answer",
+          "waitingForOwnerApproval": "Waiting for the owner's approval",
+          "waitingForOwnerAnswer": "Waiting for the owner's answer",
+          "notRun": {
+            "rejected": "Not run: rejected",
+            "disabled": "Not run: blocked by policy",
+            "cancelled": "Not run: cancelled"
+          }
         }
-      },
-      "toolApproval": {
-        "agentRequest": "{agent} wants to run {tool}",
-        "autoApprovedReason": "Auto Approve Model: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -12852,9 +13056,8 @@
           "label": "Continue"
         },
         "card": {
-          "title": "Connect {name} to continue",
+          "title": "{requester} wants to connect {name}",
           "description": "The response continues when you connect.",
-          "adminTitle": "{name} needs an admin",
           "adminDescription": "An admin must set it up, turn it on, or give you access. Then continue here, or select Not now."
         },
         "notNow": {
@@ -12869,7 +13072,7 @@
         }
       },
       "toolQuestion": {
-        "header": "{count, plural, one {The agent has a question} other {The agent has # questions}}",
+        "agentRequest": "{agent} wants your answer",
         "other": {
           "placeholder": "Other: type your own answer",
           "ariaLabel": "Other answer to {header}"
@@ -12884,12 +13087,20 @@
           "unanswered": "{count, plural, one {Answer question {numbers} to submit.} other {Answer questions {numbers} to submit.}}"
         },
         "submitError": "Could not send your answers. Try again.",
+        "elicitation": {
+          "header": "{server} asks for your input",
+          "decline": "Decline",
+          "skippedTime": "This time does not exist in your time zone. Enter another time."
+        },
         "record": {
           "answeredCount": "{count, plural, one {Answered # question} other {Answered # questions}}",
           "answeredInChat": "Answered in the chat",
           "cancelled": "Not answered",
-          "closed": "No longer waiting",
+          "declined": "Declined",
           "optionAndNote": "{option} ({note})"
+        },
+        "step": {
+          "name": "{count, plural, one {Question} other {# questions}}"
         }
       },
       "toolbar": {
@@ -12913,7 +13124,7 @@
           "tooltip": "Loading..."
         },
         "playButton": {
-          "tooltip": "Read aloud"
+          "tooltip": "Read Aloud"
         },
         "playbackError": {
           "toast": "Could not play audio"
@@ -12989,9 +13200,6 @@
         "cancelButton": {
           "label": "Cancel"
         },
-        "copyLinkButton": {
-          "label": "Copy Link"
-        },
         "createLinkButton": {
           "label": "Create Share Link"
         },
@@ -13002,12 +13210,9 @@
           "message": "An error occurred"
         },
         "header": {
-          "description": "All existing and future messages in this chat will be shared.",
-          "sharedTitle": "Chat shared",
-          "title": "Share this chat"
-        },
-        "linkCopiedToast": {
-          "message": "Share link copied to clipboard!"
+          "description": "A private chat is yours alone. Share it, and anyone in your organization with the link can read it, with every message you add later. They cannot reply.",
+          "title": "Share Chat",
+          "descriptionAnonymous": "A private chat is yours alone. Share it, and anyone with the link can read it, signed in or not, with every message you add later. They cannot reply."
         },
         "linkInput": {
           "copyTooltip": "Copy link"
@@ -13018,8 +13223,8 @@
         "makePrivateErrorToast": {
           "message": "Failed to make chat private"
         },
-        "nowPrivateToast": {
-          "message": "Chat is now private"
+        "manualCopyToast": {
+          "message": "Chat shared. Select the link and copy it manually."
         },
         "organizationOption": {
           "description": "Anyone in your organization can view this chat.",
@@ -13508,14 +13713,25 @@
         "description": "No messages found in shared chat."
       },
       "header": {
-        "owner": {
-          "text": "by {name}"
+        "shared": {
+          "label": "Shared"
         },
         "sharedOn": {
           "text": "Shared on {date}"
         },
         "untitledChat": {
           "title": "New Chat"
+        },
+        "sharedOnBy": {
+          "text": "Shared on {date} by {name}"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "Start New Session"
+        },
+        "locked": {
+          "tooltip": "Only the owner of this chat can send messages."
         }
       },
       "newChatButton": {
@@ -13523,7 +13739,15 @@
       },
       "notFound": {
         "description": "Did not find a shared chat with the specified ID.",
-        "title": "Shared chat not found"
+        "title": "Shared Chat Not Found"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "Only the owner of this chat can change models."
+        }
+      },
+      "documentTitle": {
+        "text": "{name} (shared)"
       }
     },
     "welcome": {
@@ -13851,6 +14075,16 @@
         "year": "Past year"
       },
       "noMatch": "No sources match."
+    },
+    "requestsDock": {
+      "label": "Requests waiting for you",
+      "resolvedElsewhere": {
+        "toast": "This request was already answered elsewhere."
+      },
+      "announce": "New request: {name}",
+      "questionName": "A question",
+      "previous": "Previous request ({position} of {count})",
+      "next": "Next request ({position} of {count})"
     }
   },
   "common": {
@@ -14380,30 +14614,119 @@
     },
     "playground": {
       "caps": {
-        "connectorsTooltip": "The playground's connector limit is reached. Remove one, or talk to sales.",
+        "connectorsTooltip": "The playground's connector limit is reached. Remove one to add another.",
         "title": "Playground Limits",
-        "connectors": "Connectors: {used} of {limit} connectors set up. Your own Onyx has no such limit. [Talk to sales]({salesUrl})",
-        "connectorsReached": "Your team has reached the playground's limit of {limit} connectors. Remove one, or [talk to sales]({salesUrl}) to raise it.",
+        "connectors": "Connectors: {used} of {limit} connectors set up. Your own Onyx has no such limit.",
+        "connectorsReached": "Your team has reached the playground's limit of {limit} connectors. Remove one to add another.",
         "sitemapPages": "On the playground, a web connector's sitemap may list up to {limit} pages. Your own Onyx has no such limit.",
         "connectorFileSize": "On the playground, each uploaded file may be up to {limit} MB, and each file in a zip counts on its own. Your own Onyx has no such limit.",
         "mcpServers": "MCP servers: {used} of {limit} added.",
         "customApis": "Custom APIs (OpenAPI or GraphQL): {used} of {limit} added.",
-        "integrationsFooter": "When you reach a limit, remove one to add another. Your own Onyx has no such limits. [Talk to sales]({salesUrl})",
-        "mcpServersTooltip": "The playground's limit of MCP servers is reached. Remove one, or talk to sales.",
-        "customApisTooltip": "The playground's limit of custom APIs is reached. Remove one, or talk to sales."
+        "integrationsFooter": "When you reach a limit, remove one to add another. Your own Onyx has no such limits.",
+        "mcpServersTooltip": "The playground's limit of MCP servers is reached. Remove one to add another.",
+        "customApisTooltip": "The playground's limit of custom APIs is reached. Remove one to add another."
       },
       "restricted": {
         "enterprise": {
-          "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"
+          "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it."
+        },
+        "ownBudgets": {
+          "description": "Onyx sets the playground's limits. On your own Onyx you set budgets for the workspace, groups and people here."
         },
         "ownKeys": {
-          "description": "We set up our own model keys so you can try the features. Your own Onyx runs on your keys. [Talk to sales]({salesUrl})"
+          "description": "We set up our own model keys so you can try the features. Your own Onyx runs on your keys."
         },
         "switchedOff": {
-          "description": "This feature is switched off on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"
+          "description": "This feature is switched off on the playground. Your own Onyx has it."
         },
         "title": "Playground Limit",
         "tooltip": "Not available on the playground. Your own Onyx has it."
+      },
+      "trial": {
+        "daysLeft": {
+          "title": "{count, plural, one {# day left} other {# days left}}",
+          "tooltip": "Trial ends {date}"
+        },
+        "lastDay": {
+          "title": "Last day",
+          "tooltip": "Trial ends today"
+        },
+        "ended": {
+          "title": "Trial ended",
+          "tooltip": "Trial ended {date}"
+        }
+      },
+      "sales": {
+        "button": {
+          "label": "Talk to sales"
+        },
+        "panel": {
+          "title": "Talk to sales",
+          "description": "See how Onyx would work for your whole company: your sources, your models, no limits."
+        },
+        "choose": {
+          "call": {
+            "title": "Book a 30-minute call",
+            "description": "Pick a time that suits you."
+          },
+          "email": {
+            "title": "Ask by email",
+            "description": "We reply within one working day."
+          }
+        },
+        "email": {
+          "emailLabel": "Your Email",
+          "messageLabel": "What Would You Like to Know?",
+          "messagePlaceholder": "For example: how Onyx would connect to our SharePoint and Slack",
+          "send": "Send",
+          "sending": "Sending…",
+          "sendFailed": "Your message could not be sent. Try again."
+        },
+        "sent": {
+          "title": "Thanks. We will reply by email.",
+          "description": "Expect an answer at {email} within one working day. You can keep using the playground in the meantime."
+        },
+        "back": "Back",
+        "call": {
+          "loadFailed": "The booking page did not load.",
+          "openPage": "Open the booking page"
+        },
+        "handoff": {
+          "talkToSales": "Talk to sales.",
+          "askAdmin": "Contact your admin.",
+          "withTail": "{sentence} {tail}"
+        },
+        "booked": {
+          "title": "Your call is booked",
+          "description": "A calendar invite is on its way to {email}."
+        },
+        "done": "Back to Onyx"
+      },
+      "readOnly": {
+        "card": {
+          "title": "Read-only",
+          "tomorrow": "Deleted tomorrow",
+          "today": "Deleted today",
+          "daysLeft": "{count, plural, one {# day} other {# days}} until your workspace is deleted",
+          "deletedOn": "Your workspace is deleted on {date}"
+        },
+        "explainer": {
+          "title": "Read-only",
+          "description": "The trial has ended. It can still be extended.",
+          "stillWorks": {
+            "title": "Still works",
+            "chats": "Open your chats",
+            "agents": "See your agents and settings",
+            "copy": "Copy what you need"
+          },
+          "paused": {
+            "title": "Paused",
+            "messages": "New messages and search",
+            "uploads": "Uploads and new sources",
+            "changes": "Invites and changes"
+          },
+          "continue": "Continue read-only"
+        }
       }
     },
     "placeholders": {
@@ -14527,19 +14850,14 @@
         "ariaLabel": "Reject this action",
         "button": "Reject"
       },
-      "record": {
-        "approved": "Approved: {headline}",
-        "closed": "No longer waiting: {headline}",
-        "disabled": "Disabled: {headline}",
-        "expired": "Timed out: {headline}",
-        "rejected": "Not approved: {headline}",
-        "approvedForChat": "Approved for this chat: {headline}",
-        "approvedForCommand": "Approved for this command: {headline}",
-        "approvedForSession": "Approved for this session: {headline}",
-        "autoApproved": "Auto-approved: {headline}"
-      },
       "submitError": "Could not submit your decision. Try again.",
-      "actionWithDescription": "{action}: {description}"
+      "actionWithDescription": "{action}: {description}",
+      "title": "{requester} wants to run {headline}",
+      "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {No language models found.} router {No router models found.} chat {No chat models found.} decision {No decision models found.} image {No image models found.} voice {No voice models found.} other {No language models found.}} Set one up in the [AI Providers]({url}) page first before continuing.",
+      "member": "{kind, select, language {No language models found.} router {No router models found.} chat {No chat models found.} decision {No decision models found.} image {No image models found.} voice {No voice models found.} other {No language models found.}} Ask your admin to set one up first."
     }
   },
   "outputPanel": {
@@ -14804,6 +15122,223 @@
       },
       "title": "Connect your LLM models"
     },
+    "playground": {
+      "back": {
+        "label": "Back"
+      },
+      "indexing": {
+        "addAnother": {
+          "label": "Add another source"
+        },
+        "description": "You can chat now. Answers get better as more documents come in.",
+        "done": "Your first source is indexed.",
+        "goToChat": {
+          "label": "Go to chat"
+        },
+        "inProgress": "Indexing your first source…",
+        "title": "Indexing started"
+      },
+      "industry": {
+        "choices": {
+          "software": "Software",
+          "financial_services": "Financial services",
+          "healthcare": "Healthcare",
+          "manufacturing": "Manufacturing",
+          "retail": "Retail",
+          "education": "Education",
+          "professional_services": "Professional services",
+          "other": "Something else"
+        },
+        "confirm": {
+          "description": "We found this from your email domain.",
+          "detail": "{industry} · {size} people",
+          "no": "No, let me pick",
+          "size": "{size} people",
+          "title": "Is this your company?",
+          "yes": "Yes, that's right"
+        },
+        "lookingUp": "Looking up your company from your email domain…",
+        "notFoundDescription": "We could not find it from your email domain.",
+        "pickDescription": "Pick the one closest to your company.",
+        "title": "What industry is your company in?"
+      },
+      "progress": {
+        "text": "Step {step} of {total}"
+      },
+      "role": {
+        "choices": {
+          "head_of_it_engineering_or_knowledge": "Head of IT, engineering or knowledge",
+          "manager_or_team_lead": "Manager or team lead",
+          "individual_contributor": "Individual contributor",
+          "other": "Something else"
+        },
+        "description": "So we can show you the parts that matter to you.",
+        "title": "What is your role?"
+      },
+      "saveFailed": {
+        "error": "Could not save your answer. Try again."
+      },
+      "source": {
+        "allConnectors": {
+          "label": "See all 50+ connectors"
+        },
+        "continue": {
+          "label": "Continue"
+        },
+        "description": {
+          "engineering": "Onyx answers from what you connect. For engineering docs, start where they live.",
+          "hr": "Onyx answers from what you connect. For policies and HR, start with your handbook.",
+          "other": "Onyx answers from what you connect. Start with one source; add more later.",
+          "sales": "Onyx answers from what you connect. For sales, start with your CRM.",
+          "support": "Onyx answers from what you connect. For support, start with your help desk."
+        },
+        "fastest": {
+          "label": "Fastest"
+        },
+        "skip": {
+          "label": "I'll do this later"
+        },
+        "title": "Connect your first source",
+        "upload": {
+          "connectorName": "Uploaded files",
+          "files": {
+            "label": "Files"
+          },
+          "start": {
+            "label": "Start indexing"
+          },
+          "title": "Upload files"
+        }
+      },
+      "teamSize": {
+        "choices": {
+          "just_me": "Just me",
+          "two_to_ten": "2 to 10",
+          "eleven_to_fifty": "11 to 50",
+          "fifty_one_to_two_hundred": "51 to 200",
+          "more_than_two_hundred": "More than 200"
+        },
+        "description": "The people who would use Onyx with you.",
+        "title": "How big is your team?"
+      },
+      "useCase": {
+        "choices": {
+          "hr": {
+            "example": "“What's our policy on parental leave?”",
+            "title": "Policies and HR"
+          },
+          "engineering": {
+            "example": "“How does the billing service retry?”",
+            "title": "Engineering docs"
+          },
+          "support": {
+            "example": "“How did we handle refunds for Globex?”",
+            "title": "Customer support"
+          },
+          "sales": {
+            "example": "“What did we promise Initech on pricing?”",
+            "title": "Sales"
+          },
+          "other": {
+            "example": "Start from any source.",
+            "title": "Something else"
+          }
+        },
+        "description": "We set up your first source for this. You can add anything later.",
+        "title": "What do you want Onyx to answer?"
+      },
+      "checklist": {
+        "title": "Get started",
+        "progressShort": "{done}/{total}",
+        "stepDone": "Done",
+        "collapse": {
+          "ariaLabel": "Collapse the checklist"
+        },
+        "expand": {
+          "ariaLabel": "Expand the checklist"
+        },
+        "steps": {
+          "source": {
+            "title": "Connect a source",
+            "hint": "Upload a file or connect a tool"
+          },
+          "question": {
+            "title": "Ask a question",
+            "hint": {
+              "hr": "Try: What is our parental leave policy?",
+              "engineering": "Try: How do I run the tests locally?",
+              "support": "Try: How does a customer reset their password?",
+              "sales": "Try: What did we promise our newest customer?",
+              "other": "Try: What are these documents about?"
+            }
+          },
+          "file": {
+            "title": "Make a file from your documents",
+            "hint": {
+              "hr": "A one-page PDF of the leave policy",
+              "engineering": "A one-page architecture overview",
+              "support": "A one-page FAQ from the help articles",
+              "sales": "A one-page brief on your largest account",
+              "other": "A one-page summary of your documents"
+            },
+            "prompt": {
+              "hr": "Make a one-page PDF of our leave policy from the handbook.",
+              "engineering": "Make a one-page PDF overview of our architecture from the engineering docs.",
+              "support": "Make a one-page FAQ PDF from our most common help articles.",
+              "sales": "Make a one-page PDF brief on our largest account from the notes.",
+              "other": "Make a one-page PDF summary of the main topics in my documents."
+            }
+          },
+          "agent": {
+            "title": "Build an agent",
+            "hint": {
+              "hr": "An HR helper that answers from your handbook",
+              "engineering": "An engineering helper that answers from your docs",
+              "support": "A support helper that answers from your help articles",
+              "sales": "A deal assistant that answers from your account notes",
+              "other": "A knowledge assistant that answers from your documents"
+            }
+          },
+          "scheduledTask": {
+            "title": "Schedule a weekly automation",
+            "hint": {
+              "hr": "A Friday update on what the team did",
+              "engineering": "A Friday update on what shipped",
+              "support": "A Friday digest of customer feedback",
+              "sales": "A Friday update on what the team did",
+              "other": "A Friday update on what the team did"
+            }
+          },
+          "invite": {
+            "title": "Invite a teammate",
+            "hint": "Colleagues with an @{domain} email"
+          }
+        },
+        "agentName": {
+          "hr": "HR helper",
+          "engineering": "Engineering helper",
+          "support": "Support helper",
+          "sales": "Deal assistant",
+          "other": "Knowledge assistant"
+        },
+        "indexing": {
+          "note": "Still indexing. Build your {agent} while you wait.",
+          "build": {
+            "label": "Build {agent}"
+          }
+        },
+        "done": {
+          "title": "You are all set",
+          "description": "You have seen the core of Onyx. Talk to us when you want it for your company.",
+          "hide": {
+            "label": "Hide"
+          }
+        },
+        "rail": {
+          "label": "Get started: {done} of {total}"
+        }
+      }
+    },
     "steps": {
       "llmSetup": {
         "title": "Connect a model to start chatting."
@@ -14857,6 +15392,10 @@
       "selectAnOption": "Select an option",
       "showFullMessage": "Show the full message",
       "time": "Time"
+    },
+    "content": {
+      "save": "Save",
+      "cancel": "Cancel"
     },
     "dateRange": {
       "chooseCustom": "Choose a custom range",
@@ -14965,6 +15504,7 @@
       "shownColumns": "Shown Columns",
       "singleItemSelected": "Item selected",
       "sort": "Sort",
+      "sortColumn": "Sort by {title}",
       "sortBy": "Sort by",
       "sortingOrder": "Sorting Order",
       "viewSelected": "View selected",
@@ -14977,7 +15517,7 @@
     },
     "toast": {
       "moreCount": "+{count} more",
-      "closeAll": "Close all"
+      "closeAll": "Close All"
     },
     "sidebar": {
       "open": "Open Sidebar",
@@ -15128,6 +15668,7 @@
         "placeholder": "Select a width"
       },
       "responseFont": {
+        "serif": "Serif (IBM Plex Serif)",
         "default": "Default",
         "match": "Match interface",
         "title": "Response Font",
@@ -15183,7 +15724,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Your Chrome",
-        "description": "The browser that new chats start with; each chat keeps its own Your Chrome switch. Side panel chats use your Chrome when it is connected. Your Chrome needs the Onyx extension. In other chats, if Chrome is not connected, the agent asks you to connect it. Multi-model and Deep Research turns use no browser.",
+        "description": "The browser that new chats start with; each chat keeps its own Your Chrome switch. Side panel chats use your Chrome when it is connected. Your Chrome needs the Onyx extension. In other chats, if Chrome is not connected, the agent asks you to connect it. Multi-model turns use no browser.",
         "sandboxOption": "Sandbox Browser",
         "title": "Default Browser"
       },
@@ -15331,11 +15872,12 @@
           "description": "A later change deleted it.",
           "title": "{path} no longer exists"
         },
-        "resize": "Resize the file list",
+        "resize": "Resize the file tree",
         "loadFailed": {
           "title": "Could not load your memory",
           "description": "Close this window and try again."
-        }
+        },
+        "files": "Memory files"
       },
       "referenceStoredMemories": {
         "description": "Let {appName} reference stored memories in chats.",
@@ -15703,7 +16245,7 @@
         "label": "Chats"
       },
       "scheduled": {
-        "label": "Scheduled"
+        "label": "Automations"
       }
     },
     "appSidebar": {
@@ -15740,6 +16282,9 @@
       },
       "customize": {
         "label": "Customize"
+      },
+      "shared": {
+        "title": "Shared"
       }
     },
     "chatButton": {
@@ -15763,10 +16308,10 @@
         "message": "Failed to delete chat. Please try again."
       },
       "markRead": {
-        "label": "Mark as read"
+        "label": "Mark as Read"
       },
       "markUnread": {
-        "label": "Mark as unread"
+        "label": "Mark as Unread"
       },
       "moveToProject": {
         "label": "Move to Project"
@@ -15778,7 +16323,7 @@
         "placeholder": "Search Projects"
       },
       "regenerateTitle": {
-        "label": "Regenerate title"
+        "label": "Regenerate Title"
       },
       "regenerateTitleError": {
         "message": "Failed to regenerate the title. Please try again."
@@ -16105,12 +16650,8 @@
           "description": "An admin turned off sharing with people and groups. Ask a skill manager to share this skill."
         },
         "groupAccess": {
-          "title": "Group Access",
-          "description": "By default, every group uses the organization setting. A group setting replaces it for the group's members, also when it is stricter.",
-          "add": "Add a group",
           "select": "Setting for {name}",
           "remove": "Remove {name}",
-          "shared": "Shared with this group",
           "settingOnly": "Group setting only",
           "section": "Install for {name}",
           "sameAsEveryone": "Same as everyone"
@@ -16235,7 +16776,8 @@
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
         "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
         "pluginInstalled": "Installed the {name} plugin"
-      }
+      },
+      "description": "Create and upload skills that teach the assistant a task, and choose who can use them."
     },
     "sections": {
       "bundlePicker": {
@@ -16288,18 +16830,17 @@
       "private": "{count, plural, one {Only you can access this skill.} other {Only you can access these skills.}}"
     },
     "bulk": {
-      "adminDescription": "Manage skills and access across your organization.",
       "selected": "{count, plural, one {# selected} other {# selected}}",
       "share": "Share",
-      "delete": "Uninstall",
+      "delete": "Delete",
       "updated": "{count, plural, one {# skill updated} other {# skills updated}}",
       "failed": "Could not update skills. Try again.",
       "partialFailure": "{count, plural, one {# skill could not be updated} other {# skills could not be updated}}",
-      "deleted": "{count, plural, one {# skill uninstalled} other {# skills uninstalled}}",
-      "deleteFailure": "{count, plural, one {# skill could not be uninstalled} other {# skills could not be uninstalled}}",
-      "deleteTitle": "{count, plural, one {Uninstall # skill?} other {Uninstall # skills?}}",
+      "deleted": "{count, plural, one {# skill deleted} other {# skills deleted}}",
+      "deleteFailure": "{count, plural, one {# skill could not be deleted} other {# skills could not be deleted}}",
+      "deleteTitle": "{count, plural, one {Delete # skill?} other {Delete # skills?}}",
       "deleteDescription": "{count, plural, one {This removes the selected skill for everyone who has access. This cannot be undone.} other {This removes all # selected skills for everyone who has access. This cannot be undone.}}",
-      "deleteOneTitle": "Uninstall {name}?",
+      "deleteOneTitle": "Delete {name}?",
       "deleteOneDescription": "This removes the skill for everyone who has access. This cannot be undone.",
       "shareTitle": "{count, plural, one {Update Access for # Skill} other {Update Access for # Skills}}",
       "shareDescription": "Apply these changes to every selected skill. Settings left unchanged keep their current values.",
@@ -16414,7 +16955,7 @@
       }
     },
     "adminTable": {
-      "label": "Custom skills",
+      "label": "Skills",
       "columns": {
         "name": "Name",
         "source": "Source",
@@ -16430,6 +16971,7 @@
       "delete": "Delete",
       "select": "Select {name}",
       "selectReason": {
+        "builtIn": "Onyx provides this, so you cannot change it.",
         "pluginSkill": "Part of the {plugin} plugin. Select the plugin on the Plugins page.",
         "noEditAccess": "{kind, select, plugin {You can only change plugins you own or can edit.} other {You can only change skills you own or can edit.}}"
       },
@@ -16461,22 +17003,23 @@
           "notUsed": "Not used in Onyx",
           "localServers": "Local MCP servers ({count})",
           "remoteServers": "Remote MCP servers Onyx cannot use ({count})",
-          "skippedHooks": "Hooks Onyx skips ({count})"
+          "skippedHooks": "Hooks Onyx skips ({count})",
+          "inChat": "Use in chat",
+          "copyChatName": "Copy {name}"
         },
         "skills": {
           "readAriaLabel": "Read the {name} skill",
           "readFailed": "Could not read this skill.",
-          "sourceUploaded": "Part of {plugin} · Uploaded plugin",
-          "sourceSynced": "Part of {plugin} · Synced from GitHub",
           "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",
           "editSynced": "Synced from {repository} on GitHub. Change it there.",
-          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin."
+          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin.",
+          "editBuiltIn": "Part of {plugin}, which is built into Onyx. You cannot change it.",
+          "inChat": "In chat: {name}",
+          "partOf": "Part of {plugin}"
         },
         "actions": {
           "share": "Share",
-          "menu": "More actions",
-          "uploadVersion": "Upload New Version",
-          "remove": "Delete Plugin"
+          "uploadVersion": "Upload New Version"
         },
         "remove": {
           "entityType": "plugin",
@@ -16488,7 +17031,6 @@
         }
       },
       "connection": {
-        "askAdmin": "Ask your admin",
         "connected": "Connected {name}.",
         "disconnected": "Disconnected {name}.",
         "failed": "Could not connect. Try again.",
@@ -16497,19 +17039,18 @@
           "label": "Connect",
           "ariaLabel": "Connect {name}"
         },
-        "reconnect": {
-          "label": "Reconnect",
-          "ariaLabel": "Reconnect {name}"
-        },
         "disconnect": {
           "label": "Disconnect",
           "ariaLabel": "Disconnect {name}"
         },
-        "redirectRefused": "Your browser blocked the {name} sign-in tab. Allow pop-ups for this site, then try again."
+        "menuLabel": "More for {name}",
+        "redirectRefused": "Your browser blocked the {name} sign-in tab. Allow pop-ups for this site, then try again.",
+        "usedBy": "Used by {plugins}",
+        "usedByTooltip": "Uninstall {plugins} to disconnect this integration."
       },
       "credentials": {
         "title": "Connect {name}",
-        "description": "Enter your credentials. Only you use them.",
+        "description": "{fields, select, api_key {Enter your API key. Only you use it.} other {Enter your credentials. Only you use them.}}",
         "required": "Add this value.",
         "failed": "Could not save your credentials. Try again.",
         "submit": {
@@ -16523,20 +17064,19 @@
       "alwaysAllow": {
         "loadFailed": "Could not load the actions.",
         "saveFailed": "Could not save. Try again.",
-        "alwaysAsks": "Onyx asks for approval for each of these requests.",
         "retry": {
           "label": "Try again"
-        },
-        "title": "Actions",
-        "groups": {
-          "read": "Read",
-          "write": "Write"
         },
         "setAll": {
           "label": "Set all"
         },
         "choice": "How {name} runs",
-        "blocked": "{count, plural, one {# action is blocked by your admin.} other {# actions are blocked by your admin.}}"
+        "blocked": "{count, plural, one {# action is blocked by your admin.} other {# actions are blocked by your admin.}}",
+        "columns": {
+          "admin": "Admin Setting",
+          "yours": "Your Setting"
+        },
+        "adminChoice": "Admin setting for {name}"
       },
       "oauthCallback": {
         "processing": "Connecting your account…",
@@ -16571,12 +17111,12 @@
         }
       },
       "connectPrompt": {
-        "tooltip": "The agent cannot use these integrations until you connect your account.",
+        "tooltip": "The agent cannot use these integrations until you connect them.",
         "title": "Connect Integrations",
-        "description": "Sign in to use these integrations in this chat.",
+        "description": "Connect these integrations to use them in this chat.",
         "hint": "You can keep chatting. The agent does not use an integration until you connect it.",
         "trigger": {
-          "label": "{count, plural, one {# integration needs sign-in} other {# integrations need sign-in}}"
+          "label": "{count, plural, one {# integration not connected} other {# integrations not connected}}"
         },
         "done": {
           "label": "Done"
@@ -16584,40 +17124,15 @@
       }
     },
     "needs": {
-      "intro": "A plugin never gives access to an integration. Each row shows your own state of the integration. The plugin works without the integrations that are not on.",
-      "state": {
-        "on": "On",
-        "turn_on": "Off",
-        "sign_in": "Not signed in",
-        "no_access": "No access",
-        "turned_off": "Turned off",
-        "not_added": "Not added",
-        "not_supported": "Not supported"
-      },
-      "note": {
-        "askAdmin": "Ask an admin"
-      },
+      "intro": "{name} works without the apps that are not connected.",
       "localServer": "Local server. Onyx does not run local (stdio) MCP servers.",
       "noUrl": "No server URL",
-      "turnOn": {
-        "label": "Turn on",
-        "ariaLabel": "Turn on {name}",
-        "failed": "Could not turn on {name}."
-      },
-      "add": {
-        "label": "Add integration",
-        "ariaLabel": "Add the {name} integration"
-      },
       "urlProblem": {
         "variable": "The URL uses a variable. Onyx does not fill in variables.",
         "credential": "The URL has a credential in it. Onyx does not keep it.",
         "invalid": "The URL is not a valid http or https URL."
       },
-      "label": "Integrations",
-      "columns": {
-        "name": "Name",
-        "status": "Status"
-      }
+      "label": "Integrations"
     },
     "upload": {
       "title": "Upload Plugin",
@@ -16653,7 +17168,7 @@
         "warnings": "Warnings",
         "hooks": "Hooks · {count}"
       },
-      "integrationsNote": "Saving turns on the integrations that you can already use. A plugin never gives access to an integration.",
+      "integrationsNote": "Saving turns on the apps that you can already use.",
       "integrationsNoteOff": "The plugin is off after the save, so the save turns on no integrations.",
       "unusedParts": {
         "commands": "Commands",
@@ -16677,9 +17192,8 @@
       }
     },
     "turnOn": {
-      "title": "{name} is on",
-      "description": "Some integrations that this plugin needs are not available to you.",
-      "note": "The plugin works without them. A plugin never gives access to an integration.",
+      "title": "Connect apps for {name}",
+      "note": "{name} works without them. Connect them so that {name} can use their tools.",
       "done": "Done"
     },
     "marketplaces": {
@@ -16804,17 +17318,17 @@
         "failed": "Could not replace the login."
       },
       "remove": {
-        "label": "Uninstall",
-        "title": "Uninstall {name}?",
-        "description": "This uninstalls the marketplace and {count, plural, one {its plugin} other {its # plugins}}. Members lose these plugins.",
-        "listLabel": "Plugins to uninstall",
+        "label": "Delete",
+        "title": "Delete {name}?",
+        "description": "This deletes the marketplace and {count, plural, one {its plugin} other {its # plugins}}. Members lose these plugins.",
+        "listLabel": "Plugins to delete",
         "noPlugins": "This marketplace has no plugins.",
-        "confirm": "Uninstall",
-        "done": "Uninstalled {name}.",
-        "failed": "Could not uninstall the marketplace.",
+        "confirm": "Delete",
+        "done": "Deleted {name}.",
+        "failed": "Could not delete the marketplace.",
         "loadFailed": "Could not load the plugins of this marketplace.",
         "retry": "Retry",
-        "personalDescription": "This uninstalls the marketplace and {count, plural, one {its plugin} other {its # plugins}}. You lose these plugins."
+        "personalDescription": "This deletes the marketplace and {count, plural, one {its plugin} other {its # plugins}}. You lose these plugins."
       },
       "detail": {
         "title": "Marketplace",
@@ -16856,11 +17370,11 @@
       "updated": "{count, plural, one {# plugin updated} other {# plugins updated}}",
       "failed": "Could not update plugins. Try again.",
       "partialFailure": "{count, plural, one {# plugin could not be updated} other {# plugins could not be updated}}",
-      "deleted": "{count, plural, one {# plugin uninstalled} other {# plugins uninstalled}}",
-      "deleteFailure": "{count, plural, one {# plugin could not be uninstalled} other {# plugins could not be uninstalled}}",
-      "deleteTitle": "{count, plural, one {Uninstall # plugin?} other {Uninstall # plugins?}}",
+      "deleted": "{count, plural, one {# plugin deleted} other {# plugins deleted}}",
+      "deleteFailure": "{count, plural, one {# plugin could not be deleted} other {# plugins could not be deleted}}",
+      "deleteTitle": "{count, plural, one {Delete # plugin?} other {Delete # plugins?}}",
       "deleteDescription": "{count, plural, one {This removes the selected plugin for everyone who has access. This cannot be undone.} other {This removes all # selected plugins for everyone who has access. This cannot be undone.}}",
-      "deleteOneTitle": "Uninstall {name}?",
+      "deleteOneTitle": "Delete {name}?",
       "deleteOneDescription": "This removes the plugin for everyone who has access. This cannot be undone.",
       "shareTitle": "{count, plural, one {Update Access for # Plugin} other {Update Access for # Plugins}}",
       "shareDescription": "Apply these changes to every selected plugin. Settings left unchanged keep their current values.",
@@ -16894,73 +17408,12 @@
     }
   },
   "integrations": {
-    "connectionState": "{state, select, connected {Connected} not_connected {Not connected} needs_reconnect {Needs reconnect} not_set_up {Not set up} other {Unknown}}",
-    "share": {
-      "title": "Share {name}",
-      "description": "Give specific people access to use this integration. A share gives use only.",
-      "sharedSignIn": "{name} uses one account. People with access use the account that you connected.",
-      "loadFailed": "Could not load the people with access.",
-      "empty": "Only you have access.",
-      "remove": {
-        "label": "Remove {name}"
-      },
-      "cancel": {
-        "label": "Cancel"
-      },
-      "submit": {
-        "label": "Save",
-        "pendingLabel": "Saving..."
-      },
-      "saved": "Saved the access of {name}.",
-      "failed": "Could not save the access."
-    },
-    "memberState": {
-      "on": {
-        "label": "On"
-      },
-      "turn_on": {
-        "label": "Turn on"
-      },
-      "sign_in": {
-        "label": "Sign in"
-      },
-      "no_access": {
-        "label": "No access",
-        "reason": "No access: this integration is not shared with you.",
-        "reasonOwner": "No access: {owner} has not shared it with you."
-      },
-      "turned_off": {
-        "label": "Turned off",
-        "reason": "Turned off by an admin."
-      }
-    },
-    "menu": {
-      "label": "More actions for {name}",
-      "share": "Share",
-      "publish": {
-        "label": "Publish to Org",
-        "blocked": "Only a user with the organization-wide Manage Actions permission can publish an integration.",
-        "confirmTitle": "Publish {name} to the organization?",
-        "confirmMessage": "Each user in the organization can then turn it on. Admins set its install setting. The people you shared it with keep access.",
-        "done": "{name} is now available to the organization.",
-        "failed": "Could not publish the integration."
-      },
-      "toggle": {
-        "off": "Uninstall",
-        "failed": "Could not change the integration.",
-        "onLabel": "Install {name}",
-        "offLabel": "Uninstall {name}"
-      },
-      "disconnect": "Disconnect"
-    },
     "requiredGate": {
       "title": "Connect your work tools",
       "description": "Your admin requires these integrations. Connect each one to continue.",
-      "adminDescription": "Members must connect these integrations before they can use Onyx. You can continue without them because you are an admin.",
-      "connected": "Connected",
+      "adminDescription": "You must connect these integrations before you can use Onyx. To change which integrations are Required, open the Admin Panel.",
+      "adminPanel": "Open Admin Panel",
       "progress": "{connected} of {total} connected",
-      "askAdmin": "Can't connect {name}? Ask your admin for help. You can skip it for now.",
-      "skip": "Skip for now",
       "continue": "Continue",
       "signOut": "Sign out",
       "signOutFailed": "Could not sign out. Try again."
@@ -16970,11 +17423,22 @@
         "label": "Shared account",
         "tooltip": "It uses a shared account, so it can do what that account can do"
       },
-      "individual": {
-        "label": "Your own account",
-        "tooltip": "Each member signs in with their own account, so it can do only what that member can do"
+      "none": "No sign-in needed",
+      "yourKey": {
+        "label": "Your key",
+        "tooltip": "Onyx calls the service with your own key, so it can do only what your key can do"
       },
-      "none": "No sign-in needed"
+      "yourAccount": {
+        "label": "Your account",
+        "tooltip": "Onyx calls the service with your own account, so it can do only what you can do"
+      }
+    },
+    "state": {
+      "member": "{state, select, not_available {Not available} not_connected {Not connected} connected {Connected} other {Unknown}}",
+      "admin": "{state, select, needs_setup {Needs setup} needs_reconnect {Needs reconnect} off {Restricted} available {Available} required {Required} other {Unknown}}",
+      "memberReason": "{reason, select, not_set_up {Ask your admin to set this up.} no_access {Ask your admin for access.} organization_not_connected {Ask your admin to fix this.} sign_in_expired {Your sign-in expired.} sign_in_revoked {Your sign-in was revoked.} sign_in_settings_changed {The sign-in settings changed.} needs_more_access {Connect again to give more access.} onyx_login_unavailable {This integration uses your single sign-on. Sign out of Onyx and sign in again with SSO to use it.} not_supported {Onyx cannot use this server.} product_off {A product that this plugin uses is off.} other {}}",
+      "adminReason": "{reason, select, not_set_up {Finish the setup.} missing_client {Add the OAuth client ID and secret.} missing_header_template {Add the header template.} organization_not_connected {Connect the organization account.} needs_own_client {Needs your own OAuth app.} tools_not_loaded {Tools load after the first sign-in.} other {}}",
+      "reconnectReason": "{method, select, api_key {The service refused the key. Connect it again.} other {The service refused the sign-in. Connect it again.}}"
     }
   },
   "customize": {
@@ -17026,6 +17490,7 @@
     "integrations": {
       "title": "Integrations",
       "loadFailed": "Could not load your integrations.",
+      "cannotAdd": "You cannot add integrations. Ask your admin.",
       "empty": {
         "title": "No integrations yet",
         "description": "Ask your admin to add an integration.",
@@ -17036,40 +17501,17 @@
         "description": "Try another search.",
         "clear": "Clear search"
       },
-      "row": {
-        "status": {
-          "notSetUp": "Waiting for an admin",
-          "off": "Not installed",
-          "forYou": "Installed for you",
-          "forOrganization": "Installed by your admin",
-          "signIn": "<warning>{problem, select, expired {Sign-in expired} other {Not signed in}}</warning> · {fix, select, install {Install to sign in} signIn {Sign in to use it} onyxAgain {Sign in to Onyx again} onyxSso {Sign in to Onyx with single sign-on} other {Waiting for an admin}}",
-          "why": "{problem, select, expired {Why sign-in expired} other {Why not signed in}}"
-        }
-      },
       "adminSettings": "Manage integrations for your organization",
       "showAll": "Show all ({count})",
       "showLess": "Show less",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
-        "graphql": "GraphQL",
-        "preset": "App",
-        "custom": "App"
+        "graphql": "GraphQL"
       },
       "description": "Connections to MCP servers and APIs that let the assistant use your other tools.",
       "search": "Search integrations",
-      "kindAt": "{kind} · {host}",
-      "presetDescriptions": {
-        "SLACK": "Search messages and post to channels in Slack.",
-        "GOOGLE_CALENDAR": "Find, create and update events in Google Calendar.",
-        "GOOGLE_DRIVE": "Search and read files in Google Drive.",
-        "GMAIL": "Search, read and draft emails in Gmail.",
-        "LINEAR": "Find, create and update Linear issues and projects.",
-        "GITHUB": "Work with GitHub repositories, issues and pull requests.",
-        "HUBSPOT": "Look up and update HubSpot contacts, companies and deals.",
-        "NOTION": "Search, read and edit Notion pages and databases.",
-        "ZENDESK": "Search and update Zendesk tickets."
-      }
+      "kindAt": "{kind} · {host}"
     },
     "plugins": {
       "loadFailed": "Could not load your plugins.",
@@ -17098,11 +17540,19 @@
         "label": "Source",
         "status": "Status"
       },
-      "problem": {
-        "title": "Problem",
-        "unavailable": "{kind, select, plugin {You cannot turn this plugin on or off.} other {You cannot turn this skill on or off.}}",
-        "invalid": "{kind, select, plugin {This plugin's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.} other {This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.}}"
-      }
+      "header": {
+        "edit": "Edit {kind, select, skill {skill} integration {integration} automation {automation} other {item}}",
+        "delete": "Delete {kind, select, skill {skill} plugin {plugin} integration {integration} marketplace {marketplace} automation {automation} other {item}}",
+        "manageInAdmin": "Manage in Admin"
+      },
+      "status": {
+        "invalid": "Has errors",
+        "invalidTooltip": "{kind, select, plugin {This plugin's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.} other {This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.}}"
+      },
+      "facts": "Summary",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel"
     },
     "skillPage": {
       "title": "Skill",
@@ -17111,8 +17561,6 @@
       "ownerEmail": "by {email}",
       "ownerOrganization": "by your organization",
       "share": "Share",
-      "menu": "More",
-      "edit": "Edit",
       "loadFailed": "This skill is not available to you.",
       "tabs": {
         "overview": "Overview",
@@ -17127,7 +17575,6 @@
         "addFile": "Add File",
         "removeFile": "Remove {name}",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx shows the text of SKILL.md only. This file is part of the skill.",
         "addedFile": "Save Version adds this file to the skill.",
         "notText": "Onyx shows only text files of 1 MB or less. This file is part of the skill.",
         "fileLoadFailed": "Could not load this file.",
@@ -17145,28 +17592,25 @@
         "currentVersion": "v{number} · current",
         "download": "Download ZIP",
         "olderVersion": "Viewing version {number}",
-        "backToCurrent": "Back to current"
+        "backToCurrent": "Back to current",
+        "files": "Skill files",
+        "resize": "Resize the file tree"
       }
     },
     "integrationPage": {
       "title": "Integration",
       "loadFailed": "This integration is not available to you.",
-      "overview": {
-        "type": "Type",
-        "signIn": "Sign-in",
-        "url": "Server URL",
-        "owner": "Owner",
-        "you": "You",
-        "organization": "Organization"
-      },
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",
         "open": "Open {name}"
       },
       "tabs": {
         "overview": "Overview",
-        "actions": "Actions"
-      }
+        "actions": "Actions",
+        "configuration": "Configuration"
+      },
+      "configurationLoadFailed": "Could not load the configuration.",
+      "lockedNote": "{reason, select, permission {You cannot add integrations now, so only an admin can change this integration.} manager {This integration is given to other users. Change it in the Admin panel.} other {An admin shared this integration, so only an admin can change it.}}"
     },
     "pluginPage": {
       "tabs": {
@@ -17179,7 +17623,9 @@
     "installed": {
       "title": "Installed",
       "search": "Search installed",
-      "skillCount": "{count, plural, one {# skill} other {# skills}}"
+      "skillCount": "{count, plural, one {# skill} other {# skills}}",
+      "connectedTitle": "Connected",
+      "connectedSearch": "Search connected"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (personal)} other {{name}}}",
@@ -17201,25 +17647,25 @@
       "state": {
         "installLabel": "Install {name}",
         "required": "Required",
-        "setUp": "Set up",
-        "setUpLabel": "Set up {name}",
         "menuLabel": "More for {name}",
         "tryInChat": "Try in chat",
         "uninstall": "Uninstall",
-        "needsSetup": "Needs setup",
-        "alwaysOn": "Always on",
-        "signIn": "Sign in",
-        "signInLabel": "Sign in to {name}"
+        "alwaysOn": "Always on"
       },
       "discoverEmpty": "Nothing from your organization yet.",
       "marketplaceFrom": "Marketplace · {repository}",
       "marketplaceHint": "Marketplace"
     },
     "adminSource": {
-      "all": "All sources",
+      "all": "All marketplaces",
       "library": "Organization library",
-      "upload": "Users' uploads",
-      "label": "Filter by source"
+      "upload": "Made by members",
+      "label": "Filter by marketplace",
+      "organizationAll": "All",
+      "builtin": "Onyx library",
+      "libraryDescription": "Skills and plugins published to the organization.",
+      "uploadDescription": "Private skills and plugins that members made or uploaded.",
+      "builtinDescription": "Skills and plugins that Onyx provides."
     },
     "builtinNames": {
       "pptx": "Presentations"
@@ -17238,7 +17684,7 @@
       "weekly": "{days} at {time}"
     },
     "list": {
-      "new": "New Task"
+      "new": "New Automation"
     },
     "actions": {
       "runNow": "Run once",
@@ -17250,16 +17696,16 @@
       "toasts": {
         "runQueued": "Started a run of \"{name}\".",
         "runFailed": "Could not start the run.",
-        "resumed": "Task resumed.",
-        "paused": "Task paused.",
-        "completed": "This task has no more runs, so it is completed.",
-        "statusFailed": "Could not change the task status.",
+        "resumed": "Automation resumed.",
+        "paused": "Automation paused.",
+        "completed": "This automation has no more runs, so it is completed.",
+        "statusFailed": "Could not change the automation status.",
         "deleted": "Deleted \"{name}\".",
-        "deleteFailed": "Could not delete the task."
+        "deleteFailed": "Could not delete the automation."
       },
       "confirmDelete": {
         "title": "Delete \"{name}\"?",
-        "description": "The task stops running. Chats of its past runs are kept.",
+        "description": "The automation stops running. Chats of its past runs are kept.",
         "submit": "Delete"
       }
     },
@@ -17272,10 +17718,11 @@
       "markAllViewed": "Mark all viewed",
       "markAllViewedFailed": "Could not mark the runs as viewed. Try again.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Run once} other {Schedule}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next scheduled run replaced this one.} approval_timeout {Cancelled: nobody answered the approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval.} agent_exception {Failed: the run hit an error.} stuck {Failed: the run did not start in time.} timeout {Failed: the run reached the one-hour limit.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat, so the task is paused.} rate_limited {Failed: the usage limit was reached.} integration_wait_timeout {Cancelled: an integration did not work for 7 days, so the task was paused.} other {Failed: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next scheduled run replaced this one.} approval_timeout {Cancelled: nobody answered the approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval.} agent_exception {Failed: the run hit an error.} stuck {Failed: the run did not start in time.} timeout {Failed: the run reached the one-hour limit.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat, so the automation is paused.} rate_limited {Failed: the usage limit was reached.} integration_wait_timeout {Cancelled: an integration did not work for 7 days, so the automation was paused.} needs_integration {Failed: an integration needs sign-in.} other {Failed: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {Skipped: an earlier run waits for an integration.} prior_in_flight {Skipped: the previous run was still running.} other {Skipped.}}",
       "retiredDetail": "No longer available",
       "errorDetail": "Failed: {detail}",
+      "needsIntegration": "Failed: connect {names} in the run chat to finish this run.",
       "columns": {
         "started": "Started",
         "status": "Status",
@@ -17286,19 +17733,19 @@
       "closed": {
         "queued": "This run has not started yet, so there is no chat to open.",
         "skipped": "This run was skipped, so there is no chat to open.",
-        "noChat": "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.",
+        "noChat": "This run has no chat to open. It ended before its chat started, or it is from before automations moved to chat.",
         "deleted": "This run's chat was deleted, so there is no chat to open.",
-        "retired": "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened."
+        "retired": "This run is no longer available. Runs from before automations moved to chat cannot be opened."
       },
       "empty": {
         "title": "No runs yet",
-        "description": "The task adds a run each time it fires. Use Run once to start one now."
+        "description": "The automation adds a run each time it fires. Use Run once to start one now."
       }
     },
     "detail": {
-      "title": "Task",
-      "back": "Scheduled",
-      "loadFailed": "Could not load this scheduled task.",
+      "title": "Automation",
+      "back": "Automations",
+      "loadFailed": "Could not load this automation.",
       "tabs": {
         "runs": "Runs",
         "overview": "Overview"
@@ -17314,14 +17761,14 @@
         "never": "Never"
       },
       "menu": "More actions",
-      "notFound": "This scheduled task was deleted, or it belongs to another user."
+      "notFound": "This automation was deleted, or it belongs to another user."
     },
     "editor": {
-      "newTitle": "New Task",
+      "newTitle": "New Automation",
       "userLoadFailed": "Could not load your account. Reload the page to try again.",
-      "editTitle": "Edit Task",
+      "editTitle": "Edit Automation",
       "description": "Each run sends the prompt to a new chat with the default agent.",
-      "loadFailed": "Could not load this scheduled task.",
+      "loadFailed": "Could not load this automation.",
       "save": "Save",
       "saveAndRun": "Save and run now",
       "errors": {
@@ -17330,10 +17777,10 @@
         "tooLong": "Use {max, number} characters or fewer."
       },
       "toasts": {
-        "created": "Scheduled task created.",
-        "createdAndRun": "Scheduled task created. The first run started.",
-        "updated": "Scheduled task updated.",
-        "saveFailed": "Could not save the scheduled task."
+        "created": "Automation created.",
+        "createdAndRun": "Automation created. The first run started.",
+        "updated": "Automation updated.",
+        "saveFailed": "Could not save the automation."
       },
       "fields": {
         "name": {
@@ -17348,9 +17795,9 @@
         "schedule": {
           "label": "Schedule",
           "timeZone": "Time zone: {timeZone}",
-          "timeZoneChange": "This task runs in {taskTimeZone}. A save changes it to your time zone, {timeZone}.",
+          "timeZoneChange": "This automation runs in {taskTimeZone}. A save changes it to your time zone, {timeZone}.",
           "readOnly": "The editor cannot show this schedule. A save keeps it.",
-          "completed": "This task is completed. Its schedule has no more runs.",
+          "completed": "This automation is completed. Its schedule has no more runs.",
           "nextRuns": "Next runs in {timeZone}: {runs}"
         }
       }
@@ -17359,24 +17806,24 @@
       "title": "Scheduled run of {task}",
       "inFlight": "{status, select, AWAITING_APPROVAL {This run waits for you below.} other {This run is in progress.}}",
       "startedAt": "Started {time}",
-      "viewTask": "View task"
+      "viewTask": "View automation"
     },
     "home": {
-      "title": "Scheduled",
-      "explore": "Explore Tasks",
-      "search": "Search tasks",
-      "empty": "tasks",
+      "title": "Automations",
+      "explore": "Explore Automations",
+      "search": "Search automations",
+      "empty": "automations",
       "sections": {
-        "mine": "Your Tasks",
+        "mine": "Your Automations",
         "suggested": "Suggested"
       },
       "row": {
         "nextRun": "{schedule} · Next run {time}",
         "suggestion": "{schedule} · {description}"
       },
-      "sidebarTitle": "Tasks",
-      "noTasks": "No scheduled tasks",
-      "loadFailed": "Could not load your tasks.",
+      "sidebarTitle": "Automations",
+      "noTasks": "No automations",
+      "loadFailed": "Could not load your automations.",
       "retry": "Try again"
     },
     "templates": {
@@ -17461,8 +17908,8 @@
     },
     "approval": {
       "headline": {
-        "create": "Create scheduled task",
-        "resume": "Resume scheduled task"
+        "create": "Create automation",
+        "resume": "Resume automation"
       },
       "scheduleLine": "{schedule} · {timeZone}",
       "resumeLine": "{name} · {schedule} · {timeZone}",
@@ -17470,7 +17917,7 @@
         "count": "{count, plural, one {# integration} other {# integrations}}",
         "countNeedsSignIn": "{count, plural, one {# integration, needs sign-in} other {# integrations, some need sign-in}}",
         "loadFailed": "Could not load the integrations",
-        "removeHint": "{count, plural, one {This task can use # integration.} other {This task can use # integrations.}} Remove any it doesn't need from the task page."
+        "removeHint": "{count, plural, one {This automation can use # integration.} other {This automation can use # integrations.}} Remove any it doesn't need from the automation page."
       },
       "skills": {
         "count": "{count, plural, one {# skill} other {# skills}}",
@@ -17479,43 +17926,37 @@
       "approve": {
         "create": {
           "button": "Create",
-          "ariaLabel": "Create this scheduled task"
+          "ariaLabel": "Create this automation"
         },
         "resume": {
           "button": "Resume",
-          "ariaLabel": "Resume this scheduled task"
+          "ariaLabel": "Resume this automation"
         }
       },
-      "openTask": "Open task"
+      "openTask": "Open automation",
+      "title": {
+        "create": "{requester} wants to create an automation",
+        "resume": "{requester} wants to resume an automation"
+      }
     },
     "integrationProblems": {
       "kind": {
         "needs_sign_in": "{name} needs sign-in.",
         "needs_admin": "{name} needs an admin to reconnect it.",
-        "disabled": "An admin turned off {name}.",
         "no_access": "{name} is no longer available to you.",
         "removed": "{name} was deleted."
       },
-      "title": {
-        "waits": "A run that uses these integrations waits until they work",
-        "without": "Runs go on without these integrations"
-      },
-      "fix": "Fix in editor",
-      "removeFromTask": "Remove from task",
-      "removeLabel": "Remove {name} from this task",
+      "removeFromTask": "Remove from automation",
+      "removeLabel": "Remove {name} from this automation",
       "removeFailed": "Could not remove. Try again."
     },
     "connectIntegrations": {
       "title": "Connect an Integration",
-      "description": "Turn on or sign in to an integration. It is added to this task, and your edits stay.",
+      "description": "Turn on or sign in to an integration. It is added to this automation, and your edits stay.",
       "loading": "Loading integrations…",
       "empty": "No other integrations are available to connect.",
       "browse": "Browse all in Customize",
       "done": "Done",
-      "turnOn": "Turn on",
-      "turnOnLabel": "Turn on {name}",
-      "turnOnFailed": "Could not turn on {name}.",
-      "askAdmin": "Ask your admin",
       "state": {
         "off": "Off in Customize",
         "signIn": "Needs sign-in"
@@ -17568,7 +18009,7 @@
   "actionPolicies": {
     "appTitle": "{name} Approval settings",
     "title": "Approval settings",
-    "taskDescription": "Choose the integrations this task can use and how each action runs. Changes apply only to this task.",
+    "taskDescription": "Choose the integrations this automation can use and how each action runs. Changes apply only to this automation.",
     "userManagement": "Let users manage approval settings",
     "userManagementDescription": "Users can change approval settings for available actions.",
     "loading": "Loading approval settings…",
@@ -17577,26 +18018,24 @@
     "saving": "Saving…",
     "cancel": "Cancel",
     "emptyActions": "No known actions. Unknown actions require approval.",
-    "agentPermissionRequired": "This run stopped because an action needed approval. Review approval settings, then run the task again.",
-    "enableAppForTask": "Enable {app} for this task",
-    "disabledForTask": "Disabled for this task",
+    "agentPermissionRequired": "This run stopped because an action needed approval. Review approval settings, then run the automation again.",
+    "enableAppForTask": "Enable {app} for this automation",
+    "disabledForTask": "Disabled for this automation",
     "taskAppsTitle": "Integrations",
     "taskAccessTitle": "Integration Access",
-    "noEnabledApps": "No integrations turned on for this task.",
+    "noEnabledApps": "No integrations turned on for this automation.",
     "actionPolicies": "Approval settings",
-    "taskModalDescription": "Changes apply when you save the task. Workspace restrictions always apply.",
+    "taskModalDescription": "Changes apply when you save the automation. Workspace restrictions always apply.",
     "searchActions": "Search actions",
-    "setPermissions": "Set permissions",
     "applyMatching": "{count} matching editable actions",
     "close": "Close",
     "saveChanges": "Save changes",
     "resetDefaults": "Reset to integration settings",
     "needsSignIn": "{name} needs sign-in.",
-    "taskPolicyCounts": "{allow} allow · {auto} auto · {ask} ask · {blocked} blocked",
+    "taskPolicyCounts": "{allow} allow · {ask} ask · {blocked} blocked",
     "actionSetting": "Setting for {action}",
     "lockedAllow": "Workspace settings apply to this action, so Allow has no effect.",
-    "lockedAuto": "Workspace settings apply to this action, so Auto has no effect.",
-    "newTaskIntegrationsDescription": "Choose the connected integrations this task can use. Each action uses your integration setting until you change it.",
+    "newTaskIntegrationsDescription": "Choose the connected integrations this automation can use. Each action uses your integration setting until you change it.",
     "emptyIntegrations": "You have no connected integrations.",
     "notRunnable": "{name} cannot run now. A run that uses it waits until it works.",
     "moreIntegrations": {
@@ -17609,6 +18048,6 @@
       "write": "Write"
     },
     "adminBlocked": "{count, plural, one {# action is blocked by your admin.} other {# actions are blocked by your admin.}}",
-    "taskPolicyCountsOffInChats": "{allow} allow · {auto} auto · {ask} ask · {blocked} blocked · off in your chats"
+    "taskPolicyCountsOffInChats": "{allow} allow · {ask} ask · {blocked} blocked · off in your chats"
   }
 }

@@ -138,3 +138,20 @@ describe("Collapsible parts", () => {
     expect(screen.queryByText("Body")).not.toBeInTheDocument();
   });
 });
+
+describe("Collapsible title font", () => {
+  it("uses main-content-emphasis by default and the font that the caller sets", () => {
+    const { rerender } = render(
+      <Collapsible title="Advanced">Body</Collapsible>
+    );
+    expect(screen.getByText("Advanced")).toHaveClass(
+      "font-main-content-emphasis"
+    );
+    rerender(
+      <Collapsible title="Advanced" font="main-ui-action">
+        Body
+      </Collapsible>
+    );
+    expect(screen.getByText("Advanced")).toHaveClass("font-main-ui-action");
+  });
+});

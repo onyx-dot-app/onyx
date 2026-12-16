@@ -135,6 +135,8 @@ function InputMessage({ error, warning, fieldName }: InputMessageProps) {
 
 interface VerticalProps extends InputLayoutProps {
   subDescription?: string | RichStr;
+  /** A small muted title, as on a row that shows a saved value. */
+  mutedTitle?: boolean;
   /**
    * Content at the right of the title row. Text or markdown renders as
    * secondary text; any other node renders as given, e.g. a button.
@@ -149,6 +151,7 @@ function Vertical({
   ref,
   children,
   subDescription,
+  mutedTitle = false,
   rightChildren,
   title,
   tag,
@@ -162,9 +165,12 @@ function Vertical({
   const fieldName =
     typeof withLabelProp === "string" ? withLabelProp : undefined;
 
+  const titleFont = mutedTitle ? "secondary-body" : "main-ui-action";
+  const titleColor = mutedTitle ? "text-03" : undefined;
   const titleRow = rightChildren ? (
     <ContentAction
-      font="main-ui-action"
+      font={titleFont}
+      titleColor={titleColor}
       title={title}
       description={description}
       suffix={suffix}
@@ -184,7 +190,8 @@ function Vertical({
     />
   ) : (
     <Content
-      font="main-ui-action"
+      font={titleFont}
+      titleColor={titleColor}
       title={title}
       description={description}
       suffix={suffix}

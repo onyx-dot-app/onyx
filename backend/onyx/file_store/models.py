@@ -67,6 +67,8 @@ class ChatFileType(str, Enum):
     # Plain text only contain the text
     PLAIN_TEXT = "plain_text"
     TABULAR = "tabular"
+    # A tool output file with no text, such as audio: no reader decodes it.
+    BINARY = "binary"
 
     def is_text_file(self) -> bool:
         return self in (
@@ -89,6 +91,9 @@ class FileDescriptor(TypedDict):
     type: ChatFileType
     name: NotRequired[str | None]
     user_file_id: NotRequired[str | None]
+    # A file that a tool returned, on the assistant message of its turn. Its
+    # text is in the saved tool result, so it is never an attachment.
+    tool_output: NotRequired[bool]
 
 
 class UserFileMetadata(BaseModel):
@@ -303,6 +308,7 @@ class PendingPresignedUpload(BaseModel):
 
 class SessionFileSource(str, Enum):
     CHAT = "chat"
+    TOOL = "tool"
     PROJECT = "project"
     AGENT = "agent"
 

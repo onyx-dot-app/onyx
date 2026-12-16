@@ -24,20 +24,23 @@ import { formatDurationSeconds } from "@opal/time";
 import {
   useChatSessionStore,
   useCurrentChatState,
-  useCurrentMessageTree,
   useRightPanelShown,
 } from "@/app/app/stores/useChatSessionStore";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { useKeptPageShown } from "@opal/navigation";
 import { openPublishedFileInChat } from "@/sections/chat/ChatRightPanel";
-import { useChatSubagents, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  useChatSubagents,
+  usePublishedFiles,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import {
   SubagentLinksContext,
   useSubagentNavigation,
 } from "@/lib/chat/subagents";
 import {
-  readWaitingToolRequests,
   useToolRequestUi,
+  type WaitingToolRequest,
 } from "@/lib/chat/toolApprovals";
 import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
@@ -104,7 +107,8 @@ const NEW_RUN_WINDOW_MS = 10_000;
 
 interface AgentRowProps {
   agent: ChatSubagent;
-  onStop: (agentId: string) => Promise<void>;
+  /** Without it, the row has no Stop: a reader of a shared chat. */
+  onStop?: (agentId: string) => Promise<void>;
 }
 
 /**
@@ -159,25 +163,27 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
                 )}
               </div>
             </Hoverable.Item>
-            <div className="absolute end-0 top-1/2 -translate-y-1/2">
-              <Hoverable.Item
-                group="chatActivityAgent"
-                variant="appear-on-hover"
-              >
-                <Button
-                  icon={FilledSquare}
-                  variant="danger"
-                  prominence="tertiary"
-                  size="xs"
-                  tooltip={t("stopTooltip")}
-                  aria-label={t("stop", { name })}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void onStop(agent.id);
-                  }}
-                />
-              </Hoverable.Item>
-            </div>
+            {onStop && (
+              <div className="absolute end-0 top-1/2 -translate-y-1/2">
+                <Hoverable.Item
+                  group="chatActivityAgent"
+                  variant="appear-on-hover"
+                >
+                  <Button
+                    icon={FilledSquare}
+                    variant="danger"
+                    prominence="tertiary"
+                    size="xs"
+                    tooltip={t("stopTooltip")}
+                    aria-label={t("stop", { name })}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void onStop(agent.id);
+                    }}
+                  />
+                </Hoverable.Item>
+              </div>
+            )}
           </div>
         )
       }
@@ -195,7 +201,12 @@ interface ChatActivityProps {
   // Lists the published files, each of which opens in the chat's output
   // panel; a page without that panel, such as the extension's, leaves them out
   showFiles?: boolean;
+  // A shared chat, for a reader: its agents only. The requests, files and
+  // Chrome that the card reads otherwise are the reader's own chat's.
+  shared?: boolean;
 }
+
+const NO_WAITING: WaitingToolRequest[] = [];
 
 const NO_FILES: PublishedFile[] = [];
 
@@ -213,35 +224,26 @@ const NO_FILES: PublishedFile[] = [];
 export default function ChatActivity({
   sessionId,
   showFiles = true,
+  shared = false,
 }: ChatActivityProps) {
   const t = useTranslations("chat.activity");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
-  const tree = useCurrentMessageTree();
-  // Requests that this client already decided or answered leave at once, as
-  // their cards do, before the server's resolution arrives
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
-  const waiting = useMemo(
-    () =>
-      (tree ? readWaitingToolRequests(tree) : []).filter((item) =>
-        item.kind === "approval"
-          ? (localStatuses.get(item.request.approval_id) ?? "pending") ===
-            "pending"
-          : (localAnswers.get(item.request.question_request_id)?.kind ??
-              "pending") === "pending"
-      ),
-    [tree, localStatuses, localAnswers]
-  );
+  const ownWaiting = useWaitingToolRequests();
+  const waiting = shared ? NO_WAITING : ownWaiting;
   const { agents, loaded, stopAgent } = useChatSubagents(sessionId);
   const publishedFiles = usePublishedFiles("current");
-  const files = showFiles ? publishedFiles : NO_FILES;
+  const files = showFiles && !shared ? publishedFiles : NO_FILES;
   const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
   const [showFinished, setShowFinished] = useState(false);
   const finishedAgents = agents.filter(isFinished);
   const liveAgents = agents.filter((agent) => !isFinished(agent));
   const agentRow = (agent: ChatSubagent) => (
-    <AgentRow key={agent.id} agent={agent} onStop={stopAgent} />
+    <AgentRow
+      key={agent.id}
+      agent={agent}
+      onStop={shared ? undefined : stopAgent}
+    />
   );
   // Agents that start while the chat shows open the card, once per run of
   // agents. In the first list, only runs that started just before the card
@@ -274,7 +276,7 @@ export default function ChatActivity({
     (useSettings().chrome_browser_available ?? false) && !incognito;
   const replying = useCurrentChatState() !== "input";
   const chrome = useChromeBrowserState(
-    chromeAvailable ? sessionId : null,
+    chromeAvailable && !shared ? sessionId : null,
     replying
   );
   // A refusal (4xx other than 429) ends the access; a transient failure
