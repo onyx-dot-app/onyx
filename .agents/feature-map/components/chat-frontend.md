@@ -1832,28 +1832,25 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     ([[#packet-list-append-only]]).
 
 15. `scroll-follow-intent` **The user's input sets the scroll mode; layout keeps it.**
-    `lib/chatScroll/components/ChatScrollContainer.tsx` is in one of three
-    modes: `following` keeps to the end as content grows; `reading` never moves
-    (native scroll anchoring keeps the content still); `gliding` is its own
-    smooth scroll to the end (a send, the button), which ends on `scrollend` or
-    a timeout. A scroll event is the user's only within 600ms of scroll input
-    (wheel, touch, scroll keys, a focus move into the view), or while a pointer
-    is held on the view; each such move restarts the 600ms, so a fling stays the
-    user's while it moves. Then the position sets the mode. A glide ignores
-    input from before it started, and a send's glide stops at the user message
-    of a turn taller than the view, which then reads. A move that keeps the
-    distance from the end is native anchoring, not the user, even with a
-    pointer held. Any other move is layout (Firefox clamps the
-    position while content briefly shrinks, anchoring adjusts, a glide runs),
-    and only a `following` view reacts, by returning to the end. The one
-    exception: with auto-scroll off while a reply runs, growth that leaves the
-    end makes the view `reading`, so a later resume never jumps. A change of
-    the chat's width, such as the right panel opening or resizing, reflows the
-    rows; a `following` view then keeps to the end also with auto-scroll off. The
-    typewriter's drain is a pause (`pauseFollowing`), and the view catches up
-    when it ends. Do not write `scrollTop` while the user scrolls: a following
-    view catches up once the input settles. Keep native scroll anchoring on: a
-    script write stops a trackpad fling.
+    `lib/chatScroll/components/ChatScrollContainer.tsx` attaches one
+    `lib/chatScroll/scrollController.ts` per session. The controller owns
+    three modes. In `following`, it keeps the view at the end as content
+    grows. In `reading`, native anchoring keeps a row in place. Where the
+    browser lacks anchoring, `WindowedRow` reports changes above the view
+    to the controller. In `gliding`, an explicit send or jump runs
+    `@opal/utils:smoothScroll`. Input aborts the glide. A send to a turn
+    taller than the view stops at the user message and enters `reading`.
+    `lib/chatScroll/scrollInput.ts` tracks wheel, touch, scroll keys, focus and pointer
+    input through momentum until `scrollend`, with an idle fallback.
+    The chat must move before input changes following. A move away from
+    the end releases following. Returning to the end resumes it. Allow
+    less than one pixel for rounding. The jump button has its own threshold.
+    A layout clamp or native anchor adjustment preserves the mode.
+    `lib/chatScroll/scrollGeometry.ts` observes content and viewport changes. The
+    controller's `reconcile` defers corrections during input. With
+    auto-scroll off, growth that leaves the end switches to `reading`.
+    A width change still keeps a following view at the end. A typewriter
+    drain (`pauseFollowing`) only pauses following until the drain ends.
     **Opening a card reveals it.** When the user opens a run card, or a step
     outside one (a hoisted step),
     `lib/chatScroll/hooks.ts:useRevealOnOpen` starts the action from the

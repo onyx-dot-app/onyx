@@ -1,0 +1,97 @@
+const BUTTON_THRESHOLD_PX = 32;
+export const TURN_TOP_OFFSET_PX = 16;
+
+export function measure(view: HTMLElement) {
+  const end = Math.max(0, view.scrollHeight - view.clientHeight);
+  // Safari can report positions outside the scroll range during overscroll.
+  const top = Math.max(0, Math.min(end, view.scrollTop));
+  return { top, end, gap: end - top };
+}
+
+// scrollTop is fractional, but the two heights are rounded.
+export function atEnd(position: ReturnType<typeof measure>) {
+  return position.gap < 1;
+}
+
+export function footerHeight(content: HTMLElement): number {
+  let height = 0;
+  for (
+    let footer = content.nextElementSibling;
+    footer;
+    footer = footer.nextElementSibling
+  ) {
+    height += footer.getBoundingClientRect().height;
+  }
+  return height;
+}
+
+// The button ignores empty space at the end of the last turn. Following
+// uses the full scroll range, including that space.
+export function showJumpButton(
+  view: HTMLElement,
+  content: HTMLElement,
+  turn: Element | null
+) {
+  const row = turn?.lastElementChild;
+  const unfilled =
+    turn && row instanceof HTMLElement
+      ? Math.max(
+          0,
+          turn.getBoundingClientRect().bottom -
+            row.getBoundingClientRect().bottom
+        )
+      : 0;
+  const contentEnd = content.getBoundingClientRect().bottom - unfilled;
+  const viewportEnd =
+    view.getBoundingClientRect().bottom - footerHeight(content);
+  return contentEnd - viewportEnd > BUTTON_THRESHOLD_PX;
+}
+
+export function observeChatLayout(
+  view: HTMLElement,
+  content: HTMLElement,
+  onLayout: () => void
+) {
+  // A streamed row can outgrow the composer while the turn's min-height
+  // still keeps the wrapper the same size.
+  const observer = new ResizeObserver(onLayout);
+  observer.observe(view);
+  observer.observe(content);
+  let tracked = new Set<Element>();
+  let dirty = true;
+  let turn: Element | null = null;
+  // Streaming can mutate a subtree many times before the next frame.
+  // Refresh subscriptions once when the controller measures the view.
+  const latestTurn = () => {
+    if (!dirty) return turn;
+    dirty = false;
+    const turns = content.querySelectorAll("[data-chat-turn]");
+    turn = turns.item(turns.length - 1);
+    const next = new Set<Element>(Array.from(turn?.children ?? []));
+    for (
+      let footer = content.nextElementSibling;
+      footer;
+      footer = footer.nextElementSibling
+    ) {
+      next.add(footer);
+    }
+    for (const element of tracked)
+      if (!next.has(element)) observer.unobserve(element);
+    for (const element of next)
+      if (!tracked.has(element)) observer.observe(element);
+    tracked = next;
+    return turn;
+  };
+  const mutations = new MutationObserver(() => {
+    dirty = true;
+    onLayout();
+  });
+  mutations.observe(view, { childList: true, subtree: true });
+  return {
+    latestTurn,
+    dispose() {
+      mutations.disconnect();
+      observer.disconnect();
+    },
+  };
+}

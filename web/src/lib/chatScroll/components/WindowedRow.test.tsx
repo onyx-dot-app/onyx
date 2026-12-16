@@ -68,6 +68,7 @@ function Chat({ root }: { root: HTMLDivElement }) {
       contentWrapperRef={contentWrapperRef}
       prepareReveal={() => undefined}
       releaseFollowing={() => {}}
+      adjustAnchor={() => {}}
     >
       <WindowedRow id="message-1" initiallyMounted heightCache={new Map()}>
         First message

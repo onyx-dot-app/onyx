@@ -59,6 +59,7 @@ export default function WindowedRow({
   const scrollContainer = useOptionalScrollContainer();
   const dynamicConversations = useContext(DynamicConversationsContext);
   const scrollContainerRef = scrollContainer?.scrollContainerRef;
+  const adjustAnchor = scrollContainer?.adjustAnchor;
   const observeNearViewport = scrollContainer?.observeNearViewport;
   const rowRef = useRef<HTMLDivElement>(null);
   const hasFocusRef = useRef(false);
@@ -104,19 +105,14 @@ export default function WindowedRow({
       heightCache.set(id, height);
       if (delta === 0 || nativeAnchoring) return;
 
-      // At the end of the scroll range, the browser has already clamped the
-      // position by the amount the content shrank.
-      const atEnd = root.scrollTop >= root.scrollHeight - root.clientHeight - 1;
-      if (delta < 0 && atEnd) return;
-
       const previousBottom = row.getBoundingClientRect().bottom - delta;
       if (previousBottom <= root.getBoundingClientRect().top) {
-        root.scrollTop += delta;
+        adjustAnchor?.(delta);
       }
     });
     observer.observe(row);
     return () => observer.disconnect();
-  }, [scrollContainerRef, heightCache, id]);
+  }, [scrollContainerRef, adjustAnchor, heightCache, id]);
 
   return (
     <div
