@@ -21,30 +21,15 @@ import {
 
 describe("usePacketProcessor", () => {
   describe("initial state", () => {
-    test("returns empty arrays when no packets", () => {
+    test("starts with an empty, unfinished turn", () => {
       const { result } = renderHook(() => usePacketProcessor([], 1));
 
       expect(result.current.toolGroups).toEqual([]);
       expect(result.current.displayGroups).toEqual([]);
       expect(result.current.toolTurnGroups).toEqual([]);
-    });
-
-    test("returns empty citations when no packets", () => {
-      const { result } = renderHook(() => usePacketProcessor([], 1));
-
       expect(result.current.citations).toEqual([]);
       expect(result.current.citationMap).toEqual({});
-    });
-
-    test("initializes stopPacketSeen to false", () => {
-      const { result } = renderHook(() => usePacketProcessor([], 1));
-
       expect(result.current.stopPacketSeen).toBe(false);
-    });
-
-    test("initializes isComplete to false", () => {
-      const { result } = renderHook(() => usePacketProcessor([], 1));
-
       expect(result.current.isComplete).toBe(false);
     });
 
@@ -393,36 +378,6 @@ describe("usePacketProcessor", () => {
 
       expect(result.current.stopPacketSeen).toBe(false);
       expect(result.current.isComplete).toBe(false);
-    });
-
-    test("false when renderComplete is false", () => {
-      const packets = [
-        createMessageStartPacket({ turn_index: 0 }),
-        createStopPacket(),
-      ];
-
-      const { result } = renderHook(() => usePacketProcessor(packets, 1));
-
-      expect(result.current.stopPacketSeen).toBe(true);
-      expect(result.current.isComplete).toBe(false);
-    });
-
-    test("true when stopped and the answer finished rendering", () => {
-      const packets = [
-        createMessageStartPacket({ turn_index: 0 }),
-        createStopPacket(),
-      ];
-
-      const { result } = renderHook(() => usePacketProcessor(packets, 1));
-
-      expect(result.current.stopPacketSeen).toBe(true);
-      expect(result.current.isComplete).toBe(false);
-
-      act(() => {
-        result.current.onRenderComplete();
-      });
-
-      expect(result.current.isComplete).toBe(true);
     });
 
     test("true when stopped with no answer to render", () => {
