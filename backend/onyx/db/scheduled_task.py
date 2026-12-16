@@ -12,7 +12,7 @@ that claimed the task so concurrent beat ticks don't double-fire.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -30,10 +30,12 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.engine.cursor import CursorResult
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
+from onyx.db.chat import get_selected_branch
+from onyx.db.chat_connections import follow_up_due, unmet_needs
 from onyx.db.chat_response import waiting_approval_reply_ids
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
@@ -67,6 +69,7 @@ from onyx.scheduled_tasks.schedule import (
     validate_rrule,
 )
 from onyx.tools.models import IntegrationLinkConfiguration
+from onyx.tools.tool_implementations.question.models import ConnectTarget
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -436,6 +439,7 @@ def mark_run_status(
     skip_reason: ScheduledTaskSkipReason | None = None,
     error_class: ScheduledTaskErrorClass | None = None,
     error_detail: str | None = None,
+    missing_integration_ids: list[int] | None = None,
     summary: str | None = None,
     started_at: datetime | None = None,
     clear_chat_session: bool = False,
@@ -484,6 +488,8 @@ def mark_run_status(
         run.error_class = error_class
     if error_detail is not None:
         run.error_detail = error_detail
+    if missing_integration_ids is not None:
+        run.missing_integration_ids = missing_integration_ids
     if summary is not None:
         run.summary = summary
     if started_at is not None:
@@ -787,16 +793,29 @@ def missing_chat_session_ids(
 
 
 def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage | None:
-    """The response to the task prompt: the first response of the run's chat.
-    Follow-up messages of the owner come after it."""
-    return db_session.scalar(
+    """The run's latest response: the response to the task prompt, or a
+    hidden follow-up of it, such as the turn that a Connect answer on the
+    run's connect card starts. Follow-up messages of the owner come after
+    the prompt's response and are not the run's."""
+    question = aliased(ChatMessage)
+    responses = (
         select(ChatMessage)
+        .join(question, question.id == ChatMessage.parent_message_id)
         .where(
             ChatMessage.chat_session_id == chat_session_id,
             ChatMessage.message_type == MessageType.ASSISTANT,
             ChatMessage.response_status.is_not(None),
         )
-        .order_by(ChatMessage.id)
+    )
+    first = responses.with_only_columns(func.min(ChatMessage.id)).scalar_subquery()
+    return db_session.scalar(
+        responses.where(
+            or_(
+                ChatMessage.id == first,
+                question.message_type == MessageType.AGENT_RESULTS,
+            )
+        )
+        .order_by(ChatMessage.id.desc())
         .limit(1)
         # The response changes in other sessions; never decide on a stale copy.
         .execution_options(populate_existing=True)
@@ -906,10 +925,13 @@ def sync_chat_run__no_commit(
     db_session: Session, run: ScheduledTaskRun
 ) -> ScheduledTaskRunStatus | None:
     """Give an in-flight run the status of its chat response, and notify the
-    owner when it fails or waits for approval. A wait at a connect card fails
-    the run. The response is the source of truth; this converges whenever and
-    however often it runs. Returns the new status, or None when nothing
-    changed."""
+    owner when it fails or waits for approval. The response is the source of
+    truth; this converges whenever and however often it runs. A response
+    that ends while an app that the task needs is not connected (a needed
+    card that is open or answered Not now) fails the run, which records
+    those integrations (`missing_integration_ids`). A run stays in flight
+    while a Connect answer starts its chat's follow-up turn.
+    Returns the new status, or None when nothing changed."""
     # Lock and refresh the run first: the executor or another tick may have
     # moved it since the caller read it.
     run = get_run(db_session=db_session, run_id=run.id, for_update=True)
@@ -920,6 +942,20 @@ def sync_chat_run__no_commit(
         or response.response_status is None
     ):
         return None
+    if (
+        response.response_status.is_terminal
+        and _answered_recently(db_session, run.chat_session_id)
+        and (selected := get_selected_branch(db_session, run.chat_session_id)[0])
+        is not None
+        and selected.response_status is not None
+        and selected.response_status.is_terminal
+        and follow_up_due(db_session, selected.id)
+    ):
+        # A Connect answer starts the chat's follow-up turn under the chat's
+        # selected response, also after the owner's own turns; it becomes
+        # the run's response. A follow-up that never starts (for example
+        # over the usage limit) lets the run end after the grace.
+        return None
     failure = response.response_failure
     timed_out = failure is not None and failure.kind is RunFailureKind.DEADLINE
     status = (
@@ -927,9 +963,9 @@ def sync_chat_run__no_commit(
         if timed_out
         else _RUN_STATUS_BY_RESPONSE_STATUS[response.response_status]
     )
-    needed: list[str] = []
-    if status == ScheduledTaskRunStatus.AWAITING_APPROVAL and (
-        needed := connect_wait_names(db_session, run.chat_session_id)
+    needed: list[ConnectTarget] = []
+    if status == ScheduledTaskRunStatus.SUCCEEDED and (
+        needed := unmet_needs(db_session, run.chat_session_id)
     ):
         status = ScheduledTaskRunStatus.FAILED
     elif (
@@ -965,8 +1001,15 @@ def sync_chat_run__no_commit(
             if status == ScheduledTaskRunStatus.CANCELLED
             else None
         ),
+        missing_integration_ids=[
+            target.integration_id
+            for target in needed
+            if target.integration_id is not None
+        ]
+        if needed
+        else None,
         error_detail=(
-            ", ".join(needed)
+            ", ".join(dict.fromkeys(target.name for target in needed))
             if needed
             else failure.message[:ERROR_DETAIL_MAX_CHARS]
             if failure is not None and status == ScheduledTaskRunStatus.FAILED
@@ -1005,9 +1048,13 @@ def _answered_recently(db_session: Session, chat_session_id: UUID) -> bool:
 
 
 def resume_needs_integration_run__no_commit(
-    db_session: Session, chat_session_id: UUID
+    db_session: Session, chat_session_id: UUID, works: Callable[[int], bool]
 ) -> None:
-    """An answer to its connect card puts a run that failed on it in flight.
+    """A Connect answer in its chat puts a run that failed as needing an
+    integration in flight once each integration that it recorded works for
+    the owner (`works`); the connection starts the run chat's follow-up turn,
+    and the record clears. A run of an earlier version, which recorded none,
+    resumes on any Connect answer.
 
     Raises OnyxError(INVALID_INPUT) while another run of the task is in
     flight: the card shows the message and stays open. A 409 would close it."""
@@ -1024,8 +1071,10 @@ def resume_needs_integration_run__no_commit(
         run is None
         or run.status != ScheduledTaskRunStatus.FAILED
         or run.error_class != ScheduledTaskErrorClass.NEEDS_INTEGRATION
-        # Another connect card of the response still holds it.
-        or connect_wait_names(db_session, chat_session_id)
+        or (
+            run.missing_integration_ids is not None
+            and not all(works(i) for i in run.missing_integration_ids)
+        )
     ):
         return
     db_session.execute(
@@ -1051,6 +1100,7 @@ def resume_needs_integration_run__no_commit(
     run.finished_at = None
     run.error_class = None
     run.error_detail = None
+    run.missing_integration_ids = None
     dismiss_notifications_by_data_value(
         NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN,
         "run_id",
@@ -1058,28 +1108,6 @@ def resume_needs_integration_run__no_commit(
         db_session,
     )
     db_session.flush()
-
-
-def connect_wait_names(db_session: Session, chat_session_id: UUID) -> list[str]:
-    """The integrations that the chat's response waits for the owner to
-    connect, by name."""
-    names: list[str] = []
-    for questions in db_session.scalars(
-        select(QuestionRequest.questions).where(
-            QuestionRequest.chat_session_id == chat_session_id,
-            QuestionRequest.outcome.is_(None),
-            # Only a connect request has a connect target; the model's own
-            # questions can use any id.
-            QuestionRequest.questions.contains([{"connect": {}}]),
-        )
-    ):
-        for question in questions:
-            connect = question.get("connect")
-            if isinstance(connect, dict) and isinstance(
-                name := connect.get("name"), str
-            ):
-                names.append(name)
-    return names
 
 
 def get_run_of_chat_session(

@@ -123,6 +123,7 @@ from onyx.db.enums import (
     record_mode_persists_content,
 )
 from onyx.db.memory import get_memories
+from onyx.db.model_configuration import fetch_model_configuration_by_id
 from onyx.db.models import ChatSession, User
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
@@ -147,6 +148,7 @@ from onyx.llm.factory import (
 from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.override_models import LLMOverride
+from onyx.llm.well_known_providers.llm_provider_options import starter_display_name
 from onyx.microvm.availability import (
     browser_tools_available,
     sandbox_tools_available,
@@ -187,7 +189,7 @@ from onyx.server.usage_limits import (
     check_usage_and_raise,
     limited_user_id,
 )
-from onyx.skills.built_in import built_in_agent_definitions
+from onyx.skills.built_in import BUILT_IN_SKILLS, built_in_agent_definitions
 from onyx.skills.chat import (
     accept_picks,
     picks_deep_research,
@@ -289,11 +291,24 @@ def _select_models(
             custom_config=llm.config.custom_config,
         )
         check_model_spend_limits(user, llm.config.model_configuration_id)
-        display_name = llm.config.model_name
-        if override is not None:
-            display_name = (
-                override.display_name or override.model_version or display_name
+        # The name that the model picker shows, also for a turn whose
+        # override names none, such as a turn that the server starts.
+        configuration = fetch_model_configuration_by_id(
+            db_session, llm.config.model_configuration_id
+        )
+        display_name = (
+            (override.display_name if override is not None else None)
+            or (
+                configuration.display_name
+                or starter_display_name(
+                    configuration.llm_provider.provider, configuration.name
+                )
+                if configuration is not None
+                else None
             )
+            or (override.model_version if override is not None else None)
+            or llm.config.model_name
+        )
         selected_models.append((llm, display_name))
     return selected_models
 
@@ -853,6 +868,12 @@ def prepare_chat_turn(
                 and len(selected_models) == 1
                 and not scheduled_run_chat
             )
+            # The connector directory functions show cards for a person to
+            # act on: a signed-in user's interactive chat gets them, and so
+            # does the chat of a scheduled run, whose owner connects later.
+            connector_tools = (
+                not user.is_anonymous and approval_mode == ApprovalMode.INTERACTIVE
+            )
             # The skill authoring tools change the user's skills: only the
             # owner's own turn gets them (as the sandbox tools), and the chat
             # of a scheduled run, which no person watches, does not. Chat
@@ -865,6 +886,9 @@ def prepare_chat_turn(
                 and has_global_permission(user, Permission.BASIC_ACCESS)
                 and request_token_allows(Permission.BASIC_ACCESS)
             )
+            # A built-in for one family's connector functions comes with each
+            # model run of that family (chat/execution.py), so the turn lists
+            # only the built-ins for every family.
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
@@ -1361,6 +1385,7 @@ def prepare_chat_turn(
             question_tool=question_tool,
             schedule_tools=schedule_tools,
             renders_rich_answers=renders_rich_answers,
+            connector_tools=connector_tools,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
             auto_name=auto_name,
@@ -1396,7 +1421,15 @@ def prepare_chat_turn(
             use_memories=use_memories,
             enable_memory_tool=enable_memory_tool,
             search_past_chats=preferences.search_past_chats,
-            has_chat_skills=bool(chat_skills),
+            has_chat_skills=bool(chat_skills)
+            or (
+                connector_tools
+                and any(
+                    definition.tool_family is llm.config.tool_family
+                    for definition in BUILT_IN_SKILLS.values()
+                    for llm, _ in selected_models
+                )
+            ),
             skill_authoring=skill_authoring,
             agent_definitions=built_in_agent_definitions(
                 skill.built_in_skill_id

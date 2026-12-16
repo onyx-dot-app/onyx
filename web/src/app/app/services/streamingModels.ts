@@ -1,7 +1,9 @@
 import { OnyxDocument } from "@/lib/search/types";
 import type { RecordedMention } from "@/lib/chat/types";
 import type {
+  ConnectTarget,
   ElicitationPrompt,
+  IntegrationConnected,
   ToolQuestionAnswer,
   ToolQuestionInput,
 } from "@onyx-ai/shared/api";
@@ -13,6 +15,7 @@ interface BaseObj {
 
 export enum PacketType {
   USER_MESSAGE = "user_message",
+  INTEGRATION_CONNECTED = "integration_connected",
   MESSAGE_START = "message_start",
   MESSAGE_DELTA = "message_delta",
   MESSAGE_END = "message_end",
@@ -129,6 +132,10 @@ export interface UserMessage extends BaseObj {
   message: string;
   mentions: RecordedMention[];
 }
+
+/** The user connected an app from a connect card, and the step after this
+ * packet read it: the agent learned of it there. */
+export type { IntegrationConnected };
 
 export interface MessageStart extends BaseObj {
   id: string;
@@ -914,13 +921,8 @@ export interface ToolQuestionOption {
   description: string;
 }
 
-/** The integration that a connect request asks the user to connect. */
-export interface ConnectTarget {
-  integration_id: number;
-  name: string;
-  /** Only an admin can make the integration usable: no sign-in button. */
-  needs_admin?: boolean;
-}
+/** The integration that a connect card offers. */
+export type { ConnectTarget };
 
 export interface ToolQuestion {
   id: string;
@@ -979,6 +981,7 @@ export type ToolQuestionObj = ToolQuestionRequest | ToolQuestionResolved;
 // Union type for all possible streaming objects
 export type ObjTypes =
   | UserMessage
+  | IntegrationConnected
   | ToolCallDebug
   | ChatObj
   | NewToolObj

@@ -120,6 +120,9 @@ class InputSource(str, Enum):
     HUMAN = "human"
     AGENT = "agent"
     AGENT_RESULT = "agent_result"
+    # The chat's agent tells its model that the user connected an
+    # integration from a connect card; only a step's inputs carry it.
+    CONNECTION = "connection"
 
 
 class InputMessageMetadata(BaseModel):

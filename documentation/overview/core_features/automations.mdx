@@ -113,13 +113,15 @@ If your admin set an action to **Blocked**, an automation cannot turn it on, and
 
 A run checks an integration only when it uses it. An integration that the run does not use does not stop the run.
 
-When a run uses an integration that does not work, the run stops with the **Failed** status. The run history says which integration to connect, and you get one Onyx notification. The next scheduled runs start as usual.
+When a run needs an integration that does not work, it shows a card for the integration above the message box of the run chat and finishes without it. The run then has the **Failed** status. The run history says which integration to connect, and you get one Onyx notification. The next scheduled runs start as usual.
 
-The run chat keeps a card that names the integration. You can finish the failed run from this card when no other run of the automation is in progress:
+You can finish the failed run from the card when no other run of the automation is in progress:
 
-- If you must sign in again, sign in from the card. The run continues and gets the status of its result.
-- If an admin must reconnect a shared key, turn the integration back on, or make it available to you again, the card has no sign-in. Ask your admin. When the integration works, select **Continue** on the card.
-- Select **Not now** to continue the run without the integration.
+- If you must sign in, sign in from the card. The run continues in the run chat and gets the status of its result.
+- If an admin must reconnect a shared key, turn the integration back on, or make it available to you again, the card has no sign-in. Ask your admin. When the integration works, select **Connect** on the card. The run continues.
+- Select **Not now** to close the card. The run stays **Failed**.
+
+If the run needs more than one integration, it continues after you connect all of them. Messages that you send in the run chat do not change the run.
 
 If a shared key stops working while the run calls the integration, the call fails, and the run goes on without the integration. The next run that uses the integration stops with the **Failed** status.
 
@@ -201,7 +203,7 @@ The header of an automation page has the gear icon, which edits the automation, 
   </Accordion>
 
   <Accordion title="A run failed">
-    Open the run chat. If the run history says to connect an integration, connect it from the card in the run chat. The run then continues. Otherwise, confirm that the required integrations are still connected and turned on for the automation, and that the prompt can finish in one chat turn. After you correct the automation, select **Run once**.
+    Open the run chat. If the run history says to connect an integration, sign in from the card above the message box of the run chat. The run then continues. Otherwise, confirm that the required integrations are still connected and turned on for the automation, and that the prompt can finish in one chat turn. After you correct the automation, select **Run once**.
   </Accordion>
 </AccordionGroup>
 

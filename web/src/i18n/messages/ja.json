@@ -13109,20 +13109,25 @@
             "disabled": "未実行: ポリシーによりブロック",
             "cancelled": "未実行: キャンセル"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "アプリを検索しています",
+            "doneUnnamed": "アプリを検索しました",
+            "failed": "アプリを検索できませんでした"
+          },
+          "noApps": "一致するアプリはありません。",
+          "state": {
+            "connected": "接続済み",
+            "not_connected": "未接続",
+            "not_available": "利用不可"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "接続を確認できませんでした。",
           "retry": "再試行"
-        },
-        "continue": {
-          "label": "続行"
-        },
-        "card": {
-          "title": "{requester} が {name} を接続しようとしています",
-          "description": "接続すると応答が続行されます。",
-          "adminDescription": "管理者が設定するか、有効にするか、アクセス権を付与する必要があります。その後ここで続行するか、「今はしない」を選択してください。"
         },
         "notNow": {
           "label": "今はしない"
@@ -13132,7 +13137,19 @@
           "connected": "{name} を接続しました",
           "notConnected": "{name} は接続されませんでした",
           "adminWaiting": "管理者が {name} を修正するのを待っています",
-          "adminConnected": "{name} が使えるようになりました"
+          "adminConnected": "{name} が使えるようになりました",
+          "dismissed": "{name} を接続しませんでした"
+        },
+        "offer": {
+          "title": "{requester} が {name} の接続を提案しています",
+          "description": "このチャットで使うには {name} を接続してください。決めている間も応答は続きます。",
+          "reconnectDescription": "このチャットで使うには {name} に再接続してください。決めている間も応答は続きます。",
+          "adminDescription": "{name} を利用できるように管理者に依頼してください。",
+          "manageDescription": "{name} はあなたが管理しています。設定で利用できるようにしてください。",
+          "manage": {
+            "label": "管理"
+          },
+          "scopesDescription": "{name} を再接続すると、次も使えるようになります: {scopes}。決めている間も応答は続きます。"
         }
       },
       "toolQuestion": {
@@ -17147,6 +17164,10 @@
         "connect": {
           "label": "接続",
           "ariaLabel": "{name} を接続"
+        },
+        "reconnect": {
+          "label": "再接続",
+          "ariaLabel": "{name} に再接続"
         },
         "disconnect": {
           "label": "接続を解除",

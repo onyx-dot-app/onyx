@@ -230,7 +230,14 @@ export default function ChatActivity({
   const format = useFormatter();
   const [open, setOpen] = useState(false);
   const ownWaiting = useWaitingToolRequests();
-  const waiting = shared ? NO_WAITING : ownWaiting;
+  // An app that the agent offers to connect waits only in the dock.
+  const waiting = useMemo(
+    () =>
+      shared
+        ? NO_WAITING
+        : ownWaiting.filter((item) => item.kind !== "connect"),
+    [shared, ownWaiting]
+  );
   const { agents, loaded, stopAgent } = useChatSubagents(sessionId);
   const publishedFiles = usePublishedFiles("current");
   const files = showFiles && !shared ? publishedFiles : NO_FILES;

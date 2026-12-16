@@ -46,6 +46,12 @@ import {
   isBrowserToolPacket,
 } from "@/lib/timeline/chat/renderers/sandbox/BrowserToolRenderer";
 import {
+  ConnectorToolRenderer,
+  IntegrationConnectedRenderer,
+  isConnectorToolPacket,
+  isIntegrationConnectedPacket,
+} from "@/lib/timeline/chat/renderers/connectors/ConnectorToolRenderer";
+import {
   isScheduleToolPacket,
   ScheduledTaskToolRenderer,
 } from "@/lib/timeline/chat/renderers/scheduledTasks/ScheduledTaskToolRenderer";
@@ -228,6 +234,12 @@ export function findRenderer(
   if (packets.some(isScheduleToolPacket)) {
     return ScheduledTaskToolRenderer;
   }
+  if (packets.some(isConnectorToolPacket)) {
+    return ConnectorToolRenderer;
+  }
+  if (packets.some(isIntegrationConnectedPacket)) {
+    return IntegrationConnectedRenderer;
+  }
   if (packets.some(isCustomToolPacket)) {
     return CustomToolRenderer;
   }
@@ -297,6 +309,7 @@ function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
     [ResearchAgentRenderer, "agent"],
     [SkillToolRenderer, "skill"],
     [CustomToolRenderer, "tool"],
+    [ConnectorToolRenderer, "tool"],
     [ImageToolRenderer, "image"],
     [MemoryToolRenderer, "memory"],
   ]);

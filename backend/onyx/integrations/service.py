@@ -3093,22 +3093,26 @@ def _has_available_actions(integration_id: int, db_session: Session) -> bool:
     )
 
 
+def signed_in(integration: Integration, user: User, db_session: Session) -> bool:
+    """Whether the integration works for ``user``: the user has access, and
+    its sign-in resolves."""
+    # An admin made it Not available: no chat gets its tools.
+    return bool(
+        load_user_integration_states([user.id], db_session, [integration.id])
+    ) and not isinstance(
+        resolve_call_credentials(integration, user, db_session), ConnectionProblem
+    )
+
+
 def check_chat_can_use(
     integration_id: int, name: str, user: User, db_session: Session
 ) -> None:
-    """Refuse unless a chat of ``user`` gets tools from the integration: its
-    sign-in resolves, and an MCP server has actions. A server that has none
-    loads them first, as after a sign-in, so a load that failed then gets
-    another try. Commits ``db_session`` when it loads actions."""
+    """Refuse unless a chat of ``user`` gets tools from the integration: it
+    is signed in (`signed_in`), and an MCP server has actions. A server that
+    has none loads them first, as after a sign-in, so a load that failed then
+    gets another try. Commits ``db_session`` when it loads actions."""
     integration = get_integration_by_id(integration_id, db_session)
-    if (
-        integration is None
-        # An admin made it Not available: no chat gets its tools.
-        or not load_user_integration_states([user.id], db_session, [integration_id])
-        or isinstance(
-            resolve_call_credentials(integration, user, db_session), ConnectionProblem
-        )
-    ):
+    if integration is None or not signed_in(integration, user, db_session):
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"{name} is not connected")
     if integration.kind is not IntegrationKind.MCP:
         return

@@ -13109,20 +13109,25 @@
             "disabled": "Not run: blocked by policy",
             "cancelled": "Not run: cancelled"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "Searching apps",
+            "doneUnnamed": "Searched apps",
+            "failed": "Could not search apps"
+          },
+          "noApps": "No apps match.",
+          "state": {
+            "connected": "Connected",
+            "not_connected": "Not connected",
+            "not_available": "Not available"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "Could not check the connection.",
           "retry": "Try again"
-        },
-        "continue": {
-          "label": "Continue"
-        },
-        "card": {
-          "title": "{requester} wants to connect {name}",
-          "description": "The response continues when you connect.",
-          "adminDescription": "An admin must set it up, turn it on, or give you access. Then continue here, or select Not now."
         },
         "notNow": {
           "label": "Not now"
@@ -13132,7 +13137,19 @@
           "connected": "Connected {name}",
           "notConnected": "{name} was not connected",
           "adminWaiting": "Waiting for an admin to fix {name}",
-          "adminConnected": "{name} works now"
+          "adminConnected": "{name} works now",
+          "dismissed": "Didn't connect {name}"
+        },
+        "offer": {
+          "title": "{requester} suggests connecting {name}",
+          "description": "Connect {name} to use it in this chat. The response goes on while you decide.",
+          "reconnectDescription": "Reconnect {name} to use it in this chat. The response goes on while you decide.",
+          "adminDescription": "Ask your admin to make {name} available to you.",
+          "manageDescription": "You manage {name}. Make it available in its settings.",
+          "manage": {
+            "label": "Manage"
+          },
+          "scopesDescription": "Reconnect {name} so that it can also use: {scopes}. The response goes on while you decide."
         }
       },
       "toolQuestion": {
@@ -17147,6 +17164,10 @@
         "connect": {
           "label": "Connect",
           "ariaLabel": "Connect {name}"
+        },
+        "reconnect": {
+          "label": "Reconnect",
+          "ariaLabel": "Reconnect {name}"
         },
         "disconnect": {
           "label": "Disconnect",

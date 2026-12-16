@@ -54,6 +54,11 @@ class ToolRank(IntEnum):
     WAIT_AGENT = auto()
     QUESTION = auto()
     SCHEDULED_TASKS = auto()
+    # The connector directory functions, in the order of each family's
+    # trained shape: search, suggest, then request a sign-in.
+    CONNECTOR_SEARCH = auto()
+    CONNECTOR_SUGGEST = auto()
+    CONNECTOR_AUTH = auto()
     INTEGRATION = auto()
 
 

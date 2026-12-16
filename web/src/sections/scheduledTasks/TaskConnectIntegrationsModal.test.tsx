@@ -72,5 +72,7 @@ test("shows the member reason, not the server's status text", async () => {
   expect(await screen.findByText("Your sign-in expired.")).toBeVisible();
   expect(screen.getAllByText("Your sign-in expired.")).toHaveLength(1);
   expect(screen.queryByText("token_expired: 401")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Connect Linear" })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Reconnect Linear" })
+  ).toBeVisible();
 });

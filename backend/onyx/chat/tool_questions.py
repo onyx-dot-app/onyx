@@ -11,9 +11,9 @@ row (`question_answer`). The user's Stop of a live turn cancels the questions
 that the turn's root run waits on (`ChatRunStore.reject_waiting_inputs`), and
 the store cancels the questions of a run that ends when it releases the run.
 
-A connect request is a question that the server writes (`open_connect_request`)
-for a call that needs an integration the user has not connected. Its answer
-continues the run with that integration's tools.
+Saved chats can hold connect requests: questions with a connect target that
+the server wrote for a call that needed an integration. They render and
+answer as other questions.
 
 An MCP server's form is a question that shows the form of a tool call
 (`ChatRunStore.request_input`). Its answer goes back to the tool, which
@@ -39,7 +39,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ToolResult
 from onyx.tools.tool_implementations.question.models import (
-    CONNECT_QUESTION_ID,
+    CONNECTED_LABEL,
     ConnectTarget,
     ElicitationPrompt,
     ElicitationReply,
@@ -47,13 +47,10 @@ from onyx.tools.tool_implementations.question.models import (
     SavedElicitation,
     ToolQuestion,
     ToolQuestionAnswer,
-    ToolQuestionOption,
 )
 from onyx.utils.postgres_sanitization import sanitize_string
 
 CANCELLED_QUESTION_MESSAGE = "The user stopped the response before answering."
-CONNECTED_LABEL = "Connect"
-NOT_CONNECTED_LABEL = "Not now"
 
 
 def open_tool_question(
@@ -107,51 +104,6 @@ def open_tool_question(
         if shown
         else None,
         input_kind=input_kind,
-    )
-
-
-def open_connect_request(
-    tool_call_id: str,
-    integration_id: int,
-    integration_name: str,
-    needs_admin: bool,
-    *,
-    tenant_id: str,
-    chat_session_id: UUID,
-    response_id: int,
-) -> PendingToolInput:
-    """Ask the user to connect the integration that the call needs. The call
-    waits for the answer."""
-    return open_tool_question(
-        tenant_id=tenant_id,
-        chat_session_id=chat_session_id,
-        response_id=response_id,
-        tool_call_id=tool_call_id,
-        display_name=integration_name,
-        questions=[
-            ToolQuestion(
-                id=CONNECT_QUESTION_ID,
-                header="Connect",
-                question=f"Connect {integration_name} to continue.",
-                options=[
-                    ToolQuestionOption(
-                        label=CONNECTED_LABEL,
-                        description=f"Sign in to {integration_name}.",
-                    ),
-                    ToolQuestionOption(
-                        label=NOT_CONNECTED_LABEL,
-                        description=f"Continue without {integration_name}.",
-                    ),
-                ],
-                connect=ConnectTarget(
-                    integration_id=integration_id,
-                    name=integration_name,
-                    needs_admin=needs_admin,
-                ),
-            )
-        ],
-        input_kind=InputKind.CONNECT,
-        shown=True,
     )
 
 

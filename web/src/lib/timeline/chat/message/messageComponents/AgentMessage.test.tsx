@@ -1528,7 +1528,12 @@ test("a pending connect request says it waits once, on its step", async () => {
             question: "Connect Slack to continue.",
             options: [],
             multi_select: false,
-            connect: { integration_id: 9, name: "Slack" },
+            connect: {
+              integration_id: 9,
+              name: "Slack",
+              needs_admin: false,
+              proactive: false,
+            },
           },
         ],
       },

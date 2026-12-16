@@ -2185,6 +2185,7 @@ class CodeCell:
             arguments_prepared=arguments_prepared,
             in_program=True,
             input_requests=source.input_requests,
+            run_id=source.run_id,
             cancellation=self._stopping,
             update=lambda progress: self._send(
                 CodeModeCallProgress(

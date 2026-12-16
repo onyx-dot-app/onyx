@@ -13109,20 +13109,25 @@
             "disabled": "Não executada: bloqueada por política",
             "cancelled": "Não executada: cancelada"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "Pesquisando apps",
+            "doneUnnamed": "Apps pesquisados",
+            "failed": "Não foi possível pesquisar apps"
+          },
+          "noApps": "Nenhum app corresponde.",
+          "state": {
+            "connected": "Conectado",
+            "not_connected": "Não conectado",
+            "not_available": "Indisponível"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "Não foi possível verificar a conexão.",
           "retry": "Tentar novamente"
-        },
-        "continue": {
-          "label": "Continuar"
-        },
-        "card": {
-          "title": "{requester} quer conectar {name}",
-          "description": "A resposta continua quando você se conecta.",
-          "adminDescription": "Um administrador precisa configurá-la, ativá-la ou dar acesso a você. Depois continue aqui, ou selecione Agora não."
         },
         "notNow": {
           "label": "Agora não"
@@ -13132,7 +13137,19 @@
           "connected": "{name} conectado",
           "notConnected": "{name} não foi conectado",
           "adminWaiting": "Aguardando um administrador corrigir {name}",
-          "adminConnected": "{name} funciona agora"
+          "adminConnected": "{name} funciona agora",
+          "dismissed": "{name} não conectado"
+        },
+        "offer": {
+          "title": "{requester} sugere conectar {name}",
+          "description": "Conecte {name} para usá-lo neste chat. A resposta continua enquanto você decide.",
+          "reconnectDescription": "Reconecte {name} para usá-lo neste chat. A resposta continua enquanto você decide.",
+          "adminDescription": "Peça ao seu administrador para disponibilizar {name} para você.",
+          "manageDescription": "Você gerencia {name}. Disponibilize-o nas configurações dele.",
+          "manage": {
+            "label": "Gerenciar"
+          },
+          "scopesDescription": "Reconecte {name} para que ele também possa usar: {scopes}. A resposta continua enquanto você decide."
         }
       },
       "toolQuestion": {
@@ -17147,6 +17164,10 @@
         "connect": {
           "label": "Conectar",
           "ariaLabel": "Conectar {name}"
+        },
+        "reconnect": {
+          "label": "Reconectar",
+          "ariaLabel": "Reconectar {name}"
         },
         "disconnect": {
           "label": "Desconectar",

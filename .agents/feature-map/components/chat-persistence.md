@@ -113,7 +113,8 @@ GET /chat/get-chat-session/{id}
   get_chat_message_page_ids                with `limit`: one page of the current
                                            branch and the children of its messages;
                                            the latest page reaches back to each
-                                           waiting card's reply
+                                           waiting card's reply, not to an open
+                                           connect card's
                                            (db/chat_response.py:waiting_approval_reply_ids)
   get_chat_messages_by_session             that page, or all branches without
                                            `limit`; two ToolCall levels
@@ -317,7 +318,22 @@ its spawner but records `STOPPED_BY_USER`, so it wakes no agent either; the spaw
 reads it as a notice at its next step. A child that finishes, or reaches its deadline, after the route
 returns and before its owner's control poll reads the Stop, records the Stop too:
 `ChatRunStore._save_output` reads the Stop key before it saves a terminal child. Agent messages to the root have no target run; a root run
-reads them at its next step, and dispatch never starts a root run for them. The runtime suspends a subagent before
+reads them at its next step, and dispatch never starts a root run for them.
+A Connect answer on a connect card writes no inbox row: each agent tells
+its model of it with a step input of its own (`InputSource.CONNECTION`, ID
+`connection:<question request ID>`), which `consume_inputs__no_commit` does
+not look up ([[mcp-and-custom-tools]]). When the selected response has ended
+and the chat has a Connect answer that came after the response started,
+after a Stop of it (`chat_session.queue_paused_at`) and before a response of
+another turn started, that no step of the turn's responses told its model of
+(the response items' `inputs`), the chat's next
+turn starts as a hidden follow-up under an `AGENT_RESULTS` question
+(`db/chat_connections.py:follow_up_due`, from `next_queued_turn` and from
+`read_chat_inbox` in a chat without inbox rows). The follow-up response starts
+after the answer, so it starts no other. The transcript shows no user
+message for it: the step that told the model shows a "Connected <App>" line
+before it (`chat/presentation.py:user_message_packets`, `IntegrationConnected`;
+the name comes from the input's `CONNECTED_NOTICE` text). The runtime suspends a subagent before
 completion while its unread results include running children
 (`RunOwnership.delegated_runs`).
 Cancelled and failed parents do not restart automatically.
@@ -577,7 +593,9 @@ Community downgrade clears it ([[billing]]).
    caller. Tool approval records replay from `approval_request` rows through
    the stream's outcome mapping, `chat/renderer.py:approval_outcome`, and
    tool questions from `question_request` rows through
-   `chat/renderer.py:question_resolved`
+   `chat/renderer.py:question_resolved`. A connection offer's requests show
+   live from the call's progress (`OpenedConnectRequests`) and on replay from
+   their rows only
    ([[mcp-and-custom-tools#chat-approval-records-replay]]).
    Runtime replay uses `chat/presentation.py:overall_stop`: a `CANCELLED`
    response with a `DEADLINE` failure gets `timed_out`, and one with an

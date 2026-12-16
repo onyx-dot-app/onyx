@@ -12,11 +12,13 @@ export const isNestedPacket = (packet: Packet): boolean =>
   packet.placement.sub_turn_index != null;
 
 // A parent-level SECTION_END or ERROR ends a group. A nested call ends with its
-// own SECTION_END while the parent tool keeps running.
+// own SECTION_END while the parent tool keeps running. A connected app's
+// packet is a whole step by itself.
 export const isGroupEndPacket = (packet: Packet): boolean =>
   !isNestedPacket(packet) &&
   (packet.obj.type === PacketType.SECTION_END ||
-    packet.obj.type === PacketType.ERROR);
+    packet.obj.type === PacketType.ERROR ||
+    packet.obj.type === PacketType.INTEGRATION_CONNECTED);
 
 /** A step's packets by call, in stream order: a step that groups calls holds
  *  the packets of several placements. */

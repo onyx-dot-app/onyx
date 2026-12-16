@@ -547,3 +547,59 @@ class McpServerPlan(BaseModel):
     name: str
     url: str
     enabled: bool
+
+
+# The id of a connector directory entry: `integration:<id>`.
+INTEGRATION_ENTRY_ID_PREFIX = "integration:"
+
+
+class DirectoryState(str, Enum):
+    """The state of a directory entry for the user who reads it: the member
+    state of its integration (``MemberIntegrationState``)."""
+
+    CONNECTED = "connected"
+    NOT_CONNECTED = "not_connected"
+    NOT_AVAILABLE = "not_available"
+
+
+class ChatApps(BaseModel):
+    """The integrations that a chat can use (`chat_tools.py:chat_apps`).
+    ``loaded``: the chat's turns load their tools while they work for the
+    user. For the default agent, a connect card can also connect one that the
+    user never turned on or off (``unchosen``), and on request one that the
+    user turned off (``turned_off``); Connect turns it on."""
+
+    model_config = ConfigDict(frozen=True)
+
+    loaded: frozenset[int] = frozenset()
+    unchosen: frozenset[int] = frozenset()
+    turned_off: frozenset[int] = frozenset()
+
+    @property
+    def connectable(self) -> frozenset[int]:
+        """The integrations that a connect card of the chat can connect."""
+        return self.loaded | self.unchosen | self.turned_off
+
+
+class DirectoryEntry(BaseModel):
+    """One app of the connector directory (integrations/directory.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # `integration:<id>`.
+    id: str
+    name: str
+    description: str
+    # The names of its stored actions; empty when none are known.
+    sample_tools: list[str]
+    state: DirectoryState
+    # It is connected and this chat loads its tools.
+    enabled_in_chat: bool
+    # This chat loads its tools once it works for the user: the agent's
+    # links, the chat's tool options and the user's own choice allow it, or
+    # for a task's chat the task links it. Connect on a card needs it.
+    available_in_chat: bool
+    # The user can act alone, the chat does not load it now but can, and
+    # the agent did not offer it unprompted before in the chat.
+    may_suggest_unprompted: bool
+    integration_id: int

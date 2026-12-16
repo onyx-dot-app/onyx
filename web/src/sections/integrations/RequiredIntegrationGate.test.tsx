@@ -362,7 +362,7 @@ test("a row whose sign-in expired says why", async () => {
   const gate = await screen.findByRole("main", { name: copy.title });
   expect(within(gate).getByText("Your sign-in expired.")).toBeInTheDocument();
   expect(
-    within(gate).getByRole("button", { name: "Connect Reports API" })
+    within(gate).getByRole("button", { name: "Reconnect Reports API" })
   ).toBeInTheDocument();
 });
 

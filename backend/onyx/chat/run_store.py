@@ -109,6 +109,7 @@ from onyx.db.chat import (
     agent_path_from_ancestors,
     foreground_tree_response_ids,
     get_selected_branch,
+    lock_agent,
     session_ancestors,
 )
 from onyx.db.chat_checkpoint import (
@@ -125,7 +126,6 @@ from onyx.db.chat_inputs import (
     enqueue_message,
     fail_inbox_start__no_commit,
     fail_response_start__no_commit,
-    lock_agent,
     read_chat_inbox,
     read_run_inputs,
     reserve_inbox_run__no_commit,
@@ -398,13 +398,6 @@ def _is_question(request: PendingToolInput) -> bool:
 
 def _waits_on_user(request: PendingToolInput) -> bool:
     return request.approval or _is_question(request)
-
-
-def _is_connect_request(request: PendingToolInput) -> bool:
-    """A question that the server wrote to ask the user to connect an
-    integration (tool_questions.py:open_connect_request). Such a question
-    carries what it shows."""
-    return _is_question(request) and request.input_kind is InputKind.CONNECT
 
 
 def _approves_another_action(
@@ -1619,13 +1612,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     def _submit_saved_answers(self, runs: Sequence[Run]) -> None:
         """Give live runs the answers saved for their waiting requests, so a
         decision applies without a park. A deleted row waits for the run to
-        park; its resume ends the call. So does a connect request: its answer
-        changes the run's tools, and only a resume builds them again."""
+        park; its resume ends the call."""
         waits = [
             (run, request)
             for run in runs
             for request in run.pending_inputs
-            if _waits_on_user(request) and not _is_connect_request(request)
+            if _waits_on_user(request)
         ]
         if not waits:
             return

@@ -46,7 +46,7 @@ from onyx.server.features.scheduled_tasks.models import (
     TaskIntegrationView,
 )
 from onyx.tools.models import IntegrationLinkConfiguration
-from onyx.tools.tool_implementations.api_app.connect_tool import card_can_connect
+from onyx.tools.tool_implementations.connectors.connect_card import card_can_connect
 
 
 def load_usable_integration_ids(

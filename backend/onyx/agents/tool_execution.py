@@ -420,6 +420,7 @@ class ToolBatch:
                 input_requests=_InputRequests(
                     self, call, opened.message_id, opened.step_index
                 ),
+                run_id=self.run.id,
             )
             try:
                 taken = tool.continue_open_input(invocation, answered)
@@ -632,6 +633,7 @@ class ToolBatch:
             else None,
             run_work=self.run.work,
             input_requests=_InputRequests(self, call, self.message_id, self.step.index),
+            run_id=self.run.id,
         )
         try:
             if children is not None:

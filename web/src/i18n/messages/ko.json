@@ -13109,20 +13109,25 @@
             "disabled": "실행 안 됨: 정책으로 차단됨",
             "cancelled": "실행 안 됨: 취소됨"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "앱 검색 중",
+            "doneUnnamed": "앱 검색함",
+            "failed": "앱을 검색할 수 없음"
+          },
+          "noApps": "일치하는 앱이 없습니다.",
+          "state": {
+            "connected": "연결됨",
+            "not_connected": "연결 안 됨",
+            "not_available": "사용할 수 없음"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "연결을 확인할 수 없습니다.",
           "retry": "다시 시도"
-        },
-        "continue": {
-          "label": "계속"
-        },
-        "card": {
-          "title": "{requester}에서 {name}을(를) 연결하려고 합니다",
-          "description": "연결하면 응답이 계속됩니다.",
-          "adminDescription": "관리자가 설정하거나, 켜거나, 접근 권한을 부여해야 합니다. 그런 다음 여기에서 계속하거나 나중에를 선택하세요."
         },
         "notNow": {
           "label": "나중에"
@@ -13132,7 +13137,19 @@
           "connected": "{name} 연결됨",
           "notConnected": "{name}이(가) 연결되지 않았습니다",
           "adminWaiting": "관리자가 {name}을(를) 고치기를 기다리는 중",
-          "adminConnected": "{name}이(가) 이제 작동합니다"
+          "adminConnected": "{name}이(가) 이제 작동합니다",
+          "dismissed": "{name}을(를) 연결하지 않음"
+        },
+        "offer": {
+          "title": "{requester}에서 {name} 연결을 제안합니다",
+          "description": "이 채팅에서 사용하려면 {name}을(를) 연결하세요. 결정하는 동안에도 응답은 계속됩니다.",
+          "reconnectDescription": "이 채팅에서 사용하려면 {name}을(를) 다시 연결하세요. 결정하는 동안 응답은 계속됩니다.",
+          "adminDescription": "{name}을(를) 사용할 수 있게 해 달라고 관리자에게 요청하세요.",
+          "manageDescription": "{name}을(를) 관리하고 있습니다. 설정에서 사용할 수 있게 하세요.",
+          "manage": {
+            "label": "관리"
+          },
+          "scopesDescription": "{name}을(를) 다시 연결하면 다음도 사용할 수 있습니다: {scopes}. 결정하는 동안에도 응답은 계속됩니다."
         }
       },
       "toolQuestion": {
@@ -17147,6 +17164,10 @@
         "connect": {
           "label": "연결",
           "ariaLabel": "{name} 연결"
+        },
+        "reconnect": {
+          "label": "다시 연결",
+          "ariaLabel": "{name} 다시 연결"
         },
         "disconnect": {
           "label": "연결 해제",

@@ -259,6 +259,7 @@ class ToolStubs(BaseModel):
         namespace come last. The tools of one namespace share its owner's
         description."""
         descriptions: dict[str | None, str | None] = {}
+        server_ids: dict[str | None, str | None] = {}
         functions: dict[str | None, list[str]] = {}
         for name, function in self.functions.items():
             if not function.deferred:
@@ -266,6 +267,7 @@ class ToolStubs(BaseModel):
             function_name = function.tool.code_mode_function_name
             namespace = function_name.namespace
             descriptions.setdefault(namespace, function_name.namespace_description)
+            server_ids.setdefault(namespace, function_name.namespace_server_id)
             functions.setdefault(namespace, []).append(name)
         return tuple(
             DeferredNamespace(
@@ -278,6 +280,7 @@ class ToolStubs(BaseModel):
                 if description
                 else None,
                 functions=tuple(functions[namespace]),
+                server_id=server_ids[namespace],
             )
             for namespace, description in sorted(
                 descriptions.items(), key=lambda item: item[0] is None

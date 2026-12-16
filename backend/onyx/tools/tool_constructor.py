@@ -164,6 +164,35 @@ def _chat_approval_options(
     return saved if saved is not None else tool_options
 
 
+def integration_chat_request(
+    db_session: Session,
+    configuration: PersonaToolConfiguration,
+    custom_tool_config: CustomToolConfig,
+    tool_options: ToolOptions | None,
+    approval_mode: ApprovalMode,
+) -> IntegrationChatRequest:
+    """What a turn builds its integration tools from: the agent's links, the
+    chat's tool options and approval mode, and the request's headers."""
+    approval_options = _chat_approval_options(
+        db_session, custom_tool_config.chat_session_id, tool_options
+    )
+    return IntegrationChatRequest(
+        persona_id=configuration.persona_id,
+        integration_links=configuration.integration_links,
+        approval_mode=approval_mode,
+        chat_session_id=custom_tool_config.chat_session_id,
+        message_id=custom_tool_config.message_id,
+        session_files=custom_tool_config.session_files,
+        additional_headers=custom_tool_config.additional_headers or {},
+        mcp_headers=custom_tool_config.mcp_headers,
+        argument_headers=custom_tool_config.argument_headers,
+        allowed_integrations=(
+            tool_options.allowed_integrations() if tool_options else None
+        ),
+        chat_auto=approval_options.chat_auto() if approval_options else False,
+    )
+
+
 def construct_tools(
     configuration: PersonaToolConfiguration,
     user: User,
@@ -404,26 +433,15 @@ def _construct_tools_impl(
         tools.append(postgres_tool)
 
     custom_tool_config = custom_tool_config or CustomToolConfig()
-    approval_options = _chat_approval_options(
-        db_session, custom_tool_config.chat_session_id, tool_options
-    )
     integration_tools = build_integration_chat_tools(
         db_session,
         user,
-        IntegrationChatRequest(
-            persona_id=configuration.persona_id,
-            integration_links=configuration.integration_links,
-            approval_mode=approval_mode,
-            chat_session_id=custom_tool_config.chat_session_id,
-            message_id=custom_tool_config.message_id,
-            session_files=custom_tool_config.session_files,
-            additional_headers=custom_tool_config.additional_headers or {},
-            mcp_headers=custom_tool_config.mcp_headers,
-            argument_headers=custom_tool_config.argument_headers,
-            allowed_integrations=(
-                tool_options.allowed_integrations() if tool_options else None
-            ),
-            chat_auto=approval_options.chat_auto() if approval_options else False,
+        integration_chat_request(
+            db_session,
+            configuration,
+            custom_tool_config,
+            tool_options,
+            approval_mode,
         ),
     )
     # A tool can return a text file at any step, and the tools are fixed for

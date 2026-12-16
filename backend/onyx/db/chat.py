@@ -2443,6 +2443,21 @@ def configure_response_transaction__no_commit(session: Session) -> None:
     )
 
 
+def lock_agent(session: Session, agent_id: str) -> ChatSession:
+    """Lock an agent's chat session: the chat's inbox and its connect cards
+    change under this lock."""
+    configure_response_transaction__no_commit(session)
+    # Serialize inbox changes without blocking response and tool foreign keys.
+    agent = session.scalar(
+        select(ChatSession)
+        .where(ChatSession.id == UUID(agent_id))
+        .with_for_update(key_share=True)
+    )
+    if agent is None:
+        raise ValueError("Agent is unavailable")
+    return agent
+
+
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,

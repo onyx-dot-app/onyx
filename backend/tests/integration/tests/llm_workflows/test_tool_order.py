@@ -69,6 +69,9 @@ class _FamilyTools(BaseModel):
     scheduled_tasks: list[str]
     # Code mode defers them, so the run tool lists none of them.
     past_chats: list[str]
+    # The connector directory functions: listed ones and deferred ones.
+    connectors: list[str]
+    deferred_connectors: list[str]
 
 
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
@@ -95,6 +98,12 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
             "automations_update",
         ],
         past_chats=["personal_context_search"],
+        connectors=[],
+        deferred_connectors=[
+            "search_plugins",
+            "suggest_plugins",
+            "request_connector_auth",
+        ],
     ),
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
@@ -114,6 +123,8 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
         question="ask_user_question",
         scheduled_tasks=["CronCreate", "CronDelete", "CronList"],
         past_chats=["conversation_search", "read_conversation", "recent_chats"],
+        connectors=["SearchMcpRegistry", "SuggestConnectors"],
+        deferred_connectors=[],
     ),
 }
 
@@ -219,6 +230,8 @@ def test_the_model_reads_the_tools_in_rank_order(
                 *family.agents,
                 family.question,
                 *family.scheduled_tasks,
+                *family.connectors,
+                *family.deferred_connectors,
             ]
             assert offered[-1].startswith(custom_name)
             return
@@ -237,6 +250,7 @@ def test_the_model_reads_the_tools_in_rank_order(
                 *family.memory,
                 *family.skills,
                 *family.skill_authoring,
+                *family.connectors,
             ]
         ]
         assert listed == sorted(listed)
@@ -244,5 +258,9 @@ def test_the_model_reads_the_tools_in_rank_order(
         # the description only notes that more functions exist.
         assert "More functions are available through the search" in description
         assert custom_name not in description
-        for function in [*family.deferred_memory, *family.past_chats]:
+        for function in [
+            *family.deferred_memory,
+            *family.past_chats,
+            *family.deferred_connectors,
+        ]:
             assert f"def {function}(" not in description

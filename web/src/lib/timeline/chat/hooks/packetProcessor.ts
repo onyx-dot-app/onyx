@@ -213,6 +213,7 @@ const CONTENT_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.TOOL_QUESTION_REQUEST,
   PacketType.WIDGET_GUIDE_START,
   PacketType.SHOW_WIDGET_START,
+  PacketType.INTEGRATION_CONNECTED,
 ]);
 
 // Packets that open a call before its start packet: the pre-start rule in

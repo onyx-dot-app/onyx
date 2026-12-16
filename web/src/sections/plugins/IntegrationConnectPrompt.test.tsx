@@ -90,7 +90,7 @@ test("lists the integrations that are on and not connected", async () => {
     within(dialog).getByRole("button", { name: "Connect Linear" })
   ).toBeVisible();
   expect(
-    within(dialog).getByRole("button", { name: "Connect Reports API" })
+    within(dialog).getByRole("button", { name: "Reconnect Reports API" })
   ).toBeVisible();
   expect(
     within(dialog).getByText("The sign-in settings changed.")

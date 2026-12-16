@@ -19,13 +19,13 @@ from onyx.agents.models import (
     ToolResultContext,
 )
 from onyx.agents.runtime import Agent, AgentFeature
-from onyx.agents.tools import PendingToolInput
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import (
     build_context_file_citation_mapping,
     message_citation_sources,
     remap_received_citations,
 )
+from onyx.chat.connections import ChatConnections
 from onyx.chat.context_snapshot import step_context
 from onyx.chat.errors import build_empty_llm_response_error
 from onyx.chat.models import (
@@ -49,7 +49,6 @@ from onyx.chat.prompt_utils import (
     prepare_prompt,
     prompt_has_user_info,
 )
-from onyx.chat.tool_questions import open_connect_request
 from onyx.chat.tool_results import (
     merged_chat_files,
     tool_result_parts,
@@ -85,12 +84,14 @@ from onyx.prompts.chat_prompts import (
     SUBAGENT_INSTRUCTIONS,
     SUBAGENT_ROLE,
 )
+from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
+    ConnectorAuthFailure,
     CustomToolCallSummary,
     ToolContext,
     ToolPreference,
@@ -114,6 +115,10 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     CODE_MODE_SHAPES,
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
+)
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    CONNECTOR_SHAPES,
+    ConnectorTool,
 )
 from onyx.tools.tool_implementations.mcp.file_references import image_file
 from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGE_BYTES
@@ -165,11 +170,14 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.tracing.flows import LLMFlow
+from onyx.utils.logger import setup_logger
 
 # What the model reads when a Stop hook makes its turn go on.
 STOP_HOOK_INPUT = (
     "A plugin hook asks you to keep going before you end your turn: {reason}"
 )
+
+logger = setup_logger()
 
 
 def _offered_preference(
@@ -244,6 +252,7 @@ class ChatFeature(AgentFeature):
         agent_types: Sequence[AgentType] = (),
         definition: AgentDefinition | None = None,
         chat_session_id: UUID | None = None,
+        connections: ChatConnections | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -317,6 +326,17 @@ class ChatFeature(AgentFeature):
         )
         self.skills_catalog = skills_catalog(
             self.configured_tools, llm.config.max_input_tokens, self.called_name
+        )
+        # An integration's authentication failure names the ids that the
+        # agent's connector functions take to show the user a connect card.
+        self._connector_auth_note: Callable[[ConnectorAuthFailure], str] | None = (
+            (
+                lambda failure: CONNECTOR_SHAPES[tool_family].auth_note(
+                    failure, self.called_name
+                )
+            )
+            if any(isinstance(tool, ConnectorTool) for tool in self.configured_tools)
+            else None
         )
         self.max_steps = MAX_LLM_CYCLES
         self.include_citations = include_citations
@@ -432,18 +452,11 @@ class ChatFeature(AgentFeature):
                     if definition is None or definition.offers(_names(tool.name))
                 ),
             ]
-        self._ask_to_connect: (
-            Callable[[str, int, str, bool], PendingToolInput] | None
-        ) = None
         if question_tool is not None and not is_subagent:
-            asks = question_tool(QUESTION_SHAPES[tool_family])
-            self.application_tools = [*self.application_tools, asks]
-            self._ask_to_connect = partial(
-                open_connect_request,
-                tenant_id=asks.tenant_id,
-                chat_session_id=asks.chat_session_id,
-                response_id=asks.response_id,
-            )
+            self.application_tools = [
+                *self.application_tools,
+                question_tool(QUESTION_SHAPES[tool_family]),
+            ]
         if schedule_tools is not None and not is_subagent:
             self.application_tools = [
                 *self.application_tools,
@@ -452,6 +465,9 @@ class ChatFeature(AgentFeature):
         # The PreToolUse plugin hooks also cover the tools added here, and
         # the agents that this turn restores get them too.
         self.attach_tool_hooks = attach_tool_hooks
+        # The integrations that the user connects from the chat's connect
+        # cards; None for a turn without them.
+        self._connections = connections
         if attach_tool_hooks is not None:
             attach_tool_hooks(self.application_tools)
         # A call of a tool that the agent does not offer can say what to call
@@ -587,6 +603,84 @@ class ChatFeature(AgentFeature):
         self._code_tool.add_deferred_tools(tools)
         return True
 
+    def _connection_notices(self, state: StepInput) -> list[UserMessage]:
+        """The notices of the chat's Connect answers that this agent did not
+        tell its model of yet, one per answer, for the integrations whose
+        tools it has. The connected integrations that the chat uses and this
+        agent's type allows join its tools first, as deferred code mode
+        functions, when it lacks them. An agent without code mode gets the
+        tools, and tells its model, in the chat's next turn."""
+        if self._connections is None:
+            return []
+        recent = self._connections.recent()
+        if not recent:
+            return []
+        told = {
+            message.id
+            for message in (*state.history, *state.input_messages, *state.messages)
+            if isinstance(message.metadata, InputMessageMetadata)
+            and message.metadata.source is InputSource.CONNECTION
+        }
+        untold = [
+            connection for connection in recent if connection.notice_id not in told
+        ]
+        if not untold:
+            return []
+
+        def loaded() -> dict[int, list[Tool]]:
+            """This agent's tools by integration, each once: a code mode
+            function is also a configured tool."""
+            held: dict[int, list[Tool]] = {}
+            for tool in dict.fromkeys(
+                (
+                    *self.configured_tools,
+                    *(self._code_tool.inner_tools if self._code_tool else ()),
+                )
+            ):
+                if tool.integration_action is not None:
+                    held.setdefault(tool.integration_action.integration_id, []).append(
+                        tool
+                    )
+            return held
+
+        connected = {connection.integration_id for connection in untold}
+        held = loaded()
+        # A tool that the agent holds read the old sign-in, also one whose
+        # call did not fail.
+        for integration_id in connected & held.keys():
+            for tool in held[integration_id]:
+                tool.credentials_changed()
+        missing = connected - held.keys()
+        if missing and self._code_tool is not None:
+            by_integration: dict[int, list[Tool]] = {}
+            for tool in self._connections.tools(missing):
+                if tool.integration_action is not None and (
+                    self.definition is None or self.definition.offers(_names(tool.name))
+                ):
+                    by_integration.setdefault(
+                        tool.integration_action.integration_id, []
+                    ).append(tool)
+            # Each integration on its own: a name collision of one leaves the
+            # others usable.
+            for integration_id, tools in by_integration.items():
+                try:
+                    self.add_deferred_tools(tools)
+                except ValueError:
+                    logger.exception(
+                        "Could not add the tools of connected integration %s",
+                        integration_id,
+                    )
+        usable = loaded().keys()
+        return [
+            UserMessage(
+                id=connection.notice_id,
+                content=CONNECTED_NOTICE.format(name=connection.name),
+                metadata=InputMessageMetadata(source=InputSource.CONNECTION),
+            )
+            for connection in untold
+            if connection.integration_id in usable
+        ]
+
     @property
     def code_mode_run_name(self) -> str | None:
         """The code mode run tool's name; None without code mode."""
@@ -701,7 +795,7 @@ class ChatFeature(AgentFeature):
             if self.sandbox_turn is not None
             else None,
             shows_command_approvals=self.shows_command_approvals,
-            ask_to_connect=self._ask_to_connect,
+            connector_auth_note=self._connector_auth_note,
         )
 
     def _prepare_step(self, state: StepInput) -> PreparedStep:
@@ -724,7 +818,8 @@ class ChatFeature(AgentFeature):
             self.has_called_search_tool = False
             self._step_contexts = {}
         received = remap_received_citations(
-            state.received_inputs, self.citation_processor.citation_to_doc
+            [*state.received_inputs, *self._connection_notices(state)],
+            self.citation_processor.citation_to_doc,
         )
         if received.new_citations:
             self.citation_processor.update_citation_mapping(received.new_citations)
@@ -997,6 +1092,7 @@ def build_chat_agent(
     schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
+    connections: ChatConnections | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
     `definition`: as `ChatFeature` takes it.
@@ -1013,6 +1109,7 @@ def build_chat_agent(
             inject_memories=inject_memories,
             depth=depth + 1,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         )
         if with_subagents
         else None,
@@ -1023,6 +1120,7 @@ def build_chat_agent(
             inject_memories=inject_memories,
             depth=depth + 1,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         )
         if with_subagents
         else (),
@@ -1059,6 +1157,7 @@ def build_chat_agent(
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
         # A subagent's answer goes to its parent, not to a client.
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
+        connections=connections,
     )
     agent = feature.agent(
         state,
@@ -1079,6 +1178,7 @@ def chat_subagent_factory(
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
+    connections: ChatConnections | None = None,
 ) -> Callable[[], Agent]:
     """Build children at `depth` as saved children are restored; children can
     start children. `definition`: as `ChatFeature` takes it."""
@@ -1095,6 +1195,7 @@ def chat_subagent_factory(
         depth=depth,
         attach_tool_hooks=attach_tool_hooks,
         definition=definition,
+        connections=connections,
     )[0]
 
 
@@ -1106,6 +1207,7 @@ def chat_agent_types(
     inject_memories: bool,
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    connections: ChatConnections | None = None,
 ) -> tuple[AgentType, ...]:
     """The typed agents that an agent of the turn can start at `depth`."""
     return tuple(
@@ -1119,6 +1221,7 @@ def chat_agent_types(
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
                 definition=definition,
+                connections=connections,
             ),
         )
         for definition in setup.agent_definitions

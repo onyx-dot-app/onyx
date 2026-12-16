@@ -9,12 +9,13 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter
+from typing_extensions import override
 
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.constants import FileOrigin
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.connections import ConnectionProblem
-from onyx.integrations.models import CallCredentials
+from onyx.integrations.models import INTEGRATION_ENTRY_ID_PREFIX, CallCredentials
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.server.features.mcp.models import merge_mcp_headers
 from onyx.tools.interface import Tool
@@ -24,6 +25,8 @@ from onyx.tools.models import (
     USER_EMAIL_PLACEHOLDER,
     USER_ID_PLACEHOLDER,
     CodeModeExposure,
+    CodeModeFunctionName,
+    ConnectorAuthFailure,
     CustomToolCallSummary,
     CustomToolErrorInfo,
     CustomToolUserFileSnapshot,
@@ -40,6 +43,9 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     openapi_operations,
     openapi_to_method_specs,
     openapi_to_url,
+)
+from onyx.tools.tool_implementations.connectors.connect_card import (
+    with_connector_auth_note,
 )
 from onyx.tools.tool_implementations.http_request import (
     TOOL_REQUEST_FAILURE_MESSAGES,
@@ -107,10 +113,14 @@ class ApiTool(Tool):
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
         member_private: bool = False,
+        namespace_description: str | None = None,
     ) -> None:
         self.approval = approval
         self._member_private = member_private
         self._integration_id = integration_id
+        self._integration_name = name_parts[0]
+        self._namespace_description = namespace_description
+        self._action_key = action_key
         self.integration_action = IntegrationActionRef(
             integration_id=integration_id, action_id=action_id, key=action_key
         )
@@ -121,8 +131,15 @@ class ApiTool(Tool):
         self._parameters = parameters
         self._extra_headers = headers
         self._credentials = credentials
+        # The server rejected the credential: the next call reads the user's
+        # sign-in again.
+        self._rejected = False
         self._acting_user_id = acting_user_id
         self._base_url = base_url
+
+    @override
+    def credentials_changed(self) -> None:
+        self._rejected = True
 
     @property
     def headers(self) -> dict[str, str]:
@@ -140,6 +157,18 @@ class ApiTool(Tool):
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
         return CodeModeExposure.DEFERRED
+
+    @property
+    def code_mode_function_name(self) -> CodeModeFunctionName:
+        # A program calls the tool by its model name. The namespace groups
+        # the tools of one app, as an MCP server's.
+        return CodeModeFunctionName(
+            name=self._action_key,
+            namespace=model_tool_name(self._integration_name, "").removesuffix("__"),
+            namespace_description=self._namespace_description,
+            qualified_name=self._name,
+            namespace_server_id=f"{INTEGRATION_ENTRY_ID_PREFIX}{self._integration_id}",
+        )
 
     @property
     def name(self) -> str:
@@ -202,14 +231,25 @@ class ApiTool(Tool):
             is_auth_error=is_auth_error,
         )
 
-    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         method, url, request_body = self._request(invocation.arguments)
-        credentials = fresh_call_credentials(self._credentials, self._acting_user_id)
+        credentials = fresh_call_credentials(
+            self._credentials, self._acting_user_id, rejected=self._rejected
+        )
+        auth = ConnectorAuthFailure(
+            integration_id=self._integration_id,
+            integration_name=self._integration_name,
+            connection_id=self._credentials.connection_id,
+        )
         if isinstance(credentials, ConnectionProblem):
-            return self._failed_response(
-                status_code=None,
-                message=f"{self._name} cannot authenticate: {credentials.reason}",
-                is_auth_error=True,
+            return with_connector_auth_note(
+                self._failed_response(
+                    status_code=None,
+                    message=f"{self._name} cannot authenticate: {credentials.reason}",
+                    is_auth_error=True,
+                ),
+                context,
+                auth,
             )
         self._credentials = credentials
         try:
@@ -230,6 +270,7 @@ class ApiTool(Tool):
                 is_unreachable=e.is_unreachable,
             )
         note_rejected_credential(response, credentials)
+        self._rejected = response.status_code == 401
         content_type = response.content_type
 
         # Detect HTTP errors — only 401/403 are flagged as auth errors
@@ -280,7 +321,7 @@ class ApiTool(Tool):
             .decode()
         )
 
-        return ToolResult(
+        result = ToolResult(
             details=CustomToolCallSummary(
                 tool_name=self._name,
                 integration_id=self._integration_id,
@@ -291,6 +332,11 @@ class ApiTool(Tool):
             ),
             content=content,
             is_error=not response.ok or self._failed(tool_result),
+        )
+        return (
+            with_connector_auth_note(result, context, auth)
+            if error_info is not None
+            else result
         )
 
     def _failed(self, tool_result: CustomToolUserFileSnapshot | JsonValue) -> bool:  # noqa: ARG002
@@ -315,6 +361,7 @@ class RestTool(ApiTool):
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
         member_private: bool = False,
+        namespace_description: str | None = None,
     ) -> None:
         super().__init__(
             integration_id=integration_id,
@@ -330,6 +377,7 @@ class RestTool(ApiTool):
             credentials=credentials,
             acting_user_id=acting_user_id,
             member_private=member_private,
+            namespace_description=namespace_description,
         )
         self._method_spec = method_spec
 
@@ -379,6 +427,7 @@ def build_rest_tools(
     approval_for: Callable[[int], ToolApprovalScope | None] | None = None,
     acting_user_id: UUID | None = None,
     member_private: bool = False,
+    namespace_description: str | None = None,
 ) -> list[RestTool]:
     """Build RestTool instances from an OpenAPI schema.
 
@@ -440,6 +489,7 @@ def build_rest_tools(
                 credentials=credentials,
                 acting_user_id=acting_user_id,
                 member_private=member_private,
+                namespace_description=namespace_description,
             )
         )
     return tools

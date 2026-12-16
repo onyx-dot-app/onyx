@@ -13109,20 +13109,25 @@
             "disabled": "Non exécuté : bloqué par une règle",
             "cancelled": "Non exécuté : annulé"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "Recherche d'apps",
+            "doneUnnamed": "Apps recherchées",
+            "failed": "Impossible de rechercher des apps"
+          },
+          "noApps": "Aucune app ne correspond.",
+          "state": {
+            "connected": "Connectée",
+            "not_connected": "Non connectée",
+            "not_available": "Non disponible"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "Impossible de vérifier la connexion.",
           "retry": "Réessayer"
-        },
-        "continue": {
-          "label": "Continuer"
-        },
-        "card": {
-          "title": "{requester} veut connecter {name}",
-          "description": "La réponse reprend une fois la connexion établie.",
-          "adminDescription": "Un administrateur doit la configurer, l'activer ou vous donner accès. Continuez ensuite ici, ou sélectionnez Pas maintenant."
         },
         "notNow": {
           "label": "Pas maintenant"
@@ -13132,7 +13137,19 @@
           "connected": "{name} connecté",
           "notConnected": "{name} n’a pas été connecté",
           "adminWaiting": "En attente qu'un administrateur corrige {name}",
-          "adminConnected": "{name} fonctionne maintenant"
+          "adminConnected": "{name} fonctionne maintenant",
+          "dismissed": "{name} non connecté"
+        },
+        "offer": {
+          "title": "{requester} suggère de connecter {name}",
+          "description": "Connectez {name} pour l'utiliser dans ce chat. La réponse continue pendant que vous décidez.",
+          "reconnectDescription": "Reconnectez {name} pour l’utiliser dans cette conversation. La réponse continue pendant que vous décidez.",
+          "adminDescription": "Demandez à votre administrateur de rendre {name} disponible pour vous.",
+          "manageDescription": "Vous gérez {name}. Rendez-le disponible dans ses paramètres.",
+          "manage": {
+            "label": "Gérer"
+          },
+          "scopesDescription": "Reconnectez {name} pour qu'il puisse aussi utiliser : {scopes}. La réponse continue pendant que vous décidez."
         }
       },
       "toolQuestion": {
@@ -17147,6 +17164,10 @@
         "connect": {
           "label": "Connecter",
           "ariaLabel": "Connecter {name}"
+        },
+        "reconnect": {
+          "label": "Reconnecter",
+          "ariaLabel": "Reconnecter {name}"
         },
         "disconnect": {
           "label": "Déconnecter",

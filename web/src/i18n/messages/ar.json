@@ -13109,20 +13109,25 @@
             "disabled": "لم يُنفَّذ: محظور بموجب السياسة",
             "cancelled": "لم يُنفَّذ: أُلغي"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "جارٍ البحث عن التطبيقات",
+            "doneUnnamed": "تم البحث عن التطبيقات",
+            "failed": "تعذر البحث عن التطبيقات"
+          },
+          "noApps": "لا توجد تطبيقات مطابقة.",
+          "state": {
+            "connected": "متصل",
+            "not_connected": "غير متصل",
+            "not_available": "غير متاح"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "تعذّر التحقق من الربط.",
           "retry": "إعادة المحاولة"
-        },
-        "continue": {
-          "label": "متابعة"
-        },
-        "card": {
-          "title": "يريد {requester} ربط {name}",
-          "description": "تستمر الإجابة عند الربط.",
-          "adminDescription": "يجب على المسؤول إعداده أو تشغيله أو منحك حق الوصول. ثم تابع هنا، أو اختر ليس الآن."
         },
         "notNow": {
           "label": "ليس الآن"
@@ -13132,7 +13137,19 @@
           "connected": "تم ربط {name}",
           "notConnected": "لم يتم ربط {name}",
           "adminWaiting": "بانتظار أن يصلح المسؤول {name}",
-          "adminConnected": "{name} يعمل الآن"
+          "adminConnected": "{name} يعمل الآن",
+          "dismissed": "لم يتم توصيل {name}"
+        },
+        "offer": {
+          "title": "يقترح {requester} ربط {name}",
+          "description": "اربط {name} لاستخدامه في هذه المحادثة. يستمر الرد بينما تقرر.",
+          "reconnectDescription": "أعد الاتصال بـ {name} لاستخدامه في هذه المحادثة. يستمر الرد بينما تقرر.",
+          "adminDescription": "اطلب من المسؤول إتاحة {name} لك.",
+          "manageDescription": "أنت تدير {name}. أتحه من إعداداته.",
+          "manage": {
+            "label": "إدارة"
+          },
+          "scopesDescription": "أعد توصيل {name} حتى يتمكن أيضًا من استخدام: {scopes}. يستمر الرد أثناء اتخاذك القرار."
         }
       },
       "toolQuestion": {
@@ -17147,6 +17164,10 @@
         "connect": {
           "label": "اتصال",
           "ariaLabel": "اتصال {name}"
+        },
+        "reconnect": {
+          "label": "إعادة الاتصال",
+          "ariaLabel": "إعادة الاتصال بـ {name}"
         },
         "disconnect": {
           "label": "قطع الاتصال",

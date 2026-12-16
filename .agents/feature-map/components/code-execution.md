@@ -1267,7 +1267,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     when new ones appear. The Claude shape lists up to
     `MAX_LISTED_FUNCTIONS` functions under each namespace and counts the
     rest (`The following deferred tools are now available ...`, `... no
-    longer available:`). Namespaces follow the tool order
+    longer available:`), and names an MCP or API app's connector id beside its
+    namespace (`(server_id: integration:<id>)`, `DeferredNamespace.server_id`),
+    which `SuggestConnectors` takes. Namespaces follow the tool order
     (`tools/ordering.py:tool_order`): by the rank of their tools, then by
     namespace name, so built-in namespaces come before those of
     integrations (rank `INTEGRATION`). Each message fits 4 KiB: names (and

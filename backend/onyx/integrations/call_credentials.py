@@ -239,25 +239,25 @@ def mcp_oauth_provider(
 
 def scope_step_up(
     credentials: CallCredentials, *, rejected_token_fingerprint: str | None
-) -> bool:
+) -> list[str]:
     """A server refused the OAuth2 token of a call for a missing scope. When
-    the next sign-in would ask for a scope that the connection was not
-    granted, the connection needs that sign-in: True, and it is set to Needs
-    reconnect as ``mark_credential_rejected`` does. False when the next
-    sign-in asks for nothing more: the OAuth client or the admin does not
-    allow the scope, and a new sign-in would not help. Calls the servers, on
-    this error path only."""
+    the next sign-in would ask for scopes that the connection was not
+    granted, the connection needs that sign-in: those scopes, and it is set
+    to Needs reconnect as ``mark_credential_rejected`` does. Empty when the
+    next sign-in asks for nothing more: the OAuth client or the admin does
+    not allow the scope, and a new sign-in would not help. Calls the
+    servers, on this error path only."""
     if (
         credentials.auth_method is not IntegrationAuthMethod.OAUTH2
         or credentials.connection_id is None
     ):
-        return False
+        return []
     with get_session_with_current_tenant() as db_session:
         integration = get_integration_by_id(credentials.integration_id, db_session)
         oauth_client = get_oauth_client(db_session, credentials.integration_id)
         connection = get_connection_by_id(db_session, credentials.connection_id)
         if integration is None or oauth_client is None or connection is None:
-            return False
+            return []
         granted = set(read_connection(connection).granted_scopes or [])
         discovery = oauth_client.provider_mode.discovers
         stored_scopes = list(oauth_client.scopes or [])
@@ -265,13 +265,14 @@ def scope_step_up(
         server_urls = [endpoint.url for endpoint in config.enabled_endpoints]
     # Discovery calls the servers, after the session is closed.
     requested = mcp_sign_in_scopes(server_urls)[0] if discovery else stored_scopes
-    if set(parse_scopes(requested) or []) <= granted:
-        return False
-    return mark_credential_rejected(
+    missing = [scope for scope in parse_scopes(requested) or [] if scope not in granted]
+    if not missing or not mark_credential_rejected(
         credentials,
         rejected_token_fingerprint=rejected_token_fingerprint,
         reason=SCOPE_INSUFFICIENT_REASON,
-    )
+    ):
+        return []
+    return missing
 
 
 def mark_credential_rejected(

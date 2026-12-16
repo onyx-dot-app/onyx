@@ -36,6 +36,7 @@ from onyx.chat.chat_processing_checker import (
     PROCESSING_REFRESH_INTERVAL_S,
     ChatTurnAdmission,
 )
+from onyx.chat.connections import ChatConnections
 from onyx.chat.emitter import Emitter
 from onyx.chat.errors import chat_error
 from onyx.chat.files import session_files_fit_in_prompt
@@ -121,6 +122,11 @@ from onyx.tools.tool_constructor import (
     FileReaderToolConfig,
     SearchToolConfig,
     construct_tools,
+    integration_chat_request,
+)
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    CONNECTOR_SHAPES,
+    ConnectorTurn,
 )
 from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
 from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
@@ -1033,6 +1039,7 @@ def bind_run_store(
     the question tool and the scheduled task tools when its saved step
     declared them; `on_root_restored` receives its feature."""
     tenant_id = get_current_tenant_id()
+    connections = _chat_connections(setup, user, response_id)
     branch = load_chat_branch(response_id)
     if branch.chat_session_id != setup.chat_session_id:
         raise ValueError("Response belongs to another chat session")
@@ -1052,6 +1059,7 @@ def bind_run_store(
             tools=tools,
             inject_memories=setup.use_memories,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         ),
         root_response=root_response,
         on_child_released=on_child_released,
@@ -1091,6 +1099,7 @@ def bind_run_store(
             ),
             schedule_tools=_schedule_tools(setup, user),
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
             subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
                 llm=llm,
@@ -1098,6 +1107,7 @@ def bind_run_store(
                 inject_memories=setup.use_memories,
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
+                connections=connections,
             ),
             agent_types=lambda depth: chat_agent_types(
                 setup=setup,
@@ -1106,6 +1116,7 @@ def bind_run_store(
                 inject_memories=setup.use_memories,
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
+                connections=connections,
             ),
         ),
     )
@@ -1180,6 +1191,38 @@ def host_agent_work(
                 logger.exception("Agent host control failed; will retry")
 
 
+def _custom_tool_config(setup: ChatTurnSetup) -> CustomToolConfig:
+    return CustomToolConfig(
+        chat_session_id=setup.chat_session_id,
+        message_id=setup.user_message_id,
+        session_files=setup.session_files,
+        additional_headers=setup.custom_tool_additional_headers,
+        mcp_headers=setup.mcp_headers,
+        argument_headers=setup.argument_headers,
+    )
+
+
+def _chat_connections(
+    setup: ChatTurnSetup, user: User, response_id: int
+) -> ChatConnections | None:
+    """What the turn's agents read the chat's Connect answers and load the
+    connected integrations with; None for a turn with no connect cards."""
+    if not setup.connector_tools:
+        return None
+    return ChatConnections(
+        setup.chat_session_id,
+        response_id,
+        user,
+        partial(
+            integration_chat_request,
+            configuration=setup.tool_configuration,
+            custom_tool_config=_custom_tool_config(setup),
+            tool_options=setup.new_msg_req.tool_options,
+            approval_mode=setup.approval_mode,
+        ),
+    )
+
+
 def construct_chat_tools(
     setup: ChatTurnSetup,
     user: User,
@@ -1223,14 +1266,7 @@ def construct_chat_tools(
                 or (setup.persona_id == DEFAULT_PERSONA_ID and source_types is None),
                 auto_detect_filters=auto_detect_search_filters,
             ),
-            custom_tool_config=CustomToolConfig(
-                chat_session_id=setup.chat_session_id,
-                message_id=setup.user_message_id,
-                session_files=setup.session_files,
-                additional_headers=setup.custom_tool_additional_headers,
-                mcp_headers=setup.mcp_headers,
-                argument_headers=setup.argument_headers,
-            ),
+            custom_tool_config=_custom_tool_config(setup),
             file_reader_tool_config=FileReaderToolConfig(
                 user_file_ids=setup.available_files.user_file_ids,
                 chat_file_ids=setup.available_files.chat_file_ids,
@@ -1240,6 +1276,14 @@ def construct_chat_tools(
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
         )
+        # The agent searches the apps that this chat does not load, and
+        # offers them on a connect card.
+        if setup.connector_tools:
+            turn_directory = ConnectorTurn(user, setup.chat_session_id)
+            tools += [
+                connector_tool(turn_directory)
+                for connector_tool in CONNECTOR_SHAPES[llm.config.tool_family].tools
+            ]
         # A user's own setting offers the past-chat tools, whatever the
         # agent's tool selection and the memory settings.
         if setup.search_past_chats and not user.is_anonymous:
@@ -1265,16 +1309,21 @@ def construct_chat_tools(
         # tools, whatever the agent's tool selection; each call reads the
         # user's current skills.
         if setup.has_chat_skills:
+            # A built-in for one family's connector functions, such as
+            # plugin-management, comes only with those functions.
+            family_skills = llm.config.tool_family if setup.connector_tools else None
             tools += [
                 SkillsListTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
+                    tool_family=family_skills,
                 ),
                 SkillsReadTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
+                    tool_family=family_skills,
                 ),
             ]
         # The user's own turn can create and change the user's skills, in the
@@ -1465,4 +1514,7 @@ def create_chat_agent(
         else None,
         preferred_tool=preferred_tool,
         attach_tool_hooks=attach_tool_hooks,
+        connections=_chat_connections(
+            setup, user, setup.responses[response_index].message_id
+        ),
     )

@@ -9459,6 +9459,12 @@ class ScheduledTaskRun(Base):
     # "stuck"). Full traceback / message lives in error_detail.
     error_class: Mapped[str | None] = mapped_column(String, nullable=True)
     error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The integrations that a run which failed as needing an integration
+    # waits for: the run continues once each of them works for the owner.
+    # NULL for each other run.
+    missing_integration_ids: Mapped[list[int] | None] = mapped_column(
+        PGJSONB(none_as_null=True), nullable=True
+    )
 
     started_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

@@ -232,12 +232,7 @@ Checkpoint transfer is live for chat tool approvals and the root's
 questions: the runtime gates calls of `AgentTool.approval_required` through
 the coordinator's `ToolApprovals`
 (`chat/run_store.py:ChatRunStore.request_approval`), the question tool returns
-a `RESULT` request (`chat/tool_questions.py:open_tool_question`), a root
-integration call that needs a sign-in returns a connect request, a question
-row the server writes (`chat/tool_questions.py:open_connect_request`, reached
-through `ToolContext.ask_to_connect`), whose answer always arrives through a
-park and resume and never to the live run
-(`chat/run_store.py:_is_connect_request`), an MCP server's form is a `FORM`
+a `RESULT` request (`chat/tool_questions.py:open_tool_question`), an MCP server's form is a `FORM`
 request that a call opens while it runs (`ToolInvocation.input_requests`,
 `ToolApprovals.request_input`), held in a `NestedInputWait`, whose answer
 continues the tool's call (`AgentTool.resume_with_input`; a background
