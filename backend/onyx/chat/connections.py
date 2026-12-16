@@ -83,7 +83,7 @@ def answer_connect_card__no_commit(
             chat_session.id,
             db_session,
         )
-        resume_needs_integration_run__no_commit(db_session, chat_session.id, request_id)
+        resume_needs_integration_run__no_commit(db_session, chat_session.id)
     return True
 
 

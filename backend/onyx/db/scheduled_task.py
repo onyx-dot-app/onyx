@@ -981,7 +981,11 @@ def sync_chat_run__no_commit(
     )
     needed: list[str] = []
     if status == ScheduledTaskRunStatus.SUCCEEDED and (
-        needed := needed_app_names(db_session, run.chat_session_id)
+        needed := needed_app_names(
+            db_session,
+            run.chat_session_id,
+            created_before=_owner_follow_up(run.chat_session_id),
+        )
     ):
         status = ScheduledTaskRunStatus.FAILED
     elif (
@@ -1057,11 +1061,12 @@ def _answered_recently(db_session: Session, chat_session_id: UUID) -> bool:
 
 
 def resume_needs_integration_run__no_commit(
-    db_session: Session, chat_session_id: UUID, card_id: UUID
+    db_session: Session, chat_session_id: UUID
 ) -> None:
     """A sign-in from its connect card puts a run that failed on it in flight;
-    the connection starts the run chat's follow-up turn. A card of the
-    owner's own follow-up turns resumes nothing.
+    the connection starts the run chat's follow-up turn. Once the owner sent a
+    message in the run chat, the chat is the owner's, and the run stays as it
+    ended.
 
     Raises OnyxError(INVALID_INPUT) while another run of the task is in
     flight: the card shows the message and stays open. A 409 would close it."""
@@ -1074,22 +1079,11 @@ def resume_needs_integration_run__no_commit(
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    follow_up = _owner_follow_up(chat_session_id)
     if (
         run is None
         or run.status != ScheduledTaskRunStatus.FAILED
         or run.error_class != ScheduledTaskErrorClass.NEEDS_INTEGRATION
-        or not db_session.scalar(
-            select(
-                exists().where(
-                    QuestionRequest.id == card_id,
-                    or_(
-                        follow_up.is_(None),
-                        QuestionRequest.created_at < follow_up,
-                    ),
-                )
-            )
-        )
+        or db_session.scalar(select(_owner_follow_up(chat_session_id))) is not None
     ):
         return
     db_session.execute(

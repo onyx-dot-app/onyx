@@ -2005,8 +2005,9 @@ def test_the_run_owns_its_chat_until_the_owners_first_message(
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
     """A hidden follow-up of the run's response is the run's. After the
-    owner's first message, no response is the run's, and a card of the
-    owner's turn does not resume the run."""
+    owner's first message, the chat is the owner's: no later response is the
+    run's, a card of the owner's turns does not fail the run, and Connect
+    does not resume the run."""
     run, response = _run_with_response(
         db_session, _task(db_session, owner), RunStatus.COMPLETE
     )
@@ -2039,24 +2040,42 @@ def test_the_run_owns_its_chat_until_the_owners_first_message(
         minutes=1
     )
     assert run.chat_session_id is not None
-    assert get_run_response(db_session, run.chat_session_id) == hidden
+    chat_session_id = run.chat_session_id
+    assert get_run_response(db_session, chat_session_id) == hidden
 
-    owners = message(message(hidden, MessageType.USER, 2), MessageType.ASSISTANT, 2)
-    owner_card = _connect_card(db_session, owners)
-    message(message(owners, MessageType.AGENT_RESULTS, 3), MessageType.ASSISTANT, 3)
-    mark_run_status(
-        db_session=db_session,
-        run_id=run.id,
-        status=ScheduledTaskRunStatus.FAILED,
-        error_class=ScheduledTaskErrorClass.NEEDS_INTEGRATION,
-    )
-    db_session.commit()
-    assert get_run_response(db_session, run.chat_session_id) == hidden
+    def failed() -> None:
+        mark_run_status(
+            db_session=db_session,
+            run_id=run.id,
+            status=ScheduledTaskRunStatus.FAILED,
+            error_class=ScheduledTaskErrorClass.NEEDS_INTEGRATION,
+        )
+        db_session.commit()
 
-    resume_needs_integration_run__no_commit(db_session, run.chat_session_id, owner_card)
-    db_session.expire_all()
-    assert run.status == ScheduledTaskRunStatus.FAILED
-    resume_needs_integration_run__no_commit(db_session, run.chat_session_id, run_card)
+    failed()
+    resume_needs_integration_run__no_commit(db_session, chat_session_id)
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.RUNNING
-    db_session.rollback()
+
+    failed()
+    owners = message(message(hidden, MessageType.USER, 2), MessageType.ASSISTANT, 2)
+    _connect_card(db_session, owners, "Jira")
+    message(message(owners, MessageType.AGENT_RESULTS, 3), MessageType.ASSISTANT, 3)
+    db_session.commit()
+    assert get_run_response(db_session, chat_session_id) == hidden
+    resume_needs_integration_run__no_commit(db_session, chat_session_id)
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+
+    # Only the run's open needed card fails the run, not the owner's.
+    resolve_question_requests__no_commit(
+        db_session, QuestionOutcome.ANSWERED, question_request_ids=[run_card]
+    )
+    mark_run_status(
+        db_session=db_session, run_id=run.id, status=ScheduledTaskRunStatus.RUNNING
+    )
+    db_session.commit()
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.SUCCEEDED

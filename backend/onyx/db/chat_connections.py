@@ -15,12 +15,14 @@ the chat's next turn starts by itself (`follow_up_due`).
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import String, and_, cast, exists, func, or_, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
+from sqlalchemy.sql.selectable import ScalarSelect
 
 from onyx.configs.constants import MessageType
 from onyx.db.chat import lock_agent
@@ -256,9 +258,15 @@ def follow_up_due(db_session: Session, response_id: int) -> bool:
     )
 
 
-def needed_app_names(db_session: Session, chat_session_id: UUID) -> list[str]:
+def needed_app_names(
+    db_session: Session,
+    chat_session_id: UUID,
+    *,
+    created_before: ScalarSelect[datetime],
+) -> list[str]:
     """The apps of the chat's open cards that the agent offered because the
-    task needs them (not proactively), by name."""
+    task needs them (not proactively), by name: the cards created before
+    `created_before`, or each card while it is NULL."""
     return list(
         dict.fromkeys(
             db_session.scalars(
@@ -268,6 +276,10 @@ def needed_app_names(db_session: Session, chat_session_id: UUID) -> list[str]:
                     _OFFER,
                     QuestionRequest.outcome.is_(None),
                     _TARGET["proactive"].as_boolean().is_not(True),
+                    or_(
+                        created_before.is_(None),
+                        QuestionRequest.created_at < created_before,
+                    ),
                 )
                 .order_by(QuestionRequest.created_at, QuestionRequest.id)
             )
