@@ -1,6 +1,5 @@
-import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from uuid import UUID
@@ -210,38 +209,6 @@ def _names(tool_name: str) -> frozenset[str]:
     )
 
 
-def _offered(
-    tools: Iterable[Tool], *, is_subagent: bool, definition: AgentDefinition | None
-) -> list[Tool]:
-    """The tools of `tools` that an agent offers: a subagent never gets a
-    root-only tool (`Tool.root_agent_only`), and a typed agent gets only the
-    tools its type allows."""
-    return [
-        tool
-        for tool in tools
-        if not (is_subagent and tool.root_agent_only)
-        and (definition is None or definition.offers(_names(tool.name)))
-    ]
-
-
-class TurnTools(list[Tool]):
-    """The tools of one chat turn, which its agents share. Tools join only
-    through `add`, so concurrent additions never repeat a name, and each
-    agent takes only the ones that `_offered` gives it."""
-
-    def __init__(self, tools: Iterable[Tool] = ()) -> None:
-        super().__init__(tools)
-        self._adding = threading.Lock()
-
-    def add(self, tools: Iterable[Tool]) -> None:
-        with self._adding:
-            present = {tool.name for tool in self}
-            for tool in tools:
-                if tool.name not in present:
-                    present.add(tool.name)
-                    self.append(tool)
-
-
 class ChatFeature(AgentFeature):
     """Chat step preparation and result handling for the shared runtime: an
     AgentFeature. `agent` builds the agent that runs it."""
@@ -296,13 +263,10 @@ class ChatFeature(AgentFeature):
         no files."""
         self.llm = llm
         self.definition = definition
-        # The turn's tools, which child and restored agents of the turn share;
-        # tools join it during the turn (add_deferred_tools).
-        self.turn_tools = tools if isinstance(tools, TurnTools) else TurnTools(tools)
-        # The turn's tools before this index are this agent's functions.
-        self._synced_tool_count = len(self.turn_tools)
-        self._syncing_tools = threading.Lock()
-        self.is_subagent = is_subagent
+        if definition is not None:
+            tools = [tool for tool in tools if definition.offers(_names(tool.name))]
+        if is_subagent:
+            tools = [tool for tool in tools if not tool.root_agent_only]
         self.shows_command_approvals = shows_command_approvals
         self.renders_diagrams = renders_diagrams
         self.timezone = timezone
@@ -329,15 +293,9 @@ class ChatFeature(AgentFeature):
         self.additional_context = additional_context
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
-        # The turn's tools that this agent offers: a root agent without a
-        # type offers the turn's list itself. Code mode applies per agent.
-        self.configured_tools = (
-            self.turn_tools
-            if definition is None and not is_subagent
-            else _offered(
-                self.turn_tools, is_subagent=is_subagent, definition=definition
-            )
-        )
+        # The tools the chat is configured with; restored and child agents receive
+        # them, and code mode applies per agent.
+        self.configured_tools = list(tools)
         self.code_mode = code_mode
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
@@ -621,48 +579,24 @@ class ChatFeature(AgentFeature):
         return self._code_mode_operation_messages.get(name)
 
     def add_deferred_tools(self, tools: Sequence[Tool]) -> bool:
-        """Offer `tools` as DEFERRED code mode functions to the turn's agents,
-        for example the tools of an integration that the user connects during
-        the turn. Each tool gets the turn's plugin hooks and joins the turn's
-        tools: this agent's programs can call them at once, the other agents
-        of the turn take the ones their type allows at their next step, and
-        agents that the turn starts or restores later have them. The tool
-        definitions stay the same; the next step's prompt tells each model of
-        the new functions. False when this agent has no code mode run tool,
-        so it cannot take tools during a run.
+        """Offer `tools` as DEFERRED code mode functions of this agent, for
+        example the tools of an integration that the user connects during
+        the turn. Each tool gets the turn's plugin hooks; programs that start
+        later can call them, and the next step's prompt tells the model of
+        the new functions. The tool definitions stay the same. Tools whose
+        names this agent already has are skipped. False when this agent has
+        no code mode run tool, so it cannot take tools during a run.
 
-        See CodeModeTool.add_deferred_tools for the rules on `tools`."""
+        Raises ValueError, and changes nothing, for a tool that is not
+        DEFERRED or whose function name would rename one of this agent's
+        functions (CodeModeTool.add_deferred_tools)."""
         if self._code_tool is None:
             return False
         require_deferred(tools)
         if self.attach_tool_hooks is not None:
             self.attach_tool_hooks(tools)
-        # This agent's functions take them first, so tools that this run
-        # refuses (a changed function name) never join the turn's tools.
-        self._take_turn_tools()
-        self._code_tool.add_deferred_tools(
-            _offered(tools, is_subagent=self.is_subagent, definition=self.definition)
-        )
-        self.turn_tools.add(tools)
-        self._take_turn_tools()
+        self._code_tool.add_deferred_tools(tools)
         return True
-
-    def _take_turn_tools(self) -> None:
-        """Offer the tools that joined the turn since this agent last looked,
-        as `_offered` gives them. When the code mode tool refuses them, the
-        next call tries them again."""
-        with self._syncing_tools:
-            end = len(self.turn_tools)
-            added = _offered(
-                self.turn_tools[self._synced_tool_count : end],
-                is_subagent=self.is_subagent,
-                definition=self.definition,
-            )
-            if added and self._code_tool is not None:
-                self._code_tool.add_deferred_tools(added)
-                if self.configured_tools is not self.turn_tools:
-                    self.configured_tools.extend(added)
-            self._synced_tool_count = end
 
     @property
     def code_mode_run_name(self) -> str | None:
@@ -835,7 +769,6 @@ class ChatFeature(AgentFeature):
             tool_choice = ToolChoiceOptions.NONE
             allowed_tool_names = frozenset()
             available_tool_names = set()
-        self._take_turn_tools()
         code_tool = self._code_tool
         memory_section = (
             MemorySection(

@@ -4,7 +4,6 @@ in one reminder, so a warm prompt prefix stays the same while the run tool's
 definition never changes."""
 
 import json
-import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -13,7 +12,7 @@ import pytest
 from onyx.agents.models import AgentState
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import ToolInvocation, ToolOutcome
-from onyx.chat.agent import ChatFeature, TurnTools
+from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.context_snapshot import (
     DEFAULT_CACHE_LIFETIME_SECONDS,
@@ -52,7 +51,7 @@ from onyx.llm.models import (
 )
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
-from onyx.skills.models import AgentDefinition, SkillsCatalog, SkillsCatalogEntry
+from onyx.skills.models import SkillsCatalog, SkillsCatalogEntry
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.code_mode.models import DeferredNamespace
@@ -107,14 +106,10 @@ def _feature(
     tools: list[Any],
     messages: list[Message] | None = None,
     memory: UserMemoryContext | None = None,
-    definition: AgentDefinition | None = None,
-    is_subagent: bool = False,
     persona: PersonaPromptConfig | None = None,
     inject_memories: bool = True,
 ) -> ChatFeature:
     return ChatFeature(
-        definition=definition,
-        is_subagent=is_subagent,
         messages=messages or [],
         tools=tools,
         code_mode=True,
@@ -304,132 +299,24 @@ def _acme_function(name: str) -> FakeMCPTool:
     return FakeMCPTool(name, _hello, _PARAMETERS, server_description="Acme.")
 
 
-def test_refused_tools_never_join_the_turn_s_tools() -> None:
-    tools = TurnTools([EchoTool()])
-    feature = _feature(ScriptedLLM([]), tools)
+def test_refused_tools_change_nothing() -> None:
+    feature = _feature(ScriptedLLM([]), [EchoTool()])
     assert feature.add_deferred_tools([_acme_function("a_b")])
+    code_tool = feature._code_tool
+    assert code_tool is not None
+    functions = code_tool.functions
     with pytest.raises(ValueError, match="not a deferred"):
         feature.add_deferred_tools([_acme(), FakeTool("other", _hello)])
     # `a-b` would take the function name of `a_b`.
     with pytest.raises(ValueError, match="change the function names"):
-        feature.add_deferred_tools([_acme_function("a-b")])
-    assert [tool.name for tool in tools] == ["echo", "mcp__acme__a_b"]
-    assert feature._code_tool is not None
-    assert "mcp__acme__hello" not in feature._code_tool.functions.stubs.functions
-
-
-def test_an_agent_takes_a_refused_turn_tool_again_at_each_look() -> None:
-    tools = TurnTools([EchoTool()])
-    feature = _feature(ScriptedLLM([]), tools)
-    assert feature.add_deferred_tools([_acme_function("a_b")])
-    # Another agent of the turn took `a-b`; this agent's functions refuse it.
-    tools.add([_acme_function("a-b")])
-    for _ in range(2):
-        with pytest.raises(ValueError, match="change the function names"):
-            feature.add_deferred_tools([])
+        feature.add_deferred_tools([_acme(), _acme_function("a-b")])
+    assert code_tool.functions is functions
 
 
 def test_without_code_mode_an_agent_takes_no_tools_during_a_run() -> None:
     llm = ScriptedLLM([])
     feature = _feature(llm, [])
     assert not feature.add_deferred_tools([_acme()])
-
-
-def test_added_tools_reach_the_agents_that_share_the_turn_s_tools() -> None:
-    """Child and restored agents get the turn's tools: one built after the
-    addition has the functions, a live one takes them at its next step, and
-    a typed one takes only the ones its type allows."""
-    tools = TurnTools([EchoTool()])
-    live_llm = ScriptedLLM([Delta(content="Done.")])
-    live = _feature(live_llm, tools)
-    typed = _feature(ScriptedLLM([Delta(content="Done.")]), tools, definition=_TYPED)
-    assert _feature(ScriptedLLM([]), tools).add_deferred_tools([_acme(), _globex()])
-    later = _feature(ScriptedLLM([]), tools)
-    assert later._code_tool is not None
-    assert "mcp__acme__hello" in later._code_tool.functions.stubs.functions
-    for feature in (live, typed):
-        run_agent(
-            feature.agent(AgentState()),
-            messages=[UserMessage(content="Hi")],
-            max_steps=2,
-        )
-    assert live._code_tool is not None
-    assert {"mcp__acme__hello", "mcp__globex__wave"} <= set(
-        live._code_tool.functions.stubs.functions
-    )
-    assert any("mcp__acme" in text for text in _texts(live_llm.requests[0]))
-    assert typed._code_tool is not None
-    functions = typed._code_tool.functions.stubs.functions
-    assert "mcp__acme__hello" in functions
-    assert "mcp__globex__wave" not in functions
-    assert [tool.name for tool in typed.configured_tools] == [
-        "echo",
-        "mcp__acme__hello",
-    ]
-
-
-class _RootOnlyTool(FakeMCPTool):
-    root_agent_only = True
-
-
-def test_subagents_never_take_root_only_tools_of_the_turn() -> None:
-    """A subagent built before or after a root-only tool joins the turn, or
-    restored from it, never offers it."""
-    root_only = _RootOnlyTool(
-        "draw",
-        _hello,
-        _PARAMETERS,
-        server="canvas",
-        server_description="Draws.",
-        integration_id=3,
-        action_id=3,
-    )
-    tools = TurnTools([EchoTool(), root_only])
-    live = _feature(ScriptedLLM([Delta(content="Done.")]), tools, is_subagent=True)
-    root = _feature(ScriptedLLM([]), tools)
-    assert root.add_deferred_tools([_acme()])
-    tools.add([root_only.__class__("paint", _hello, _PARAMETERS, server="canvas")])
-    later = _feature(ScriptedLLM([]), tools, is_subagent=True)
-    run_agent(
-        live.agent(AgentState()), messages=[UserMessage(content="Hi")], max_steps=2
-    )
-    assert root._code_tool is not None
-    assert "mcp__canvas__draw" in root._code_tool.functions.stubs.functions
-    for child in (live, later):
-        assert child._code_tool is not None
-        functions = child._code_tool.functions.stubs.functions
-        assert "mcp__acme__hello" in functions
-        assert not {"mcp__canvas__draw", "mcp__canvas__paint"} & set(functions)
-        assert not any(tool.root_agent_only for tool in child.configured_tools)
-
-
-def test_concurrent_additions_never_repeat_a_tool() -> None:
-    tools = TurnTools([EchoTool()])
-    barrier = threading.Barrier(8)
-
-    def add() -> None:
-        barrier.wait()
-        tools.add([_acme(), _globex()])
-
-    threads = [threading.Thread(target=add) for _ in range(8)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    assert [tool.name for tool in tools] == [
-        "echo",
-        "mcp__acme__hello",
-        "mcp__globex__wave",
-    ]
-
-
-_TYPED = AgentDefinition(
-    address="onyx:test:acme",
-    name="acme",
-    description="Uses Acme only.",
-    prompt="Use Acme.",
-    tools=frozenset({"echo", "mcp__acme__hello"}),
-)
 
 
 def _run(feature: ChatFeature, history: list[Message], question: str) -> Agent:

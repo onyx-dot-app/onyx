@@ -1280,14 +1280,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `CodeModeTool.add_deferred_tools`) makes more tools DEFERRED functions,
     such as those of an integration that the user connects: programs that
     start later can call and search them, and the next step's prompt tells
-    of the change. The calling agent's functions take the tools first, so
-    tools that it refuses (not DEFERRED, or a changed function name) never
-    join the turn's tool list (`chat/agent.py:TurnTools`, which adds under a
-    lock and never repeats a name). Child and restored agents share that
-    list: a live agent takes the ones that `chat/agent.py:_offered` gives it
-    (no root-only tool for a subagent, only the tools that a typed agent's
-    type allows) at its next step, and tries a refused one again at its next
-    look; an agent built later has them. `CodeModeTool.functions` holds the tools,
+    of the change. The tools join only that agent: each agent adds the
+    tools it should have, and a refused addition (not DEFERRED, or a changed
+    function name) changes nothing. `CodeModeTool.functions` holds the tools,
     stubs and sequential call order together, so a program never pairs the
     stubs of one set with the order of another.
     Programs call every function through the `tools` namespace,
