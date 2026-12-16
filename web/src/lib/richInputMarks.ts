@@ -961,10 +961,9 @@ export function readTaskBoxes(
       lineBreak === -1 ? flat.text.length : lineBreak,
       flat.breaks.find((at) => at >= from) ?? flat.text.length
     );
-    labels.set(
-      element,
-      flat.text.slice(from, end).replaceAll(TILE_PLACEHOLDER, "").trim()
-    );
+    // The text as the page shows it: a tile gives its own text, which the
+    // flat text does not hold.
+    labels.set(element, flatRange(root, from, end).toString().trim());
   }
   return Array.from(elements, (element) => {
     const rect = element.getBoundingClientRect();

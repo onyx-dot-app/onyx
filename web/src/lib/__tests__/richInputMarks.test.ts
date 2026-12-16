@@ -539,6 +539,17 @@ describe("task boxes", () => {
     ]);
   });
 
+  it("keeps the text of a tile in the text of a box", () => {
+    const el = mount(
+      '- [ ] run <span data-rich-tile contenteditable="false">/review</span> now<br>- [ ] next'
+    );
+    decorateMarks(el);
+    expect(readTaskBoxes(el, el).map(({ label }) => label)).toEqual([
+      "run /review now",
+      "next",
+    ]);
+  });
+
   it("deletes a box at the start of a block element only for a caret in that block", () => {
     const el = mount("<div>hello</div><div>[ ] task</div>");
     decorateMarks(el);
