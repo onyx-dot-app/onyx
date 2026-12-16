@@ -71,6 +71,7 @@ from onyx.integrations.connection_models import (
 )
 from onyx.integrations.integration_catalog import (
     catalog_entry_of,
+    managed_mcp_access_denied,
     onyx_client,
     onyx_client_serves,
 )
@@ -1090,6 +1091,10 @@ class IntegrationTokenStorage(TokenStorage):
                 or record.status is IntegrationConnectionStatus.NEEDS_RECONNECT
             ):
                 return None
+            if record.secret.broker_grant_id is not None or managed_mcp_access_denied(
+                self.integration_id, db_session
+            ):
+                raise MCPReauthenticationRequired()
             if self.check_destination is not None:
                 self.check_destination(db_session)
             return oauth_token_from_secret(record.secret, record.granted_scopes)
@@ -1168,6 +1173,12 @@ class IntegrationTokenStorage(TokenStorage):
         )
         record = read_connection(existing) if existing is not None else None
         previous = record.secret if record is not None else None
+        if (
+            keep_refresh
+            and previous is not None
+            and previous.broker_grant_id is not None
+        ):
+            raise MCPReauthenticationRequired()
         if expected_refresh_token is not None and (
             record is None
             or record.status is not IntegrationConnectionStatus.CONNECTED

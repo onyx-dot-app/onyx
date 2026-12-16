@@ -1,5 +1,6 @@
 "use client";
 
+import GoogleWorkspaceNotice from "@/sections/integrations/GoogleWorkspaceNotice";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Card, Divider, Text } from "@opal/components";
@@ -275,6 +276,9 @@ function GateRow({ integration, returnPath }: GateRowProps) {
           title={integration.name}
           description={integration.description ?? undefined}
         />
+        {!connected && integration.catalog_key === "google_workspace" && (
+          <GoogleWorkspaceNotice />
+        )}
         {connected ? (
           <ContentIndent font="main-content-emphasis">
             <Text as="p" font="secondary-body" color="status-success-05">

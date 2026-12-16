@@ -230,6 +230,7 @@ export async function deleteUserConnection(
 
 /** The query parameters of an OAuth authorization response. */
 export interface IntegrationOAuthCallbackParams {
+  ticket?: string;
   state: string;
   code: string | null;
   iss: string | null;

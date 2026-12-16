@@ -39,6 +39,7 @@ from onyx.integrations.integration_catalog import (
 from onyx.integrations.kinds.base import IntegrationKindHandler
 from onyx.integrations.kinds.models import ChatToolContext
 from onyx.integrations.models import (
+    CallCredentials,
     IntegrationActionSpec,
     MatchedIntegrationAction,
     McpEndpoint,
@@ -133,13 +134,31 @@ def prepare_mcp_actions_fetch(
     *,
     reject_credentials: bool = True,
     renew_token: bool = True,
+    pending_google: tuple[McpServerConfig, frozenset[str], str] | None = None,
 ) -> Callable[[], McpServerActions]:
     """``fetch_mcp_actions`` in two steps: this call reads the database, and
     the call that it returns asks the servers and does not use
     ``db_session``."""
-    config = McpServerKindHandler().load_config(integration, db_session)
+    if pending_google is not None:
+        # Validate a replacement before it can displace the working credential.
+        config, urls, token = pending_google
+        if not urls or frozenset(e.url for e in config.enabled_endpoints) != urls:
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "The Google servers changed. Connect again.",
+            )
+        resolved = CallCredentials(
+            integration_id=integration.id,
+            auth_method=integration.auth_method,
+            connection_id=None,
+            connection_user_id=None,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        reject_credentials = renew_token = False
+    else:
+        config = McpServerKindHandler().load_config(integration, db_session)
+        resolved = resolve_call_credentials(integration, acting_user, db_session)
     endpoints = config.enabled_endpoints
-    resolved = resolve_call_credentials(integration, acting_user, db_session)
     if (
         isinstance(resolved, ConnectionProblem)
         and integration.auth_method is not IntegrationAuthMethod.OAUTH2

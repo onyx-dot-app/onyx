@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useGoogleWorkspaceNotice } from "@/sections/integrations/GoogleWorkspaceNotice";
 import { useTranslations } from "next-intl";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
@@ -46,6 +47,7 @@ export default function IntegrationDetailPage({
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const labels = useIntegrationLabels();
+  const workspaceNotice = useGoogleWorkspaceNotice();
   const stateCopy = useIntegrationStateCopy();
   const { data, error, isLoading } = useAdminIntegration(integrationId);
   const tab = parseIntegrationTab(searchParams.get("tab"));
@@ -139,7 +141,15 @@ export default function IntegrationDetailPage({
       trail={[listCrumb]}
       title={data?.name ?? t("title")}
       onTitleSave={data?.can_manage ? rename : undefined}
-      description={data ? labels.shape(data) : undefined}
+      description={
+        data?.catalog_key === "google_workspace" &&
+        account.kind === "connect" &&
+        tab !== "configuration"
+          ? workspaceNotice
+          : data
+            ? labels.shape(data)
+            : undefined
+      }
       loading={isLoading}
       error={
         error

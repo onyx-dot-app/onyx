@@ -1,5 +1,6 @@
 "use client";
 
+import GoogleWorkspaceNotice from "@/sections/integrations/GoogleWorkspaceNotice";
 import { useEffect, useState, type ReactNode, type Ref } from "react";
 import isEqual from "lodash/isEqual";
 import { useTranslations } from "next-intl";
@@ -450,6 +451,7 @@ export default function IntegrationSignInSection(
           }
         />
       )}
+      {catalog?.key === "google_workspace" && <GoogleWorkspaceNotice />}
       {!integration &&
         !personal &&
         intent.method === "oauth" &&

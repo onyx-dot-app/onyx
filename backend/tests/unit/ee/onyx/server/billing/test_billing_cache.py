@@ -331,3 +331,73 @@ def test_single_tenant_invalidate_is_noop() -> None:
         assert invalidate_billing_cache("tenant_abc") is True
 
     client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "status", ["active", "trialing", "past_due", "incomplete", "canceled"]
+)
+def test_active_paid_subscription(status: str) -> None:
+    with patch.object(
+        bc, "cached_fetch_billing_information", return_value=_billing(status)
+    ):
+        assert bc.has_workspace_subscription("tenant_abc", payment_confirmed=True) is (
+            status == "active"
+        )
+
+
+def test_no_paid_subscription_on_missing_or_failed_lookup() -> None:
+    with patch.object(
+        bc,
+        "cached_fetch_billing_information",
+        side_effect=[
+            SubscriptionStatusResponse(subscribed=False),
+            RuntimeError("unavailable"),
+        ],
+    ):
+        assert not bc.has_workspace_subscription("tenant_abc", payment_confirmed=True)
+        assert not bc.has_workspace_subscription("tenant_abc", payment_confirmed=True)
+
+
+def test_active_paid_subscription_needs_a_current_stripe_period() -> None:
+    with patch.object(
+        bc,
+        "cached_fetch_billing_information",
+        side_effect=[
+            _billing().model_copy(update={"stripe_subscription_id": ""}),
+            _billing().model_copy(
+                update={
+                    "current_period_end": datetime.now(timezone.utc)
+                    - timedelta(minutes=1)
+                }
+            ),
+        ],
+    ):
+        assert not bc.has_workspace_subscription("tenant_abc", payment_confirmed=True)
+        assert not bc.has_workspace_subscription("tenant_abc", payment_confirmed=True)
+
+
+def test_managed_google_trial_window() -> None:
+    now = datetime.now(timezone.utc)
+    trial = _billing("trialing").model_copy(
+        update={
+            "current_period_start": now - timedelta(minutes=2),
+            "trial_start": now - timedelta(minutes=2),
+            "trial_end": now + timedelta(days=1),
+        }
+    )
+    with patch.object(
+        bc, "cached_fetch_billing_information", return_value=trial
+    ) as fetch:
+        assert bc.has_workspace_subscription("tenant_abc", payment_confirmed=False)
+        for change in [
+            {"trial_start": now + timedelta(minutes=1)},
+            {"trial_end": now},
+            {"trial_end": None},
+            {"status": "canceled"},
+            {"status": "active"},
+            {"stripe_subscription_id": ""},
+        ]:
+            fetch.return_value = trial.model_copy(update=change)
+            assert not bc.has_workspace_subscription(
+                "tenant_abc", payment_confirmed=False
+            )

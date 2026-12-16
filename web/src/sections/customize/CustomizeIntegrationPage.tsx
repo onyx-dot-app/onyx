@@ -1,5 +1,6 @@
 "use client";
 
+import GoogleWorkspaceNotice from "@/sections/integrations/GoogleWorkspaceNotice";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PageLoader } from "@opal/loaders";
@@ -325,6 +326,9 @@ function IntegrationOverview({
 
   return (
     <>
+      {integration.catalog_key === "google_workspace" && (
+        <GoogleWorkspaceNotice />
+      )}
       {ownsPrivate ? (
         <DetailOverview
           main={

@@ -142,8 +142,8 @@ from onyx.integrations.integration_catalog import (
     catalog_entry_of,
     catalog_product_of,
     load_mcp_server_config,
+    managed_client_available,
     mcp_server_config,
-    onyx_client,
     onyx_client_serves,
     product_allowed,
     server_identity,
@@ -453,7 +453,7 @@ def _shapes(
 def catalog_entry_works_personally(entry: CatalogIntegration) -> bool:
     """A private integration needs no OAuth client that the organization
     registers in the vendor's console: with none, it could never connect."""
-    return not entry.needs_oauth_client or onyx_client(entry) is not None
+    return not entry.needs_oauth_client or managed_client_available(entry)
 
 
 def catalog_product_works_personally(
@@ -463,7 +463,7 @@ def catalog_product_works_personally(
     the organization: the entry registers its own, or Onyx's client serves
     that product."""
     return not entry.needs_oauth_client or (
-        onyx_client(entry) is not None and product.onyx_client
+        managed_client_available(entry) and product_allowed(product, onyx=True)
     )
 
 
@@ -521,7 +521,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
     each entry for the organization, as many times as needed."""
     views: list[CatalogIntegrationView] = []
     for entry in sorted(CATALOG.values(), key=lambda entry: entry.name):
-        onyx = onyx_client(entry) is not None
+        onyx = managed_client_available(entry)
         personal = _can_set_up_personally(user, entry)
         views.append(
             CatalogIntegrationView(
@@ -1322,7 +1322,7 @@ def _check_onyx_client_choice(
     if (
         oauth_client is not None
         and oauth_client.provider_mode is IntegrationOAuthProviderMode.ONYX
-        and (entry is None or onyx_client(entry) is None)
+        and (entry is None or not managed_client_available(entry))
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -1456,7 +1456,7 @@ def _plan_mcp_servers(
     if provider_mode is IntegrationOAuthProviderMode.ONYX and (
         serving is None
         or (
-            onyx_client(serving) is not None
+            managed_client_available(serving)
             and not onyx_client_serves(
                 serving, [plan.url for plan in plans if plan.enabled]
             )
@@ -3044,6 +3044,25 @@ def load_unloaded_mcp_actions(
         )
 
 
+def save_unloaded_mcp_actions__no_commit(
+    integration: Integration, listing: McpServerActions, db_session: Session
+) -> None:
+    """Call with the integration locked and the listing target checked."""
+    loaded = loaded_mcp_server_ids(integration.id, db_session)
+    _save_mcp_actions(
+        integration,
+        listing.model_copy(
+            update={
+                "actions": [
+                    spec for spec in listing.actions if spec.mcp_server_id not in loaded
+                ]
+            }
+        ),
+        db_session,
+        by_admin=False,
+    )
+
+
 def fetch_and_save_unloaded_mcp_actions(
     integration: Integration,
     user: User,
@@ -3066,22 +3085,7 @@ def fetch_and_save_unloaded_mcp_actions(
     # the actions meanwhile, or a changed server, keeps what is stored.
     lock_integration__no_commit(integration_id, db_session)
     if _mcp_target(integration_id, db_session) == target:
-        # Only the servers with no available action take this listing.
-        loaded = loaded_mcp_server_ids(integration_id, db_session)
-        _save_mcp_actions(
-            integration,
-            listing.model_copy(
-                update={
-                    "actions": [
-                        spec
-                        for spec in listing.actions
-                        if spec.mcp_server_id not in loaded
-                    ]
-                }
-            ),
-            db_session,
-            by_admin=False,
-        )
+        save_unloaded_mcp_actions__no_commit(integration, listing, db_session)
     db_session.commit()
 
 

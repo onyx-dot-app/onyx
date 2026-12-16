@@ -2,7 +2,10 @@
 OAuth client: the URLs an admin entered, a built-in provider, or the MCP SDK."""
 
 import secrets
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from typing import NoReturn
 from uuid import UUID
 
 import requests
@@ -26,6 +29,7 @@ from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationKind,
+    IntegrationOAuthProviderMode,
     MCPTransport,
 )
 from onyx.db.integration import (
@@ -41,6 +45,7 @@ from onyx.db.integration_connection import (
 from onyx.db.models import Integration, IntegrationOAuthClient, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations import broker_client, broker_flow, broker_lifecycle
 from onyx.integrations.access import set_member_on__no_commit
 from onyx.integrations.connection_models import (
     ConnectionSecret,
@@ -53,6 +58,7 @@ from onyx.integrations.connection_models import (
     secret_fingerprint,
 )
 from onyx.integrations.connections import (
+    broker_binding,
     integration_catalog_entry,
     literal_headers,
     mcp_sign_in_scopes,
@@ -63,11 +69,14 @@ from onyx.integrations.connections import (
     sign_in_settings_for,
 )
 from onyx.integrations.integration_catalog import load_mcp_server_config
+from onyx.integrations.kinds.mcp_server import prepare_mcp_actions_fetch
 from onyx.integrations.models import McpEndpoint, McpServerConfig
 from onyx.integrations.service import (
     fetch_and_save_unloaded_mcp_actions,
+    get_viewable_integration,
     manages_integration,
     owns_private_integration,
+    save_unloaded_mcp_actions__no_commit,
 )
 from onyx.oauth.authorization_attempt import (
     AuthorizationAttemptStore,
@@ -269,6 +278,7 @@ def start_integration_oauth(
     db_session: Session,
     return_path: str | None = None,
     *,
+    session_id: str | None = None,
     token_may_manage: bool = True,
 ) -> str:
     for_organization = _check_may_connect(
@@ -287,6 +297,19 @@ def start_integration_oauth(
         ),
         return_path=return_path,
     )
+    client = broker_flow.for_integration(integration, db_session)
+    if client is not None:
+        state = generate_authorization_state()
+        with _broker_errors():
+            connection = _broker_connection(
+                integration, user, session_id, attempt, db_session
+            )
+            url = broker_flow.begin(
+                client, connection, state=state, db_session=db_session
+            )
+        _store_attempt(user, state, attempt.model_copy(update={"broker": True}), None)
+        # The waiting Onyx tab matches its popup by state.
+        return f"{url}?state={state}"
     if integration.kind is IntegrationKind.MCP:
         return _start_mcp(integration, oauth_client, user, attempt, db_session)
 
@@ -418,6 +441,11 @@ def _start_mcp(
         )
 
     onyx_entry = onyx_client_entry_of(config, oauth_client)
+    if (
+        oauth_client.provider_mode is IntegrationOAuthProviderMode.ONYX
+        and onyx_entry is None
+    ):
+        raise _not_set_up_error(integration)
     integration_name = integration.name
     discovery_headers = {
         name: value
@@ -428,7 +456,8 @@ def _start_mcp(
     db_session.commit()
     # One consent covers every server that is on.
     requested_scopes, complete = mcp_sign_in_scopes(
-        [endpoint.url for endpoint in config.enabled_endpoints]
+        [endpoint.url for endpoint in config.enabled_endpoints],
+        onyx=onyx_entry is not None,
     )
     # Onyx's client asks for nothing past its approved scopes.
     allowed_scopes = requested_scopes if complete or onyx_entry is not None else None
@@ -477,9 +506,11 @@ def complete_integration_oauth(
     user: User,
     db_session: Session,
     *,
+    ticket: str | None = None,
     iss: str | None = None,
     error: str | None = None,
     error_description: str | None = None,
+    session_id: str | None = None,
     token_may_manage: bool = True,
 ) -> IntegrationOAuthCallbackResult:
     """Completes a sign-in from the parameters of the authorization response.
@@ -497,6 +528,33 @@ def complete_integration_oauth(
     if for_organization != payload.for_organization:
         _raise_settings_changed()
     oauth_client = _check_settings_unchanged(integration, payload, db_session)
+    if payload.broker is True:
+        with _broker_errors():
+            if (
+                code is not None
+                or iss is not None
+                or error_description is not None
+                or (ticket is None and error != "access_denied")
+                or (ticket is not None and error is not None)
+            ):
+                raise broker_client.BrokerRejected
+            _complete_broker(
+                integration,
+                payload,
+                user,
+                db_session,
+                session_id,
+                state,
+                ticket,
+                token_may_manage,
+            )
+        return IntegrationOAuthCallbackResult(
+            integration_id=integration.id,
+            for_organization=for_organization,
+            return_path=payload.return_path,
+        )
+    if ticket is not None:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Unexpected sign-in ticket.")
     issuer_metadata = (
         payload.mcp.oauth_metadata
         if payload.mcp is not None and oauth_client.provider_mode.discovers
@@ -550,6 +608,112 @@ def complete_integration_oauth(
         for_organization=for_organization,
         return_path=payload.return_path,
     )
+
+
+@contextmanager
+def _broker_errors() -> Iterator[None]:
+    try:
+        yield
+    except broker_client.PaidAccessRequired:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Managed Google sign-in requires a paid subscription or an active trial.",
+        ) from None
+    except broker_client.BrokerUnavailable:
+        raise OnyxError(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Google sign-in is temporarily unavailable. Try again.",
+        ) from None
+    except broker_client.BrokerRejected:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Google sign-in failed. Start again in the same browser.",
+        ) from None
+
+
+def _broker_connection(
+    integration: Integration,
+    user: User,
+    session_id: str | None,
+    payload: IntegrationOAuthAttemptPayload,
+    db_session: Session,
+) -> broker_flow.Connection:
+    if not session_id:
+        raise broker_client.BrokerRejected
+    return broker_flow.Connection(
+        user_id=user.id,
+        session_id=session_id,
+        integration_id=integration.id,
+        configuration_fingerprint=payload.configuration_fingerprint,
+        server_urls=broker_flow.urls(integration, db_session),
+    )
+
+
+def _complete_broker(
+    integration: Integration,
+    payload: IntegrationOAuthAttemptPayload,
+    user: User,
+    db_session: Session,
+    session_id: str | None,
+    state: str,
+    ticket: str | None,
+    token_may_manage: bool,
+) -> None:
+    client = broker_flow.for_integration(integration, db_session)
+    if client is None:
+        _raise_settings_changed()
+    get_viewable_integration(user, integration.id, db_session)
+    connection = _broker_connection(integration, user, session_id, payload, db_session)
+    grant = broker_flow.complete(client, connection, state=state, ticket=ticket)
+    if grant is None:
+        raise _provider_refused(integration, "access_denied", None, user, db_session)
+
+    target = load_mcp_server_config(integration, db_session)
+    token = grant.access_token.get_secret_value()
+    # The unconfirmed grant expires automatically if validation or commit fails.
+    try:
+        listing = prepare_mcp_actions_fetch(
+            integration,
+            user,
+            db_session,
+            pending_google=(target, connection.server_urls, token),
+        )()
+    except OnyxError:
+        raise
+    except Exception:
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY, "Could not load Google tools. Try again."
+        ) from None
+    db_session.expire_all()
+    _lock_and_check_settings_unchanged(connection.integration_id, payload, db_session)
+    integration = get_viewable_integration(user, connection.integration_id, db_session)
+    if (
+        _check_may_connect(integration, user, token_may_manage, db_session)
+        != payload.for_organization
+        or load_mcp_server_config(integration, db_session) != target
+    ):
+        _raise_settings_changed()
+    owner_id = _owner_id(user, payload.for_organization)
+    stored = upsert_connection__no_commit(
+        db_session,
+        integration_id=integration.id,
+        user_id=owner_id,
+        secret=ConnectionSecret(
+            access_token=token,
+            token_type="Bearer",
+            broker_grant_id=grant.grant_id,
+            broker_credential=grant.credential.get_secret_value(),
+            broker_binding=broker_binding(client, connection.server_urls),
+        ).model_dump(mode="json"),
+        expires_at=datetime.fromtimestamp(grant.expires_at, tz=timezone.utc),
+        granted_scopes=list(grant.scopes),
+    )
+    if owner_id is not None:
+        set_member_on__no_commit(owner_id, integration, True, db_session)
+    save_unloaded_mcp_actions__no_commit(integration, listing, db_session)
+    connection_id = stored.id
+    db_session.commit()
+    broker_lifecycle.confirm(connection_id)
 
 
 def _check_mcp_sign_in(
@@ -701,7 +865,7 @@ def _check_response_issuer(
         )
 
 
-def _raise_settings_changed() -> None:
+def _raise_settings_changed() -> NoReturn:
     raise OnyxError(
         OnyxErrorCode.INVALID_INPUT,
         "The sign-in settings changed while you signed in. Try again.",

@@ -1,7 +1,7 @@
 """An MCP call sends the credential that construction resolved, resolves it
-again when its token is near expiry or an OAuth provider sends the stored
-token, and a service that rejects an API
-key sets that connection to Needs reconnect."""
+again when its token is near expiry or an OAuth provider or broker owns
+the token. A service that rejects an API key sets that connection to Needs
+reconnect."""
 
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
@@ -229,6 +229,38 @@ def test_a_token_near_expiry_resolves_again_once(
     assert call.call_args.kwargs["connection_headers"]["Authorization"] == (
         "Bearer fresh"
     )
+
+
+def test_broker_tool_reloads_after_rejection_and_disconnect() -> None:
+    stored = _credentials(
+        IntegrationAuthMethod.OAUTH2, expires_in=timedelta(hours=1)
+    ).model_copy(update={"broker_managed": True})
+    tool = _tool(stored)
+    fresh = stored.model_copy(update={"headers": {"Authorization": "Bearer renewed"}})
+    disconnected = ConnectionProblem(
+        code=ConnectionState.NOT_CONNECTED, reason="Connect your test account."
+    )
+    with (
+        patch(
+            f"{MODULE}.resolve_fresh_call_credentials",
+            side_effect=[stored, fresh, disconnected],
+        ),
+        patch(
+            f"{MODULE}.call_mcp_tool",
+            side_effect=[_http_error(401), MCPCallResult(content=[], is_error=False)],
+        ) as call,
+        patch(f"{MODULE}.mark_credential_rejected", return_value=False),
+        patch(f"{MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        assert _run(tool).is_error
+        assert call.call_count == 1
+        assert not _run(tool).is_error
+        assert (
+            call.call_args.kwargs["connection_headers"]["Authorization"]
+            == "Bearer renewed"
+        )
+        assert "Connect your test account" in _run(tool).text
+        assert call.call_count == 2
 
 
 def test_an_oauth_provider_call_checks_the_endpoint_each_time() -> None:

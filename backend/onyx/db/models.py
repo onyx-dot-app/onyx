@@ -6855,6 +6855,26 @@ class IntegrationOAuthClient(Base):
     )
 
 
+class IntegrationBrokerGrant(Base):
+    """Deleting a connection detaches its grant so a worker can release it."""
+
+    __tablename__ = "integration_broker_grant"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    connection_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("integration_connection.id", ondelete="SET NULL"),
+        unique=True,
+    )
+    grant_id: Mapped[SensitiveValue[str]] = mapped_column(
+        EncryptedString(), nullable=False
+    )
+    activated: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    retry_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class IntegrationConnection(Base):
     """One credential on one integration, for one user or (no user_id) for
     the organization."""

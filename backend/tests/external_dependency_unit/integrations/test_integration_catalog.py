@@ -1044,6 +1044,7 @@ def _catalog_view(user: User, key: str) -> CatalogIntegrationView:
     return found
 
 
+@pytest.mark.usefixtures("enable_ee")
 def test_each_manager_can_set_up_each_catalog_entry(
     db_session: Session, admin: User, make_test_user: MakeTestUser
 ) -> None:

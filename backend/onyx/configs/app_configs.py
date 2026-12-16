@@ -2282,6 +2282,21 @@ AUTO_PROVISION_DEFAULT_LLM_PROVIDERS = (
 
 # Onyx's own OAuth client for each vendor of the integration catalog, for
 # cloud (MULTI_TENANT) tenants that do not bring their own. Empty: tenants enter their own client.
+ONYX_OAUTH_GOOGLE_PROFILE = os.environ.get("ONYX_OAUTH_GOOGLE_PROFILE", "default")
+if ONYX_OAUTH_GOOGLE_PROFILE not in ("default", "workspace"):
+    raise ValueError("ONYX_OAUTH_GOOGLE_PROFILE must be default or workspace")
+# Stripe also marks zero-dollar plans active. Confirm payment separately so
+# a pilot trial cannot roll into a free subscription with continued access.
+ONYX_OAUTH_GOOGLE_PAID_TENANT_IDS = frozenset(
+    tenant.strip()
+    for tenant in os.environ.get("ONYX_OAUTH_GOOGLE_PAID_TENANT_IDS", "").split(",")
+    if tenant.strip()
+)
+ONYX_OAUTH_GOOGLE_PILOT_TENANT_IDS = frozenset(
+    tenant.strip()
+    for tenant in os.environ.get("ONYX_OAUTH_GOOGLE_PILOT_TENANT_IDS", "").split(",")
+    if tenant.strip()
+)
 ONYX_OAUTH_GOOGLE_CLIENT_ID = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_ID", "")
 ONYX_OAUTH_GOOGLE_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_SECRET", "")
 ONYX_OAUTH_SLACK_CLIENT_ID = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_ID", "")

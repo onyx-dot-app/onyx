@@ -2014,6 +2014,8 @@ configMap:
   LOG_ONYX_MODEL_INTERACTIONS: ""
   # Shared or Non-backend Related
   WEB_DOMAIN: "http://localhost:3000"
+  # For enrolled installations on paid plans or active trials, mount the private identity on the API and workers.
+  # ONYX_GOOGLE_BROKER_FILE: ""
   # DOMAIN used by nginx
   DOMAIN: "localhost"
   # Chat Configs

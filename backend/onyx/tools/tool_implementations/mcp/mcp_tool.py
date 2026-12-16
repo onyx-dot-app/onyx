@@ -581,6 +581,7 @@ class MCPTool(Tool):
             if (
                 server_problem is not None
                 or self._oauth_server is not None
+                or self._credentials.broker_managed
                 or self._awaits_reconnect
                 or credentials_near_expiry(self._credentials)
             ):

@@ -11,6 +11,7 @@ from onyx.db.oauth_provider import (
     delete_expired_oauth_provider_grants__no_commit,
     delete_idle_oauth_provider_clients__no_commit,
 )
+from onyx.integrations.broker_lifecycle import reconcile
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -40,3 +41,10 @@ def cleanup_oauth_provider_clients(*, tenant_id: str | None = None) -> None:  # 
         db_session.commit()
     if deleted:
         logger.info("Deleted %s idle OAuth provider client(s)", deleted)
+
+
+@shared_task(
+    name=OnyxCeleryTask.RECONCILE_BROKER_GRANTS, ignore_result=True, trail=False
+)
+def reconcile_broker_grants(*, tenant_id: str | None = None) -> None:  # noqa: ARG001
+    reconcile()

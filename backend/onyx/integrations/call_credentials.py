@@ -11,6 +11,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
+    IntegrationOAuthProviderMode,
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.db.integration_access import (
@@ -125,6 +126,7 @@ def resolve_call_credentials(
             else None
         ),
         headers=headers,
+        broker_managed=secret is not None and secret.broker_grant_id is not None,
         secret_fingerprint=resolved.secret_fingerprint,
         expires_at=resolved.expires_at,
         sign_in_host=(
@@ -228,6 +230,10 @@ def mcp_oauth_server(
     and for a listing that must not renew the token."""
     if credentials.auth_method is not IntegrationAuthMethod.OAUTH2:
         return None
+    # The broker renews the token before calls. The SDK must never discover
+    # a token endpoint or start a second OAuth flow for this connection.
+    if credentials.broker_managed:
+        return None
     endpoint = config.sign_in_endpoint
     oauth_client = get_oauth_client(db_session, integration.id)
     if endpoint is None or oauth_client is None:
@@ -281,11 +287,14 @@ def scope_step_up(
             return []
         granted = set(read_connection(connection).granted_scopes or [])
         discovery = oauth_client.provider_mode.discovers
+        onyx = oauth_client.provider_mode is IntegrationOAuthProviderMode.ONYX
         stored_scopes = list(oauth_client.scopes or [])
         config = load_mcp_server_config(integration, db_session)
         server_urls = [endpoint.url for endpoint in config.enabled_endpoints]
     # Discovery calls the servers, after the session is closed.
-    requested = mcp_sign_in_scopes(server_urls)[0] if discovery else stored_scopes
+    requested = (
+        mcp_sign_in_scopes(server_urls, onyx=onyx)[0] if discovery else stored_scopes
+    )
     missing = [scope for scope in parse_scopes(requested) or [] if scope not in granted]
     if not missing or not mark_credential_rejected(
         credentials,
@@ -343,6 +352,12 @@ def mark_credential_rejected(
         else:
             still_current = secret_fingerprint(secret) == credentials.secret_fingerprint
         if not still_current:
+            return False
+        if secret.broker_grant_id is not None and reason == SIGN_IN_REJECTED_REASON:
+            # Renew under the normal refresh lock on the next call. Do not
+            # replay a tool action that may have changed Google data.
+            connection.expires_at = datetime.now(timezone.utc)
+            db_session.commit()
             return False
         if client_credentials:
             delete_connection__no_commit(

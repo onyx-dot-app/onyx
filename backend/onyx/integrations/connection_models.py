@@ -7,7 +7,7 @@ import datetime
 import hashlib
 import re
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
@@ -31,6 +31,7 @@ from onyx.server.features.mcp.models import (
     merge_mcp_headers,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -73,6 +74,13 @@ OAUTH_METADATA_KEY = "oauth_metadata"
 
 
 class ConnectionSecret(BaseModel):
+    broker_grant_id: Annotated[str | None, OMITTED_WHEN_NONE] = Field(
+        default=None, repr=False
+    )
+    broker_credential: Annotated[str | None, OMITTED_WHEN_NONE] = Field(
+        default=None, repr=False
+    )
+    broker_binding: Annotated[str | None, OMITTED_WHEN_NONE] = None
     access_token: str | None = None
     refresh_token: str | None = None
     token_type: str | None = None
@@ -449,6 +457,7 @@ class IntegrationOAuthAttemptPayload(BaseModel):
     code_verifier: PKCECodeVerifier | None = None
     return_path: SafeOAuthReturnPath | None = None
     mcp: IntegrationMCPAttempt | None = None
+    broker: bool = False
 
 
 class IntegrationOAuthCallbackResult(BaseModel):

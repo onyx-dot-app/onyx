@@ -276,8 +276,28 @@ protected resource metadata, else the authorization server's
 row declares its scopes, or with Onyx's client, the sign-in asks for exactly
 that set (`allowed_scopes`), so the sign-in server's own selection adds
 nothing. Discovery is best effort, so with an undeclared row the sign-in
-server's own selection can add scopes. Onyx's client serves only products with
-`onyx_client`, so it asks only for their declared scopes. Nothing stores the set. The
+server's own selection can add scopes. The default managed client serves
+products with `onyx_client`. The Google Workspace pilot
+(`ONYX_OAUTH_GOOGLE_PROFILE=workspace`) uses `CatalogProduct.managed_scopes`
+to select `workspace_scopes` where set, including Gmail and Drive. Customer
+credentials always use `scopes`. The pilot requires both operator confirmation
+in `ONYX_OAUTH_GOOGLE_PILOT_TENANT_IDS` and a current paid Stripe
+subscription or active trial in the billing cache. After a trial,
+`ONYX_OAUTH_GOOGLE_PAID_TENANT_IDS` must confirm payment. Both normal and SDK token
+reads recheck eligibility.
+
+For approved self-hosted installations, `backend/onyx/integrations/broker_config.py` reads
+`ONYX_GOOGLE_BROKER_FILE`. The ONYX provider uses `backend/onyx/integrations/broker_flow.py` to bind
+the member, session, product URLs and current settings. At sign-in the client
+sends a license proof bound to the origin and key for automatic registration. The callback verifies
+tools before replacing the existing connection. The connection stores an
+access token, grant reference and sealed refresh credential. The broker decrypts
+the credential during renewal and stores only grant metadata between renewals.
+`backend/onyx/integrations/broker_lifecycle.py` confirms committed grants and retries activation or
+release from `integration_broker_grant`. The broker checks paid access at
+sign-in and renewal. The MCP SDK cannot renew a broker grant.
+
+For direct sign-in, nothing stores the scope set. The
 discovery runs with no open database transaction. A 403 `insufficient_scope`
 during a call raises `MCPInsufficientScope` (no SDK step-up), and for an OAuth2
 sign-in a tool error that says a scope is missing counts the same. A tool list

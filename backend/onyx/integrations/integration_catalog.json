@@ -71,6 +71,10 @@
           "name": "Gmail",
           "url": "https://gmailmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://gmailmcp.googleapis.com/mcp/v1self"],
+          "workspace_scopes": [
+            "https://www.googleapis.com/auth/gmail.modify",
+            "https://www.googleapis.com/auth/gmail.settings.filters"
+          ],
           "scopes": [
             "https://www.googleapis.com/auth/gmail.modify",
             "https://www.googleapis.com/auth/gmail.settings.basic"
@@ -81,6 +85,10 @@
           "name": "Drive",
           "url": "https://drivemcp.googleapis.com/mcp/v1",
           "former_urls": ["https://drivemcp.googleapis.com/mcp/v1self"],
+          "workspace_scopes": [
+            "https://www.googleapis.com/auth/drive.readonly",
+            "https://www.googleapis.com/auth/drive.file"
+          ],
           "scopes": [
             "https://www.googleapis.com/auth/drive"
           ],
@@ -125,6 +133,10 @@
           "name": "Calendar",
           "url": "https://calendarmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://calendarmcp.googleapis.com/mcp/v1self"],
+          "workspace_scopes": [
+            "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+            "https://www.googleapis.com/auth/calendar.events"
+          ],
           "scopes": [
             "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
             "https://www.googleapis.com/auth/calendar.freebusy",

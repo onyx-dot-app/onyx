@@ -78,7 +78,7 @@ from tests.external_dependency_unit.integrations.conftest import (
 
 
 def _http_request(token_scopes: list[Permission] | None) -> Request:
-    request = Request({"type": "http"})
+    request = Request({"type": "http", "headers": []})
     if token_scopes is not None:
         request.state.token_scopes = token_scopes
     return request

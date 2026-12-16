@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentProps } from "react";
+import GoogleWorkspaceNotice from "@/sections/integrations/GoogleWorkspaceNotice";
 import { useTranslations } from "next-intl";
 import { Button, Card, Modal, Text } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
@@ -65,6 +66,10 @@ export default function IntegrationConnectModal({
                       />
                     }
                   />
+                  {!connected &&
+                    integration.catalog_key === "google_workspace" && (
+                      <GoogleWorkspaceNotice />
+                    )}
                 </Card>
               );
             })}

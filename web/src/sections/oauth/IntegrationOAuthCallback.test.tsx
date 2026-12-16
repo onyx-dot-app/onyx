@@ -57,6 +57,21 @@ test("posts the code to the integration API and goes to the return path", async 
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+test("passes a broker ticket and state to the callback", async () => {
+  const ticket = "a".repeat(43);
+  mockParams = new URLSearchParams({ ticket, state: "attempt-1" });
+  const fetchMock = mockFetch({
+    [`POST ${CALLBACK}`]: { integration_id: 4, return_path: "/app" },
+  });
+  render(<IntegrationOAuthCallback />);
+  await waitFor(() => expect(mockLoadPage).toHaveBeenCalled());
+  expect(requestBody(fetchMock, "POST", CALLBACK)).toMatchObject({
+    ticket,
+    state: "attempt-1",
+    code: null,
+  });
+});
+
 test("goes to the Plugins page when the return path is not a page of the app", async () => {
   mockFetch({
     [`POST ${CALLBACK}`]: {

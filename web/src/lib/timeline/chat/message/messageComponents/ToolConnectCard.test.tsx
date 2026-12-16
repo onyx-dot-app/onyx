@@ -146,6 +146,22 @@ const CONNECTED = {
   access: makeAccess({ state: "connected", reason: null }),
 };
 
+test("Workspace explains data use before the user connects in chat", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      catalog_key: "google_workspace",
+      name: "Google Workspace",
+    }),
+  ];
+  renderCard({ ...LINEAR, name: "Google Workspace" });
+  await screen.findByRole("button", { name: "Connect Google Workspace" });
+  expect(screen.getByRole("link", { name: "Privacy policy" })).toHaveAttribute(
+    "href",
+    "https://onyx.app/legal/privacy-policy"
+  );
+  expect(sentAnswers()).toEqual([]);
+});
+
 test("the card answers Connect once it sees the sign-in", async () => {
   renderCard();
   expect(cardTitle("Onyx suggests connecting Linear")).toBeVisible();

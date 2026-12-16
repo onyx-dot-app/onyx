@@ -609,6 +609,7 @@ class IntegrationOAuthCallbackRequest(BaseModel):
     """The query parameters of the authorization response, as received."""
 
     state: str
+    ticket: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{43}$")
     code: str | None = None
     # RFC 9207 issuer identification, also sent with error responses.
     iss: str | None = None

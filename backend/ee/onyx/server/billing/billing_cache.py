@@ -18,6 +18,7 @@ Fallback order on every call:
 """
 
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 from pydantic import ValidationError
@@ -130,6 +131,36 @@ def cached_fetch_billing_information(
         logger.warning("billing cache write failed for tenant %s: %s", tenant_id, e)
 
     return info
+
+
+def has_workspace_subscription(tenant_id: str, *, payment_confirmed: bool) -> bool:
+    """Require a current Stripe subscription or an unexpired trial."""
+    if not MULTI_TENANT:
+        return False
+    try:
+        billing = cached_fetch_billing_information(tenant_id)
+    except Exception:
+        logger.warning("Could not verify subscription for managed OAuth")
+        return False
+    now = datetime.now(timezone.utc)
+    if (
+        not isinstance(billing, BillingInformation)
+        or not billing.stripe_subscription_id
+        or billing.number_of_seats < 1
+        or billing.current_period_start.tzinfo is None
+        or billing.current_period_end.tzinfo is None
+        or not billing.current_period_start <= now < billing.current_period_end
+    ):
+        return False
+    if billing.status == "trialing":
+        return (
+            billing.trial_start is not None
+            and billing.trial_end is not None
+            and billing.trial_start.tzinfo is not None
+            and billing.trial_end.tzinfo is not None
+            and billing.trial_start <= now < billing.trial_end
+        )
+    return payment_confirmed and billing.status == "active"
 
 
 def cached_is_tenant_on_trial(tenant_id: str) -> bool:
