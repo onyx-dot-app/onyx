@@ -247,7 +247,13 @@ export default function IntegrationConfigurationTab({
       integration.auth_method === "api_key" &&
       integration.organization_status?.state === "connected"
     );
-  const keys = showsKeys ? keyFieldNames(signInEdit) : [];
+  // A sign-in save sets the template's placeholders as the fields; without
+  // one, the saved fields stay, and they can list more than the placeholders.
+  const keys = !showsKeys
+    ? []
+    : signInChanged
+      ? keyFieldNames(signInEdit)
+      : integration.credential_fields.map((field) => field.key);
   const keysTyped = keys.some((key) => !!keyValues[key]?.trim());
   // A switch to one organization key saves the key with it, as an add does.
   // A saved organization key that is not connected connects once typed.
@@ -509,6 +515,7 @@ export default function IntegrationConfigurationTab({
               });
           }}
           keyValues={showsKeys ? keyValues : undefined}
+          keyNames={keys}
           onKeyValuesChange={(values) =>
             setKeyDraft({ scope: keyScope, values, refused: false })
           }

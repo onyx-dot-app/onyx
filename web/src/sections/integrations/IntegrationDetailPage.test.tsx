@@ -3666,6 +3666,76 @@ test("an organization key that is not connected is the key field, with Save unde
   );
 });
 
+test("an organization key asks for each saved credential field while the header stays", async () => {
+  const shared = makeDetail({
+    ...KEY_SIGN_IN,
+    credential_fields: [
+      { key: "api_key", label: "API Key", secret: true },
+      { key: "region", label: "Region", secret: false },
+    ],
+    auth_mode: "shared",
+    organization_status: {
+      state: "not_set_up",
+      reason: null,
+      uses_organization_connection: false,
+    },
+    setup_reason: "organization_not_connected",
+  });
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: shared,
+    [`PATCH ${URL_DETAIL}`]: shared,
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  const section = view.getByRole("region", { name: copy.signIn.title });
+  await u.type(await within(section).findByLabelText("API Key"), "secret-1");
+  await u.type(within(section).getByLabelText("Region"), "eu");
+  await u.click(
+    within(section).getByRole("button", { name: "Save the sign-in" })
+  );
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
+      organization_fields: { api_key: "secret-1", region: "eu" },
+    })
+  );
+});
+
+test("a switch to an organization key asks for the header's placeholders, which the save sets as the fields", async () => {
+  const fetchMock = mockFetch({
+    [URL_DETAIL]: makeDetail({
+      ...KEY_SIGN_IN,
+      credential_fields: [
+        { key: "api_key", label: "API Key", secret: true },
+        { key: "region", label: "Region", secret: false },
+      ],
+      auth_mode: "individual",
+    }),
+    [`PATCH ${URL_DETAIL}`]: makeDetail({
+      ...KEY_SIGN_IN,
+      auth_mode: "shared",
+    }),
+    "/api/admin/integrations": [],
+  });
+  const u = user();
+  open("configuration");
+  const view = await inPanel();
+  await u.click(await view.findByRole("tab", { name: "Organization" }));
+  await u.type(view.getByLabelText("API Key"), "secret-1");
+  expect(view.queryByLabelText("Region")).not.toBeInTheDocument();
+  await u.click(view.getByRole("button", { name: "Save the sign-in" }));
+  await confirmSignInChange(u);
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+      auth_mode: "shared",
+      organization_fields: { api_key: "secret-1" },
+    })
+  );
+});
+
 test("a switch of an API key to Organization shows the key field at once and saves the key with the sign-in", async () => {
   let current = makeDetail({ ...KEY_SIGN_IN, auth_mode: "individual" });
   const fetchMock = mockFetch({

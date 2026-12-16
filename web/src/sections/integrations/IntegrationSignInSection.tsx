@@ -117,6 +117,9 @@ interface IntegrationSignInSectionProps {
   /** The key typed with the save: one key for everyone, or the creator's own
    * key on a personal integration. The key fields show only with it. */
   keyValues?: Record<string, string>;
+  /** The keys that the save sends, by default the placeholders of the
+   * draft's header template. */
+  keyNames?: readonly string[];
   onKeyValuesChange?: (values: Record<string, string>) => void;
   /** The service refused the key: shown under the first key field. */
   keyError?: string;
@@ -252,7 +255,12 @@ export default function IntegrationSignInSection(
           : null;
 
   const keyTitle = (key: string) =>
-    key !== "api_key" ? key : personal ? t("personalKeyTitle") : t("keyTitle");
+    key === "api_key"
+      ? personal
+        ? t("personalKeyTitle")
+        : t("keyTitle")
+      : (integration?.credential_fields.find((field) => field.key === key)
+          ?.label ?? key);
 
   return (
     <DetailSection
@@ -397,7 +405,7 @@ export default function IntegrationSignInSection(
             />
           )}
           {keyValues &&
-            keyFieldNames(draft).map((key, index) => (
+            (props.keyNames ?? keyFieldNames(draft)).map((key, index) => (
               <InputVertical
                 key={key}
                 title={keyTitle(key)}
