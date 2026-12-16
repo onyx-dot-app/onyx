@@ -1883,11 +1883,20 @@ def test_a_run_that_showed_a_connect_card_continues_once_the_owner_connects(
         status=newer_status,
     )
     db_session.commit()
-    with pytest.raises(OnyxError) as conflict:
+    # The check commits the session, as loading an MCP server's actions does;
+    # the refused answer still leaves the card open.
+    with (
+        patch(
+            "onyx.server.query_and_chat.chat_backend.check_chat_can_use",
+            side_effect=lambda *args: args[3].commit(),
+        ),
+        pytest.raises(OnyxError) as conflict,
+    ):
         connect()
     assert conflict.value.error_code == OnyxErrorCode.INVALID_INPUT
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.FAILED
+    assert offer.outcome is None
     newer.status = ScheduledTaskRunStatus.SUCCEEDED
     db_session.commit()
 

@@ -182,6 +182,7 @@ from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     FileRecord,
+    Integration,
     Persona,
     User,
 )
@@ -2827,15 +2828,12 @@ def answer_questions(
             )
             for answer in answers
         ]
-        answered = resolve_question_requests__no_commit(
-            db_session,
-            QuestionOutcome.ANSWERED,
-            question_request_ids=[question_request_id],
-            answered_via=QuestionAnsweredVia.CARD,
-            answers=saved_answers,
-        )
+        # A Connect answer to an open card is checked before the answer is
+        # saved: the check can commit the session (it loads an MCP server's
+        # actions), and a refused answer must leave the card open.
         target = connect_target(saved.questions)
-        if answered and target is not None and connected(answers):
+        integration: Integration | None = None
+        if saved.outcome is None and target is not None and connected(answers):
             if target.integration_id is None:
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT, f"Set up {target.name} first"
@@ -2851,6 +2849,14 @@ def answer_questions(
                     OnyxErrorCode.INVALID_INPUT,
                     f"This chat does not use {integration.name}",
                 )
+        answered = resolve_question_requests__no_commit(
+            db_session,
+            QuestionOutcome.ANSWERED,
+            question_request_ids=[question_request_id],
+            answered_via=QuestionAnsweredVia.CARD,
+            answers=saved_answers,
+        )
+        if answered and integration is not None:
             turn_on_after_connect__no_commit(
                 user,
                 integration.id,
