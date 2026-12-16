@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import time
+import unicodedata
 import zipfile
 from collections.abc import Callable, Iterator, Sequence
 from email.parser import Parser as EmailParser
@@ -57,6 +58,38 @@ TEXT_SECTION_SEPARATOR = "\n\n"
 # distinct non-embedded font per page grows tens of MiB a page. Past this
 # budget the document is reopened before each page.
 PDFIUM_REOPEN_RSS_GROWTH_BYTES = 256 * 1024 * 1024
+
+# A PDF font without a Unicode map gives private use code points, not text.
+# Embedding models count these as many tokens, and search cannot match them.
+_MAX_PRIVATE_USE_RATIO = 0.5
+
+
+def _is_unmapped_glyph_text(text: str) -> bool:
+    visible = 0
+    private_use = 0
+    for char in text:
+        if char.isspace():
+            continue
+        visible += 1
+        if unicodedata.category(char) == "Co":
+            private_use += 1
+    return private_use > visible * _MAX_PRIVATE_USE_RATIO
+
+
+def _drop_unmapped_glyph_pages(page_texts: list[str]) -> list[str]:
+    unmapped = [_is_unmapped_glyph_text(text) for text in page_texts]
+    if not any(unmapped):
+        return page_texts
+    logger.warning(
+        "Dropping the text of %s of %s PDF pages: the fonts have no Unicode map",
+        sum(unmapped),
+        len(page_texts),
+    )
+    return [
+        "" if is_unmapped else text
+        for text, is_unmapped in zip(page_texts, unmapped, strict=True)
+    ]
+
 
 # A full collection costs about 0.1 s in a loaded worker. One follows every
 # spreadsheet (openpyxl leaves cycles) and otherwise at most one per interval,
@@ -275,7 +308,7 @@ def _extract_pdf_text_pdfium(file_bytes: bytes, password: str | None) -> str:
                     textpage.close()
             finally:
                 page.close()
-        return TEXT_SECTION_SEPARATOR.join(page_texts)
+        return TEXT_SECTION_SEPARATOR.join(_drop_unmapped_glyph_pages(page_texts))
     finally:
         pdf.close()
 
@@ -357,7 +390,9 @@ def read_pdf_file(
                 pdfium_err,
             )
             text = TEXT_SECTION_SEPARATOR.join(
-                page.extract_text() for page in pdf_reader.pages
+                _drop_unmapped_glyph_pages(
+                    [page.extract_text() for page in pdf_reader.pages]
+                )
             )
 
         if extract_images:
