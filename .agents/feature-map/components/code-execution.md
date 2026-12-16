@@ -181,8 +181,7 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         direct call of another shape's tool or program
                                         function, copied from history, gets a hint that
                                         names this shape's (chat/agent.py: ChatFeature's
-                                        unknown_tool_hint; the search only with deferred
-                                        functions)
+                                        unknown_tool_hint)
   CodeModeTool.operation_names          how the preference reminder names a preferred tool
                                         that became a function (prompt.py:
                                         program_function_operation)
@@ -200,8 +199,8 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         `program_text(code)` types one program: the listed
                                         functions, the DEFERRED ones whose names the code
                                         uses, and the imported modules; the shape's search
-                                        function (tool_search.py, BM25) only when some are
-                                        DEFERRED, and its describe function, if any,
+                                        function (tool_search.py, BM25), also without
+                                        DEFERRED ones, and its describe function, if any,
                                         scoring the name, namespace and description plus
                                         PARAMETER_WEIGHT times a separate score of the
                                         argument schema's property names and descriptions
@@ -400,7 +399,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         token estimate counts each family's sandbox tool
                                         descriptions (and the browser tools') at their longest. In code mode
                                         every artifact function is deferred, so only the
-                                        deferred-groups note names its group (`library`,
+                                        deferred namespace message names its group (`library`,
                                         or `artifact` for Claude models), with the line
                                         that _LibraryTool.CODE_MODE_NAMESPACE_DESCRIPTION
                                         or, for `artifact`,
@@ -1248,22 +1247,49 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     named by the tool's model name (`mcp__<server>__<tool>`, made unique in
     the turn by `tools/tool_name.py:model_tool_names`;
     `CodeModeFunctionName.qualified_name`), converted to a Python identifier;
-    the namespace `mcp__<integration>` groups an integration's functions. The description lists each
-    namespace of deferred functions on one line with the first line of its
-    description (`CodeModeFunctionName.namespace_description`, set by the
-    group's owner: a fixed line for a built-in group such as `library`, the
-    integration's description for an MCP server), cut to 250 characters.
-    Namespaces follow the tool order (`tools/ordering.py:tool_order`): by
-    the rank of their tools, then by namespace name, so built-in namespaces
-    come before those of integrations (rank `INTEGRATION`). The listed
-    functions follow the same order; the name order only gives repeated
-    names their suffixes. The lines fit 4 KiB: names
-    take the budget first, then descriptions in that order, so an MCP
-    server's description is cut before a built-in one. When the names alone
-    do not fit, the list keeps the first ones and counts the rest in a last
-    line. Deferred functions without a namespace (OpenAPI actions) get one
-    closing line
-    (`tools/tool_implementations/code_mode/prompt.py:_deferred_note`).
+    the namespace `mcp__<integration>` groups an integration's functions.
+    The run tool's description never names a deferred function or namespace,
+    so it stays the same when they change; it says how to find deferred
+    functions, and programs always have the search function. The deferred
+    namespaces reach the model through the chat context snapshot
+    ([[context-assembly]], `chat/context_snapshot.py`): a system message
+    after the skills catalog lists them, and a user-turn `<system-reminder>`
+    tells of each change (`ToolStubs.deferred_namespaces`, rendered by
+    `tools/tool_implementations/code_mode/prompt.py:deferred_namespaces_text`
+    and `deferred_namespaces_change_text`). Each namespace has the first line
+    of its description (`CodeModeFunctionName.namespace_description`, set by
+    the group's owner: a fixed line for a built-in group such as `library`,
+    the integration's description for an MCP server), cut to 250 characters,
+    and its function names. The OpenAI shape (`codex_discovery`) names
+    namespaces: `Deferred tool namespaces:`, then `Added deferred tool
+    namespaces:` and `Removed deferred tool namespaces:`, with one closing
+    line for deferred functions in no namespace (OpenAPI actions) and a note
+    when new ones appear. The Claude shape lists up to
+    `MAX_LISTED_FUNCTIONS` functions under each namespace and counts the
+    rest (`The following deferred tools are now available ...`, `... no
+    longer available:`). Namespaces follow the tool order
+    (`tools/ordering.py:tool_order`): by the rank of their tools, then by
+    namespace name, so built-in namespaces come before those of
+    integrations (rank `INTEGRATION`). Each message fits 4 KiB: names (and
+    function names for Claude) take the budget first, then descriptions in
+    that order, so an MCP server's description is cut before a built-in
+    one. When the names do not fit, the message lists only namespace names
+    that fit and counts the rest in a last line. Removed namespaces take at
+    most half of a change message's budget. While a run goes on,
+    `ChatFeature.add_deferred_tools(tools)` (through
+    `CodeModeTool.add_deferred_tools`) makes more tools DEFERRED functions,
+    such as those of an integration that the user connects: programs that
+    start later can call and search them, and the next step's prompt tells
+    of the change. The calling agent's functions take the tools first, so
+    tools that it refuses (not DEFERRED, or a changed function name) never
+    join the turn's tool list (`chat/agent.py:TurnTools`, which adds under a
+    lock and never repeats a name). Child and restored agents share that
+    list: a live agent takes the ones that `chat/agent.py:_offered` gives it
+    (no root-only tool for a subagent, only the tools that a typed agent's
+    type allows) at its next step, and tries a refused one again at its next
+    look; an agent built later has them. `CodeModeTool.functions` holds the tools,
+    stubs and sequential call order together, so a program never pairs the
+    stubs of one set with the order of another.
     Programs call every function through the `tools` namespace,
     `await tools.f(...)`: a module that every program imports
     (`tools/tool_implementations/code_mode/sandbox.py:TOOLS_NAMESPACE`), which

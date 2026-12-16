@@ -617,6 +617,25 @@ class SearchableFunction(BaseModel):
     parameter_text: str
 
 
+# Characters of a namespace description that the model reads.
+MAX_NAMESPACE_DESCRIPTION_CHARS = 250
+
+
+class DeferredNamespace(BaseModel):
+    """One namespace of deferred functions, as the deferred namespace
+    messages tell the model about it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # None groups the deferred functions that are in no namespace.
+    name: str | None
+    # The first line of the namespace owner's description, cut to
+    # MAX_NAMESPACE_DESCRIPTION_CHARS.
+    description: str | None
+    # The names that programs call the functions by, in tool order.
+    functions: tuple[str, ...]
+
+
 class CellCallRecord(BaseModel):
     """A nested call of a cell."""
 

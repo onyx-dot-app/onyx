@@ -118,6 +118,7 @@ from onyx.llm.models import (
     GenerationRequest,
     Message,
     NamedToolChoice,
+    SentRequest,
     ToolCall,
     ToolChoiceOptions,
     ToolDefinition,
@@ -487,6 +488,7 @@ class Agent:
                 input_messages=(),
                 messages=(),
                 step=AgentStep(index=0, limit=max_steps),
+                checkpoint=state.checkpoint,
             ),
         )
         request, _ = _working_request(
@@ -1880,6 +1882,7 @@ def _advance_loop(
                     if progress.step_index > 0
                     else None,
                     received_inputs=tuple(received),
+                    checkpoint=run._state.checkpoint,
                 )
                 if run.config.hooks.prepare_step is not None
                 else None,
@@ -2057,8 +2060,16 @@ def _advance_step(
         )
         generation_started = time.monotonic()
         sent = _request_to_send(run, request)
+        sent_at = datetime.now(timezone.utc)
+        with run.execution_lock:
+            recorded_step.message.request = SentRequest(
+                sent_at=sent_at,
+                provider=llm.config.model_provider,
+                model=llm.config.model_name,
+                tool_family=llm.config.tool_family,
+            )
         run.last_request = sent
-        run.last_request_started_at = time.time()
+        run.last_request_started_at = sent_at.timestamp()
         completed = False
         try:
             with closing(llm.stream(sent, generation_context)) as events:

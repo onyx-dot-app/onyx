@@ -219,6 +219,36 @@ def test_preparation_combines_project_and_agent_instructions(
     setup.admission.release()
 
 
+def test_each_turn_reads_the_users_current_memory(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A memory change between turns reaches the next turn's setup; the chat
+    context snapshot, not the turn setup, keeps a warm prompt prefix."""
+    # Whatever keeps chat state in the cache shares one cache across turns.
+    cache = FakeCache()
+    monkeypatch.setattr(
+        "onyx.db.memory.get_cache_backend", lambda **_kwargs: cache, raising=False
+    )
+    user = User(id=uuid4(), email="reader@example.com")
+    for index in ("- Likes tea.", "- Likes coffee."):
+        monkeypatch.setattr(
+            "onyx.chat.process_message.get_memories",
+            lambda *_args, index=index: UserMemoryContext(
+                user_info=UserInfo(), memory_index=index
+            ),
+        )
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+        )
+        assert setup.user_memory_context is not None
+        assert setup.user_memory_context.memory_index == index
+        setup.admission.release()
+
+
 @pytest.mark.parametrize("max_listed_files", [200, 2])
 def test_preparation_lists_the_chats_files_with_the_session_id(
     chat_session: ChatSession,
@@ -359,11 +389,6 @@ def _mock_chat_preparation(
     monkeypatch.setattr(
         "onyx.chat.process_message.get_memories",
         lambda *_args: UserMemoryContext(user_info=UserInfo()),
-    )
-    # The chat's memory snapshot lives in the cache; a unit test has none.
-    monkeypatch.setattr(
-        "onyx.chat.process_message.keep_chat_memory_prompt",
-        lambda _chat_session_id, memory: memory,
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.get_default_base_system_prompt",

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.chat.citation_utils import result_cites_documents
+from onyx.chat.context_snapshot import StepContext, change_reminders
 from onyx.chat.models import (
     ChatPrompt,
     ChatReminderContext,
@@ -95,6 +96,7 @@ from onyx.tools.constants import (
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolPreference
 from onyx.tools.ordering import ToolRank, tool_order
+from onyx.tools.tool_implementations.code_mode.prompt import deferred_namespaces_text
 from onyx.tools.tool_implementations.code_mode.sandbox import TOOLS_NAMESPACE
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.images.image_generation_tool import (
@@ -192,6 +194,13 @@ def combine_chat_instructions(
     return agent_instructions or project_instructions or None
 
 
+def prompt_has_user_info(persona: PersonaPromptConfig | None, base_prompt: str) -> bool:
+    """Whether the chat prompt holds the user-information message, the only
+    place that shows the user's details and MEMORY.md. An agent that
+    replaces the base system prompt, or an empty base prompt, leaves it out."""
+    return bool(base_prompt) and not (persona and persona.replace_base_system_prompt)
+
+
 def build_chat_prompt(
     *,
     tools: list[Tool],
@@ -257,9 +266,7 @@ def build_chat_prompt(
 
     custom = render(custom_prompt)
     user_info = None
-    if persona and persona.replace_base_system_prompt:
-        system = render(persona_system, True)
-    elif base_prompt:
+    if prompt_has_user_info(persona, base_prompt):
         memory = (
             memory if inject_memories else memory.without_memories() if memory else None
         )
@@ -274,6 +281,8 @@ def build_chat_prompt(
             timezone=timezone,
         )
         user_info = build_user_information_prompt(memory).strip()
+    elif persona and persona.replace_base_system_prompt:
+        system = render(persona_system, True)
     else:
         system = render(custom_prompt, True)
         custom = None
@@ -843,7 +852,7 @@ def prepare_prompt(
     token_counter: Callable[[str], int],
     search_passage_cache: SearchPassageCache,
     user_info_prompt: Message | None = None,
-    skills_catalog_message: Message | None = None,
+    context: StepContext | None = None,
     session_files_message: Message | None = None,
     request_context_message: Message | None = None,
     agent_instructions: str | None = None,
@@ -855,7 +864,11 @@ def prepare_prompt(
 ) -> list[Message]:
     """Assemble prompt messages without changing the input messages. Pass the
     agent's `search_passage_cache` so that each step's search results are
-    deduplicated once."""
+    deduplicated once.
+
+    `context` is the step's chat context (chat/context_snapshot.py): the
+    skills catalog and the deferred namespaces of its base snapshot follow
+    the user information, and a reminder tells of each later change."""
     replay = (
         step_replay
         if step_replay is not None and len(messages) == step_replay.history_length
@@ -872,35 +885,60 @@ def prepare_prompt(
         else message.model_copy()
         for message in messages
     ]
+    context_reminders = (
+        change_reminders(messages, context, token_counter) if context else {}
+    )
     _deduplicate_search_passages(history, search_passage_cache)
     for message in history:
         metadata = prompt_metadata(message).model_copy()
         message.metadata = metadata
         metadata.token_count = count_message_tokens(message, token_counter)
         metadata.should_cache = not metadata.is_reminder
-    if replay is not None:
-        history = [
+    # Before each message: the change reminder of the step that was first
+    # told of it, then that step's replayed context, as that step sent them.
+    history = [
+        *(
             replayed
-            for message in history
+            for index, message in enumerate(history)
             for replayed in (
+                *([context_reminders[index]] if index in context_reminders else []),
                 *(
-                    _cacheable(context)
-                    for context in (
+                    _cacheable(step_message)
+                    for step_message in (
                         replay.earlier_context.get(message.id, ())
-                        if isinstance(message, AssistantMessage) and message.id
+                        if replay is not None
+                        and isinstance(message, AssistantMessage)
+                        and message.id
                         else ()
                     )
                 ),
                 message,
             )
-        ]
+        ),
+        *(
+            [context_reminders[len(history)]]
+            if len(history) in context_reminders
+            else []
+        ),
+    ]
     result: list[Message] = []
     if system_prompt is not None:
         result.append(system_prompt.model_copy())
     if user_info_prompt is not None:
         result.append(user_info_prompt.model_copy())
-    if skills_catalog_message is not None:
-        result.append(skills_catalog_message.model_copy())
+    if context is not None:
+        # The base snapshot's skills catalog and deferred namespaces; the
+        # user information holds its MEMORY.md.
+        result.extend(
+            SystemMessage(content=text)
+            for text in (
+                context.base.skills.text if context.base.skills else None,
+                deferred_namespaces_text(context.base.namespaces, context.shape)
+                if context.shape is not None
+                else None,
+            )
+            if text
+        )
     if custom_agent_prompt is not None:
         result.append(custom_agent_prompt.model_copy())
     if agent_instructions is not None:

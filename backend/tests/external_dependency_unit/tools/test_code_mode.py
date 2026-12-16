@@ -1159,18 +1159,24 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
     )
     assert final_answer(send(chat_session.id, user, llm, "Say hi.")) == "Found it."
 
-    # MCP functions are deferred: the description lists their namespace with
-    # the first line of the integration's description, not the stub.
+    # MCP functions are deferred: a system message lists their namespace
+    # with the first line of the integration's description, not the stub,
+    # and the description names neither.
     [description] = [
         tool["function"]["description"]
         for tool in llm.requests[0]["tools"]
         if tool["function"]["name"] == "execute_code"
     ]
-    assert (
-        f"call each by the name in its stub):\n  - {namespace}: Greets people "
-        "by name.\n" in description
+    [listing] = [
+        message.content
+        for message in llm.requests[0]["prompt"]
+        if message.role == "system" and f"\n- {namespace}: " in message.content
+    ]
+    assert f"Deferred tool namespaces:\n- {namespace}: Greets people by name." in (
+        listing
     )
-    assert "Sends no email." not in description
+    assert "Sends no email." not in listing
+    assert namespace not in description
     assert f"{namespace}__hello" not in description
 
     text = last_tool_text(llm, "find")

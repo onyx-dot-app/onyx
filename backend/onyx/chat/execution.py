@@ -26,6 +26,7 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLockLostError
 from onyx.chat.agent import (
     ChatFeature,
+    TurnTools,
     build_chat_agent,
     chat_agent_types,
     chat_subagent_factory,
@@ -776,7 +777,7 @@ class ChatTurnExecution:
             )
             if new_root is not None:
                 _, feature = new_root
-                tools = feature.configured_tools
+                tools = feature.turn_tools
                 attach_tool_hooks = feature.attach_tool_hooks
                 on_root_drained = None
             else:
@@ -1186,7 +1187,7 @@ def construct_chat_tools(
     response_index: int,
     cancellation: CancellationSignal,
     auto_detect_search_filters: bool,
-) -> tuple[list[Tool], SandboxTurn | None, ToolHookAttacher | None]:
+) -> tuple[TurnTools, SandboxTurn | None, ToolHookAttacher | None]:
     """The configured tools of one response, the sandbox turn that its
     root agent's runs end (its on_drained hook) when the turn offers the
     sandbox tools, and what gives the PreToolUse plugin hooks to tools that
@@ -1314,7 +1315,7 @@ def construct_chat_tools(
         attach = _plugin_hook_attacher(user, turn, setup.argument_headers)
         if attach is not None:
             attach(tools)
-        return tools, turn, attach
+        return TurnTools(tools), turn, attach
 
 
 def _check_before_root_start(

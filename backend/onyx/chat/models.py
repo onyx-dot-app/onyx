@@ -84,7 +84,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolQuestionRequest,
 )
-from onyx.skills.models import AgentDefinition
+from onyx.skills.models import AgentDefinition, SkillsCatalog
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles, SavedLoadedFile
 from onyx.tools.models import (
     ChatFile,
@@ -99,6 +99,7 @@ from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultTy
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeExecutionResult,
+    DeferredNamespace,
     SavedCodeCell,
 )
 from onyx.tools.tool_implementations.question.models import (
@@ -114,6 +115,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_name import model_tool_name
+from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -385,6 +387,49 @@ class ToolAutoApproval(BaseModel):
     reason: str | None
 
 
+class MemorySection(BaseModel):
+    """MEMORY.md and the names of the user's other memory files, as the
+    user-information prompt holds them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    index: str
+    files: tuple[str, ...] = ()
+
+
+class ContextSnapshot(BaseModel):
+    """The prompt sections before the history that can change between
+    turns: the deferred code mode namespaces, MEMORY.md and the skills
+    catalog. None (or no namespaces) when the prompt has no such section."""
+
+    model_config = ConfigDict(frozen=True)
+
+    namespaces: tuple[DeferredNamespace, ...] = ()
+    memory: MemorySection | None = None
+    skills: SkillsCatalog | None = None
+
+
+CONTEXT_SECTIONS: tuple[str, ...] = tuple(ContextSnapshot.model_fields)
+
+
+class ContextChange(BaseModel):
+    """The chat context of one step, as the step keeps it in memory, in run
+    checkpoints and in saved history: the sections that differ from the step
+    before (every section when there is none). History readers fold the
+    changes (chat/context_snapshot.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # The prompt prefix holds the snapshot from this step on; earlier
+    # changes are not told again.
+    baseline: bool = False
+    # At a baseline: the last message that the compaction checkpoint covered.
+    checkpoint: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    sections: tuple[str, ...] = ()
+    # The values of `sections`; the others keep their defaults.
+    snapshot: ContextSnapshot = Field(default_factory=ContextSnapshot)
+
+
 class MessageRendering(BaseModel):
     """Chat display settings retained with one generated message for history replay."""
 
@@ -397,6 +442,8 @@ class MessageRendering(BaseModel):
     citation_documents: dict[int, str] = Field(default_factory=dict)
     document_ids: list[str] = Field(default_factory=list)
     pre_answer_seconds: float | None = None
+    # The step's chat context change (ChatMessageMetadata.context).
+    context: Annotated[ContextChange | None, OMITTED_WHEN_NONE] = None
 
 
 class RunDocuments(BaseModel):
@@ -751,6 +798,10 @@ class ChatMessageMetadata(BaseModel):
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True
     elapsed_seconds: float = 0
+    # How the chat context that the model was told of before it generated
+    # this message differs from the step before (chat/context_snapshot.py);
+    # None when it does not.
+    context: ContextChange | None = None
 
 
 class ReceivedAgentInputs(BaseModel):

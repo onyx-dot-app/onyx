@@ -122,7 +122,7 @@ from onyx.db.enums import (
     UsageType,
     record_mode_persists_content,
 )
-from onyx.db.memory import get_memories, keep_chat_memory_prompt
+from onyx.db.memory import get_memories
 from onyx.db.models import ChatSession, User
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
@@ -1096,9 +1096,7 @@ def prepare_chat_turn(
             session_files_prompt = build_session_files_prompt(
                 chat_session.id, session_files
             )
-            memory = keep_chat_memory_prompt(
-                chat_session.id, get_memories(user, preferences, db_session)
-            )
+            memory = get_memories(user, preferences, db_session)
             project_instructions = (
                 chat_session.project.instructions if chat_session.project else None
             )

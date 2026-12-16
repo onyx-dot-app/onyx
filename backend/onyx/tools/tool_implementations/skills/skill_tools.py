@@ -12,7 +12,7 @@ from onyx.db.models import User
 from onyx.db.skill import find_chat_skill, list_chat_skills
 from onyx.integrations.plugin_needs import unavailable_need_names
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.llm.models import SystemMessage, ToolDefinition, ToolResult
+from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.skill_prompts import SKILLS_UNAVAILABLE_INTEGRATIONS_LINE
 from onyx.skills.chat import (
     record_skill_use,
@@ -20,6 +20,7 @@ from onyx.skills.chat import (
     truncate_catalog_description,
 )
 from onyx.skills.content import read_chat_skills_md
+from onyx.skills.models import SkillsCatalog, SkillsCatalogEntry
 from onyx.tools.constants import (
     SKILL_TOOL_NAME,
     SKILLS_LIST_TOOL_NAME,
@@ -205,15 +206,16 @@ class SkillsReadTool(_SkillTool):
         return ToolResult(content=content)
 
 
-def skills_catalog_message(
+def skills_catalog(
     tools: Sequence[Tool],
     context_window_tokens: int,
     called_name: Callable[[str], str] = str,
-) -> SystemMessage | None:
+) -> SkillsCatalog | None:
     """The catalog of the user's current skills, for the prompt of an agent
     that has `skills_list`, naming the skill tools by `called_name`. Each
-    chat agent builds it once, when the agent is built, so the prompt stays
-    the same for the agent's steps."""
+    chat agent builds it once, when the agent is built; the chat context
+    snapshot (chat/context_snapshot.py) keeps the prompt's catalog the same
+    while a cached prompt can be reused."""
     list_tool = next((tool for tool in tools if isinstance(tool, SkillsListTool)), None)
     if list_tool is None:
         return None
@@ -221,19 +223,31 @@ def skills_catalog_message(
         skills = list_chat_skills(
             db_session, list_tool.user, with_sandbox=list_tool.with_sandbox
         )
-        catalog = render_skills_catalog(
+        text = render_skills_catalog(
             skills,
             context_window_tokens,
             read_tool_name=list_tool.read_shape.name,
             called_name=called_name,
         )
-        if catalog is None:
+        if text is None:
             return None
         unavailable = unavailable_need_names(
             list_tool.user, {skill.version_id for skill in skills}, db_session
         )
     if unavailable:
-        catalog += "\n" + SKILLS_UNAVAILABLE_INTEGRATIONS_LINE.format(
+        text += "\n" + SKILLS_UNAVAILABLE_INTEGRATIONS_LINE.format(
             names=", ".join(unavailable)
         )
-    return SystemMessage(content=catalog)
+    return SkillsCatalog(
+        text=text,
+        skills=tuple(
+            SkillsCatalogEntry(
+                name=skill.name,
+                description=truncate_catalog_description(
+                    skill.short_description or skill.description
+                ),
+            )
+            for skill in skills
+        ),
+        unavailable_integrations=tuple(unavailable),
+    )

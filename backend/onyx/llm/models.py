@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -243,12 +244,27 @@ class UserMessage(BaseMessage):
         return content_text(self.content)
 
 
+class SentRequest(BaseModel):
+    """When the request that generated a message was sent, and to which
+    model."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sent_at: datetime
+    provider: str
+    model: str
+    # The model's tool family (`LLMConfig.tool_family`).
+    tool_family: str
+
+
 class AssistantMessage(BaseMessage):
     role: Literal[MessageRole.ASSISTANT] = MessageRole.ASSISTANT
     content: list[AssistantContent] = Field(default_factory=list)
     stop_reason: str | None = None
     error_message: str | None = None
     usage: Usage | None = None
+    # Set by the agent runtime when it sends the request.
+    request: SentRequest | None = None
 
     @property
     def text(self) -> str:

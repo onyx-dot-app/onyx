@@ -1,5 +1,7 @@
+import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import UTC, datetime
 from functools import partial
 from uuid import UUID
 
@@ -25,12 +27,15 @@ from onyx.chat.citation_utils import (
     message_citation_sources,
     remap_received_citations,
 )
+from onyx.chat.context_snapshot import step_context
 from onyx.chat.errors import build_empty_llm_response_error
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
     ChatTurnSetup,
     CitationMode,
+    ContextSnapshot,
+    MemorySection,
     PersonaPromptConfig,
     PromptMetadata,
     StagedChatFiles,
@@ -42,6 +47,7 @@ from onyx.chat.prompt_utils import (
     build_step_context,
     callable_tools,
     prepare_prompt,
+    prompt_has_user_info,
 )
 from onyx.chat.tool_questions import open_connect_request
 from onyx.chat.tool_results import (
@@ -96,6 +102,7 @@ from onyx.tools.plugin_hooks import STOP, TurnPluginHooks, stop_hook_reason
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
     WaitCodeTool,
+    require_deferred,
     with_code_mode,
 )
 from onyx.tools.tool_implementations.code_mode.prompt import (
@@ -142,7 +149,7 @@ from onyx.tools.tool_implementations.search.search_tool import (
 )
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILLS_READ_TOOL_NAMES,
-    skills_catalog_message,
+    skills_catalog,
 )
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_SHAPES,
@@ -203,6 +210,38 @@ def _names(tool_name: str) -> frozenset[str]:
     )
 
 
+def _offered(
+    tools: Iterable[Tool], *, is_subagent: bool, definition: AgentDefinition | None
+) -> list[Tool]:
+    """The tools of `tools` that an agent offers: a subagent never gets a
+    root-only tool (`Tool.root_agent_only`), and a typed agent gets only the
+    tools its type allows."""
+    return [
+        tool
+        for tool in tools
+        if not (is_subagent and tool.root_agent_only)
+        and (definition is None or definition.offers(_names(tool.name)))
+    ]
+
+
+class TurnTools(list[Tool]):
+    """The tools of one chat turn, which its agents share. Tools join only
+    through `add`, so concurrent additions never repeat a name, and each
+    agent takes only the ones that `_offered` gives it."""
+
+    def __init__(self, tools: Iterable[Tool] = ()) -> None:
+        super().__init__(tools)
+        self._adding = threading.Lock()
+
+    def add(self, tools: Iterable[Tool]) -> None:
+        with self._adding:
+            present = {tool.name for tool in self}
+            for tool in tools:
+                if tool.name not in present:
+                    present.add(tool.name)
+                    self.append(tool)
+
+
 class ChatFeature(AgentFeature):
     """Chat step preparation and result handling for the shared runtime: an
     AgentFeature. `agent` builds the agent that runs it."""
@@ -257,10 +296,13 @@ class ChatFeature(AgentFeature):
         no files."""
         self.llm = llm
         self.definition = definition
-        if definition is not None:
-            tools = [tool for tool in tools if definition.offers(_names(tool.name))]
-        if is_subagent:
-            tools = [tool for tool in tools if not tool.root_agent_only]
+        # The turn's tools, which child and restored agents of the turn share;
+        # tools join it during the turn (add_deferred_tools).
+        self.turn_tools = tools if isinstance(tools, TurnTools) else TurnTools(tools)
+        # The turn's tools before this index are this agent's functions.
+        self._synced_tool_count = len(self.turn_tools)
+        self._syncing_tools = threading.Lock()
+        self.is_subagent = is_subagent
         self.shows_command_approvals = shows_command_approvals
         self.renders_diagrams = renders_diagrams
         self.timezone = timezone
@@ -287,9 +329,15 @@ class ChatFeature(AgentFeature):
         self.additional_context = additional_context
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
-        # The tools the chat is configured with; restored and child agents receive
-        # them, and code mode applies per agent.
-        self.configured_tools = list(tools)
+        # The turn's tools that this agent offers: a root agent without a
+        # type offers the turn's list itself. Code mode applies per agent.
+        self.configured_tools = (
+            self.turn_tools
+            if definition is None and not is_subagent
+            else _offered(
+                self.turn_tools, is_subagent=is_subagent, definition=definition
+            )
+        )
         self.code_mode = code_mode
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
@@ -310,7 +358,7 @@ class ChatFeature(AgentFeature):
         self.called_name: Callable[[str], str] = (
             str if code_tool is None else code_tool.called_name
         )
-        self.skills_catalog_message = skills_catalog_message(
+        self.skills_catalog = skills_catalog(
             self.configured_tools, llm.config.max_input_tokens, self.called_name
         )
         self.max_steps = MAX_LLM_CYCLES
@@ -318,13 +366,16 @@ class ChatFeature(AgentFeature):
         self.reasoning_effort = reasoning_effort
         self.memory = user_memory_context
         self.inject_memories = inject_memories_in_prompt
+        self.prompt_shows_memory = inject_memories_in_prompt and prompt_has_user_info(
+            persona, base_system_prompt
+        )
         # What this agent's model has seen of memory: MEMORY.md as its prompt
         # shows it, then what it views and writes. Each agent keeps its own,
         # and a restored agent starts again from its saved prompt.
         self.memory_seen = MemorySeen(
             by_path=(
                 {MEMORY_INDEX_PATH: {user_memory_context.memory_index_hash}}
-                if user_memory_context is not None and inject_memories_in_prompt
+                if user_memory_context is not None and self.prompt_shows_memory
                 else {}
             )
         )
@@ -462,9 +513,6 @@ class ChatFeature(AgentFeature):
         operation_uses: dict[str, str] = {}
         if code_tool is not None:
             code_shape = code_tool.shape
-            # The program search exists only with deferred functions.
-            search = code_shape.search if code_tool.has_search else None
-            describe = code_shape.describe or search
             operation_uses |= dict.fromkeys(
                 RUN_TOOL_NAMES, RUN_USE.format(run=code_shape.run_name)
             )
@@ -477,10 +525,10 @@ class ChatFeature(AgentFeature):
                 )
                 for shape in CODE_MODE_SHAPES.values()
                 for function, use in (
-                    (shape.search, search),
-                    (shape.describe, describe),
+                    (shape.search, code_shape.search),
+                    (shape.describe, code_shape.describe or code_shape.search),
                 )
-                if function is not None and use is not None
+                if function is not None
             }
         self._code_mode_operation_messages = {
             name: OTHER_OPERATION_MESSAGE.format(name=name, use=use)
@@ -571,6 +619,50 @@ class ChatFeature(AgentFeature):
                 name=name, use=TOOL_USE.format(name=own)
             )
         return self._code_mode_operation_messages.get(name)
+
+    def add_deferred_tools(self, tools: Sequence[Tool]) -> bool:
+        """Offer `tools` as DEFERRED code mode functions to the turn's agents,
+        for example the tools of an integration that the user connects during
+        the turn. Each tool gets the turn's plugin hooks and joins the turn's
+        tools: this agent's programs can call them at once, the other agents
+        of the turn take the ones their type allows at their next step, and
+        agents that the turn starts or restores later have them. The tool
+        definitions stay the same; the next step's prompt tells each model of
+        the new functions. False when this agent has no code mode run tool,
+        so it cannot take tools during a run.
+
+        See CodeModeTool.add_deferred_tools for the rules on `tools`."""
+        if self._code_tool is None:
+            return False
+        require_deferred(tools)
+        if self.attach_tool_hooks is not None:
+            self.attach_tool_hooks(tools)
+        # This agent's functions take them first, so tools that this run
+        # refuses (a changed function name) never join the turn's tools.
+        self._take_turn_tools()
+        self._code_tool.add_deferred_tools(
+            _offered(tools, is_subagent=self.is_subagent, definition=self.definition)
+        )
+        self.turn_tools.add(tools)
+        self._take_turn_tools()
+        return True
+
+    def _take_turn_tools(self) -> None:
+        """Offer the tools that joined the turn since this agent last looked,
+        as `_offered` gives them. When the code mode tool refuses them, the
+        next call tries them again."""
+        with self._syncing_tools:
+            end = len(self.turn_tools)
+            added = _offered(
+                self.turn_tools[self._synced_tool_count : end],
+                is_subagent=self.is_subagent,
+                definition=self.definition,
+            )
+            if added and self._code_tool is not None:
+                self._code_tool.add_deferred_tools(added)
+                if self.configured_tools is not self.turn_tools:
+                    self.configured_tools.extend(added)
+            self._synced_tool_count = end
 
     @property
     def code_mode_run_name(self) -> str | None:
@@ -743,13 +835,50 @@ class ChatFeature(AgentFeature):
             tool_choice = ToolChoiceOptions.NONE
             allowed_tool_names = frozenset()
             available_tool_names = set()
+        self._take_turn_tools()
+        code_tool = self._code_tool
+        memory_section = (
+            MemorySection(
+                index=self.memory.memory_index, files=self.memory.memory_files
+            )
+            if self.prompt_shows_memory
+            and self.memory is not None
+            and self.memory.memory_index is not None
+            else None
+        )
+        context = step_context(
+            [*state.history, *state.input_messages, *state.messages],
+            ContextSnapshot(
+                namespaces=()
+                if code_tool is None
+                else code_tool.functions.stubs.deferred_namespaces,
+                memory=memory_section,
+                skills=self.skills_catalog,
+            ),
+            None if code_tool is None else code_tool.shape,
+            first_step=previous is None,
+            now=datetime.now(UTC),
+            llm_config=self.llm.config,
+            checkpoint=None
+            if state.checkpoint is None
+            else state.checkpoint.covered_through_message_id,
+        )
+        # The user information holds the MEMORY.md of the prompt's base.
+        base_memory = context.base.memory
         prompt = build_chat_prompt(
             tools=self.application_tools,
             persona=self.persona,
             custom_prompt=self.custom_agent_prompt,
             base_prompt=self.base_system_prompt,
             files=self.context_files,
-            memory=self.memory,
+            memory=None
+            if self.memory is None
+            else self.memory.model_copy(
+                update={
+                    "memory_index": None if base_memory is None else base_memory.index,
+                    "memory_files": () if base_memory is None else base_memory.files,
+                }
+            ),
             inject_memories=self.inject_memories,
             reminders_enabled=self.reminders_enabled,
             results=results,
@@ -788,7 +917,7 @@ class ChatFeature(AgentFeature):
         if self.replays_step_context:
             history = [*state.history, *state.input_messages, *state.messages]
             history.extend(input_messages)
-            context = build_step_context(
+            step_messages = build_step_context(
                 history,
                 reminder_message=prompt.reminder,
                 context_files=self.context_files,
@@ -797,7 +926,7 @@ class ChatFeature(AgentFeature):
                 all_injected_file_metadata=all_injected_file_metadata,
                 available_tool_names=available_tool_names,
             )
-            self._step_contexts[state.step.index] = context
+            self._step_contexts[state.step.index] = step_messages
             # The runtime names a step's message "<run id>:<step index>".
             run_steps = {
                 message.id: _step_index(message.id)
@@ -813,7 +942,7 @@ class ChatFeature(AgentFeature):
             # context that this agent does not hold, so it is not replayed.
             step_replay = StepReplay(
                 history_length=len(history),
-                context=context,
+                context=step_messages,
                 earlier_context=earlier_context,
                 thinking_ids=frozenset(run_steps)
                 if len(earlier_context) == len(run_steps)
@@ -834,6 +963,7 @@ class ChatFeature(AgentFeature):
                 ),
                 include_citations=self.include_citations,
                 elapsed_seconds=time.monotonic() - self.started,
+                context=context.change,
             ),
             assemble_messages=partial(
                 prepare_prompt,
@@ -841,7 +971,7 @@ class ChatFeature(AgentFeature):
                 agent_instructions=self.agent_instructions,
                 system_prompt=prompt.system_prompt,
                 user_info_prompt=prompt.user_info_prompt,
-                skills_catalog_message=self.skills_catalog_message,
+                context=context,
                 custom_agent_prompt=prompt.custom_prompt,
                 session_files_message=self.session_files_message,
                 reminder_message=prompt.reminder,

@@ -166,6 +166,8 @@ A finished agent, its runs and its feature are therefore freed by reference coun
 
 `prepare_step(StepInput)` returns a `PreparedStep` for an allowed model call.
 It receives conversation history, this run's input and output, the step budget, and the previous completed step.
+It also receives the compaction checkpoint that the history has before the step (`StepInput.checkpoint`).
+The runtime records when it sent each step's request, and to which provider, model and tool family, on the step's assistant message (`AssistantMessage.request`).
 `StepInput.received_inputs` contains submitted instructions and unread background results.
 The runtime accepts them before the next model call, including when no preparation callback exists.
 A feature can return `PreparedStep.input_messages` to transform their content, for example to remap citations.

@@ -260,6 +260,7 @@ def message_presentation(metadata: BaseModel | None) -> MessageRendering:
         }
         presentation.document_ids = [doc.document_id for doc in metadata.documents]
         presentation.pre_answer_seconds = metadata.elapsed_seconds
+        presentation.context = metadata.context
     elif isinstance(metadata, ResearchMessageMetadata):
         presentation.pre_answer_seconds = metadata.elapsed_seconds
         presentation.is_clarification = metadata.phase == ResearchPhase.CLARIFICATION
