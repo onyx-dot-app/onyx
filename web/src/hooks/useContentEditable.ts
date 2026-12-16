@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   setCursorToEnd as setCursorToEndUtil,
@@ -38,7 +44,20 @@ import {
   type PasteTile,
   type RichTileText,
 } from "@/lib/richInputTile";
-import { breakListLine, decorateMarks, toggleMark } from "@/lib/richInputMarks";
+import {
+  breakListLine,
+  decorateMarks,
+  deleteTaskBoxAtCaret,
+  indentListLine,
+  leaveTaskBoxes,
+  linkTarget,
+  readTaskBoxes,
+  sameTaskBoxes,
+  selectedTaskBoxes,
+  toggleMark,
+  toggleTaskBox,
+  type TaskBox,
+} from "@/lib/richInputMarks";
 import {
   MENTION_TRIGGER,
   mentionKey,
@@ -120,6 +139,11 @@ export interface UseContentEditableReturn {
   handleTileKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => boolean;
   /** The paste tiles in the input, in text order. */
   pasteTiles: PasteTile[];
+  /** The task boxes in the input, in text order, with their places in the
+   *  wrapper. */
+  taskBoxes: TaskBox[];
+  /** Checks or clears a task box of the input. */
+  toggleTask: (box: TaskBox) => void;
   /** The paste tile that the keyboard or a click on it opened. */
   tilePopover: PasteTileData | null;
   dismissTilePopover: () => void;
@@ -167,6 +191,27 @@ export function useContentEditable({
         : next
     );
   }, []);
+  // Owned by the DOM also. React draws a check box over each one.
+  const [taskBoxes, setTaskBoxes] = useState<TaskBox[]>([]);
+  const measureTaskBoxes = useCallback(() => {
+    const el = ref.current;
+    const wrapper = wrapperRef.current;
+    let next = el && wrapper ? readTaskBoxes(el, wrapper) : [];
+    if (el && next.length) {
+      const selected = selectedTaskBoxes(el);
+      next = next.map((box) => ({
+        ...box,
+        selected: selected.has(box.element),
+      }));
+    }
+    setTaskBoxes((current) => (sameTaskBoxes(current, next) ? current : next));
+  }, [wrapperRef]);
+  // After the commit of a new message. The message sets the direction of
+  // the input, which moves the boxes. `setMessage` and `clearMessage` change
+  // the text with no input event.
+  useLayoutEffect(() => {
+    measureTaskBoxes();
+  }, [message, measureTaskBoxes]);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
 
   useEffect(() => {
@@ -245,21 +290,25 @@ export function useContentEditable({
   // A paste tile gets its content after the input measured itself, and the
   // content can go to a new row. So the input also follows the size of its
   // content. The next frame does the work: a size change inside the
-  // observer's own call is an observer loop error.
+  // observer's own call is an observer loop error. A new size can also move
+  // a task box.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     let frame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(resize);
+      frame = requestAnimationFrame(() => {
+        resize();
+        measureTaskBoxes();
+      });
     });
     observer.observe(el);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [resize]);
+  }, [resize, measureTaskBoxes]);
 
   const setMentions = useCallback((next: PlacedMention[]) => {
     setMentionsState((current) =>
@@ -322,9 +371,10 @@ export function useContentEditable({
     const tilesNow = readPasteTiles(el);
     setPasteTiles(tilesNow);
     setPasteExpandHintVisible(tilesNow.length > 0);
+    measureTaskBoxes();
     onContentChangeRef.current?.(text);
     return text;
-  }, [setMentions, setPasteTiles]);
+  }, [setMentions, setPasteTiles, measureTaskBoxes]);
 
   /** Push the current state as an undo restore point (starts a new undo unit). */
   const pushUndoSnapshot = useCallback((previous?: EditableSnapshot) => {
@@ -442,6 +492,49 @@ export function useContentEditable({
     [pushUndoSnapshot, syncFromDOM, resize]
   );
 
+  const toggleTask = useCallback(
+    (box: TaskBox) => {
+      const el = ref.current;
+      if (!el?.isContentEditable || !el.contains(box.element)) return;
+      pushUndoSnapshot();
+      toggleTaskBox(box.element);
+      syncFromDOM();
+    },
+    [pushUndoSnapshot, syncFromDOM]
+  );
+
+  // The caret steps over a task box and its space as one unit, and a box in
+  // the selected text shows as selected.
+  useEffect(() => {
+    let focus: number | null = null;
+    function keepCaretOutOfTaskBoxes() {
+      const el = ref.current;
+      if (!el || isComposingRef.current) return;
+      focus = leaveTaskBoxes(el, focus);
+      measureTaskBoxes();
+    }
+    document.addEventListener("selectionchange", keepCaretOutOfTaskBoxes);
+    return () =>
+      document.removeEventListener("selectionchange", keepCaretOutOfTaskBoxes);
+  }, [measureTaskBoxes]);
+
+  const indentList = useCallback(
+    (outdent: boolean): boolean => {
+      const el = ref.current;
+      if (!el) return false;
+      const snapshot = captureSnapshot(el);
+      const result = indentListLine(el, outdent);
+      if (result === "moved") {
+        pushUndoSnapshot(snapshot);
+        syncFromDOM();
+        resize();
+      }
+      // In a list item, Tab never moves focus out of the input.
+      return result !== null;
+    },
+    [pushUndoSnapshot, syncFromDOM, resize]
+  );
+
   const handleInput = useCallback(
     (_event: React.SyntheticEvent<HTMLDivElement>): string => {
       if (isComposingRef.current) return messageRef.current;
@@ -524,6 +617,19 @@ export function useContentEditable({
           resize();
           return;
         }
+        // A task box and its space go as one unit.
+        if (
+          ref.current &&
+          deleteTaskBoxAtCaret(
+            ref.current,
+            inputType === "deleteContentForward"
+          )
+        ) {
+          event.preventDefault();
+          syncFromDOM();
+          resize();
+          return;
+        }
       } else {
         noteEdit(inputType);
       }
@@ -570,6 +676,18 @@ export function useContentEditable({
         toggleInlineMark(mark.delimiter);
         return;
       }
+      // Tab moves a list item one level in, and Shift+Tab one level out.
+      // Outside a list, Tab moves focus as usual.
+      if (
+        event.key === "Tab" &&
+        !mod &&
+        !event.altKey &&
+        !event.isComposing &&
+        indentList(event.shiftKey)
+      ) {
+        event.preventDefault();
+        return;
+      }
       if (CARET_KEYS.has(event.key)) {
         lastEditKindRef.current = null;
       }
@@ -579,19 +697,47 @@ export function useContentEditable({
       lastEditKindRef.current = null;
     }
 
+    // A click in the input places the caret, so a link opens only with
+    // Ctrl or Cmd held.
+    function handleLinkClick(event: MouseEvent) {
+      if (!el || !(event.metaKey || event.ctrlKey)) return;
+      const href = linkTarget(el, event.target as Node | null);
+      if (!href) return;
+      event.preventDefault();
+      window.open(href, "_blank", "noopener,noreferrer");
+    }
+
+    // The CSS shows a link as one that a click opens while the key is down.
+    function trackFollowKey(event: KeyboardEvent) {
+      el?.toggleAttribute("data-follow-links", event.metaKey || event.ctrlKey);
+    }
+    function clearFollowKey() {
+      el?.removeAttribute("data-follow-links");
+    }
+
     el.addEventListener("beforeinput", handleBeforeInput);
     el.addEventListener("keydown", handleUndoKeys);
     el.addEventListener("mousedown", handleCaretMouseDown);
+    el.addEventListener("click", handleLinkClick);
+    window.addEventListener("keydown", trackFollowKey);
+    window.addEventListener("keyup", trackFollowKey);
+    window.addEventListener("blur", clearFollowKey);
     return () => {
       el.removeEventListener("beforeinput", handleBeforeInput);
       el.removeEventListener("keydown", handleUndoKeys);
       el.removeEventListener("mousedown", handleCaretMouseDown);
+      el.removeEventListener("click", handleLinkClick);
+      window.removeEventListener("keydown", trackFollowKey);
+      window.removeEventListener("keyup", trackFollowKey);
+      window.removeEventListener("blur", clearFollowKey);
+      clearFollowKey();
     };
   }, [
     performUndo,
     performRedo,
     noteEdit,
     toggleInlineMark,
+    indentList,
     syncFromDOM,
     resize,
     wrapperRef,
@@ -1176,6 +1322,8 @@ export function useContentEditable({
     handleTileClick,
     handleTileKeyDown,
     pasteTiles,
+    taskBoxes,
+    toggleTask,
     tilePopover,
     dismissTilePopover,
     removeTile,

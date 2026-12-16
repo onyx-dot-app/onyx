@@ -5,10 +5,17 @@
 import {
   breakListLine,
   decorateMarks,
+  deleteTaskBoxAtCaret,
+  indentListLine,
   inlineMarks,
+  leaveTaskBoxes,
+  linkTarget,
   listBreak,
   markRuns,
+  readTaskBoxes,
+  selectedTaskBoxes,
   toggleMark,
+  toggleTaskBox,
 } from "@/lib/richInputMarks";
 
 /** `text` as `[run, name]` pairs, one per run of equal marks. */
@@ -20,9 +27,9 @@ describe("inlineMarks", () => {
   it("styles the text between delimiters and keeps the delimiters", () => {
     expect(runs("a `code` b")).toEqual([
       ["a ", ""],
-      ["`", "delimiter"],
+      ["`", "delimiter code code-start"],
       ["code", "code"],
-      ["`", "delimiter"],
+      ["`", "delimiter code code-end"],
       [" b", ""],
     ]);
   });
@@ -51,9 +58,9 @@ describe("inlineMarks", () => {
 
   it("does not read marks inside code", () => {
     expect(runs("`*a*`")).toEqual([
-      ["`", "delimiter"],
+      ["`", "delimiter code code-start"],
       ["*a*", "code"],
-      ["`", "delimiter"],
+      ["`", "delimiter code code-end"],
     ]);
   });
 
@@ -92,8 +99,45 @@ describe("inlineMarks", () => {
   });
 
   it("reads the lines of a closed fence as code", () => {
-    expect(runs("```ts\n*a*\n```")).toContainEqual(["*a*", "code"]);
+    expect(runs("```ts\n*a*\n```")).toEqual([
+      ["```ts", "delimiter code fence"],
+      ["\n", ""],
+      ["*a*", "code fence"],
+      ["\n", ""],
+      ["```", "delimiter code fence"],
+    ]);
     expect(runs("```ts\n*a*")).toContainEqual(["a", "italic"]);
+  });
+
+  it("reads a quote, and the marks in it", () => {
+    expect(runs("> a **b**")).toEqual([
+      ["> ", "delimiter"],
+      ["a ", "quote"],
+      ["**", "delimiter"],
+      ["b", "bold quote"],
+      ["**", "delimiter"],
+    ]);
+    expect(runs("> > deep")).toEqual([
+      ["> > ", "delimiter"],
+      ["deep", "quote"],
+    ]);
+    expect(runs("a > b")).toEqual([["a > b", ""]]);
+  });
+
+  it("reads a list item or a heading in a quote", () => {
+    expect(runs("> - item")).toContainEqual(["-", "list quote"]);
+    expect(runs("> # Title")).toContainEqual(["Title", "h1 quote"]);
+  });
+
+  it("reads a task box after a list marker or at the start of a line", () => {
+    expect(runs("- [ ] todo")).toContainEqual(["[ ]", "task"]);
+    expect(runs("  1. [x] done")).toContainEqual(["[x]", "task done"]);
+    expect(runs("[X] done")).toContainEqual(["[X]", "task done"]);
+    expect(runs("see [x] here")).toEqual([["see [x] here", ""]]);
+  });
+
+  it("keeps a task box of a quoted line in the quote", () => {
+    expect(runs("> - [x] done")).toContainEqual(["[x]", "task done quote"]);
   });
 
   it("does not let a mark cross a line", () => {
@@ -118,6 +162,26 @@ describe("listBreak", () => {
 
   it("leaves the list from an empty item", () => {
     expect(listBreak("7. ", 3)).toEqual({ kind: "exit", length: 3 });
+  });
+
+  it("starts the next task as not done", () => {
+    expect(listBreak("  3. [x] done", 13)).toEqual({
+      kind: "continue",
+      marker: "  4. [ ] ",
+    });
+    expect(listBreak("[x] done", 8)).toEqual({
+      kind: "continue",
+      marker: "[ ] ",
+    });
+    expect(listBreak("- [ ] ", 6)).toEqual({ kind: "exit", length: 6 });
+    expect(listBreak("- [ ] a", 3)).toBeNull();
+  });
+
+  it("keeps the next item of a quoted list in the quote", () => {
+    expect(listBreak("> - a", 5)).toEqual({
+      kind: "continue",
+      marker: "> - ",
+    });
   });
 
   it("is a plain break outside a list or inside the marker", () => {
@@ -168,7 +232,7 @@ describe("decorateMarks", () => {
     select(el.firstChild, 8);
     decorateMarks(el);
     expect(el.innerHTML).toBe(
-      'a <span data-md="delimiter">`</span><span data-md="code">code</span><span data-md="delimiter">`</span> b'
+      'a <span data-md="delimiter code code-start">`</span><span data-md="code">code</span><span data-md="delimiter code code-end">`</span> b'
     );
     expect(el.textContent).toBe("a `code` b");
     expect(caretOffset(el)).toBe(8);
@@ -182,7 +246,7 @@ describe("decorateMarks", () => {
     select(present(el.lastChild).firstChild, 2);
     decorateMarks(el);
     expect(el.innerHTML).toBe(
-      '<span data-md="delimiter">`</span><span data-md="code">a</span><span data-md="delimiter">`</span>x'
+      '<span data-md="delimiter code code-start">`</span><span data-md="code">a</span><span data-md="delimiter code code-end">`</span>x'
     );
     expect(caretOffset(el)).toBe(4);
   });
@@ -273,6 +337,18 @@ describe("toggleMark", () => {
     expect(el.textContent).toBe("a____b");
     expect(caretOffset(el)).toBe(3);
   });
+
+  it("inserts the pair in the block element that holds the caret", () => {
+    const el = mount("<div>a</div><div>b</div>");
+    select(el.children[1]?.firstChild ?? null, 0);
+    toggleMark(el, "**");
+    expect(el.children[0]?.textContent).toBe("a");
+    expect(el.children[1]?.textContent).toBe("****b");
+    select(el.children[0]?.firstChild ?? null, 1);
+    toggleMark(el, "**");
+    expect(el.children[0]?.textContent).toBe("a****");
+    expect(el.children[1]?.textContent).toBe("****b");
+  });
 });
 
 describe("breakListLine", () => {
@@ -295,6 +371,14 @@ describe("breakListLine", () => {
     expect(el.innerHTML).toBe("- a<br><br>");
   });
 
+  it("continues the item of a caret at the end of a block element", () => {
+    const el = mount("<div>- a</div><div>- b</div>");
+    select(el.children[0]?.firstChild ?? null, 3);
+    expect(breakListLine(el)).toBe(true);
+    expect(el.children[0]?.textContent).toBe("- a\n- ");
+    expect(el.children[1]?.textContent).toBe("- b");
+  });
+
   it("changes nothing on a list line inside a code fence", () => {
     const el = mount("```<br>- command<br>```");
     select(el.childNodes[2] ?? null, 9);
@@ -307,5 +391,187 @@ describe("breakListLine", () => {
     select(el.firstChild, 5);
     expect(breakListLine(el)).toBe(false);
     expect(el.innerHTML).toBe("plain");
+  });
+
+  it("moves an empty nested item one level out", () => {
+    const el = mount("- a\n  - b\n  - ");
+    select(el.firstChild, 14);
+    expect(breakListLine(el)).toBe(true);
+    expect(el.textContent).toBe("- a\n  - b\n- ");
+    expect(caretOffset(el)).toBe(12);
+  });
+});
+
+describe("indentListLine", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("moves an item below the item before it", () => {
+    const el = mount("- a\n- b");
+    select(el.firstChild, 7);
+    expect(indentListLine(el, false)).toBe("moved");
+    expect(el.textContent).toBe("- a\n  - b");
+    expect(caretOffset(el)).toBe(9);
+  });
+
+  it("numbers an ordered item for its new level", () => {
+    const el = mount("1. a\n   1. b\n2. c");
+    select(el.firstChild, 17);
+    expect(indentListLine(el, false)).toBe("moved");
+    expect(el.textContent).toBe("1. a\n   1. b\n   2. c");
+    expect(indentListLine(el, true)).toBe("moved");
+    expect(el.textContent).toBe("1. a\n   1. b\n2. c");
+  });
+
+  it("keeps an item that has no such level", () => {
+    const el = mount("- a\n- b");
+    select(el.firstChild, 3);
+    expect(indentListLine(el, false)).toBe("kept");
+    expect(indentListLine(el, true)).toBe("kept");
+    expect(el.textContent).toBe("- a\n- b");
+  });
+
+  it("moves an item of a quoted list after the quote marks", () => {
+    const el = mount("> - a\n> - b");
+    select(el.firstChild, 11);
+    expect(indentListLine(el, false)).toBe("moved");
+    expect(el.textContent).toBe("> - a\n>   - b");
+  });
+
+  it("moves an item that starts a block element in its own block", () => {
+    const el = mount("<div>- a</div><div>- b</div>");
+    select(el.children[1]?.firstChild ?? null, 3);
+    expect(indentListLine(el, false)).toBe("moved");
+    expect(el.children[0]?.textContent).toBe("- a");
+    expect(el.children[1]?.textContent).toBe("  - b");
+  });
+
+  it("reads a caret at the end of a block element as in that block", () => {
+    const el = mount("<div>- a</div><div>- b</div>");
+    select(el.children[0]?.firstChild ?? null, 3);
+    expect(indentListLine(el, false)).toBe("kept");
+    expect(el.children[1]?.textContent).toBe("- b");
+    select(el.children[1]?.firstChild ?? null, 0);
+    expect(indentListLine(el, false)).toBe("moved");
+    expect(el.children[0]?.textContent).toBe("- a");
+    expect(el.children[1]?.textContent).toBe("  - b");
+  });
+
+  it("is null outside a list item", () => {
+    const el = mount("plain");
+    select(el.firstChild, 5);
+    expect(indentListLine(el, false)).toBeNull();
+  });
+});
+
+describe("task boxes", () => {
+  it("lists the boxes of the input with their states and texts", () => {
+    const el = mount("- [ ] a\n- [x] b c");
+    decorateMarks(el);
+    expect(
+      readTaskBoxes(el, el).map(({ done, label }) => [done, label])
+    ).toEqual([
+      [false, "a"],
+      [true, "b c"],
+    ]);
+  });
+
+  it("checks and clears a box, and the marks follow", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    toggleTaskBox(present(readTaskBoxes(el, el)[0]?.element ?? null));
+    decorateMarks(el);
+    expect(el.textContent).toBe("- [x] a");
+    expect(readTaskBoxes(el, el).map((box) => box.done)).toEqual([true]);
+    toggleTaskBox(present(readTaskBoxes(el, el)[0]?.element ?? null));
+    expect(el.textContent).toBe("- [ ] a");
+  });
+
+  it("moves the caret over a box and its space as one unit", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    const box = present(el.querySelector('[data-md~="task"]')).firstChild;
+    // From the text, one step to the left goes to the start of the box.
+    select(box, 2);
+    expect(leaveTaskBoxes(el, 6)).toBe(2);
+    // From the start of the box, one step to the right goes after its space.
+    select(box, 1);
+    expect(leaveTaskBoxes(el, 2)).toBe(6);
+    // A caret at an edge of the box stays.
+    expect(leaveTaskBoxes(el, 6)).toBe(6);
+  });
+
+  it("extends a selection over the whole box", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    const box = present(el.querySelector('[data-md~="task"]')).firstChild;
+    present(window.getSelection()).setBaseAndExtent(
+      present(el.firstChild),
+      0,
+      present(box),
+      1
+    );
+    expect(leaveTaskBoxes(el, 2)).toBe(6);
+    expect(present(window.getSelection()).toString()).toBe("- [ ] ");
+    expect(selectedTaskBoxes(el).size).toBe(1);
+  });
+
+  it("deletes a box and its space as one unit", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    select(el.lastChild, 1);
+    expect(deleteTaskBoxAtCaret(el, true)).toBe(false);
+    expect(deleteTaskBoxAtCaret(el, false)).toBe(true);
+    expect(el.textContent).toBe("- a");
+    expect(el.querySelector('[data-md~="task"]')).toBeNull();
+  });
+
+  it("does not delete where the caret is not at a box", () => {
+    const el = mount("- [ ] a");
+    decorateMarks(el);
+    select(el.lastChild, 2);
+    expect(deleteTaskBoxAtCaret(el, false)).toBe(false);
+    expect(el.textContent).toBe("- [ ] a");
+  });
+});
+
+describe("linkTarget", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("gives the target of a label and of a bare URL", () => {
+    const el = mount("[docs](https://a.com) and https://b.com");
+    decorateMarks(el);
+    const [label, bare] = el.querySelectorAll('[data-md~="link"]');
+    expect(linkTarget(el, label?.firstChild ?? null)).toBe("https://a.com");
+    expect(linkTarget(el, bare ?? null)).toBe("https://b.com");
+  });
+
+  it("reads a bare URL that is in more than one span", () => {
+    const el = mount(
+      '<span data-md="link">https://exam</span><span data-md="link">ple.com</span>'
+    );
+    const [first, second] = el.querySelectorAll('[data-md~="link"]');
+    expect(linkTarget(el, first ?? null)).toBe("https://example.com");
+    expect(linkTarget(el, second ?? null)).toBe("https://example.com");
+  });
+
+  it("ends a bare URL at a block element", () => {
+    const el = mount(
+      "<div>https://one.example</div><div>https://two.example</div>"
+    );
+    decorateMarks(el);
+    const [first, second] = el.querySelectorAll('[data-md~="link"]');
+    expect(linkTarget(el, first ?? null)).toBe("https://one.example");
+    expect(linkTarget(el, second ?? null)).toBe("https://two.example");
+  });
+
+  it("is null for text that is not a link, or a target that is not http(s)", () => {
+    const el = mount("plain [x](javascript:alert)");
+    decorateMarks(el);
+    expect(linkTarget(el, el.firstChild)).toBeNull();
+    expect(linkTarget(el, el.querySelector('[data-md~="link"]'))).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { userMessageParts } from "@/lib/chat/userMessageParts";
+import { quoteRanges, userMessageParts } from "@/lib/chat/userMessageParts";
 
 function inline(
   text: string,
@@ -114,6 +114,34 @@ describe("userMessageParts", () => {
 
   it("starts a heading without the space after its hashes", () => {
     expect(inline("## Title")).toEqual([{ text: "Title", marks: "h2" }]);
+  });
+
+  it("groups the quoted lines that follow each other", () => {
+    const runs = inline("intro\n> a **b**\n> c\n\nafter\n> d");
+    expect(
+      quoteRanges(runs).map(([start, end]) =>
+        runs
+          .slice(start, end)
+          .map((run) => ("marks" in run ? run.text : run.name))
+          .join("")
+      )
+    ).toEqual(["a b\nc", "d"]);
+  });
+
+  it("keeps a mention and a task box of a quoted line in the quote", () => {
+    const mention = inline("> see /lint", [{ type: "skill", name: "lint" }]);
+    expect(quoteRanges(mention)).toEqual([[0, 2]]);
+    const alone = inline("> /lint", [{ type: "skill", name: "lint" }]);
+    expect(quoteRanges(alone)).toEqual([[0, 1]]);
+    const task = inline("> - [x] done");
+    expect(quoteRanges(task)).toEqual([[0, task.length]]);
+  });
+
+  it("keeps a task box as text", () => {
+    expect(inline("- [x] done")).toContainEqual({
+      text: "[x]",
+      marks: "task done",
+    });
   });
 
   it("carries a mark across a mention chip", () => {

@@ -44,7 +44,7 @@ import {
   getChatDraftGeneration,
 } from "@/hooks/useDraft";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
-import { PasteTiles } from "@/lib/chat/components";
+import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
 import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry } from "@/lib/skills/picker";
@@ -349,6 +349,8 @@ const AppInputBar = React.memo(function AppInputBar({
     handleTileClick,
     handleTileKeyDown,
     pasteTiles,
+    taskBoxes,
+    toggleTask,
     removeTile,
     tilePopover,
     dismissTilePopover,
@@ -1604,7 +1606,7 @@ const AppInputBar = React.memo(function AppInputBar({
               variant={{ top: "shadow", bottom: "mask" }}
               shadowHeight={4}
               containerClassName="flex-1 min-w-0"
-              className="px-3 pb-2 pt-3 flex h-11"
+              className="relative px-3 pb-2 pt-3 flex h-11"
               style={{
                 scrollbarWidth: "thin",
                 scrollbarColor: "var(--border-02) transparent",
@@ -1685,6 +1687,11 @@ const AppInputBar = React.memo(function AppInputBar({
                     }
                   }
                 }}
+              />
+              <TaskBoxes
+                boxes={taskBoxes}
+                onToggle={toggleTask}
+                disabled={disabled}
               />
             </ShadowDiv>
 

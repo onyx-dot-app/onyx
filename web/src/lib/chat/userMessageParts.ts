@@ -4,11 +4,21 @@ import { parseCodeFence, type CodeFence } from "@/lib/answerText/codeFence";
 import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
 import { TILE_PLACEHOLDER } from "@/lib/contentEditable";
-import { inlineMarks, linkRun, markName, markRuns } from "@/lib/richInputMarks";
+import {
+  inlineMarks,
+  linkLabels,
+  linkRun,
+  markName,
+  markRuns,
+} from "@/lib/richInputMarks";
 
 type UserCode = { kind: "code"; text: string } & CodeFence;
 type Prose = { kind: "text"; start: number; text: string };
-type MentionRun = PlacedMention & { token: string };
+type MentionRun = PlacedMention & {
+  token: string;
+  /** The mention is in a quoted line. */
+  quoted?: boolean;
+};
 /** A run of prose with one set of marks, without the Markdown delimiters. */
 export interface StyledText {
   text: string;
@@ -17,10 +27,8 @@ export interface StyledText {
   /** The target of a link, when it is an `http(s)` URL. */
   href?: string;
 }
-type Inline = StyledText | MentionRun;
+export type Inline = StyledText | MentionRun;
 type UserMessagePart = UserCode | { kind: "text"; inline: Inline[] };
-
-const LINK_SOURCE = /\[([^[\]]+)\]\(([^()\s]+)\)/g;
 
 /** Reads the marks of `runs` as the composer does, across the mentions, and
  * drops the delimiters. */
@@ -42,33 +50,24 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
     for (let at = from; at < to; at++) text += tokens.get(at) ?? source[at];
     return text;
   };
-  const isDelimiter = (at: number) =>
-    markName(flags[at] ?? 0)
-      .split(" ")
-      .includes("delimiter");
-  // Only a link that the marks read as one: its `[` is a delimiter. An
-  // escaped `\[` or a label across lines is text, and a URL in it keeps
-  // its own target.
-  const labels = Array.from(source.matchAll(LINK_SOURCE))
-    .filter((match) => isDelimiter(match.index))
-    .map((match) => {
-      const end = match.index + 1 + (match[1] ?? "").length;
-      // The target starts after the `](` that ends the label.
-      const target = end + 2;
-      return {
-        start: match.index + 1,
-        end,
-        href: original(target, target + (match[2] ?? "").length),
-      };
-    });
+  // A URL in text that is not a label keeps its own target. A target starts
+  // after the `](` that ends its label.
+  const labels = linkLabels(source, flags).map((label) => ({
+    ...label,
+    href: original(label.end + 2, label.end + 2 + label.href.length),
+  }));
 
   const inline: Inline[] = [];
   let offset = 0;
   for (const run of runs) {
     if (typeof run !== "string") {
+      const names = markName(flags[offset] ?? 0).split(" ");
       // A mention in the target of a link does not show, as the target
       // does not. The link's `href` holds its text.
-      if (!isDelimiter(offset)) inline.push(run);
+      if (!names.includes("delimiter")) {
+        const quoted = names.includes("quote");
+        inline.push(quoted ? { ...run, quoted } : run);
+      }
       offset += TILE_PLACEHOLDER.length;
       continue;
     }
@@ -90,6 +89,30 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
     }
   }
   return inline;
+}
+
+/** The ranges of `inline`, as a first index and an end index, that hold
+ * quoted lines one after the other. A view draws one bar beside each. */
+export function quoteRanges(inline: readonly Inline[]): [number, number][] {
+  const ranges: [number, number][] = [];
+  let start = -1;
+  let last = -1;
+  inline.forEach((run, index) => {
+    const quoted =
+      "marks" in run ? run.marks.split(" ").includes("quote") : run.quoted;
+    if (quoted) {
+      if (start < 0) start = index;
+      last = index;
+      return;
+    }
+    // The line breaks between two quoted lines are in the range.
+    const joins = "marks" in run && !run.marks && /^\n+$/.test(run.text);
+    if (start < 0 || joins) return;
+    ranges.push([start, last + 1]);
+    start = -1;
+  });
+  if (start >= 0) ranges.push([start, last + 1]);
+  return ranges;
 }
 
 const parser = unified().use(remarkParse);

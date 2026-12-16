@@ -12043,6 +12043,9 @@
           "removeButton": {
             "ariaLabel": "Remove pasted text"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "Task: {text}"
         }
       },
       "queuedMessageBar": {

@@ -101,6 +101,29 @@
   border-radius: var(--radius-04);
 }
 
+/* An inline code span and its backticks are one box. */
+[data-md~="code-start"] {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+[data-md~="code-end"] {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+[data-md~="code-start"] + [data-md~="code"] {
+  border-radius: 0;
+}
+
+/*
+ * The lines of a code fence, with its two delimiter lines, are one block.
+ * The block padding fills the line height (1.5rem) around the code (1rem),
+ * so the lines join. It does not move the text or the caret.
+ */
+[data-md~="fence"] {
+  border-radius: 0;
+  padding-block: 0.25rem;
+}
+
 [data-md~="link"] {
   text-decoration-line: underline;
 }
@@ -110,8 +133,52 @@
 }
 
 [data-md~="delimiter"],
-[data-md="list"] {
+[data-md~="list"],
+[data-md~="quote"] {
   color: var(--text-03);
+}
+
+/*
+ * A task box shows as a check box, which React draws over it (`TaskBoxes`).
+ * The check box is not in the text: an element there puts a line break in
+ * the copied text. The text of the box stays, for copy and for find. The
+ * caret steps over the box as one unit (`leaveTaskBoxes`), so it shows only
+ * at the two edges. The box stays inline text, so the line keys of the
+ * browser work at it. The letter spacing makes its three characters as wide
+ * as the check box (1rem) and a gap of 0.125rem on each side, which keeps
+ * the caret off the check box.
+ */
+[data-md~="task"] {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  letter-spacing: -0.1833em;
+  color: transparent;
+  caret-color: var(--text-05);
+}
+/* The check box shows that it is in the selected text (`TaskBoxes`). The
+ * selection color would show around its corners. */
+[data-md~="task"]::selection {
+  color: transparent;
+  background: transparent;
+}
+
+/*
+ * A view of sent text (`data-md-view`) hides the delimiters, so it draws
+ * what they mean.
+ */
+[data-md-view] [data-md-quote] {
+  border-inline-start: 2px solid var(--border-03);
+  padding-inline-start: 0.75rem;
+  /* Fills the line height, so the bars of two lines join. */
+  padding-block: 0.25rem;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Set while Ctrl or Cmd is down: a click then opens the link. */
+[data-follow-links] [data-md~="link"] {
+  cursor: pointer;
 }
 
 [data-md~="h1"],

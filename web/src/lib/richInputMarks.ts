@@ -18,7 +18,17 @@ const CODE = 16;
 const LINK = 32;
 const DELIMITER = 64;
 const LIST = 128;
+// Three bits hold the heading level.
 const HEADING_SHIFT = 8;
+const HEADING_LEVELS = 7;
+const QUOTE = 1 << 11;
+// The first and the last delimiter of an inline code span. A line of a code
+// fence has both.
+const CODE_START = 1 << 12;
+const CODE_END = 1 << 13;
+const FENCE = CODE_START | CODE_END;
+const TASK = 1 << 14;
+const DONE = 1 << 15;
 
 const STYLE_NAMES: readonly (readonly [number, string])[] = [
   [BOLD, "bold"],
@@ -31,9 +41,13 @@ const STYLE_NAMES: readonly (readonly [number, string])[] = [
 
 const HEADING = /^ {0,3}(#{1,6})[ \t]/;
 const LIST_ITEM = /^([ \t]*)(?:([-*+])|(\d+)\.) /;
+const QUOTE_MARK = /^ {0,3}(?:>[ \t]?)+/;
+// A task box follows a list marker, or starts a line.
+const TASK_BOX = /^([ \t]*)\[([ xX])\] /;
 const FENCE_OPEN = /^ {0,3}(`{3,})[^`]*$/;
 const FENCE_CLOSE = /^ {0,3}(`{3,})[ \t]*$/;
 const LINK_SOURCE = /\[([^[\]]+)\]\(([^()\s]+)\)/y;
+const LINK_SOURCES = new RegExp(LINK_SOURCE.source, "g");
 const URL_SOURCE = /https?:\/\/[^\s<>]+/y;
 const URL_TRAILING = /[.,;:!?)\]'"*_~]+$/;
 
@@ -55,14 +69,33 @@ const ESCAPABLE = /[\\`*_~[\]()#+\-.!]/;
 
 /** The `data-md` value for one character's marks, or `""` for plain text. */
 export function markName(flags: number): string {
-  const level = flags >> HEADING_SHIFT;
+  const level = (flags >> HEADING_SHIFT) & HEADING_LEVELS;
   const heading = level ? `h${level}` : "";
-  if (flags & DELIMITER) return heading ? `delimiter ${heading}` : "delimiter";
-  if (flags & LIST) return "list";
+  const fence = (flags & FENCE) === FENCE;
+  if (flags & DELIMITER) {
+    // The delimiters of code keep its look, so one box holds the code and
+    // its backticks.
+    const names = ["delimiter"];
+    if (flags & CODE) names.push("code");
+    if (fence) names.push("fence");
+    else if (flags & CODE_START) names.push("code-start");
+    else if (flags & CODE_END) names.push("code-end");
+    if (heading) names.push(heading);
+    return names.join(" ");
+  }
+  const quote = flags & QUOTE ? "quote" : "";
+  if (flags & TASK) {
+    const names = flags & DONE ? ["task", "done"] : ["task"];
+    if (quote) names.push(quote);
+    return names.join(" ");
+  }
+  if (flags & LIST) return quote ? "list quote" : "list";
   const names = STYLE_NAMES.filter(([bit]) => flags & bit).map(
     ([, name]) => name
   );
+  if (fence) names.push("fence");
   if (heading) names.push(heading);
+  if (quote) names.push(quote);
   return names.join(" ");
 }
 
@@ -112,19 +145,33 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
   };
 
   let i = 0;
-  const heading = HEADING.exec(line);
-  const list = heading ? null : LIST_ITEM.exec(line);
+  const quote = QUOTE_MARK.exec(line);
+  if (quote) {
+    set(0, line.length, QUOTE);
+    set(quote[0].indexOf(">"), quote[0].length, DELIMITER);
+    i = quote[0].length;
+  }
+  // A heading or a list item can be the content of a quote.
+  const rest = line.slice(i);
+  const heading = HEADING.exec(rest);
+  const list = heading ? null : LIST_ITEM.exec(rest);
   if (heading) {
     const hashes = (heading[1] ?? "").length;
-    const hashStart = heading[0].length - 1 - hashes;
-    set(0, line.length, hashes << HEADING_SHIFT);
+    const hashStart = i + heading[0].length - 1 - hashes;
+    set(i, line.length, hashes << HEADING_SHIFT);
     // The space after the hashes is part of the delimiter, so a view that
     // hides delimiters does not start the heading with a space.
-    set(hashStart, heading[0].length, DELIMITER);
-    i = heading[0].length;
+    set(hashStart, i + heading[0].length, DELIMITER);
+    i += heading[0].length;
   } else if (list) {
-    set((list[1] ?? "").length, list[0].length - 1, LIST);
-    i = list[0].length;
+    set(i + (list[1] ?? "").length, i + list[0].length - 1, LIST);
+    i += list[0].length;
+  }
+  const task = heading ? null : TASK_BOX.exec(line.slice(i));
+  if (task && (!list || !task[1])) {
+    const box = i + (task[1] ?? "").length;
+    set(box, box + 3, task[2] === " " ? TASK : TASK | DONE);
+    i += task[0].length;
   }
   const contentStart = i;
 
@@ -162,9 +209,9 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
         k += closeLength - 1;
       }
       if (close !== -1) {
-        set(i, i + length, DELIMITER);
+        set(i, i + length, DELIMITER | CODE | CODE_START);
         set(i + length, close, CODE);
-        set(close, close + length, DELIMITER);
+        set(close, close + length, DELIMITER | CODE | CODE_END);
         i = close + length;
         continue;
       }
@@ -301,11 +348,11 @@ export function inlineMarks(text: string): Uint16Array {
       });
       const close = lines[closeIndex];
       if (close) {
-        flags.fill(DELIMITER, current.start, current.end);
+        flags.fill(DELIMITER | CODE | FENCE, current.start, current.end);
         for (const inner of lines.slice(n + 1, closeIndex)) {
-          flags.fill(CODE, inner.start, inner.end);
+          flags.fill(CODE | FENCE, inner.start, inner.end);
         }
-        flags.fill(DELIMITER, close.start, close.end);
+        flags.fill(DELIMITER | CODE | FENCE, close.start, close.end);
         n = closeIndex;
         continue;
       }
@@ -335,16 +382,29 @@ export type ListBreak =
 
 /** What a line break does at `column` of `line`: start the next list item,
  * leave the list from an empty item, or null for a plain break. An ordered
- * list starts at any number. */
+ * list starts at any number, and the next item of a task list is not done. */
 export function listBreak(line: string, column: number): ListBreak | null {
-  const match = LIST_ITEM.exec(line);
-  if (!match || column < match[0].length) return null;
-  if (line.slice(match[0].length).trim() === "") {
+  // A list in a quote stays in the quote.
+  const quote = QUOTE_MARK.exec(line)?.[0] ?? "";
+  const rest = line.slice(quote.length);
+  const item = LIST_ITEM.exec(rest);
+  const task = TASK_BOX.exec(rest.slice(item?.[0].length ?? 0));
+  const box = task && (!item || !task[1]) ? task[0] : "";
+  if (!item && !box) return null;
+  const length = quote.length + (item?.[0].length ?? 0) + box.length;
+  if (column < length) return null;
+  if (line.slice(length).trim() === "") {
     return { kind: "exit", length: line.length };
   }
-  const [, indent, bullet, number] = match;
-  const next = bullet ?? `${Number(number) + 1}.`;
-  return { kind: "continue", marker: `${indent}${next} ` };
+  let marker = task?.[1] ?? "";
+  if (item) {
+    const [, indent, bullet, number] = item;
+    marker = `${indent}${bullet ?? `${Number(number) + 1}.`} `;
+  }
+  return {
+    kind: "continue",
+    marker: `${quote}${marker}${box ? "[ ] " : ""}`,
+  };
 }
 
 const MARK_ATTRIBUTE = "data-md";
@@ -366,13 +426,21 @@ interface FlatText {
   nodes: { node: Text; start: number }[];
   /** Offsets where a block element starts a line with no unit of its own. */
   breaks: number[];
+  /** The block element of each of `breaks`. */
+  blocks: Element[];
   /** Inline elements that are not ours, such as the `<b>` or styled `<span>`
    * a browser adds when it merges lines. */
   strays: Element[];
 }
 
 function flatten(root: HTMLElement): FlatText {
-  const flat: FlatText = { text: "", nodes: [], breaks: [], strays: [] };
+  const flat: FlatText = {
+    text: "",
+    nodes: [],
+    breaks: [],
+    blocks: [],
+    strays: [],
+  };
   function walk(parent: Node) {
     parent.childNodes.forEach((child, index) => {
       if (child.nodeType === Node.TEXT_NODE) {
@@ -388,7 +456,10 @@ function flatten(root: HTMLElement): FlatText {
         flat.text += "\n";
       } else {
         if (BLOCK_TAGS.has(element.tagName)) {
-          if (index > 0) flat.breaks.push(flat.text.length);
+          if (index > 0) {
+            flat.breaks.push(flat.text.length);
+            flat.blocks.push(element);
+          }
         } else if (!isMarkSpan(element)) {
           flat.strays.push(element);
         }
@@ -398,6 +469,52 @@ function flatten(root: HTMLElement): FlatText {
   }
   walk(root);
   return flat;
+}
+
+interface FlatLine {
+  start: number;
+  end: number;
+}
+
+/** The lines of the text: a `\n` or a block element ends one. */
+function flatLines({ text, breaks }: FlatText): FlatLine[] {
+  const blocks = new Set(breaks);
+  const lines: FlatLine[] = [];
+  let start = 0;
+  for (let k = 0; k <= text.length; k++) {
+    if (blocks.has(k) && k > start) {
+      lines.push({ start, end: k });
+      start = k;
+    }
+    if (k === text.length || text[k] === "\n") {
+      lines.push({ start, end: k });
+      start = k + 1;
+    }
+  }
+  return lines;
+}
+
+/** The index of the line that holds `offset`. An offset between two lines
+ * of block elements is at the start of the second. */
+function lineIndexAt(lines: FlatLine[], offset: number): number {
+  let index = 0;
+  while ((lines[index + 1]?.start ?? Infinity) <= offset) index++;
+  return index;
+}
+
+/** The index of the line that holds the start of the selection. An offset
+ * between two lines of block elements is the end of the first and the start
+ * of the second: the place of the selection in the page says which. */
+function selectionLineIndex(
+  flat: FlatText,
+  lines: FlatLine[],
+  offset: number
+): number {
+  const index = lineIndexAt(lines, offset);
+  if (!flat.breaks.includes(offset) || lines[index - 1]?.end !== offset) {
+    return index;
+  }
+  return startsInBlockAt(flat, offset) ? index : index - 1;
 }
 
 function flatMarks({ text, breaks }: FlatText): Uint16Array {
@@ -561,6 +678,31 @@ function insertFlat(root: HTMLElement, offset: number, text: string): void {
   flatRange(root, offset, offset).insertNode(document.createTextNode(text));
 }
 
+/** Inserts `text` at `offset`, before the first text of the line. A line
+ * that a block element starts has the offset of the end of the block before
+ * it, and `insertFlat` puts the text there. */
+function insertAtLineStart(
+  root: HTMLElement,
+  flat: FlatText,
+  offset: number,
+  text: string
+): void {
+  const first = flat.breaks.includes(offset)
+    ? flat.nodes.findLast(({ start }) => start === offset)?.node
+    : undefined;
+  if (first) first.before(text);
+  else insertFlat(root, offset, text);
+}
+
+/** The selection starts in the block element that starts a line at
+ * `offset`, and not at the end of the block before it. */
+function startsInBlockAt(flat: FlatText, offset: number): boolean {
+  const block = flat.blocks[flat.breaks.indexOf(offset)];
+  const selection = window.getSelection();
+  if (!block || !selection?.rangeCount) return false;
+  return block.contains(selection.getRangeAt(0).startContainer);
+}
+
 function runLength(text: string, from: number, step: 1 | -1, char: string) {
   let length = 0;
   for (let k = from; text[k] === char; k += step) length++;
@@ -575,9 +717,13 @@ function runLength(text: string, from: number, step: 1 | -1, char: string) {
 export function toggleMark(root: HTMLElement, delimiter: string): boolean {
   const selection = selectionOffsets(root);
   if (!selection) return false;
-  const { text } = flatten(root);
+  const flat = flatten(root);
+  const { text } = flat;
   let { start, end } = selection;
   const { backward } = selection;
+  // Text after the start of a selection is in the line that starts there.
+  // A caret is in the line that holds it.
+  const atLineStart = start < end || startsInBlockAt(flat, start);
   // A delimiter beside a space does not open or close a mark.
   while (start < end && /\s/.test(text.charAt(start))) start++;
   while (end > start && /\s/.test(text.charAt(end - 1))) end--;
@@ -613,10 +759,353 @@ export function toggleMark(root: HTMLElement, delimiter: string): boolean {
     selectOffsets(root, start, end - 2 * size, backward);
     return true;
   }
-  insertFlat(root, end, delimiter);
-  insertFlat(root, start, delimiter);
+  if (atLineStart) {
+    if (start === end) insertAtLineStart(root, flat, end, delimiter);
+    else insertFlat(root, end, delimiter);
+    insertAtLineStart(root, flat, start, delimiter);
+  } else {
+    insertFlat(root, end, delimiter);
+    insertFlat(root, start, delimiter);
+  }
   selectOffsets(root, start + size, end + size, backward);
   return true;
+}
+
+interface ShiftedMarker {
+  /** The indent and the marker of the item at its new level. */
+  marker: string;
+  /** Where the indent starts in the line: after the marks of a quote. */
+  at: number;
+  /** The length of the indent and the marker that it replaces. */
+  length: number;
+}
+
+/** The list item of `line`, and the quote marks before it. */
+function readItem(
+  line: string
+): { quote: string; item: RegExpExecArray } | null {
+  const quote = QUOTE_MARK.exec(line)?.[0] ?? "";
+  const item = LIST_ITEM.exec(line.slice(quote.length));
+  return item ? { quote, item } : null;
+}
+
+/** The marker of the list item on line `index`, one level in or out. An item
+ * goes in below the item before it, and out to the level of its parent. An
+ * ordered item takes the next number of its new level. Null when the line
+ * has no such level. A list in a quote is the lines with the same quote
+ * marks. */
+function shiftedMarker(
+  text: string,
+  lines: FlatLine[],
+  index: number,
+  outdent: boolean
+): ShiftedMarker | null {
+  const own = lines[index];
+  const { quote, item } =
+    (own && readItem(text.slice(own.start, own.end))) || {};
+  if (quote === undefined || !item) return null;
+  const read = (k: number) => {
+    const line = lines[k];
+    const above = line ? readItem(text.slice(line.start, line.end)) : null;
+    return above?.quote === quote ? above.item : null;
+  };
+  const indent = (item[1] ?? "").length;
+  let level = -1;
+  let number = 1;
+  if (outdent) {
+    if (!indent) return null;
+    level = 0;
+    for (let k = index - 1; k >= 0; k--) {
+      const above = read(k);
+      if (!above) break;
+      if ((above[1] ?? "").length >= indent) continue;
+      level = (above[1] ?? "").length;
+      if (above[3] !== undefined) number = Number(above[3]) + 1;
+      break;
+    }
+  } else {
+    // The items below the item before this one, nearest first.
+    const deeper: RegExpExecArray[] = [];
+    for (let k = index - 1; k >= 0 && level < 0; k--) {
+      const above = read(k);
+      const width = (above?.[1] ?? "").length;
+      if (!above || width < indent) return null;
+      if (width > indent) {
+        deeper.push(above);
+        continue;
+      }
+      level = above[0].length;
+      const last = deeper.find((entry) => (entry[1] ?? "").length === level);
+      if (last?.[3] !== undefined) number = Number(last[3]) + 1;
+    }
+    if (level < 0) return null;
+  }
+  const mark = item[3] !== undefined ? `${number}.` : item[2];
+  return {
+    marker: `${" ".repeat(level)}${mark} `,
+    at: quote.length,
+    length: item[0].length,
+  };
+}
+
+function replaceMarker(
+  root: HTMLElement,
+  flat: FlatText,
+  lineStart: number,
+  { marker, at, length }: ShiftedMarker,
+  selection: FlatSelection
+): void {
+  const old = lineStart + at;
+  insertAtLineStart(root, flat, old, marker);
+  const from = old + marker.length;
+  flatRange(root, from, from + length).deleteContents();
+  // An offset in the old marker goes to the end of the new one.
+  const move = (offset: number) => {
+    if (offset < old) return offset;
+    return offset - old < length ? from : offset + marker.length - length;
+  };
+  selectOffsets(
+    root,
+    move(selection.start),
+    move(selection.end),
+    selection.backward
+  );
+}
+
+/**
+ * Moves the list item of the selection one level in, or one level out.
+ * Returns "kept" when the item has no such level, and null when the
+ * selection is not in one list item. Both change nothing.
+ */
+export function indentListLine(
+  root: HTMLElement,
+  outdent: boolean
+): "moved" | "kept" | null {
+  const selection = selectionOffsets(root);
+  if (!selection) return null;
+  const flat = flatten(root);
+  const lines = flatLines(flat);
+  const index = selectionLineIndex(flat, lines, selection.start);
+  const line = lines[index];
+  if (!line || selection.end > line.end) return null;
+  if ((flatMarks(flat)[line.start] ?? 0) & CODE) return null;
+  if (!readItem(flat.text.slice(line.start, line.end))) return null;
+  const shifted = shiftedMarker(flat.text, lines, index, outdent);
+  if (!shifted) return "kept";
+  replaceMarker(root, flat, line.start, shifted, selection);
+  return "moved";
+}
+
+export interface LinkLabel {
+  /** The label's first and last offsets in the text, without its brackets. */
+  start: number;
+  end: number;
+  href: string;
+}
+
+/** The `[label](target)` links of `text` that `flags` reads as links. An
+ * escaped `\[` or a label across lines is text. */
+export function linkLabels(text: string, flags: Uint16Array): LinkLabel[] {
+  return Array.from(text.matchAll(LINK_SOURCES))
+    .filter((match) => (flags[match.index] ?? 0) & DELIMITER)
+    .map((match) => ({
+      start: match.index + 1,
+      end: match.index + 1 + (match[1] ?? "").length,
+      href: match[2] ?? "",
+    }));
+}
+
+/** A task box of the input, and its place in the frame that draws a check
+ * box over it. */
+export interface TaskBox {
+  element: HTMLElement;
+  done: boolean;
+  /** The text of the task: the rest of its line. */
+  label: string;
+  /** The box is in the selected text of the input. */
+  selected: boolean;
+  /** From the top of the frame's content to the check box, in pixels. */
+  top: number;
+  /** From the left of the frame's content to the check box, in pixels. */
+  left: number;
+}
+
+/** The task boxes of `root`, in text order. `frame` is the scroll container
+ * of `root`. */
+export function readTaskBoxes(
+  root: HTMLElement,
+  frame: HTMLElement
+): TaskBox[] {
+  const elements = root.querySelectorAll<HTMLElement>(
+    `[${MARK_ATTRIBUTE}~="task"]`
+  );
+  if (!elements.length) return [];
+  const origin = frame.getBoundingClientRect();
+  // The check box is 1rem wide and high, in the middle of the text.
+  const size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return Array.from(elements, (element) => {
+    const rect = element.getBoundingClientRect();
+    const rest = document.createRange();
+    rest.selectNodeContents(root);
+    rest.setStartAfter(element);
+    return {
+      element,
+      done: element.matches(`[${MARK_ATTRIBUTE}~="done"]`),
+      label: (rest.toString().split("\n", 1)[0] ?? "").trim(),
+      selected: false,
+      top:
+        rect.top +
+        (rect.height - size) / 2 -
+        origin.top -
+        frame.clientTop +
+        frame.scrollTop,
+      left:
+        rect.left +
+        (rect.width - size) / 2 -
+        origin.left -
+        frame.clientLeft +
+        frame.scrollLeft,
+    };
+  });
+}
+
+/** Whether two lists hold the same task boxes at the same places. */
+export function sameTaskBoxes(a: TaskBox[], b: TaskBox[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (box, index) =>
+        box.element === b[index]?.element &&
+        box.done === b[index]?.done &&
+        box.label === b[index]?.label &&
+        box.selected === b[index]?.selected &&
+        box.top === b[index]?.top &&
+        box.left === b[index]?.left
+    )
+  );
+}
+
+/** Checks or clears a task box: changes the character between its brackets.
+ * The caller marks the text again. */
+export function toggleTaskBox(box: HTMLElement): void {
+  const text = box.firstChild;
+  if (!(text instanceof Text) || text.length !== 3) return;
+  text.replaceData(1, 1, text.data.charAt(1) === " " ? "x" : " ");
+}
+
+interface TaskUnit {
+  element: Element;
+  start: number;
+  end: number;
+}
+
+/** Each task box of `root` with the space after it, as flat offsets. The
+ * caret has no place in a unit: the user sees one check box there. */
+function taskUnits(root: HTMLElement): TaskUnit[] {
+  const { text, nodes } = flatten(root);
+  return nodes.flatMap(({ node, start }): TaskUnit[] => {
+    const element = node.parentElement;
+    if (!element?.matches(`[${MARK_ATTRIBUTE}~="task"]`)) return [];
+    const end = start + node.length;
+    return [{ element, start, end: text[end] === " " ? end + 1 : end }];
+  });
+}
+
+/** The task boxes of `root` that are in its selected text. */
+export function selectedTaskBoxes(root: HTMLElement): Set<Element> {
+  const selected = new Set<Element>();
+  if (!root.querySelector(`[${MARK_ATTRIBUTE}~="task"]`)) return selected;
+  const selection = selectionOffsets(root);
+  if (!selection || selection.start === selection.end) return selected;
+  for (const { element, start, end } of taskUnits(root)) {
+    if (selection.start < end && selection.end > start) selected.add(element);
+  }
+  return selected;
+}
+
+/**
+ * Moves the selection out of a task box, so the caret steps over the box as
+ * one unit. `previous` is the offset of the focus before it moved: the focus
+ * goes on to the far edge of the box. Returns the offset of the focus, or
+ * null when the selection is not in `root` or `root` has no task box.
+ */
+export function leaveTaskBoxes(
+  root: HTMLElement,
+  previous: number | null
+): number | null {
+  if (!root.querySelector(`[${MARK_ATTRIBUTE}~="task"]`)) return null;
+  const selection = selectionOffsets(root);
+  if (!selection) return null;
+  const units = taskUnits(root);
+  const leave = (offset: number, from: number | null) => {
+    const unit = units.find(({ start, end }) => offset > start && offset < end);
+    if (!unit) return offset;
+    if (from !== null && from <= unit.start) return unit.end;
+    if (from !== null && from >= unit.end) return unit.start;
+    return offset - unit.start < unit.end - offset ? unit.start : unit.end;
+  };
+  const focus = selection.backward ? selection.start : selection.end;
+  const anchor = selection.backward ? selection.end : selection.start;
+  const nextFocus = leave(focus, previous);
+  const nextAnchor = anchor === focus ? nextFocus : leave(anchor, null);
+  if (nextFocus !== focus || nextAnchor !== anchor) {
+    selectOffsets(
+      root,
+      Math.min(nextAnchor, nextFocus),
+      Math.max(nextAnchor, nextFocus),
+      nextFocus < nextAnchor
+    );
+  }
+  return nextFocus;
+}
+
+/** Deletes the task box that is directly before the caret, or directly
+ * after it when `forward`, with its space. Returns false when the caret is
+ * not at a task box. */
+export function deleteTaskBoxAtCaret(
+  root: HTMLElement,
+  forward: boolean
+): boolean {
+  const selection = selectionOffsets(root);
+  if (!selection || selection.start !== selection.end) return false;
+  const unit = taskUnits(root).find(
+    ({ start, end }) => selection.start === (forward ? start : end)
+  );
+  if (!unit) return false;
+  flatRange(root, unit.start, unit.end).deleteContents();
+  // The box can stay as an empty element.
+  unit.element.remove();
+  selectOffsets(root, unit.start, unit.start);
+  return true;
+}
+
+/** The `http(s)` target of the link that holds `node` in `root`, or null. A
+ * label's target is the URL in its parentheses. A bare URL is its own
+ * target. */
+export function linkTarget(
+  root: HTMLElement,
+  node: Node | null
+): string | null {
+  const element = node instanceof Element ? node : node?.parentElement;
+  const span = element?.closest(`[${MARK_ATTRIBUTE}~="link"]`);
+  if (!span || !root.contains(span)) return null;
+  const flat = flatten(root);
+  const flags = flatMarks(flat);
+  const offset = boundaryToFlatOffset(root, span, 0);
+  const label = linkLabels(flat.text, flags).find(
+    ({ start, end }) => offset >= start && offset < end
+  );
+  // A bare URL can be in more than one span, so read the whole run of it.
+  // A block element ends the URL, with no unit in the text.
+  const [start, end] = linkRun(flags, offset);
+  const from = flat.breaks.findLast((at) => at <= offset) ?? 0;
+  const to = flat.breaks.find((at) => at > offset) ?? flat.text.length;
+  const href = label
+    ? label.href
+    : flat.text.slice(Math.max(start, from), Math.min(end, to));
+  // A tile in the target has no text here, so the target is not whole.
+  if (href.includes(TILE_PLACEHOLDER)) return null;
+  return /^https?:\/\//i.test(href) ? href : null;
 }
 
 /**
@@ -629,15 +1118,13 @@ export function breakListLine(root: HTMLElement): boolean {
   if (!selection || selection.start !== selection.end) return false;
   const caret = selection.start;
   const flat = flatten(root);
-  const { text, breaks } = flat;
-
-  let lineStart = caret === 0 ? 0 : text.lastIndexOf("\n", caret - 1) + 1;
-  let lineEnd = text.indexOf("\n", caret);
-  if (lineEnd === -1) lineEnd = text.length;
-  for (const at of breaks) {
-    if (at <= caret && at > lineStart) lineStart = at;
-    if (at > caret && at < lineEnd) lineEnd = at;
-  }
+  const { text } = flat;
+  const lines = flatLines(flat);
+  const index = selectionLineIndex(flat, lines, caret);
+  const { start: lineStart, end: lineEnd } = lines[index] ?? {
+    start: 0,
+    end: text.length,
+  };
 
   // A line of a code fence is code, not a list item.
   if ((flatMarks(flat)[lineStart] ?? 0) & CODE) return false;
@@ -647,6 +1134,12 @@ export function breakListLine(root: HTMLElement): boolean {
     insertFlat(root, caret, `\n${result.marker}`);
     const next = caret + 1 + result.marker.length;
     selectOffsets(root, next, next);
+    return true;
+  }
+  // An empty item of a nested list goes one level out before it leaves.
+  const outer = shiftedMarker(text, lines, index, true);
+  if (outer) {
+    replaceMarker(root, flat, lineStart, outer, selection);
     return true;
   }
   flatRange(root, lineStart, lineStart + result.length).deleteContents();

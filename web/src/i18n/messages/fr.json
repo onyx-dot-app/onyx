@@ -12043,6 +12043,9 @@
           "removeButton": {
             "ariaLabel": "Retirer le texte collé"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "Tâche : {text}"
         }
       },
       "queuedMessageBar": {

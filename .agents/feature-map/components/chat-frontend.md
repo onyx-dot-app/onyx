@@ -109,15 +109,37 @@
   Drafts from older tabs without an account or privacy mode are not restored.
 - **The composer styles Markdown as the user types**
   (`lib/richInputMarks.ts`, called from `hooks/useContentEditable.ts`): bold,
-  italic, underline (`__`), strikethrough, code, links, headings and list
-  markers. The message stays the typed source. `decorateMarks` only wraps
+  italic, underline (`__`), strikethrough, code, links, headings, quotes
+  (`> `), list markers and task boxes (`[ ]`, `[x]`). The message stays the
+  typed source. `decorateMarks` only wraps
   text in `<span data-md>`; it never hides or moves a character, so a caret
   offset means one place. Keep those spans free of inline padding, margin
   and border (`app/css/content-editable.css`). Ctrl/Cmd+B, I, U and Shift+X
   toggle delimiters around the selection. Shift+Enter in a list item starts
-  the next item, from any number, and an empty item leaves the list. The
+  the next item, from any number, and an empty item leaves the list, one
+  level at a time. Tab and Shift+Tab move a list item one level in or out,
+  and do not move focus from a list item. Ctrl/Cmd+click opens a link
+  (`linkTarget`); a plain click places the caret. A task box shows as an Opal
+  `InputCheckbox` that React draws over its span
+  (`lib/chat/components.tsx:TaskBoxes`, at the places that
+  `readTaskBoxes` measures in the scroll container). The check box is not in
+  the text: an element there puts a line break in the copied text. The hook
+  measures the boxes after each sync, each resize of the input and each
+  selection change. The check box is live in the input: a click checks or
+  clears the box (`toggleTask`), and the input keeps the focus. A task box
+  and the space after it are one unit: the caret steps over it
+  (`leaveTaskBoxes`, on `selectionchange`), Backspace and Delete remove it
+  whole (`deleteTaskBoxAtCaret`), and in selected text the check box has
+  its hover look (`interaction="hover"`). The span stays inline text with
+  no padding, so the line keys of the browser work at it; its letter spacing
+  sets its width. The backticks of code
+  have the code's background: `code-start` and `code-end` name the two
+  delimiters of an inline span, and `fence` names each line of a fence. The
   sent bubble reads the same marks (`lib/chat/userMessageParts.ts`) but
   drops the delimiters, and a link with an `http(s)` target is an anchor.
+  The bubble sets `data-md-view`: there a quote is one inline
+  `[data-md-quote]` box with a bar, and `SentTaskBoxes` draws the same check
+  box over each task box, which a click does not change.
   Find reads the same runs (`lib/chatFind/match.ts:userSegments`), so keep a
   mark an inline element in the bubble: a block element splits a find run.
 - **A paste tile is a DOM host that React renders into.** The composer

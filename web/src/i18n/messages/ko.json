@@ -12043,6 +12043,9 @@
           "removeButton": {
             "ariaLabel": "붙여넣은 텍스트 제거"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "작업: {text}"
         }
       },
       "queuedMessageBar": {

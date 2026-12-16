@@ -12043,6 +12043,9 @@
           "removeButton": {
             "ariaLabel": "貼り付けたテキストを削除"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "タスク: {text}"
         }
       },
       "queuedMessageBar": {

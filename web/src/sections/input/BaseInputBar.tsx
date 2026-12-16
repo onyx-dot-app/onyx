@@ -16,7 +16,7 @@ import {
 import { useTranslations } from "next-intl";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
 import type { CaretText } from "@/lib/contentEditable";
-import { PasteTiles } from "@/lib/chat/components";
+import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import { cn } from "@opal/utils";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import { Disabled } from "@opal/core";
@@ -127,6 +127,8 @@ const BaseInputBar = memo(
       handleTileClick,
       handleTileKeyDown,
       pasteTiles,
+      taskBoxes,
+      toggleTask,
       removeTile,
       tilePopover,
       dismissTilePopover,
@@ -289,7 +291,7 @@ const BaseInputBar = memo(
             variant={{ top: "shadow", bottom: "mask" }}
             shadowHeight={4}
             containerClassName="flex-1"
-            className="px-3 pb-2 pt-3 overscroll-contain"
+            className="relative px-3 pb-2 pt-3 overscroll-contain"
             style={{
               scrollbarWidth: "thin",
               scrollbarColor: "var(--border-02) transparent",
@@ -330,6 +332,11 @@ const BaseInputBar = memo(
               onCut={handleCut}
               onMouseDown={handleTileMouseDown}
               onClick={handleTileClick}
+            />
+            <TaskBoxes
+              boxes={taskBoxes}
+              onToggle={toggleTask}
+              disabled={disabled}
             />
           </ShadowDiv>
 
