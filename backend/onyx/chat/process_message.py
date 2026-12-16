@@ -5,7 +5,7 @@ An overview can be found in the README.md file in this directory.
 
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from functools import partial
 from uuid import UUID
@@ -348,7 +348,7 @@ def process_chat_query(
 
 
 def _asked_message_id(
-    chat_history: list[ChatMessage], response_id: int | None
+    chat_history: list[ChatMessage], response_id: int | None = None
 ) -> int | None:
     asked_id = None
     for message in chat_history:
@@ -375,7 +375,7 @@ def prepare_chat_turn(
     request_rebuild: bool = False,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
     resumed_response_id: int | None = None,
-    parked_agent: ParkedRun | None = None,
+    parked_agents: Sequence[ParkedRun] = (),
     handed_admission: ChatTurnAdmission | None = None,
     on_reserved: Callable[
         [CreateChatSessionID | MessageResponseIDInfo | MultiModelMessageResponseIDInfo],
@@ -403,8 +403,8 @@ def prepare_chat_turn(
     again, and streams under a new stream ID.
 
     A parked run continues with the model, tools and search filters that its
-    checkpoint saved: the resumed response, or `parked_agent`, an agent run
-    that the agent host resumes.
+    checkpoint saved: the resumed response, or the first of `parked_agents`,
+    the agent runs that the agent host resumes.
 
     `handed_admission` is the admission that the previous turn handed over
     when it ended (`ChatTurnAdmission.release`); the turn claims none.
@@ -495,8 +495,8 @@ def prepare_chat_turn(
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
-                else parked_agent.response_id
-                if parked_agent is not None
+                else parked_agents[0].response_id
+                if parked_agents
                 else None
             )
             parked_model, parked_options = (
@@ -1110,11 +1110,16 @@ def prepare_chat_turn(
                 if results_turn or parent_is_history or resumed_response_id is not None
                 else response_parent_id
             )
-            # A follow-up and its resume both take the message above them. An
-            # agent host takes the one above its agents' root response.
-            asked_message_id = _asked_message_id(
-                chat_history,
-                parked_agent.root_response_id if parked_agent is not None else None,
+            # A follow-up and its resume both take the message above them. A
+            # host runs agents' own work, so it takes their message if they share one.
+            host_asked_ids = {
+                _asked_message_id(chat_history, run.root_response_id)
+                for run in parked_agents
+            }
+            asked_message_id = (
+                (host_asked_ids.pop() if len(host_asked_ids) == 1 else None)
+                if agent_host
+                else _asked_message_id(chat_history)
             )
             message_trace_id = (
                 derive_trace_id(chat_session.id, str(asked_message_id))
@@ -1712,7 +1717,7 @@ def dispatch_pending_chat_messages(
                             custom_tool_additional_headers=custom_tool_additional_headers,
                             mcp_headers=mcp_headers,
                             agent_host=True,
-                            parked_agent=host_run,
+                            parked_agents=hosted_agents,
                             handed_admission=admission,
                         )
                     except Exception as error:

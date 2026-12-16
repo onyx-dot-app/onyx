@@ -776,13 +776,22 @@ def test_an_agent_host_uses_the_saved_tool_options(
     setup.admission.release()
 
 
+@pytest.mark.parametrize(
+    ("root_response_ids", "continued_question"),
+    [
+        # The answer to the first question started the agent.
+        ([2], "1"),
+        # Agents of two questions: the host opens its own trace.
+        ([2, 4], None),
+    ],
+)
 def test_an_agent_host_continues_the_trace_of_its_agents_question(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
     monkeypatch: pytest.MonkeyPatch,
+    root_response_ids: list[int],
+    continued_question: str | None,
 ) -> None:
-    """The host's parked agent was started by the answer to the first
-    question, so the host continues that question's trace, not the latest."""
     history = [
         ChatMessage(id=1, message_type=MessageType.USER, mentions=[]),
         ChatMessage(
@@ -816,10 +825,19 @@ def test_an_agent_host_continues_the_trace_of_its_agents_question(
             User(id=uuid4(), email="reader@example.com"),
             llm_overrides=None,
             agent_host=True,
-            parked_agent=ParkedRun(agent_id="agent", response_id=9, root_response_id=2),
+            parked_agents=[
+                ParkedRun(
+                    agent_id=f"agent-{root}", response_id=9, root_response_id=root
+                )
+                for root in root_response_ids
+            ],
         )
     assert setup.trace_id is None
-    assert setup.root_trace_id == derive_trace_id(chat_session.id, "1")
+    assert setup.root_trace_id == (
+        derive_trace_id(chat_session.id, continued_question)
+        if continued_question is not None
+        else None
+    )
     setup.admission.release()
 
 

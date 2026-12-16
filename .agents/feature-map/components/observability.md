@@ -210,9 +210,10 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    The first turn that answers a user message opens the message's trace, with
    an ID that each pod derives from the message
    (`chat/process_message.py:prepare_chat_turn`). Each later turn of that work
-   (agent results, a resume, an agent host, a regeneration) opens a trace that
-   continues it (`Trace.root_trace_id`), and each external processor shows that
-   trace inside its root's trace.
+   (agent results, a resume, a regeneration, an agent host whose agents all
+   come from that message) opens a trace that continues it
+   (`Trace.root_trace_id`), and each external processor shows that trace
+   inside its root's trace.
 2. `tag-llm-flow` **Tag each new LLM, embedding, rerank, image or voice call
    with an `LLMFlow`.** Set `GenerationContext.flow` on `invoke` or `stream`,
    or use `tracing/llm_utils.py:llm_generation_span` or
