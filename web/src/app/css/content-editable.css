@@ -68,3 +68,65 @@
   background: var(--background-neutral-02);
   color: var(--text-05);
 }
+
+/*
+ * Markdown marks in the input (`lib/richInputMarks.ts`). A mark span must add
+ * no inline padding, margin or border: the caret at the end of one span and
+ * at the start of the next must be the same point on screen.
+ */
+[data-md~="bold"] {
+  font-weight: 600;
+}
+
+[data-md~="italic"] {
+  font-style: italic;
+}
+
+[data-md~="underline"] {
+  text-decoration-line: underline;
+}
+
+[data-md~="strike"] {
+  text-decoration-line: line-through;
+}
+
+[data-md~="underline"][data-md~="strike"] {
+  text-decoration-line: underline line-through;
+}
+
+[data-md~="code"] {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--background-tint-02);
+  border-radius: var(--radius-04);
+}
+
+[data-md~="link"] {
+  text-decoration-line: underline;
+}
+
+[data-md~="link"][data-md~="strike"] {
+  text-decoration-line: underline line-through;
+}
+
+[data-md~="delimiter"],
+[data-md="list"] {
+  color: var(--text-03);
+}
+
+[data-md~="h1"],
+[data-md~="h2"],
+[data-md~="h3"],
+[data-md~="h4"],
+[data-md~="h5"],
+[data-md~="h6"] {
+  font-weight: 600;
+}
+
+[data-md~="h1"] {
+  font-size: 1.25em;
+}
+
+[data-md~="h2"] {
+  font-size: 1.125em;
+}
