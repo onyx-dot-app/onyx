@@ -42,15 +42,15 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
     for (let at = from; at < to; at++) text += tokens.get(at) ?? source[at];
     return text;
   };
+  const isDelimiter = (at: number) =>
+    markName(flags[at] ?? 0)
+      .split(" ")
+      .includes("delimiter");
   // Only a link that the marks read as one: its `[` is a delimiter. An
   // escaped `\[` or a label across lines is text, and a URL in it keeps
   // its own target.
   const labels = Array.from(source.matchAll(LINK_SOURCE))
-    .filter((match) =>
-      markName(flags[match.index] ?? 0)
-        .split(" ")
-        .includes("delimiter")
-    )
+    .filter((match) => isDelimiter(match.index))
     .map((match) => {
       const end = match.index + 1 + (match[1] ?? "").length;
       // The target starts after the `](` that ends the label.
@@ -66,7 +66,9 @@ function styleInline(runs: (string | MentionRun)[]): Inline[] {
   let offset = 0;
   for (const run of runs) {
     if (typeof run !== "string") {
-      inline.push(run);
+      // A mention in the target of a link does not show, as the target
+      // does not. The link's `href` holds its text.
+      if (!isDelimiter(offset)) inline.push(run);
       offset += TILE_PLACEHOLDER.length;
       continue;
     }
