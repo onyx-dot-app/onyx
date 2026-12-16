@@ -36,6 +36,7 @@ from onyx.llm.models import (
     TextDeltaEvent,
     ThinkingContent,
     ThinkingDeltaEvent,
+    ThinkingStartEvent,
     ToolCall,
     ToolCallEndEvent,
     ToolCallStartEvent,
@@ -439,6 +440,22 @@ class MessageRenderer:
     def answer_started(self) -> bool:
         return bool(self.answer)
 
+    def _start_reasoning(self) -> list[packets.Packet]:
+        if (
+            self._reasoning_placement is not None
+            or self.settings.mode == PresentationMode.SILENT
+        ):
+            return []
+        self._last_tool_placement = None
+        result = self._close_answer()
+        self._reasoning_placement = self.layout.next_section(self.parent)
+        result.append(
+            packets.Packet(
+                placement=self._reasoning_placement, obj=packets.ReasoningStart()
+            )
+        )
+        return result
+
     def _append(self, text: str, *, thinking: bool = False) -> list[packets.Packet]:
         if not text or self.settings.mode == PresentationMode.SILENT:
             return []
@@ -446,22 +463,14 @@ class MessageRenderer:
         self._last_tool_placement = None
         if thinking:
             self.reasoning += text
-            result = []
-            if self._reasoning_placement is None:
-                result.extend(self._close_answer())
-                self._reasoning_placement = self.layout.next_section(self.parent)
+            result = self._start_reasoning()
+            if self._reasoning_placement is not None:
                 result.append(
                     packets.Packet(
                         placement=self._reasoning_placement,
-                        obj=packets.ReasoningStart(),
+                        obj=packets.ReasoningDelta(reasoning=text),
                     )
                 )
-            result.append(
-                packets.Packet(
-                    placement=self._reasoning_placement,
-                    obj=packets.ReasoningDelta(reasoning=text),
-                )
-            )
             return result
         self.answer += text
         result = []
@@ -533,6 +542,8 @@ class MessageRenderer:
         if isinstance(event, TextDeltaEvent):
             self._raw_text += event.text
             return result + self._content(event.text)
+        if isinstance(event, ThinkingStartEvent):
+            return result + self._start_reasoning()
         if isinstance(event, ThinkingDeltaEvent):
             self._raw_thinking += event.text
             return result + self._append(event.text, thinking=True)

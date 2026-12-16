@@ -1150,6 +1150,33 @@ def _patch_responses_bridge_keeps_breakpoints() -> None:
     )
 
 
+def _patch_anthropic_thinking_start() -> None:
+    """LiteLLM drops the empty opening block. Claude can batch all summary
+    text with the signature, seconds after it starts thinking."""
+    from litellm.llms.anthropic.chat.handler import ModelResponseIterator
+
+    original = ModelResponseIterator.chunk_parser
+    if original.__name__ == "_anthropic_chunk_parser":
+        return
+
+    def _anthropic_chunk_parser(
+        self: ModelResponseIterator, chunk: dict
+    ) -> ModelResponseStream:
+        response = original(self, chunk)
+        if (
+            chunk.get("type") == "content_block_start"
+            and chunk["content_block"]["type"] == "thinking"
+        ):
+            delta = response.choices[0].delta
+            delta.provider_specific_fields = {
+                **(delta.provider_specific_fields or {}),
+                "thinking_started": True,
+            }
+        return response
+
+    ModelResponseIterator.chunk_parser = _anthropic_chunk_parser  # type: ignore[method-assign]
+
+
 def _patch_anthropic_eager_input_streaming() -> None:
     from litellm.llms.anthropic.chat.transformation import AnthropicConfig
 
@@ -1191,6 +1218,7 @@ def apply_monkey_patches() -> None:
     - Patching OpenRouterChatCompletionStreamingHandler.chunk_parser to keep the served model
     - Patching VertexGeminiConfig for Gemini 4+ thinking and content-less candidates
     - Patching the responses bridge to keep cache breakpoints on user text parts
+    - Preserving the Anthropic thinking block start before summary text arrives
     - Patching the Anthropic tool mapping to keep `eager_input_streaming`
     """
     _patch_ollama_chunk_parser()
@@ -1204,4 +1232,5 @@ def apply_monkey_patches() -> None:
     _patch_openrouter_routed_model()
     _patch_vertex_gemini_newer_models()
     _patch_responses_bridge_keeps_breakpoints()
+    _patch_anthropic_thinking_start()
     _patch_anthropic_eager_input_streaming()
