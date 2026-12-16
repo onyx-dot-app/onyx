@@ -315,15 +315,16 @@
   the create pages at `/admin/skills/new` (`sections/customize/SkillCreatePages.tsx`,
   shared with the Customize tab). The skill, integration and plugin pages share
   `sections/customize/CustomizeDetailLayout.tsx` (header, underline tabs, the
-  breadcrumb subpage through `CustomizePanel`, and `DetailOverview`:
+  breadcrumb subpage through `CustomizePanel`, with a back link in place of
+  the breadcrumb on a plugin page, and `DetailOverview`:
   `DetailColumns` with the description, or the cards the user edits in place
   (`main`), in a `DetailSection` card beside the facts card, also a
   `DetailSection` with each label above its value and an optional pencil;
   `sections/customize/DetailSection.tsx` holds the card, its rows and the
   columns, which the integration create and Configuration sections also use). `CustomizePanel` shows one loader until the item is known
   from the cached list, so the title trail never changes after it shows; an
-  item that is not in the list shows the list's crumb and a "not available"
-  message (`notFound`). **Detail header.** `CustomizePanel` takes typed
+  item that is not in the list shows the list's crumb, or the back link of a
+  plugin page, and a "not available" message (`notFound`). **Detail header.** `CustomizePanel` takes typed
   `header` slots (`DetailHeader`), never free actions, and owns their order:
   gear Edit (`edit`, tertiary icon, the tooltip names the object, or "Manage
   in Admin" when it links to the admin page), trash Delete (`remove`, a delete
