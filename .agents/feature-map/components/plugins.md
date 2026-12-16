@@ -362,14 +362,19 @@ Group or user restriction needs EE.
   uploaded plugin that the user can edit. An owner or editor also gets a
   Files tab: the files of a version picked from a list, the current one at
   first, in the tree and viewer of the skill page's Contents tab, as tall
-  as the window (`sections/skills/VersionFiles.tsx`). The Overview lists
+  as the window (`sections/skills/VersionFiles.tsx`). An owner or editor
+  also gets an Activity tab (`sections/plugins/PluginActivityTab.tsx`,
+  `GET /plugins/{id}/activity`): the saved versions, the publish requests
+  and the decisions that the version and review request rows record,
+  newest first. Only a user with global `MANAGE_PLUGINS` gets the email
+  of the admin who made a decision. The Overview lists
   the first five skills and the first three needs under the description,
   each with a Show all link to its tab. Each skill row shows the skill's
   chat name with the chat trigger (`lib/chat/mentions.ts:MENTION_TRIGGER`),
   and a plugin with one chat name has it as a fact to copy. The Skills tab
   is a table with a search over the name and the description, and the chat
   name in its Use in Chat column; a row opens the skill. The Integrations,
-  Hooks and Versions tabs are tables with no search. A plugin's
+  Hooks, Versions and Activity tabs are tables with no search. A plugin's
   skill subpage has a back link to the plugin's Skills tab, a
   one-line subtitle, "Part of {plugin}" linked to the plugin, its "Use in
   chat" name as an Overview fact, and the "installs with the whole plugin"
@@ -390,7 +395,9 @@ Group or user restriction needs EE.
   Admin Panel → Plugins (`/admin/plugins`, full admin panel access) renders the
   same page (`CustomizePluginsPage`): the Customize header
   (`sections/customize/CustomizeLayout.tsx`) with Add and Manage marketplaces,
-  the shared admin table with the search, the marketplace, group and audience filters and the
+  the shared admin table with the search, the marketplace, group and audience filters, a
+  Users (30d) column for an organization-wide plugin manager
+  (`lib/skills/hooks.ts:usePluginUserCounts`, `GET /plugins/usage`) and the
   bulk "…" menu in its bar, every plugin, also the ones that are
   not `member_visible`, except the plugins of another user's personal GitHub
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the

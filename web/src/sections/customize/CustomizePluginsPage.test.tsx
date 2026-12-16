@@ -700,6 +700,49 @@ describe("admin page", () => {
     ).toBeVisible();
   });
 
+  test("a plugin manager sees the users of each plugin", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [plugin("mine", "my-kit")] },
+      "/api/marketplaces": { marketplaces: [] },
+      "/api/plugins/review-requests": [],
+      "/api/plugins/usage": [{ plugin_id: "mine", users: 7 }],
+    });
+    render(<CustomizePluginsPage />);
+
+    const row = await screen.findByRole("row", { name: "Open my-kit" });
+    expect(
+      await screen.findByRole("columnheader", { name: /Users \(30d\)/ })
+    ).toBeVisible();
+    expect(within(row).getByText("7")).toBeVisible();
+    expect(
+      screen.queryByText("Could not load the number of users of each plugin.")
+    ).not.toBeInTheDocument();
+  });
+
+  test("a failed load of the users says so above the table", async () => {
+    window.history.replaceState(null, "", "/admin/plugins");
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [plugin("mine", "my-kit")] },
+      "/api/marketplaces": { marketplaces: [] },
+      "/api/plugins/review-requests": [],
+      "/api/plugins/usage": new Response(JSON.stringify({ detail: "Down." }), {
+        status: 500,
+      }),
+    });
+    render(<CustomizePluginsPage />);
+
+    expect(
+      await screen.findByText(
+        "Could not load the number of users of each plugin."
+      )
+    ).toBeVisible();
+    expect(screen.getByRole("row", { name: "Open my-kit" })).toBeVisible();
+    expect(
+      screen.queryByRole("columnheader", { name: /Users \(30d\)/ })
+    ).not.toBeInTheDocument();
+  });
+
   test("a user who is no organization-wide plugin manager gets no requests or policy page", async () => {
     mockManager = false;
     window.history.replaceState(null, "", "/admin/plugins?requests=");

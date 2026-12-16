@@ -1197,6 +1197,27 @@ publishes.
     `PUT /plugins/organization-library/default-access`, and **Sharing**, saved
     as `plugin_sharing`. The Policy page of Admin Panel → Plugins shows the
     same card.
+    `plugin_usage` has one row for each day on which a user used a plugin
+    in chat: a message picked one of its skills
+    (`skills/chat.py:accept_picks`), or the agent read one
+    (`SkillsReadTool`) or loaded one
+    (`skills/chat.py:load_chat_skill_files`), both through
+    `skills/chat.py:record_skill_use`.
+    `skills/chat.py:record_plugin_uses` hands the write to one usage
+    thread, so a chat turn does not wait for it or hold a second database
+    connection. `write_plugin_uses` writes it there in a transaction of its
+    own, in the tenant and for the UTC day that the caller claimed, with a
+    2 second lock and statement timeout
+    (`db/plugin.py:bound_plugin_usage_write`), and only logs a failure.
+    Each process queues a use one time a day, holds at most
+    `MAX_PENDING_PLUGIN_USES` queued uses and drops the rest, and on its
+    first write of a day in a tenant removes the rows from before the
+    period (`db/plugin.py:prune_plugin_uses__no_commit`).
+    `GET /plugins/usage` (global `MANAGE_PLUGINS`) counts the users of the
+    last 30 days (`db/plugin.py:plugin_user_counts`), only for the plugins
+    of the caller's plugin list (`db/plugin_access.py:plugin_listed_for_user`,
+    so not for another user's personal GitHub marketplace). A built-in has no
+    plugin row, so it has no usage.
 19. `chat-skills-one-definition` **Chat's skills have one definition and
     mentions are records.** Change which skills chat gets only in
     `db/skill.py:list_chat_skills`; the turn, the tools and the `/` picker all

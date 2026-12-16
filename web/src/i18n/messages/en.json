@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Upload plugins, or sync them from GitHub marketplaces. A plugin adds skills, and it can need integrations."
+      "description": "Upload plugins, or sync them from GitHub marketplaces. A plugin adds skills, and it can need integrations.",
+      "usersLoadFailed": "Could not load the number of users of each plugin."
     },
     "serviceStatus": {
       "page": {
@@ -16976,7 +16977,8 @@
         "audience": "Audience",
         "marketplace": "Marketplace",
         "capabilities": "Capabilities",
-        "updated": "Updated"
+        "updated": "Updated",
+        "users": "Users (30d)"
       },
       "version": "v{current}{published, select, none {} other { · v{published} live}}",
       "private": "Only the owner",
@@ -17033,7 +17035,8 @@
           "overview": "Overview",
           "skills": "Skills",
           "versions": "Versions",
-          "files": "Files"
+          "files": "Files",
+          "activity": "Activity"
         },
         "overview": {
           "owner": "Owner",
@@ -17484,6 +17487,22 @@
       "button": "Policy",
       "title": "Policy",
       "description": "These settings apply to skills and plugins: who publishes and shares them, their default access, and which plugin hooks run."
+    },
+    "activity": {
+      "tableLabel": "Activity",
+      "loadFailed": "Could not load the activity of this plugin.",
+      "anAdmin": "An admin",
+      "columns": {
+        "date": "Date",
+        "event": "Event",
+        "by": "By"
+      },
+      "events": {
+        "version_saved": "Added version {number}",
+        "review_requested": "Requested to publish version {number}",
+        "approved": "Approved version {number}",
+        "denied": "Denied version {number}"
+      }
     }
   },
   "integrations": {

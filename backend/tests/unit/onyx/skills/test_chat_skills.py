@@ -1,4 +1,5 @@
-from collections.abc import Callable
+import datetime
+from collections.abc import Callable, Iterator
 from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -18,12 +19,16 @@ from onyx.db.enums import IntegrationKind
 from onyx.db.models import User
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import ToolResult
 from onyx.prompts.skill_prompts import SKILLS_OMITTED_LINE
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.skills.chat import (
     MAX_CATALOG_DESCRIPTION_CHARS,
     MAX_SKILL_PROMPT_BYTES,
+    _RecordedUses,
     accept_picks,
+    load_chat_skill_files,
+    record_plugin_uses,
     render_skills_catalog,
 )
 from onyx.skills.models import ChatSkill
@@ -35,6 +40,8 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SkillsListTool,
     SkillsReadTool,
 )
+
+_SKILL_TOOLS = "onyx.tools.tool_implementations.skills.skill_tools"
 
 _catalog = partial(
     render_skills_catalog, read_tool_name=SKILLS_READ_TOOL_NAME, called_name=str
@@ -248,6 +255,7 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
             {},
             uuid4(),
             Mock(),
+            tenant_id="public",
             with_sandbox=False,
         )
 
@@ -319,6 +327,7 @@ def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
             {},
             uuid4(),
             Mock(),
+            tenant_id="public",
             with_sandbox=False,
         )
 
@@ -384,6 +393,7 @@ def test_integration_picks_keep_their_order_and_name_their_tools() -> None:
             {7: github, 8: stripe},
             uuid4(),
             Mock(),
+            tenant_id="public",
             with_sandbox=False,
         )
 
@@ -464,3 +474,197 @@ def test_an_unknown_skill_names_the_list_tool_as_the_model_calls_it(
     assert error.value.llm_facing_message == (
         f"No skill is named 'nope'. Call {list_call} for the skills you can use."
     )
+
+
+def test_an_accepted_pick_records_a_use_of_its_plugin_once() -> None:
+    plugin_id = uuid4()
+    user_id = uuid4()
+    review = _skill("kit:review").model_copy(update={"plugin_id": plugin_id})
+    lint = _skill("kit:lint").model_copy(update={"plugin_id": plugin_id})
+    unread = _skill("other:unread").model_copy(update={"plugin_id": uuid4()})
+    built_in = _skill("pptx")
+    read = Mock(
+        return_value={
+            (skill.version_id, skill.path): "Instructions."
+            for skill in (review, lint, built_in)
+        }
+    )
+    tokenizer = Mock()
+    tokenizer.encode.return_value = [1]
+    with (
+        patch("onyx.skills.chat.read_chat_skills_md", read),
+        patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
+        patch("onyx.skills.chat.record_plugin_uses") as record,
+    ):
+        accept_picks(
+            [
+                [SkillMention(name="kit:review"), SkillMention(name="other:unread")],
+                [SkillMention(name="kit:lint"), SkillMention(name="pptx")],
+            ],
+            [review, lint, unread, built_in],
+            {},
+            user_id,
+            Mock(),
+            tenant_id="public",
+            with_sandbox=False,
+        )
+
+    # A pick that the message does not apply is no use, and a built-in has no
+    # plugin row.
+    record.assert_called_once_with("public", user_id, {plugin_id})
+
+
+@pytest.fixture
+def usage_writes() -> Iterator[Mock]:
+    """A new record of the day's uses, and a usage thread that runs each
+    write at once."""
+    writer = Mock()
+    writer.submit.side_effect = lambda write, *args: write(*args)
+    with (
+        patch("onyx.skills.chat._RECORDED_USES", _RecordedUses()),
+        patch("onyx.skills.chat._USAGE_WRITER", writer),
+    ):
+        yield writer
+
+
+def test_a_failed_usage_write_does_not_raise_and_is_tried_again(
+    usage_writes: Mock,  # noqa: ARG001
+) -> None:
+    plugin_id = uuid4()
+    user_id = uuid4()
+    opened = Mock(side_effect=RuntimeError("The database is down."))
+    with patch("onyx.skills.chat.get_session_with_tenant", opened):
+        record_plugin_uses("tenant_a", user_id, [plugin_id])
+        record_plugin_uses("tenant_a", user_id, [plugin_id])
+
+    assert opened.call_count == 2
+    opened.assert_called_with(tenant_id="tenant_a")
+
+
+def test_a_second_use_on_the_same_day_writes_nothing(
+    usage_writes: Mock,  # noqa: ARG001
+) -> None:
+    plugin_id = uuid4()
+    user_id = uuid4()
+    with (
+        patch("onyx.skills.chat.get_session_with_tenant") as opened,
+        patch("onyx.skills.chat.bound_plugin_usage_write") as bound,
+        patch("onyx.skills.chat.record_plugin_uses__no_commit") as write,
+        patch("onyx.skills.chat.prune_plugin_uses__no_commit") as prune,
+    ):
+        record_plugin_uses("tenant_a", user_id, [plugin_id])
+        record_plugin_uses("tenant_a", user_id, [plugin_id])
+        # The same user and plugin in another tenant is another use.
+        record_plugin_uses("tenant_b", user_id, [plugin_id])
+        other = uuid4()
+        record_plugin_uses("tenant_a", user_id, [plugin_id, other])
+        record_plugin_uses("tenant_a", user_id, [])
+
+    assert [call.kwargs for call in opened.call_args_list] == [
+        {"tenant_id": "tenant_a"},
+        {"tenant_id": "tenant_b"},
+        {"tenant_id": "tenant_a"},
+    ]
+    assert [call.args[0] for call in write.call_args_list] == [
+        {plugin_id},
+        {plugin_id},
+        {other},
+    ]
+    # Old rows go once a day for each tenant.
+    assert prune.call_count == 2
+    assert bound.call_count == 3
+
+
+def test_a_queued_use_is_not_queued_again_and_keeps_its_day() -> None:
+    plugin_id = uuid4()
+    user_id = uuid4()
+    first = datetime.datetime(2026, 11, 1, 23, 59, tzinfo=datetime.timezone.utc)
+    writer = Mock()
+    with (
+        patch("onyx.skills.chat._RECORDED_USES", _RecordedUses()),
+        patch("onyx.skills.chat._USAGE_WRITER", writer),
+        patch("onyx.skills.chat.get_session_with_tenant"),
+        patch("onyx.skills.chat.bound_plugin_usage_write"),
+        patch("onyx.skills.chat.prune_plugin_uses__no_commit"),
+        patch("onyx.skills.chat.record_plugin_uses__no_commit") as write,
+        patch("onyx.skills.chat.datetime.datetime") as clock,
+    ):
+        clock.now.return_value = first
+        record_plugin_uses("tenant_a", user_id, [plugin_id])
+        record_plugin_uses("tenant_a", user_id, [plugin_id])
+        [queued] = writer.submit.call_args_list
+
+        # The usage thread runs the write after midnight.
+        clock.now.return_value = first + datetime.timedelta(minutes=2)
+        queued.args[0](*queued.args[1:])
+        record_plugin_uses("tenant_a", user_id, [plugin_id])
+
+    assert write.call_args.kwargs == {"used_on": first.date()}
+    # The write for the day before is no use of the new day.
+    assert writer.submit.call_count == 2
+    assert writer.submit.call_args.args[1] == first.date() + datetime.timedelta(days=1)
+
+
+def test_uses_past_the_limit_of_queued_uses_are_dropped() -> None:
+    user_id = uuid4()
+    kept, dropped = uuid4(), uuid4()
+    writer = Mock()
+    with (
+        patch("onyx.skills.chat._RECORDED_USES", _RecordedUses()),
+        patch("onyx.skills.chat._USAGE_WRITER", writer),
+        patch("onyx.skills.chat.MAX_PENDING_PLUGIN_USES", 1),
+    ):
+        record_plugin_uses("tenant_a", user_id, [kept])
+        record_plugin_uses("tenant_a", user_id, [dropped])
+
+    assert [call.args[4] for call in writer.submit.call_args_list] == [{kept}]
+
+
+def test_a_read_skill_records_a_use_of_its_plugin() -> None:
+    plugin_id = uuid4()
+    user = User(id=uuid4())
+    skill = _skill("kit:review").model_copy(update={"plugin_id": plugin_id})
+    tool = SkillsReadTool(
+        user, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+    )
+    with (
+        patch(f"{_SKILL_TOOLS}.get_session_with_current_tenant"),
+        patch(f"{_SKILL_TOOLS}.find_chat_skill", return_value=skill),
+        patch(
+            f"{_SKILL_TOOLS}.read_chat_skills_md",
+            return_value={(skill.version_id, skill.path): "Instructions."},
+        ),
+        patch("onyx.skills.chat.get_current_tenant_id", return_value="tenant_a"),
+        patch("onyx.skills.chat.record_plugin_uses") as record,
+    ):
+        result = tool._run(
+            ToolInvocation(
+                call_id="read",
+                arguments={"name": "kit:review"},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(),
+        )
+
+    assert isinstance(result, ToolResult)
+    assert result.content == "Instructions."
+    record.assert_called_once_with("tenant_a", user.id, [plugin_id])
+
+
+def test_a_loaded_skill_records_a_use_of_its_plugin() -> None:
+    plugin_id = uuid4()
+    user = User(id=uuid4())
+    skill = _skill("kit:review").model_copy(update={"plugin_id": plugin_id})
+    files = Mock()
+    with (
+        patch("onyx.skills.chat.get_session_with_current_tenant"),
+        patch("onyx.skills.chat.fetch_user_by_id", return_value=user),
+        patch("onyx.skills.chat.find_chat_skill", return_value=skill),
+        patch("onyx.skills.skill_files.build_chat_skill_files", return_value=files),
+        patch("onyx.skills.chat.get_current_tenant_id", return_value="tenant_a"),
+        patch("onyx.skills.chat.record_plugin_uses") as record,
+    ):
+        assert load_chat_skill_files(user.id, "kit:review") is files
+
+    record.assert_called_once_with("tenant_a", user.id, [plugin_id])

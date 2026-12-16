@@ -76,6 +76,7 @@ import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import { skillInstallState } from "@/lib/customize/skills";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
+import PluginActivityTab from "@/sections/plugins/PluginActivityTab";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import { pluginUnsupported } from "@/lib/plugins/support";
@@ -737,6 +738,11 @@ export default function MemberPluginDetailPage({
                     }
                   />
                 ),
+              },
+              {
+                value: "activity" as const,
+                label: t("tabs.activity"),
+                content: <PluginActivityTab pluginId={skill.id} />,
               },
             ]
           : []),

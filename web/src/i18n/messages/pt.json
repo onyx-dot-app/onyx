@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Envie plugins ou sincronize-os de marketplaces do GitHub. Um plugin adiciona habilidades e pode precisar de integrações."
+      "description": "Envie plugins ou sincronize-os de marketplaces do GitHub. Um plugin adiciona habilidades e pode precisar de integrações.",
+      "usersLoadFailed": "Não foi possível carregar o número de usuários de cada plugin."
     },
     "serviceStatus": {
       "page": {
@@ -16976,7 +16977,8 @@
         "audience": "Público",
         "marketplace": "Marketplace",
         "capabilities": "Capacidades",
-        "updated": "Atualizado"
+        "updated": "Atualizado",
+        "users": "Usuários (30 d)"
       },
       "version": "v{current}{published, select, none {} other { · v{published} ativa}}",
       "private": "Somente o proprietário",
@@ -17033,7 +17035,8 @@
           "overview": "Visão geral",
           "skills": "Habilidades",
           "versions": "Versões",
-          "files": "Arquivos"
+          "files": "Arquivos",
+          "activity": "Atividade"
         },
         "overview": {
           "owner": "Proprietário",
@@ -17484,6 +17487,22 @@
       "button": "Política",
       "title": "Política",
       "description": "Estas configurações se aplicam a habilidades e plugins: quem os publica e compartilha, o acesso padrão deles e quais hooks de plugins são executados."
+    },
+    "activity": {
+      "tableLabel": "Atividade",
+      "loadFailed": "Não foi possível carregar a atividade deste plugin.",
+      "anAdmin": "Um administrador",
+      "columns": {
+        "date": "Data",
+        "event": "Evento",
+        "by": "Por"
+      },
+      "events": {
+        "version_saved": "Versão {number} adicionada",
+        "review_requested": "Pedido para publicar a versão {number}",
+        "approved": "Versão {number} aprovada",
+        "denied": "Versão {number} recusada"
+      }
     }
   },
   "integrations": {

@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "插件",
-      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。"
+      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。",
+      "usersLoadFailed": "无法加载每个插件的用户数。"
     },
     "serviceStatus": {
       "page": {
@@ -16976,7 +16977,8 @@
         "audience": "受众",
         "marketplace": "市场",
         "capabilities": "能力",
-        "updated": "更新时间"
+        "updated": "更新时间",
+        "users": "用户（30 天）"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 已上线}}",
       "private": "仅所有者",
@@ -17033,7 +17035,8 @@
           "overview": "概览",
           "skills": "技能",
           "versions": "版本",
-          "files": "文件"
+          "files": "文件",
+          "activity": "活动"
         },
         "overview": {
           "owner": "所有者",
@@ -17484,6 +17487,22 @@
       "button": "策略",
       "title": "策略",
       "description": "这些设置适用于技能和插件：谁可以发布和共享它们、它们的默认访问权限，以及运行哪些插件钩子。"
+    },
+    "activity": {
+      "tableLabel": "活动",
+      "loadFailed": "无法加载此插件的活动。",
+      "anAdmin": "管理员",
+      "columns": {
+        "date": "日期",
+        "event": "事件",
+        "by": "操作者"
+      },
+      "events": {
+        "version_saved": "已添加版本 {number}",
+        "review_requested": "已申请发布版本 {number}",
+        "approved": "已批准版本 {number}",
+        "denied": "已拒绝版本 {number}"
+      }
     }
   },
   "integrations": {

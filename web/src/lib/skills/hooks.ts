@@ -27,6 +27,7 @@ import {
   type PickerSession,
 } from "@/lib/skills/pickerSession";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import type { PluginUsageResponse } from "@onyx-ai/shared/api";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useTranslations } from "next-intl";
 import {
@@ -89,6 +90,24 @@ import type {
   SkillReviewRequest,
   SkillsList,
 } from "@/lib/skills/types";
+
+/** How many users used each plugin in chat in the server's usage period, by
+ * plugin id, with no entry for an unused plugin. Only a plugin manager can
+ * read it: `counts` is undefined when `enabled` is false or the load fails. */
+export function usePluginUserCounts(enabled: boolean): {
+  counts: ReadonlyMap<string, number> | undefined;
+  failed: boolean;
+} {
+  const { data, error } = useSWR<PluginUsageResponse[], Error>(
+    enabled ? SWR_KEYS.pluginUsage : null,
+    errorHandlingFetcher
+  );
+  const counts = useMemo(
+    () => data && new Map(data.map((row) => [row.plugin_id, row.users])),
+    [data]
+  );
+  return { counts, failed: Boolean(error) && !data };
+}
 
 /** The publish requests that wait for review. Only an organization-wide
  * plugin manager can read them, so `enabled` is false for other users. */

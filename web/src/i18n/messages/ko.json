@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "플러그인",
-      "description": "플러그인을 업로드하거나 GitHub 마켓플레이스에서 동기화하세요. 플러그인은 스킬을 추가하며 통합이 필요할 수 있습니다."
+      "description": "플러그인을 업로드하거나 GitHub 마켓플레이스에서 동기화하세요. 플러그인은 스킬을 추가하며 통합이 필요할 수 있습니다.",
+      "usersLoadFailed": "각 플러그인의 사용자 수를 불러오지 못했습니다."
     },
     "serviceStatus": {
       "page": {
@@ -16976,7 +16977,8 @@
         "audience": "대상",
         "marketplace": "마켓플레이스",
         "capabilities": "기능",
-        "updated": "업데이트"
+        "updated": "업데이트",
+        "users": "사용자 (30일)"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 게시됨}}",
       "private": "소유자만",
@@ -17033,7 +17035,8 @@
           "overview": "개요",
           "skills": "스킬",
           "versions": "버전",
-          "files": "파일"
+          "files": "파일",
+          "activity": "활동"
         },
         "overview": {
           "owner": "소유자",
@@ -17484,6 +17487,22 @@
       "button": "정책",
       "title": "정책",
       "description": "이 설정은 스킬과 플러그인에 적용됩니다. 게시하고 공유하는 사용자, 기본 액세스, 실행할 플러그인 훅을 정합니다."
+    },
+    "activity": {
+      "tableLabel": "활동",
+      "loadFailed": "이 플러그인의 활동을 불러올 수 없습니다.",
+      "anAdmin": "관리자",
+      "columns": {
+        "date": "날짜",
+        "event": "이벤트",
+        "by": "수행자"
+      },
+      "events": {
+        "version_saved": "버전 {number} 추가",
+        "review_requested": "버전 {number} 게시를 요청함",
+        "approved": "버전 {number} 승인",
+        "denied": "버전 {number} 거부"
+      }
     }
   },
   "integrations": {

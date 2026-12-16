@@ -34,6 +34,7 @@ import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import type { MemberPluginEntry } from "@/lib/plugins/directory";
 import {
   usePluginEnablement,
+  usePluginUserCounts,
   useRefreshPluginLists,
   useReviewRequests,
   useSkillStatusBadge,
@@ -113,6 +114,7 @@ export default function CustomizePluginsPage() {
   );
   const hasAdminPages = panel === "admin" && isOrganizationManager;
   const requestCount = useReviewRequests(hasAdminPages).data?.length ?? 0;
+  const userCounts = usePluginUserCounts(hasAdminPages);
   const showsRequests =
     hasAdminPages &&
     searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.requests) !== null;
@@ -300,53 +302,63 @@ export default function CustomizePluginsPage() {
         ) : entries.length === 0 ? (
           emptyState
         ) : (
-          <AdminSkillsTable
-            skills={entries.map((entry) => entry.skill)}
-            search={{
-              value: query,
-              onChange: setQuery,
-              placeholder: t("search"),
-            }}
-            filters={adminFilters}
-            onFiltersChange={setAdminFilters}
-            enablement={enablement}
-            noun="plugin"
-            emptyState={(filtered) =>
-              // The table is empty either because the search or a filter
-              // matches no plugin or because there are none.
-              entries.length > 0 ? (
-                <CustomizeEmpty
-                  illustration={SvgNoResult}
-                  title={t("plugins.noMatches.title")}
-                  description={t("plugins.noMatches.description")}
-                  action={
-                    <Button
-                      prominence="secondary"
-                      onClick={() => {
-                        setQuery("");
-                        if (filtered) setAdminFilters(NO_ADMIN_SKILLS_FILTERS);
-                      }}
-                    >
-                      {filtered
-                        ? t("plugins.noMatches.clearAll")
-                        : t("plugins.noMatches.clear")}
-                    </Button>
-                  }
-                />
-              ) : (
-                emptyState
-              )
-            }
-            label={adminCopy("title")}
-            onOpen={(skill) => openPlugin(skill.id)}
-            onShare={setSharing}
-            onUploadVersion={(skill) =>
-              navigation.go(uploadPluginVersionHref(skill.id, panel))
-            }
-            onOpenVersions={(skill) =>
-              navigation.go(pluginHref(skill.id, "versions", panel))
-            }
-          />
+          <Section gap={1} alignItems="stretch" height="auto">
+            {userCounts.failed && (
+              <MessageCard
+                variant="warning"
+                title={adminCopy("usersLoadFailed")}
+              />
+            )}
+            <AdminSkillsTable
+              skills={entries.map((entry) => entry.skill)}
+              search={{
+                value: query,
+                onChange: setQuery,
+                placeholder: t("search"),
+              }}
+              filters={adminFilters}
+              onFiltersChange={setAdminFilters}
+              enablement={enablement}
+              noun="plugin"
+              emptyState={(filtered) =>
+                // The table is empty either because the search or a filter
+                // matches no plugin or because there are none.
+                entries.length > 0 ? (
+                  <CustomizeEmpty
+                    illustration={SvgNoResult}
+                    title={t("plugins.noMatches.title")}
+                    description={t("plugins.noMatches.description")}
+                    action={
+                      <Button
+                        prominence="secondary"
+                        onClick={() => {
+                          setQuery("");
+                          if (filtered)
+                            setAdminFilters(NO_ADMIN_SKILLS_FILTERS);
+                        }}
+                      >
+                        {filtered
+                          ? t("plugins.noMatches.clearAll")
+                          : t("plugins.noMatches.clear")}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  emptyState
+                )
+              }
+              label={adminCopy("title")}
+              userCounts={userCounts.counts}
+              onOpen={(skill) => openPlugin(skill.id)}
+              onShare={setSharing}
+              onUploadVersion={(skill) =>
+                navigation.go(uploadPluginVersionHref(skill.id, panel))
+              }
+              onOpenVersions={(skill) =>
+                navigation.go(pluginHref(skill.id, "versions", panel))
+              }
+            />
+          </Section>
         )}
         {modals}
       </CustomizeLayout>

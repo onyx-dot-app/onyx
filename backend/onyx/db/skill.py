@@ -98,10 +98,9 @@ from onyx.db.plugin_access import (
     UserPluginState,
     holds_one_root_skill,
     load_user_plugin_states,
-    not_others_personal_marketplace,
     plugin_editable_by_user,
+    plugin_listed_for_user,
     plugin_required_for_anyone,
-    visible_plugin_ids,
 )
 from onyx.db.skill_limit import check_skill_limit, lock_user_skill_preferences
 from onyx.db.skill_models import (
@@ -282,12 +281,11 @@ def _built_in_skill_by_id(skill_id: UUID) -> BuiltInSkillDefinition | None:
 
 
 def _visible_custom_skill_select(user: User) -> Select[tuple[Plugin]]:
-    stmt = select(Plugin)
-    if has_global_permission(user, Permission.MANAGE_PLUGINS):
-        stmt = stmt.where(not_others_personal_marketplace(user))
-    else:
-        stmt = stmt.where(Plugin.id.in_(visible_plugin_ids(user.id)))
-    return stmt.order_by(Plugin.name, Plugin.id)
+    return (
+        select(Plugin)
+        .where(plugin_listed_for_user(user))
+        .order_by(Plugin.name, Plugin.id)
+    )
 
 
 def get_group_ids_for_skill(skill_id: UUID, db_session: Session) -> list[int]:
