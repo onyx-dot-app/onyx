@@ -1750,6 +1750,7 @@ export const connectorConfigs: Record<
         label: "connectors.directory.fields.file_extensions.label",
         name: "file_extensions",
         optional: true,
+        omitWhenEmpty: true,
         description: "connectors.directory.fields.file_extensions.description",
       },
       {
