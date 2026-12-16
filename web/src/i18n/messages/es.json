@@ -8563,28 +8563,20 @@
       },
       "colors": {
         "accent": {
-          "description": "Colorea enlaces y elementos seleccionados. Onyx lo oscurece o aclara cuando hace falta para que el texto siga siendo legible.",
+          "description": "Rellena los botones y el logotipo, y colorea los enlaces y los elementos seleccionados. Onyx lo aclara u oscurece cuando hace falta para que siga siendo legible.",
           "label": "Color de acento"
         },
-        "background": {
-          "description": "El fondo de la página en modo claro y el color del texto en modo oscuro. Todos los tonos de superficies y bordes se crean a partir de este color y el color del texto.",
-          "label": "Color de fondo"
+        "base": {
+          "description": "El fondo de la página. Todas las superficies, bordes y tonos de texto se generan a partir de él. El modo claro muestra una base clara tal como se eligió y el modo oscuro una oscura. El otro modo conserva su tono.",
+          "label": "Color base"
+        },
+        "contrast": {
+          "description": "Cuánto se separa el texto del fondo. El ajuste más bajo mantiene el texto legible.",
+          "label": "Contraste"
         },
         "enterpriseTooltip": "Los colores del tema son una función del plan Enterprise.",
         "picker": {
           "tooltip": "Elegir un color"
-        },
-        "primary": {
-          "description": "Rellena botones, controles deslizantes y el logotipo. El texto sobre él se vuelve blanco o negro, según cuál se lea mejor.",
-          "label": "Color principal"
-        },
-        "sidebar": {
-          "description": "Cualquier color, claro u oscuro. El texto, los iconos y los bordes de la barra lateral cambian para leerse sobre él. En modo oscuro, un color claro se vuelve oscuro y conserva su tono.",
-          "label": "Color de la barra lateral"
-        },
-        "text": {
-          "description": "El color del texto en modo claro y el fondo de la página en modo oscuro.",
-          "label": "Color del texto"
         }
       },
       "consent": {
@@ -8676,10 +8668,8 @@
           "invalidHexColor": "Introduce un color hexadecimal como #990000",
           "invalidUrl": "Debe ser una URL válida",
           "maxChars": "Máximo de {count} caracteres",
-          "neutralContrast": "Los colores de fondo y de texto necesitan más contraste. Elige colores más distintos.",
           "noticeContentRequired": "El contenido del aviso es obligatorio",
           "noticeHeaderRequired": "El encabezado del aviso es obligatorio",
-          "textDarkerThanBackground": "El color del texto debe ser más oscuro que el color de fondo",
           "urlRequiredWithLabel": "La URL es obligatoria cuando se define una etiqueta"
         }
       },

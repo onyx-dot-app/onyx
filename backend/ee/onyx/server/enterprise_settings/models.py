@@ -66,13 +66,8 @@ APPEARANCE_FIELD_MAX_LENGTHS: dict[str, int] = {
 
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 
-THEME_COLOR_FIELDS: set[str] = {
-    "theme_background_color",
-    "theme_text_color",
-    "theme_primary_color",
-    "theme_accent_color",
-    "theme_sidebar_color",
-}
+THEME_COLOR_FIELDS: set[str] = {"theme_base_color", "theme_accent_color"}
+THEME_FIELDS: set[str] = THEME_COLOR_FIELDS | {"theme_contrast"}
 
 
 class EnterpriseSettings(BaseModel):
@@ -117,11 +112,9 @@ class EnterpriseSettings(BaseModel):
     custom_help_link_url: str | None = None
     custom_help_link_label: str | None = None
 
-    theme_background_color: str | None = None
-    theme_text_color: str | None = None
-    theme_primary_color: str | None = None
+    theme_base_color: str | None = None
     theme_accent_color: str | None = None
-    theme_sidebar_color: str | None = None
+    theme_contrast: int | None = Field(default=None, ge=0, le=100)
 
     @field_validator(*THEME_COLOR_FIELDS)
     @classmethod

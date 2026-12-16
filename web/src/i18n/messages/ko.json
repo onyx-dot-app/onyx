@@ -8563,28 +8563,20 @@
       },
       "colors": {
         "accent": {
-          "description": "링크와 선택한 항목에 색을 입힙니다. 텍스트가 잘 읽히도록 Onyx가 필요할 때 더 어둡게 또는 밝게 만듭니다.",
+          "description": "버튼과 로고를 채우고 링크와 선택한 항목에 색을 입힙니다. 읽기 쉽도록 Onyx가 필요에 따라 더 밝게 또는 어둡게 조정합니다.",
           "label": "강조 색상"
         },
-        "background": {
-          "description": "라이트 모드에서는 페이지 배경, 다크 모드에서는 텍스트 색상이 됩니다. 모든 표면과 테두리 색조는 이 색상과 텍스트 색상으로 만들어집니다.",
-          "label": "배경 색상"
+        "base": {
+          "description": "페이지 배경입니다. 모든 표면, 테두리, 텍스트 색조가 이 색상에서 만들어집니다. 라이트 모드는 밝은 기본 색상을, 다크 모드는 어두운 기본 색상을 선택한 그대로 표시합니다. 다른 모드에서는 색조를 유지합니다.",
+          "label": "기본 색상"
+        },
+        "contrast": {
+          "description": "텍스트와 배경의 차이입니다. 가장 낮은 설정에서도 텍스트는 읽기 쉽게 유지됩니다.",
+          "label": "대비"
         },
         "enterpriseTooltip": "테마 색상은 Enterprise 플랜 기능입니다.",
         "picker": {
           "tooltip": "색상 선택"
-        },
-        "primary": {
-          "description": "버튼, 슬라이더, 로고를 채웁니다. 그 위의 텍스트는 더 잘 읽히는 흰색 또는 검은색이 됩니다.",
-          "label": "기본 색상"
-        },
-        "sidebar": {
-          "description": "밝은 색이든 어두운 색이든 고를 수 있습니다. 사이드바의 텍스트, 아이콘, 테두리가 읽기 쉽게 바뀝니다. 다크 모드에서는 밝은 사이드바 색상이 색조를 유지한 채 어두워집니다.",
-          "label": "사이드바 색상"
-        },
-        "text": {
-          "description": "라이트 모드에서는 텍스트 색상, 다크 모드에서는 페이지 배경이 됩니다.",
-          "label": "텍스트 색상"
         }
       },
       "consent": {
@@ -8676,10 +8668,8 @@
           "invalidHexColor": "#990000 같은 16진수 색상을 입력하세요",
           "invalidUrl": "유효한 URL이어야 합니다",
           "maxChars": "최대 {count}자",
-          "neutralContrast": "배경과 텍스트 색상의 대비가 부족합니다. 더 차이 나는 색상을 고르세요.",
           "noticeContentRequired": "알림 내용은 필수입니다",
           "noticeHeaderRequired": "알림 제목은 필수입니다",
-          "textDarkerThanBackground": "텍스트 색상은 배경 색상보다 어두워야 합니다",
           "urlRequiredWithLabel": "레이블을 설정한 경우 URL은 필수입니다"
         }
       },

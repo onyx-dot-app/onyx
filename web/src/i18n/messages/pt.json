@@ -8563,28 +8563,20 @@
       },
       "colors": {
         "accent": {
-          "description": "Colore links e itens selecionados. O Onyx a escurece ou clareia quando necessário para manter o texto legível.",
+          "description": "Preenche os botões e o logotipo e colore links e itens selecionados. O Onyx clareia ou escurece a cor quando necessário para que continue legível.",
           "label": "Cor de destaque"
         },
-        "background": {
-          "description": "O fundo da página no modo claro e a cor do texto no modo escuro. Todos os tons de superfícies e bordas são criados a partir desta cor e da cor do texto.",
-          "label": "Cor de fundo"
+        "base": {
+          "description": "O fundo da página. Todas as superfícies, bordas e tons de texto são gerados a partir dela. O modo claro mostra uma base clara como escolhida e o modo escuro uma escura. O outro modo mantém o tom.",
+          "label": "Cor base"
+        },
+        "contrast": {
+          "description": "O quanto o texto se destaca do fundo. A configuração mais baixa ainda mantém o texto legível.",
+          "label": "Contraste"
         },
         "enterpriseTooltip": "As cores do tema são um recurso do plano Enterprise.",
         "picker": {
           "tooltip": "Escolher uma cor"
-        },
-        "primary": {
-          "description": "Preenche botões, controles deslizantes e o logotipo. O texto sobre ela fica branco ou preto, o que for mais legível.",
-          "label": "Cor principal"
-        },
-        "sidebar": {
-          "description": "Qualquer cor, clara ou escura. O texto, os ícones e as bordas da barra lateral mudam para ficar legíveis. No modo escuro, uma cor clara fica escura e mantém o tom.",
-          "label": "Cor da barra lateral"
-        },
-        "text": {
-          "description": "A cor do texto no modo claro e o fundo da página no modo escuro.",
-          "label": "Cor do texto"
         }
       },
       "consent": {
@@ -8676,10 +8668,8 @@
           "invalidHexColor": "Insira uma cor hexadecimal como #990000",
           "invalidUrl": "Deve ser uma URL válida",
           "maxChars": "Máximo de {count} caracteres",
-          "neutralContrast": "As cores de fundo e de texto precisam de mais contraste. Escolha cores mais distantes.",
           "noticeContentRequired": "O conteúdo do aviso é obrigatório",
           "noticeHeaderRequired": "O cabeçalho do aviso é obrigatório",
-          "textDarkerThanBackground": "A cor do texto deve ser mais escura que a cor de fundo",
           "urlRequiredWithLabel": "A URL é obrigatória quando um rótulo é definido"
         }
       },

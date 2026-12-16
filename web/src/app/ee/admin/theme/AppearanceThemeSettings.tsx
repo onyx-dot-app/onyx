@@ -33,7 +33,13 @@ import { Tier } from "@/lib/tiers/types";
 import { PlanTag } from "@/lib/tiers/components";
 import { Section } from "@opal/layouts";
 import { ThemeColorsStyle } from "@/lib/settings/components";
-import { isHexColor } from "@/lib/settings/themeColors";
+import {
+  DEFAULT_CONTRAST,
+  MAX_CONTRAST,
+  MIN_CONTRAST,
+  isHexColor,
+} from "@/lib/settings/themeColors";
+import { PaneSlider } from "@/sections/model-selector/setting-controls";
 import { HexColorPicker } from "react-colorful";
 import type { IconProps } from "@opal/types";
 
@@ -80,11 +86,8 @@ export const AppearanceThemeSettings = forwardRef<
   const noticeContentInputRef = useRef<HTMLTextAreaElement>(null);
   const consentPromptTextAreaRef = useRef<HTMLTextAreaElement>(null);
   const customHelpLinkUrlInputRef = useRef<HTMLInputElement>(null);
-  const backgroundColorInputRef = useRef<HTMLInputElement>(null);
-  const textColorInputRef = useRef<HTMLInputElement>(null);
-  const primaryColorInputRef = useRef<HTMLInputElement>(null);
+  const baseColorInputRef = useRef<HTMLInputElement>(null);
   const accentColorInputRef = useRef<HTMLInputElement>(null);
-  const sidebarColorInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementHeaderInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementContentInputRef = useRef<HTMLTextAreaElement>(null);
   const prevShowFirstVisitNoticeRef = useRef<boolean>(
@@ -121,11 +124,8 @@ export const AppearanceThemeSettings = forwardRef<
       // Focus on the first field with an error, in priority order
       const fieldRefs = [
         { name: "application_name", ref: applicationNameInputRef },
-        { name: "theme_background_color", ref: backgroundColorInputRef },
-        { name: "theme_text_color", ref: textColorInputRef },
-        { name: "theme_primary_color", ref: primaryColorInputRef },
+        { name: "theme_base_color", ref: baseColorInputRef },
         { name: "theme_accent_color", ref: accentColorInputRef },
-        { name: "theme_sidebar_color", ref: sidebarColorInputRef },
         { name: "custom_greeting_message", ref: greetingMessageInputRef },
         { name: "custom_header_content", ref: headerContentInputRef },
         {
@@ -382,48 +382,23 @@ export const AppearanceThemeSettings = forwardRef<
       <LiveThemePreview />
       <Section flexDirection="row" alignItems="start" gap={2}>
         <ThemeColorField
-          name="theme_background_color"
-          label={t("colors.background.label")}
-          description={t("colors.background.description")}
+          name="theme_base_color"
+          label={t("colors.base.label")}
+          description={t("colors.base.description")}
           placeholder="#ffffff"
-          inputRef={backgroundColorInputRef}
-          enterpriseTier={enterpriseTier}
-        />
-        <ThemeColorField
-          name="theme_text_color"
-          label={t("colors.text.label")}
-          description={t("colors.text.description")}
-          placeholder="#000000"
-          inputRef={textColorInputRef}
-          enterpriseTier={enterpriseTier}
-        />
-      </Section>
-      <Section flexDirection="row" alignItems="start" gap={2}>
-        <ThemeColorField
-          name="theme_primary_color"
-          label={t("colors.primary.label")}
-          description={t("colors.primary.description")}
-          placeholder="#1c1c1c"
-          inputRef={primaryColorInputRef}
+          inputRef={baseColorInputRef}
           enterpriseTier={enterpriseTier}
         />
         <ThemeColorField
           name="theme_accent_color"
           label={t("colors.accent.label")}
           description={t("colors.accent.description")}
-          placeholder="#286df8"
+          placeholder="#1c1c1c"
           inputRef={accentColorInputRef}
           enterpriseTier={enterpriseTier}
         />
       </Section>
-      <ThemeColorField
-        name="theme_sidebar_color"
-        label={t("colors.sidebar.label")}
-        description={t("colors.sidebar.description")}
-        placeholder="#f0f0f1"
-        inputRef={sidebarColorInputRef}
-        enterpriseTier={enterpriseTier}
-      />
+      <ThemeContrastField enterpriseTier={enterpriseTier} />
 
       <Divider />
 
@@ -914,32 +889,58 @@ function SvgColorSwatch({ size, ...props }: IconProps) {
   );
 }
 
-type ThemeColorValues = Record<ThemeColorFieldProps["name"], string>;
+interface ThemeValues {
+  theme_base_color: string;
+  theme_accent_color: string;
+  theme_contrast: number | null;
+}
 
-// Applies the unsaved colors to the whole page. The saved colors return when
+// Applies the unsaved theme to the whole page. The saved theme returns when
 // the admin leaves without applying.
 function LiveThemePreview() {
-  const { values } = useFormikContext<ThemeColorValues>();
+  const { values } = useFormikContext<ThemeValues>();
   return (
     <ThemeColorsStyle
       colors={{
-        background: values.theme_background_color,
-        text: values.theme_text_color,
-        primary: values.theme_primary_color,
+        base: values.theme_base_color,
         accent: values.theme_accent_color,
-        sidebar: values.theme_sidebar_color,
+        contrast: values.theme_contrast,
       }}
     />
   );
 }
 
+interface ThemeContrastFieldProps {
+  enterpriseTier: boolean;
+}
+
+function ThemeContrastField({ enterpriseTier }: ThemeContrastFieldProps) {
+  const t = useTranslations("admin.theme");
+  const { values, setFieldValue } = useFormikContext<ThemeValues>();
+  return (
+    <FormField state="idle">
+      <FormField.Label>
+        {t("colors.contrast.label")}
+        {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
+      </FormField.Label>
+      <PaneSlider
+        value={values.theme_contrast ?? DEFAULT_CONTRAST}
+        min={MIN_CONTRAST}
+        max={MAX_CONTRAST}
+        step={1}
+        disabled={!enterpriseTier}
+        aria-label={t("colors.contrast.label")}
+        onValueChange={(value) => setFieldValue("theme_contrast", value)}
+      />
+      <FormField.Description>
+        {t("colors.contrast.description")}
+      </FormField.Description>
+    </FormField>
+  );
+}
+
 interface ThemeColorFieldProps {
-  name:
-    | "theme_background_color"
-    | "theme_text_color"
-    | "theme_primary_color"
-    | "theme_accent_color"
-    | "theme_sidebar_color";
+  name: "theme_base_color" | "theme_accent_color";
   label: string;
   description: string;
   placeholder: string;
@@ -956,8 +957,7 @@ function ThemeColorField({
   enterpriseTier,
 }: ThemeColorFieldProps) {
   const t = useTranslations("admin.theme");
-  const { values, errors, setFieldValue } =
-    useFormikContext<ThemeColorValues>();
+  const { values, errors, setFieldValue } = useFormikContext<ThemeValues>();
   const value = values[name];
   const error = errors[name];
   // An empty field shows the stock color it falls back to.

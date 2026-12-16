@@ -8563,28 +8563,20 @@
       },
       "colors": {
         "accent": {
-          "description": "Colors links and selected items. Onyx makes it darker or lighter where needed so text stays readable.",
+          "description": "Fills buttons and the logo, and colors links and selected items. Onyx makes it lighter or darker where needed so it stays readable.",
           "label": "Accent Color"
         },
-        "background": {
-          "description": "The page background in light mode and the text color in dark mode. Every surface and border shade is built from this color and the text color.",
-          "label": "Background Color"
+        "base": {
+          "description": "The page background. Every surface, border and text shade is built from it. Light mode shows a light base as picked and dark mode shows a dark one. The other mode keeps its hue.",
+          "label": "Base Color"
+        },
+        "contrast": {
+          "description": "How far the text sits from the background. The lowest setting still keeps text readable.",
+          "label": "Contrast"
         },
         "enterpriseTooltip": "Theme colors are an Enterprise Plan feature.",
         "picker": {
           "tooltip": "Pick a color"
-        },
-        "primary": {
-          "description": "Fills buttons, sliders and the logo. Text on it turns white or black, whichever reads better.",
-          "label": "Primary Color"
-        },
-        "sidebar": {
-          "description": "Any color, light or dark. The sidebar's text, icons and borders change to read on it. In dark mode a light sidebar color turns dark and keeps its hue.",
-          "label": "Sidebar Color"
-        },
-        "text": {
-          "description": "The text color in light mode and the page background in dark mode.",
-          "label": "Text Color"
         }
       },
       "consent": {
@@ -8676,10 +8668,8 @@
           "invalidHexColor": "Enter a hex color such as #990000",
           "invalidUrl": "Must be a valid URL",
           "maxChars": "Maximum {count} characters",
-          "neutralContrast": "Background and text colors need more contrast. Pick colors further apart.",
           "noticeContentRequired": "Notice Content is required",
           "noticeHeaderRequired": "Notice Header is required",
-          "textDarkerThanBackground": "Text color must be darker than the background color",
           "urlRequiredWithLabel": "URL is required when a label is set"
         }
       },

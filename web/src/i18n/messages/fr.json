@@ -8563,28 +8563,20 @@
       },
       "colors": {
         "accent": {
-          "description": "Colore les liens et les éléments sélectionnés. Onyx l'assombrit ou l'éclaircit si besoin pour que le texte reste lisible.",
+          "description": "Remplit les boutons et le logo, et colore les liens et les éléments sélectionnés. Onyx l'éclaircit ou l'assombrit si nécessaire pour qu'elle reste lisible.",
           "label": "Couleur d'accent"
         },
-        "background": {
-          "description": "L'arrière-plan de la page en mode clair et la couleur du texte en mode sombre. Toutes les nuances de surfaces et de bordures sont créées à partir de cette couleur et de la couleur du texte.",
-          "label": "Couleur d'arrière-plan"
+        "base": {
+          "description": "L'arrière-plan de la page. Toutes les surfaces, bordures et nuances de texte en sont dérivées. Le mode clair affiche une base claire telle quelle et le mode sombre une base sombre. L'autre mode garde sa teinte.",
+          "label": "Couleur de base"
+        },
+        "contrast": {
+          "description": "L'écart entre le texte et l'arrière-plan. Le réglage le plus bas garde le texte lisible.",
+          "label": "Contraste"
         },
         "enterpriseTooltip": "Les couleurs du thème sont une fonctionnalité du forfait Enterprise.",
         "picker": {
           "tooltip": "Choisir une couleur"
-        },
-        "primary": {
-          "description": "Remplit les boutons, les curseurs et le logo. Le texte dessus passe en blanc ou en noir, selon ce qui se lit le mieux.",
-          "label": "Couleur principale"
-        },
-        "sidebar": {
-          "description": "N'importe quelle couleur, claire ou foncée. Le texte, les icônes et les bordures de la barre latérale s'adaptent pour rester lisibles. En mode sombre, une couleur claire devient foncée et garde sa teinte.",
-          "label": "Couleur de la barre latérale"
-        },
-        "text": {
-          "description": "La couleur du texte en mode clair et l'arrière-plan de la page en mode sombre.",
-          "label": "Couleur du texte"
         }
       },
       "consent": {
@@ -8676,10 +8668,8 @@
           "invalidHexColor": "Saisissez une couleur hexadécimale comme #990000",
           "invalidUrl": "Doit être une URL valide",
           "maxChars": "Maximum {count} caractères",
-          "neutralContrast": "Les couleurs d'arrière-plan et de texte manquent de contraste. Choisissez des couleurs plus éloignées.",
           "noticeContentRequired": "Le contenu de l'avis est requis",
           "noticeHeaderRequired": "L'en-tête de l'avis est requis",
-          "textDarkerThanBackground": "La couleur du texte doit être plus foncée que la couleur d'arrière-plan",
           "urlRequiredWithLabel": "L'URL est requise lorsqu'un libellé est défini"
         }
       },
