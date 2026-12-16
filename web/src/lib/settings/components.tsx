@@ -9,10 +9,12 @@ import {
 
 interface ThemeColorsStyleProps {
   colors: ThemeColors;
+  /** Writes stock values for unset fields, to preview over the saved theme. */
+  complete?: boolean;
 }
 
-export function ThemeColorsStyle({ colors }: ThemeColorsStyleProps) {
-  const css = themeColorsCss(colors);
+export function ThemeColorsStyle({ colors, complete }: ThemeColorsStyleProps) {
+  const css = themeColorsCss(colors, complete);
   return css ? <style>{css}</style> : null;
 }
 

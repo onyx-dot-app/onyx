@@ -39,6 +39,7 @@ import {
   MAX_CONTRAST,
   MIN_CONTRAST,
   isHexColor,
+  themeColorsOf,
 } from "@/lib/settings/themeColors";
 import { PaneSlider } from "@/sections/model-selector/setting-controls";
 import { HexColorPicker } from "react-colorful";
@@ -381,28 +382,35 @@ export const AppearanceThemeSettings = forwardRef<
       </div>
 
       <LiveThemePreview />
-      <Section flexDirection="row" alignItems="start" gap={2}>
-        <ThemeColorField
-          name="theme_base_color"
-          label={t("colors.base.label")}
-          description={t("colors.base.description")}
-          placeholder="#ffffff"
-          inputRef={baseColorInputRef}
-          enterpriseTier={enterpriseTier}
-        />
-        <ThemeColorField
-          name="theme_accent_color"
-          label={t("colors.accent.label")}
-          description={t("colors.accent.description")}
-          placeholder="#1c1c1c"
-          inputRef={accentColorInputRef}
-          enterpriseTier={enterpriseTier}
-        />
-      </Section>
-      <Section flexDirection="row" alignItems="start" gap={2}>
-        <ThemeContrastField enterpriseTier={enterpriseTier} />
-        <ThemeModePreviewField />
-      </Section>
+      <Disabled
+        disabled={!enterpriseTier}
+        tooltip={t("colors.enterpriseTooltip")}
+      >
+        <Section alignItems="stretch" gap={1}>
+          <Section flexDirection="row" alignItems="start" gap={2}>
+            <ThemeColorField
+              name="theme_base_color"
+              label={t("colors.base.label")}
+              description={t("colors.base.description")}
+              placeholder="#ffffff"
+              inputRef={baseColorInputRef}
+              enterpriseTier={enterpriseTier}
+            />
+            <ThemeColorField
+              name="theme_accent_color"
+              label={t("colors.accent.label")}
+              description={t("colors.accent.description")}
+              placeholder="#1c1c1c"
+              inputRef={accentColorInputRef}
+              enterpriseTier={enterpriseTier}
+            />
+          </Section>
+          <Section flexDirection="row" alignItems="start" gap={2}>
+            <ThemeContrastField enterpriseTier={enterpriseTier} />
+            <ThemeModePreviewField />
+          </Section>
+        </Section>
+      </Disabled>
 
       <Divider />
 
@@ -899,26 +907,18 @@ interface ThemeValues {
   theme_contrast: number | null;
 }
 
-// Applies the unsaved theme to the whole page. The saved theme returns when
-// the admin leaves without applying.
+// Renders after the saved theme's style tag, so the unsaved values win. It
+// writes every token, so a cleared field shows stock and not the saved value.
 function LiveThemePreview() {
   const { values } = useFormikContext<ThemeValues>();
-  return (
-    <ThemeColorsStyle
-      colors={{
-        base: values.theme_base_color,
-        accent: values.theme_accent_color,
-        contrast: values.theme_contrast,
-      }}
-    />
-  );
+  return <ThemeColorsStyle colors={themeColorsOf(values)} complete />;
 }
 
 type ThemeMode = "light" | "dark";
 
-// Shows this page in the other mode without touching the admin's own theme
-// setting. next-themes only writes the class when the setting changes, so the
-// override holds until the page unmounts and puts the classes back.
+// Previews either mode without changing the admin's own setting. next-themes
+// rewrites the class only on a setting or OS scheme change, so the override
+// holds until this field unmounts.
 function ThemeModePreviewField() {
   const t = useTranslations("admin.theme");
   const { resolvedTheme } = useTheme();
@@ -1019,7 +1019,7 @@ function ThemeColorField({
   const { values, errors, setFieldValue } = useFormikContext<ThemeValues>();
   const value = values[name];
   const error = errors[name];
-  // An empty field shows the stock color it falls back to.
+  // An empty or invalid field shows the light-mode stock color.
   const shownColor = isHexColor(value) ? value : placeholder;
   const swatchStyle: React.CSSProperties & Record<"--swatch-color", string> = {
     "--swatch-color": shownColor,
@@ -1038,7 +1038,6 @@ function ThemeColorField({
           monospace
           clearButton
           placeholder={placeholder}
-          tooltip={enterpriseTier ? undefined : t("colors.enterpriseTooltip")}
           variant={!enterpriseTier ? "disabled" : error ? "error" : undefined}
           leftChildren={
             <div style={swatchStyle}>

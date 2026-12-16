@@ -12,7 +12,7 @@ export async function fetchStandardSettingsSS(): Promise<Settings | null> {
   }
 }
 
-// One backend call per render: the root layout and its metadata both read it.
+// One backend call per request: the root layout and its metadata both read it.
 export const fetchEnterpriseSettingsSS = cache(
   async (): Promise<EnterpriseSettings | null> => {
     try {

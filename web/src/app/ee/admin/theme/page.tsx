@@ -16,7 +16,11 @@ import * as Yup from "yup";
 import { EnterpriseSettings } from "@/lib/settings/types";
 import useSWR, { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { isHexColor } from "@/lib/settings/themeColors";
+import {
+  MAX_CONTRAST,
+  MIN_CONTRAST,
+  isHexColor,
+} from "@/lib/settings/themeColors";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { AdminBanner } from "@/lib/banner/interfaces";
 import { invalidateNotificationCaches } from "@/lib/notifications/api";
@@ -202,7 +206,7 @@ export default function ThemePage() {
       }),
     theme_base_color: hexColorSchema,
     theme_accent_color: hexColorSchema,
-    theme_contrast: Yup.number().nullable().min(0).max(100),
+    theme_contrast: Yup.number().nullable().min(MIN_CONTRAST).max(MAX_CONTRAST),
     system_announcement_enabled: Yup.boolean().nullable(),
     system_announcement_header: Yup.string()
       .trim()

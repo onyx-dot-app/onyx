@@ -144,3 +144,18 @@ describe("themeColorsCss", () => {
     expect(css.indexOf(`${DARK}{`)).toBeGreaterThan(css.indexOf(`${LIGHT}{`));
   });
 });
+
+describe("themeColorsCss complete", () => {
+  it("writes stock values for cleared fields so a preview hides the saved theme", () => {
+    const css = themeColorsCss(NONE, true) ?? "";
+    for (const [selector, stock] of [
+      [LIGHT, varsLight],
+      [DARK, varsDark],
+    ] as const) {
+      const vars = varsIn(css, selector);
+      for (const name of ["--grey-00", "--tint-05", "--theme-primary-05"]) {
+        expect(vars[name]).toBe(stock[name]);
+      }
+    }
+  });
+});

@@ -1,4 +1,4 @@
-import { varsLight } from "@onyx-ai/shared/native";
+import { varsDark, varsLight } from "@onyx-ai/shared/native";
 import type { EnterpriseSettings } from "@/lib/settings/types";
 
 export interface ThemeColors {
@@ -9,7 +9,7 @@ export interface ThemeColors {
 
 export const MIN_CONTRAST = 0;
 export const MAX_CONTRAST = 100;
-// Stock Onyx is black text on white, the highest contrast.
+// Stock Onyx is pure black and white, the highest contrast.
 export const DEFAULT_CONTRAST = MAX_CONTRAST;
 
 // `html` raises the specificity over the token sheet's `:root` and `.dark`, so
@@ -26,10 +26,10 @@ const BLACK: Rgb = [0, 0, 0];
 const MIN_TEXT_CONTRAST = 4.5;
 // WCAG AA for graphics such as the logo.
 const MIN_GRAPHIC_CONTRAST = 3;
-// The muted text steps are the text color at 20-60% opacity, so the lowest
-// contrast setting still needs far more than AA for them to stay legible.
+// Muted text steps are the text color at 20-75% opacity, so the lowest setting
+// needs far more than AA to keep them legible.
 const LOWEST_NEUTRAL_CONTRAST = 10;
-// Page lightness (OKLab L) per mode. Inside these ends every page can reach
+// Page lightness bounds (OKLab L) per mode, chosen so every page can reach
 // LOWEST_NEUTRAL_CONTRAST.
 const LIGHT_PAGE_MIN_L = 0.9;
 const DARK_PAGE_MAX_L = 0.3;
@@ -38,8 +38,8 @@ const TEXT_MAX_CHROMA = 0.03;
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
-// Every background, border and text token resolves through these primitives,
-// so rebuilding them from a page and a text color recolors the whole app.
+// Neutral backgrounds, borders and text resolve through these primitives, so
+// rebuilding them recolors those surfaces.
 const NEUTRAL_SCALE = /^--(grey|tint|onyx-ink|onyx-chrome)-\d+$/;
 const ALPHA_SCALE = /^--alpha-grey-(100|00)-\d+$/;
 
@@ -47,12 +47,17 @@ export function isHexColor(value: string): boolean {
   return HEX_COLOR.test(value);
 }
 
+type ThemeSettings = Pick<
+  EnterpriseSettings,
+  "theme_base_color" | "theme_accent_color" | "theme_contrast"
+>;
+
 export function themeColorsOf(
-  settings: EnterpriseSettings | null | undefined
+  settings: ThemeSettings | null | undefined
 ): ThemeColors {
   return {
-    base: settings?.theme_base_color ?? null,
-    accent: settings?.theme_accent_color ?? null,
+    base: settings?.theme_base_color || null,
+    accent: settings?.theme_accent_color || null,
     contrast: settings?.theme_contrast ?? null,
   };
 }
@@ -101,8 +106,8 @@ function contrastRatio(a: Rgb, b: Rgb): number {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-// OKLab keeps equal lightness looking equally light across hues, so any base
-// color gives an even scale.
+// OKLab L tracks perceived lightness across hues, so the page bounds hold for
+// any base hue.
 function toOklab([r, g, b]: Rgb): Lab {
   const [lr, lg, lb] = [linear(r), linear(g), linear(b)];
   const l = Math.cbrt(
@@ -160,9 +165,9 @@ function atLightness(lab: Lab, L: number, chroma = 1): Rgb {
   return [encode(r), encode(g), encode(b)];
 }
 
-// Light mode shows a light base as picked and dark mode shows a dark base as
-// picked. The other mode keeps the hue at the mirrored lightness.
-function pagesFor(base: Rgb): { light: Rgb; dark: Rgb } {
+// A base inside a mode's lightness bounds shows as picked there, otherwise it
+// is clamped. The other mode keeps its hue at the matching lightness.
+function pagesFor(base: Rgb) {
   const lab = toOklab(base);
   const L = lab[0];
   const lightL =
@@ -198,7 +203,7 @@ function textOn(page: Rgb, dark: boolean, contrast: number): Rgb {
   return atLightness(lab, far, tint);
 }
 
-// Moves `color` toward `toward` until it stands out on `background`.
+// Falls back to `toward` when no mix reaches `minContrast`.
 function readableOn(
   color: Rgb,
   background: Rgb,
@@ -220,9 +225,8 @@ function darknessOf(hex: string): number {
   return 1 - (stock[0] + stock[1] + stock[2]) / (3 * 255);
 }
 
-// Each stock step keeps its place between white and black, now between
-// `paper` and `ink`. Light tokens read the page from the paper end and dark
-// tokens from the ink end.
+// Maps each stock grey from white..black onto paper..ink. Dark tokens put the
+// page at grey-100, so dark mode passes (text, page).
 function neutralVars(paper: Rgb, ink: Rgb) {
   const vars = new Map<string, string>();
   for (const [name, value] of Object.entries(varsLight)) {
@@ -236,9 +240,8 @@ function neutralVars(paper: Rgb, ink: Rgb) {
   return Object.fromEntries(vars);
 }
 
-// The logo is primary on the page, so primary shifts per mode until it stands
-// out (cardinal turns a lighter red on a dark page). The selection scale runs
-// from a faint tint of the page (00) to the readable text step (05).
+// Primary moves toward the text color until the logo stands out on the page.
+// Selection runs from the page with a faint accent tint (00) to the link (05).
 function accentVars(accent: Rgb, page: Rgb, text: Rgb) {
   const primary = readableOn(accent, page, text, MIN_GRAPHIC_CONTRAST);
   const foreground =
@@ -267,12 +270,31 @@ function block(selector: string, vars: Record<string, string>): string {
   return `${selector}{${body}}`;
 }
 
-/** CSS that overrides the theme tokens, or `null` when nothing is set. */
-export function themeColorsCss(colors: ThemeColors): string | null {
+// Stock values for the tokens an unset field would leave alone, so a preview
+// that clears a field shows stock and not the saved theme under it.
+function stockVars(dark: boolean, neutrals: boolean, accent: boolean) {
+  const stock = dark ? varsDark : varsLight;
+  const names = new Set(Object.keys(accentVars(WHITE, WHITE, BLACK)));
+  const vars = new Map<string, string>();
+  for (const [name, value] of Object.entries(stock)) {
+    const neutral = NEUTRAL_SCALE.test(name) || ALPHA_SCALE.test(name);
+    if ((neutrals && neutral) || (accent && names.has(name))) {
+      vars.set(name, value);
+    }
+  }
+  return Object.fromEntries(vars);
+}
+
+// `complete` writes stock values for unset fields, for a preview over the
+// saved theme. Otherwise `null` when nothing valid is set.
+export function themeColorsCss(
+  colors: ThemeColors,
+  complete = false
+): string | null {
   const base = parseHex(colors.base);
   const accent = parseHex(colors.accent);
   const { contrast } = colors;
-  if (!base && !accent && contrast === null) return null;
+  if (!complete && !base && !accent && contrast === null) return null;
   const pages = base ? pagesFor(base) : { light: WHITE, dark: BLACK };
   const rebuildNeutrals = base !== null || contrast !== null;
 
@@ -282,7 +304,9 @@ export function themeColorsCss(colors: ThemeColors): string | null {
     const text = rebuildNeutrals
       ? textOn(page, dark, contrast ?? DEFAULT_CONTRAST)
       : stockText;
-    const parts = [];
+    const parts = [
+      stockVars(dark, complete && !rebuildNeutrals, complete && !accent),
+    ];
     if (rebuildNeutrals) {
       parts.push(dark ? neutralVars(text, page) : neutralVars(page, text));
     }
