@@ -154,6 +154,20 @@ class PromptMetadata(CompactionMetadata):
     is_reminder: bool = False
 
 
+class StepReplay(BaseModel):
+    """What a run that binds thinking to the conversation resends: each
+    earlier step's context before that step's message, by message id, and
+    the thinking of `thinking_ids` only."""
+
+    model_config = ConfigDict(frozen=True)
+    # The length of the history the contexts were built from. A shorter
+    # history was compacted, so its messages no longer match the thinking.
+    history_length: int
+    context: list[Message]
+    earlier_context: dict[str, list[Message]]
+    thinking_ids: frozenset[str]
+
+
 class ChatInputMetadata(InputMessageMetadata):
     """A user message accepted between steps, with the records of what it
     picked. The `<skill>` message of each pick follows it in history."""
