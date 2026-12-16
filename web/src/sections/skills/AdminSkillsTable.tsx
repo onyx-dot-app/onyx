@@ -87,6 +87,9 @@ interface AdminSkillsTableProps {
   pluginOf?: (skill: Skill) => string | null;
   /** Shown with no rows to show. `filtered` is true while a filter is set. */
   emptyState: (filtered: boolean) => ReactNode;
+  /** The users of each plugin in the last 30 days, by plugin id. With it
+   * the table has the Users column. */
+  userCounts?: ReadonlyMap<string, number>;
 }
 
 /** The admin table of skills or plugins, with its source, group and audience
@@ -106,6 +109,7 @@ export default function AdminSkillsTable({
   label,
   pluginOf = () => null,
   emptyState,
+  userCounts,
 }: AdminSkillsTableProps) {
   const t = useTranslations("skills.adminTable");
   const format = useFormatter();
@@ -295,7 +299,7 @@ export default function AdminSkillsTable({
       kind: "data",
       field: "name",
       title: t("columns.name"),
-      weight: 34,
+      weight: 30,
       truncate: true,
       cell: (name, skill) => (
         <AdminNameCell
@@ -323,7 +327,7 @@ export default function AdminSkillsTable({
       id: "marketplace",
       value: (skill) => sourceTitles.get(skill.id) ?? "",
       title: t("columns.marketplace"),
-      weight: 16,
+      weight: 20,
       truncate: true,
       cell: (_title: unknown, skill: Skill) => (
         <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
@@ -353,6 +357,25 @@ export default function AdminSkillsTable({
     },
     // A skill has no skills, integrations or hooks of its own to count.
     ...(noun === "plugin" ? [capabilities] : []),
+    ...(userCounts
+      ? [
+          {
+            kind: "data" as const,
+            id: "users",
+            value: (skill: Skill) => userCounts.get(skill.id) ?? 0,
+            title: t("columns.users"),
+            weight: 10,
+            // A built-in has no usage record.
+            cell: (_users: unknown, skill: Skill) => (
+              <Text font="main-ui-body" color="text-03">
+                {isCustomSkill(skill)
+                  ? format.number(userCounts.get(skill.id) ?? 0)
+                  : "—"}
+              </Text>
+            ),
+          },
+        ]
+      : []),
     {
       kind: "data",
       id: "updated",

@@ -1,8 +1,11 @@
 """The skills a chat agent can use: their catalog in its prompt, and what a
 message picks."""
 
-from collections.abc import Callable, Mapping, Sequence
+import datetime
+from collections.abc import Callable, Collection, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from itertools import accumulate
+from threading import Lock
 from typing import Final
 from uuid import UUID
 
@@ -18,7 +21,15 @@ from onyx.chat.mention_models import (
     RecordedSkillMention,
     SkillMention,
 )
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    get_session_with_tenant,
+)
+from onyx.db.plugin import (
+    bound_plugin_usage_write,
+    prune_plugin_uses__no_commit,
+    record_plugin_uses__no_commit,
+)
 from onyx.db.skill import find_chat_skill
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -38,6 +49,10 @@ from onyx.tools.constants import (
     LOAD_SKILL_TOOL_NAME,
     SKILLS_LIST_TOOL_NAME,
 )
+from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
+
+logger = setup_logger()
 
 # Codex limits: the catalog's skill lines use at most 2% of the context
 # window, at four UTF-8 bytes a token counted for each line with its newline;
@@ -171,6 +186,7 @@ def accept_picks(
     user_id: UUID,
     db_session: Session,
     *,
+    tenant_id: str,
     with_sandbox: bool,
 ) -> list[AcceptedPicks]:
     """Resolve what each message picked, from one read with the user's
@@ -184,7 +200,8 @@ def accept_picks(
     the user can use; an integration pick is recorded as its record says. A
     pick that the user cannot use, or a skill whose SKILL.md cannot be read,
     is left out, so the message does not apply it; a repeated pick counts
-    once."""
+    once. `tenant_id` is the tenant of `db_session`: a use of each picked
+    plugin is recorded there."""
     by_name = {skill.name: skill for skill in skills}
     readable = read_chat_skills_md(
         {
@@ -248,7 +265,134 @@ def accept_picks(
                 )
             )
         accepted.append(message)
+    record_plugin_uses(
+        tenant_id,
+        user_id,
+        {
+            skill.plugin_id
+            for message in accepted
+            for mention in message.mentions
+            if isinstance(mention, RecordedSkillMention)
+            and (skill := by_name.get(mention.name)) is not None
+            and skill.plugin_id is not None
+        },
+    )
     return accepted
+
+
+# The uses that can wait for the usage thread. More are dropped, not queued.
+MAX_PENDING_PLUGIN_USES = 10_000
+
+_Use = tuple[str, UUID, UUID]
+
+
+class _RecordedUses:
+    """The uses this process wrote today (UTC) or has queued, so a repeat
+    queues nothing, and the tenants whose old rows it removed today."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._day: datetime.date | None = None
+        self._written: set[_Use] = set()
+        self._pending: set[tuple[datetime.date, _Use]] = set()
+        self._pruned_tenants: set[str] = set()
+
+    def _start_day(self) -> datetime.date:
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        if self._day != today:
+            self._day = today
+            self._written.clear()
+            self._pruned_tenants.clear()
+        return today
+
+    def claim(
+        self, tenant_id: str, user_id: UUID, plugin_ids: Collection[UUID]
+    ) -> tuple[datetime.date, set[UUID]]:
+        """Today, and the plugins whose use today is neither written nor
+        queued. They count as queued until `finish`."""
+        with self._lock:
+            today = self._start_day()
+            new = {
+                plugin_id
+                for plugin_id in plugin_ids
+                if (use := (tenant_id, user_id, plugin_id)) not in self._written
+                and (today, use) not in self._pending
+            }
+            if len(self._pending) + len(new) > MAX_PENDING_PLUGIN_USES:
+                return today, set()
+            self._pending.update(
+                (today, (tenant_id, user_id, plugin_id)) for plugin_id in new
+            )
+            return today, new
+
+    def finish(
+        self,
+        day: datetime.date,
+        tenant_id: str,
+        user_id: UUID,
+        plugin_ids: Collection[UUID],
+        *,
+        written: bool,
+    ) -> None:
+        """End the wait of the uses. A written use of `day` is kept while
+        `day` is today, and a failed one can be claimed again."""
+        with self._lock:
+            uses = {(tenant_id, user_id, plugin_id) for plugin_id in plugin_ids}
+            self._pending.difference_update((day, use) for use in uses)
+            if written and self._start_day() == day:
+                self._written.update(uses)
+                self._pruned_tenants.add(tenant_id)
+
+    def prunes(self, tenant_id: str) -> bool:
+        """Whether the old rows of the tenant are still to remove today."""
+        with self._lock:
+            self._start_day()
+            return tenant_id not in self._pruned_tenants
+
+
+_RECORDED_USES = _RecordedUses()
+
+# A caller can hold a database connection, and a write that waits for a
+# second one can stall chat. One thread writes, so usage holds one connection.
+_USAGE_WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plugin-usage")
+
+
+def record_plugin_uses(
+    tenant_id: str, user_id: UUID, plugin_ids: Collection[UUID]
+) -> None:
+    """Record that the user used the plugins today (UTC), on the usage thread,
+    and return at once. A use that is written or queued is not queued again."""
+    day, new = _RECORDED_USES.claim(tenant_id, user_id, plugin_ids)
+    if new:
+        _USAGE_WRITER.submit(write_plugin_uses, day, tenant_id, user_id, new)
+
+
+def write_plugin_uses(
+    day: datetime.date, tenant_id: str, user_id: UUID, plugin_ids: Collection[UUID]
+) -> None:
+    """Write the claimed uses of `day` in a transaction of its own in the
+    tenant. A failure is logged and not raised."""
+    written = False
+    try:
+        with get_session_with_tenant(tenant_id=tenant_id) as db_session:
+            bound_plugin_usage_write(db_session)
+            record_plugin_uses__no_commit(plugin_ids, user_id, db_session, used_on=day)
+            if _RECORDED_USES.prunes(tenant_id):
+                prune_plugin_uses__no_commit(db_session)
+            db_session.commit()
+        written = True
+    # Usage is a statistic, and nothing reads the result of this write.
+    except Exception:
+        logger.exception("Failed to record plugin usage for user %s", user_id)
+    finally:
+        _RECORDED_USES.finish(day, tenant_id, user_id, plugin_ids, written=written)
+
+
+def record_skill_use(user_id: UUID, skill: ChatSkill) -> None:
+    """Record a use of the plugin of a skill that the agent read or loaded, in
+    the tenant in context. A built-in has no plugin row."""
+    if skill.plugin_id is not None:
+        record_plugin_uses(get_current_tenant_id(), user_id, [skill.plugin_id])
 
 
 def regenerated_research_pick(
@@ -322,4 +466,5 @@ def load_chat_skill_files(user_id: UUID, name: str) -> ChatSkillFiles:
         files = build_chat_skill_files(skill, user, db_session)
     if files is None:
         raise SkillLoadError(f"The files of skill '{name}' cannot be read now.")
+    record_skill_use(user_id, skill)
     return files

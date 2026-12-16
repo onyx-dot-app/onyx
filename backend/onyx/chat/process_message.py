@@ -906,6 +906,7 @@ def prepare_chat_turn(
                     ),
                     user.id,
                     db_session,
+                    tenant_id=get_current_tenant_id(),
                     with_sandbox=sandbox_tools,
                 )[0]
                 if accepts_picks

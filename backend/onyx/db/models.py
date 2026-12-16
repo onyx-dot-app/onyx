@@ -14,6 +14,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -6360,6 +6361,28 @@ class PluginReviewRequest(Base):
             "requested_at",
         ),
     )
+
+
+class PluginUsage(Base):
+    """One day on which a user used a plugin in chat: a message picked one of
+    its skills, or the agent loaded one. A row for each day keeps the table
+    small and still counts the users of a period."""
+
+    __tablename__ = "plugin_usage"
+
+    plugin_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("plugin.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("user.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    used_on: Mapped[datetime.date] = mapped_column(Date, primary_key=True)
+
+    __table_args__ = (Index("ix_plugin_usage_used_on", "used_on"),)
 
 
 class PluginSkill(Base):

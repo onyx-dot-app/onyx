@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "プラグイン",
-      "description": "プラグインをアップロードするか、GitHub マーケットプレイスから同期します。プラグインはスキルを追加し、連携が必要な場合があります。"
+      "description": "プラグインをアップロードするか、GitHub マーケットプレイスから同期します。プラグインはスキルを追加し、連携が必要な場合があります。",
+      "usersLoadFailed": "各プラグインのユーザー数を読み込めませんでした。"
     },
     "serviceStatus": {
       "page": {
@@ -16976,7 +16977,8 @@
         "audience": "対象",
         "marketplace": "マーケットプレイス",
         "capabilities": "機能",
-        "updated": "更新日"
+        "updated": "更新日",
+        "users": "ユーザー (30日)"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 公開中}}",
       "private": "所有者のみ",
@@ -17033,7 +17035,8 @@
           "overview": "概要",
           "skills": "スキル",
           "versions": "バージョン",
-          "files": "ファイル"
+          "files": "ファイル",
+          "activity": "アクティビティ"
         },
         "overview": {
           "owner": "所有者",
@@ -17484,6 +17487,22 @@
       "button": "ポリシー",
       "title": "ポリシー",
       "description": "これらの設定はスキルとプラグインに適用されます。公開と共有ができるユーザー、既定のアクセス、実行するプラグインフックを設定します。"
+    },
+    "activity": {
+      "tableLabel": "アクティビティ",
+      "loadFailed": "このプラグインのアクティビティを読み込めませんでした。",
+      "anAdmin": "管理者",
+      "columns": {
+        "date": "日時",
+        "event": "イベント",
+        "by": "実行者"
+      },
+      "events": {
+        "version_saved": "バージョン {number} を追加",
+        "review_requested": "バージョン {number} の公開をリクエスト",
+        "approved": "バージョン {number} を承認",
+        "denied": "バージョン {number} を却下"
+      }
     }
   },
   "integrations": {

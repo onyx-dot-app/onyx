@@ -97,7 +97,10 @@ const viewed = customFixture({
   published_version_number: null,
 });
 
-function renderTable(skills: Skill[]) {
+function renderTable(
+  skills: Skill[],
+  over: Partial<ComponentProps<typeof FilteredTable>> = {}
+) {
   const onShare = jest.fn();
   const onOpen = jest.fn();
   render(
@@ -109,6 +112,7 @@ function renderTable(skills: Skill[]) {
       onOpen={onOpen}
       onShare={onShare}
       emptyState={() => null}
+      {...over}
     />
   );
   return { onShare, onOpen };
@@ -736,6 +740,53 @@ test("the Skills table has no Capabilities column", () => {
   expect(
     screen.getByRole("columnheader", { name: "Marketplace" })
   ).toBeInTheDocument();
+});
+
+test("with the user counts, the table has a Users column that sorts", async () => {
+  const user = setupUser();
+  const quiet = customFixture({
+    id: "quiet",
+    name: "quiet-kit",
+    kind: "plugin",
+  });
+  const busy = customFixture({ id: "busy", name: "busy-kit", kind: "plugin" });
+  const builtIn = builtinFixture({
+    id: "research",
+    name: "research",
+    kind: "plugin",
+  });
+  renderTable([quiet, busy, builtIn], {
+    noun: "plugin",
+    userCounts: new Map([["busy", 12]]),
+  });
+  const users = (name: string) =>
+    within(screen.getByRole("row", { name: `Open ${name}` })).getAllByRole(
+      "cell"
+    )[5]?.textContent;
+
+  expect(
+    screen.getByRole("columnheader", { name: /Users \(30d\)/ })
+  ).toBeVisible();
+  expect(users("busy-kit")).toBe("12");
+  expect(users("quiet-kit")).toBe("0");
+  // A built-in has no usage record.
+  expect(users("research")).toBe("—");
+
+  const header = screen.getByRole("columnheader", { name: /Users \(30d\)/ });
+  const first = () => screen.getAllByRole("row").slice(1)[0];
+  // A number column sorts from the most first, then from the least.
+  await user.click(within(header).getByRole("button"));
+  expect(first()).toHaveAccessibleName("Open busy-kit");
+  await user.click(within(header).getByRole("button"));
+  expect(first()).not.toHaveAccessibleName("Open busy-kit");
+});
+
+test("without the user counts, the table has no Users column", () => {
+  renderTable([published], { noun: "plugin" });
+
+  expect(
+    screen.queryByRole("columnheader", { name: /Users/ })
+  ).not.toBeInTheDocument();
 });
 
 test("a row takes no second installation choice while the first one saves", async () => {

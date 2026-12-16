@@ -65,13 +65,20 @@ Click a plugin to open it. The **Plugins** link at the top takes you back to the
 | **Integrations** | The integrations that an uploaded plugin needs, each with your state and one action. The count in the tab counts each integration, also one that Onyx does not support. |
 | **Files** | The files of a plugin that you own or can edit, in a folder tree. The tab opens on the current version. To see the files of another version, select it in the version list above the tree. Click a folder to open or close it. Click a file to see its text beside the tree. A markdown file opens rendered, and **Raw markdown** above the text shows its source. A JSON file that is on one line shows with one field on each line. To make the tree wider or narrower, drag the divider between the tree and the text. **Download ZIP** downloads the version that you see. |
 | **Versions** | A table of the versions of a plugin that you own or can edit. The columns are **Version**, **Version in plugin.json**, **Author** and **Saved**, the date and time of the save. **Restore** copies an older version into a new version. The **...** menu of a version has **View files** and **Download ZIP**. An older version also has **Compare with current**, which shows what that version adds, changes and removes from the current version. |
+| **Activity** | The history of a plugin that you own or can edit, newest first. It lists each added version, each request to publish, and each approval or denial. A denial shows its reason, if the admin gave one. Only a plugin manager sees which admin made a decision. A publish that needed no review is not listed. |
 
-The **Skills**, **Integrations**, **Hooks** and **Versions** tabs each show a table with ten rows to a page. The line under the table shows how many rows the table has.
+The **Skills**, **Integrations**, **Hooks**, **Versions** and **Activity** tabs each show a table with ten rows to a page. The line under the table shows how many rows the table has.
 
 <img
   className="rounded-image"
   src="/assets/overview/core_features/plugins/version_compare.webp"
   alt="The compare dialog of a plugin version, with Modified under the changed file and the diff of README.md"
+/>
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/plugins/plugin_activity.webp"
+  alt="The Activity tab of a plugin page, with three added versions and one request to publish"
 />
 
 If you own or can edit the plugin, the page header has **Share**, and the **Versions** tab has **Upload New Version**. If you are an admin, the gear icon opens the plugin in **Admin Panel → Plugins**. If you can delete the plugin, the trash icon deletes it after you confirm. You can delete a plugin that you added, until it is published. Only a user with the organization-wide `manage:plugins` permission can delete a published plugin.

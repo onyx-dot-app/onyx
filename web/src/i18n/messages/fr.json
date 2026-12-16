@@ -10436,7 +10436,8 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Importez des plugins ou synchronisez-les depuis des marketplaces GitHub. Un plugin ajoute des compétences et peut nécessiter des intégrations."
+      "description": "Importez des plugins ou synchronisez-les depuis des marketplaces GitHub. Un plugin ajoute des compétences et peut nécessiter des intégrations.",
+      "usersLoadFailed": "Impossible de charger le nombre d'utilisateurs de chaque plugin."
     },
     "serviceStatus": {
       "page": {
@@ -16976,7 +16977,8 @@
         "audience": "Audience",
         "marketplace": "Marketplace",
         "capabilities": "Capacités",
-        "updated": "Mis à jour"
+        "updated": "Mis à jour",
+        "users": "Utilisateurs (30 j)"
       },
       "version": "v{current}{published, select, none {} other { · v{published} en ligne}}",
       "private": "Le propriétaire seul",
@@ -17033,7 +17035,8 @@
           "overview": "Aperçu",
           "skills": "Compétences",
           "versions": "Versions",
-          "files": "Fichiers"
+          "files": "Fichiers",
+          "activity": "Activité"
         },
         "overview": {
           "owner": "Propriétaire",
@@ -17484,6 +17487,22 @@
       "button": "Politique",
       "title": "Politique",
       "description": "Ces paramètres s'appliquent aux compétences et aux plugins : qui les publie et les partage, leur accès par défaut et quels hooks de plugins s'exécutent."
+    },
+    "activity": {
+      "tableLabel": "Activité",
+      "loadFailed": "Impossible de charger l’activité de ce plugin.",
+      "anAdmin": "Un administrateur",
+      "columns": {
+        "date": "Date",
+        "event": "Événement",
+        "by": "Par"
+      },
+      "events": {
+        "version_saved": "Version {number} ajoutée",
+        "review_requested": "Demande de publication de la version {number}",
+        "approved": "Version {number} approuvée",
+        "denied": "Version {number} refusée"
+      }
     }
   },
   "integrations": {

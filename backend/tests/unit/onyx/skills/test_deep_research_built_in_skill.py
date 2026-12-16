@@ -79,6 +79,7 @@ def _accept_pick(db_session: Session, user: User) -> AcceptedPicks:
             {},
             user.id,
             db_session,
+            tenant_id="public",
             with_sandbox=False,
         )[0]
 
