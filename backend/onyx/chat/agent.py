@@ -34,10 +34,12 @@ from onyx.chat.models import (
     PersonaPromptConfig,
     PromptMetadata,
     StagedChatFiles,
+    StepReplay,
 )
 from onyx.chat.prompt_utils import (
     SearchPassageCache,
     build_chat_prompt,
+    build_step_context,
     callable_tools,
     prepare_prompt,
 )
@@ -56,6 +58,10 @@ from onyx.context.search.models import SearchDoc, new_or_changed
 from onyx.db.memory import MEMORY_INDEX_PATH
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
+from onyx.llm.model_capabilities import (
+    anthropic_identity_binds_thinking_to_conversation,
+    model_identity_names,
+)
 from onyx.llm.model_request import estimate_text_tokens
 from onyx.llm.models import (
     AssistantMessage,
@@ -182,6 +188,11 @@ _SHAPED_TOOL_NAMES: tuple[frozenset[str], ...] = (
     SCHEDULE_FIND_TOOL_NAMES,
     WIDGET_GUIDE_TOOL_NAMES,
 )
+
+
+def _step_index(message_id: str) -> int | None:
+    _, _, index = message_id.rpartition(":")
+    return int(index) if index.isdigit() else None
 
 
 def _names(tool_name: str) -> frozenset[str]:
@@ -369,6 +380,16 @@ class ChatFeature(AgentFeature):
         self.persona = persona
         self.base_system_prompt = base_system_prompt
         self.reminders_enabled = reminders_enabled
+        # These models invalidate a thinking block when anything before it
+        # changes, so each step's context is resent ahead of that step's message.
+        self.replays_step_context = anthropic_identity_binds_thinking_to_conversation(
+            model_identity_names(
+                llm.config.model_name,
+                llm.config.deployment_name,
+                llm.config.base_model,
+            )
+        )
+        self._step_contexts: dict[int, list[Message]] = {}
 
         if create_subagent is not None:
             # A new list: code mode can return the configured tools themselves.
@@ -687,6 +708,7 @@ class ChatFeature(AgentFeature):
                     self._update_tool_context([message])
             # Query expansion applies to the current turn only.
             self.has_called_search_tool = False
+            self._step_contexts = {}
         received = remap_received_citations(
             state.received_inputs, self.citation_processor.citation_to_doc
         )
@@ -740,6 +762,16 @@ class ChatFeature(AgentFeature):
             renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
         )
+        request_context_message = (
+            UserMessage(
+                content=ADDITIONAL_CONTEXT_PROMPT.format(
+                    additional_context=self.additional_context
+                ),
+                metadata=PromptMetadata(is_reminder=True),
+            )
+            if self.additional_context
+            else None
+        )
         input_messages = list(received.messages)
         if self._stop_hook_reason is not None:
             input_messages.append(
@@ -749,6 +781,44 @@ class ChatFeature(AgentFeature):
                 )
             )
             self._stop_hook_reason = None
+        all_injected_file_metadata = (
+            dict(self.file_metadata) if self.file_metadata else None
+        )
+        step_replay: StepReplay | None = None
+        if self.replays_step_context:
+            history = [*state.history, *state.input_messages, *state.messages]
+            history.extend(input_messages)
+            context = build_step_context(
+                history,
+                reminder_message=prompt.reminder,
+                context_files=self.context_files,
+                token_counter=estimate_text_tokens,
+                request_context_message=request_context_message,
+                all_injected_file_metadata=all_injected_file_metadata,
+                available_tool_names=available_tool_names,
+            )
+            self._step_contexts[state.step.index] = context
+            # The runtime names a step's message "<run id>:<step index>".
+            run_steps = {
+                message.id: _step_index(message.id)
+                for message in state.messages
+                if isinstance(message, AssistantMessage) and message.id
+            }
+            earlier_context = {
+                message_id: self._step_contexts[index]
+                for message_id, index in run_steps.items()
+                if index in self._step_contexts
+            }
+            # Earlier turns' thinking, and a resumed run's, was sent with
+            # context that this agent does not hold, so it is not replayed.
+            step_replay = StepReplay(
+                history_length=len(history),
+                context=context,
+                earlier_context=earlier_context,
+                thinking_ids=frozenset(run_steps)
+                if len(earlier_context) == len(run_steps)
+                else frozenset(),
+            )
         return PreparedStep(
             input_messages=input_messages,
             allowed_tool_names=allowed_tool_names,
@@ -775,25 +845,17 @@ class ChatFeature(AgentFeature):
                 custom_agent_prompt=prompt.custom_prompt,
                 session_files_message=self.session_files_message,
                 reminder_message=prompt.reminder,
-                request_context_message=UserMessage(
-                    content=ADDITIONAL_CONTEXT_PROMPT.format(
-                        additional_context=self.additional_context
-                    ),
-                    metadata=PromptMetadata(is_reminder=True),
-                )
-                if self.additional_context
-                else None,
+                request_context_message=request_context_message,
                 context_files=self.context_files,
                 context_file_citations={
                     doc.document_id: number
                     for number, doc in self.initial_citations.items()
                 },
                 token_counter=estimate_text_tokens,
-                all_injected_file_metadata=dict(self.file_metadata)
-                if self.file_metadata
-                else None,
+                all_injected_file_metadata=all_injected_file_metadata,
                 llm_config=self.llm.config,
                 available_tool_names=available_tool_names,
+                step_replay=step_replay,
             ),
         )
 
