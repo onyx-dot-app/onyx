@@ -844,9 +844,8 @@ export function useContentEditable({
         const prev = tile.previousSibling;
         tile.remove();
         selectedTileRef.current = null;
-        syncFromDOM();
-        resize();
-        setTilePopover(null);
+        // Before the sync: it can replace `next` and `prev` when it marks
+        // the text, and it keeps the caret.
         ref.current?.focus();
         if (next) {
           setCursorBeforeNode(next);
@@ -855,6 +854,9 @@ export function useContentEditable({
         } else {
           setCursorToEndUtil(ref.current!);
         }
+        syncFromDOM();
+        resize();
+        setTilePopover(null);
         ref.current?.normalize();
         return;
       }

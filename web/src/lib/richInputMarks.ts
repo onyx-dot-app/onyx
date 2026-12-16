@@ -206,12 +206,24 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
   }
 
   const openers: DelimiterRun[] = [];
+  // For each kind of closer, the openers below this index do not pair with
+  // it, so a later closer of that kind does not scan them again. Without it,
+  // a line of many unmatched marks costs the square of their count.
+  const searched = new Map<string, number>();
   for (const closer of runs) {
+    // All that `pairs` reads from a closer.
+    const kind = `${closer.char}${closer.length % 3}${closer.canOpen}`;
     while (closer.canClose && remaining(closer) > 0) {
+      const bottom = searched.get(kind) ?? 0;
       let index = openers.length - 1;
-      let opener = openers[index];
-      while (opener && !pairs(opener, closer)) opener = openers[--index];
-      if (!opener) break;
+      let opener = index >= bottom ? openers[index] : undefined;
+      while (opener && !pairs(opener, closer)) {
+        opener = --index >= bottom ? openers[index] : undefined;
+      }
+      if (!opener) {
+        searched.set(kind, openers.length);
+        break;
+      }
       const size =
         closer.char === "~" ||
         (remaining(opener) >= 2 && remaining(closer) >= 2)
@@ -228,6 +240,10 @@ function markLine(line: string, base: number, flags: Uint16Array): void {
       opener.opened += size;
       closer.closed += size;
       openers.length = remaining(opener) > 0 ? index + 1 : index;
+      // The openers pushed from here on are new to every kind of closer.
+      for (const [key, value] of searched) {
+        if (value > openers.length) searched.set(key, openers.length);
+      }
     }
     if (closer.canOpen && remaining(closer) > 0) openers.push(closer);
   }
@@ -495,8 +511,16 @@ export function toggleMark(root: HTMLElement, delimiter: string): boolean {
     selectOffsets(root, start - size, end - size);
     return true;
   }
+  // The same rule for a selection that holds its delimiters: `**word**` is
+  // bold, with no italic pair to remove.
+  const holdsBold =
+    size === 1 &&
+    char === "*" &&
+    (runLength(text, start, 1, char) === 2 ||
+      runLength(text, end - 1, -1, char) === 2);
   if (
     end - start >= 2 * size &&
+    !holdsBold &&
     text.startsWith(delimiter, start) &&
     text.startsWith(delimiter, end - size)
   ) {
@@ -520,7 +544,8 @@ export function breakListLine(root: HTMLElement): boolean {
   const selection = selectionOffsets(root);
   if (!selection || selection.start !== selection.end) return false;
   const caret = selection.start;
-  const { text, breaks } = flatten(root);
+  const flat = flatten(root);
+  const { text, breaks } = flat;
 
   let lineStart = caret === 0 ? 0 : text.lastIndexOf("\n", caret - 1) + 1;
   let lineEnd = text.indexOf("\n", caret);
@@ -530,6 +555,8 @@ export function breakListLine(root: HTMLElement): boolean {
     if (at > caret && at < lineEnd) lineEnd = at;
   }
 
+  // A line of a code fence is code, not a list item.
+  if ((flatMarks(flat)[lineStart] ?? 0) & CODE) return false;
   const result = listBreak(text.slice(lineStart, lineEnd), caret - lineStart);
   if (!result) return false;
   if (result.kind === "continue") {
