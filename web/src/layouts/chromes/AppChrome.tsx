@@ -55,7 +55,6 @@ import { useAppDocumentTitle, useCustomFooterContent } from "@/lib/app/hooks";
 import {
   getNewSessionNavigation,
   useAppPosition,
-  useShownAppPosition,
 } from "@/lib/navigation/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
 import {
@@ -63,9 +62,7 @@ import {
   PendingRoute,
   useNavigation,
   usePathname,
-  useSearchParams,
-  useUrlPathname,
-  useUrlQuery,
+  useQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import {
@@ -139,10 +136,7 @@ interface HeaderProps {
 
 function Header({ titleSlotRef }: HeaderProps) {
   const t = useTranslations("chat.appChrome");
-  const appPosition = useShownAppPosition();
-  // The URL names a page outside /app, such as the admin panel, whose loader
-  // shows now: a chat's header over it would move that page when it goes.
-  const leavesApp = !useUrlPathname().startsWith(CHAT_PATH);
+  const appPosition = useAppPosition();
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
@@ -249,12 +243,11 @@ function Header({ titleSlotRef }: HeaderProps) {
         )}
       </shareModal.Provider>
 
-      {(((appPosition.isChat() ||
+      {(appPosition.isChat() ||
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
-        appPosition.isSharedChat()) &&
-        !leavesApp) ||
+        appPosition.isSharedChat() ||
         isMobile ||
         hasHeaderEnd) && (
         <RootLayout.Header>
@@ -548,7 +541,7 @@ const CHAT_PATH = "/app";
 
 /** /app shows a chat: the user's own, or with `sharedChatId` a shared one. */
 function useOnChatPath(): boolean {
-  return useUrlPathname() === CHAT_PATH;
+  return usePathname() === CHAT_PATH;
 }
 
 /**
@@ -558,7 +551,7 @@ function useOnChatPath(): boolean {
  */
 function useOnOwnChat(): boolean {
   const onChatPath = useOnChatPath();
-  const query = useUrlQuery();
+  const query = useQuery();
   return onChatPath && !namesSharedChat(query);
 }
 
@@ -569,7 +562,7 @@ function useOnOwnChat(): boolean {
  */
 const SharedChatPage = memo(function SharedChatPage() {
   const onChatPath = useOnChatPath();
-  const query = useUrlQuery();
+  const query = useQuery();
   if (!onChatPath || !namesSharedChat(query)) return null;
   return <SharedAppPageLoader />;
 });
@@ -584,7 +577,7 @@ function KeptAppPage() {
   const onChat = useOnOwnChat();
   // The URL as `go` wrote it, which `KeptPage` gives the page too: the first
   // mount does not wait for Next, so the page shows in the click's frame.
-  const query = useUrlQuery();
+  const query = useQuery();
   const firstMessage =
     new URLSearchParams(query).get("firstMessage") ?? undefined;
   const [visited, setVisited] = useState(onChat);

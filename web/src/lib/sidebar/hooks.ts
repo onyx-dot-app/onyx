@@ -50,15 +50,10 @@ import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
  * chat is in the Scheduled window.
  */
 export function useSidebarWindow(): SidebarWindow {
-  // From `useUrl`, so the rail and the sidebar follow a click at once.
   const urlWindow = useUrl(windowOfUrl);
-  // The run that a chat belongs to is data, known for the rendered chat.
-  const renderedPathname = usePathname();
+  // The run that a chat belongs to is data, which comes after the URL.
   const runTaskId = useScheduledRunTaskId();
-  if (urlWindow === "chat" && renderedPathname === "/app" && runTaskId) {
-    return "scheduled";
-  }
-  return urlWindow;
+  return urlWindow === "chat" && runTaskId ? "scheduled" : urlWindow;
 }
 
 function windowOfUrl(url: string): SidebarWindow {
@@ -127,18 +122,8 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
  * rail record nothing.
  */
 export function useRecordWindowPlace(): void {
-  // The window of the rendered URL, not `useSidebarWindow`: that one follows a
-  // click at once, ahead of `href` below, and would record the page being left
-  // as the new window's.
   const pathname = usePathname();
-  const renderedPosition = useAppPosition();
-  const runTaskId = useScheduledRunTaskId();
-  const activeWindow: SidebarWindow =
-    pathname === "/app" && renderedPosition.isAgent()
-      ? "agents"
-      : pathname === "/app" && runTaskId
-        ? "scheduled"
-        : sidebarWindow(pathname);
+  const activeWindow = useSidebarWindow();
   const query = new URLSearchParams(useSearchParams());
   for (const name of ONE_SHOT_SEARCH_PARAMS) query.delete(name);
   const search = query.toString();

@@ -31,22 +31,22 @@ navigation.go(`/admin/groups/${id}`, { replace: true, scroll: false });
 <Button onClick={() => navigation.clampedBack("/app/agents")}>Back</Button>
 ```
 
-| Member | What it does |
-| --- | --- |
-| `go(href, options?)` | Goes to a page of the app: the URL first, then the page. |
-| `linkTo(href, options?)` | `{ href, onClick }` for a link, a `Button` or a sidebar tab. A plain click goes through `go`; a modified click, `target="_blank"`, `download` and another origin keep the browser's behavior. |
-| `clampedBack(fallback)` | Goes back when this history entry was made by `go` (see "clampedBack and history"), and otherwise to `fallback` (replacing this entry), so it never leaves the app. |
-| `refresh()` | Renders the current page's server components again, with fresh data. |
-| `prefetch(href)` | Fetches a page's shell (down to its `loading.tsx`) ahead of a click. |
+| Member                    | What it does                                                                                                                                                                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `go(href, options?)`      | Goes to a page of the app: the URL first, then the page.                                                                                                                                                                                                       |
+| `linkTo(href, options?)`  | `{ href, onClick }` for a link, a `Button` or a sidebar tab. A plain click goes through `go`; a modified click, `target="_blank"`, `download` and another origin keep the browser's behavior.                                                                  |
+| `clampedBack(fallback)`   | Goes back when this history entry was made by `go` (see "clampedBack and history"), and otherwise to `fallback` (replacing this entry), so it never leaves the app.                                                                                            |
+| `refresh()`               | Renders the current page's server components again, with fresh data.                                                                                                                                                                                           |
+| `prefetch(href)`          | Fetches a page's shell (down to its `loading.tsx`) ahead of a click.                                                                                                                                                                                           |
 | `load(url, { replace? })` | A full page load: another origin, a backend route (`/api/…`), or a reset of the app's state. `loadPage` does the same outside a component. In the desktop app's main window, another origin opens in the browser through the app's handoff (`otherOriginUrl`). |
-| `reload()` | Loads the current document again. |
+| `reload()`                | Loads the current document again.                                                                                                                                                                                                                              |
 
 Options for `go` and `linkTo`:
 
-| Option | Default | What it does |
-| --- | --- | --- |
-| `replace` | `false` | Replaces this history entry instead of adding one. |
-| `scroll` | Next's | `false` keeps the scroll position (tabs, query edits). |
+| Option    | Default | What it does                                                                                                                             |
+| --------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `replace` | `false` | Replaces this history entry instead of adding one.                                                                                       |
+| `scroll`  | Next's  | `false` keeps the scroll position (tabs, query edits).                                                                                   |
 | `shallow` | `false` | For a change of the query alone on a page that renders the query itself: writing the URL is the whole switch, with no router round trip. |
 
 A link to another origin and a URL that is not http(s) are not navigations of

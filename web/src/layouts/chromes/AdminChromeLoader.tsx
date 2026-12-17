@@ -2,7 +2,7 @@
 
 import { SettingsLayouts } from "@opal/layouts";
 import { PageLoader } from "@opal/loaders";
-import { useUrlPathname } from "@opal/navigation";
+import { usePathname } from "@opal/navigation";
 import { matchAdminRoute } from "@/lib/admin-routes";
 import { useAdminRouteFrame, useAdminRouteTitle } from "@/lib/adminNavLabels";
 
@@ -15,7 +15,7 @@ import { useAdminRouteFrame, useAdminRouteTitle } from "@/lib/adminNavLabels";
  */
 export function AdminChromeLoader() {
   // The route table holds /admin/... paths; /ee/admin/... is the same page.
-  const urlPathname = useUrlPathname();
+  const urlPathname = usePathname();
   const pathname = urlPathname.startsWith("/ee/admin")
     ? urlPathname.slice("/ee".length)
     : urlPathname;

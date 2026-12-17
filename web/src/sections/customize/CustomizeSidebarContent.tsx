@@ -6,7 +6,7 @@ import { InputTypeIn, SidebarTab, Text } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import { useFocusOnMount } from "@opal/hooks";
-import { useNavigation, useUrlPathname } from "@opal/navigation";
+import { useNavigation, usePathname } from "@opal/navigation";
 import { SvgBlocks, SvgLink, SvgPlug, SvgSearch } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
@@ -180,7 +180,7 @@ function InstalledList({
 function InstalledSkills() {
   const t = useTranslations("customize.installed");
   const locale = useLocale();
-  const pathname = useUrlPathname();
+  const pathname = usePathname();
   const skillName = useSkillName();
   const chatBuiltInIds = useChatBuiltInSkillIds();
   const { data, isLoading } = useUserSkills();
@@ -232,7 +232,7 @@ function InstalledSkills() {
 }
 
 function InstalledPlugins() {
-  const pathname = useUrlPathname();
+  const pathname = usePathname();
   const {
     skills: { data, isLoading },
     entries,
@@ -262,7 +262,7 @@ function InstalledPlugins() {
 function ConnectedIntegrations() {
   const locale = useLocale();
   const describe = useIntegrationDescription();
-  const pathname = useUrlPathname();
+  const pathname = usePathname();
   const { data, isLoading } = useMemberIntegrations(true, {
     includeExamples: true,
   });
@@ -291,7 +291,7 @@ function ConnectedIntegrations() {
 export default function CustomizeSidebarContent() {
   const t = useTranslations("customize");
   const navigation = useNavigation();
-  const pathname = useUrlPathname();
+  const pathname = usePathname();
   const isOpen = (tab: CustomizeTab) => {
     const href = customizeTabHref(tab);
     return pathname === href || pathname.startsWith(`${href}/`);

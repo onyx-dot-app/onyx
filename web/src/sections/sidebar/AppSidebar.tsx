@@ -79,7 +79,7 @@ import {
 import { handleMoveOperation } from "@/lib/sidebar/svc";
 import { SidebarTab } from "@opal/components";
 import { ChatSession } from "@/app/app/types";
-import { useAppPosition, useShownAppPosition } from "@/lib/navigation/hooks";
+import { useAppPosition } from "@/lib/navigation/hooks";
 import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import SharedChatButton from "@/sections/sidebar/SharedChatButton";
 import { useCreateModal } from "@opal/components";
@@ -453,7 +453,7 @@ export default function AppSidebar() {
     "settings",
     "admin",
   ].includes(shownWindow);
-  const activeSidebarTab = useShownAppPosition();
+  const activeSidebarTab = useAppPosition();
   const createProjectModal = useCreateModal();
 
   const newProjectButton = (

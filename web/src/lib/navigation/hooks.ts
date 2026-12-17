@@ -9,11 +9,10 @@ import {
   useNavigation,
   usePathname,
   useSearchParams,
-  useUrlPathname,
-  useUrlQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { routeWithQuery } from "@/lib/routes";
+import { sidebarWindow } from "@/lib/sidebar/utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 let newSessionNavigation = 0;
@@ -45,7 +44,10 @@ type AppPositionType =
   | { location: "shared-chat"; id: string }
   | {
       location: "more-agents" | "user-settings" | "customize" | "automations";
-    };
+    }
+  // The admin panel, which is not a page of the app. The URL names it from
+  // the click, while the app's chrome is still mounted.
+  | { location: "admin" };
 
 /** A row id, or null for a parameter that is absent or is not one. */
 function rowId(raw: string | null): number | null {
@@ -84,6 +86,10 @@ function hrefFor(value: AppPositionType): Route {
       return "/app/automations";
     case "user-settings":
       return "/app/settings";
+    case "admin":
+      // The panel's first page. The rail's link gives the first page that
+      // the user may open (`useWindowHomes`).
+      return "/admin/ai-providers";
     case "new-session":
       return value.userPrompt === undefined
         ? "/app"
@@ -328,6 +334,7 @@ export function appPositionOf(
   pathname: string,
   searchParams: URLSearchParams
 ): AppPositionType {
+  if (sidebarWindow(pathname) === "admin") return { location: "admin" };
   if (pathname.startsWith("/app/settings")) {
     return { location: "user-settings" };
   }
@@ -369,27 +376,7 @@ function usePositionAt(
   );
 }
 
+/** The position that the URL names, in the frame of the click that wrote it. */
 export function useAppPosition(): AppPosition {
   return usePositionAt(usePathname(), useSearchParams());
-}
-
-/**
- * The position at once after a click, as `useUrl` gives the URL.
- * `useAppPosition` follows a moment later. For what stays around a kept page,
- * such as the chrome's header: the page shows at once, so a part that came
- * later would move the page after it shows.
- */
-export function useShownAppPosition(): AppPosition {
-  const urlPathname = useUrlPathname();
-  const query = useUrlQuery();
-  const urlSearchParams = useMemo(() => new URLSearchParams(query), [query]);
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  // A URL outside /app names no position: the app's chrome is on its way out,
-  // and keeps the position it has until then.
-  const inApp = urlPathname === "/app" || urlPathname.startsWith("/app/");
-  return usePositionAt(
-    inApp ? urlPathname : pathname,
-    inApp ? urlSearchParams : searchParams
-  );
 }

@@ -7,19 +7,18 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  NavigationPromisesContext,
-  PathnameContext,
-  SearchParamsContext,
-} from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import Link from "next/link";
 import type { Route } from "next";
 import {
   type NavigationOptions,
   useNavigation,
+  type SubtreeUrl,
+  SubtreeUrlContext,
+  usePathname,
+  useQuery,
+  useRoutePathname,
   useRouteRendering,
-  useUrlPathname,
-  useUrlQuery,
+  useRouteSearchParams,
 } from "@opal/navigation/hooks";
 
 export interface PendingRouteProps {
@@ -33,14 +32,22 @@ export interface PendingRouteProps {
 /**
  * A layout's pages behind the URL: while the URL's route renders, its loader
  * shows. The page being left stays mounted underneath, so going back to it
- * finds it as it was (an unsaved draft included).
+ * finds it as it was (an unsaved draft included). Until its route is the
+ * URL's again, it keeps the URL that it had, so it does not render for a URL
+ * that is not its own.
  */
 export function PendingRoute({ base, loader, children }: PendingRouteProps) {
   const rendering = useRouteRendering(base);
+  const outer = useContext(SubtreeUrlContext);
+  const held = useHeldUrl(!rendering, false);
   return (
     <>
       {rendering && loader}
-      <div className={rendering ? "hidden" : "contents"}>{children}</div>
+      <div className={rendering ? "hidden" : "contents"}>
+        <SubtreeUrlContext.Provider value={rendering ? held : outer}>
+          {children}
+        </SubtreeUrlContext.Provider>
+      </div>
     </>
   );
 }
@@ -79,52 +86,39 @@ export function NavLink<T extends string>({
   );
 }
 
-interface KeptUrl {
-  pathname: string | null;
-  searchParams: URLSearchParams | null;
-  live: boolean;
+/**
+ * The URL for a subtree: the caller's while `live` and once more when `live`
+ * ends, so the subtree can see that it is no longer current. Otherwise the
+ * last one it had.
+ */
+function useHeldUrl(live: boolean, onceMore: boolean): SubtreeUrl {
+  const pathname = usePathname();
+  const query = useQuery();
+  const [held, setHeld] = useState({ pathname, query, live });
+  if (live || (onceMore && held.live)) {
+    if (held.pathname !== pathname || held.query !== query) {
+      setHeld({ pathname, query, live });
+    } else if (held.live !== live) {
+      setHeld({ ...held, live });
+    }
+  }
+  return held;
 }
 
 /**
- * The URL for a subtree: the app's URL while `live` and once more when `live`
- * ends, so the subtree can see that it is no longer current. Otherwise the
- * last one it had. An equal URL keeps the same objects, so the subtree does
- * not render again.
+ * Gives its children the URL of the route that Next has rendered, in place of
+ * the one that the last click wrote. For a page with nothing around it that
+ * follows a click (no rail, no sidebar, no loader): it stays as it is until
+ * the next page replaces it.
  */
-function useKeptUrl(live: boolean): KeptUrl {
-  const pathname = useContext(PathnameContext);
-  const searchParams = useContext(SearchParamsContext);
-  const [kept, setKept] = useState<KeptUrl>({ pathname, searchParams, live });
-  if (live || kept.live) {
-    const same =
-      kept.pathname === pathname &&
-      String(kept.searchParams) === String(searchParams);
-    if (!same) setKept({ pathname, searchParams, live });
-    else if (kept.live !== live) setKept({ ...kept, live });
-  }
-  return kept;
-}
-
-function KeptUrlProvider({
-  pathname,
-  searchParams,
-  children,
-}: {
-  pathname: string | null;
-  searchParams: URLSearchParams | null;
-  children: ReactNode;
-}) {
+export function RouteUrl({ children }: { children: ReactNode }) {
+  const pathname = useRoutePathname();
+  const query = useRouteSearchParams().toString();
+  const url = useMemo(() => ({ pathname, query }), [pathname, query]);
   return (
-    // In development, Next's URL hooks read the app's URL from this context
-    // first, and not the two below. Without it they read those, as in
-    // production.
-    <NavigationPromisesContext.Provider value={null}>
-      <PathnameContext.Provider value={pathname}>
-        <SearchParamsContext.Provider value={searchParams}>
-          {children}
-        </SearchParamsContext.Provider>
-      </PathnameContext.Provider>
-    </NavigationPromisesContext.Provider>
+    <SubtreeUrlContext.Provider value={url}>
+      {children}
+    </SubtreeUrlContext.Provider>
   );
 }
 
@@ -153,28 +147,17 @@ export function ShownOnly({ children }: { children: ReactNode }) {
 /**
  * A page that stays mounted while another page shows. Hidden, it keeps the
  * URL it last showed at, so it does not render for the other page's URL, and
- * showing it again at that URL is a style change, not a new render. Shown, it
- * has the URL at once after `go` (`useUrl`), so a click that changes only the
- * query renders in the same frame.
+ * showing it again at that URL is a style change, not a new render.
  */
 export function KeptPage({ shown, children }: KeptPageProps) {
-  const pathname = useUrlPathname();
-  const query = useUrlQuery();
-  const [kept, setKept] = useState({ pathname, query });
-  if (shown && (kept.pathname !== pathname || kept.query !== query)) {
-    setKept({ pathname, query });
-  }
-  const searchParams = useMemo(
-    () => new URLSearchParams(kept.query),
-    [kept.query]
-  );
+  const held = useHeldUrl(shown, false);
   return (
     <div className={shown ? "contents" : "hidden"}>
-      <KeptUrlProvider pathname={kept.pathname} searchParams={searchParams}>
+      <SubtreeUrlContext.Provider value={held}>
         <KeptPageShownContext.Provider value={shown}>
           {children}
         </KeptPageShownContext.Provider>
-      </KeptUrlProvider>
+      </SubtreeUrlContext.Provider>
     </div>
   );
 }
@@ -192,10 +175,10 @@ export interface CurrentUrlProps {
  * two items it changes, not the whole list.
  */
 export function CurrentUrl({ current, children }: CurrentUrlProps) {
-  const url = useKeptUrl(current);
+  const held = useHeldUrl(current, true);
   return (
-    <KeptUrlProvider pathname={url.pathname} searchParams={url.searchParams}>
+    <SubtreeUrlContext.Provider value={held}>
       {children}
-    </KeptUrlProvider>
+    </SubtreeUrlContext.Provider>
   );
 }
