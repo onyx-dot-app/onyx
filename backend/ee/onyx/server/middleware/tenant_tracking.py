@@ -18,7 +18,10 @@ from ee.onyx.server.tenants.product_gating import (
     is_tenant_gated,
     is_tenant_read_only,
 )
-from onyx.auth.utils import extract_tenant_from_auth_header
+from onyx.auth.utils import (
+    extract_tenant_from_auth_header,
+    workspace_token_from_auth_header,
+)
 from onyx.configs.constants import ANONYMOUS_USER_COOKIE_NAME
 from onyx.db.engine.sql_engine import is_valid_schema_name
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -261,6 +264,13 @@ async def _get_tenant_id_from_request(
 
             except Exception as e:
                 logger.error("Error decoding anonymous user cookie: %s", str(e))
+
+        # The default schema holds no tokens, so a workspace token that
+        # names no workspace cannot authenticate.
+        if not tenant_id and workspace_token_from_auth_header(request) is not None:
+            raise OnyxError(
+                OnyxErrorCode.UNAUTHENTICATED, "This token does not name a workspace."
+            )
 
         logger.debug(
             "Token data not found or expired in Redis, defaulting to POSTGRES_DEFAULT_SCHEMA"
