@@ -141,3 +141,34 @@ test("a match below a table's own scroll view scrolls the table to it", () => {
   expect(table.scrollTop).toBe(720 - 484 + 16);
   container.remove();
 });
+
+test("a match in a table's pinned header row does not scroll the table", () => {
+  const rect = (top: number, bottom: number) =>
+    ({
+      top,
+      bottom,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: bottom - top,
+    }) as DOMRect;
+  const container = document.createElement("div");
+  const scroller = document.createElement("div");
+  scroller.innerHTML = "<table><thead><tr><th>match</th></tr></thead></table>";
+  container.append(scroller);
+  document.body.append(container);
+  Object.defineProperty(scroller, "scrollHeight", { value: 900 });
+  Object.defineProperty(scroller, "clientHeight", { value: 384 });
+  scroller.scrollTop = 200;
+  scroller.getBoundingClientRect = () => rect(100, 484);
+  scroller.querySelector("thead")!.getBoundingClientRect = () => rect(100, 136);
+  container.getBoundingClientRect = () => rect(0, 2000);
+  const range = document.createRange();
+  range.selectNodeContents(scroller.querySelector("th")!);
+  range.getBoundingClientRect = () => rect(108, 128);
+
+  scrollRangeIntoView(container, range, () => {});
+
+  expect(scroller.scrollTop).toBe(200);
+  container.remove();
+});

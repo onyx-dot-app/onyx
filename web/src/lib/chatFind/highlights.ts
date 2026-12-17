@@ -285,8 +285,12 @@ export function scrollRangeIntoView(
         element.scrollLeft += rect.right - box.right + 16;
       }
     }
-    // A long table scrolls inside itself, under its pinned header row.
-    if (element.scrollHeight > element.clientHeight) {
+    // A long table scrolls inside itself, under its pinned header row. A
+    // match in that row is in view already.
+    if (
+      element.scrollHeight > element.clientHeight &&
+      !range.startContainer.parentElement?.closest("thead")
+    ) {
       const rect = range.getBoundingClientRect();
       const box = element.getBoundingClientRect();
       const top =
