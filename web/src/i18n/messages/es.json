@@ -8247,7 +8247,7 @@
         "button": {
           "label": "Añadir proveedor"
         },
-        "gatedTooltip": "Tener varios proveedores de SSO activados está disponible en el plan Business o Enterprise."
+        "gatedTooltip": "Tener varios proveedores de SSO activados está disponible en el plan Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "Copiar el URI de redirección"
@@ -9521,7 +9521,7 @@
           "description": "Cuando está desactivado, todos los endpoints de la puerta de enlace rechazan las solicitudes, los tokens existentes dejan de funcionar y el ámbito de la puerta de enlace se oculta del selector de tokens."
         }
       },
-      "tierTooltip": "LLM Gateway requiere el plan Business o Enterprise.",
+      "tierTooltip": "LLM Gateway requiere el plan Enterprise.",
       "scopeNote": {
         "title": "Cada usuario configura su propio token y los datos de conexión en Configuración → Acceso de terceros → LLM Gateway."
       },
@@ -11645,7 +11645,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business o Enterprise, habla con nosotros",
+          "description": "Enterprise, habla con nosotros",
           "title": "Onyx para tu empresa"
         },
         "compare": {
@@ -14800,10 +14800,6 @@
     "plans": {
       "free": {
         "title": "Plan gratuito"
-      },
-      "business": {
-        "title": "Plan Business",
-        "tooltip": "Esta función solo está disponible en la [versión Business o Enterprise de Onyx](/admin/billing)."
       },
       "enterprise": {
         "title": "Plan Enterprise",

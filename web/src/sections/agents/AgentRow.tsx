@@ -77,7 +77,7 @@ export function AgentRow({
     () => pinnedAgents.some((pinnedAgent) => pinnedAgent.id === agent.id),
     [agent.id, pinnedAgents]
   );
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const shareAgentModal = useCreateModal();
 
   // A failed pin write reverts the pin; say so rather than fail silently.
@@ -136,7 +136,7 @@ export function AgentRow({
           },
         ]
       : []),
-    ...(can(agent, "view_stats") && businessTier
+    ...(can(agent, "view_stats") && enterpriseTier
       ? [
           {
             kind: "action" as const,

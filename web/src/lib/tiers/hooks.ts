@@ -14,8 +14,7 @@ import { useSettings } from "@/lib/settings/hooks";
 /**
  * True when the current tenant's tier is `required` or higher.
  *
- *   useTierAtLeast(Tier.BUSINESS)   // BUSINESS or ENTERPRISE
- *   useTierAtLeast(Tier.ENTERPRISE) // ENTERPRISE only
+ *   useTierAtLeast(Tier.ENTERPRISE)
  *
  * Returns false when the tier is undefined (loading, no license).
  */
@@ -42,16 +41,13 @@ export function usePlans(): Record<Tier, PlanMetadata> {
         tag,
         // The Free plan gates nothing, so it has no tooltip.
         tooltip:
-          tier === Tier.BUSINESS
-            ? markdown(t("business.tooltip"))
-            : tier === Tier.ENTERPRISE
-              ? markdown(t("enterprise.tooltip"))
-              : undefined,
+          tier === Tier.ENTERPRISE
+            ? markdown(t("enterprise.tooltip"))
+            : undefined,
       };
     };
     return {
       [Tier.COMMUNITY]: metadata(Tier.COMMUNITY),
-      [Tier.BUSINESS]: metadata(Tier.BUSINESS),
       [Tier.ENTERPRISE]: metadata(Tier.ENTERPRISE),
     };
   }, [t, badges]);
@@ -72,8 +68,8 @@ const UPGRADE_PLAN_VALUE = "upgrade-plan";
  * "Upgrade Plan" row linking to billing, then the options, disabled, under an
  * "Available for {Plan}" divider. At or above it: the options as they are.
  *
- *   const lockForBusiness = useTierLockedOptions(Tier.BUSINESS);
- *   options={[...everyTier, ...lockForBusiness(businessOnly)]}
+ *   const lockForEnterprise = useTierLockedOptions(Tier.ENTERPRISE);
+ *   options={[...everyTier, ...lockForEnterprise(enterpriseOnly)]}
  */
 export function useTierLockedOptions(
   required: Tier

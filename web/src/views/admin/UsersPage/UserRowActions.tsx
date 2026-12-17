@@ -56,7 +56,7 @@ export default function UserRowActions({
   const [modal, setModal] = useState<Modal | null>(null);
   const actionModal = useCreateModal();
   const [menuOpen, setMenuOpen] = useState(false);
-  // below Business the group editor is empty, so don't offer it
+  // below Enterprise the group editor is empty, so don't offer it
   const canManageGroups = useCanManageGroups();
 
   const openModal = (type: Modal) => {

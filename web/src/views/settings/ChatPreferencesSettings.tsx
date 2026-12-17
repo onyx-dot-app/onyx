@@ -41,7 +41,7 @@ export default function ChatPreferencesSettings() {
   const tInputSelect = useTranslations("common.inputSelect");
   const tModelSelector = useTranslations("chat.modelSelector");
   const { user, updatePreferences, updateUserPersonalization } = useUser();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const searchUiEnabled = useIsSearchModeAvailable();
   const llmManager = useLlmManager();
   const {
@@ -378,7 +378,7 @@ export default function ChatPreferencesSettings() {
           />
         </InputHorizontal>
 
-        {businessTier && (
+        {enterpriseTier && (
           <Tooltip
             tooltip={
               searchUiEnabled

@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Badge, type BadgeProps } from "@opal/components";
-import { SvgOrganization, SvgUsers } from "@opal/icons";
+import { SvgOrganization } from "@opal/icons";
 import type { IconFunctionComponent, RichStr, StatusColor } from "@opal/types";
 import { Tier } from "@/lib/tiers/types";
 
@@ -140,11 +140,10 @@ const PLAN_BADGES: Record<
     color: StatusColor;
     icon: IconFunctionComponent | undefined;
     // The plan's key under `common.plans`; the UI calls COMMUNITY "Free".
-    copyKey: "free" | "business" | "enterprise";
+    copyKey: "free" | "enterprise";
   }
 > = {
   [Tier.COMMUNITY]: { color: "default", icon: undefined, copyKey: "free" },
-  [Tier.BUSINESS]: { color: "success", icon: SvgUsers, copyKey: "business" },
   [Tier.ENTERPRISE]: {
     color: "pending",
     icon: SvgOrganization,
@@ -169,7 +168,6 @@ export function usePlanBadges(): Record<Tier, PlanBadgeTag> {
     };
     return {
       [Tier.COMMUNITY]: badge(Tier.COMMUNITY),
-      [Tier.BUSINESS]: badge(Tier.BUSINESS),
       [Tier.ENTERPRISE]: badge(Tier.ENTERPRISE),
     };
   }, [t]);
