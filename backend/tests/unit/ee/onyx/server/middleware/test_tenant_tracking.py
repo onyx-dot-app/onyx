@@ -300,3 +300,13 @@ async def test_a_read_only_tenant_cannot_run_a_get_that_writes(
     assert status == 403
     assert body is not None
     assert body["error_code"] == "TRIAL_READ_ONLY"
+
+
+def test_the_unsubscribe_link_passes_the_gates() -> None:
+    """Its signed token says whose emails stop, so a lapsed or read-only
+    workspace in the person's session must not block it."""
+    path = "/email/unsubscribe"
+    request = MagicMock(method="POST", url=MagicMock(path=path))
+
+    assert tenant_tracking._is_path_allowed(path) is True
+    assert tenant_tracking._is_refused_when_read_only(request) is False

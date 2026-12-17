@@ -185,10 +185,11 @@ def test_every_trial_email_renders_with_its_fields(email: EmailDefinition) -> No
     assert email.reason.format(recipient=USER.email) in rendered.text
 
 
-def test_the_nudges_say_they_are_trial_emails() -> None:
+def test_the_nudges_are_optional_and_say_they_are_trial_emails() -> None:
     nudges = {"day1_questions", "day3_howto", "day3_craft", "day7_invite"}
 
     for email in TRIAL_EMAILS.emails:
+        assert email.optional is (email.key in nudges)
         assert ("during your trial" in email.reason) is (email.key in nudges)
 
 
