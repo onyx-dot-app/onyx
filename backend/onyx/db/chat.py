@@ -178,16 +178,13 @@ def get_latest_chat_message_id(
     )
 
 
-def get_chat_session_by_id(
+def _chat_session_query(
     chat_session_id: UUID,
     user_id: UUID | None,
-    db_session: Session,
-    include_deleted: bool = False,
+    *,
     is_shared: bool = False,
     eager_load_persona: bool = False,
-    *,
-    for_update: bool = False,
-) -> ChatSession:
+) -> Select[tuple[ChatSession]]:
     stmt = select(ChatSession).where(
         ChatSession.id == chat_session_id, ChatSession.spawned_by_message_id.is_(None)
     )
@@ -219,12 +216,12 @@ def get_chat_session_by_id(
                 or_(ChatSession.user_id == user_id, ChatSession.user_id.is_(None))
             )
 
-    chat_session = (
-        _lock_chat_session(db_session, stmt)
-        if for_update
-        else db_session.execute(stmt).scalar_one_or_none()
-    )
+    return stmt
 
+
+def _require_chat_session(
+    chat_session: ChatSession | None, *, include_deleted: bool = False
+) -> ChatSession:
     if not chat_session:
         raise ValueError("Invalid Chat Session ID provided")
 
@@ -232,6 +229,25 @@ def get_chat_session_by_id(
         raise ValueError("Chat session has been deleted")
 
     return chat_session
+
+
+def get_chat_session_by_id(
+    chat_session_id: UUID,
+    user_id: UUID | None,
+    db_session: Session,
+    include_deleted: bool = False,
+    is_shared: bool = False,
+    eager_load_persona: bool = False,
+) -> ChatSession:
+    stmt = _chat_session_query(
+        chat_session_id,
+        user_id,
+        is_shared=is_shared,
+        eager_load_persona=eager_load_persona,
+    )
+    return _require_chat_session(
+        db_session.execute(stmt).scalar_one_or_none(), include_deleted=include_deleted
+    )
 
 
 def _owned_chat_query(
@@ -766,12 +782,8 @@ def update_chat_session(
     description: str | None = None,
     sharing_status: ChatSessionSharedStatus | None = None,
 ) -> ChatSession:
-    chat_session = get_chat_session_by_id(
-        chat_session_id=chat_session_id,
-        user_id=user_id,
-        db_session=db_session,
-        for_update=True,
-    )
+    stmt = _chat_session_query(chat_session_id, user_id)
+    chat_session = _require_chat_session(_lock_chat_session(db_session, stmt))
 
     # A title is conversation-derived, so a content-free session never stores
     # one. Enforced here rather than at each caller: auto-naming, manual
