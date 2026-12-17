@@ -99,3 +99,10 @@ def test_an_opt_out_creates_the_record_and_keeps_the_first_time() -> None:
     opt_out(USER_ID, NOW + GAP)
 
     assert load_sent_record(USER_ID).opted_out_at == NOW
+
+
+def test_an_optional_email_is_not_claimed_after_an_opt_out() -> None:
+    opt_out(USER_ID, NOW)
+
+    assert not claim(USER_ID, "nudge", NOW, GAP, optional=True)
+    assert claim(USER_ID, "notice", NOW, GAP)
