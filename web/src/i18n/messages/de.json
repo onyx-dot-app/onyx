@@ -15,9 +15,8 @@
     "step": "Nächstes Paket",
     "latest": "Letzte Antwort abspielen",
     "sample": "Beispiel",
-    "seed": "3 Demoprojekte anlegen",
-    "clear": "Leere Demoprojekte löschen",
-    "failed": "Einige Projekte wurden geändert oder konnten nicht aktualisiert werden."
+    "seed": "3 lokale Demoprojekte anlegen",
+    "clear": "Lokale Demoprojekte entfernen"
   },
   "mcpOAuth": {
     "consent": {

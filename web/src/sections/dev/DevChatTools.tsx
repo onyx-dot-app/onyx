@@ -12,24 +12,10 @@ import type { Packet } from "@/app/app/services/streamingModels";
 import { SharedChatContext } from "@/lib/chat/sharedChat";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import { ChatToolsSlot } from "./DevMode";
-import { SampleProjects } from "./SampleProjects";
+import { SampleProjects, useSampleProjects } from "./SampleProjects";
 
 const placement = { turn_index: 0 };
-const sample: Packet[] = [
-  {
-    placement,
-    obj: {
-      type: "message_start",
-      id: "sample",
-      content: "",
-      final_documents: null,
-    },
-  },
-  {
-    placement,
-    obj: {
-      type: "message_delta",
-      content: `## Launch readiness
+const sample = `## Launch readiness
 
 Two tasks remain before **Friday's release**.
 
@@ -45,16 +31,39 @@ Run the final checks locally:
 bun run types:check
 \`\`\`
 
-Once both tasks are complete, share the release notes with the team.`,
+Once both tasks are complete, share the release notes with the team.`;
+function samplePackets(content: string): Packet[] {
+  const packets: Packet[] = [
+    {
+      placement,
+      obj: {
+        type: "message_start",
+        id: "sample",
+        content: "",
+        final_documents: null,
+      },
     },
-  },
-  { placement, obj: { type: "message_end" } },
-  { placement, obj: { type: "stop" } },
-];
+    {
+      placement,
+      obj: {
+        type: "message_delta",
+        content,
+      },
+    },
+    { placement, obj: { type: "message_end" } },
+    { placement, obj: { type: "stop" } },
+  ];
+
+  return replayPackets(packets, packets.length);
+}
 
 // session_loading.py restores the entire answer as one delta. Keep real
 // stream boundaries when available, and subdivide only a saved answer.
-export function replayPackets(packets: Packet[]): Packet[] {
+export function replayPackets(
+  packets: Packet[],
+  restoredPacketCount = 0
+): Packet[] {
+  if (restoredPacketCount !== packets.length) return packets.slice();
   if (packets.filter((p) => p.obj.type === "message_delta").length !== 1)
     return packets.slice();
   return packets.flatMap((packet): Packet[] => {
@@ -106,7 +115,7 @@ function Playback({ agent, packets, onClose }: PlaybackProps) {
                 packetCount={count}
                 nodeId={-1}
                 llmManager={null}
-                chatState={{ agent }}
+                chatState={{ agent, isReplay: true }}
                 hideFooter
                 disableTTS
               />
@@ -173,6 +182,15 @@ interface DevChatToolsProps {
 
 export function DevChatTools({ agent, messages, idle }: DevChatToolsProps) {
   const slot = useContext(ChatToolsSlot);
+  const { selected, select } = useSampleProjects();
+  if (selected)
+    return (
+      <Playback
+        agent={agent}
+        packets={samplePackets(selected)}
+        onClose={() => select("")}
+      />
+    );
   return slot
     ? createPortal(
         <ChatTools agent={agent} messages={messages} idle={idle} />,
@@ -201,14 +219,17 @@ function ChatTools({ agent, messages, idle }: DevChatToolsProps) {
           variant="action"
           disabled={!idle || !last}
           icon={SvgPlay}
-          onClick={() => last && setPackets(replayPackets(last.packets))}
+          onClick={() =>
+            last &&
+            setPackets(replayPackets(last.packets, last.restoredPacketCount))
+          }
         >
           {t("latest")}
         </Button>
         <Button
           size="md"
           prominence="secondary"
-          onClick={() => setPackets(replayPackets(sample))}
+          onClick={() => setPackets(samplePackets(sample))}
         >
           {t("sample")}
         </Button>

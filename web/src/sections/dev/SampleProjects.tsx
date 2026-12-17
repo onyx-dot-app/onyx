@@ -1,97 +1,79 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Section } from "@opal/layouts";
-import { Button, Text } from "@opal/components";
-import { SvgFolderPlus, SvgTrash } from "@opal/icons";
-import { useProjects } from "@/lib/projects/hooks";
-import type { Project } from "@/lib/projects/types";
-import {
-  createProject,
-  deleteProject,
-  getProjectDetails,
-} from "@/lib/projects/svc";
+import { Button, SidebarTab } from "@opal/components";
+import { SvgFolder, SvgFolderPlus, SvgTrash } from "@opal/icons";
 
-const names = ["[Dev] Roadmap", "[Dev] Research", "[Dev] Launch"];
+const Samples = createContext({
+  seeded: false,
+  toggle: () => {},
+  selected: "",
+  select: (_answer: string) => {},
+});
 
-function marker(project: Project) {
-  return `dev-project:${project.user_id}:${project.id}:${project.created_at}`;
-}
-
-function isSample(project: Project) {
+export function SampleProjectsProvider({ children }: { children: ReactNode }) {
+  const [seeded, setSeeded] = useState(false);
+  const [selected, select] = useState("");
+  function toggle() {
+    select("");
+    setSeeded((value) => !value);
+  }
   return (
-    names.includes(project.name) &&
-    localStorage.getItem(marker(project)) === project.name
+    <Samples.Provider value={{ seeded, toggle, selected, select }}>
+      {children}
+    </Samples.Provider>
   );
 }
 
+export function useSampleProjects() {
+  return useContext(Samples);
+}
+
 export function SampleProjects() {
-  const { projects, refreshProjects, isLoading, error } = useProjects();
   const t = useTranslations("devMode");
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [tracked, setTracked] = useState<Project[]>([]);
-
-  useEffect(() => {
-    if (!isLoading && !error) setTracked(projects.filter(isSample));
-  }, [projects, isLoading, error]);
-
-  async function update() {
-    setBusy(true);
-    setFailed(false);
-    try {
-      if (tracked.length) {
-        for (const { id } of tracked) {
-          const { project, files } = await getProjectDetails(id);
-          if (
-            !isSample(project) ||
-            project.instructions ||
-            project.description ||
-            project.chat_sessions.length ||
-            !files ||
-            files.length
-          ) {
-            setFailed(true);
-            continue;
-          }
-          await deleteProject(id);
-          localStorage.removeItem(marker(project));
-        }
-      } else {
-        for (const name of names) {
-          const project = await createProject(name);
-          localStorage.setItem(marker(project), project.name);
-        }
-      }
-    } catch {
-      setFailed(true);
-    } finally {
-      await refreshProjects();
-      setBusy(false);
-    }
-  }
+  const { seeded, toggle } = useSampleProjects();
   return (
-    <Section
-      height="fit"
-      alignItems="stretch"
-      gap={2}
-      padding={[3, 0, 0, 0]}
-      className="border-t border-border-01"
+    <Button
+      width="full"
+      size="md"
+      prominence="secondary"
+      icon={seeded ? SvgTrash : SvgFolderPlus}
+      onClick={toggle}
     >
-      <Button
-        width="full"
-        size="md"
-        prominence="secondary"
-        icon={tracked.length ? SvgTrash : SvgFolderPlus}
-        disabled={busy || isLoading || !!error}
-        onClick={update}
-      >
-        {tracked.length ? t("clear") : t("seed")}
-      </Button>
-      {(failed || error) && (
-        <Text as="p" font="secondary-body">
-          {t("failed")}
-        </Text>
-      )}
-    </Section>
+      {seeded ? t("clear") : t("seed")}
+    </Button>
+  );
+}
+
+// These fixtures stay outside the sortable project list and never receive
+// IDs that a drag, rename or delete action could send to the API.
+const examples = [
+  {
+    name: "[Dev] Roadmap",
+    answer:
+      "## Roadmap\n\n| Milestone | Target |\n| --- | --- |\n| Design review | Monday |\n| Prototype | Wednesday |\n| Release | Friday |",
+  },
+  {
+    name: "[Dev] Research",
+    answer:
+      "## Interview notes\n\n> I want to compare two drafts without losing my place.\n\n**Next steps**\n\n1. Test side-by-side answers.\n2. Check keyboard navigation.\n3. Collect feedback.",
+  },
+  {
+    name: "[Dev] Launch",
+    answer:
+      "## Build checklist\n\nRun the checks before publishing.\n\n```sh\nbun run types:check\nbun run build\n```\n\nThen share the release notes with the team.",
+  },
+];
+
+export function SampleProjectRows() {
+  const { seeded, select } = useSampleProjects();
+  if (!seeded) return null;
+  return (
+    <>
+      {examples.map(({ name, answer }) => (
+        <SidebarTab key={name} icon={SvgFolder} onClick={() => select(answer)}>
+          {name}
+        </SidebarTab>
+      ))}
+    </>
   );
 }

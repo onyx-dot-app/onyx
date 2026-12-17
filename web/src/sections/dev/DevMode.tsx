@@ -8,6 +8,7 @@ import { SvgTerminal, SvgDevKit, SvgX } from "@opal/icons";
 import { usePathname } from "@opal/navigation";
 import { matchAdminRoute } from "@/lib/admin-routes";
 import { Permission } from "@/lib/types";
+import { SampleProjectsProvider } from "./SampleProjects";
 import { UserContext, useUser } from "@/providers/UserProvider";
 
 export const ChatToolsSlot = createContext<HTMLDivElement | null>(null);
@@ -99,7 +100,9 @@ export function DevMode({ children }: { children: ReactNode }) {
 
   return (
     <UserContext.Provider value={context}>
-      <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
+      <SampleProjectsProvider>
+        <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
+      </SampleProjectsProvider>
       {id && (
         <Section
           height="fit"

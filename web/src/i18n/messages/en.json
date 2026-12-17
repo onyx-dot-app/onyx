@@ -15,9 +15,8 @@
     "step": "Next packet",
     "latest": "Replay last answer",
     "sample": "Try sample",
-    "seed": "Seed 3 demo projects",
-    "clear": "Clear empty demo projects",
-    "failed": "Some projects changed or could not be updated."
+    "seed": "Seed 3 local demo projects",
+    "clear": "Clear local demo projects"
   },
   "mcpOAuth": {
     "consent": {

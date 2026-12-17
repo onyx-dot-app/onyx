@@ -11,7 +11,7 @@ const delta = (content: string): Packet => ({
 it("streams a saved answer in pieces without changing its markdown or placement", () => {
   const answer = "12345678901🌎\n\n**Next step**\n\n`code`";
   const packets = [delta(answer), end];
-  const replay = replayPackets(packets);
+  const replay = replayPackets(packets, packets.length);
   expect(replay.length).toBeGreaterThan(2);
   expect(replay[0]).toEqual(delta("12345678901🌎"));
   expect(replay.at(-1)).toBe(end);
@@ -29,4 +29,10 @@ it("takes a snapshot and preserves the original live packet boundaries", () => {
   expect(replay).toEqual(packets);
   packets.pop();
   expect(replay.at(-1)).toBe(end);
+});
+
+it("keeps a live single delta intact even after a restored prefix", () => {
+  const packets = [delta("a single long live delta"), end];
+  expect(replayPackets(packets)).toEqual(packets);
+  expect(replayPackets(packets, 1)).toEqual(packets);
 });

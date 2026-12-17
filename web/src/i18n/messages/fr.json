@@ -15,9 +15,8 @@
     "step": "Paquet suivant",
     "latest": "Revoir la dernière réponse",
     "sample": "Exemple",
-    "seed": "Créer 3 projets de test",
-    "clear": "Supprimer les projets de test vides",
-    "failed": "Certains projets ont changé ou la mise à jour a échoué."
+    "seed": "Créer 3 projets de test locaux",
+    "clear": "Effacer les projets de test locaux"
   },
   "mcpOAuth": {
     "consent": {

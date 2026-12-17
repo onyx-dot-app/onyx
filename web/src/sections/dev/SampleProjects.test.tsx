@@ -1,45 +1,40 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
-import { SampleProjects } from "./SampleProjects";
+import {
+  SampleProjects,
+  SampleProjectsProvider,
+  SampleProjectRows,
+} from "./SampleProjects";
 
-it("deletes only empty projects that this browser seeded and the user left unchanged", async () => {
+it("keeps a single local batch across panel toggles without storage or API access", async () => {
   const user = setupUser();
-  const projects = ["Roadmap", "Research", "Launch", "Roadmap"].map(
-    (label, id) => ({
-      id,
-      user_id: "owner",
-      name: "[Dev] " + label,
-      created_at: "today",
-      chat_sessions: [],
-    })
+  const fetchMock = mockFetch({});
+  const storage = jest
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation(() => {
+      throw new Error("blocked");
+    });
+  const panel = (open: boolean) => (
+    <SampleProjectsProvider>
+      {open && <SampleProjects />}
+      <SampleProjectRows />
+    </SampleProjectsProvider>
   );
-  const list = "/api/user/projects";
-  const fetchMock = mockFetch({
-    [list]: projects,
-    [list + "/0/details"]: { project: projects[0], files: [] },
-    [list + "/1/details"]: { project: projects[1], files: [{ id: 1 }] },
-    [list + "/2/details"]: {
-      project: { ...projects[2], chat_sessions: [{ id: 2 }] },
-      files: [],
-    },
-    ["DELETE " + list + "/0"]: null,
-  });
-  for (const project of projects.slice(0, 3))
-    localStorage.setItem(`dev-project:owner:${project.id}:today`, project.name);
   try {
-    render(<SampleProjects />);
+    const view = render(panel(true));
     await user.click(
-      await screen.findByRole("button", { name: "Clear empty demo projects" })
+      screen.getByRole("button", { name: "Seed 3 local demo projects" })
     );
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(list + "/2/details")
+    view.rerender(panel(false));
+    expect(screen.getAllByText(/^\[Dev\]/)).toHaveLength(3);
+    view.rerender(panel(true));
+    await user.click(
+      screen.getByRole("button", { name: "Clear local demo projects" })
     );
-    expect(
-      fetchMock.mock.calls.filter(([, options]) => options?.method === "DELETE")
-    ).toEqual([[list + "/0", { method: "DELETE" }]]);
-    expect(localStorage.getItem("dev-project:owner:0:today")).toBeNull();
+    expect(screen.queryByText(/^\[Dev\]/)).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   } finally {
+    storage.mockRestore();
     fetchMock.mockRestore();
-    localStorage.clear();
   }
 });
