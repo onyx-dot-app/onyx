@@ -11,7 +11,7 @@ import {
 } from "react";
 import type { Route } from "next";
 import {
-  ReadonlyURLSearchParams,
+  type ReadonlyURLSearchParams,
   usePathname as useNextPathname,
   useRouter,
   useSearchParams as useNextSearchParams,
@@ -184,8 +184,12 @@ export function useQuery(): string {
  * gives the same object. */
 export function useSearchParams(): ReadonlyURLSearchParams {
   const query = useQuery();
+  // Not Next's class: the desktop app and the tests replace `next/navigation`
+  // with a module that has the type alone.
+  // SAFETY: Next's class is `URLSearchParams` whose writers throw, and the
+  // type has no writer that a caller can use.
   return useMemo(
-    () => new ReadonlyURLSearchParams(new URLSearchParams(query)),
+    () => new URLSearchParams(query) as ReadonlyURLSearchParams,
     [query]
   );
 }
