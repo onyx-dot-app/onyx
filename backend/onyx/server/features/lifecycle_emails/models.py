@@ -12,7 +12,14 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from onyx.db.models import User
-from onyx.server.features.email_layout.blocks import Block, Chip, Chips, Link, Paragraph
+from onyx.server.features.email_layout.blocks import (
+    Block,
+    Chip,
+    Chips,
+    Link,
+    Paragraph,
+    literal,
+)
 from onyx.server.features.email_layout.layout import render_email
 from onyx.server.features.email_layout.models import Branding, Footer, RenderedEmail
 
@@ -73,11 +80,6 @@ class DataBlock(BaseModel, ABC):
     def resolve(self, db_session: Session, user: User) -> tuple[Block, ...]: ...
 
 
-def _literal(text: str) -> str:
-    """Keeps braces in data from reading as placeholders."""
-    return text.replace("{", "{{").replace("}", "}}")
-
-
 class PromptLinks(DataBlock):
     """``intro``, then one link per prompt that ``source`` returns, or one
     stack of chips, each opening a chat with the prompt filled in, then
@@ -93,7 +95,7 @@ class PromptLinks(DataBlock):
         if not prompts:
             return ()
         links = [
-            (_literal(prompt), f"/app?user-prompt={quote(prompt, safe='')}")
+            (literal(prompt), f"/app?user-prompt={quote(prompt, safe='')}")
             for prompt in prompts
         ]
         choices: tuple[Block, ...] = (

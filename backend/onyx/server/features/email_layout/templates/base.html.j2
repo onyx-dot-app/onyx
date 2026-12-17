@@ -14,10 +14,10 @@ font-family: {{ font }}; font-size: {{ t[preset].size }}px; line-height: {{ t[pr
     {{ background }}.btn { background: {{ d.button }} !important; }
     {{ background }}.chip { background: {{ d.chip }} !important; border-color: {{ d.border }} !important; }
     {{ text }}.h1, {{ text }}.name { color: {{ d.heading }} !important; }
-    {{ text }}.p, {{ text }}.chip a { color: {{ d.body }} !important; }
+    {{ text }}.p, {{ text }}.chip a, {{ text }}.fact { color: {{ d.body }} !important; }
     {{ text }}.link { color: {{ d.link }} !important; }
     {{ text }}.btn a { color: {{ d.button_text }} !important; }
-    {{ text }}.muted, {{ text }}.muted a, {{ text }}.note { color: {{ d.muted }} !important; }
+    {{ text }}.muted, {{ text }}.muted a, {{ text }}.note, {{ text }}.fact-label { color: {{ d.muted }} !important; }
 {%- endmacro %}
 <!DOCTYPE html>
 <html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -46,6 +46,8 @@ font-family: {{ font }}; font-size: {{ t[preset].size }}px; line-height: {{ t[pr
   .chip { border-radius: 12px; background: {{ c.chip }}; border: 1px solid {{ c.border }}; }
   .chip a { display: block; padding: 9px 16px; {{ type("main-ui-body") }} color: {{ c.body }}; text-decoration: none; }
   .note { margin: 4px 0 0; {{ type("main-ui-muted") }} color: {{ c.muted }}; }
+  .fact-label { padding: 0 16px 4px 0; vertical-align: top; {{ type("main-ui-body") }} color: {{ c.muted }}; }
+  .fact { padding: 0 0 4px; {{ type("main-ui-body") }} color: {{ c.body }}; word-break: break-word; }
   .muted { margin: 0; {{ type("secondary-body") }} color: {{ c.muted }}; }
   .muted + .muted { margin-top: 8px; }
   .muted a { color: {{ c.muted }}; text-decoration: underline; }
