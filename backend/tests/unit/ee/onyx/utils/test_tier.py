@@ -137,10 +137,10 @@ class TestTierFromLicenseMetadata:
         assert tier_from_license_metadata(m) == expected_tier
 
 
-class TestRequireBusinessTierForSyncAccess:
-    """`require_business_tier_for_sync_access` is called from
+class TestRequireEnterpriseTierForSyncAccess:
+    """`require_enterprise_tier_for_sync_access` is called from
     `add_credential_to_connector` when a cc-pair is being created with
-    `access_type=SYNC`. Below BUSINESS must raise FEATURE_NOT_AVAILABLE;
+    `access_type=SYNC`. Below ENTERPRISE must raise FEATURE_NOT_AVAILABLE;
     non-SYNC access types are unconditional pass-through.
     """
 
@@ -153,91 +153,70 @@ class TestRequireBusinessTierForSyncAccess:
     def test_non_sync_access_passes_without_checking_tier(
         self, mock_get_tier: MagicMock, access_type: AccessType
     ) -> None:
-        from ee.onyx.utils.tier import require_business_tier_for_sync_access
+        from ee.onyx.utils.tier import require_enterprise_tier_for_sync_access
 
-        require_business_tier_for_sync_access(access_type)
+        require_enterprise_tier_for_sync_access(access_type)
         mock_get_tier.assert_not_called()
 
     @patch("ee.onyx.utils.tier.get_tier")
     def test_sync_at_community_raises_feature_not_available(
         self, mock_get_tier: MagicMock
     ) -> None:
-        from ee.onyx.utils.tier import require_business_tier_for_sync_access
+        from ee.onyx.utils.tier import require_enterprise_tier_for_sync_access
 
         mock_get_tier.return_value = Tier.COMMUNITY
         with pytest.raises(OnyxError) as exc_info:
-            require_business_tier_for_sync_access(AccessType.SYNC)
+            require_enterprise_tier_for_sync_access(AccessType.SYNC)
         assert exc_info.value.error_code == OnyxErrorCode.FEATURE_NOT_AVAILABLE
 
-    @pytest.mark.parametrize(
-        "tier",
-        [Tier.BUSINESS, Tier.ENTERPRISE],
-        ids=["business", "enterprise"],
-    )
     @patch("ee.onyx.utils.tier.get_tier")
-    def test_sync_at_business_or_enterprise_passes(
-        self, mock_get_tier: MagicMock, tier: Tier
-    ) -> None:
-        from ee.onyx.utils.tier import require_business_tier_for_sync_access
+    def test_sync_at_enterprise_passes(self, mock_get_tier: MagicMock) -> None:
+        from ee.onyx.utils.tier import require_enterprise_tier_for_sync_access
 
-        mock_get_tier.return_value = tier
-        require_business_tier_for_sync_access(AccessType.SYNC)
+        mock_get_tier.return_value = Tier.ENTERPRISE
+        require_enterprise_tier_for_sync_access(AccessType.SYNC)
 
 
-class TestRequireBusinessTierForMultiSSO:
-    """Below BUSINESS raises FEATURE_NOT_AVAILABLE."""
+class TestRequireEnterpriseTierForMultiSSO:
+    """Below ENTERPRISE raises FEATURE_NOT_AVAILABLE."""
 
     @patch("ee.onyx.utils.tier.get_tier")
-    def test_below_business_raises(self, mock_get_tier: MagicMock) -> None:
-        from ee.onyx.utils.tier import require_business_tier_for_multi_sso
+    def test_below_enterprise_raises(self, mock_get_tier: MagicMock) -> None:
+        from ee.onyx.utils.tier import require_enterprise_tier_for_multi_sso
 
         mock_get_tier.return_value = Tier.COMMUNITY
         with pytest.raises(OnyxError) as exc_info:
-            require_business_tier_for_multi_sso()
+            require_enterprise_tier_for_multi_sso()
         assert exc_info.value.error_code == OnyxErrorCode.FEATURE_NOT_AVAILABLE
 
-    @pytest.mark.parametrize(
-        "tier",
-        [Tier.BUSINESS, Tier.ENTERPRISE],
-        ids=["business", "enterprise"],
-    )
     @patch("ee.onyx.utils.tier.get_tier")
-    def test_business_or_above_passes(
-        self, mock_get_tier: MagicMock, tier: Tier
-    ) -> None:
-        from ee.onyx.utils.tier import require_business_tier_for_multi_sso
+    def test_enterprise_passes(self, mock_get_tier: MagicMock) -> None:
+        from ee.onyx.utils.tier import require_enterprise_tier_for_multi_sso
 
-        mock_get_tier.return_value = tier
-        require_business_tier_for_multi_sso()
+        mock_get_tier.return_value = Tier.ENTERPRISE
+        require_enterprise_tier_for_multi_sso()
 
 
-class TestRequireBusinessTierForConnectorGroupRestrictions:
+class TestRequireEnterpriseTierForConnectorGroupRestrictions:
     @patch("ee.onyx.utils.tier.get_tier")
-    def test_below_business_raises(self, mock_get_tier: MagicMock) -> None:
+    def test_below_enterprise_raises(self, mock_get_tier: MagicMock) -> None:
         from ee.onyx.utils.tier import (
-            require_business_tier_for_connector_group_restrictions,
+            require_enterprise_tier_for_connector_group_restrictions,
         )
 
         mock_get_tier.return_value = Tier.COMMUNITY
         with pytest.raises(OnyxError) as exc_info:
-            require_business_tier_for_connector_group_restrictions()
+            require_enterprise_tier_for_connector_group_restrictions()
         assert exc_info.value.error_code == OnyxErrorCode.FEATURE_NOT_AVAILABLE
 
-    @pytest.mark.parametrize(
-        "tier",
-        [Tier.BUSINESS, Tier.ENTERPRISE],
-        ids=["business", "enterprise"],
-    )
     @patch("ee.onyx.utils.tier.get_tier")
-    def test_business_or_above_passes(
-        self, mock_get_tier: MagicMock, tier: Tier
-    ) -> None:
+    def test_enterprise_passes(self, mock_get_tier: MagicMock) -> None:
         from ee.onyx.utils.tier import (
-            require_business_tier_for_connector_group_restrictions,
+            require_enterprise_tier_for_connector_group_restrictions,
         )
 
-        mock_get_tier.return_value = tier
-        require_business_tier_for_connector_group_restrictions()
+        mock_get_tier.return_value = Tier.ENTERPRISE
+        require_enterprise_tier_for_connector_group_restrictions()
 
 
 @patch("ee.onyx.utils.tier.MULTI_TENANT", True)

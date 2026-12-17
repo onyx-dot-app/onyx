@@ -542,11 +542,10 @@ def test_audit_settings_default_to_the_categories_written_before() -> None:
     assert effective.audit_include_query_text is False
 
 
-@pytest.mark.parametrize("tier", [Tier.BUSINESS, Tier.COMMUNITY])
 def test_put_rejects_audit_settings_below_enterprise(
-    monkeypatch: pytest.MonkeyPatch, tier: Tier
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(security_api, "get_current_tier", lambda: tier)
+    monkeypatch.setattr(security_api, "get_current_tier", lambda: Tier.COMMUNITY)
 
     with pytest.raises(OnyxError) as exc_info:
         _put({"audit_include_query_text": True})

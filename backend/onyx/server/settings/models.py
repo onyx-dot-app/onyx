@@ -46,7 +46,6 @@ class ApplicationStatus(str, Enum):
 
 class Tier(str, Enum):
     COMMUNITY = "community"
-    BUSINESS = "business"
     ENTERPRISE = "enterprise"
 
 

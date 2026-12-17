@@ -122,17 +122,17 @@ admin_router = APIRouter(
 )
 
 
-def _require_business_tier_for_additional_enabled_provider(
+def _require_enterprise_tier_for_additional_enabled_provider(
     db_session: Session, exclude_provider_id: int | None = None
 ) -> None:
-    """Enabling providers beyond the first requires Business or above. One
+    """Enabling providers beyond the first requires Enterprise. One
     enabled provider works at every tier, so single-provider setup stays
     free."""
     enabled = fetch_sso_providers(db_session, enabled_only=True)
     if any(provider.id != exclude_provider_id for provider in enabled):
         fetch_ee_implementation_or_noop(
             "onyx.utils.tier",
-            "require_business_tier_for_multi_sso",
+            "require_enterprise_tier_for_multi_sso",
             noop_return_value=None,
         )()
 
@@ -221,7 +221,7 @@ def create_sso_provider_endpoint(
     _validate_cloud_email_domains(request.allowed_email_domains)
     # New providers are created enabled, so an existing enabled provider
     # makes this a multi-SSO create.
-    _require_business_tier_for_additional_enabled_provider(db_session)
+    _require_enterprise_tier_for_additional_enabled_provider(db_session)
     # Arm before the create commits, so a failed arm leaves no provider behind.
     armed = not fetch_sso_providers(db_session, enabled_only=False)
     if armed:
@@ -295,7 +295,7 @@ def set_sso_provider_enabled_endpoint(
         # Catches a row stored before the bound existed, which the write paths
         # never revisit.
         _validate_cloud_email_domains(provider_to_toggle.allowed_email_domains)
-        _require_business_tier_for_additional_enabled_provider(
+        _require_enterprise_tier_for_additional_enabled_provider(
             db_session, exclude_provider_id=provider_id
         )
         provider = set_sso_provider_enabled(
