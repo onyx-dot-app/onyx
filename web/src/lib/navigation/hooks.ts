@@ -380,8 +380,16 @@ export function useAppPosition(): AppPosition {
  * later would move the page after it shows.
  */
 export function useShownAppPosition(): AppPosition {
-  const pathname = useUrlPathname();
+  const urlPathname = useUrlPathname();
   const query = useUrlQuery();
-  const searchParams = useMemo(() => new URLSearchParams(query), [query]);
-  return usePositionAt(pathname, searchParams);
+  const urlSearchParams = useMemo(() => new URLSearchParams(query), [query]);
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // A URL outside /app names no position: the app's chrome is on its way out,
+  // and keeps the position it has until then.
+  const inApp = urlPathname === "/app" || urlPathname.startsWith("/app/");
+  return usePositionAt(
+    inApp ? urlPathname : pathname,
+    inApp ? urlSearchParams : searchParams
+  );
 }

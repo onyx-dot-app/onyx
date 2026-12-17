@@ -140,6 +140,9 @@ interface HeaderProps {
 function Header({ titleSlotRef }: HeaderProps) {
   const t = useTranslations("chat.appChrome");
   const appPosition = useShownAppPosition();
+  // The URL names a page outside /app, such as the admin panel, whose loader
+  // shows now: a chat's header over it would move that page when it goes.
+  const leavesApp = !useUrlPathname().startsWith(CHAT_PATH);
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
@@ -246,12 +249,13 @@ function Header({ titleSlotRef }: HeaderProps) {
         )}
       </shareModal.Provider>
 
-      {(appPosition.isChat() ||
+      {(((appPosition.isChat() ||
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
+        appPosition.isSharedChat()) &&
+        !leavesApp) ||
         isMobile ||
-        appPosition.isSharedChat() ||
         hasHeaderEnd) && (
         <RootLayout.Header>
           <div
