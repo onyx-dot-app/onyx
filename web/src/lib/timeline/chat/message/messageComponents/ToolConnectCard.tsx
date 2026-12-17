@@ -30,7 +30,7 @@ import {
 import { integrationHref } from "@/lib/customize/paths";
 import { signsInAgain } from "@/lib/integrations/connect";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { withChatAccess } from "@/lib/integrations/chat";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -209,42 +209,31 @@ export default function ToolConnectCard({
 
 function useOffer(request: ToolQuestionRequest, requester?: string) {
   const tCard = useTranslations("common.approvalCard");
-  const tQuestion = useTranslations("chat.messages.toolQuestion");
   const { mutate } = useSWRConfig();
-  const sendAnswers = useToolQuestionAnswers(request.question_request_id);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const sending = useRef(false);
+  const { sendAnswers, submitting, error } = useToolQuestionAnswers(
+    request.question_request_id
+  );
   async function answer(label: string) {
     const question = request.questions[0];
-    if (!question || sending.current) return;
-    sending.current = true;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const sessionId = useChatSessionStore.getState().currentSessionId;
-      const answered = await sendAnswers([
-        {
-          question_id: question.id,
-          option_labels: [label],
-          user_note: null,
-        },
-      ]);
-      const target = question.browser_switch;
-      if (answered && sessionId && target && label === SWITCH_LABEL) {
-        // A failed preference save must not undo the switch on the next send.
-        dropUnsavedChrome(
-          sessionId,
-          target === "chrome" ? "sandbox" : "chrome"
-        );
-        void mutate(SWR_KEYS.chatChromeBrowser(sessionId));
-      }
-    } catch (cause) {
-      console.error("Failed to answer the offer:", cause);
-      setError(fetchErrorDetail(cause) ?? tQuestion("submitError"));
-    } finally {
-      sending.current = false;
-      setSubmitting(false);
+    if (!question) return;
+    const sessionId = useChatSessionStore.getState().currentSessionId;
+    const result = await sendAnswers([
+      {
+        question_id: question.id,
+        option_labels: [label],
+        user_note: null,
+      },
+    ]);
+    const target = question.browser_switch;
+    if (
+      result === "answered" &&
+      sessionId &&
+      target &&
+      label === SWITCH_LABEL
+    ) {
+      // A failed preference save must not undo the switch on the next send.
+      dropUnsavedChrome(sessionId, target === "chrome" ? "sandbox" : "chrome");
+      void mutate(SWR_KEYS.chatChromeBrowser(sessionId));
     }
   }
 

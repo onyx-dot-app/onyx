@@ -534,38 +534,62 @@ export function useToolApprovalDecision(
 
 /** Sends a card's answers to a question request and follows the response
  * that they continue. A request that no longer waits shows as closed. */
-export function useToolQuestionAnswers(
-  questionRequestId: string
-): (answers: ToolQuestionAnswer[] | "decline") => Promise<boolean> {
+export function useToolQuestionAnswers(questionRequestId: string) {
   const follow = useFollowUserInput();
-  return useCallback(
-    async (answers: ToolQuestionAnswer[] | "decline") => {
-      const { recordAnswer } = useToolRequestUi.getState();
-      const sessionId = useChatSessionStore.getState().currentSessionId;
-      let continuation: CurrentStreamInfo | null | undefined;
-      try {
-        const response = await postQuestionAnswers(
-          questionRequestId,
-          answers === "decline" ? { decline: true } : { answers }
-        );
-        continuation = response.continuation;
-        recordAnswer(
-          questionRequestId,
-          answers === "decline"
-            ? { kind: "declined" }
-            : { kind: "answered", answers, message: null }
-        );
-      } catch (cause) {
-        if (!isClosedRequestError(cause)) throw cause;
-        recordAnswer(questionRequestId, { kind: "closed" });
-        if (sessionId !== null) await follow.refused(sessionId);
-        return false;
-      }
-      if (sessionId !== null) await follow.continued(sessionId, continuation);
-      return true;
-    },
-    [questionRequestId, follow]
+  const t = useTranslations("chat.messages.toolQuestion");
+  const submitting = useToolRequestUi((state) =>
+    state.submittingQuestions.has(questionRequestId)
   );
+  const error = useToolRequestUi(
+    (state) => state.questionErrors.get(questionRequestId) ?? null
+  );
+
+  async function post(answers: ToolQuestionAnswer[] | "decline") {
+    const { recordAnswer } = useToolRequestUi.getState();
+    const sessionId = useChatSessionStore.getState().currentSessionId;
+    let continuation: CurrentStreamInfo | null | undefined;
+    try {
+      const response = await postQuestionAnswers(
+        questionRequestId,
+        answers === "decline" ? { decline: true } : { answers }
+      );
+      continuation = response.continuation;
+      recordAnswer(
+        questionRequestId,
+        answers === "decline"
+          ? { kind: "declined" }
+          : { kind: "answered", answers, message: null }
+      );
+    } catch (cause) {
+      if (!isClosedRequestError(cause)) throw cause;
+      recordAnswer(questionRequestId, { kind: "closed" });
+      if (sessionId !== null) await follow.refused(sessionId);
+      return "closed";
+    }
+    if (sessionId !== null) await follow.continued(sessionId, continuation);
+    return "answered";
+  }
+
+  // The dock can unmount and restore the card while its answer is in flight.
+  async function sendAnswers(answers: ToolQuestionAnswer[] | "decline") {
+    const ui = useToolRequestUi.getState();
+    if (ui.submittingQuestions.has(questionRequestId)) return;
+    ui.setQuestionSubmitting(questionRequestId, true);
+    ui.setQuestionError(questionRequestId, null);
+    try {
+      return await post(answers);
+    } catch (cause) {
+      console.error("Failed to submit answers:", cause);
+      ui.setQuestionError(
+        questionRequestId,
+        fetchErrorDetail(cause) ?? t("submitError")
+      );
+      return "failed";
+    } finally {
+      ui.setQuestionSubmitting(questionRequestId, false);
+    }
+  }
+  return { submitting, error, sendAnswers };
 }
 
 /**

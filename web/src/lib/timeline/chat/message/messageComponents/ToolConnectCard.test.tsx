@@ -72,6 +72,10 @@ jest.mock("swr", () => ({
 
 let fetchSpy: jest.SpyInstance;
 beforeEach(() => {
+  useToolRequestUi.setState({
+    submittingQuestions: new Set(),
+    questionErrors: new Map(),
+  });
   mockIntegrations.current = [makeMemberIntegration()];
   mockRead.current = async () => mockIntegrations.current;
   useChatSessionStore.setState({
@@ -384,17 +388,22 @@ test("a failed switch preserves the choice and allows a single retry", async () 
       status: 400,
     })
   );
-  renderCard("chrome");
-  const button = screen.getByRole("button", { name: "Switch and continue" });
-  await user.click(button);
+  const button = () =>
+    screen.getByRole("button", { name: "Switch and continue" });
+  const first = renderCard("chrome");
+  await user.click(button());
+  first.unmount();
+  const retry = renderCard("chrome");
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Chrome disconnected"
   );
   expect(unsavedChrome("session")).toBe("sandbox");
   const { promise, resolve } = Promise.withResolvers<Response>();
   fetchSpy.mockReturnValueOnce(promise);
-  await user.click(button);
-  expect(button).toBeDisabled();
+  await user.click(button());
+  retry.unmount();
+  renderCard("chrome");
+  expect(button()).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Not now" }));
   resolve(new Response(JSON.stringify({ continuation: null })));
   await waitFor(() => expect(unsavedChrome("session")).toBeNull());
