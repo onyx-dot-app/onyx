@@ -172,6 +172,8 @@ export default function ProjectContextPanel({
             }
           }}
           divider
+          // The page's own space is above the panel.
+          topSpace={false}
         />
         <div className="flex flex-col gap-6 px-4 pt-6">
           <ContentAction
