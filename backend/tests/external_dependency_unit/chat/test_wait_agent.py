@@ -31,6 +31,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import get_selected_branch
 from onyx.db.chat_inputs import (
     agent_waits,
+    has_unread_agent_result,
     read_chat_inbox,
     withdraw_agent_result__no_commit,
 )
@@ -838,3 +839,24 @@ def test_a_claude_root_that_ends_empty_waits_for_its_agent(
         for message in workers.root_requests[-1].messages
         if isinstance(message, AssistantMessage)
     )
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_an_agent_result_is_unread_until_a_step_reads_it_or_an_interrupt(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What lets a root end its response empty to wait: the response's agents
+    have a result that no step has read."""
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, wait=False)
+    _start(chat, owner, workers, monkeypatch)
+    [answer] = _root_answers(db_session, chat.id)
+    assert has_unread_agent_result(db_session, chat.id, answer.id)
+    _interrupt(db_session, chat, "alpha")
+    assert has_unread_agent_result(db_session, chat.id, answer.id)
+    _finish(db_session, chat, workers, "beta")
+    _settled(db_session, chat.id, 2)
+    db_session.expire_all()
+    assert not has_unread_agent_result(db_session, chat.id, answer.id)

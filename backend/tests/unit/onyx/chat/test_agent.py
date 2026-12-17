@@ -17,8 +17,6 @@ from onyx.agents.models import (
     AgentState,
     AgentStep,
     ExecutionStatus,
-    InputMessageMetadata,
-    InputSource,
     RunState,
     RunStatus,
     StepInput,
@@ -86,7 +84,6 @@ from onyx.server.query_and_chat.streaming_models import (
     OverallStop,
     Packet,
 )
-from onyx.tools.constants import AGENT_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import CapabilityEntry, ToolContext
 from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
@@ -1568,60 +1565,27 @@ def test_resumed_run_adds_only_new_documents_after_whole_list_steps() -> None:
     )
 
 
-@pytest.mark.parametrize("case", ["started", "start_failed", "result_read", "refused"])
-def test_a_root_ends_empty_to_wait_only_while_its_agent_has_no_read_result(
-    case: str,
+@pytest.mark.parametrize(
+    ("unread_result", "stop_reason", "waits"),
+    [(True, None, True), (False, None, False), (True, "content_filter", False)],
+    ids=["unread_result", "no_unread_result", "refused"],
+)
+def test_a_root_ends_empty_to_wait_only_for_an_unread_agent_result(
+    unread_result: bool, stop_reason: str | None, waits: bool
 ) -> None:
-    """An empty ending waits for an agent that the response started, also
-    after the run resumes from its saved state. A failed start, a result that
-    a step already read, or a refusal leaves an empty answer."""
+    """An empty reply ends the response to wait while an agent that the
+    response started has an unread result. Without one, or after a refusal,
+    it stays an empty answer."""
     _, feature = chat_agent(ScriptedLLM([]), [EchoTool()])
-    spawn = AssistantMessage(
-        content=[ToolCall(id="spawn", name=AGENT_TOOL_NAME, arguments={})]
-    )
-    started = ToolResultMessage(
-        tool_call_id="spawn",
-        tool_name=AGENT_TOOL_NAME,
-        content="Started",
-        is_error=case == "start_failed",
-    )
-    feature._after_step(
-        StepResult(
-            step=AgentStep(index=0, limit=3),
-            message=spawn,
-            tool_results=(started,),
-            options=GenerationOptions(),
-        )
-    )
-    _, resumed = chat_agent(ScriptedLLM([]), [EchoTool()])
-    resumed.restore_state(feature.capture_state().model_dump(mode="json"))
-    if case == "result_read":
-        resumed._prepare_step(
-            StepInput(
-                history=(),
-                input_messages=(UserMessage(content="Ask an agent"),),
-                messages=(spawn, started),
-                step=AgentStep(index=1, limit=3),
-                received_inputs=(
-                    UserMessage(
-                        content="<agent_notification>done</agent_notification>",
-                        metadata=InputMessageMetadata(
-                            source=InputSource.AGENT_RESULT, source_run_id="7"
-                        ),
-                    ),
-                ),
-            )
-        )
+    feature._has_unread_agent_result = lambda: unread_result
     empty = StepResult(
         step=AgentStep(index=1, limit=3),
-        message=AssistantMessage(
-            content=[], stop_reason="content_filter" if case == "refused" else None
-        ),
+        message=AssistantMessage(content=[], stop_reason=stop_reason),
         tool_results=(),
         options=GenerationOptions(),
     )
-    if case == "started":
-        assert resumed._after_step(empty) is False
+    if waits:
+        assert feature._after_step(empty) is False
     else:
         with pytest.raises(EmptyLLMResponseError):
-            resumed._after_step(empty)
+            feature._after_step(empty)

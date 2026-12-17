@@ -60,6 +60,8 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, new_or_changed
+from onyx.db.chat_inputs import has_unread_agent_result
+from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -156,7 +158,6 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
 )
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_SHAPES,
-    AGENT_START_TOOL_NAMES,
     SPAWN_TOOL_NAMES,
     WAIT_AGENT_TOOL_NAMES,
 )
@@ -215,6 +216,13 @@ def _names(tool_name: str) -> frozenset[str]:
         (names for names in _SHAPED_TOOL_NAMES if tool_name in names),
         frozenset({tool_name}),
     )
+
+
+def _has_unread_agent_result(
+    tenant_id: str, chat_session_id: UUID, response_id: int
+) -> bool:
+    with get_session_with_tenant(tenant_id=tenant_id) as session:
+        return has_unread_agent_result(session, chat_session_id, response_id)
 
 
 class ChatFeature(AgentFeature):
@@ -385,11 +393,6 @@ class ChatFeature(AgentFeature):
         self._stop_hook_active = False
         # The reason a Stop hook gave, for the next step's input.
         self._stop_hook_reason: str | None = None
-        # Agent runs that this root started and whose results it has not read.
-        # While any are left, a reply with no text ends the response to wait for
-        # them: their results start the next one. Failed starts don't count.
-        self._unread_agent_runs = 0
-        self._is_subagent = is_subagent
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -475,11 +478,18 @@ class ChatFeature(AgentFeature):
                     if definition is None or definition.offers(_names(tool.name))
                 ),
             ]
+        # A root can end its response with no text to wait for its agents.
+        # Only a root has the question tool, which names the response.
+        self._has_unread_agent_result: Callable[[], bool] | None = None
         if question_tool is not None and not is_subagent:
-            self.application_tools = [
-                *self.application_tools,
-                question_tool(QUESTION_SHAPES[tool_family]),
-            ]
+            asks = question_tool(QUESTION_SHAPES[tool_family])
+            self.application_tools = [*self.application_tools, asks]
+            self._has_unread_agent_result = partial(
+                _has_unread_agent_result,
+                asks.tenant_id,
+                asks.chat_session_id,
+                asks.response_id,
+            )
         # The PreToolUse plugin hooks also cover the tools added here, and
         # the agents that this turn restores get them too.
         self.attach_tool_hooks = attach_tool_hooks
@@ -754,7 +764,6 @@ class ChatFeature(AgentFeature):
             gathered_documents=list(self.gathered_documents.values()),
             chat_files=[SavedChatFile.capture(file) for file in self.chat_files],
             has_called_search_tool=self.has_called_search_tool,
-            unread_agent_runs=self._unread_agent_runs,
             search_context=self.search_context,
             code_cells=self.code_cells.saved() if self.code_cells is not None else [],
             agent_type=None if self.definition is None else self.definition.address,
@@ -771,7 +780,6 @@ class ChatFeature(AgentFeature):
         }
         self.chat_files = [file.restore() for file in saved.chat_files]
         self.has_called_search_tool = saved.has_called_search_tool
-        self._unread_agent_runs = saved.unread_agent_runs
         if self.code_cells is not None:
             self.code_cells.restore(saved.code_cells)
 
@@ -821,16 +829,6 @@ class ChatFeature(AgentFeature):
 
     def _prepare_step(self, state: StepInput) -> PreparedStep:
         previous = state.previous
-        self._unread_agent_runs = max(
-            0,
-            self._unread_agent_runs
-            - sum(
-                1
-                for message in state.received_inputs
-                if isinstance(message.metadata, InputMessageMetadata)
-                and message.metadata.source == InputSource.AGENT_RESULT
-            ),
-        )
         if previous is None:
             if self.code_cells is not None:
                 self.code_cells.reopen()
@@ -1041,25 +1039,20 @@ class ChatFeature(AgentFeature):
         )
 
     def _after_step(self, result: StepResult) -> bool:
-        parts = [
-            part for item in result.tool_results for part in tool_result_parts(item)
-        ]
-        self.search_context = update_search_context(self.search_context, parts)
+        self.search_context = update_search_context(
+            self.search_context,
+            [part for item in result.tool_results for part in tool_result_parts(item)],
+        )
         self._update_tool_context(result.tool_results)
         tool_files = [
             file
-            for part in parts
+            for response in result.tool_results
+            for part in tool_result_parts(response)
             if isinstance(part.details, CustomToolCallSummary)
             for file in part.details.files or []
         ]
         if tool_files and self.sandbox_turn is not None:
             self.sandbox_turn.tool_files.offer(tool_files)
-        if not self._is_subagent:
-            self._unread_agent_runs += sum(
-                1
-                for part in parts
-                if part.tool_name in AGENT_START_TOOL_NAMES and not part.is_error
-            )
         if not result.message.tool_calls and not result.message.text:
             error = build_empty_llm_response_error(
                 llm=self.llm,
@@ -1070,10 +1063,12 @@ class ChatFeature(AgentFeature):
                     else result.options.tool_choice
                 ),
             )
-            # A refusal or an account problem is not a wait.
+            # With no reason from the provider, an empty reply waits for the
+            # response's agents: an unread result starts the next response.
             if (
-                not self._unread_agent_runs
-                or error.error_code != EMPTY_LLM_RESPONSE_CODE
+                error.error_code != EMPTY_LLM_RESPONSE_CODE
+                or self._has_unread_agent_result is None
+                or not self._has_unread_agent_result()
             ):
                 raise error
             return self._stop_hooks_continue()

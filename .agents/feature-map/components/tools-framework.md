@@ -429,9 +429,10 @@ and discards results that arrive later, but a tool that does not check the signa
 running until it returns.
 Results reach the agent's spawner automatically before its next model call.
 A subagent suspends before completing until the results of children it spawned are available.
-The root can finish its response while background children continue. A root that started
-or messaged agents in the response may end it with no text, and that is a wait, not an empty
-model answer (`chat/agent.py:ChatFeature._after_step`).
+The root can finish its response while background children continue. While an agent that the
+response started has an unread result (`db/chat_inputs.py:has_unread_agent_result`), the root
+may end the response with no text, and that is a wait, not an empty model answer
+(`chat/agent.py:ChatFeature._after_step`).
 An idle agent starts a follow-up response for unread child results.
 Only the root gets the wait tool (`wait_agent`, or `wait_agents` in the Claude shape) and the `ROOT_AGENT_INSTRUCTIONS` prompt block, the same for both families except its last line, the agent shape's `wait_line`, which names the shape's wait tool; the wait rule is in [[chat-persistence]]. These results
 stay in model history; only the parent's response appears as a chat message.
