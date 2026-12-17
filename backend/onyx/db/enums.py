@@ -633,6 +633,8 @@ class ScheduledTaskErrorClass(str, PyEnum):
     OWNER_CANNOT_CHAT = "owner_cannot_chat"
     RATE_LIMITED = "rate_limited"
     USER_CANCELLED = "user_cancelled"
+    # A SUCCEEDED run whose agent used all its steps before it finished.
+    STEP_LIMIT = "step_limit"
 
 
 class ScheduledTaskSkipReason(str, PyEnum):

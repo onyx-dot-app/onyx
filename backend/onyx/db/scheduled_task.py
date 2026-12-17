@@ -1005,6 +1005,8 @@ def sync_chat_run__no_commit(
             if status == ScheduledTaskRunStatus.FAILED
             else ScheduledTaskErrorClass.USER_CANCELLED
             if status == ScheduledTaskRunStatus.CANCELLED
+            else ScheduledTaskErrorClass.STEP_LIMIT
+            if response.response_status == RunStatus.LIMIT
             else None
         ),
         missing_integration_ids=[

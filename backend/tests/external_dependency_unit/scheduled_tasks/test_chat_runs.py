@@ -496,23 +496,37 @@ def test_a_locked_read_sees_a_change_that_another_session_committed(
 
 
 @pytest.mark.parametrize(
-    ("response_status", "run_status", "version", "notification"),
+    ("response_status", "run_status", "version", "notification", "error_class"),
     [
-        (RunStatus.RUNNING, ScheduledTaskRunStatus.RUNNING, 0, None),
+        (RunStatus.RUNNING, ScheduledTaskRunStatus.RUNNING, 0, None, None),
         (
             RunStatus.SUSPENDED,
             ScheduledTaskRunStatus.AWAITING_APPROVAL,
             1,
             NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL,
+            None,
         ),
-        (RunStatus.COMPLETE, ScheduledTaskRunStatus.SUCCEEDED, 1, None),
-        (RunStatus.LIMIT, ScheduledTaskRunStatus.SUCCEEDED, 1, None),
-        (RunStatus.CANCELLED, ScheduledTaskRunStatus.CANCELLED, 1, None),
+        (RunStatus.COMPLETE, ScheduledTaskRunStatus.SUCCEEDED, 1, None, None),
+        (
+            RunStatus.LIMIT,
+            ScheduledTaskRunStatus.SUCCEEDED,
+            1,
+            None,
+            ScheduledTaskErrorClass.STEP_LIMIT,
+        ),
+        (
+            RunStatus.CANCELLED,
+            ScheduledTaskRunStatus.CANCELLED,
+            1,
+            None,
+            ScheduledTaskErrorClass.USER_CANCELLED,
+        ),
         (
             RunStatus.ERROR,
             ScheduledTaskRunStatus.FAILED,
             1,
             NotificationType.SCHEDULED_TASK_FAILED,
+            ScheduledTaskErrorClass.AGENT_EXCEPTION,
         ),
     ],
 )
@@ -524,6 +538,7 @@ def test_a_run_takes_the_status_of_its_chat_response(
     run_status: ScheduledTaskRunStatus,
     version: int,
     notification: NotificationType | None,
+    error_class: ScheduledTaskErrorClass | None,
 ) -> None:
     run, _ = _run_with_response(
         db_session,
@@ -539,6 +554,7 @@ def test_a_run_takes_the_status_of_its_chat_response(
 
     db_session.refresh(run)
     assert run.status == run_status
+    assert run.error_class == error_class
     assert run.version == version
     assert _notification_links(db_session, owner) == (
         [

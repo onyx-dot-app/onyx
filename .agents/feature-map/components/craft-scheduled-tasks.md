@@ -185,8 +185,11 @@ Beat (per tenant, hourly, primary queue)
 **Run status.** `db/scheduled_task.py:sync_chat_run__no_commit` maps the
 status of the run's first chat response (`get_run_response`):
 running → RUNNING, suspended → AWAITING_APPROVAL (FAILED with
-`needs_integration` when it waits at a connect card), complete or limit →
-SUCCEEDED with a summary, cancelled → CANCELLED, error → FAILED. It notifies
+`needs_integration` when it waits at a connect card), complete →
+SUCCEEDED with a summary, limit (the agent used all its steps and wanted to
+go on) → SUCCEEDED with a summary and `error_class` `step_limit`, which the
+run history shows as a "Stopped early" warning badge, cancelled → CANCELLED,
+error → FAILED. It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
 

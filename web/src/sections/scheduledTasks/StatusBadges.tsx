@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@opal/components";
 import {
   SvgAlertCircle,
+  SvgAlertTriangle,
   SvgCheckCircle,
   SvgClock,
   SvgLoader,
@@ -31,10 +32,21 @@ const RUN_STATUS_DISPLAY = {
 
 interface RunStatusBadgeProps {
   status: ScheduledRunStatus;
+  errorClass: string | null;
 }
 
-export function RunStatusBadge({ status }: RunStatusBadgeProps) {
+export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
   const t = useTranslations("scheduledTasks");
+  if (status === "SUCCEEDED" && errorClass === "step_limit") {
+    return (
+      <Badge
+        icon={SvgAlertTriangle}
+        color="warning"
+        title={t("runStoppedEarly")}
+        tooltip={t("runStoppedEarlyTooltip")}
+      />
+    );
+  }
   const display = RUN_STATUS_DISPLAY[status];
   return (
     <Badge
