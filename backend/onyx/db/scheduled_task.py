@@ -33,6 +33,7 @@ from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
+from onyx.configs.chat_configs import SCHEDULED_RUN_TIMEOUT_S
 from onyx.configs.constants import MessageType, NotificationType
 from onyx.db.chat import get_selected_branch
 from onyx.db.chat_connections import follow_up_due, unmet_needs
@@ -1019,6 +1020,8 @@ def sync_chat_run__no_commit(
         error_detail=(
             ", ".join(dict.fromkeys(target.name for target in needed))
             if needed
+            else _timeout_detail()
+            if timed_out
             else failure.message[:ERROR_DETAIL_MAX_CHARS]
             if failure is not None and status == ScheduledTaskRunStatus.FAILED
             else None
@@ -1031,6 +1034,15 @@ def sync_chat_run__no_commit(
     ):
         notify_run_owner__no_commit(db_session, run, notif_type)
     return status
+
+
+def _timeout_detail() -> str:
+    limit = (
+        f"{SCHEDULED_RUN_TIMEOUT_S // 60}-minute"
+        if SCHEDULED_RUN_TIMEOUT_S % 60 == 0
+        else f"{SCHEDULED_RUN_TIMEOUT_S}-second"
+    )
+    return f"The run stopped at the {limit} time limit of automation runs."
 
 
 ANSWER_RESUME_GRACE = timedelta(minutes=2)

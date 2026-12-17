@@ -40,6 +40,7 @@ from onyx.chat.mention_models import (
     RecordedSkillMention,
 )
 from onyx.chat.research_models import ResearchConfiguration
+from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -1253,6 +1254,8 @@ class ChatTurnSetup(BaseModel):
     argument_headers: dict[str, str] = {}
     # Only server-side callers set it; the public request has no such field.
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE
+    # Seconds from the turn's start to its execution deadline.
+    execution_timeout_s: int = CHAT_EXECUTION_TIMEOUT_S
     # The suspended response that this turn continues after its approvals,
     # under a new stream ID; None for a turn that starts a response.
     resumed_response_id: int | None = None

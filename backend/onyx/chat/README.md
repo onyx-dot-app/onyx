@@ -295,7 +295,8 @@ wait after delivery ends to 3,600 seconds. Expiry returns a caller error; it doe
 not cancel execution.
 
 The internal constant `CHAT_EXECUTION_TIMEOUT_S` sets the execution deadline to
-3,600 seconds. Reaching it requests cancellation. The turn retains session ownership
+3,600 seconds. A turn in the chat of a scheduled run uses `SCHEDULED_RUN_TIMEOUT_S`
+(1,800 seconds by default, never more than the chat deadline). Reaching it requests cancellation. The turn retains session ownership
 until model calls, tools, storage, and delivery drain. A disconnected browser
 only detaches its reader.
 

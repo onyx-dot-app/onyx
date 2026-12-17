@@ -85,7 +85,12 @@ from onyx.chat.run_store import (
     resume_failure,
 )
 from onyx.chat.stream_buffer import ChatStream
-from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S, CODE_MODE_ENABLED
+from onyx.configs.chat_configs import (
+    CHAT_EXECUTION_TIMEOUT_S,
+    CHAT_RESPONSE_WAIT_TIMEOUT_S,
+    CODE_MODE_ENABLED,
+    SCHEDULED_RUN_TIMEOUT_S,
+)
 from onyx.configs.constants import (
     DEFAULT_PERSONA_ID,
     MessageType,
@@ -1577,6 +1582,11 @@ def prepare_chat_turn(
             mcp_headers=mcp_headers,
             argument_headers=argument_headers,
             approval_mode=approval_mode,
+            # Every turn of a run chat, also one that an approval or the
+            # owner starts, has the run cap: the run's failure names it.
+            execution_timeout_s=SCHEDULED_RUN_TIMEOUT_S
+            if scheduled_run_chat
+            else CHAT_EXECUTION_TIMEOUT_S,
             resumed_response_id=resumed_response_id,
             request_rebuild=request_rebuild,
         )

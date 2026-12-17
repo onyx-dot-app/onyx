@@ -73,6 +73,7 @@ from onyx.chat.stream_buffer import (
     StreamChunkRead,
     read_stream_chunks,
 )
+from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import MessageType
 from onyx.db.chat import set_preferred_response
 from onyx.db.enums import IncognitoRecordMode
@@ -376,6 +377,7 @@ def _make_setup(n_models: int = 1) -> MagicMock:
     """Chat setup with concrete values required by response preparation."""
     setup = MagicMock()
     setup.search_only = False
+    setup.execution_timeout_s = CHAT_EXECUTION_TIMEOUT_S
     setup.responses = []
     for index in range(n_models):
         llm = MagicMock(spec=LLM)
@@ -3550,8 +3552,9 @@ def test_execution_deadline_cancels_work_but_waits_for_preparation_to_drain(
     release = threading.Event()
     outcome = Future[ChatResponseOutcome]()
 
-    with patch("onyx.chat.execution.CHAT_EXECUTION_TIMEOUT_S", 0):
-        turn = ChatTurnExecution(_make_setup(), MagicMock(), outcome)
+    expired = _make_setup()
+    expired.execution_timeout_s = 0
+    turn = ChatTurnExecution(expired, MagicMock(), outcome)
     prepared = _chat_agent(
         Agent(
             FakeModelClient(lambda *_: pytest.fail("Expired work must not generate")),
@@ -3602,8 +3605,9 @@ def test_preparation_that_outlives_the_deadline_ends_the_turn_as_timed_out(
     chat_workers: list[Future[Run | None]],
 ) -> None:
     outcome = Future[ChatResponseOutcome]()
-    with patch("onyx.chat.execution.CHAT_EXECUTION_TIMEOUT_S", 0):
-        turn = ChatTurnExecution(_make_setup(), MagicMock(), outcome)
+    expired = _make_setup()
+    expired.execution_timeout_s = 0
+    turn = ChatTurnExecution(expired, MagicMock(), outcome)
 
     def hang(
         _setup: object,
@@ -3651,8 +3655,9 @@ def test_a_run_that_ends_at_the_deadline_but_saves_past_the_backstop_stops_once(
     chat_workers: list[Future[Run | None]],
 ) -> None:
     outcome = Future[ChatResponseOutcome]()
-    with patch("onyx.chat.execution.CHAT_EXECUTION_TIMEOUT_S", 0):
-        turn = ChatTurnExecution(_make_setup(), MagicMock(), outcome)
+    expired = _make_setup()
+    expired.execution_timeout_s = 0
+    turn = ChatTurnExecution(expired, MagicMock(), outcome)
     prepared = _chat_agent(
         Agent(
             FakeModelClient(lambda *_: pytest.fail("Expired work must not generate")),
@@ -3780,8 +3785,9 @@ def test_user_stop_after_run_deadline_keeps_live_and_saved_timeout(
     chat_workers: list[Future[Run | None]],
 ) -> None:
     outcome = Future[ChatResponseOutcome]()
-    with patch("onyx.chat.execution.CHAT_EXECUTION_TIMEOUT_S", 0):
-        turn = ChatTurnExecution(_make_setup(), MagicMock(), outcome)
+    expired = _make_setup()
+    expired.execution_timeout_s = 0
+    turn = ChatTurnExecution(expired, MagicMock(), outcome)
     prepared = _chat_agent(
         Agent(
             FakeModelClient(lambda *_: pytest.fail("Expired work must not generate")),

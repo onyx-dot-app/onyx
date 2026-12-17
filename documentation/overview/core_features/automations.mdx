@@ -155,7 +155,7 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat. |
 | **Succeeded** | The run completed normally. |
 | **Stopped early** | The agent used all its steps before it finished. The result can be incomplete. Open the run chat to read it and send a follow-up message to continue. |
-| **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. Open its chat to investigate. |
+| **Failed** | The run had an error, used an integration that does not work, or reached the time limit of a run. Open its chat to investigate. The limit is 30 minutes by default. An administrator can change the limit with the `SCHEDULED_RUN_TIMEOUT_S` environment variable, in seconds, up to 3600. |
 | **Cancelled** | You stopped the run, or nobody answered an approval in time. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
 

@@ -65,7 +65,6 @@ from onyx.chat.stop_signal_checker import clear_stop, is_stop_requested
 from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
 from onyx.chat.tool_approvals import StorelessAutoApprovals
 from onyx.configs.chat_configs import (
-    CHAT_EXECUTION_TIMEOUT_S,
     CODE_MODE_ENABLED,
     MAX_LLM_CYCLES,
 )
@@ -409,7 +408,7 @@ class ChatTurnExecution:
         self._response_stops: dict[int, OverallStop] = {}
         self._last_refresh = self._last_stop_check = time.monotonic()
         self._deadline_at = datetime.now(timezone.utc) + timedelta(
-            seconds=CHAT_EXECUTION_TIMEOUT_S
+            seconds=setup.execution_timeout_s
         )
 
     def reject(self, error: BaseException) -> None:

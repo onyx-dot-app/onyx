@@ -389,9 +389,13 @@ desktop launcher's Ask send none (UTC).
   sessions have no scheduled-task authority. The migration that moved runs to
   chat failed the Craft runs that were still in flight.
 - **Default agent only.** A task has no agent column yet.
-- **The chat time cap.** A run has no cap of its own: it ends with its
-  response, which stops itself at the chat deadline (`CHAT_EXECUTION_TIMEOUT_S`,
-  one hour). The run then ends FAILED with `timeout`. A response whose worker
+- **A run time cap.** Each turn in the chat of a scheduled run stops at
+  `SCHEDULED_RUN_TIMEOUT_S` (env var, 30 minutes by default, never more than
+  the chat deadline `CHAT_EXECUTION_TIMEOUT_S`), not at the chat deadline,
+  so a stuck run frees its worker sooner and fewer fires skip.
+  `prepare_chat_turn` sets the turn's `execution_timeout_s`; the turns that an
+  approval, a Connect answer or the owner start in that chat get it too. The
+  run then ends FAILED with `timeout`, and its error names the cap. A response whose worker
   died is interrupted through `interrupt_ownerless_responses`.
 - **Skip, not queue, an overlapping fire.** A slow task cannot pile up runs.
 - **No retries.** A partly done run may have acted on external integrations.

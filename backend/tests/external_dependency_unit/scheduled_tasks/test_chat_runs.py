@@ -1164,7 +1164,54 @@ def test_a_turn_stopped_at_the_chat_deadline_fails_its_run(
     db_session.refresh(run)
     assert run.status == ScheduledTaskRunStatus.FAILED
     assert run.error_class == "timeout"
+    assert (
+        run.error_detail
+        == "The run stopped at the 30-minute time limit of automation runs."
+    )
     assert _notifications(db_session, owner) == [NotificationType.SCHEDULED_TASK_FAILED]
+
+
+def test_a_run_stops_at_the_scheduled_run_cap(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run that does not end frees its worker at the run cap, not at the
+    chat deadline, and its failure names the cap."""
+    run = insert_run(
+        db_session=db_session,
+        task_id=_task(db_session, owner).id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+
+    def generate(_: GenerationRequest, signal: CancellationSignal) -> AssistantMessage:
+        stopped = threading.Event()
+        with signal.on_cancel(stopped.set):
+            stopped.wait(60)
+        signal.check()
+        raise AssertionError("The run was not stopped")
+
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona",
+        lambda **_: ScriptedLLM(generate),
+    )
+    monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
+    monkeypatch.setattr("onyx.chat.process_message.SCHEDULED_RUN_TIMEOUT_S", 2)
+    monkeypatch.setattr("onyx.db.scheduled_task.SCHEDULED_RUN_TIMEOUT_S", 2)
+
+    started = time.monotonic()
+    run_scheduled_task_logic(run.id)
+
+    assert time.monotonic() - started < 30
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.error_class == ScheduledTaskErrorClass.TIMEOUT
+    assert (
+        run.error_detail
+        == "The run stopped at the 2-second time limit of automation runs."
+    )
 
 
 def _task_runs(db_session: Session, task: ScheduledTask) -> list[ScheduledTaskRun]:

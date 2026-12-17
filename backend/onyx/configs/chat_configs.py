@@ -105,6 +105,13 @@ COMPRESSION_TRIGGER_RATIO = float(os.environ.get("COMPRESSION_TRIGGER_RATIO", "0
 
 # Bound execution separately from a caller waiting for its saved response.
 CHAT_EXECUTION_TIMEOUT_S = 3600
+# The execution deadline of each turn in the chat of a scheduled run. A run
+# holds a scheduled-tasks worker while it runs, and the fires of its task skip
+# meanwhile. It is never longer than the chat deadline.
+SCHEDULED_RUN_TIMEOUT_S = min(
+    int(os.environ.get("SCHEDULED_RUN_TIMEOUT_S") or 30 * 60),
+    CHAT_EXECUTION_TIMEOUT_S,
+)
 
 
 # Offer chat tools as Python functions inside code mode programs instead of directly.

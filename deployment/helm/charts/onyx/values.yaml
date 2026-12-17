@@ -1979,6 +1979,9 @@ configMap:
   # 10800, 3h). Each fire of the task while its run waits restarts this time.
   # Set the worker threads with celery_worker_scheduled_tasks.concurrency.
   SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS: ""
+  # Seconds a scheduled run can run before it stops and fails (default: 1800,
+  # 30 min, at most 3600). The next fires of its task skip while it runs.
+  SCHEDULED_RUN_TIMEOUT_S: ""
   # Each scheduled task fires a fixed delay inside this window after its cron
   # time, so tasks with the same schedule do not start at once (default: 300,
   # 0 turns it off).
