@@ -4,25 +4,16 @@ rule copied onto the elements, and the plain text beside it."""
 from collections.abc import Mapping, Sequence
 
 import css_inline
-from pydantic import BaseModel
 
 from onyx.server.features.email_layout.blocks import Block
-from onyx.server.features.email_layout.branding import Branding
-from onyx.server.features.email_layout.footer import Footer, footer_lines, footer_text
+from onyx.server.features.email_layout.footer import footer_lines, footer_text
+from onyx.server.features.email_layout.models import Branding, Footer, RenderedEmail
 from onyx.server.features.email_layout.template_env import render_template
 
 # Email clients ignore most <style> rules, so each rule goes into the style
 # attribute of the elements it matches. Blocks marked data-css-inline="keep"
 # (dark mode, the web font) stay as they are.
 _inliner = css_inline.CSSInliner(keep_style_tags=False, load_remote_stylesheets=False)
-
-
-class RenderedEmail(BaseModel):
-    subject: str
-    text: str
-    html: str
-    # (content ID, PNG bytes) for each image the HTML shows.
-    images: tuple[tuple[str, bytes], ...]
 
 
 def render_email(

@@ -2,23 +2,15 @@
 sent it."""
 
 from markupsafe import Markup
-from pydantic import BaseModel, ConfigDict
 
 from onyx.configs.app_configs import (
     EMAIL_HELP_URL,
     EMAIL_PRIVACY_URL,
     EMAIL_SENDER_IDENTITY,
 )
+from onyx.server.features.email_layout.models import Footer
 
 _SEPARATOR = Markup("&nbsp;&nbsp;·&nbsp;&nbsp;")
-
-
-class Footer(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    recipient: str
-    # Why the person got the email. ``{recipient}`` is filled with their address.
-    reason: str
 
 
 def _parts(footer: Footer) -> tuple[str, list[tuple[str, str]], str]:

@@ -2,13 +2,16 @@
 to check the layout in a browser in light and dark mode. Needs no database.
 
 Usage, from the repo root:
-    PYTHONPATH=backend uv run python backend/scripts/preview_emails.py --out /tmp/email-preview
+    PYTHONPATH=backend uv run python backend/scripts/preview_emails.py [--out DIR]
+
+Without --out it writes to a new private temporary folder and prints its path.
 
 The footer reads the same settings as a deployment, such as
 EMAIL_SENDER_IDENTITY, so set them to preview a deployment's footer.
 """
 
 import argparse
+import tempfile
 from html import escape
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,7 +22,7 @@ from sqlalchemy.orm import Session
 from ee.onyx.server.playground_emails.catalog import READY, SIGNUP_FULL, SIGNUPS_OPEN
 from ee.onyx.server.playground_emails.trial_emails import CRAFT_PROMPTS, TRIAL_EMAILS
 from onyx.db.models import User
-from onyx.server.features.email_layout.branding import ONYX_BRANDING
+from onyx.server.features.email_layout.branding import onyx_branding
 from onyx.server.features.lifecycle_emails.models import EmailDefinition, PromptLinks
 from onyx.server.features.suggested_questions.models import UseCase
 
@@ -51,18 +54,19 @@ def _with_sample_data(email: EmailDefinition) -> EmailDefinition:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=Path("/tmp/email-preview"))
-    out: Path = parser.parse_args().out
+    parser.add_argument("--out", type=Path)
+    given: Path | None = parser.parse_args().out
+    out = given or Path(tempfile.mkdtemp(prefix="email-preview-"))
     out.mkdir(parents=True, exist_ok=True)
 
-    for cid, data in ONYX_BRANDING.images():
+    for cid, data in onyx_branding().images():
         (out / cid).write_bytes(data)
 
     emails = [READY, SIGNUP_FULL, SIGNUPS_OPEN, *TRIAL_EMAILS.emails]
     links = []
     for email in emails:
         rendered = _with_sample_data(email).render(
-            SAMPLE_FIELDS, ONYX_BRANDING, RECIPIENT
+            SAMPLE_FIELDS, onyx_branding(), RECIPIENT
         )
         (out / f"{email.key}.html").write_text(
             rendered.html.replace('src="cid:', 'src="')

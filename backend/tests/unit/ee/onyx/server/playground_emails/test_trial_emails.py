@@ -15,8 +15,8 @@ from ee.onyx.server.playground_emails.trial_emails import (
     suggested_questions_for,
     trial_email_fields,
 )
-from onyx.server.features.email_layout.branding import ONYX_BRANDING
-from onyx.server.features.email_layout.layout import RenderedEmail
+from onyx.server.features.email_layout.branding import onyx_branding
+from onyx.server.features.email_layout.models import RenderedEmail
 from onyx.server.features.lifecycle_emails import engine
 from onyx.server.features.lifecycle_emails.engine import (
     DAY,
@@ -172,7 +172,7 @@ def person_data(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _render(email: EmailDefinition) -> RenderedEmail:
     return email.resolve(DB, USER).render(
-        trial_email_fields(USER, TRIAL.end, DELETE_AT), ONYX_BRANDING, USER.email
+        trial_email_fields(USER, TRIAL.end, DELETE_AT), onyx_branding(), USER.email
     )
 
 
