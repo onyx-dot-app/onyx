@@ -184,10 +184,11 @@ export function HumanMessageBubble({
     }
     inline.push(...runs.slice(shown));
     return (
-      // Every wrapped line keeps the text's 2px inset, not only the first.
+      // The 2px inset is on the block, not the text's span, so every wrapped
+      // line keeps it and a line's trailing space cannot push past the edge.
       <div
         key={index}
-        className="whitespace-break-spaces [&>span]:box-decoration-clone"
+        className="whitespace-break-spaces px-[2px] [&>span]:px-0"
       >
         <Text
           dir="auto"
