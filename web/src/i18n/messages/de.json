@@ -4865,8 +4865,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "Der Konnektor konnte nicht geladen werden: {details}",
-        "title": "Fehler"
+        "loadFailed": "Der Konnektor konnte nicht geladen werden: {details}"
       },
       "form": {
         "channelInput": {
@@ -4877,9 +4876,6 @@
         },
         "configSchemaLoadError": {
           "message": "Konfigurationsschema konnte nicht geladen werden: {error}"
-        },
-        "configTitle": {
-          "text": "Konfiguration des föderierten Konnektors"
         },
         "configuration": {
           "heading": "Konfiguration"
@@ -4925,10 +4921,6 @@
         "listInput": {
           "placeholder": "Tippen und Enter drücken, um einen Eintrag hinzuzufügen"
         },
-        "loadingSchema": {
-          "description": "Erforderliche Felder für diesen Konnektortyp werden abgerufen",
-          "title": "Zugangsdaten-Schema wird geladen..."
-        },
         "manageButton": {
           "label": "Verwalten"
         },
@@ -4971,10 +4963,6 @@
           "invalid": "Zugangsdaten sind ungültig",
           "valid": "Zugangsdaten sind gültig"
         }
-      },
-      "loading": {
-        "description": "Konnektordetails und Schema der Anmeldedaten werden abgerufen",
-        "title": "Konnektorkonfiguration wird geladen..."
       }
     },
     "federatedCallback": {
@@ -7033,9 +7021,6 @@
       "detail": {
         "ai": {
           "label": "KI"
-        },
-        "errorTitle": {
-          "title": "Etwas ist schiefgelaufen :("
         },
         "feedback": {
           "title": "Feedback"

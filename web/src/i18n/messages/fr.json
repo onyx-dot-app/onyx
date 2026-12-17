@@ -4865,8 +4865,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "Échec du chargement du connecteur : {details}",
-        "title": "Erreur"
+        "loadFailed": "Échec du chargement du connecteur : {details}"
       },
       "form": {
         "channelInput": {
@@ -4877,9 +4876,6 @@
         },
         "configSchemaLoadError": {
           "message": "Impossible de charger le schéma de configuration : {error}"
-        },
-        "configTitle": {
-          "text": "Configuration du connecteur fédéré"
         },
         "configuration": {
           "heading": "Configuration"
@@ -4925,10 +4921,6 @@
         "listInput": {
           "placeholder": "Saisissez du texte et appuyez sur Entrée pour ajouter un élément"
         },
-        "loadingSchema": {
-          "description": "Récupération des champs requis pour ce type de connecteur",
-          "title": "Chargement du schéma des identifiants..."
-        },
         "manageButton": {
           "label": "Gérer"
         },
@@ -4971,10 +4963,6 @@
           "invalid": "Les identifiants ne sont pas valides",
           "valid": "Les identifiants sont valides"
         }
-      },
-      "loading": {
-        "description": "Récupération des détails du connecteur et du schéma des identifiants",
-        "title": "Chargement de la configuration du connecteur..."
       }
     },
     "federatedCallback": {
@@ -7033,9 +7021,6 @@
       "detail": {
         "ai": {
           "label": "IA"
-        },
-        "errorTitle": {
-          "title": "Une erreur est survenue :("
         },
         "feedback": {
           "title": "Retour"

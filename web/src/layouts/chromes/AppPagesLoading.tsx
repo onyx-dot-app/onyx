@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { SvgClock } from "@opal/icons";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { ChatInputLoader } from "@opal/loaders";
 import {
@@ -13,7 +14,13 @@ import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 /** The automations list while its route loads. */
 export function AutomationsLoading() {
   const t = useTranslations("scheduledTasks");
-  return <SettingsLayouts.Loading width="lg" title={t("home.title")} />;
+  return (
+    <SettingsLayouts.Loading
+      icon={SvgClock}
+      width="lg"
+      title={t("home.title")}
+    />
+  );
 }
 
 /** The Customize list of `pathname`, if it is one: each has a loader here. */
