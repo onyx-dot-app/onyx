@@ -3,8 +3,12 @@
 import { useTranslations } from "next-intl";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { ChatInputLoader } from "@opal/loaders";
-import { ADMIN_ROUTES, type AdminRouteEntry } from "@/lib/admin-routes";
-import { useAdminRouteFrame, useAdminRouteTitle } from "@/lib/adminNavLabels";
+import {
+  CUSTOMIZE_TABS,
+  type CustomizeTab,
+  customizeTabHref,
+} from "@/lib/customize/paths";
+import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 
 /** The automations list while its route loads. */
 export function AutomationsLoading() {
@@ -12,34 +16,30 @@ export function AutomationsLoading() {
   return <SettingsLayouts.Loading width="lg" title={t("home.title")} />;
 }
 
-const CUSTOMIZE_ROUTES: Record<string, AdminRouteEntry> = {
-  "/app/customize/skills": ADMIN_ROUTES.SKILLS,
-  "/app/customize/integrations": ADMIN_ROUTES.INTEGRATIONS,
-  "/app/customize/plugins": ADMIN_ROUTES.PLUGINS,
-};
-
-/** Whether `pathname` is a Customize list, which has a loader here. */
-export function isCustomizeList(pathname: string): boolean {
-  return pathname in CUSTOMIZE_ROUTES;
+/** The Customize list of `pathname`, if it is one: each has a loader here. */
+export function customizeListTab(pathname: string): CustomizeTab | null {
+  return (
+    CUSTOMIZE_TABS.find((tab) => customizeTabHref(tab) === pathname) ?? null
+  );
 }
 
+function ignoreQuery() {}
+
 /**
- * A Customize list (skills, integrations, plugins) while its route loads. The
- * admin panel shows the same lists, so the header comes from the same place.
+ * A Customize list (skills, integrations, plugins) while its route loads: the
+ * list's own layout, so its header is the one that the page shows.
  */
-export function CustomizeListLoading({ pathname }: { pathname: string }) {
-  const adminRouteTitle = useAdminRouteTitle();
-  const adminRouteFrame = useAdminRouteFrame();
-  const route = CUSTOMIZE_ROUTES[pathname];
-  if (!route) return null;
-  const frame = adminRouteFrame(route);
+export function CustomizeListLoading({ tab }: { tab: CustomizeTab }) {
+  const t = useTranslations("customize");
   return (
-    <SettingsLayouts.Loading
-      width="lg"
-      icon={route.icon}
-      title={adminRouteTitle(route)}
-      description={frame.description}
-    />
+    <CustomizeLayout
+      tab={tab}
+      description={t(`${tab}.description`)}
+      onQueryChange={ignoreQuery}
+      loading
+    >
+      {null}
+    </CustomizeLayout>
   );
 }
 

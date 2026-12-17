@@ -7,7 +7,7 @@ import {
   AutomationsLoading,
   ChatFrameLoading,
   CustomizeListLoading,
-  isCustomizeList,
+  customizeListTab,
 } from "@/layouts/chromes/AppPagesLoading";
 import { useShownAppPosition } from "@/lib/navigation/hooks";
 import AgentsCatalogLoading from "@/views/AgentsCatalogPage/loading";
@@ -42,8 +42,8 @@ export function AppChromeLoader({ chatFrame = false }: AppChromeLoaderProps) {
   if (pathname === "/app/settings" || pathname.startsWith("/app/settings/"))
     return <SettingsPagesLoading />;
   if (pathname === "/app/automations") return <AutomationsLoading />;
-  if (isCustomizeList(pathname))
-    return <CustomizeListLoading pathname={pathname} />;
+  const customizeTab = customizeListTab(pathname);
+  if (customizeTab) return <CustomizeListLoading tab={customizeTab} />;
   if (
     position.isChat() ||
     position.isNewSession() ||
