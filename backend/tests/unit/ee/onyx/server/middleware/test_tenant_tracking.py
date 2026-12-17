@@ -130,6 +130,79 @@ async def test_no_auth_returns_default_schema(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "authorization",
+    [
+        "Bearer onyx_pat_randompart",
+        "Bearer on_randompart",
+        "Bearer onyx_scim_randompart",
+        "Bearer onyx_pat_.randompart",
+        "on_randompart",
+    ],
+)
+@patch(f"{MODULE}.retrieve_auth_token_data_from_bearer")
+@patch(f"{MODULE}.retrieve_auth_token_data_from_redis")
+async def test_a_workspace_token_without_a_workspace_is_unauthenticated(
+    mock_cookie: AsyncMock,
+    mock_bearer: AsyncMock,
+    authorization: str,
+) -> None:
+    """The default schema holds no tokens, so the token lookup there would
+    fail. The request gets 401 instead."""
+    mock_cookie.return_value = None
+    mock_bearer.return_value = None
+
+    req = _request({"Authorization": authorization})
+    with pytest.raises(OnyxError) as exc:
+        await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
+    assert exc.value.status_code == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "authorization", ["Bearer on_tenant_abc123.random", "on_tenant_abc123.random"]
+)
+async def test_an_api_key_selects_its_workspace(authorization: str) -> None:
+    """API key authentication accepts the key with or without "Bearer "."""
+    req = _request({"Authorization": authorization})
+    tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
+    assert tenant_id == "tenant_abc123"
+
+
+@pytest.mark.asyncio
+@patch(f"{MODULE}.retrieve_auth_token_data_from_bearer")
+@patch(f"{MODULE}.retrieve_auth_token_data_from_redis")
+async def test_a_raw_pat_is_not_a_credential(
+    mock_cookie: AsyncMock,
+    mock_bearer: AsyncMock,
+) -> None:
+    """PAT authentication reads a PAT only after "Bearer "."""
+    mock_cookie.return_value = None
+    mock_bearer.return_value = None
+
+    req = _request({"Authorization": "onyx_pat_randompart"})
+    tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
+    assert tenant_id == POSTGRES_DEFAULT_SCHEMA
+
+
+@pytest.mark.asyncio
+@patch(f"{MODULE}.retrieve_auth_token_data_from_bearer")
+@patch(f"{MODULE}.retrieve_auth_token_data_from_redis")
+async def test_a_session_token_with_a_workspace_token_prefix_resolves(
+    mock_cookie: AsyncMock,
+    mock_bearer: AsyncMock,
+) -> None:
+    """A random session token can start with a token prefix. Its session
+    still selects the workspace."""
+    mock_cookie.return_value = None
+    mock_bearer.return_value = {"tenant_id": "tenant_abc123"}
+
+    req = _request({"Authorization": "Bearer on_sessiontoken"})
+    tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
+    assert tenant_id == "tenant_abc123"
+
+
+@pytest.mark.asyncio
 @patch(f"{MODULE}.retrieve_auth_token_data_from_bearer")
 @patch(f"{MODULE}.retrieve_auth_token_data_from_redis")
 async def test_client_supplied_cookie_cannot_select_a_workspace(

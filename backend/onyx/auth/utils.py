@@ -12,8 +12,7 @@ from onyx.auth.constants import (
     BEARER_PREFIX,
     DEPRECATED_API_KEY_PREFIX,
     MAX_BEARER_TOKEN_LENGTH,
-    PAT_PREFIX,
-    SCIM_TOKEN_PREFIX,
+    WORKSPACE_TOKEN_PREFIXES,
 )
 
 
@@ -59,56 +58,41 @@ def get_hashed_bearer_token_from_request(
     return hash_fn(token)
 
 
-def _extract_tenant_from_bearer_token(
-    request: Request, valid_prefixes: list[str]
-) -> str | None:
-    """Generic tenant extraction from bearer token. Returns None if invalid format.
+def workspace_token_from_auth_header(request: Request) -> str | None:
+    """The API key, PAT or SCIM token in the auth header, without its prefix.
 
-    Args:
-        request: The FastAPI request
-        valid_prefixes: List of valid token prefixes (e.g., ["on_", "dn_"])
-
-    Returns:
-        Tenant ID if found in format <prefix><tenant>.<random>, else None
+    Reads the header the way authentication does: PAT and SCIM tokens only
+    after "Bearer ", API keys also raw. None when the header holds no such
+    token.
     """
     auth_header = request.headers.get(
         API_KEY_HEADER_ALTERNATIVE_NAME
     ) or request.headers.get(API_KEY_HEADER_NAME)
-
-    if not auth_header or not auth_header.startswith(BEARER_PREFIX):
+    if not auth_header:
         return None
 
-    token = auth_header[len(BEARER_PREFIX) :].strip()
+    if auth_header.startswith(BEARER_PREFIX):
+        token = auth_header[len(BEARER_PREFIX) :].strip()
+        prefixes = WORKSPACE_TOKEN_PREFIXES
+    else:
+        token = auth_header
+        prefixes = [API_KEY_PREFIX, DEPRECATED_API_KEY_PREFIX]
+
     if len(token) > MAX_BEARER_TOKEN_LENGTH:
         return None
 
-    matched_prefix = None
-    for prefix in valid_prefixes:
+    for prefix in prefixes:
         if token.startswith(prefix):
-            matched_prefix = prefix
-            break
-
-    if not matched_prefix:
-        return None
-
-    parts = token[len(matched_prefix) :].split(".", 1)
-    if len(parts) != 2:
-        return None
-
-    tenant_id = parts[0]
-    return unquote(tenant_id) if tenant_id else None
+            return token[len(prefix) :]
+    return None
 
 
 def extract_tenant_from_auth_header(request: Request) -> str | None:
-    """Extract tenant ID from an API key, PAT, or SCIM token header.
+    """Tenant ID from an API key, PAT or SCIM token in the format
+    <prefix><tenant>.<random>, else None."""
+    token = workspace_token_from_auth_header(request)
+    if token is None:
+        return None
 
-    Unified function for extracting tenant from any bearer token.
-    Checks all known token prefixes in order.
-
-    Returns:
-        Tenant ID if found, else None
-    """
-    return _extract_tenant_from_bearer_token(
-        request,
-        [API_KEY_PREFIX, DEPRECATED_API_KEY_PREFIX, PAT_PREFIX, SCIM_TOKEN_PREFIX],
-    )
+    tenant_id, separator, _ = token.partition(".")
+    return unquote(tenant_id) if separator and tenant_id else None
