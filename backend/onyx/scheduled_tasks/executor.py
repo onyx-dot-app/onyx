@@ -18,11 +18,14 @@ from onyx.db.enums import (
     Permission,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
+    ScheduledTaskStatus,
+    ScheduledTaskTriggerSource,
 )
 from onyx.db.models import User
 from onyx.db.scheduled_task import (
     ERROR_DETAIL_MAX_CHARS,
     get_run,
+    lock_task_of_run,
     mark_run_status,
     notify_run_owner__no_commit,
     pause_scheduled_task__no_commit,
@@ -75,18 +78,28 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
 def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
     """Move a QUEUED run to RUNNING in a new hidden chat. None: nothing to run."""
     with get_session_with_current_tenant() as db_session:
+        # A pause or a delete that holds the task waits for this start, or
+        # this start sees what it did.
+        task = lock_task_of_run(db_session, run_id)
         # Celery can deliver a message twice; the lock makes one delivery win.
         run = get_run(db_session=db_session, run_id=run_id, for_update=True)
         if run.status != ScheduledTaskRunStatus.QUEUED:
             return None
-        task = run.task
-        if task.deleted:
+        # Run once also runs a paused task; only a fire stops on a pause.
+        if task.deleted or (
+            task.status == ScheduledTaskStatus.PAUSED
+            and run.trigger_source == ScheduledTaskTriggerSource.SCHEDULED
+        ):
             mark_run_status(
                 db_session=db_session,
                 run_id=run_id,
                 status=ScheduledTaskRunStatus.CANCELLED,
                 error_class=ScheduledTaskErrorClass.USER_CANCELLED,
-                error_detail="The automation was deleted before the run started",
+                error_detail=(
+                    "The automation was deleted before the run started"
+                    if task.deleted
+                    else "The automation was paused before the run started"
+                ),
             )
             db_session.commit()
             return None

@@ -195,7 +195,8 @@ def update_scheduled_task(
 
     A schedule change, a pause or a resume recomputes ``next_run_at`` from ``now``. A resumed
     task whose rule has no more fires becomes COMPLETED. A COMPLETED task
-    keeps its schedule and status.
+    keeps its schedule and status. A pause cancels the QUEUED runs of fires;
+    the caller cancels the parked ones after the commit.
 
     Raises:
         OnyxError(INVALID_INPUT): the new rule is not valid or has no future
@@ -214,6 +215,7 @@ def update_scheduled_task(
             "Create a new automation to run it on a schedule again.",
         )
 
+    was_active = task.status == ScheduledTaskStatus.ACTIVE
     if name is not None:
         task.name = name
     if prompt is not None:
@@ -241,6 +243,14 @@ def update_scheduled_task(
             next_run_at if task.status == ScheduledTaskStatus.ACTIVE else None
         )
 
+    if was_active and task.status == ScheduledTaskStatus.PAUSED:
+        cancel_queued_runs__no_commit(
+            db_session,
+            task.id,
+            "The automation was paused before the run started",
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        )
+
     if integrations is not None:
         before = list_task_link_settings(db_session, task.id)
         replace_task_integrations__no_commit(
@@ -261,18 +271,24 @@ def soft_delete_scheduled_task(
     task_id: UUID,
     user_id: UUID,
 ) -> None:
-    """Mark a task as deleted. Idempotent for the owner; raises
-    ``OnyxError(NOT_FOUND)`` when no task of ``user_id`` has this id.
+    """Mark a task as deleted and cancel its QUEUED runs. Idempotent for the
+    owner; raises ``OnyxError(NOT_FOUND)`` when no task of ``user_id`` has
+    this id. The caller stops the runs in flight after the commit.
 
     The row + its runs are retained so users can still open past runs from
     the task's run history; the dispatcher excludes deleted tasks from its
     claim query.
     """
+    # The task row lock serializes the delete with a fire and with the
+    # start of a run (executor._start_run).
     task = db_session.execute(
-        select(ScheduledTask).where(
+        select(ScheduledTask)
+        .where(
             ScheduledTask.id == task_id,
             ScheduledTask.user_id == user_id,
         )
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if task is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation not found")
@@ -280,6 +296,9 @@ def soft_delete_scheduled_task(
         return
     task.deleted = True
     task.next_run_at = None
+    cancel_queued_runs__no_commit(
+        db_session, task_id, "The automation was deleted before the run started"
+    )
     db_session.execute(
         delete(ScheduledTask__RemovedIntegration).where(
             ScheduledTask__RemovedIntegration.scheduled_task_id == task_id
@@ -305,6 +324,51 @@ def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> bool:
         ),
     )
     return result.rowcount > 0
+
+
+def lock_task_of_run(db_session: Session, run_id: UUID) -> ScheduledTask:
+    """Lock and read the task of a run. A pause, a delete and a fire lock
+    the task first too, so they see each other's changes.
+
+    Raises ``OnyxError(NOT_FOUND)`` if the run does not exist."""
+    task = db_session.scalar(
+        select(ScheduledTask)
+        .join(ScheduledTaskRun, ScheduledTaskRun.task_id == ScheduledTask.id)
+        .where(ScheduledTaskRun.id == run_id)
+        .with_for_update(of=ScheduledTask)
+        .execution_options(populate_existing=True)
+    )
+    if task is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation run not found")
+    return task
+
+
+def cancel_queued_runs__no_commit(
+    db_session: Session,
+    task_id: UUID,
+    error_detail: str,
+    *,
+    trigger_source: ScheduledTaskTriggerSource | None = None,
+) -> list[ScheduledTaskRun]:
+    """Cancel the QUEUED runs of a task (only those of ``trigger_source``
+    when it is given). The executor then does not start them. The caller
+    holds the task row lock."""
+    stmt = select(ScheduledTaskRun.id).where(
+        ScheduledTaskRun.task_id == task_id,
+        ScheduledTaskRun.status == ScheduledTaskRunStatus.QUEUED,
+    )
+    if trigger_source is not None:
+        stmt = stmt.where(ScheduledTaskRun.trigger_source == trigger_source)
+    return [
+        mark_run_status(
+            db_session=db_session,
+            run_id=run_id,
+            status=ScheduledTaskRunStatus.CANCELLED,
+            error_class=ScheduledTaskErrorClass.USER_CANCELLED,
+            error_detail=error_detail,
+        )
+        for run_id in db_session.scalars(stmt.with_for_update()).all()
+    ]
 
 
 def claim_due_scheduled_tasks(
@@ -734,6 +798,7 @@ def list_chat_runs_in_flight(
     db_session: Session,
     task_id: UUID | None = None,
     status: ScheduledTaskRunStatus | None = None,
+    trigger_source: ScheduledTaskTriggerSource | None = None,
     parked_before: datetime | None = None,
 ) -> list[ScheduledTaskRun]:
     """Runs whose chat response has not ended. With ``parked_before``, only
@@ -746,6 +811,8 @@ def list_chat_runs_in_flight(
         stmt = stmt.where(ScheduledTaskRun.task_id == task_id)
     if status is not None:
         stmt = stmt.where(ScheduledTaskRun.status == status)
+    if trigger_source is not None:
+        stmt = stmt.where(ScheduledTaskRun.trigger_source == trigger_source)
     if parked_before is not None:
         stmt = stmt.where(
             ScheduledTaskRun.started_at < parked_before,
