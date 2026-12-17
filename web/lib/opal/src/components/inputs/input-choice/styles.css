@@ -10,3 +10,7 @@
 .opal-input-choice-option {
   border-radius: calc(var(--choice-radius) - var(--choice-inset));
 }
+
+.opal-input-choice-option:has(button:focus-visible) {
+  outline: 0.125rem solid var(--border-05);
+}
