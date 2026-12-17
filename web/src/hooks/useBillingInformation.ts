@@ -11,11 +11,14 @@ import { BillingInformation, SubscriptionStatus } from "@/lib/billing/types";
  * Works for both cloud and self-hosted deployments:
  * - Cloud: fetches from /api/tenants/billing-information
  * - Self-hosted: fetches from /api/admin/billing/billing-information
+ *
+ * `enabled: false` skips the fetch.
  */
-export function useBillingInformation() {
-  const url = NEXT_PUBLIC_CLOUD_ENABLED
+export function useBillingInformation(enabled: boolean = true) {
+  const billingUrl = NEXT_PUBLIC_CLOUD_ENABLED
     ? SWR_KEYS.billingInformationCloud
     : SWR_KEYS.billingInformationSelfHosted;
+  const url = enabled ? billingUrl : null;
 
   const { data, error, mutate, isLoading } = useSWR<
     BillingInformation | SubscriptionStatus,

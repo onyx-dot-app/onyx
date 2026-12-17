@@ -14515,6 +14515,12 @@
         },
         "updatePayment": {
           "description": "Um Ihren Zugriff wiederherzustellen und die leistungsstarken Funktionen von {appName} weiter zu nutzen, aktualisieren Sie bitte Ihre Zahlungsinformationen."
+        },
+        "contactSalesButton": {
+          "label": "Vertrieb kontaktieren"
+        },
+        "contactSales": {
+          "description": "Um {appName} weiter zu nutzen, wenden Sie sich bitte an unser Vertriebsteam, um ein Abonnement einzurichten."
         }
       },
       "configError": {
