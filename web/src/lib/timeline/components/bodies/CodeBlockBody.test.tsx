@@ -215,3 +215,19 @@ test("answer code uses the main UI mono size; code in a run step stays small", a
     "secondary-mono"
   );
 });
+
+test("in a run step, a block with controls keeps the title row that holds them", () => {
+  render(
+    <RunStepOpenContext.Provider
+      value={{ openIds: new Set(), setOpen: () => {} }}
+    >
+      <CodeBlockBody
+        code="graph TD; A-->B"
+        language="mermaid"
+        controls={<button type="button">Show source</button>}
+        view={<svg />}
+      />
+    </RunStepOpenContext.Provider>
+  );
+  expect(screen.getByRole("button", { name: "Show source" })).toBeVisible();
+});

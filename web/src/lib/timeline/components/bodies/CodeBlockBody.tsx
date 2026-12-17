@@ -40,8 +40,8 @@ interface CodeBlockBodyProps {
  * like code in a tool card. A block gets a title row with its file name or
  * language and a copy button; a block that shows code also gets a wrap
  * toggle, and one that shows a `view` in place of its code does not. In a
- * run step, the block has no title row and the copy button is on the code. Finished
- * code longer than `FOLD_LINE_COUNT` lines shows its first lines until it is
+ * run step, a block without `controls` has no title row and the copy button
+ * is on the code. Finished code longer than `FOLD_LINE_COUNT` lines shows its first lines until it is
  * expanded, and folds again from the row under it.
  */
 export function CodeBlockBody({
@@ -100,7 +100,8 @@ export function CodeBlockBody({
       variant="muted"
       codeFont={inRunStep ? "secondary-mono" : "main-ui-mono"}
     >
-      {/* In a step, the code has no title row: the step says what it is. */}
+      {/* In a step, the code has no title row: the step says what it is.
+          Controls keep the row, which holds them. */}
       {(!inRunStep || controls) && (
         <CodePanel.Header
           title={fileName ?? language ?? UNTAGGED_LANGUAGE}
