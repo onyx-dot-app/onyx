@@ -48,6 +48,12 @@ TRANSIENT_TRANSPORT_EXCEPTIONS: tuple[type[BaseException], ...] = (
 # stays out, since Graph also answers it for an expired delta or page token.
 PERMANENT_REFUSAL_STATUSES: frozenset[int] = frozenset({403, 404, 423})
 
+# Graph sometimes refuses the page token that it gave for the page before, as
+# a 400 with this code and message. A retry of the same page fails again; a
+# new listing from the first page succeeds.
+INVALID_PAGE_TOKEN_CODE = "Request_BadRequest"
+INVALID_PAGE_TOKEN_MESSAGE = "The page token is not valid"
+
 
 def is_permanent_refusal_status(status: int | None) -> bool:
     """Whether Graph refused this one entity for good. A missing status is a
@@ -60,6 +66,15 @@ def is_permanent_refusal(error: requests.RequestException) -> bool:
     if error.response is None:
         return False
     return is_permanent_refusal_status(error.response.status_code)
+
+
+def is_invalid_page_token(error: ClientRequestException) -> bool:
+    return (
+        error.response is not None
+        and error.response.status_code == 400
+        and error.code == INVALID_PAGE_TOKEN_CODE
+        and INVALID_PAGE_TOKEN_MESSAGE in (error.message or "")
+    )
 
 
 def backoff_seconds(attempt: int, retry_after: str | None) -> float:
@@ -110,7 +125,8 @@ def sleep_and_retry(
     ``retryable_statuses`` is the HTTP status set worth another attempt.
     ``rebuild`` makes the query again for each retry. The SDK drops a query and
     its one-time hooks once it is sent, so running the same object again sends
-    nothing and answers with an empty result.
+    nothing and answers with an empty result. With ``rebuild``, a refused page
+    token is also retried, because the new query starts from the first page.
     """
     for attempt in range(max_retries + 1):
         if attempt and rebuild is not None:
@@ -149,7 +165,13 @@ def sleep_and_retry(
                 e.__cause__ or e.__context__, TRANSIENT_TRANSPORT_EXCEPTIONS
             )
 
-            is_retryable = status in retryable_statuses or wrapped_transport_error
+            restarts_listing = rebuild is not None and is_invalid_page_token(e)
+
+            is_retryable = (
+                status in retryable_statuses
+                or wrapped_transport_error
+                or restarts_listing
+            )
             if is_retryable and attempt < max_retries:
                 retry_after = (
                     e.response.headers.get("Retry-After")
