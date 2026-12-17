@@ -22,14 +22,12 @@ from onyx.server.features.lifecycle_emails.unsubscribe import (
 )
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
-router = APIRouter(
-    prefix=UNSUBSCRIBE_PATH, dependencies=[Depends(enforce_unsubscribe_rate_limit)]
-)
+router = APIRouter(dependencies=[Depends(enforce_unsubscribe_rate_limit)])
 
 _BAD_LINK = "This unsubscribe link does not work. Use the link in your latest email."
 
 
-@router.get("/{token}")
+@router.get(UNSUBSCRIBE_PATH)
 def show_unsubscribe(token: str) -> HTMLResponse:
     if read_token(token) is None:
         return HTMLResponse(render_page("Link not valid", _BAD_LINK), status_code=404)
@@ -43,7 +41,7 @@ def show_unsubscribe(token: str) -> HTMLResponse:
     )
 
 
-@router.post("/{token}")
+@router.post(UNSUBSCRIBE_PATH)
 def unsubscribe(token: str, request: Request) -> Response:
     """Stops the person's optional emails. A browser gets a page; a mail
     provider's one-click request gets plain text, with no redirect."""

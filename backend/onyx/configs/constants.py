@@ -139,6 +139,10 @@ KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
 KV_PLAYGROUND_ONBOARDING_KEY = "playground_onboarding"
 # Formatted with the user id: the lifecycle emails sent to that person.
 KV_LIFECYCLE_EMAILS_KEY = "lifecycle_emails:{}"
+# Formatted with the user id: when that person unsubscribed from the optional
+# lifecycle emails. It is not in the sent record, because older code rewrites
+# that record without it.
+KV_LIFECYCLE_EMAILS_OPT_OUT_KEY = "lifecycle_emails_opt_out:{}"
 
 # NOTE: we use this timeout / 4 in various places to refresh a lock
 # might be worth separating this timeout into separate timeouts for each situation
