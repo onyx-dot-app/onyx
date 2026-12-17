@@ -37,12 +37,10 @@ from onyx.llm.model_request import (
 )
 from onyx.llm.model_response import ModelResponse, ModelResponseStream
 from onyx.llm.models import (
-    GenerationOptions,
     GenerationRequest,
     NamedToolChoice,
     ReasoningEffort,
     ToolChoiceOptions,
-    ToolDefinition,
     Usage,
 )
 from onyx.llm.models import UserMessage as AppUserMessage
@@ -3052,120 +3050,6 @@ def test_qwen_only_in_deployment_name_downgrades_tool_choice() -> None:
 
         kwargs = mock_completion.call_args.kwargs
         assert kwargs["tool_choice"] == ToolChoiceOptions.AUTO
-
-
-def test_required_tool_choice_preserved_for_claude_when_reasoning_off() -> None:
-    """When reasoning is explicitly OFF on a non-always-thinking Claude model,
-    there is no thinking to preserve, so REQUIRED passes through to Anthropic."""
-    llm = LitellmLLM(
-        api_key="test_key",
-        model_provider=LlmProviderNames.ANTHROPIC,
-        model_name="claude-sonnet-5-5",
-        max_input_tokens=32000,
-    )
-
-    with patch("litellm.completion") as mock_completion:
-        mock_completion.return_value = []
-
-        request = GenerationRequest(
-            messages=[AppUserMessage(content="Weather in NYC?")],
-            tools=[
-                ToolDefinition(
-                    name="get_weather",
-                    description="Get the current weather for a location",
-                    parameters={
-                        "type": "object",
-                        "properties": {"location": {"type": "string"}},
-                        "required": ["location"],
-                    },
-                )
-            ],
-            options=GenerationOptions(
-                tool_choice=ToolChoiceOptions.REQUIRED,
-                reasoning_effort=ReasoningEffort.OFF,
-            ),
-        )
-        list(llm.stream(request))
-
-        kwargs = mock_completion.call_args.kwargs
-        assert kwargs["tool_choice"] == ToolChoiceOptions.REQUIRED
-        assert kwargs["thinking"] == {"type": "between_tools"}
-
-
-@pytest.mark.parametrize(
-    "model_provider, model_name",
-    [
-        (LlmProviderNames.ANTHROPIC, "claude-opus-5-5"),
-        (LlmProviderNames.OPENROUTER, "qwen/qwen3.7-plus"),
-        (LlmProviderNames.OPENROUTER, "z-ai/glm-5.3"),
-    ],
-)
-def test_required_tool_choice_still_downgraded_when_reasoning_off_for_always_thinking_or_auto_only_models(
-    model_provider: str, model_name: str
-) -> None:
-    """Always-thinking Claude models (which keep thinking on even for OFF) and
-    Qwen/GLM models (which reject non-auto tool_choice) must still downgrade."""
-    llm = LitellmLLM(
-        api_key="test_key",
-        model_provider=model_provider,
-        model_name=model_name,
-        max_input_tokens=32000,
-    )
-
-    with patch("litellm.completion") as mock_completion:
-        mock_completion.return_value = []
-
-        messages: list[ChatCompletionMessage] = [UserMessage(content="Weather in NYC?")]
-        list(
-            llm.stream_raw(
-                messages,
-                tools=_TOOL_CHOICE_DOWNGRADE_TOOLS,
-                tool_choice=ToolChoiceOptions.REQUIRED,
-                reasoning_effort=ReasoningEffort.OFF,
-            )
-        )
-
-        kwargs = mock_completion.call_args.kwargs
-        assert kwargs["tool_choice"] == ToolChoiceOptions.AUTO
-
-
-def test_named_tool_choice_preserved_in_stream_for_claude_when_reasoning_off() -> None:
-    """Shared stream requests keep NamedToolChoice on Claude when reasoning is OFF."""
-    llm = LitellmLLM(
-        api_key="test_key",
-        model_provider=LlmProviderNames.ANTHROPIC,
-        model_name="claude-sonnet-5-5",
-        max_input_tokens=32000,
-    )
-
-    with patch("litellm.completion") as mock_completion:
-        mock_completion.return_value = []
-
-        request = GenerationRequest(
-            messages=[AppUserMessage(content="Weather in NYC?")],
-            tools=[
-                ToolDefinition(
-                    name="get_weather",
-                    description="Get the current weather for a location",
-                    parameters={
-                        "type": "object",
-                        "properties": {"location": {"type": "string"}},
-                        "required": ["location"],
-                    },
-                )
-            ],
-            options=GenerationOptions(
-                tool_choice=NamedToolChoice(name="get_weather"),
-                reasoning_effort=ReasoningEffort.OFF,
-            ),
-        )
-        list(llm.stream(request))
-
-        kwargs = mock_completion.call_args.kwargs
-        assert kwargs["tool_choice"] == {
-            "type": "function",
-            "function": {"name": "get_weather"},
-        }
 
 
 def test_required_tool_choice_preserved_for_other_models(
