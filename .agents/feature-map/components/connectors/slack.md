@@ -45,6 +45,14 @@ channel filter, the checkpoint and the gateway. Its neighbours own:
 again with `conversations.replies`, after it applies the channel scope with
 `channel_in_scope`.
 
+**History paging.** `conversations.history` returns the newest page of a
+time range first, and `latest` is exclusive. A run reads a channel from the
+end of its window down: the completion map holds the oldest message that the
+run has read in the channel, and the next page ends there
+(`connectors/slack/connector.py:SlackConnector._load_from_checkpoint`). A
+checkpoint from before this rule holds the newest message of the first page,
+so the run reads that page again and loses nothing.
+
 **Checkpoint.** `SlackCheckpoint` holds the channel ids, a per-channel
 completion map, and `current_channel_access`. The last field carries an
 in-flight channel's readers across a checkpoint boundary, because `external_access`

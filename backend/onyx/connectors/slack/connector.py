@@ -1251,9 +1251,10 @@ class SlackConnector(
         Step 2: Loop through each channel. For each channel:
             Step 2.1: Get messages within the time range.
             Step 2.2: Process messages in parallel, yield back docs.
-            Step 2.3: Update checkpoint with new_oldest, seen_thread_ts, and current_channel.
-                      Slack returns messages from newest to oldest, so we need to keep track of
-                      the latest message we've seen in each channel.
+            Step 2.3: Update checkpoint with new_latest, seen_thread_ts, and current_channel.
+                      Slack returns the newest page of the range first, so the checkpoint
+                      holds the oldest message read in each channel, and the next page
+                      ends there.
             Step 2.4: If there are no more messages in the channel, switch the current
                       channel to the next channel.
         """
@@ -1340,9 +1341,12 @@ class SlackConnector(
             oldest = str(start) if start else None
             latest = str(end)
 
+            # Slack returns the newest page of the range, and `latest` is
+            # exclusive. A checkpoint from before this rule holds the newest
+            # message of the first page, so the run reads that page again.
             channel_message_ts = checkpoint.channel_completion_map.get(channel_id)
             if channel_message_ts:
-                oldest = channel_message_ts
+                latest = channel_message_ts
             else:
                 # First time processing this channel - yield its hierarchy node
                 yield _channel_to_hierarchy_node(
@@ -1371,7 +1375,7 @@ class SlackConnector(
                 latest,
             )
 
-            new_oldest = message_batch[0]["ts"] if message_batch else latest
+            new_latest = message_batch[-1]["ts"] if message_batch else latest
 
             num_threads_start = len(seen_thread_ts)
 
@@ -1428,18 +1432,15 @@ class SlackConnector(
 
             num_threads_processed = len(seen_thread_ts) - num_threads_start
 
-            # calculate a percentage progress for the current channel by determining
-            # how much of the time range we've processed so far
-            new_oldest_seconds_epoch = SecondsSinceUnixEpoch(new_oldest)
+            # The percentage of the time range that the run has read in the
+            # current channel. The run reads from the end of the range down.
             range_start = start or max(0, channel_created)
-            if new_oldest_seconds_epoch < range_start:
-                range_complete = 0.0
-            else:
-                range_complete = new_oldest_seconds_epoch - range_start
-
             range_total = end - range_start
             if range_total <= 0:
                 range_total = 1
+            range_complete = min(
+                max(end - SecondsSinceUnixEpoch(new_latest), 0.0), range_total
+            )
             range_percent_complete = range_complete / range_total * 100.0
 
             num_filtered = num_bot_filtered_messages + num_other_filtered_messages
@@ -1461,7 +1462,7 @@ class SlackConnector(
             )
 
             checkpoint.seen_thread_ts = list(seen_thread_ts)
-            checkpoint.channel_completion_map[channel["id"]] = new_oldest
+            checkpoint.channel_completion_map[channel["id"]] = new_latest
 
             # bypass channels where the first set of messages seen are all
             # filtered (bots + disallowed subtypes like channel_join)
