@@ -116,6 +116,12 @@
   @apply h-4;
 }
 
+/* A panel puts its row icons on one rail and their labels on another. The
+   md field's 12px glyph and its text sit on the same two rails. */
+.opal-input[data-size="md"] .opal-input-row:has(.opal-input-leading-icon) {
+  @apply ps-1.5 gap-1.5;
+}
+
 .opal-input-leading-icon {
   display: contents;
 }
