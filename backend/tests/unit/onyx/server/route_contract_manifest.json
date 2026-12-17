@@ -756,6 +756,7 @@
   "PUT /scim/v2/Groups/{group_id}": "verify_scim_token",
   "PUT /scim/v2/Users/{user_id}": "verify_scim_token",
   "PUT /search-settings/upsert-unstructured-api-key": "admin",
+  "PUT /user/projects/order": "basic",
   "WS /chat/browser/extension/ws": "current_user_from_extension_token",
   "WS /chat/sessions/{chat_session_id}/browser/ws": "current_user_from_websocket_cookie_or_token",
   "WS /voice/synthesize/stream": "current_user_from_websocket",
