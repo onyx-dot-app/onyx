@@ -199,6 +199,19 @@ response body, so a failed check shows them as Error Details.
    retry reads the channel. A backfill does not resume a checkpoint, so a
    failed one starts again. A skipped channel loses its request
    ([[connectors#first-link-queues-parent-backfill]]).
+10. `history-newest-page-only` **A run reads only the newest page of a
+   channel in its window.** `conversations.history` returns the newest page
+   of a time range first. The checkpoint stores the newest message of that
+   page, and the next call asks for the messages after it, so it gets none
+   (`connectors/slack/connector.py:SlackConnector._load_from_checkpoint`).
+   A first index, a Full Re-index and the backfill of a new channel index at
+   most `_SLACK_LIMIT` top-level messages of each channel. A change that
+   reads every page must first put a bound on
+   `SlackCheckpoint.seen_thread_ts`. It keeps each thread that the run has
+   read, for all channels, and the runner fails an attempt whose checkpoint
+   is larger than `CHECKPOINT_SIZE_LIMIT_BYTES`
+   (`background/indexing/checkpointing_utils.py:check_checkpoint_size`):
+   about 3 million threads.
 
 ---
 
