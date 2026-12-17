@@ -32,6 +32,7 @@ from onyx.connectors.microsoft_utils.drive_items import DriveItemData
 from onyx.connectors.microsoft_utils.entra import (
     ENTRA_GROUP_MEMBER_SELECT,
     ENTRA_NAMED_GROUP_SELECT,
+    ENTRA_PAGE_SIZE,
     EntraDirectoryObject,
     EntraGroup,
     EntraPage,
@@ -389,7 +390,7 @@ def _read_entra_group_relation(
         members.clear()
         group = graph_client.groups[group_id]
         collection = group.owners if relation == "owners" else group.members
-        return collection.get_all(page_loaded=collect)
+        return collection.get_all(page_size=ENTRA_PAGE_SIZE, page_loaded=collect)
 
     label = (
         "expand_entra_group_owners" if relation == "owners" else "expand_entra_group"
