@@ -9,9 +9,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import Document, UserFile
 from onyx.server.onyx_api.ingestion import MISSING_CC_PAIR_ID_WARNING
-from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.document_index import DocumentIndexClient
-from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.api_key import APIKeyManager
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.document import IngestionManager
@@ -99,26 +97,12 @@ def test_ingestion_accepts_image_uploaded_with_skip_indexing(
         user_performing_action=admin_user,
     )
     document_id = f"skip-indexing-{uuid4()}"
-    response = client.post(
-        f"{API_SERVER_URL}/onyx-api/ingestion",
-        json={
-            "document": {
-                "id": document_id,
-                "semantic_identifier": "Diagram",
-                "metadata": {},
-                "source": DocumentSource.FILE,
-                "sections": [
-                    {
-                        "image_file_id": user_file.file_id,
-                        "link": f"https://example.com/{document_id}",
-                    }
-                ],
-            },
-            "cc_pair_id": cc_pair.id,
-        },
-        headers=admin_user.headers,
+    IngestionManager.ingest_image(
+        document_id=document_id,
+        image_file_id=user_file.file_id,
+        cc_pair_id=cc_pair.id,
+        user_performing_action=admin_user,
     )
-    assert response.status_code == 200, response.text
 
     with get_session_with_current_tenant() as db_session:
         assert db_session.get(Document, document_id) is not None
