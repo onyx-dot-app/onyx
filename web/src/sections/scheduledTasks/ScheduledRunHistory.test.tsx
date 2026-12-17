@@ -290,3 +290,26 @@ it("names why a run failed on, skipped for or waited for an integration", async 
     screen.getByText("Skipped: the previous run was still running.")
   ).toBeInTheDocument();
 });
+
+it("marks a run that used all its steps as stopped early, not succeeded", async () => {
+  serverRuns = [
+    run("limit", {
+      error_class: "step_limit",
+      summary: "Found two of the three reports.",
+    }),
+    run("bare", { error_class: "step_limit" }),
+    run("done", { summary: "All three reports." }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findAllByText("Stopped early")).toHaveLength(2);
+  expect(screen.getAllByText("Succeeded")).toHaveLength(1);
+  expect(
+    screen.getByText("Found two of the three reports.")
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Stopped early: the run used all its steps before it finished."
+    )
+  ).toBeInTheDocument();
+});
