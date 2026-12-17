@@ -11,6 +11,10 @@ ACCOUNT_REASON = (
     "Sent to {recipient} because an Onyx Playground workspace was created with "
     "this address."
 )
+# The footer's reason on a reply to a sign-up that got no workspace yet.
+_SIGNUP_REQUEST_REASON = (
+    "Sent to {recipient} because this address asked to sign up for the Onyx Playground."
+)
 
 # The sign-up emails go to an address that may not be the person's own.
 _NOT_YOU = Note(
@@ -40,7 +44,7 @@ SIGNUP_FULL = EmailDefinition(
     subject="We got your Onyx Playground request",
     preheader="Sign-ups are full today. Come back tomorrow.",
     heading="Today's sign-ups are full",
-    reason=ACCOUNT_REASON,
+    reason=_SIGNUP_REQUEST_REASON,
     body=(
         Paragraph(
             text="We received your request to try the Onyx Playground, but "
@@ -57,7 +61,7 @@ SIGNUPS_OPEN = EmailDefinition(
     subject="Onyx Playground: workspaces are available",
     preheader="Sign up now to get your workspace.",
     heading="Workspaces are available",
-    reason=ACCOUNT_REASON,
+    reason=_SIGNUP_REQUEST_REASON,
     body=(
         Paragraph(
             text="Sign-ups for the Onyx Playground are open again. Come and "

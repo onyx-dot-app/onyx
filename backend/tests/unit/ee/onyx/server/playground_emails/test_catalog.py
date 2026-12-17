@@ -25,8 +25,15 @@ def test_links_to_sign_in_and_ends_with_the_not_you_line(
 ) -> None:
     rendered = email.render({}, onyx_branding(), "ada@example.com")
 
-    assert email.reason == ACCOUNT_REASON and email.preheader
+    assert "{recipient}" in email.reason and email.preheader
     assert SIGN_IN_PATH in rendered.text
     assert SIGN_IN_PATH in rendered.html
     assert rendered.text.split("\n\n")[-2] == NOT_YOU
     assert f">{NOT_YOU}</p>" in rendered.html
+
+
+def test_only_the_ready_email_says_a_workspace_was_created() -> None:
+    assert READY.reason == ACCOUNT_REASON
+    for refused in (SIGNUP_FULL, SIGNUPS_OPEN):
+        assert "workspace was created" not in refused.reason
+        assert "asked to sign up" in refused.reason

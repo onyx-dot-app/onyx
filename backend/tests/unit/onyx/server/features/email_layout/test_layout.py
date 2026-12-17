@@ -143,3 +143,17 @@ def test_a_missing_placeholder_raises() -> None:
             fields={},
             footer=FOOTER,
         )
+
+
+@pytest.mark.parametrize(
+    ("size", "shown"),
+    [((100, 50), (80, 40)), ((1, 512), (1, 40)), ((512, 32), (200, 12))],
+    ids=["ordinary", "tall", "wide"],
+)
+def test_a_custom_logo_fits_its_box(
+    size: tuple[int, int], shown: tuple[int, int]
+) -> None:
+    logo = io.BytesIO()
+    Image.new("RGBA", size).save(logo, format="PNG")
+
+    assert Branding(name="Acme", logo_light=logo.getvalue()).logo_size == shown
