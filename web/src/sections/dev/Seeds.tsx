@@ -2,7 +2,11 @@ import { CUSTOMIZE_TABS, customizeTabHref } from "@/lib/customize/paths";
 import { startTransition } from "react";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useTranslations } from "next-intl";
-import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
+import {
+  useNavigation,
+  useUrlPathname,
+  useSearchParams,
+} from "@opal/navigation";
 import { Button } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgPlus, SvgTrash } from "@opal/icons";
@@ -46,7 +50,7 @@ export function SeedControls({
   setEnabled,
 }: ReturnType<typeof useExamples>) {
   const t = useTranslations("devMode");
-  const path = usePathname();
+  const path = useUrlPathname();
   const params = useSearchParams();
   const navigation = useNavigation();
   const relevant = pageCollections(
