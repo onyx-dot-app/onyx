@@ -2,7 +2,7 @@ import asyncio
 import threading
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Any, AsyncContextManager
+from typing import Any
 
 from sqlalchemy import event, pool
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
@@ -31,12 +31,10 @@ from onyx.db.engine.sql_engine import (
     USE_IAM_AUTH,
     SqlEngine,
     build_connection_string,
-    is_valid_schema_name,
+    require_tenant_schema,
+    requires_schema_translation,
 )
-from onyx.error_handling.error_codes import OnyxErrorCode
-from onyx.error_handling.exceptions import OnyxError
-from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-from shared_configs.contextvars import get_current_tenant_id
+from shared_configs.contextvars import get_optional_tenant_id
 
 _ASYNC_ENGINES: dict[str, AsyncEngine] = {}
 _ASYNC_ENGINES_LOCK = threading.Lock()
@@ -181,41 +179,18 @@ async def reset_sqlalchemy_async_engine() -> None:
         await engine.dispose()
 
 
-async def get_async_session(
+@asynccontextmanager
+async def get_async_session_context_manager(
     tenant_id: str | None = None,
 ) -> AsyncGenerator[AsyncSession, None]:
-    """For use w/ Depends for *async* FastAPI endpoints.
-
-    For standard `async with ... as ...` use, use get_async_session_context_manager.
-    """
-
-    if tenant_id is None:
-        tenant_id = get_current_tenant_id()
-
-    if not is_valid_schema_name(tenant_id):
-        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID")
-
+    tenant_id = require_tenant_schema(
+        get_optional_tenant_id() if tenant_id is None else tenant_id
+    )
     engine = await get_async_engine_for_tenant(tenant_id)
 
-    # no need to use the schema translation map for self-hosted + default schema
-    if not MULTI_TENANT and tenant_id == POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE:
-        async with AsyncSession(bind=engine, expire_on_commit=False) as session:
-            yield session
-        return
-
-    # Apply the schema translation through an engine view, not a dedicated
-    # Connection: a connection-bound session pins one pooled connection for the
-    # dependency's whole lifetime, which on streaming endpoints is the entire
-    # response.
-    schema_translate_map = {None: tenant_id}
-    tenant_engine = engine.execution_options(schema_translate_map=schema_translate_map)
-    async with AsyncSession(
-        bind=tenant_engine, expire_on_commit=False
-    ) as async_session:
+    # An engine-bound session releases its connection between transactions,
+    # including while the caller streams a response.
+    if requires_schema_translation(tenant_id):
+        engine = engine.execution_options(schema_translate_map={None: tenant_id})
+    async with AsyncSession(bind=engine, expire_on_commit=False) as async_session:
         yield async_session
-
-
-def get_async_session_context_manager(
-    tenant_id: str | None = None,
-) -> AsyncContextManager[AsyncSession]:
-    return asynccontextmanager(get_async_session)(tenant_id)

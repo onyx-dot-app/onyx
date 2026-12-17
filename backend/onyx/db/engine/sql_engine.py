@@ -39,6 +39,7 @@ from onyx.db.engine.shard_registry import (
     get_engine_for_shard,
 )
 from onyx.db.engine.shard_routing import get_engine_for_tenant
+from onyx.db.engine.tenant_utils import is_workspace_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.utils import BasicAuthenticationError
@@ -50,16 +51,12 @@ from shared_configs.configs import (
 )
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
-    get_current_tenant_id,
+    get_optional_tenant_id,
 )
-
-# Moved is_valid_schema_name here to avoid circular import
-
 
 logger = setup_logger()
 
 
-# Schema name validation (moved here to avoid circular import)
 SCHEMA_NAME_REGEX = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
@@ -427,11 +424,19 @@ def get_readonly_sqlalchemy_engine() -> Engine:
     return SqlEngine.get_readonly_engine()
 
 
+def require_tenant_schema(tenant_id: str | None) -> str:
+    """Workspace sessions cannot use the shared catalog in multi-tenant mode."""
+    if tenant_id is None or (MULTI_TENANT and not is_workspace_id(tenant_id)):
+        raise BasicAuthenticationError(detail="User must authenticate")
+    if not is_valid_schema_name(tenant_id):
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID")
+    return tenant_id
+
+
 @contextmanager
 def get_session_with_current_tenant() -> Generator[Session, None, None]:
     """Standard way to get a DB session."""
-    tenant_id = get_current_tenant_id()
-    with get_session_with_tenant(tenant_id=tenant_id) as session:
+    with get_session_with_tenant(tenant_id=get_optional_tenant_id()) as session:
         yield session
 
 
@@ -440,8 +445,7 @@ def get_session_with_current_tenant_if_none(
     session: Session | None,
 ) -> Generator[Session, None, None]:
     if session is None:
-        tenant_id = get_current_tenant_id()
-        with get_session_with_tenant(tenant_id=tenant_id) as session:
+        with get_session_with_current_tenant() as session:
             yield session
     else:
         yield session
@@ -454,26 +458,15 @@ def get_catalog_session() -> Generator[Session, None, None]:
     Always bound to the catalog database, never to the current tenant's shard —
     `user_tenant_mapping`, `tenant_shard` and friends exist in exactly one place.
     """
-    engine = get_catalog_engine()
-
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(POSTGRES_DEFAULT_SCHEMA)
     try:
-        if not MULTI_TENANT:
-            session = Session(bind=engine, expire_on_commit=False)
-            try:
-                yield session
-            finally:
-                _safe_close_session(session)
-            return
-
-        with engine.connect().execution_options(
-            schema_translate_map={None: POSTGRES_DEFAULT_SCHEMA}
-        ) as connection:
-            session = Session(bind=connection, expire_on_commit=False)
-            try:
-                yield session
-            finally:
-                _safe_close_session(session)
+        schema = (
+            POSTGRES_DEFAULT_SCHEMA
+            if MULTI_TENANT
+            else POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+        )
+        with _session_on_schema(get_catalog_engine(), schema) as session:
+            yield session
     finally:
         # Must be in a finally: an exception inside the block previously leaked the
         # token, leaving the contextvar pinned to `public` for the rest of the task.
@@ -504,7 +497,7 @@ def _safe_close_session(session: Session) -> None:
 
 
 @contextmanager
-def get_session_with_tenant(*, tenant_id: str) -> Generator[Session, None, None]:
+def get_session_with_tenant(*, tenant_id: str | None) -> Generator[Session, None, None]:
     """
     Generate a database session for a specific tenant.
 
@@ -512,9 +505,7 @@ def get_session_with_tenant(*, tenant_id: str) -> Generator[Session, None, None]
     physical database (via the shard registry). With one shard configured the latter
     resolves to the single default engine.
     """
-    if not is_valid_schema_name(tenant_id):
-        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID")
-
+    tenant_id = require_tenant_schema(tenant_id)
     with _session_on_schema(get_engine_for_tenant(tenant_id), tenant_id) as session:
         yield session
 
@@ -535,12 +526,15 @@ def get_session_for_schema_on_shard(
         yield session
 
 
+def requires_schema_translation(schema_name: str) -> bool:
+    return MULTI_TENANT or schema_name != POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+
+
 @contextmanager
 def _session_on_schema(
     engine: Engine, schema_name: str
 ) -> Generator[Session, None, None]:
-    # no need to use the schema translation map for self-hosted + default schema
-    if not MULTI_TENANT and schema_name == POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE:
+    if not requires_schema_translation(schema_name):
         session = Session(bind=engine, expire_on_commit=False)
         try:
             yield session
@@ -560,17 +554,7 @@ def _session_on_schema(
 
 
 def get_session() -> Generator[Session, None, None]:
-    """For use w/ Depends for FastAPI endpoints.
-
-    Has some additional validation, and likely should be merged
-    with get_session_with_current_tenant in the future."""
-    tenant_id = get_current_tenant_id()
-    if tenant_id == POSTGRES_DEFAULT_SCHEMA and MULTI_TENANT:
-        raise BasicAuthenticationError(detail="User must authenticate")
-
-    if not is_valid_schema_name(tenant_id):
-        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID")
-
+    """FastAPI dependency for a workspace session."""
     with get_session_with_current_tenant() as db_session:
         yield db_session
 
@@ -583,22 +567,6 @@ def get_db_readonly_user_session_with_current_tenant() -> Generator[
     Generate a database session using a custom database user for the current tenant.
     The custom user credentials are obtained from environment variables.
     """
-    tenant_id = get_current_tenant_id()
-
-    readonly_engine = get_readonly_sqlalchemy_engine()
-
-    if not is_valid_schema_name(tenant_id):
-        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID")
-
-    # no need to use the schema translation map for self-hosted + default schema
-    if not MULTI_TENANT and tenant_id == POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE:
-        with Session(readonly_engine, expire_on_commit=False) as session:
-            yield session
-        return
-
-    schema_translate_map = {None: tenant_id}
-    with readonly_engine.connect().execution_options(
-        schema_translate_map=schema_translate_map
-    ) as connection:
-        with Session(bind=connection, expire_on_commit=False) as session:
-            yield session
+    tenant_id = require_tenant_schema(get_optional_tenant_id())
+    with _session_on_schema(get_readonly_sqlalchemy_engine(), tenant_id) as session:
+        yield session

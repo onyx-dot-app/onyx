@@ -142,18 +142,15 @@ from onyx.db.api_key import fetch_api_key_auth_result, is_api_key_email_address
 from onyx.db.auth import (
     delete_access_tokens_for_user,
     get_access_token_db,
+    get_auth_session,
     get_default_admin_user_emails,
     get_user_count,
     get_user_db,
 )
-from onyx.db.engine.async_sql_engine import (
-    get_async_session,
-    get_async_session_context_manager,
-)
+from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
-    is_valid_schema_name,
 )
 from onyx.db.engine.tenant_utils import is_workspace_id, tenant_schema_exists
 from onyx.db.enums import AccountType, Permission
@@ -246,6 +243,7 @@ from shared_configs.contextvars import (
     SESSION_TENANT_OVERRIDE_CONTEXTVAR,
     UsageCredentialIdentity,
     get_current_tenant_id,
+    get_optional_tenant_id,
 )
 from shared_configs.enums import UsageCredentialType
 
@@ -474,13 +472,15 @@ def user_needs_to_be_verified() -> bool:
     return REQUIRE_EMAIL_VERIFICATION
 
 
-def anonymous_user_enabled(*, tenant_id: str | None = None) -> bool:
+def anonymous_user_enabled(*, tenant_id: str | None) -> bool:
     from onyx.cache.factory import get_cache_backend
 
     # Restricted on the playground, whatever the cache says.
     if is_restricted_in_playground(PlaygroundRestrictedFeature.ANONYMOUS_ACCESS):
         return False
 
+    if tenant_id is None:
+        return False
     cache = get_cache_backend(tenant_id=tenant_id)
     value = cache.get(OnyxRedisLocks.ANONYMOUS_USER_ENABLED)
 
@@ -2305,6 +2305,12 @@ class TenantAwareRedisStrategy(RedisStrategy[User, uuid.UUID]):
             return None
         if result.sub is None:
             return None
+        # A workspace credential or signed anonymous cookie can select a
+        # different workspace from the session cookie on the same request.
+        if MULTI_TENANT and (
+            result.tenant_id is None or result.tenant_id != get_optional_tenant_id()
+        ):
+            return None
 
         try:
             parsed_id = user_manager.parse_id(result.sub)
@@ -2596,7 +2602,7 @@ class FastAPIUserWithRefreshRouter(FastAPIUsers[models.UP, models.ID]):
             user_manager: BaseUserManager[models.UP, models.ID] = Depends(
                 get_user_manager
             ),
-            db_session: AsyncSession = Depends(get_async_session),
+            db_session: AsyncSession = Depends(get_auth_session),
         ) -> Response:
             try:
                 user, token = user_token
@@ -2926,10 +2932,13 @@ async def _resolve_optional_user(
 
 async def optional_user(
     request: Request,
-    async_db_session: AsyncSession = Depends(get_async_session),
+    async_db_session: AsyncSession = Depends(get_auth_session),
     user_token: tuple[User | None, str | None] = Depends(optional_fastapi_current_user),
     user_manager: BaseUserManager[User, uuid.UUID] = Depends(get_user_manager),
 ) -> AsyncGenerator[User | None, None]:
+    if get_optional_tenant_id() is None:
+        yield None
+        return
     user, token = user_token
     if user is not None and token is not None:
         request.state.authenticated_session_token = token
@@ -3046,11 +3055,13 @@ async def current_chat_accessible_user(
     Endpoints that return their own ``Response`` (streaming) do not carry the
     unrecognized-cookie clear; ``/me`` on the next page load clears it.
     """
-    tenant_id = get_current_tenant_id()
     if user is None:
         clear_unrecognized_session_cookie(response)
     user = await double_check_user(
-        user, allow_anonymous_access=anonymous_user_enabled(tenant_id=tenant_id)
+        user,
+        allow_anonymous_access=anonymous_user_enabled(
+            tenant_id=get_optional_tenant_id()
+        ),
     )
     token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
     try:
@@ -3157,7 +3168,7 @@ def _websocket_tenant_id(token_data: dict | None) -> str | None:
     if token_data is None:
         return None
     tenant_id = token_data.get("tenant_id")
-    if not isinstance(tenant_id, str) or not is_valid_schema_name(tenant_id):
+    if not isinstance(tenant_id, str) or not is_workspace_id(tenant_id):
         return None
     return tenant_id
 
