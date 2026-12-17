@@ -1,6 +1,7 @@
 import base64
 import smtplib
 import threading
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
@@ -30,6 +31,7 @@ from onyx.configs.app_configs import (
     EMAIL_FROM,
     EMAIL_PROVIDER,
     EMAIL_PROVIDER_SES,
+    EMAIL_REPLY_TO,
     MAGIC_LINK_TTL_SECONDS,
     SENDGRID_API_KEY,
     SES_CONFIGURATION_SET,
@@ -43,10 +45,10 @@ from onyx.configs.app_configs import (
 )
 from onyx.configs.constants import ONYX_DEFAULT_APPLICATION_NAME, ONYX_DISCORD_URL
 from onyx.db.models import User
+from onyx.server.features.email_layout.branding import workspace_name_and_custom_logo
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import add_url_params
-from onyx.utils.variable_functionality import fetch_versioned_implementation
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -175,14 +177,7 @@ HTML_EMAIL_TEMPLATE = """\
 
 def _load_application_name() -> str:
     """The name the admin gave the deployment, or the default when there is none."""
-    try:
-        load_runtime_settings_fn = fetch_versioned_implementation(
-            "onyx.server.enterprise_settings.store", "load_runtime_settings"
-        )
-        settings = load_runtime_settings_fn()
-        return settings.application_name or ONYX_DEFAULT_APPLICATION_NAME
-    except ModuleNotFoundError:
-        return ONYX_DEFAULT_APPLICATION_NAME
+    return workspace_name_and_custom_logo()[0]
 
 
 def build_cta_button(text: str, link: str) -> str:
@@ -222,16 +217,19 @@ def send_email(
     html_body: str,
     text_body: str,
     mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
+    inline_images: Sequence[tuple[str, bytes]] = (),
     *,
     archive: bool = True,
     reply_to: str | None = None,
 ) -> None:
-    """``archive=False`` keeps the email out of the archive copies. Use it for
+    """``inline_images`` are (content ID, PNG bytes) pairs the HTML shows.
+    ``archive=False`` keeps the email out of the archive copies. Use it for
     an email whose content is a credential, such as a sign-in link.
-    ``reply_to`` sends replies to that address instead of the sender."""
+    ``reply_to`` sends replies to that address instead of the sender, and
+    defaults to ``EMAIL_REPLY_TO``."""
     if not EMAIL_CONFIGURED:
         raise ValueError("Email is not configured.")
+    reply_to = reply_to or EMAIL_REPLY_TO or None
 
     if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
         send_email_with_ses(
@@ -240,7 +238,7 @@ def send_email(
             html_body,
             text_body,
             mail_from,
-            inline_png,
+            inline_images,
             archive=archive,
             reply_to=reply_to,
         )
@@ -253,7 +251,7 @@ def send_email(
             html_body,
             text_body,
             mail_from,
-            inline_png,
+            inline_images,
             archive=archive,
             reply_to=reply_to,
         )
@@ -265,7 +263,7 @@ def send_email(
         html_body,
         text_body,
         mail_from,
-        inline_png,
+        inline_images,
         archive=archive,
         reply_to=reply_to,
     )
@@ -296,7 +294,7 @@ def send_email_with_sendgrid(
     html_body: str,
     text_body: str,
     mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
+    inline_images: Sequence[tuple[str, bytes]] = (),
     *,
     archive: bool = True,
     reply_to: str | None = None,
@@ -318,9 +316,7 @@ def send_email_with_sendgrid(
 
     mail.add_content(Content("text/html", html_body))
 
-    if inline_png:
-        image_name, image_data = inline_png
-
+    for image_name, image_data in inline_images:
         encoded_image = base64.b64encode(image_data).decode()
         attachment = Attachment()
         attachment.file_content = FileContent(encoded_image)
@@ -346,7 +342,7 @@ def _build_mime_message(
     html_body: str,
     text_body: str,
     mail_from: str,
-    inline_png: tuple[str, bytes] | None,
+    inline_images: Sequence[tuple[str, bytes]],
     reply_to: str | None,
 ) -> MIMEMultipart:
     msg = MIMEMultipart("alternative")
@@ -362,16 +358,17 @@ def _build_mime_message(
     text_part = MIMEText(text_body, "plain")
     msg.attach(text_part)
 
-    if inline_png:
+    if inline_images:
         related = MIMEMultipart("related")
 
         html_part = MIMEText(html_body, "html")
         related.attach(html_part)
 
-        img = MIMEImage(inline_png[1], _subtype="png")
-        img.add_header("Content-ID", f"<{inline_png[0]}>")
-        img.add_header("Content-Disposition", "inline", filename=inline_png[0])
-        related.attach(img)
+        for image_name, image_data in inline_images:
+            img = MIMEImage(image_data, _subtype="png")
+            img.add_header("Content-ID", f"<{image_name}>")
+            img.add_header("Content-Disposition", "inline", filename=image_name)
+            related.attach(img)
 
         msg.attach(related)
     else:
@@ -386,7 +383,7 @@ def send_email_with_smtplib(
     html_body: str,
     text_body: str,
     mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
+    inline_images: Sequence[tuple[str, bytes]] = (),
     *,
     archive: bool = True,
     reply_to: str | None = None,
@@ -395,7 +392,13 @@ def send_email_with_smtplib(
     if not mail_from:
         raise ValueError("EMAIL_FROM must be set when SMTP_USER is not provided")
     msg = _build_mime_message(
-        user_email, subject, html_body, text_body, mail_from, inline_png, reply_to
+        user_email,
+        subject,
+        html_body,
+        text_body,
+        mail_from,
+        inline_images,
+        reply_to,
     )
 
     with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS) as s:
@@ -447,13 +450,13 @@ def send_email_with_ses(
     html_body: str,
     text_body: str,
     mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
+    inline_images: Sequence[tuple[str, bytes]] = (),
     *,
     archive: bool = True,
     reply_to: str | None = None,
 ) -> None:
     """Send through Amazon SES. Credentials come from the default AWS chain.
-    A raw MIME message keeps the inline logo that the HTML references."""
+    A raw MIME message keeps the inline images that the HTML references."""
     if not mail_from:
         raise ValueError("EMAIL_FROM must be set to send email through SES")
     archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
@@ -465,7 +468,7 @@ def send_email_with_ses(
         html_body,
         text_body,
         from_address,
-        inline_png,
+        inline_images,
         _to_ses_address(reply_to) if reply_to else None,
     )
     destination: dict[str, Any] = {"ToAddresses": [to_address]}
@@ -520,7 +523,7 @@ def send_subscription_cancellation_email(user_email: str) -> None:
         subject,
         html_content,
         text_content,
-        inline_png=("logo.png", onyx_file.data),
+        inline_images=[("logo.png", onyx_file.data)],
     )
 
 
@@ -577,7 +580,7 @@ def send_user_email_invite(user_email: str, current_user: User) -> None:
         subject,
         html_content,
         text_content,
-        inline_png=("logo.png", onyx_file.data),
+        inline_images=[("logo.png", onyx_file.data)],
     )
 
 
@@ -615,7 +618,7 @@ def send_forgot_password_email(
         html_content,
         text_content,
         mail_from,
-        inline_png=("logo.png", onyx_file.data),
+        inline_images=[("logo.png", onyx_file.data)],
     )
 
 
@@ -648,7 +651,7 @@ def send_user_verification_email(
         html_content,
         text_content,
         mail_from,
-        inline_png=("logo.png", onyx_file.data),
+        inline_images=[("logo.png", onyx_file.data)],
     )
 
 
@@ -707,7 +710,7 @@ def send_magic_link_email(
         html_content,
         text_content,
         mail_from,
-        inline_png=("logo.png", logo),
+        inline_images=[("logo.png", logo)],
         # The link signs the recipient in. An archive copy would let anyone
         # who reads the archive do the same.
         archive=False,

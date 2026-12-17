@@ -37,7 +37,7 @@ def test_send_builds_the_subject_and_lifetime_from_the_settings() -> None:
     assert subject == "Sign in to Acme"
     assert LINK in html and LINK in text
     assert "10 minutes" in text
-    assert send_email.call_args.kwargs["inline_png"] == ("logo.png", b"png")
+    assert send_email.call_args.kwargs["inline_images"] == [("logo.png", b"png")]
     # The link is a credential, so it never goes to the archive copies.
     assert send_email.call_args.kwargs["archive"] is False
 

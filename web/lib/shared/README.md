@@ -56,6 +56,13 @@ regenerates every platform output:
 bun run build:tokens   # tokens/*.json -> tokens.css + typography.css + nativewind-theme.cjs + nativewind-typography.cjs + native.js (+ .d.ts)
 ```
 
+When the checkout has `backend/`, the build also writes the backend's email
+tokens, `backend/onyx/server/features/email_layout/_tokens.py` (format
+`py/email-tokens`): flat light and dark colours for each email role and the
+text presets emails use. The backend image has no Node, so this file is
+committed. When a token change alters it, commit it with the change; the
+`email-tokens-check` pre-commit hook and CI job fail otherwise.
+
 Typography presets live in `tokens/typography-presets.json` (each preset bundles
 font-family, size, weight, line-height, letter-spacing). The build emits them as web
 `@utility font-*` blocks (`typography.css`), as mobile `.font-*` NativeWind utilities

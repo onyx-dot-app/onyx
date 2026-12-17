@@ -30,5 +30,5 @@ def test_send_user_email_invite() -> None:
         html_content,
         text_content,
         mail_from=FROM_EMAIL,
-        inline_png=("logo.png", onyx_file.data),
+        inline_images=[("logo.png", onyx_file.data)],
     )

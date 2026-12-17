@@ -1,0 +1,10 @@
+{# Outlook for Windows ignores padding and rounded corners on links, so it gets
+   a VML shape the size of the button instead. #}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 8px 0 20px;">
+  <tr>
+    <td class="btn">
+      <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{{ href }}" style="height:40px;width:{{ label|length * 8 + 40 }}px;v-text-anchor:middle;" arcsize="30%" stroke="f" fillcolor="{{ c.button }}"><w:anchorlock/><center style="color:{{ c.button_text }};font-family:Arial,sans-serif;font-size:14px;font-weight:500;">{{ label }}</center></v:roundrect><![endif]-->
+      <!--[if !mso]><!--><a href="{{ href }}">{{ label }}</a><!--<![endif]-->
+    </td>
+  </tr>
+</table>

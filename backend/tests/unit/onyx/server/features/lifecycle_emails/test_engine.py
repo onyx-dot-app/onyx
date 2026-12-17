@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from onyx.server.features.email_layout.blocks import Block, Paragraph
 from onyx.server.features.lifecycle_emails import engine
 from onyx.server.features.lifecycle_emails.engine import (
     DAY,
@@ -23,7 +24,6 @@ from onyx.server.features.lifecycle_emails.models import (
     EmailDefinition,
     EmailSequence,
     FromStart,
-    Paragraph,
     Period,
     PromptLinks,
     RangedConditionedEmail,
@@ -254,7 +254,8 @@ class TestRun:
         _run(user, [email], START + DAY)
 
         sent_email = send.call_args.args[1]
-        assert "For ada@acme.com?" in sent_email.render().text
+        texts = [b.as_text({}) for b in sent_email.body if isinstance(b, Block)]
+        assert any("For ada@acme.com?" in text for text in texts)
 
     def test_a_finished_record_is_never_due(
         self, user: MagicMock, send: MagicMock
