@@ -514,6 +514,9 @@
         "ociStorage": {
           "description": "OCI 오브젝트 스토리지"
         },
+        "s3Compatible": {
+          "description": "S3 호환 오브젝트 스토어의 버킷"
+        },
         "notApplicable": {
           "description": "소스 없음"
         },
@@ -3735,6 +3738,28 @@
             },
             "prefix": {
               "label": "접두사"
+            },
+            "bucket_type": {
+              "label": "버킷 유형"
+            }
+          }
+        },
+        "s3_compatible": {
+          "description": "S3 호환 스토리지 커넥터 구성",
+          "fields": {
+            "bucket_name": {
+              "label": "버킷 이름"
+            },
+            "prefix": {
+              "label": "접두사"
+            },
+            "endpoint_url": {
+              "label": "엔드포인트 URL",
+              "description": "스토어의 S3 API URL입니다 (예: https://s3.example.com). Onyx는 버킷을 이 URL의 경로로 읽습니다."
+            },
+            "region_name": {
+              "label": "리전",
+              "description": "Onyx가 요청에 서명할 때 사용하는 리전입니다. 스토어가 특정 리전을 요구하지 않는 한 비워 두세요. 기본값은 us-east-1입니다."
             },
             "bucket_type": {
               "label": "버킷 유형"

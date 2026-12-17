@@ -196,6 +196,11 @@
       "src": "logos/sharepoint"
     },
     {
+      "out": "assets/overview/core_features/connectors/s3_compatible.svg",
+      "src": "icons/server",
+      "color": "#6B7280"
+    },
+    {
       "out": "assets/overview/core_features/connectors/slab.svg",
       "src": "logos/slab"
     },

@@ -514,6 +514,9 @@
         "ociStorage": {
           "description": "Stockage d'objets OCI"
         },
+        "s3Compatible": {
+          "description": "Buckets sur des stockages objet compatibles S3"
+        },
         "notApplicable": {
           "description": "Aucune source"
         },
@@ -3735,6 +3738,28 @@
             },
             "prefix": {
               "label": "Préfixe"
+            },
+            "bucket_type": {
+              "label": "Type de bucket"
+            }
+          }
+        },
+        "s3_compatible": {
+          "description": "Configurer le connecteur de stockage compatible S3",
+          "fields": {
+            "bucket_name": {
+              "label": "Nom du bucket"
+            },
+            "prefix": {
+              "label": "Préfixe"
+            },
+            "endpoint_url": {
+              "label": "URL du point de terminaison",
+              "description": "L'URL de l'API S3 du stockage, par ex. https://s3.example.com. Onyx lit le bucket comme un chemin de cette URL."
+            },
+            "region_name": {
+              "label": "Région",
+              "description": "La région avec laquelle Onyx signe les requêtes. Laissez vide sauf si le stockage attend une région précise. La valeur par défaut est us-east-1."
             },
             "bucket_type": {
               "label": "Type de bucket"

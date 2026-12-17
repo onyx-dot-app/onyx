@@ -514,6 +514,9 @@
         "ociStorage": {
           "description": "OCI 对象存储"
         },
+        "s3Compatible": {
+          "description": "S3 兼容对象存储中的存储桶"
+        },
         "notApplicable": {
           "description": "无来源"
         },
@@ -3735,6 +3738,28 @@
             },
             "prefix": {
               "label": "前缀"
+            },
+            "bucket_type": {
+              "label": "存储桶类型"
+            }
+          }
+        },
+        "s3_compatible": {
+          "description": "配置 S3 兼容存储连接器",
+          "fields": {
+            "bucket_name": {
+              "label": "存储桶名称"
+            },
+            "prefix": {
+              "label": "前缀"
+            },
+            "endpoint_url": {
+              "label": "端点 URL",
+              "description": "该存储的 S3 API 的 URL（例如 https://s3.example.com）。Onyx 将存储桶作为此 URL 下的路径读取。"
+            },
+            "region_name": {
+              "label": "区域",
+              "description": "Onyx 用于签署请求的区域。除非该存储要求特定区域，否则请留空。默认值为 us-east-1。"
             },
             "bucket_type": {
               "label": "存储桶类型"

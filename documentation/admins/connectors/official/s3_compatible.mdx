@@ -1,0 +1,68 @@
+---
+title: "S3-Compatible Storage"
+description: "Index files from an object store that implements the S3 API"
+---
+
+## How it works
+
+The **S3-Compatible Storage** connector indexes the files in one bucket, or in one prefix of that bucket, on an object store that implements the Amazon S3 API. Use it for a store you run yourself, such as MinIO, Ceph, or a storage array with an S3 interface. Amazon S3, Cloudflare R2, Google Cloud Storage and Oracle Cloud Storage have [their own connectors](/admins/connectors/overview).
+
+The connector reads common document formats such as PDF, DOCX, PPTX, XLSX, TXT, Markdown, and HTML. Onyx skips files in formats it cannot read and files larger than 20 MB.
+
+Onyx checks the bucket for new and changed files on the connector's **Refresh Every** schedule.
+
+<Note>
+  This connector is available on self-hosted Onyx only.
+</Note>
+
+## Requirements
+
+- The URL of the store's S3 API, for example `https://s3.example.com`. Onyx must be able to reach it over HTTP or HTTPS.
+- Path-style bucket addressing. Onyx reads the bucket as a path of the endpoint (`https://s3.example.com/<bucket>`), so the store needs no DNS name for each bucket.
+- An access key and a secret key that can list the bucket and read its objects. Onyx signs requests with AWS Signature Version 4.
+
+## Let Onyx reach the store
+
+Do this section only if the store has a private address, which is the usual case for an on-premises store.
+
+At the default [SSRF protection level](/admins/advanced_configs/security_hardening#ssrf-protection), connectors cannot connect to private addresses. Go to **Admin Panel → Security & Hardening** and set **SSRF Protection** to **Validate LLM Requests**. At that level, connectors that an admin configured can reach private addresses. Onyx continues to validate fetches that the LLM starts.
+
+## Setting up
+
+<Steps>
+  <Step title="Enter the endpoint">
+    In Onyx, go to **Admin Panel → Connectors** and select **S3-Compatible Storage**. Fill in:
+
+    - **Endpoint URL**: the URL of the store's S3 API, such as `https://s3.example.com`. Do not add the bucket name.
+    - **Region** (optional): the region Onyx signs requests with. Leave it empty unless the store expects a specific region. The default is `us-east-1`.
+  </Step>
+  <Step title="Create an authentication account">
+    Under **Authentication Account**, select a saved account, or select **Create New** and enter a **Display Name**. Fill in the **S3 Access Key ID** and the **S3 Secret Access Key**, then select **Create**.
+  </Step>
+  <Step title="Choose the bucket">
+    In **Bucket Name**, enter the bucket to index. In **Prefix**, enter a folder path to index only part of the bucket, or leave it empty to index the whole bucket.
+
+    Under **Document Access**, choose who can see the indexed files. **Everyone in Your Organization** shows them to all Onyx users. **Specific Groups** limits them to the Onyx user groups you pick. **Specific Groups** is a paid feature of the Enterprise Edition. The connector does not sync bucket permissions.
+  </Step>
+  <Step title="Start indexing">
+    Select **Create Connector** to save the connector and start indexing. Open **Admin Panel → Indexing Status** and select the connector to follow the first indexing run. Create one connector per bucket to index more buckets.
+  </Step>
+</Steps>
+
+A citation links to the object's URL on the store. The link opens only for a reader the store itself authorizes.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Onyx may not connect to the endpoint">
+    The SSRF protection level blocks private addresses. See [Let Onyx reach the store](#let-onyx-reach-the-store).
+  </Accordion>
+
+  <Accordion title="Could not connect to the endpoint URL">
+    Check **Endpoint URL**, including the scheme and the port. Make sure that a firewall lets Onyx reach the store.
+  </Accordion>
+
+  <Accordion title="The credentials are rejected">
+    Check the access key and the secret key. If the store expects a specific region for request signatures, enter it in **Region**.
+  </Accordion>
+</AccordionGroup>

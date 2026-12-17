@@ -7,7 +7,8 @@ check that it returns the same IDs indexing produces, without one download.
 
 from collections.abc import Generator
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from urllib.parse import urlparse
 from uuid import uuid4
 
 import boto3
@@ -22,6 +23,7 @@ from onyx.configs.app_configs import (
 from onyx.connectors.blob.connector import BlobStorageConnector
 from onyx.connectors.models import Document
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
+from onyx.server.security.models import SSRFProtectionLevel
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -142,3 +144,36 @@ def test_stop_signal_aborts_the_listing(connector: BlobStorageConnector) -> None
     """A partial listing would read as deleted objects, so it must raise."""
     with pytest.raises(RuntimeError, match="stop signal"):
         list(connector.retrieve_all_slim_docs(callback=_StopHeartbeat()))
+
+
+def test_s3_compatible_store_is_indexed_and_listed_by_its_endpoint(bucket: str) -> None:
+    """The ids carry the endpoint host, so equal bucket names on two stores
+    give different documents."""
+    assert S3_ENDPOINT_URL is not None
+    connector = BlobStorageConnector(
+        bucket_type="s3_compatible",
+        bucket_name=bucket,
+        prefix=PREFIX,
+        endpoint_url=S3_ENDPOINT_URL,
+    )
+    connector.size_threshold = SIZE_THRESHOLD
+    connector.set_allow_images(False)
+
+    # The test store is on a private address, which the default level refuses.
+    with patch(
+        "onyx.connectors.outbound_http.get_security_settings",
+        return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.VALIDATE_LLM),
+    ):
+        connector.load_credentials(
+            {
+                "access_key_id": S3_AWS_ACCESS_KEY_ID,
+                "secret_access_key": S3_AWS_SECRET_ACCESS_KEY,
+            }
+        )
+    connector.validate_connector_settings()
+
+    scope = f"{urlparse(S3_ENDPOINT_URL).netloc}/{bucket}"
+    expected = {f"BlobType.S3_COMPATIBLE:{scope}:{key}" for key in INDEXABLE_KEYS}
+    assert _indexed_ids(connector) == expected
+    result = extract_ids_from_runnable_connector(connector, callback=None)
+    assert set(result.raw_id_to_parent) == expected

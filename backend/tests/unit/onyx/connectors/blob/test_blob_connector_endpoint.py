@@ -1,0 +1,208 @@
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+from pydantic import ValidationError
+
+from onyx.configs.constants import BlobType
+from onyx.connectors.blob.config import BlobStorageConnectorConfig
+from onyx.connectors.blob.connector import BlobStorageConnector
+from onyx.connectors.exceptions import ConnectorValidationError
+from onyx.connectors.models import ConnectorMissingCredentialError
+from onyx.server.security.models import SSRFProtectionLevel
+
+ENDPOINT = "https://objects.example.edu"
+CREDENTIALS: dict[str, Any] = {
+    "access_key_id": "fake-key",
+    "secret_access_key": "fake-secret",
+}
+
+
+def _make_connector(
+    endpoint_url: str | None = ENDPOINT,
+    region_name: str | None = None,
+    bucket_type: BlobType = BlobType.S3_COMPATIBLE,
+) -> BlobStorageConnector:
+    return BlobStorageConnector(
+        bucket_type=bucket_type.value,
+        bucket_name="docs",
+        region_name=region_name,
+        endpoint_url=endpoint_url,
+    )
+
+
+def _load_credentials(
+    connector: BlobStorageConnector,
+    credentials: dict[str, Any],
+    level: SSRFProtectionLevel = SSRFProtectionLevel.VALIDATE_ALL,
+) -> MagicMock:
+    with (
+        patch("onyx.connectors.blob.connector.boto3.client") as mock_client,
+        patch(
+            "onyx.connectors.outbound_http.get_security_settings",
+            return_value=MagicMock(ssrf_protection_level=level),
+        ),
+    ):
+        connector.load_credentials(credentials)
+    return mock_client
+
+
+@pytest.mark.parametrize(
+    "region_name, expected_region", [(None, "us-east-1"), ("eu-west-2", "eu-west-2")]
+)
+def test_client_uses_the_endpoint_with_path_style_and_a_signing_region(
+    region_name: str | None, expected_region: str
+) -> None:
+    connector = _make_connector(
+        endpoint_url="https://8.8.8.8:9000/", region_name=region_name
+    )
+
+    mock_client = _load_credentials(connector, CREDENTIALS)
+
+    kwargs = mock_client.call_args.kwargs
+    assert mock_client.call_args.args == ("s3",)
+    assert kwargs["endpoint_url"] == "https://8.8.8.8:9000"
+    assert kwargs["aws_access_key_id"] == "fake-key"
+    assert kwargs["aws_secret_access_key"] == "fake-secret"
+    assert kwargs["region_name"] == expected_region
+    assert kwargs["config"].s3 == {"addressing_style": "path"}
+    assert kwargs["config"].request_checksum_calculation == "when_required"
+    assert kwargs["config"].response_checksum_validation == "when_required"
+
+
+def test_endpoint_is_required() -> None:
+    connector = _make_connector(endpoint_url="  ")
+
+    with pytest.raises(ConnectorValidationError, match="needs the endpoint URL"):
+        _load_credentials(connector, CREDENTIALS)
+
+
+def test_both_keys_are_required() -> None:
+    connector = _make_connector()
+
+    with pytest.raises(ConnectorMissingCredentialError):
+        _load_credentials(connector, {"access_key_id": "fake-key"})
+
+
+@pytest.mark.parametrize(
+    "bucket_type, credentials",
+    [
+        (
+            BlobType.S3,
+            {"aws_access_key_id": "fake-key", "aws_secret_access_key": "fake-secret"},
+        ),
+        (
+            BlobType.R2,
+            {
+                "r2_access_key_id": "fake-key",
+                "r2_secret_access_key": "fake-secret",
+                "account_id": "fake-account",
+            },
+        ),
+    ],
+)
+def test_other_bucket_types_refuse_an_endpoint(
+    bucket_type: BlobType, credentials: dict[str, Any]
+) -> None:
+    connector = _make_connector(bucket_type=bucket_type)
+
+    with pytest.raises(ConnectorValidationError, match="S3-compatible storage"):
+        _load_credentials(connector, credentials)
+
+
+def test_multi_tenant_refuses_the_connector() -> None:
+    connector = _make_connector()
+
+    with (
+        patch("onyx.connectors.blob.connector.MULTI_TENANT", True),
+        pytest.raises(ConnectorValidationError, match="self-hosted"),
+    ):
+        _load_credentials(connector, CREDENTIALS)
+
+
+@pytest.mark.parametrize(
+    "endpoint_url", ["http://10.20.30.40", "http://127.0.0.1:9000"]
+)
+def test_private_endpoint_follows_the_ssrf_protection_level(endpoint_url: str) -> None:
+    connector = _make_connector(endpoint_url=endpoint_url)
+
+    with pytest.raises(ConnectorValidationError, match="SSRF protection level"):
+        _load_credentials(connector, CREDENTIALS)
+
+    mock_client = _load_credentials(
+        connector, CREDENTIALS, level=SSRFProtectionLevel.VALIDATE_LLM
+    )
+    assert mock_client.call_args.kwargs["endpoint_url"] == endpoint_url
+
+
+def test_cloud_metadata_endpoint_is_refused_at_every_level() -> None:
+    connector = _make_connector(endpoint_url="http://169.254.169.254")
+
+    for level in SSRFProtectionLevel:
+        with pytest.raises(ConnectorValidationError):
+            _load_credentials(connector, CREDENTIALS, level=level)
+
+
+def test_unresolvable_endpoint_host_is_left_to_the_request() -> None:
+    connector = _make_connector(endpoint_url="https://does-not-resolve.invalid")
+
+    mock_client = _load_credentials(connector, CREDENTIALS)
+
+    mock_client.assert_called_once()
+
+
+def test_document_ids_and_links_carry_the_endpoint() -> None:
+    connector = _make_connector(endpoint_url="https://Objects.example.edu:8443/")
+    connector.s3_client = MagicMock()
+
+    assert (
+        connector._document_id("reports/q1 plan.pdf")
+        == "BlobType.S3_COMPATIBLE:objects.example.edu:8443/docs:reports/q1 plan.pdf"
+    )
+    assert (
+        connector._get_blob_link("reports/q1 plan.pdf")
+        == "https://Objects.example.edu:8443/docs/reports/q1%20plan.pdf"
+    )
+
+
+def test_amazon_s3_document_ids_are_unchanged() -> None:
+    connector = _make_connector(endpoint_url=None, bucket_type=BlobType.S3)
+
+    assert connector._document_id("a/b.txt") == "BlobType.S3:docs:a/b.txt"
+
+
+@pytest.mark.parametrize("blank", ["", "   ", None])
+def test_config_reads_a_blank_endpoint_as_unset(blank: str | None) -> None:
+    config = BlobStorageConnectorConfig(
+        bucket_type=BlobType.S3_COMPATIBLE, bucket_name="docs", endpoint_url=blank
+    )
+
+    assert config.endpoint_url is None
+
+
+def test_config_normalizes_the_endpoint() -> None:
+    config = BlobStorageConnectorConfig(
+        bucket_type=BlobType.S3_COMPATIBLE,
+        bucket_name="docs",
+        endpoint_url=f" {ENDPOINT}/ ",
+    )
+
+    assert config.endpoint_url == ENDPOINT
+
+
+@pytest.mark.parametrize(
+    "endpoint_url",
+    [
+        "objects.example.edu",
+        "ftp://objects.example.edu",
+        "https://user:secret@objects.example.edu",
+        "https://objects.example.edu?x=1",
+    ],
+)
+def test_config_rejects_a_malformed_endpoint(endpoint_url: str) -> None:
+    with pytest.raises(ValidationError, match="Enter the endpoint as a URL"):
+        BlobStorageConnectorConfig(
+            bucket_type=BlobType.S3_COMPATIBLE,
+            bucket_name="docs",
+            endpoint_url=endpoint_url,
+        )

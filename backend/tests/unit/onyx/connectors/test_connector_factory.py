@@ -85,6 +85,7 @@ class TestConnectorMappingValidation:
             DocumentSource.R2,
             DocumentSource.GOOGLE_CLOUD_STORAGE,
             DocumentSource.OCI_STORAGE,
+            DocumentSource.S3_COMPATIBLE,
         ]
 
         expected_mapping = ConnectorMapping(

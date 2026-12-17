@@ -295,6 +295,7 @@
                       "admins/connectors/official/s3/iam-role"
                     ]
                   },
+                  "admins/connectors/official/s3_compatible",
                   {
                     "group": "Slack",
                     "pages": [

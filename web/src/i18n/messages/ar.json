@@ -514,6 +514,9 @@
         "ociStorage": {
           "description": "تخزين كائنات OCI"
         },
+        "s3Compatible": {
+          "description": "حاويات على مخازن كائنات متوافقة مع S3"
+        },
         "notApplicable": {
           "description": "لا يوجد مصدر"
         },
@@ -3735,6 +3738,28 @@
             },
             "prefix": {
               "label": "البادئة"
+            },
+            "bucket_type": {
+              "label": "نوع الحاوية"
+            }
+          }
+        },
+        "s3_compatible": {
+          "description": "تهيئة موصل التخزين المتوافق مع S3",
+          "fields": {
+            "bucket_name": {
+              "label": "اسم الحاوية"
+            },
+            "prefix": {
+              "label": "البادئة"
+            },
+            "endpoint_url": {
+              "label": "عنوان URL لنقطة النهاية",
+              "description": "عنوان URL لواجهة S3 API الخاصة بالمخزن، مثل https://s3.example.com. يقرأ Onyx الحاوية كمسار ضمن هذا العنوان."
+            },
+            "region_name": {
+              "label": "المنطقة",
+              "description": "المنطقة التي يوقّع بها Onyx الطلبات. اتركها فارغة ما لم يتطلب المخزن منطقة محددة. القيمة الافتراضية هي us-east-1."
             },
             "bucket_type": {
               "label": "نوع الحاوية"

@@ -357,6 +357,7 @@ class DocumentSource(str, Enum):
     R2 = "r2"
     GOOGLE_CLOUD_STORAGE = "google_cloud_storage"
     OCI_STORAGE = "oci_storage"
+    S3_COMPATIBLE = "s3_compatible"
     XENFORO = "xenforo"
     NOT_APPLICABLE = "not_applicable"
     DISCORD = "discord"
@@ -426,6 +427,7 @@ class BlobType(str, Enum):
     S3 = "s3"
     GOOGLE_CLOUD_STORAGE = "google_cloud_storage"
     OCI_STORAGE = "oci_storage"
+    S3_COMPATIBLE = "s3_compatible"
 
 
 class QueryHistoryType(str, Enum):
@@ -1068,6 +1070,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.R2: "Cloud-stored files and objects",
     DocumentSource.GOOGLE_CLOUD_STORAGE: "Cloud-stored files and objects",
     DocumentSource.OCI_STORAGE: "Cloud-stored files and objects",
+    DocumentSource.S3_COMPATIBLE: "Files and objects in an S3-compatible store",
     DocumentSource.XENFORO: "Forum threads and discussions",
     DocumentSource.DISCORD: "Chat messages and server discussions",
     DocumentSource.FRESHDESK: "Support tickets and customer queries",

@@ -514,6 +514,9 @@
         "ociStorage": {
           "description": "OCI オブジェクトストレージ"
         },
+        "s3Compatible": {
+          "description": "S3 互換オブジェクトストアのバケット"
+        },
         "notApplicable": {
           "description": "ソースなし"
         },
@@ -3735,6 +3738,28 @@
             },
             "prefix": {
               "label": "プレフィックス"
+            },
+            "bucket_type": {
+              "label": "バケットタイプ"
+            }
+          }
+        },
+        "s3_compatible": {
+          "description": "S3 互換ストレージ コネクターを設定",
+          "fields": {
+            "bucket_name": {
+              "label": "バケット名"
+            },
+            "prefix": {
+              "label": "プレフィックス"
+            },
+            "endpoint_url": {
+              "label": "エンドポイント URL",
+              "description": "ストアの S3 API の URL(例: https://s3.example.com)。Onyx はバケットをこの URL のパスとして読み取ります。"
+            },
+            "region_name": {
+              "label": "リージョン",
+              "description": "Onyx がリクエストの署名に使用するリージョン。ストアが特定のリージョンを必要としない限り、空のままにしてください。デフォルトは us-east-1 です。"
             },
             "bucket_type": {
               "label": "バケットタイプ"

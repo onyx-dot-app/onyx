@@ -2180,6 +2180,46 @@ export const connectorConfigs: Record<
     ],
     advanced_values: [],
   },
+  s3_compatible: {
+    description: "connectors.s3_compatible.description",
+    values: [
+      {
+        type: "text",
+        label: "connectors.s3_compatible.fields.endpoint_url.label",
+        name: "endpoint_url",
+        description: "connectors.s3_compatible.fields.endpoint_url.description",
+        optional: false,
+      },
+      {
+        type: "text",
+        label: "connectors.s3_compatible.fields.bucket_name.label",
+        name: "bucket_name",
+        optional: false,
+      },
+      {
+        type: "text",
+        label: "connectors.s3_compatible.fields.prefix.label",
+        name: "prefix",
+        optional: true,
+      },
+      {
+        type: "text",
+        label: "connectors.s3_compatible.fields.region_name.label",
+        name: "region_name",
+        description: "connectors.s3_compatible.fields.region_name.description",
+        optional: true,
+      },
+      {
+        type: "text",
+        label: "connectors.s3_compatible.fields.bucket_type.label",
+        name: "bucket_type",
+        optional: false,
+        default: "s3_compatible",
+        hidden: true,
+      },
+    ],
+    advanced_values: [],
+  },
   wikipedia: {
     description: "connectors.wikipedia.description",
     values: [

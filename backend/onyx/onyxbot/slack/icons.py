@@ -49,6 +49,7 @@ _SOURCE_IMAGE_FILENAMES: Mapping[DocumentSource, str] = {
     DocumentSource.R2: "R2.png",
     DocumentSource.GOOGLE_CLOUD_STORAGE: "GoogleCloudStorage.png",
     DocumentSource.OCI_STORAGE: "OCI.png",
+    DocumentSource.S3_COMPATIBLE: _DEFAULT_SOURCE_IMAGE_FILENAME,
     DocumentSource.XENFORO: "Xenforo.png",
     DocumentSource.NOT_APPLICABLE: _DEFAULT_SOURCE_IMAGE_FILENAME,
     DocumentSource.DISCORD: "Discord.png",

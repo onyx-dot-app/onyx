@@ -654,6 +654,13 @@ export const CREDENTIAL_SPECS = {
       secret_access_key: secret("secretAccessKey"),
     },
   }),
+  s3_compatible: defineCredentialSpec({
+    brandName: "S3",
+    fields: {
+      access_key_id: text("accessKeyId"),
+      secret_access_key: secret("secretAccessKey"),
+    },
+  }),
   freshdesk: defineCredentialSpec({
     brandName: "Freshdesk",
     fields: {

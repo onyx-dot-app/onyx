@@ -514,6 +514,9 @@
         "ociStorage": {
           "description": "OCI Object Storage"
         },
+        "s3Compatible": {
+          "description": "Buckets auf S3-kompatiblen Objektspeichern"
+        },
         "notApplicable": {
           "description": "Keine Quelle"
         },
@@ -3735,6 +3738,28 @@
             },
             "prefix": {
               "label": "Präfix"
+            },
+            "bucket_type": {
+              "label": "Bucket-Typ"
+            }
+          }
+        },
+        "s3_compatible": {
+          "description": "Konnektor für S3-kompatiblen Speicher konfigurieren",
+          "fields": {
+            "bucket_name": {
+              "label": "Bucket-Name"
+            },
+            "prefix": {
+              "label": "Präfix"
+            },
+            "endpoint_url": {
+              "label": "Endpunkt-URL",
+              "description": "Die URL der S3-API des Speichers, z. B. https://s3.example.com. Onyx liest den Bucket als Pfad dieser URL."
+            },
+            "region_name": {
+              "label": "Region",
+              "description": "Die Region, mit der Onyx Anfragen signiert. Leer lassen, sofern der Speicher keine bestimmte Region erwartet. Standard ist us-east-1."
             },
             "bucket_type": {
               "label": "Bucket-Typ"
