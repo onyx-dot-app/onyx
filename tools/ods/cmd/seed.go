@@ -5,11 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/postgres"
 )
 
 func NewSeedCommand() *cobra.Command {
@@ -38,15 +40,15 @@ func NewSeedCommand() *cobra.Command {
 			} else if status {
 				action = "status"
 			}
-			release, err := lockRuntimeTarget(target, !status)
-			if err != nil {
-				return err
-			}
-			defer release()
 			env, err := seedEnvironment(target)
 			if err != nil {
 				return err
 			}
+			release, err := lockSeedDatabase(target, env, !status)
+			if err != nil {
+				return err
+			}
+			defer release()
 			return runChatSeed(cmd, target, env, user, action)
 		},
 	}
@@ -69,6 +71,42 @@ func seedEnvironment(target devstack.Target) ([]string, error) {
 		return nil, err
 	}
 	return devstack.MergeEnv(fileEnv, os.Environ()), nil
+}
+
+func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func(), error) {
+	// Own-data stacks share one port. The selected stack supplies the database name.
+	if target.Mode == devstack.OwnData {
+		return lockRuntimeTarget(target, mutating)
+	}
+	config := postgres.NewConfigFromEnvironment(env)
+	if !postgres.IsLoopbackHost(config.Host) {
+		return nil, fmt.Errorf("demo chats require a local database")
+	}
+	port, err := strconv.Atoi(config.Port)
+	if err != nil {
+		return nil, fmt.Errorf("invalid POSTGRES_PORT")
+	}
+	owner, found, err := devstack.ResolveManagedDatabaseTarget(target.Root, port, runtimeRegistry())
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		target = owner
+	}
+	release, err := lockRuntimeTarget(target, mutating)
+	if err != nil {
+		return nil, err
+	}
+	// The port can change hands while we wait for a stack to finish starting.
+	current, managed, err := devstack.ResolveManagedDatabaseTarget(target.Root, port, runtimeRegistry())
+	if err != nil || managed != found || current.Project != owner.Project || current.StateDir != owner.StateDir {
+		release()
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("database port %d changed ownership while acquiring its lock; retry the command", port)
+	}
+	return release, nil
 }
 
 func runChatSeed(cmd *cobra.Command, target devstack.Target, env []string, user, action string) error {
