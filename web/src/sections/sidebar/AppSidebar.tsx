@@ -452,7 +452,7 @@ export default function AppSidebar() {
     <SidebarTab
       icon={SvgFolderPlus}
       onClick={() => createProjectModal.toggle(true)}
-      selected={createProjectModal.isOpen}
+      interaction={createProjectModal.isOpen ? "hover" : undefined}
       variant="sidebar-light"
     >
       {t("appSidebar.newProject.label")}
@@ -583,6 +583,7 @@ export default function AppSidebar() {
                       icon: SvgFolderPlus,
                       "aria-label": t("appSidebar.newProject.tooltip"),
                       onClick: () => createProjectModal.toggle(true),
+                      interaction: createProjectModal.isOpen ? "hover" : "rest",
                     }}
                   >
                     {isLoadingProjects ? (
