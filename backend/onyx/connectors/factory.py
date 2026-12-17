@@ -1,5 +1,6 @@
 import importlib
 from collections.abc import Callable
+from datetime import datetime
 from enum import Enum
 from typing import Any, Type
 from uuid import UUID
@@ -37,6 +38,7 @@ from onyx.connectors.interfaces import (
 from onyx.connectors.models import InputType
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.connectors.source_api_limiter import build_source_api_limiter
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.connector import fetch_connector_by_id
 from onyx.db.connector_credential_pair import get_cc_pairs_using_credential
 from onyx.db.credentials import (
@@ -49,7 +51,6 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
     CapabilityCheckTrigger,
-    HierarchyNodeType,
     Permission,
 )
 from onyx.db.models import ConnectorCredentialPair, Credential, User
@@ -177,18 +178,23 @@ def source_prune_honors_indexing_start(source: DocumentSource) -> bool:
     return prune_listing_honors_indexing_start(_load_connector_class(source))
 
 
-def source_backfill_parent_node_type(
-    source: DocumentSource,
-) -> HierarchyNodeType | None:
-    """The node type whose first link to a pair queues a backfill of that
-    parent (see ``NewParentBackfillConnector``). None when the source needs
-    no such backfill."""
+def source_new_parent_backfill(
+    source: DocumentSource, covered_from: datetime | None
+) -> NewParentBackfill | None:
+    """The backfill that a run queues for a parent of ``source`` that it
+    links to a pair for the first time (see ``NewParentBackfillConnector``).
+    None when the source needs no such backfill. ``covered_from`` is the time
+    from which the pair's update runs read the parent, or None to backfill
+    every new parent."""
     if source not in CONNECTOR_CLASS_MAP:
         return None
     connector_class = _load_connector_class(source)
     if not issubclass(connector_class, NewParentBackfillConnector):
         return None
-    return connector_class.backfill_parent_node_type
+    return NewParentBackfill(
+        node_type=connector_class.backfill_parent_node_type,
+        covered_from=covered_from,
+    )
 
 
 def validate_connector_config(

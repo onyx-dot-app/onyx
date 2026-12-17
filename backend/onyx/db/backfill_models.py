@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, model_validator
 
-from onyx.db.enums import IndexingStatus
+from onyx.db.enums import HierarchyNodeType, IndexingStatus
 
 
 def _is_aware(value: datetime) -> bool:
@@ -70,3 +70,14 @@ class BackfillAttemptResolution(BaseModel):
     succeeded: list[PendingBackfill] = []
     failed: list[FailedBackfillAttempt] = []
     interrupted: list[PendingBackfill] = []
+
+
+class NewParentBackfill(BaseModel):
+    """Asks ``persist_hierarchy_nodes_for_cc_pair`` to queue a backfill of the
+    parents of ``node_type`` that it links to the pair for the first time."""
+
+    node_type: HierarchyNodeType
+    # The time from which the pair's update runs read such a parent. A parent
+    # that the source created at or after it has no older documents. None
+    # backfills every new parent.
+    covered_from: datetime | None

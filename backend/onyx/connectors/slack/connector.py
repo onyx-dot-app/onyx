@@ -1543,11 +1543,15 @@ class SlackConnector(
     def _backfill_channels_in_scope(
         self, slack_client: SlackSourceOperations, channel_ids: list[str]
     ) -> list[ChannelType]:
-        """The channels of a backfill that the bot can read and that the
-        config selects. The others are skipped and logged: the bot left the
-        channel, or the channel was archived, deleted or filtered out after
-        the request. A skipped channel must not fail the run, because the
-        request retries until a run succeeds."""
+        """The channels of a backfill that an update run would read now. The
+        others are skipped and logged: Slack does not show the channel (it
+        was deleted, or it is private and the bot left it), or the channel
+        was archived or filtered out after the request. A skipped channel
+        must not fail the run, because the request retries until a run
+        succeeds.
+
+        The run joins a public channel that the bot is not in, as an update
+        run does. It does not add the bot to a private channel."""
         channels: list[ChannelType] = []
         for channel_id in channel_ids:
             try:
@@ -1759,12 +1763,28 @@ class SlackConnector(
 
         Slack hides a private channel from the bot until the bot is a member,
         so the channel is read after the add.
+
+        None also when a backfill of new channels opens a channel that Slack
+        does not show any more: the run skips it, as it does at its start.
         """
         if channel_id in checkpoint.channels_to_join:
             return self._add_bot_and_read_channel(slack_client, channel_id)
         if listed is not None and channel_id in listed:
             return listed[channel_id]
-        return _get_channel_by_id(slack_client, channel_id)
+        try:
+            return _get_channel_by_id(slack_client, channel_id)
+        except SlackApiError as e:
+            if (
+                checkpoint.only_channel_ids is None
+                or e.response.get("error", "") != "channel_not_found"
+            ):
+                raise
+            logger.info(
+                "Skipping the backfill of channel %s: Slack does not show it "
+                "to the bot any more.",
+                channel_id,
+            )
+            return None
 
     def _add_bot_and_read_channel(
         self,

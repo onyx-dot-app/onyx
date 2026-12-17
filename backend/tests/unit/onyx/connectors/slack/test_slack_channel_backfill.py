@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from onyx.configs.constants import DocumentSource
-from onyx.connectors.factory import source_backfill_parent_node_type
+from onyx.connectors.factory import source_new_parent_backfill
 from onyx.connectors.models import ConnectorFailure, Document, HierarchyNode
 from onyx.connectors.slack.connector import (
     SlackCheckpoint,
@@ -33,6 +33,7 @@ from onyx.db.enums import HierarchyNodeType
 
 _START = 1_700_000_000.0
 _END = 2_000_000_000.0
+_MAX_STEPS = 20
 
 _Yielded = Document | ConnectorFailure | HierarchyNode
 
@@ -102,10 +103,12 @@ def _run(
 ) -> tuple[list[_Yielded], SlackCheckpoint]:
     """Runs every step of an attempt from ``checkpoint``."""
     yielded, checkpoint = _step(connector, checkpoint)
-    while checkpoint.has_more:
+    for _ in range(_MAX_STEPS):
+        if not checkpoint.has_more:
+            return yielded, checkpoint
         more, checkpoint = _step(connector, checkpoint)
         yielded.extend(more)
-    return yielded, checkpoint
+    raise AssertionError("The run did not end.")
 
 
 def _read_channel_ids(gateway: MagicMock) -> list[str]:
@@ -119,10 +122,10 @@ def _node_ids(yielded: list[_Yielded]) -> list[str]:
 
 
 def test_slack_asks_for_a_backfill_of_new_channels() -> None:
-    assert (
-        source_backfill_parent_node_type(DocumentSource.SLACK)
-        == HierarchyNodeType.CHANNEL
-    )
+    backfill = source_new_parent_backfill(DocumentSource.SLACK, covered_from=None)
+
+    assert backfill is not None
+    assert backfill.node_type == HierarchyNodeType.CHANNEL
 
 
 def test_a_backfill_reads_only_its_channels_from_the_window_start() -> None:
@@ -178,6 +181,63 @@ def test_a_backfill_skips_a_channel_that_left_the_scope(
     assert _node_ids(yielded) == ["G2"]
     assert checkpoint.channel_ids == ["G2"]
     assert not any(isinstance(item, ConnectorFailure) for item in yielded)
+
+
+def test_a_backfill_skips_a_channel_that_slack_hides_after_the_run_started() -> None:
+    """The bot left G2, or G2 was deleted, while the run read G1."""
+    channels = [
+        _channel(channel_id, channel_id.lower()) for channel_id in ("G1", "G2", "G3")
+    ]
+    gateway = _gateway(*channels)
+    connector = _connector(gateway)
+    _, checkpoint = _step(
+        connector, connector.build_parent_backfill_checkpoint(["G1", "G2", "G3"])
+    )
+    assert checkpoint.channel_ids == ["G1", "G2", "G3"]
+    open_channels = {"G1": channels[0], "G3": channels[2]}
+
+    def channel_info(channel_id: str) -> SlackChannelInfoResponse:
+        if channel_id not in open_channels:
+            raise _slack_error("channel_not_found")
+        return SlackChannelInfoResponse(channel=open_channels[channel_id])
+
+    gateway.fetch_channel_info.side_effect = channel_info
+
+    yielded, checkpoint = _run(connector, checkpoint)
+
+    assert [item for item in yielded if isinstance(item, ConnectorFailure)] == []
+    assert _read_channel_ids(gateway) == ["G1", "G3"]
+    assert _node_ids(yielded) == ["G1", "G3"]
+    assert checkpoint.has_more is False
+
+
+def test_an_update_run_fails_on_a_channel_that_slack_hides_after_its_start() -> None:
+    """Only a backfill of new channels skips it. An update run lists the
+    channels again in its next attempt."""
+    channels = [_channel("G1", "g1"), _channel("G2", "g2")]
+    gateway = _gateway(*channels)
+    connector = _connector(gateway)
+    checkpoint = connector.build_dummy_checkpoint()
+    checkpoint.channel_ids = ["G1", "G2"]
+    checkpoint.current_channel = cast(ChannelType, channels[0])
+    gateway.fetch_channel_info.side_effect = _slack_error("channel_not_found")
+
+    yielded, _ = _step(connector, checkpoint)
+
+    assert [type(item) for item in yielded] == [HierarchyNode, ConnectorFailure]
+
+
+def test_a_backfill_joins_a_public_channel_that_the_bot_is_not_in() -> None:
+    """An update run joins it too. A skip here would leave the channel's
+    older messages unread for good, because its node is linked."""
+    gateway = _gateway(_channel("C1", "general", is_private=False, is_member=False))
+    connector = _connector(gateway)
+
+    yielded, _ = _run(connector, connector.build_parent_backfill_checkpoint(["C1"]))
+
+    gateway.join_channel.assert_called_once_with(channel_id="C1")
+    assert _read_channel_ids(gateway) == ["C1"]
+    assert _node_ids(yielded) == ["C1"]
 
 
 def test_a_backfill_with_no_open_channel_ends_with_nothing_read() -> None:

@@ -1,42 +1,49 @@
 """Which runs ask for a backfill of parents that are new on the pair, and how
-a backfill attempt of such parents starts. An update run asks for it; a run
-that reads every parent from the indexing start does not, and a backfill does
-not ask for another one."""
+a backfill attempt of such parents starts. A run asks for it unless the run
+and the update runs after it read the parent from the indexing start. A
+backfill of new parents does not ask for another one."""
 
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from onyx.background.celery.tasks.pruning.tasks import (
-    _new_parent_backfill as prune_new_parent_backfill,
-)
 from onyx.background.indexing.run_docfetching import (
     _build_start_checkpoint,
     _new_parent_backfill,
 )
 from onyx.configs.constants import DocumentSource
-from onyx.connectors.factory import source_backfill_parent_node_type
+from onyx.connectors.factory import source_new_parent_backfill
 from onyx.connectors.file.connector import LocalFileConnector
 from onyx.connectors.slack.connector import SlackConnector
-from onyx.db.backfill_models import BackfillSpec
+from onyx.db.backfill_models import BackfillSpec, NewParentBackfill
 from onyx.db.enums import HierarchyNodeType
-from onyx.db.models import Connector, ConnectorCredentialPair, IndexAttempt
-from onyx.db.new_parent_backfill import NewParentBackfill
+from onyx.db.models import IndexAttempt
 
 _INDEXING_START = datetime(2024, 1, 1, tzinfo=timezone.utc)
-_WINDOW_START = datetime(2026, 6, 1, tzinfo=timezone.utc)
+# The window of an update run. The next update run starts where it starts,
+# until a run succeeds.
+_UPDATE_START = datetime(2026, 6, 1, tzinfo=timezone.utc)
+_NOW = _UPDATE_START + timedelta(minutes=30)
 
 
-def _attempt(is_backfill: bool = False) -> IndexAttempt:
-    return IndexAttempt(is_backfill=is_backfill, from_beginning=False)
-
-
-def _pair(
-    source: DocumentSource, last_successful_index_time: datetime | None
-) -> ConnectorCredentialPair:
-    return ConnectorCredentialPair(
-        connector=Connector(source=source),
-        last_successful_index_time=last_successful_index_time,
+def _ask(
+    window_start: datetime,
+    window_end: datetime,
+    source: DocumentSource = DocumentSource.SLACK,
+    parent_raw_node_ids: list[str] | None = None,
+) -> NewParentBackfill | None:
+    is_backfill = (window_start, window_end) != (_UPDATE_START, _NOW)
+    return _new_parent_backfill(
+        source,
+        IndexAttempt(
+            is_backfill=is_backfill,
+            from_beginning=False,
+            backfill_parent_raw_node_ids=parent_raw_node_ids,
+        ),
+        window_start,
+        window_end,
+        _UPDATE_START,
+        _INDEXING_START.timestamp(),
     )
 
 
@@ -44,21 +51,19 @@ def _pair(
 def test_a_source_that_does_not_opt_in_asks_for_no_backfill(
     source: DocumentSource,
 ) -> None:
-    assert source_backfill_parent_node_type(source) is None
-    assert (
-        _new_parent_backfill(
-            source, _attempt(), _WINDOW_START, _INDEXING_START.timestamp()
-        )
-        is None
-    )
-    assert prune_new_parent_backfill(_pair(source, _WINDOW_START)) is None
+    assert source_new_parent_backfill(source, covered_from=None) is None
+    assert _ask(_UPDATE_START, _NOW, source=source) is None
+
+
+def test_a_source_that_opts_in_names_its_parent_node_type() -> None:
+    assert source_new_parent_backfill(
+        DocumentSource.SLACK, covered_from=None
+    ) == NewParentBackfill(node_type=HierarchyNodeType.CHANNEL, covered_from=None)
 
 
 def test_an_update_run_asks_for_a_backfill_before_its_window() -> None:
-    assert _new_parent_backfill(
-        DocumentSource.SLACK, _attempt(), _WINDOW_START, _INDEXING_START.timestamp()
-    ) == NewParentBackfill(
-        node_type=HierarchyNodeType.CHANNEL, covered_from=_WINDOW_START
+    assert _ask(_UPDATE_START, _NOW) == NewParentBackfill(
+        node_type=HierarchyNodeType.CHANNEL, covered_from=_UPDATE_START
     )
 
 
@@ -69,39 +74,33 @@ def test_an_update_run_asks_for_a_backfill_before_its_window() -> None:
 def test_a_run_from_the_indexing_start_asks_for_no_backfill(
     window_start: datetime,
 ) -> None:
-    """A first index and a run from the beginning read each parent in full."""
-    assert (
-        _new_parent_backfill(
-            DocumentSource.SLACK,
-            _attempt(),
-            window_start,
-            _INDEXING_START.timestamp(),
-        )
-        is None
+    """A first index and a run from the beginning read each parent in full.
+    So does the backfill of an edit that adds items: it ends at the edit, and
+    the update runs go on from before that."""
+    assert _ask(window_start, _NOW) is None
+    assert _ask(window_start, _UPDATE_START) is None
+
+
+def test_a_backfill_over_a_part_of_the_history_asks_for_a_backfill() -> None:
+    """An earlier indexing start gets a backfill that ends at the old start.
+    A parent that it links is not read between the old start and the window
+    of the update runs."""
+    old_indexing_start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+
+    assert _ask(_INDEXING_START, old_indexing_start) == NewParentBackfill(
+        node_type=HierarchyNodeType.CHANNEL, covered_from=_UPDATE_START
     )
 
 
-def test_a_backfill_attempt_asks_for_no_backfill() -> None:
+def test_a_backfill_of_new_parents_asks_for_no_backfill() -> None:
     assert (
-        _new_parent_backfill(
-            DocumentSource.SLACK,
-            _attempt(is_backfill=True),
-            _WINDOW_START,
-            _INDEXING_START.timestamp(),
+        _ask(
+            _INDEXING_START,
+            datetime(2025, 1, 1, tzinfo=timezone.utc),
+            parent_raw_node_ids=["G1"],
         )
         is None
     )
-
-
-def test_a_prune_asks_for_a_backfill_of_every_new_parent_after_the_first_index() -> (
-    None
-):
-    """A prune has no window, so it cannot tell that update runs read a new
-    parent from its creation."""
-    assert prune_new_parent_backfill(
-        _pair(DocumentSource.SLACK, _WINDOW_START)
-    ) == NewParentBackfill(node_type=HierarchyNodeType.CHANNEL, covered_from=None)
-    assert prune_new_parent_backfill(_pair(DocumentSource.SLACK, None)) is None
 
 
 def test_a_run_without_parents_starts_from_the_dummy_checkpoint() -> None:
@@ -127,7 +126,7 @@ def test_a_backfill_of_new_parents_takes_no_config_override() -> None:
     with pytest.raises(ValueError, match="no config override"):
         BackfillSpec(
             window_start=_INDEXING_START,
-            window_end=_WINDOW_START,
+            window_end=_UPDATE_START,
             connector_config_override={"channels": ["new"]},
             parent_raw_node_ids=["G1"],
         )
@@ -137,6 +136,6 @@ def test_a_backfill_of_new_parents_needs_a_parent() -> None:
     with pytest.raises(ValueError, match="at least one parent"):
         BackfillSpec(
             window_start=_INDEXING_START,
-            window_end=_WINDOW_START,
+            window_end=_UPDATE_START,
             parent_raw_node_ids=[],
         )

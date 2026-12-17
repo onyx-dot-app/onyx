@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, aliased
 from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.enums import HierarchyNodeType, IndexingStatus
 from onyx.db.models import (
     ConnectorCredentialPair,
@@ -37,10 +38,7 @@ from onyx.db.models import (
     HierarchyNodeByConnectorCredentialPair,
     IndexAttempt,
 )
-from onyx.db.new_parent_backfill import (
-    NewParentBackfill,
-    request_new_parent_backfill__no_commit,
-)
+from onyx.db.new_parent_backfill import request_new_parent_backfill__no_commit
 from onyx.utils.batching import batch_generator
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_versioned_implementation
@@ -916,9 +914,10 @@ def persist_hierarchy_nodes_for_cc_pair(
     source: DocumentSource,
     connector_id: int,
     credential_id: int,
+    *,
+    new_parent_backfill: NewParentBackfill | None,
     is_connector_public: bool = False,
     commit: bool = True,
-    new_parent_backfill: NewParentBackfill | None = None,
 ) -> list[HierarchyNode]:
     """Upsert nodes and their cc_pair ownership links in one transaction.
 
@@ -928,7 +927,9 @@ def persist_hierarchy_nodes_for_cc_pair(
 
     With ``new_parent_backfill``, the same transaction queues a backfill of
     the parents that are new on the pair, so a run that fails later cannot
-    lose the request.
+    lose the request. The first link of a parent is the only sign that it is
+    new, so each caller states its choice: None only when its run and the
+    update runs after it read the parent from the indexing start.
     """
     if not nodes:
         return []

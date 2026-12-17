@@ -1,8 +1,10 @@
 """A hierarchy parent (e.g. a Slack channel) that indexing or pruning links to
 a pair for the first time gets a pending backfill from the indexing start,
 queued in the transaction that links it. The pair queues none until a complete
-run has linked its parents. The beat folds the pair's waiting requests of this
-kind into one attempt, which carries the parents."""
+run has linked its parents. A run that does not read the parent from the
+indexing start asks for it: an update run, an edit's backfill over a part of
+the history, and the retry of failed documents. The beat folds the pair's
+waiting requests of this kind into one attempt, which carries the parents."""
 
 import contextvars
 import threading
@@ -16,10 +18,11 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.docprocessing.tasks import _kickoff_indexing_tasks
+from onyx.background.indexing import run_targeted_reindex
 from onyx.background.indexing.run_docfetching import connector_document_extraction
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
-from onyx.db.backfill_models import BackfillSpec, PendingBackfill
+from onyx.db.backfill_models import BackfillSpec, NewParentBackfill, PendingBackfill
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.enums import (
@@ -40,7 +43,6 @@ from onyx.db.models import (
     SearchSettings,
 )
 from onyx.db.new_parent_backfill import (
-    NewParentBackfill,
     mark_hierarchy_nodes_linked__no_commit,
     request_new_parent_backfill__no_commit,
 )
@@ -60,6 +62,18 @@ _RUN_START = datetime(2026, 6, 1, tzinfo=timezone.utc)
 _CHANNELS_FROM_RUN_START = NewParentBackfill(
     node_type=HierarchyNodeType.CHANNEL, covered_from=_RUN_START
 )
+# The end of the pair's last update run. The next one starts 30 minutes
+# before it.
+_CURSOR = datetime(2026, 7, 1, tzinfo=timezone.utc)
+
+
+def _channel_backfill(
+    _source: DocumentSource, covered_from: datetime | None
+) -> NewParentBackfill:
+    """The mock source as a source that asks for a backfill of new channels."""
+    return NewParentBackfill(
+        node_type=HierarchyNodeType.CHANNEL, covered_from=covered_from
+    )
 
 
 class _Pair:
@@ -423,6 +437,90 @@ def test_only_a_complete_normal_run_marks_the_parents_linked(
         )
     )
     assert linked is expect_linked
+
+
+@pytest.mark.parametrize(
+    ("window_end", "expect_request"),
+    [
+        # An earlier indexing start: the backfill ends at the old start, and
+        # the update runs read the channel only from their window.
+        pytest.param(_OLD, True, id="part-of-the-history"),
+        # Items that an edit added: the backfill ends at the edit, and the
+        # update runs go on from before that.
+        pytest.param(_CURSOR, False, id="up-to-the-update-runs"),
+    ],
+)
+def test_an_edit_backfill_asks_for_the_history_that_it_does_not_read(
+    db_session: Session,
+    pair: _Pair,
+    search_settings: SearchSettings,
+    connector_runner: MagicMock,
+    window_end: datetime,
+    expect_request: bool,
+) -> None:
+    db_session.add(
+        IndexAttempt(
+            connector_credential_pair_id=pair.cc_pair.id,
+            search_settings_id=search_settings.id,
+            from_beginning=False,
+            status=IndexingStatus.SUCCESS,
+            poll_range_start=_CURSOR - timedelta(hours=1),
+            poll_range_end=_CURSOR,
+        )
+    )
+    db_session.commit()
+    attempt_id = IndexingCoordination.try_create_index_attempt(
+        db_session=db_session,
+        cc_pair_id=pair.cc_pair.id,
+        search_settings_id=search_settings.id,
+        celery_task_id=f"test_{uuid4().hex[:8]}",
+        backfill=BackfillSpec(window_start=_EPOCH, window_end=window_end),
+    )
+    assert attempt_id is not None
+    attempt = db_session.get(IndexAttempt, attempt_id)
+    assert attempt is not None
+    attempt.status = IndexingStatus.IN_PROGRESS
+    db_session.commit()
+    connector_runner.run.return_value = iter(
+        [([], [_node(pair.raw_id("C1"))], None, MagicMock(has_more=False))]
+    )
+
+    with (
+        patch(f"{_RUN_DOCFETCHING}.source_new_parent_backfill", _channel_backfill),
+        patch(f"{_RUN_DOCFETCHING}.cache_hierarchy_nodes_batch"),
+    ):
+        connector_document_extraction(
+            app=MagicMock(),
+            index_attempt_id=attempt_id,
+            cc_pair_id=pair.cc_pair.id,
+            search_settings_id=search_settings.id,
+            tenant_id=get_current_tenant_id(),
+            callback=None,
+        )
+
+    expected = [[pair.raw_id("C1")]] if expect_request else []
+    assert _parent_ids(db_session, pair) == expected
+
+
+def test_a_retry_of_failed_documents_asks_for_the_backfill_of_a_parent_that_it_links(
+    db_session: Session, pair: _Pair
+) -> None:
+    """A prune removed the link while the bot was out of the channel. The
+    retry links the channel again and reads only the failed documents."""
+    with (
+        patch.object(
+            run_targeted_reindex, "source_new_parent_backfill", _channel_backfill
+        ),
+        patch.object(run_targeted_reindex, "cache_hierarchy_nodes_batch"),
+    ):
+        run_targeted_reindex._persist_hierarchy_nodes(
+            nodes=[_node(pair.raw_id("C1"))],
+            cc_pair=pair.cc_pair,
+            tenant_id=get_current_tenant_id(),
+            db_session=db_session,
+        )
+
+    assert _parent_ids(db_session, pair) == [[pair.raw_id("C1")]]
 
 
 def test_the_beat_runs_the_waiting_requests_as_one_attempt(

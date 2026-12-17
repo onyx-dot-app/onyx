@@ -405,11 +405,12 @@ class CheckpointedConnectorWithPermSync(CheckpointedConnector[CT]):
 
 class NewParentBackfillConnector(CheckpointedConnector[CT]):
     """Optional. For a source whose update run reads a parent (a channel, a
-    space) only over the run's window. When an update run or a prune links a
-    node of ``backfill_parent_node_type`` to the pair for the first time,
-    indexing queues a backfill of that parent from the indexing start
-    (``onyx.db.new_parent_backfill``). So the parent's older
-    documents arrive without a full re-index.
+    space) only over the run's window. When a run links a node of
+    ``backfill_parent_node_type`` to the pair for the first time, and it does
+    not read that parent from the indexing start (an update run, a prune, a
+    retry of failed documents), indexing queues a backfill of the parent
+    from the indexing start (``onyx.db.new_parent_backfill``). So the
+    parent's older documents arrive without a full re-index.
 
     Yield the node of each parent that a run reads, and only when the run can
     read it. A pair queues backfills after one complete run has linked its

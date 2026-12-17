@@ -4,27 +4,15 @@ new on a cc-pair (see ``NewParentBackfillConnector``)."""
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.backfill_models import BackfillSpec, PendingBackfill
 from onyx.db.engine.time_utils import get_db_current_time
-from onyx.db.enums import ConnectorCredentialPairStatus, HierarchyNodeType
+from onyx.db.enums import ConnectorCredentialPairStatus
 from onyx.db.models import ConnectorCredentialPair
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
-
-
-class NewParentBackfill(BaseModel):
-    """Asks ``persist_hierarchy_nodes_for_cc_pair`` to queue a backfill of the
-    parents of ``node_type`` that it links to the pair for the first time."""
-
-    node_type: HierarchyNodeType
-    # The time from which the pair's update runs read such a parent. A parent
-    # that the source created at or after it has no older documents. None
-    # backfills every new parent.
-    covered_from: datetime | None
 
 
 def request_new_parent_backfill__no_commit(
