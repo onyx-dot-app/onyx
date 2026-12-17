@@ -235,6 +235,9 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const refreshCurrentProjectDetails = useCallback(async () => {
     if (currentProjectId) {
       const isCurrent = () => currentProjectIdRef.current === currentProjectId;
+      // A caller that kept this function from a project that was left, such
+      // as an upload that ends late, starts no read.
+      if (!isCurrent()) return;
       setIsLoadingProjectDetails(true);
       try {
         const details = await svcGetProjectDetails(currentProjectId);
