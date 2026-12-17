@@ -2312,19 +2312,7 @@ def get_persona_names(db_session: Session, persona_ids: set[int]) -> dict[int, s
 
 
 def get_persona_for_chat_turn(db_session: Session, persona_id: int) -> Persona:
-    """An agent with what a chat turn reads from it loaded, as a session's
-    agent is loaded with the session."""
-    return db_session.scalars(
-        select(Persona)
-        .where(Persona.id == persona_id)
-        .options(
-            selectinload(Persona.tools),
-            selectinload(Persona.user_files),
-            selectinload(Persona.document_sets),
-            selectinload(Persona.attached_documents),
-            selectinload(Persona.hierarchy_nodes),
-        )
-    ).one()
+    return db_session.get_one(Persona, persona_id)
 
 
 def user_can_access_persona(

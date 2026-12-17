@@ -704,20 +704,12 @@ Community downgrade clears it ([[billing]]).
     run closes a cell that its saved observation reports running as
     interrupted: the heading says that calls after the saved output are not
     known, and the record lists the calls that the saved observations hold.
-17. `answer-agent` **An answer records its agent.** Reservation writes
-    `chat_message.persona_id` on every answer (`db/chat.py:reserve_chat_response_ids`),
-    and a question that handed its turn to an agent keeps a `RecordedAgentMention`
-    in `chat_message.mentions`. NULL on rows from before the column means
-    that the session's agent answered. `ChatMessageDetail.persona_id` fills
-    in the session's agent for such an answer, so a client never sees NULL
-    on an answer (`translate_db_message_to_chat_message_detail`). The detail
-    also carries the agent's name and avatar (`persona_name`,
-    `persona_icon_name`, `persona_uploaded_image_id`), so a client labels the
-    answer also when the agent is deleted or the viewer cannot use it.
-    The chat's file route and MCP file references accept the files of every
-    agent that answered in the chat (`db/chat.py:get_chat_session_agent_ids`),
-    and argument-override headers read the links of those agents too.
-    known, and the record lists the calls that the saved observations hold.
+17. `answer-agent` **An answer records its agent** in
+    `chat_message.persona_id`; NULL (older rows) means the session's agent,
+    which `ChatMessageDetail` fills in with the agent's name and avatar. A
+    handed-off question keeps a `RecordedAgentMention`. File access and
+    argument-override headers cover every agent that answered
+    (`get_chat_session_agent_ids`).
 
 ---
 

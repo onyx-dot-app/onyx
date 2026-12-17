@@ -201,8 +201,7 @@ Keep doing useful work that doesn't overlap with your agents' tasks, and use the
 Don't predict or invent the results of agents that are still running.
 Before your final answer, wait for the agents whose results you need. Each notification lists the ones still running. {wait_line}"""
 
-# Before a past answer that another agent wrote, in the history of a turn
-# whose agent is not that agent.
+# Before a past answer that another agent than the turn's wrote.
 OTHER_AGENT_ANSWER_LABEL = """<agent>
 <name>{name}</name>
 The agent named above, not you, wrote the next answer.

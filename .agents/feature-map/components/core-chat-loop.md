@@ -452,25 +452,16 @@ termination grace period is much shorter, so it ends running turns first
     Image generation does not remove tools, even when the image call fails.
     The default cap is 100 cycles, including the final answer cycle. The
     extra step can make it 101.
-17. `turn-agent` **The agent is a property of the turn, not of the session.**
-    `chat/process_message.py:prepare_chat_turn` picks the agent that answers:
-    the question's agent mention (`chat/mention_models.py:AgentMention`), the
-    agent that a regenerated question named, or, for a resume, agent host or
-    results turn, the agent recorded on the response that it continues
-    (`chat_message.persona_id`). Otherwise `ChatSession.persona_id` answers,
-    so the API, Slack, Discord and old chats do not change. That agent, not
-    `chat_session.persona`, feeds the prompt, `get_llm_for_persona`, the tool
-    configuration, search parameters, agent files and the integrations that a
-    pick can name. Another agent than the session's must pass
-    `user_can_access_persona` and needs a chat without a project
-    (`require_handoff_access`). The send and pending-message routes check
-    this before they write or stream, so a refusal is a status, not a stream
-    packet. Each refusal has its own error code, because clients match on it:
-    `AGENT_ACCESS_DENIED` (403), `AGENT_IN_PROJECT_CHAT` (400), and
-    `MULTIPLE_AGENT_MENTIONS` (422, from `mentioned_agent_id`). A plain 422 is
-    any request validation error. The backend keeps no "current agent": a client sends the
-    mention again on each message that the agent must answer.
-    extra step can make it 101.
+17. `turn-agent` **The agent belongs to the turn, not the session.**
+    `prepare_chat_turn` picks the question's agent mention (`AgentMention`),
+    a regenerated question's saved one, or for a turn that continues a
+    response, that response's `chat_message.persona_id`; else
+    `ChatSession.persona_id`. That agent feeds the prompt, model, tools,
+    search and files. `require_handoff_access` refuses another agent, for an
+    existing chat before the send and pending routes write or stream: `AGENT_ACCESS_DENIED` (403),
+    `AGENT_IN_PROJECT_CHAT` (400); `mentioned_agent_id` refuses two with
+    `MULTIPLE_AGENT_MENTIONS` (422). There is no "current agent": the client
+    sends the mention on each message.
 
 
 ---

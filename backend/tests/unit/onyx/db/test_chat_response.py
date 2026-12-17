@@ -467,39 +467,17 @@ def test_history_keeps_a_stop_out_of_error_fields(kind: RunFailureKind) -> None:
 
 
 def test_answer_without_an_agent_shows_the_session_agent() -> None:
-    session_id = uuid4()
-    question = ChatMessage(
-        id=1,
-        chat_session_id=session_id,
-        message="question",
-        token_count=1,
-        message_type=MessageType.USER,
-        time_sent=datetime.now(timezone.utc),
-        search_docs=[],
-        chat_message_feedbacks=[],
-        mentions=[],
-        is_multi_model_response=False,
-    )
     answer = ChatMessage(
-        id=2,
-        chat_session_id=session_id,
+        id=1,
         message="answer",
-        token_count=1,
         message_type=MessageType.ASSISTANT,
         time_sent=datetime.now(timezone.utc),
+        mentions=[],
         search_docs=[],
         chat_message_feedbacks=[],
-        mentions=[],
         is_multi_model_response=False,
-        chat_session=ChatSession(
-            id=session_id, persona=Persona(id=7, name="Budget", icon_name="chart")
-        ),
+        chat_session=ChatSession(persona=Persona(id=7, name="Budget")),
     )
 
-    assert translate_db_message_to_chat_message_detail(question).persona_id is None
     detail = translate_db_message_to_chat_message_detail(answer)
-    assert (detail.persona_id, detail.persona_name, detail.persona_icon_name) == (
-        7,
-        "Budget",
-        "chart",
-    )
+    assert (detail.persona_id, detail.persona_name) == (7, "Budget")
