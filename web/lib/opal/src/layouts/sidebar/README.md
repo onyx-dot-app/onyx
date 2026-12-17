@@ -146,14 +146,14 @@ optional hover-revealed action. `header` replaces the header row's content
 (title, tag, action and `disabled` dimming), for example with a search field
 that the action opens in place.
 
-| Prop       | Type                | Default | Description                                           |
-| ---------- | ------------------- | ------- | ----------------------------------------------------- |
-| `title`    | `string \| RichStr` | —       | Section heading; omit for an untitled spacer          |
-| `tag`      | `TagProps`          | —       | Optional tag at the end of the header (e.g. Beta)     |
-| `action`   | `SidebarSectionAction` | —    | Icon button shown on hover (e.g. a `+` button): `{ icon, "aria-label", onClick, interaction?, ref? }`; the label is also its tooltip. The section draws it at Button size `sm`, the size and inset of a tab's buttons, so the icons line up. Set `interaction: "hover"` while what it opened is open, and it stays visible in its hover state |
-| `header`   | `ReactNode`         | —       | Replaces the header's title, tag and action           |
-| `disabled` | `boolean`           | —       | Dims the section header to indicate it is unavailable |
-| `children` | `ReactNode`         | —       |                                                       |
+| Prop       | Type                   | Default | Description                                                                                                                                                                                                                                                                                                                                   |
+| ---------- | ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`    | `string \| RichStr`    | —       | Section heading; omit for an untitled spacer                                                                                                                                                                                                                                                                                                  |
+| `tag`      | `TagProps`             | —       | Optional tag at the end of the header (e.g. Beta)                                                                                                                                                                                                                                                                                             |
+| `action`   | `SidebarSectionAction` | —       | Icon button shown on hover (e.g. a `+` button): `{ icon, "aria-label", onClick, interaction?, ref? }`; the label is also its tooltip. The section draws it at Button size `sm`, the size and inset of a tab's buttons, so the icons line up. Set `interaction: "hover"` while what it opened is open, and it stays visible in its hover state |
+| `header`   | `ReactNode`            | —       | Replaces the header's title, tag and action                                                                                                                                                                                                                                                                                                   |
+| `disabled` | `boolean`              | —       | Dims the section header to indicate it is unavailable                                                                                                                                                                                                                                                                                         |
+| `children` | `ReactNode`            | —       |                                                                                                                                                                                                                                                                                                                                               |
 
 ### `SidebarLayouts.Divider`
 

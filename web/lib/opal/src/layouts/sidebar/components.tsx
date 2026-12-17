@@ -444,7 +444,8 @@ function SidebarRoot({
   const peekBackdrop = peeking && !railPeek.closing;
 
   // On the overlays, picking a page in the panel closes the sidebar, so the
-  // page is not left under the backdrop. A rail tab only switches the panel.
+  // page is not left under the backdrop: an open overlay folds and a peek
+  // ends. A rail tab only switches the panel.
   const overlaid = isMobile || isSmallScreen;
   useEffect(() => {
     const panelElement = panelRef.current;
@@ -463,10 +464,11 @@ function SidebarRoot({
       if (!link || !panelElement.contains(link)) return;
       if (link.getAttribute("target") === "_blank") return;
       setFolded(true);
+      onPeekChange?.(null);
     };
     panelElement.addEventListener("click", onClick);
     return () => panelElement.removeEventListener("click", onClick);
-  }, [overlaid, isMobile, isSmallScreen, setFolded]);
+  }, [overlaid, isMobile, isSmallScreen, setFolded, onPeekChange]);
 
   // ⌘⇧S / Ctrl+Shift+S folds the sidebar wherever it can fold: a foldable column,
   // or the overlay that small screens force on every sidebar. Only a
