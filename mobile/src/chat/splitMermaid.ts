@@ -1,7 +1,12 @@
 import { parseCodeFence } from "@onyx-ai/shared/utils";
 import { Parser } from "commonmark";
 
-type Diagram = { start: number; end: number; content: string };
+type Diagram = {
+  start: number;
+  revealAt: number;
+  end: number;
+  content: string;
+};
 type Segment = { kind: "markdown" | "mermaid"; content: string };
 
 export function mermaidBlocks(text: string): Diagram[] {
@@ -31,11 +36,20 @@ export function mermaidBlocks(text: string): Diagram[] {
     const marker = /^ {0,3}(`{3,}|~{3,})/.exec(
       text.slice(start, starts[first]),
     )?.[1];
-    const closing = /^ {0,3}(`+|~+)[ \t]*(?:\r\n?|\n)?$/.exec(
-      text.slice(starts[last - 1], end),
-    )?.[1];
-    if (!marker || !closing?.startsWith(marker)) continue;
-    diagrams.push({ start, end, content: (node.literal ?? "").trimEnd() });
+    const closingStart = starts[last - 1]!;
+    const closing = /^( {0,3})(`+|~+)[ \t]*(?:\r\n?|\n)?$/.exec(
+      text.slice(closingStart, end),
+    );
+    if (!marker || !closing?.[2]?.startsWith(marker)) continue;
+    // Once the delimiter matches, extra markers or whitespace can extend
+    // the consumed line without hiding a diagram the typewriter already drew.
+    const revealAt = closingStart + closing[1]!.length + marker.length;
+    diagrams.push({
+      start,
+      revealAt,
+      end,
+      content: (node.literal ?? "").trimEnd(),
+    });
   }
   return diagrams;
 }
@@ -46,8 +60,8 @@ export function splitMermaid(
 ): Segment[] {
   const parts: Segment[] = [];
   let offset = 0;
-  for (const { start, end, content } of diagrams) {
-    if (end > text.length) break;
+  for (const { start, revealAt, end, content } of diagrams) {
+    if (revealAt > text.length) break;
     if (offset < start)
       parts.push({ kind: "markdown", content: text.slice(offset, start) });
     parts.push({ kind: "mermaid", content });

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -95,6 +101,15 @@ function FrameDocument({
   onLost,
 }: FrameProps & { onLost: () => void }) {
   const frame = useRef<WebView>(null);
+  // Native alerts can outlive this document or its current chat settings.
+  const livePrompt = useRef(onPrompt);
+  useLayoutEffect(() => {
+    livePrompt.current = onPrompt;
+    return () => {
+      livePrompt.current = undefined;
+    };
+  }, [onPrompt]);
+
   const mode = useColorScheme() === "dark" ? "dark" : "light";
   const reducedMotion = useReducedMotion();
   const [mount] = useState(() => {
@@ -232,7 +247,10 @@ function FrameDocument({
           if (message.keyboard)
             Alert.alert("Send this message?", message.text, [
               { text: "Cancel", style: "cancel" },
-              { text: "Send", onPress: () => onPrompt(message.text) },
+              {
+                text: "Send",
+                onPress: () => livePrompt.current?.(message.text),
+              },
             ]);
           else onPrompt(message.text);
         } else

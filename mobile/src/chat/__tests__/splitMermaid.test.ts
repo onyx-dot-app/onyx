@@ -119,3 +119,29 @@ test("reveals a diagram only after the typewriter reaches the closing fence", ()
     { kind: "markdown", content: "After" },
   ]);
 });
+
+it.each([
+  ["~~~", "", "\n"],
+  ["~~~~", "~~ \t", "\r\n"],
+])(
+  "keeps the diagram mounted as the closing line grows after %s",
+  (marker, suffix, newline) => {
+    const shown =
+      marker + "mermaid" + newline + "graph TD" + newline + "  " + marker;
+    const next = shown + suffix + newline + "After";
+    const blocks = mermaidBlocks(next);
+    const partial = shown.slice(0, -1);
+    expect(splitMermaid(partial, blocks)).toEqual([
+      { kind: "markdown", content: partial },
+    ]);
+    const diagram = { kind: "mermaid", content: "graph TD" };
+    expect(splitMermaid(shown)).toEqual([diagram]);
+    for (let end = shown.length; end <= next.indexOf("After"); end++) {
+      expect(splitMermaid(next.slice(0, end), blocks)).toEqual([diagram]);
+    }
+    expect(splitMermaid(next, blocks)).toEqual([
+      diagram,
+      { kind: "markdown", content: "After" },
+    ]);
+  },
+);

@@ -450,6 +450,27 @@ type SubmitOptions = {
     }
 );
 
+// A visual can start a turn only in the conversation that still displays it.
+// A confirmation or a server status read can outlive that conversation.
+function sendTarget(
+  sessionId: string,
+  destination: SubmitOptions["destination"],
+): "refused" | "next-message" | string[] {
+  const store = useChatSessionStore.getState();
+  const session = store.sessions.get(sessionId);
+  const visual = destination === "next-message";
+  if (visual && (store.currentSessionId !== sessionId || !session))
+    return "refused";
+  const waiting = waitingQuestionIds(
+    getLatestMessageChain(session?.messageTree ?? new Map()),
+    useToolQuestionUi.getState().localStatuses,
+  );
+  if (waiting.length) return visual ? "refused" : waiting;
+  return session && (session.chatState !== "input" || session.abortController)
+    ? "refused"
+    : "next-message";
+}
+
 export interface ChatController {
   messages: ReturnType<typeof getLatestMessageChain>;
   chatState: ChatState;
@@ -538,29 +559,23 @@ export function useChatController(
       try {
         const isNewSession = sessionId == null;
         let activeId = sessionId;
+        if (isNewSession && destination === "next-message") return "refused";
         if (activeId != null) {
-          const current = useChatSessionStore.getState().sessions.get(activeId);
-          // A visual confirmation can outlive the render that opened it. Only
-          // composer input can answer a question that now waits in the chat.
-          const waiting = waitingQuestionIds(
-            getLatestMessageChain(current?.messageTree ?? new Map()),
-            useToolQuestionUi.getState().localStatuses,
-          );
-          if (waiting.length > 0) {
-            if (destination === "next-message") return "refused";
+          const target = sendTarget(activeId, destination);
+          if (target === "refused") return "refused";
+          if (Array.isArray(target)) {
             if (fileDescriptors.length > 0) {
               toast.warning("Remove the attachments to answer the question.");
               return "refused";
             }
             return await answerQuestionsWithMessage(
               activeId,
-              waiting,
+              target,
               text,
               { serverUrl, queryClient },
               onAccepted,
             );
           }
-          if (current && current.chatState !== "input") return "refused"; // a run is already active
           try {
             if (
               (await getChatSessionStatus(activeId)).is_processing !== false
@@ -576,10 +591,7 @@ export function useChatController(
             );
             return "refused";
           }
-          if (
-            useChatSessionStore.getState().sessions.get(activeId)
-              ?.abortController
-          )
+          if (sendTarget(activeId, destination) !== "next-message")
             return "refused";
         }
         if (activeId == null) {

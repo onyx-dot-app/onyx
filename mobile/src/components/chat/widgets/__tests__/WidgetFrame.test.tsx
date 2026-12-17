@@ -251,3 +251,31 @@ test("a refused send survives document replacement and closing the full-screen v
   fireEvent.press(screen.getByLabelText("Close"));
   expect(screen.getByText("Retry")).toBeTruthy();
 });
+
+test.each(["updated", "unmounted"])(
+  "a keyboard confirmation uses only the live frame's send handler (%s)",
+  async (change) => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const original = jest
+      .fn<() => Promise<"accepted">>()
+      .mockResolvedValue("accepted");
+    const latest = jest
+      .fn<() => Promise<"accepted">>()
+      .mockResolvedValue("accepted");
+    const visual = (send: typeof original) => (
+      <WidgetSendContext.Provider value={send}>
+        {card()}
+      </WidgetSendContext.Provider>
+    );
+    const view = render(visual(original));
+    message({ type: "prompt", keyboard: true, text: "Compare" });
+    expect(alert).toHaveBeenCalledTimes(1);
+    if (change === "updated") view.rerender(visual(latest));
+    else view.unmount();
+    await act(async () => {
+      alert.mock.calls[0]?.[2]?.[1]?.onPress?.();
+    });
+    expect(original).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledTimes(change === "updated" ? 1 : 0);
+  },
+);

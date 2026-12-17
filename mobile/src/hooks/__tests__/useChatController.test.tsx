@@ -1508,6 +1508,59 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.chatState).toBe("input"));
   });
 
+  it("sends a visual only from its active, loaded conversation", async () => {
+    const store = useChatSessionStore.getState();
+    store.ensureSession("s1");
+    store.ensureSession("s2");
+    streamMock.mockReturnValue(scripted([idInfo, stopPacket()]));
+    const { result, rerender } = renderHook(
+      (id: string) => useChatController(id),
+      {
+        initialProps: "s1",
+        wrapper,
+      },
+    );
+    const previous = result.current.submit;
+    rerender("s2");
+    await act(async () => {
+      expect(await previous("Stale", { destination: "next-message" })).toBe(
+        "refused",
+      );
+      expect(getChatSessionStatus).not.toHaveBeenCalled();
+      expect(
+        await result.current.submit("Current", { destination: "next-message" }),
+      ).toBe("accepted");
+    });
+    expect(streamMock).toHaveBeenCalledTimes(1);
+    expect(streamMock.mock.calls[0]?.[0].chat_session_id).toBe("s2");
+  });
+
+  it.each(["navigate", "busy", "unload"])(
+    "rechecks a visual after the status read when the chat changes (%s)",
+    async (change) => {
+      const store = useChatSessionStore.getState();
+      store.ensureSession("s1");
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      streamMock.mockReturnValue(scripted([idInfo, stopPacket()]));
+      jest.mocked(getChatSessionStatus).mockImplementationOnce(async () => {
+        if (change === "navigate") store.setCurrentSession("s2");
+        if (change === "busy") store.updateChatState("s1", "settling");
+        if (change === "unload")
+          useChatSessionStore.setState({ sessions: new Map() });
+        return { is_processing: false };
+      });
+      await act(async () => {
+        expect(
+          await result.current.submit("Compare", {
+            destination: "next-message",
+          }),
+        ).toBe("refused");
+      });
+      expect(getChatSessionStatus).toHaveBeenCalledTimes(1);
+      expect(streamMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not clear a draft when readiness cannot be confirmed", async () => {
     useChatSessionStore.getState().ensureSession("s1");
     jest
