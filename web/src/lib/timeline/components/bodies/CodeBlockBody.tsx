@@ -4,7 +4,7 @@ import { cn } from "@opal/utils";
 import { Fragment, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, CodePanel } from "@opal/components";
-import { SvgTextWrap } from "@opal/icons";
+import { SvgCode, SvgTextWrap } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useHighlightedLines } from "@/lib/codeHighlight/hooks";
 import { RunStepOpenContext } from "@/lib/timeline/components/RunStep";
@@ -93,6 +93,7 @@ export function CodeBlockBody({
       {!inRunStep && (
         <CodePanel.Header
           title={fileName ?? language ?? UNTAGGED_LANGUAGE}
+          icon={SvgCode}
           copyText={code}
           controlSize="md"
           rightChildren={
