@@ -86,9 +86,9 @@ def _billing_info(
 @pytest.mark.parametrize(
     ("customer_tier", "trial_offset", "expected"),
     [
-        (CustomerTier.BUSINESS, timedelta(days=1), Tier.BUSINESS),
-        (CustomerTier.BUSINESS, timedelta(days=-1), Tier.BUSINESS),
-        (CustomerTier.BUSINESS, None, Tier.BUSINESS),
+        (CustomerTier.BUSINESS, timedelta(days=1), Tier.ENTERPRISE),
+        (CustomerTier.BUSINESS, timedelta(days=-1), Tier.ENTERPRISE),
+        (CustomerTier.BUSINESS, None, Tier.ENTERPRISE),
         (CustomerTier.ENTERPRISE, timedelta(days=1), Tier.ENTERPRISE),
         (CustomerTier.ENTERPRISE, None, Tier.ENTERPRISE),
     ],
@@ -103,8 +103,8 @@ def _billing_info(
 def test_cached_tier_ignores_trial_state(
     customer_tier: CustomerTier, trial_offset: timedelta | None, expected: Tier
 ) -> None:
-    """A cache hit resolves to the contractual tier. `trial_end` is cached but
-    never consulted, so every trial state maps to the same result."""
+    """A cache hit resolves to ENTERPRISE for either wire tier. `trial_end` is
+    cached but never consulted, so every trial state maps to the same result."""
     trial_end = (
         datetime.now(timezone.utc) + trial_offset if trial_offset is not None else None
     )
@@ -115,14 +115,14 @@ def test_cached_tier_ignores_trial_state(
 
 def test_cache_miss_lazy_refresh_caches_contractual_tier() -> None:
     """A cold cache that pulls BUSINESS + future trial_end from CP returns
-    BUSINESS and writes both fields back to the cache as JSON."""
+    ENTERPRISE and writes both wire fields back to the cache as JSON."""
     future = datetime.now(timezone.utc) + timedelta(days=3)
     billing = _billing_info(CustomerTier.BUSINESS, future, status="trialing")
 
     with patch.object(tier_module, "fetch_billing_information", return_value=billing):
         result = tier_module.get_tier(TEST_TENANT_ID)
 
-    assert result == Tier.BUSINESS
+    assert result == Tier.ENTERPRISE
 
     cached = get_cached_tier(TEST_TENANT_ID)
     assert cached is not None
@@ -148,7 +148,7 @@ def test_cached_naive_trial_end_is_treated_as_none() -> None:
     assert cached.customer_tier == CustomerTier.BUSINESS
     assert cached.trial_end is None
 
-    assert tier_module.get_tier(TEST_TENANT_ID) == Tier.BUSINESS
+    assert tier_module.get_tier(TEST_TENANT_ID) == Tier.ENTERPRISE
 
 
 def test_cp_naive_trial_end_is_not_cached() -> None:
@@ -159,21 +159,21 @@ def test_cp_naive_trial_end_is_not_cached() -> None:
     with patch.object(tier_module, "fetch_billing_information", return_value=billing):
         result = tier_module.get_tier(TEST_TENANT_ID)
 
-    assert result == Tier.BUSINESS
+    assert result == Tier.ENTERPRISE
     redis_client = get_redis_client(tenant_id=TEST_TENANT_ID)
     raw_cached = redis_client.get(TENANT_TIER_KEY)
     assert raw_cached is not None
     assert json.loads(raw_cached)["trial_end"] is None
 
 
-def test_cache_miss_subscription_status_response_falls_back_to_business() -> None:
-    """A no-subscription response falls back to BUSINESS without caching."""
+def test_cache_miss_subscription_status_response_falls_back_to_enterprise() -> None:
+    """A no-subscription response falls back to ENTERPRISE without caching."""
     response = SubscriptionStatusResponse(subscribed=False, customer_tier=None)
 
     with patch.object(tier_module, "fetch_billing_information", return_value=response):
         result = tier_module.get_tier(TEST_TENANT_ID)
 
-    assert result == Tier.BUSINESS
+    assert result == Tier.ENTERPRISE
     # The resolver does not cache this fallback.
     redis_client = get_redis_client(tenant_id=TEST_TENANT_ID)
     assert redis_client.get(TENANT_TIER_KEY) is None

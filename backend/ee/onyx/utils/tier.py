@@ -1,6 +1,8 @@
 """Per-tenant tier resolution.
 
-Cloud: Redis HGET → CP lazy-refresh on miss → BUSINESS fallback.
+Every paid deployment is ENTERPRISE, whichever `customer_tier` the control
+plane or the license carries.
+Cloud: Redis HGET → CP lazy-refresh on miss → ENTERPRISE fallback.
 Self-hosted: license_payload.customer_tier (legacy licenses lacking the
 field default to ENTERPRISE).
 
@@ -42,14 +44,13 @@ logger = setup_logger()
 
 
 _CUSTOMER_TIER_TO_TIER: dict[CustomerTier, Tier] = {
-    CustomerTier.BUSINESS: Tier.BUSINESS,
+    CustomerTier.BUSINESS: Tier.ENTERPRISE,
     CustomerTier.ENTERPRISE: Tier.ENTERPRISE,
 }
 
 
 def _cloud_tier(customer_tier: CustomerTier) -> Tier:
-    # Use the BUSINESS floor for an unknown cloud tier.
-    return _CUSTOMER_TIER_TO_TIER.get(customer_tier, Tier.BUSINESS)
+    return _CUSTOMER_TIER_TO_TIER.get(customer_tier, Tier.ENTERPRISE)
 
 
 def tier_from_license_metadata(metadata: object | None) -> Tier:
@@ -129,7 +130,7 @@ def get_tier(tenant_id: str | None = None) -> Tier:
     tid = tenant_id or get_current_tenant_id()
 
     if tid == POSTGRES_DEFAULT_SCHEMA:
-        return Tier.BUSINESS
+        return Tier.ENTERPRISE
 
     try:
         cached = get_cached_tier(tid)
@@ -137,23 +138,23 @@ def get_tier(tenant_id: str | None = None) -> Tier:
     except CACHE_TRANSIENT_ERRORS as e:
         # Don't try CP either — likely a wider outage; keep failures cheap.
         logger.warning(
-            "Tier Redis read failed for tenant %s; falling back to BUSINESS: %s",
+            "Tier Redis read failed for tenant %s; falling back to ENTERPRISE: %s",
             tid,
             e,
         )
-        return Tier.BUSINESS
+        return Tier.ENTERPRISE
 
     if cached is not None:
         return _cloud_tier(cached.customer_tier)
 
     if recent_miss:
-        return Tier.BUSINESS
+        return Tier.ENTERPRISE
 
     try:
         fresh = _lazy_refresh_from_cp(tid)
     except (requests.RequestException, ValueError, TypeError) as e:
         logger.warning("Tier lazy-refresh failed for tenant %s: %s", tid, e)
-        return Tier.BUSINESS
+        return Tier.ENTERPRISE
     if fresh is not None:
         fresh_tier, fresh_trial_end = fresh
         try:
@@ -170,7 +171,7 @@ def get_tier(tenant_id: str | None = None) -> Tier:
         mark_tenant_tier_miss(tid)
     except CACHE_TRANSIENT_ERRORS as e:
         logger.warning("Tier miss marker write failed for tenant %s: %s", tid, e)
-    return Tier.BUSINESS
+    return Tier.ENTERPRISE
 
 
 def require_business_tier_for_sync_access(access_type: AccessType) -> None:
