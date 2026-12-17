@@ -3,7 +3,7 @@
 import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from time import monotonic
 from typing import Literal
 from uuid import UUID
@@ -12,6 +12,8 @@ import uvicorn
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import Response
+from starlette.types import Receive, Scope, Send
 
 from onyx.auth.permissions import (
     has_global_permission,
@@ -47,8 +49,17 @@ def _stop(listener: Listener) -> None:
 
 
 def _start() -> Listener:
+    providers = build_provider_app()
+    retired = Event()
+
+    async def serve(scope: Scope, receive: Receive, send: Send) -> None:
+        if retired.is_set() and scope["type"] == "http":
+            await Response(status_code=503)(scope, receive, send)
+            return
+        await providers(scope, receive, send)
+
     config = uvicorn.Config(
-        build_provider_app(),
+        serve,
         log_config=None,
         access_log=False,
         loop="asyncio",
@@ -60,7 +71,9 @@ def _start() -> Listener:
     try:
         sock.bind(("127.0.0.1", 0))
         thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
-        listener = Listener(port=sock.getsockname()[1], server=server, thread=thread)
+        listener = Listener(
+            port=sock.getsockname()[1], server=server, thread=thread, retired=retired
+        )
         thread.start()
         deadline = monotonic() + 15
         while not server.started:
@@ -76,12 +89,14 @@ def _start() -> Listener:
 
 def _teardown(user_id: UUID, db: Session) -> None:
     listener = _listeners.get(user_id)
-    try:
-        # Retire retained endpoints before freeing the listener's port.
+    if listener is not None:
+        # Reject calls immediately. If cleanup fails, keep the port reserved
+        # until a retry retires the persisted URLs.
+        listener.retired.set()
+    if listener is None or listener.registered:
         remove_local_integrations(db, user_id)
-    finally:
-        if listener is not None:
-            _stop(listener)
+    if listener is not None:
+        _stop(listener)
     _listeners.pop(user_id, None)
 
 
@@ -95,8 +110,13 @@ def _shutdown() -> None:
                 logger.exception(
                     "Failed to clean up local integrations during shutdown"
                 )
-                if listener.thread.is_alive():
-                    listener.server.should_exit = True
+                listener.retired.set()
+                try:
+                    _stop(listener)
+                except RuntimeError:
+                    logger.exception(
+                        "Local provider thread did not stop during shutdown"
+                    )
 
 
 @asynccontextmanager
@@ -126,6 +146,8 @@ def _status(user_id: UUID, db: Session) -> LocalServices:
     listener = _listeners.get(user_id)
     if not listener or not listener.thread.is_alive():
         return LocalServices(registered=has_local_registrations(db, user_id))
+    if listener.retired.is_set():
+        return LocalServices(registered=listener.registered)
     base = f"http://127.0.0.1:{listener.port}"
     return LocalServices(
         running=True,

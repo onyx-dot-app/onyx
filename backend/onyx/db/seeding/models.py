@@ -1,4 +1,4 @@
-from threading import Thread
+from threading import Event, Thread
 from typing import Any, Literal
 from uuid import UUID
 
@@ -90,4 +90,5 @@ class Listener(BaseModel):
     port: int
     server: uvicorn.Server
     thread: Thread
+    retired: Event
     registered: bool = False
