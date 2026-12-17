@@ -210,7 +210,7 @@ interface FailedResponseProps {
 
 /**
  * A response that stopped on an error: a neutral headline with an
- * illustration, the error in one quiet card, then the way to try again. The
+ * illustration, the error in a card with the error message colors, then the way to try again. The
  * card's icon sits on the step icon rail and its text on the step text rail.
  */
 function FailedResponse({
@@ -228,7 +228,7 @@ function FailedResponse({
         illustration={SvgPlugBroken}
         title={t("resubmit.responseError.text")}
       />
-      <div className="rounded-16 border border-border-01 bg-background-neutral-00 p-[calc(0.25rem-1px)]">
+      <div className="rounded-16 border border-status-error-02 bg-status-error-00 p-[calc(0.25rem-1px)]">
         <Section
           flexDirection="row"
           justifyContent="start"
