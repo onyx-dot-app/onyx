@@ -14,6 +14,7 @@ export enum NotificationType {
   SCHEDULED_TASK_NEEDS_SIGN_IN = "scheduled_task_needs_sign_in",
   SCHEDULED_TASK_INTEGRATION_REMOVED = "scheduled_task_integration_removed",
   SCHEDULED_TASK_PAUSED = "scheduled_task_paused",
+  SCHEDULED_TASKS_QUEUE_STALLED = "scheduled_tasks_queue_stalled",
   OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue",
 
   RELEASE_NOTES = "release_notes",

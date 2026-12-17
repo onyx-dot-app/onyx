@@ -8,8 +8,9 @@
   prior run is QUEUED or RUNNING.
 - ``run_scheduled_task(run_id)`` (``scheduled_tasks`` queue): runs the task
   as a chat turn.
-- ``cleanup_stuck_scheduled_runs`` (primary queue, hourly): fails runs that
-  stayed QUEUED, and cancels runs that waited for approval for 24 hours.
+- ``cleanup_stuck_scheduled_runs`` (primary queue, every 5 min): fails runs
+  that stayed QUEUED, alerts admins while runs wait in the queue, and
+  cancels runs that waited for approval for 24 hours.
   The wait counts from the latest approval request of the run's chat. A run
   that waits for an integration is cancelled 7 days after it started, and
   its task pauses.
@@ -32,6 +33,7 @@ from onyx.configs.constants import NotificationType, OnyxCeleryTask
 from onyx.configs.sandbox_configs import SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
+    NotificationSeverity,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskSkipReason,
@@ -39,13 +41,21 @@ from onyx.db.enums import (
     ScheduledTaskTriggerSource,
 )
 from onyx.db.models import ScheduledTask
+from onyx.db.notification import (
+    batch_create_notifications,
+    delete_notifications_by_type,
+    first_shown_of_type,
+)
 from onyx.db.scheduled_task import (
     advance_next_run_at,
     claim_due_scheduled_tasks,
     fail_queued_run__no_commit,
+    fail_stuck_run__no_commit,
     find_stuck_runs,
     get_run_response,
     has_in_flight_run_for_task,
+    has_queued_run_before,
+    has_run_started_since,
     insert_run,
     list_chat_runs_in_flight,
     mark_run_status,
@@ -54,8 +64,10 @@ from onyx.db.scheduled_task import (
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
+from onyx.db.users import get_active_admin_users
 from onyx.scheduled_tasks.cancel import cancel_parked_runs__no_commit
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
+from shared_configs.configs import MULTI_TENANT
 
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
 # keep the dispatcher tick infrequent and the batch size healthy. The
@@ -69,6 +81,10 @@ DISPATCH_BATCH_SIZE = 50
 STUCK_QUEUED_OLDER_THAN = timedelta(seconds=SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS)
 # A started run makes its chat response within seconds; counted from the start.
 NO_RESPONSE_OLDER_THAN = timedelta(minutes=15)
+# Admins hear of runs that wait this long. A run that waits is not failed
+# before STUCK_QUEUED_OLDER_THAN: a busy worker can still take it.
+QUEUE_ALERT_AFTER = timedelta(minutes=15)
+NO_WORKER_CAUSE = "no worker picked up this run"
 APPROVAL_WAIT_LIMIT = timedelta(hours=24)
 _APPROVAL_WAIT_ENDED = {
     ScheduledTaskErrorClass.APPROVAL_TIMEOUT: RunFailure(
@@ -119,12 +135,11 @@ def _sync_chat_runs(db_session: Session, tenant_id: str, now: datetime) -> None:
                 responses.get(run.id) is None
                 and run.started_at < now - NO_RESPONSE_OLDER_THAN
             ):
-                mark_run_status(
-                    db_session=db_session,
-                    run_id=run.id,
-                    status=ScheduledTaskRunStatus.FAILED,
-                    error_class=ScheduledTaskErrorClass.STUCK,
+                fail_stuck_run__no_commit(
+                    db_session,
+                    run.id,
                     error_detail="no chat response",
+                    cause="its worker stopped before the run started",
                 )
             else:
                 sync_chat_run__no_commit(db_session, run)
@@ -348,14 +363,52 @@ def run_scheduled_task(self: Task, *, run_id: str, tenant_id: str) -> None:
         )
 
 
+def _alert_admins_of_queue_wait(db_session: Session, now: datetime) -> None:
+    """Tell admins once when a run waits in the queue for ``QUEUE_ALERT_AFTER``.
+    The alert stays, also when dismissed, until a worker starts a run; then
+    it is deleted, so the next stop alerts again."""
+    alerted_at = first_shown_of_type(
+        NotificationType.SCHEDULED_TASKS_QUEUE_STALLED, db_session
+    )
+    if alerted_at is not None:
+        if has_run_started_since(db_session, alerted_at):
+            delete_notifications_by_type(
+                NotificationType.SCHEDULED_TASKS_QUEUE_STALLED, db_session
+            )
+        return
+    if not has_queued_run_before(db_session, now - QUEUE_ALERT_AFTER):
+        return
+    minutes = int(QUEUE_ALERT_AFTER.total_seconds() // 60)
+    if MULTI_TENANT:
+        # Tenant admins cannot fix the cloud's workers; operators read the log.
+        task_logger.error(
+            "Scheduled runs wait in the queue for more than %d min", minutes
+        )
+        return
+    batch_create_notifications(
+        user_ids=[admin.id for admin in get_active_admin_users(db_session)],
+        notif_type=NotificationType.SCHEDULED_TASKS_QUEUE_STALLED,
+        db_session=db_session,
+        title="Automation runs wait in the queue",
+        description=(
+            f"No worker picked up an automation run in {minutes} minutes. Make "
+            "sure that the scheduled-tasks background worker runs and has free "
+            "capacity. A run that waits "
+            f"{int(STUCK_QUEUED_OLDER_THAN.total_seconds() // 60)} minutes fails."
+        ),
+        severity=NotificationSeverity.WARNING,
+    )
+
+
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.SCHEDULED_TASKS_CLEANUP_STUCK,
     ignore_result=True,
     bind=True,
 )
 def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
-    """Fail runs that stayed QUEUED too long, and cancel runs that waited
-    for approval for ``APPROVAL_WAIT_LIMIT``.
+    """Fail runs that stayed QUEUED too long, cancel runs that waited
+    for approval for ``APPROVAL_WAIT_LIMIT``, and alert admins while runs
+    wait in the queue.
     Returns the number of runs ended."""
     _ = self
     marked = 0
@@ -366,12 +419,8 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
         detail = f"queued > {int(STUCK_QUEUED_OLDER_THAN.total_seconds() // 60)} min"
         for run in stuck:
             try:
-                mark_run_status(
-                    db_session=db_session,
-                    run_id=run.id,
-                    status=ScheduledTaskRunStatus.FAILED,
-                    error_class=ScheduledTaskErrorClass.STUCK,
-                    error_detail=detail,
+                fail_stuck_run__no_commit(
+                    db_session, run.id, error_detail=detail, cause=NO_WORKER_CAUSE
                 )
                 marked += 1
             except Exception:
@@ -391,6 +440,10 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
         )
         marked += sum(run.status == ScheduledTaskRunStatus.CANCELLED for run in expired)
         db_session.commit()
+        try:
+            _alert_admins_of_queue_wait(db_session, now)
+        except Exception:
+            task_logger.exception("Could not alert admins of queued scheduled runs")
 
     if marked:
         task_logger.info(

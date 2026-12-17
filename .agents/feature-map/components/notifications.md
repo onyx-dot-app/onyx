@@ -43,7 +43,9 @@ web bell and banner queue.
 Producers own the decision to notify. [[cc-pairs-and-creds]] and
 [[indexing-pipeline]] raise and clear connector alerts. [[agents-personas]]
 notifies on sharing. [[file-store-and-user-files]] notifies when files are
-ready. [[craft-scheduled-tasks]] notifies when a run fails or waits for approval.
+ready. [[craft-scheduled-tasks]] notifies when a run fails or waits for approval,
+and notifies admins while runs wait in the queue
+(`SCHEDULED_TASKS_QUEUE_STALLED`).
 [[skills]] notifies the requester when an admin denies a publish request
 (`SKILL_REVIEW_DENIED`).
 Migration `d50e6cd658ac` deleted the stored Craft approval requests and the

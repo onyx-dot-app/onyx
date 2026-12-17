@@ -415,6 +415,8 @@ class NotificationType(str, Enum):
     SCHEDULED_TASK_NEEDS_SIGN_IN = "scheduled_task_needs_sign_in"
     SCHEDULED_TASK_INTEGRATION_REMOVED = "scheduled_task_integration_removed"
     SCHEDULED_TASK_PAUSED = "scheduled_task_paused"
+    # Automation runs wait in the queue and no worker takes them, for admins.
+    SCHEDULED_TASKS_QUEUE_STALLED = "scheduled_tasks_queue_stalled"
     # A critical issue on the OpenSearch cluster, for full admins.
     OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
     # An admin denied the user's request to publish a skill version.

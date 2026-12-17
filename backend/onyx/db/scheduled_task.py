@@ -598,6 +598,77 @@ def _pause_after_failures__no_commit(
         )
 
 
+def fail_stuck_run__no_commit(
+    db_session: Session, run_id: UUID, error_detail: str, cause: str
+) -> ScheduledTaskRun:
+    """Fail a run that no worker took to its chat response (``STUCK``), and
+    tell the owner the ``cause``. A worker outage fails each later run of the
+    task too, so the owner hears only of the first stuck run after the task's
+    last success."""
+    run = mark_run_status(
+        db_session=db_session,
+        run_id=run_id,
+        status=ScheduledTaskRunStatus.FAILED,
+        error_class=ScheduledTaskErrorClass.STUCK,
+        error_detail=error_detail,
+    )
+    last_success = (
+        select(func.max(ScheduledTaskRun.started_at))
+        .where(
+            ScheduledTaskRun.task_id == run.task_id,
+            ScheduledTaskRun.status == ScheduledTaskRunStatus.SUCCEEDED,
+        )
+        .scalar_subquery()
+    )
+    told_in_streak = db_session.scalar(
+        select(
+            exists().where(
+                ScheduledTaskRun.task_id == run.task_id,
+                ScheduledTaskRun.id != run.id,
+                ScheduledTaskRun.error_class == ScheduledTaskErrorClass.STUCK,
+                or_(
+                    last_success.is_(None),
+                    ScheduledTaskRun.started_at > last_success,
+                ),
+            )
+        )
+    )
+    if not told_in_streak:
+        notify_run_owner__no_commit(
+            db_session, run, NotificationType.SCHEDULED_TASK_FAILED, reason=cause
+        )
+    return run
+
+
+def has_queued_run_before(db_session: Session, cutoff: datetime) -> bool:
+    """Whether a run waits in the queue since before ``cutoff``."""
+    return bool(
+        db_session.scalar(
+            select(
+                exists().where(
+                    ScheduledTaskRun.status == ScheduledTaskRunStatus.QUEUED,
+                    ScheduledTaskRun.started_at < cutoff,
+                )
+            )
+        )
+    )
+
+
+def has_run_started_since(db_session: Session, since: datetime) -> bool:
+    """Whether a worker started a run at or after ``since``. A started run
+    has a chat, and its ``started_at`` is the real start."""
+    return bool(
+        db_session.scalar(
+            select(
+                exists().where(
+                    ScheduledTaskRun.chat_session_id.is_not(None),
+                    ScheduledTaskRun.started_at >= since,
+                )
+            )
+        )
+    )
+
+
 def fail_queued_run__no_commit(
     *, db_session: Session, run_id: UUID, error_detail: str
 ) -> ScheduledTaskRun | None:
@@ -944,9 +1015,13 @@ def record_removed_task_integration__no_commit(
 
 
 def notify_run_owner__no_commit(
-    db_session: Session, run: ScheduledTaskRun, notif_type: NotificationType
+    db_session: Session,
+    run: ScheduledTaskRun,
+    notif_type: NotificationType,
+    reason: str | None = None,
 ) -> None:
-    """Best effort: a notification error must not undo the status change."""
+    """Best effort: a notification error must not undo the status change.
+    ``reason`` follows the title, after a colon."""
     task = run.task
     title = f'Automation "{task.name}" ' + {
         NotificationType.SCHEDULED_TASK_FAILED: "failed",
@@ -955,6 +1030,8 @@ def notify_run_owner__no_commit(
             f"is paused: its last {FAILED_RUNS_BEFORE_PAUSE} runs failed"
         ),
     }.get(notif_type, "needs approval")
+    if reason:
+        title += f": {reason}"
     try:
         with db_session.begin_nested():
             notification = create_notification(

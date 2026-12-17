@@ -159,7 +159,7 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or nobody answered an approval in time. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
 
-A failed run sends you an Onyx notification. Onyx does not retry failed or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. A skipped run does not count. Select **Resume** to start the automation again.
+A failed run sends you an Onyx notification. A run that no worker starts in 3 hours fails, and its notification says that no worker picked up the run. While the workers stay down, you get this notification only for the first such run, until a run of the automation succeeds again. Onyx does not retry failed or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. A skipped run does not count. Select **Resume** to start the automation again.
 
 To stop a run that is still running, open its chat and stop the response. Stop does not cancel a run that waits for approval. Reject the action, or wait for Onyx to cancel the run.
 
@@ -190,6 +190,10 @@ The header of an automation page has the gear icon, which edits the automation, 
 
   <Accordion title="A run was skipped">
     The previous run of the automation was still running when the next run was due. Make the prompt smaller, or use a less frequent schedule. If the previous run is still queued, Onyx does not record a skip. The queued run starts one time and uses the current prompt.
+  </Accordion>
+
+  <Accordion title="A run stays queued, or failed because no worker picked it up">
+    The background worker that runs automations is stopped or busy. When a run waits in the queue for 15 minutes, each admin gets a warning notification. An admin must make sure that the scheduled-tasks worker runs and has free capacity. The warning clears when a worker starts a run. A run that waits for 3 hours fails. Until then, later runs of the automation are skipped.
   </Accordion>
 
   <Accordion title="A run is awaiting approval">

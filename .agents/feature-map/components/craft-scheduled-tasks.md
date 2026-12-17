@@ -73,7 +73,16 @@ runs of every task the user owns
 (`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat
 marks the run viewed. "Mark all viewed" marks every run of the task.
 
-A failed run sends an INFO notification. A fire that overlaps a run that still
+A failed run sends an INFO notification. A STUCK run (no worker picked it
+up, or its worker stopped before the run started) names that cause in the
+title, and only the first STUCK run after the task's last SUCCEEDED run
+notifies (`db/scheduled_task.py:fail_stuck_run__no_commit`), so a worker
+outage sends one notification per task. While a run waits in the queue for
+`QUEUE_ALERT_AFTER` (15 min), each active admin gets one WARNING
+(`SCHEDULED_TASKS_QUEUE_STALLED`, no link), also after a dismiss, until a
+worker starts a run; then the sweep deletes the rows, so the next stop alerts
+again. In multi-tenant deployments the sweep logs an error instead, because
+tenant admins cannot fix the workers. A fire that overlaps a run that still
 runs is recorded as skipped. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
 notifies the owner (`_pause_after_failures__no_commit`; no Celery task).
@@ -182,8 +191,11 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
 Approval in the chat -> the turn resumes on an API server; the next dispatch
 tick moves the run to RUNNING and then to its end status.
 
-Beat (per tenant, hourly, primary queue)
-  cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck)
+Beat (per tenant, every 5 min, primary queue)
+  cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck), owner
+                                notified once per streak
+                                QUEUED > 15 min -> one admin alert, cleared
+                                when a worker starts a run
                                 AWAITING_APPROVAL, no approval request in
                                 24 h -> CANCELLED (approval_timeout)
 ```
@@ -369,7 +381,10 @@ desktop launcher's Ask send none (UTC).
 7. `executor-never-reraises` **Do not re-raise from the executor.** A Celery
    retry would run the prompt and its side effects twice.
 8. `failure-paths-notify` **New failure paths must notify.** Use
-   `notify_run_owner__no_commit`. The stuck sweep does not notify.
+   `notify_run_owner__no_commit`. Fail a STUCK run only through
+   `fail_stuck_run__no_commit`, which notifies once per streak of STUCK
+   runs. The queue alert to admins does not fail a run: a busy worker can
+   still take a run until `STUCK_QUEUED_OLDER_THAN`.
 9. `dispatch-on-primary` **Keep the dispatcher and sweeper on the primary
    queue.** Long executor runs on `scheduled_tasks` would stall dispatch.
 10. `cancel-before-fire` **A fire cancels a parked run, not a running one.**
@@ -453,8 +468,12 @@ desktop launcher's Ask send none (UTC).
   message expired. No row means the dispatcher did not claim the task: check
   `next_run_at` and the tenant's Beat.
 - `investigate-silent-failure` **Investigate "my run failed and I got no
-  notification".** `STUCK` is silent by design. For other
-  classes, search the logs for `Failed to create scheduled-task notification`.
+  notification".** A `STUCK` run notifies only when no earlier `STUCK` run
+  of the task follows its last `SUCCEEDED` run; read the task's run rows.
+  For a worker outage, look for the admins' `SCHEDULED_TASKS_QUEUE_STALLED`
+  notification (on multi-tenant, the log line `Scheduled runs wait in the
+  queue`). For other cases, search the logs for `Failed to create
+  scheduled-task notification`.
 - `setup-task-policy-test` **Set up a task-policy test.** Give the task one
   integration with an action on Ask. Run once: the run parks as
   AWAITING_APPROVAL. Approve in the chat: the run ends SUCCEEDED within one
@@ -466,6 +485,8 @@ desktop launcher's Ask send none (UTC).
 
 - Dispatch, run sync, next-fire cancel, approval timeout, task authority and
   the hidden history: `backend/tests/external_dependency_unit/scheduled_tasks/`.
+- Stuck-run notices and the admin queue alert:
+  `backend/tests/external_dependency_unit/scheduled_tasks/test_stuck_run_alerts.py`.
 - The API: `backend/tests/integration/tests/scheduled_tasks/test_scheduled_tasks_api.py`.
 - The agent tools of both families, the approval and the root-only rule:
   `backend/tests/integration/tests/scheduled_tasks/test_scheduled_task_tools.py`;

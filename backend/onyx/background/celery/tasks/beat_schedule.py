@@ -330,10 +330,12 @@ beat_task_templates: list[dict] = [
     {
         "name": "cleanup-stuck-scheduled-runs",
         "task": OnyxCeleryTask.SCHEDULED_TASKS_CLEANUP_STUCK,
-        "schedule": timedelta(hours=1),
+        # Short enough that admins hear of a stopped worker soon after
+        # QUEUE_ALERT_AFTER; each sweep is a few indexed reads.
+        "schedule": timedelta(minutes=5),
         "options": {
             "priority": OnyxCeleryPriority.LOW,
-            "expires": 60 * 60,
+            "expires": 5 * 60,
             "queue": OnyxCeleryQueues.PRIMARY,
         },
     },

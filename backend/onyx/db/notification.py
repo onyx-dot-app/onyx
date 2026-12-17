@@ -255,6 +255,18 @@ def get_undismissed_additional_data(
     return [dict(row) for row in rows]
 
 
+def first_shown_of_type(
+    notif_type: NotificationType, db_session: Session
+) -> datetime | None:
+    """When the oldest notification of this type was first shown, over all
+    users and also when dismissed. None when there is none."""
+    return db_session.scalar(
+        select(func.min(Notification.first_shown)).where(
+            Notification.notif_type == notif_type
+        )
+    )
+
+
 def dismiss_notifications_by_additional_data(
     notif_type: NotificationType,
     additional_data: dict,
