@@ -20,7 +20,8 @@ import {
   SvgCheckCircle,
   SvgChevronDown,
   SvgChevronRight,
-  SvgHelpCircle,
+  SvgHandStop,
+  SvgBubbleQuestion,
   SvgList,
   SvgSquare,
   SvgStopCircle,
@@ -411,7 +412,7 @@ export default function ChatActivity({
             ? {
                 kind: "action",
                 id: `approval-${item.request.approval_id}`,
-                icon: SvgAlertCircle,
+                icon: SvgHandStop,
                 title: t("needsYou.approval", {
                   tool: item.request.display_name,
                 }),
@@ -421,7 +422,7 @@ export default function ChatActivity({
             : {
                 kind: "action",
                 id: `question-${item.request.question_request_id}`,
-                icon: SvgHelpCircle,
+                icon: SvgBubbleQuestion,
                 title: t("needsYou.question"),
                 description: item.request.questions[0]?.question,
                 onSelect: nudge(item.request.question_request_id),
