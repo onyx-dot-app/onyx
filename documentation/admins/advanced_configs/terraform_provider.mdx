@@ -233,17 +233,17 @@ Two attributes cannot have a write-only twin. `onyx_api_key.api_key` is minted b
   Regardless of which form you use, encrypt your Terraform state and restrict who can read it. Several resources hold credentials for systems well outside Onyx.
 </Tip>
 
-## Business and Enterprise Plans
+## Enterprise Plan
 
-Most of the provider works on Community Edition. These parts need a Business plan or higher:
+Most of the provider works on Community Edition. These parts need an Enterprise plan:
 
 - `onyx_user_group` — user groups are not available on Community Edition, and the routes answer 404.
 - `users` and `groups` on `onyx_document_set` and `onyx_persona` — Community Edition rejects a private set or agent.
 
 <Info>
-  **Business Plan Feature**
+  **Enterprise Edition Feature**
 
-  These features require a Business plan or higher. [View plans](/admins/billing/overview) or [contact sales](https://onyx.app/contact-sales) to learn more.
+  These features require an Enterprise plan. [View plans](/admins/billing/overview) or [contact sales](https://onyx.app/contact-sales) to learn more.
 </Info>
 
 ## Things the API cannot express
