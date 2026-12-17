@@ -47,7 +47,7 @@ def test_claude_streams_the_code_of_a_visual_while_it_writes_it(
         ],
         tools=[tool],
         options=GenerationOptions(
-            tool_choice=ToolChoiceOptions.AUTO,
+            tool_choice=ToolChoiceOptions.REQUIRED,
             reasoning_effort=ReasoningEffort.OFF,
             max_tokens=8000,
         ),
