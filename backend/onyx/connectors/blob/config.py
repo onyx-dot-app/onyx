@@ -45,10 +45,13 @@ class BlobStorageCredentialBinding(CredentialBinding):
             return None
         try:
             parsed = urlparse(value)
+            # Reading the port raises when it is not a number in range.
+            port_is_usable = parsed.port != 0
         except ValueError as e:
             raise field_format_error(ENDPOINT_URL_FORMAT_ERROR) from e
         if (
-            parsed.scheme not in ("http", "https")
+            not port_is_usable
+            or parsed.scheme not in ("http", "https")
             or not parsed.hostname
             or parsed.username is not None
             or parsed.password is not None

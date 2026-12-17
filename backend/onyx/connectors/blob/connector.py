@@ -84,16 +84,22 @@ def _validate_endpoint_url(endpoint_url: str) -> None:
     try:
         validate_connector_url(endpoint_url)
     except (SSRFException, ValueError) as e:
-        hint: str = (
-            ""
-            if connector_outbound_params().allow_private_network
-            else " To reach a host on a private network, an operator must lower "
-            "the SSRF protection level in the security settings."
-        )
-        raise ConnectorValidationError(
-            f"Onyx may not connect to the endpoint '{endpoint_url}': "
-            f"{str(e).rstrip('.')}.{hint}"
-        ) from e
+        raise _endpoint_refusal(endpoint_url, e) from e
+
+
+def _endpoint_refusal(
+    endpoint_url: str | None, error: Exception
+) -> ConnectorValidationError:
+    hint: str = (
+        ""
+        if connector_outbound_params().allow_private_network
+        else " To reach a host on a private network, an operator must lower "
+        "the SSRF protection level in the security settings."
+    )
+    return ConnectorValidationError(
+        f"Onyx may not connect to the endpoint '{endpoint_url}': "
+        f"{str(error).rstrip('.')}.{hint}"
+    )
 
 
 def _send_through_ssrf_guard(client: "S3Client") -> None:
@@ -102,8 +108,18 @@ def _send_through_ssrf_guard(client: "S3Client") -> None:
     guarded session checks the address that each connection uses."""
     session = requests.Session()
     # boto3 does not retry the connection errors of a session it does not own.
+    # Status responses stay with boto3, which backs off on throttling itself.
     adapter = HTTPAdapter(
-        max_retries=Retry(total=3, backoff_factor=0.5, allowed_methods=("GET", "HEAD"))
+        max_retries=Retry(
+            connect=3,
+            read=2,
+            status=0,
+            redirect=0,
+            other=0,
+            backoff_factor=0.5,
+            allowed_methods=("GET", "HEAD"),
+            respect_retry_after_header=False,
+        )
     )
     session.mount("http://", adapter)
     session.mount("https://", adapter)
@@ -735,6 +751,9 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             raise ConnectorValidationError(
                 f"Unexpected S3 client error (code={error_code}, status={status_code}): {e}"
             )
+
+        except SSRFException as e:
+            raise _endpoint_refusal(self.endpoint_url, e) from e
 
         except requests.exceptions.RequestException as e:
             raise UnreachableValidationError(

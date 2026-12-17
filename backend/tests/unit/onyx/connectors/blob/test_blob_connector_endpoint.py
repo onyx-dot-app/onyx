@@ -230,6 +230,20 @@ def test_rejected_key_advice_does_not_mention_aws_regions() -> None:
     assert "GovCloud" not in str(rejected.value)
 
 
+def test_refusal_when_the_connection_opens_is_a_validation_error() -> None:
+    connector = _make_connector()
+    connector.s3_client = MagicMock()
+    connector.s3_client.list_objects_v2.side_effect = SSRFException(
+        "Hostname 'objects.example.edu' resolves to internal/private IP address."
+    )
+
+    with (
+        _ssrf_level(SSRFProtectionLevel.VALIDATE_ALL),
+        pytest.raises(ConnectorValidationError, match="SSRF protection level"),
+    ):
+        connector.validate_connector_settings()
+
+
 def test_connection_failure_reads_as_unreachable() -> None:
     connector = _make_connector()
     connector.s3_client = MagicMock()
@@ -299,6 +313,7 @@ def test_config_normalizes_the_endpoint() -> None:
         "https://user:secret@objects.example.edu",
         "https://objects.example.edu?x=1",
         "https://objects.example.edu#",
+        "https://objects.example.edu:99999",
     ],
 )
 def test_config_rejects_a_malformed_endpoint(endpoint_url: str) -> None:
