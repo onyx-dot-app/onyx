@@ -184,6 +184,10 @@ export default function ChatShell({
       // moves the composer at once, as in every other layout.
       const sameShell = shell.clientHeight === shellHeight;
       shellHeight = shell.clientHeight;
+      if (!sameShell) {
+        for (const running of glides.current) running.cancel();
+        glides.current = [];
+      }
       settle(layout === "project" && sameShell);
     });
     observer.observe(shell);
