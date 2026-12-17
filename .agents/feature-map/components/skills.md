@@ -263,8 +263,12 @@
   under a bar with Restore and Back to current. Restore, publish and the
   version labels come from `sections/skills/useSkillVersionActions.tsx`,
   shared with the plugin page's Versions tab. The download button
-  gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`
-  (owners, editors and plugin managers, like the other version routes). Contents
+  gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`.
+  Anyone who can view the skill (`db/skill.py:fetch_skill`, as the detail
+  route) reads every saved version: the list (`user_runs` marks the version
+  the caller runs), a version's preview, its files and its ZIP
+  (`server/features/skill/api.py:_visible_plugin`). Restore, publish,
+  `/changes` and `/activity` stay with owners, editors and plugin managers. Contents
   (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files as a folder tree (Opal
   `FileTree`, shared with the memory window: the top-level SKILL.md first, then folders, then
   files by name) in a resizable `SplitCard` that takes the height left on the page (`CustomizePanel` `fill`, at least 24rem, below which the page scrolls),
@@ -811,7 +815,8 @@ publishes.
    the user runs is not a skill (`db/plugin_access.py:holds_one_root_skill`).
    An edit of the files (`server/features/skill/api.py:_editable_skill`)
    finds only a skill, after it refuses a synced plugin with 400; the access routes (share,
-   publish, review, versions, delete, bulk) pass `any_plugin=True`. Both read
+   publish, review, restore, delete, bulk) pass `any_plugin=True`. The version
+   reads (list, preview, file, ZIP) use `fetch_skill`. Both read
    the plugin tables through `db/plugin_access.py`: visibility and the install
    setting come only from `db/plugin_access.py:_user_plugin_pairs` (through
    `visible_plugin_ids` and `load_user_plugin_states`); edits and Upload New Version use
