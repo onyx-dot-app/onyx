@@ -13,7 +13,7 @@ Onyx checks YouTrack for new and changed issues every **30** minutes.
 | --- | --- |
 | Issues | Summary and description, with the issue's comments. Deleted comments and comments with their own visibility restriction are skipped. Archived projects are skipped. |
 | Scope | Optional. Limit the index to specific projects by short name. |
-| Permissions | Optional. **Sync with YouTrack** mirrors who can see each issue in YouTrack. It is a paid feature: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted. |
+| Permissions | Optional. **Sync with YouTrack** mirrors who can see each issue in YouTrack. It is available on Onyx Cloud and Enterprise Edition. |
 
 The connector supports YouTrack Cloud and YouTrack Server. **Sync with YouTrack** needs YouTrack 2026.1 or later.
 
@@ -50,7 +50,7 @@ The connector signs in with a permanent token. Onyx sees exactly what the token'
     Onyx checks every entry before you create the connector and names any project YouTrack does not answer for. That means the short name is wrong, or the token's user has no access to the project.
   </Step>
   <Step title="Choose who can see the issues">
-    Under **Document Access**, **Sync with YouTrack** mirrors YouTrack's own access. **Specific Groups** and **Sync with YouTrack** are paid features: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted.
+    Under **Document Access**, **Sync with YouTrack** mirrors YouTrack's own access. **Specific Groups** and **Sync with YouTrack** are available on Onyx Cloud and Enterprise Edition.
   </Step>
   <Step title="Review the connection checks">
     Once an account is selected, Onyx runs its checks against YouTrack and lists each one in the form. **Create Connector** is enabled once the required checks pass. A failed check names what to fix.
