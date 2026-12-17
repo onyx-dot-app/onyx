@@ -14470,6 +14470,12 @@
         },
         "updatePayment": {
           "description": "لاستعادة وصولك ومواصلة الاستفادة من ميزات {appName} القوية، يرجى تحديث معلومات الدفع الخاصة بك."
+        },
+        "contactSalesButton": {
+          "label": "التواصل مع المبيعات"
+        },
+        "contactSales": {
+          "description": "لمواصلة استخدام {appName}، يرجى التواصل مع فريق المبيعات لإعداد اشتراك."
         }
       },
       "configError": {

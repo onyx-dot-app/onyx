@@ -152,12 +152,14 @@ function SubscriptionCard({
   onReconnect,
   onRefresh,
   onRenew,
+  isCloudTrial,
 }: {
   billing?: BillingInformation;
   license?: LicenseStatus;
   onViewPlans: () => void;
   /** Set only when the lapsed subscription can be bought again. */
   onRenew?: () => void;
+  isCloudTrial: boolean;
   disabled?: boolean;
   isManualLicenseOnly?: boolean;
   onReconnect?: () => Promise<void>;
@@ -184,9 +186,6 @@ function SubscriptionCard({
     : license?.trial_end;
   const trialEnd = trialEndIso ? new Date(trialEndIso) : null;
   const isOnTrial = trialEnd !== null && trialEnd.getTime() > now;
-  // A cloud trial has never paid, so sales is its one way to a subscription.
-  const isCloudTrial =
-    NEXT_PUBLIC_CLOUD_ENABLED && billing?.status === BillingStatus.TRIALING;
   let subtitle: string;
   if (isExpired) {
     subtitle = t("subscription.expired.subtitle", { date: formattedDate });
@@ -728,6 +727,9 @@ export default function BillingDetailsView({
     : null;
   const disableBillingActions =
     isAirGapped || hasStripeError || isManualLicenseOnly;
+  // A cloud trial has never paid, so sales is its one way to a subscription.
+  const isCloudTrial =
+    NEXT_PUBLIC_CLOUD_ENABLED && billing?.status === BillingStatus.TRIALING;
 
   return (
     <Section gap={4} height="auto" width="full">
@@ -790,6 +792,7 @@ export default function BillingDetailsView({
           onReconnect={onRefresh}
           onRefresh={onRefresh}
           onRenew={onRenew}
+          isCloudTrial={isCloudTrial}
         />
       )}
 
@@ -800,7 +803,7 @@ export default function BillingDetailsView({
         license={license}
         onRefresh={onRefresh}
         disabled={disableBillingActions}
-        hideUpdateSeats={isManualLicenseOnly}
+        hideUpdateSeats={isManualLicenseOnly || isCloudTrial}
       />
     </Section>
   );

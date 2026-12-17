@@ -131,6 +131,20 @@ export function hasPaidSubscription(
   return data.status === BillingStatus.ACTIVE;
 }
 
+/** True when the subscription ran past its trial, so the tenant has paid. */
+export function hadPaidSubscription(
+  data: BillingInformation | SubscriptionStatus
+): boolean {
+  if (!hasActiveSubscription(data) || data.status === BillingStatus.TRIALING) {
+    return false;
+  }
+  if (data.trial_end === null) return true;
+  return (
+    data.current_period_end !== null &&
+    new Date(data.trial_end) < new Date(data.current_period_end)
+  );
+}
+
 /** True once a license has run out, whether in grace or gated. */
 export function isLicenseExpired(license: LicenseStatus | undefined): boolean {
   if (!license) return false;

@@ -43,6 +43,9 @@ backends.
   and a Contact Sales button. A tenant whose subscription lapsed gets 402
   `SUBSCRIPTION_INACTIVE` outside the allowed prefixes: auth, health, `/me`,
   settings and billing ([[#recovery-paths-reachable]]).
+  Its lock page offers Resubscribe only when billing shows a subscription that
+  ran past its trial (`web/src/lib/billing/types.ts:hadPaidSubscription`). Any
+  other tenant gets Contact Sales.
 - **When a self-hosted instance cannot reach Stripe**, the page shows a "Connect
   to Stripe" retry. The page stops fetching billing information for an hour, or
   until the admin clicks the retry.

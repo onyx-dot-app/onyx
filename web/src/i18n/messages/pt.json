@@ -14470,6 +14470,12 @@
         },
         "updatePayment": {
           "description": "Para restabelecer seu acesso e continuar aproveitando os recursos avançados do {appName}, atualize suas informações de pagamento."
+        },
+        "contactSalesButton": {
+          "label": "Falar com vendas"
+        },
+        "contactSales": {
+          "description": "Para continuar usando o {appName}, entre em contato com nossa equipe de vendas para configurar uma assinatura."
         }
       },
       "configError": {

@@ -14470,6 +14470,12 @@
         },
         "updatePayment": {
           "description": "アクセスを回復して{appName}の強力な機能を引き続きご利用いただくには、お支払い情報を更新してください。"
+        },
+        "contactSalesButton": {
+          "label": "営業担当に問い合わせ"
+        },
+        "contactSales": {
+          "description": "{appName}を引き続きご利用いただくには、営業チームに連絡してサブスクリプションを設定してください。"
         }
       },
       "configError": {

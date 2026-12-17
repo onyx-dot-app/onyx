@@ -14470,6 +14470,12 @@
         },
         "updatePayment": {
           "description": "Pour rétablir votre accès et continuer à profiter des fonctionnalités puissantes de {appName}, veuillez mettre à jour vos informations de paiement."
+        },
+        "contactSalesButton": {
+          "label": "Contacter le service commercial"
+        },
+        "contactSales": {
+          "description": "Pour continuer à utiliser {appName}, contactez notre équipe commerciale afin de mettre en place un abonnement."
         }
       },
       "configError": {

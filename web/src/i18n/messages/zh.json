@@ -14470,6 +14470,12 @@
         },
         "updatePayment": {
           "description": "要恢复访问权限并继续使用 {appName} 的强大功能，请更新您的付款信息。"
+        },
+        "contactSalesButton": {
+          "label": "联系销售"
+        },
+        "contactSales": {
+          "description": "要继续使用 {appName}，请联系我们的销售团队开通订阅。"
         }
       },
       "configError": {

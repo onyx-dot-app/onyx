@@ -1,5 +1,6 @@
 // What the billing page offers per deployment, subscription and license state.
 import React from "react";
+import { act } from "@testing-library/react";
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import BillingPage from "@/app/admin/billing/page";
 import { CONTACT_SALES_URL } from "@/lib/constants";
@@ -14,6 +15,7 @@ const mockFlags = { cloud: false };
 const mockUseBillingInformation = jest.fn();
 const mockUseLicense = jest.fn();
 const mockCreateCheckoutSession = jest.fn();
+const mockClaimLicense = jest.fn();
 const mockRouter = { replace: jest.fn(), refresh: jest.fn(), push: jest.fn() };
 const mockSearchParams = new URLSearchParams();
 
@@ -27,7 +29,7 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@opal/layouts", () => ({
-  ...jest.requireActual("@opal/layouts"),
+  ...jest.requireActual<typeof import("@opal/layouts")>("@opal/layouts"),
   SettingsLayouts: {
     Root: ({ children }: { children: React.ReactNode }) => (
       <div>{children}</div>
@@ -40,7 +42,7 @@ jest.mock("@opal/layouts", () => ({
 }));
 
 jest.mock("@/lib/constants", () => ({
-  ...jest.requireActual("@/lib/constants"),
+  ...jest.requireActual<typeof import("@/lib/constants")>("@/lib/constants"),
   get NEXT_PUBLIC_CLOUD_ENABLED() {
     return mockFlags.cloud;
   },
@@ -67,9 +69,12 @@ jest.mock("@/providers/UserProvider", () => ({
 }));
 
 jest.mock("@/lib/billing/svc", () => ({
-  ...jest.requireActual("@/lib/billing/svc"),
+  ...jest.requireActual<typeof import("@/lib/billing/svc")>(
+    "@/lib/billing/svc"
+  ),
   createCheckoutSession: (...args: unknown[]) =>
     mockCreateCheckoutSession(...args),
+  claimLicense: () => mockClaimLicense(),
 }));
 
 const DAY_MS = 86_400_000;
@@ -135,14 +140,16 @@ const LAPSED_STRIPE_LICENSE: LicenseStatus = makeLicense({
 
 function setState(state: {
   cloud: boolean;
-  billing: BillingInformation | SubscriptionStatus;
+  /** An Error stands for a billing read that failed. */
+  billing: BillingInformation | SubscriptionStatus | Error;
   license?: LicenseStatus;
 }) {
+  const billingFailed = state.billing instanceof Error;
   mockFlags.cloud = state.cloud;
   mockUseBillingInformation.mockReturnValue({
-    data: state.billing,
+    data: billingFailed ? undefined : state.billing,
     isLoading: false,
-    error: undefined,
+    error: billingFailed ? state.billing : undefined,
     refresh: jest.fn(),
   });
   mockUseLicense.mockReturnValue({
@@ -219,6 +226,7 @@ describe("BillingPage states", () => {
     );
     expect(screen.queryByText("Upgrade now")).not.toBeInTheDocument();
     expect(screen.queryByText("Manage Plan")).not.toBeInTheDocument();
+    expect(screen.queryByText("Update Seats")).not.toBeInTheDocument();
     expectNoCheckout();
   });
 
@@ -308,6 +316,47 @@ describe("BillingPage states", () => {
 
     expect(screen.getByText("Manage Plan")).toBeInTheDocument();
     expectNoCheckout();
+  });
+
+  it("offers Connect to Stripe, not renewal, when Stripe is unreachable", () => {
+    setState({
+      cloud: false,
+      billing: new Error("Stripe connection temporarily disabled"),
+      license: LAPSED_STRIPE_LICENSE,
+    });
+
+    render(<BillingPage />);
+
+    expect(screen.getByText("Connect to Stripe")).toBeInTheDocument();
+    expectNoCheckout();
+  });
+
+  it("hides renewal while the grace sync looks for a renewed license", async () => {
+    let finishSync: (value: { success: boolean }) => void = () => {};
+    mockClaimLicense.mockReturnValue(
+      new Promise<{ success: boolean }>((resolve) => {
+        finishSync = resolve;
+      })
+    );
+    setState({
+      cloud: false,
+      billing: makeBilling({ status: BillingStatus.CANCELLED }),
+      license: makeLicense({
+        expires_at: isoInDays(-2),
+        expiry_warning_stage: "grace",
+      }),
+    });
+
+    render(<BillingPage />);
+
+    expect(
+      await screen.findByText("Checking for a renewed license…")
+    ).toBeInTheDocument();
+    expectNoCheckout();
+
+    await act(async () => finishSync({ success: true }));
+
+    expect(await screen.findByText("Renew Plan")).toBeInTheDocument();
   });
 
   it("offers no renewal for a lapsed license that sales issued", () => {

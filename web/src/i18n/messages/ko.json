@@ -14470,6 +14470,12 @@
         },
         "updatePayment": {
           "description": "액세스를 복원하고 {appName}의 강력한 기능을 계속 이용하려면 결제 정보를 업데이트해 주세요."
+        },
+        "contactSalesButton": {
+          "label": "영업팀 문의"
+        },
+        "contactSales": {
+          "description": "{appName}을(를) 계속 사용하려면 영업팀에 문의하여 구독을 설정해 주세요."
         }
       },
       "configError": {

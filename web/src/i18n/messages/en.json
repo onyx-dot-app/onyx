@@ -14470,6 +14470,12 @@
         },
         "updatePayment": {
           "description": "To reinstate your access and continue benefiting from the powerful features of {appName}, please update your payment information."
+        },
+        "contactSalesButton": {
+          "label": "Contact Sales"
+        },
+        "contactSales": {
+          "description": "To keep using {appName}, contact our sales team to set up a subscription."
         }
       },
       "configError": {
