@@ -305,7 +305,8 @@ interface ErrorBannerProps {
   timeSent?: string;
   /** Show the toolbar at rest, as on the latest message. */
   alwaysShowFooter?: boolean;
-  /** True under response text, whose own toolbar comes first. */
+  /** True under response text, whose own toolbar comes first. An error with
+   * a stack trace still shows its Copy. */
   hideFooter?: boolean;
 }
 
@@ -428,14 +429,18 @@ export function ErrorBanner({
             />
           )}
         </div>
-        {!hideFooter && (
+        {/* Only an error with a stack trace has its own Copy: the trace is
+            long, and no other toolbar copies it. */}
+        {(!hideFooter || stackTrace) && (
           <MessageFooter timeSent={timeSent} alwaysShow={alwaysShowFooter}>
-            <CopyButton
-              prominence="tertiary"
-              size="sm"
-              getCopyText={() => copyText}
-              data-testid="chat-error-banner/copy-button"
-            />
+            {stackTrace && (
+              <CopyButton
+                prominence="tertiary"
+                size="sm"
+                getCopyText={() => copyText}
+                data-testid="chat-error-banner/copy-button"
+              />
+            )}
           </MessageFooter>
         )}
       </div>
