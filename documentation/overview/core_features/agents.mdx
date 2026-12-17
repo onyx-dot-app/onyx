@@ -51,7 +51,7 @@ The Agent editor has these sections:
 | **Conversation Starters** | Example prompts shown when a user opens the Agent. |
 | **Knowledge** | Connectors, Document Sets, and uploaded files the Agent can search. |
 | **Actions** | Built-in actions, and the plugins the Agent can use with a setting for each action. |
-| **Advanced Options** | Reminders that Onyx repeats to the model, the option to overwrite the default system prompt, and [tool argument overrides](#tool-argument-overrides). |
+| **Advanced Options** | Reminders that Onyx repeats to the model, the option to overwrite the default system prompt, [Let Onyx Call This Agent](#let-onyx-call-this-agent), and [tool argument overrides](#tool-argument-overrides). |
 | **Share** | Who can use the Agent. Admins can also add labels and set the Agent's [availability](/admins/agents/overview#agent-availability). |
 
 ### Instructions (Prompting)
@@ -85,6 +85,15 @@ Common plugin actions:
 - Update a ticket status based on the conversation.
 - Check the status of a service to give a real-time answer.
 - Move a deal along a sales pipeline in a CRM from a call transcript or a user request.
+
+### Let Onyx Call This Agent
+
+When this option is on, Onyx can start the Agent as a subagent to do part of a task. The option is off by default. It needs a description, because Onyx reads the description to decide when to call the Agent. To have the Agent answer a message yourself, type **@** and pick it.
+
+- Only Onyx calls the Agent, only in a chat that is not in a project, and only for users who can use the Agent.
+- The Agent gets the task from Onyx, not the chat. It uses its own instructions, model, knowledge, and actions.
+- Search uses the permissions of the user who sent the message. The Agent's knowledge limits the search.
+- If the Agent is deleted, the option is turned off, or the user can no longer use the Agent, Onyx gets a message that the Agent is not available.
 
 ### Tool Argument Overrides
 

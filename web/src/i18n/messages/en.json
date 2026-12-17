@@ -10838,6 +10838,10 @@
         }
       },
       "advanced": {
+        "allowDelegation": {
+          "description": "{appName} reads the description to decide when to call this agent. This setting needs a description.",
+          "title": "Let {appName} Call This Agent"
+        },
         "description": "Fine-tune agent prompts and knowledge.",
         "overwritePrompt": {
           "suffix": "(Not Recommended)",

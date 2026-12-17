@@ -9,6 +9,9 @@ import { Section } from "@opal/layouts";
 import { SvgChevronRight } from "@opal/icons";
 import { formatDurationSeconds } from "@opal/time";
 import { cn } from "@opal/utils";
+import type { AnswerAgent } from "@/lib/agents/types";
+import { useAgent } from "@/lib/agents/hooks";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import {
   isLiveSubagent,
   subagentBucket,
@@ -32,10 +35,12 @@ const DOT_CLASSES = {
 
 interface SubagentAvatarProps {
   state: SubagentState | null;
+  persona?: AnswerAgent | null;
 }
 
-/** The agent icon in a circle, with a dot for its state. */
-export function SubagentAvatar({ state }: SubagentAvatarProps) {
+/** The agent icon in a circle, or its custom agent's avatar, with a dot for
+ * its state. */
+export function SubagentAvatar({ state, persona }: SubagentAvatarProps) {
   const Icon = STEP_ICONS.agent;
   return (
     <Section
@@ -44,9 +49,16 @@ export function SubagentAvatar({ state }: SubagentAvatarProps) {
       height={1.5}
       shrink={false}
       gap={0}
-      className="relative rounded-full border border-border-01 bg-background-tint-02"
+      className={cn(
+        "relative rounded-full",
+        !persona && "border border-border-01 bg-background-tint-02"
+      )}
     >
-      <Icon className="size-3.5 text-text-03" />
+      {persona ? (
+        <AgentAvatar agent={persona} size={24} />
+      ) : (
+        <Icon className="size-3.5 text-text-03" />
+      )}
       {state !== null && (
         <span
           className={cn(
@@ -96,6 +108,8 @@ export function SubagentCard({ name, task, agent, state }: SubagentCardProps) {
   const live = agent !== undefined && isLiveSubagent(agent);
   const startedAt = live ? (subagentStartedAt(agent) ?? undefined) : undefined;
   const elapsed = useStreamingDuration(live, startedAt);
+  const { agent: persona } = useAgent(agent?.persona_id ?? null);
+  const shownName = persona?.name ?? name;
   const failed = state === "failed" || state === "limit";
   const statusLabel = state === null ? null : tStatus(state);
   const detail =
@@ -112,7 +126,7 @@ export function SubagentCard({ name, task, agent, state }: SubagentCardProps) {
   const openable = links && agent !== undefined;
   const content = (
     <Section flexDirection="row" justifyContent="start" gap={2.5} height="fit">
-      <SubagentAvatar state={state} />
+      <SubagentAvatar state={state} persona={persona} />
       <Section
         alignItems="stretch"
         justifyContent="start"
@@ -121,7 +135,7 @@ export function SubagentCard({ name, task, agent, state }: SubagentCardProps) {
         grow={1}
       >
         <Text font="secondary-action" color="text-05" maxLines={1}>
-          {name || t("title", { count: 1 })}
+          {shownName || t("title", { count: 1 })}
         </Text>
         {(detail ?? statusLabel) !== null && (
           <Text
@@ -174,7 +188,7 @@ export function SubagentCard({ name, task, agent, state }: SubagentCardProps) {
     <button
       type="button"
       data-subagent-card
-      aria-label={t("open", { name })}
+      aria-label={t("open", { name: shownName })}
       onClick={() => open(agent)}
       className={cn(
         className,

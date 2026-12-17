@@ -1,0 +1,157 @@
+"""Agents that Onyx calls as subagents: the agents that turn on
+`allow_delegation`. A child runs with its own agent's prompt, model, tools,
+search filter and files, and with the user's document access. Each start and
+restore checks the agent again."""
+
+from collections.abc import Callable, Sequence
+from functools import partial
+from typing import NamedTuple
+
+from sqlalchemy.orm import Session
+
+from onyx.chat.files import (
+    determine_search_params,
+    extract_context_files,
+    resolve_context_user_files,
+)
+from onyx.chat.incognito import incognito_llm_request_policy
+from onyx.chat.models import ChatTurnSetup, PersonaPromptConfig, ReservedChatResponse
+from onyx.chat.prompt_utils import combine_chat_instructions
+from onyx.configs.chat_configs import CODE_MODE_ENABLED
+from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import Persona, User
+from onyx.db.persona import (
+    get_delegated_personas_for_user,
+    get_persona_for_chat_turn,
+    get_persona_names,
+)
+from onyx.db.tools import capture_persona_tool_configuration
+from onyx.db.user_file import capture_user_file_metadata
+from onyx.db.user_preferences import fetch_user_preferences
+from onyx.llm.factory import get_llm_for_persona
+from onyx.llm.interfaces import LLM
+from onyx.prompts.chat_prompts import SUBAGENT_SPAWN_LINE
+from onyx.server.query_and_chat.token_limit import check_model_spend_limits
+from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.skills.models import AgentDefinition
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX, delegated_persona_id
+from onyx.tools.interface import Tool
+from shared_configs.contextvars import get_current_tenant_id
+
+
+class DelegatedAgentUnavailableError(ValueError):
+    """Its message is written for the user and the model."""
+
+
+class DelegatedChild(NamedTuple):
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    tools: list[Tool]
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None
+
+
+# Builds a child of the agent at this address (`agent:<id>`).
+DelegateBuilder = Callable[[str | None], DelegatedChild]
+
+
+def _definition(persona: Persona) -> AgentDefinition:
+    return AgentDefinition(
+        address=f"{DELEGATED_AGENT_PREFIX}{persona.id}",
+        name=f"agent-{persona.id}",
+        # A name right after the address made models send "agent:3: Name" as
+        # the type.
+        description=f"{persona.description.strip()} (The {persona.name} agent.)",
+        prompt=SUBAGENT_SPAWN_LINE,
+    )
+
+
+def delegated_agent_definitions(
+    db_session: Session, user: User, persona_id: int, project_id: int | None
+) -> tuple[AgentDefinition, ...]:
+    """Only an Onyx turn outside a project can delegate."""
+    if persona_id != DEFAULT_PERSONA_ID or project_id is not None:
+        return ()
+    return tuple(
+        _definition(persona)
+        for persona in get_delegated_personas_for_user(db_session, user)
+    )
+
+
+def delegated_child_setup(
+    setup: ChatTurnSetup, user: User, address: str | None
+) -> tuple[AgentDefinition, ChatTurnSetup, LLM]:
+    """The root's `setup` with the agent's own configuration."""
+    persona_id = delegated_persona_id(address) or 0
+    with get_session_with_current_tenant() as db_session:
+        if not get_delegated_personas_for_user(db_session, user, persona_id):
+            name = get_persona_names(db_session, {persona_id}).get(persona_id)
+            raise DelegatedAgentUnavailableError(
+                f"The agent {name or address!r} is not available. It was "
+                "deleted, Onyx can no longer call it, or you can no longer "
+                "use it."
+            )
+        persona = get_persona_for_chat_turn(db_session, persona_id)
+        llm = get_llm_for_persona(
+            persona=persona,
+            user=user,
+            user_defaults=fetch_user_preferences(user, db_session).chat_defaults,
+            additional_headers=setup.litellm_additional_headers,
+            policy_fn=partial(
+                incognito_llm_request_policy, setup.incognito_record_mode
+            ),
+        )
+        check_llm_cost_limit_for_provider(
+            db_session=db_session,
+            tenant_id=get_current_tenant_id(),
+            llm_provider_api_key=llm.config.api_key,
+            provider=llm.config.model_provider,
+            custom_config=llm.config.custom_config,
+        )
+        check_model_spend_limits(user, llm.config.model_configuration_id)
+        agent_files = capture_user_file_metadata(
+            resolve_context_user_files(persona, None, user.id, db_session).agent
+        )
+        tool_configuration = capture_persona_tool_configuration(persona, db_session)
+        definition = _definition(persona)
+        prompt = PersonaPromptConfig(
+            system_prompt=persona.system_prompt,
+            task_prompt=persona.task_prompt,
+            datetime_aware=persona.datetime_aware,
+            replace_base_system_prompt=persona.replace_base_system_prompt,
+        )
+    files = extract_context_files(
+        user_files=agent_files,
+        llm_max_context_window=llm.config.max_input_tokens,
+        reserved_token_count=0,
+    )
+    available_files = setup.available_files
+    child_setup = setup.model_copy(
+        update={
+            "persona_id": persona_id,
+            "persona": prompt,
+            "custom_agent_prompt": combine_chat_instructions(
+                None, prompt.system_prompt, prompt.replace_base_system_prompt
+            ),
+            "tool_configuration": tool_configuration,
+            "responses": [
+                ReservedChatResponse(
+                    llm=llm,
+                    message_id=setup.responses[0].message_id,
+                    display_name=llm.config.model_name,
+                )
+            ],
+            "extracted_context_files": files,
+            "search_params": determine_search_params(
+                persona_id, None, files, code_mode=CODE_MODE_ENABLED
+            ),
+            "available_files": available_files.model_copy(
+                update={
+                    "user_file_ids": available_files.user_file_ids
+                    + [file.id for file in agent_files]
+                }
+            ),
+        }
+    )
+    return definition, child_setup, llm

@@ -37,6 +37,11 @@ from onyx.chat.chat_processing_checker import (
     ChatTurnAdmission,
 )
 from onyx.chat.connections import ChatConnections
+from onyx.chat.delegation import (
+    DelegateBuilder,
+    DelegatedChild,
+    delegated_child_setup,
+)
 from onyx.chat.emitter import Emitter
 from onyx.chat.errors import chat_error
 from onyx.chat.files import session_files_fit_in_prompt
@@ -1058,6 +1063,7 @@ def bind_run_store(
     declared them; `on_root_restored` receives its feature."""
     tenant_id = get_current_tenant_id()
     connections = _chat_connections(setup, user, response_id)
+    delegate = _delegate_builder(setup, user)
     branch = load_chat_branch(response_id)
     if branch.chat_session_id != setup.chat_session_id:
         raise ValueError("Response belongs to another chat session")
@@ -1078,6 +1084,7 @@ def bind_run_store(
             inject_memories=setup.use_memories,
             attach_tool_hooks=attach_tool_hooks,
             connections=connections,
+            delegate=delegate,
         ),
         root_response=root_response,
         on_child_released=on_child_released,
@@ -1143,7 +1150,9 @@ def bind_run_store(
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
                 connections=connections,
+                delegate=delegate if depth == 1 else None,
             ),
+            delegate=delegate,
         ),
     )
     for info in store.list_agents():
@@ -1248,12 +1257,14 @@ def construct_chat_tools(
     response_index: int,
     cancellation: CancellationSignal,
     auto_detect_search_filters: bool,
+    copies_files: bool = True,
 ) -> tuple[list[Tool], SandboxTurn | None, ToolHookAttacher | None]:
     """The configured tools of one response, the sandbox turn that its
     root agent's runs end (its on_drained hook) when the turn offers the
     sandbox tools, and what gives the PreToolUse plugin hooks to tools that
     an agent adds (None: no hook matches a tool). Restored and child agents
-    receive the same tools."""
+    receive the same tools. A delegated agent's child gets its own tools, on a
+    sandbox turn that leaves the file copies to the root's turn."""
     llm = setup.responses[response_index].llm
     if not llm.config.supports_tools:
         return [], None, None
@@ -1378,7 +1389,7 @@ def construct_chat_tools(
                 vm_chat_files=setup.vm_chat_files,
                 copy_vm_chat_files=setup.copy_vm_chat_files,
                 shell=sandbox.shell,
-                takes_copy_generation=not setup.request_rebuild,
+                takes_copy_generation=copies_files and not setup.request_rebuild,
             )
             sandbox_tools = [tool(turn) for tool in sandbox.tools]
         browser: BrowserBackend | None = None
@@ -1567,4 +1578,21 @@ def create_chat_agent(
             setup.chat_session_id,
             setup.responses[response_index].message_id,
         ),
+        delegate=_delegate_builder(setup, user),
     )
+
+
+def _delegate_builder(setup: ChatTurnSetup, user: User) -> DelegateBuilder:
+    def build(address: str | None) -> DelegatedChild:
+        definition, child_setup, llm = delegated_child_setup(setup, user, address)
+        tools, _, attach_tool_hooks = construct_chat_tools(
+            child_setup,
+            user,
+            0,
+            CancellationSignal(),
+            load_settings().auto_detect_search_filters is not False,
+            copies_files=False,
+        )
+        return DelegatedChild(definition, child_setup, llm, tools, attach_tool_hooks)
+
+    return build

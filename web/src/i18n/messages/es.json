@@ -10838,6 +10838,10 @@
         }
       },
       "advanced": {
+        "allowDelegation": {
+          "description": "{appName} lee la descripción para decidir cuándo llamar a este agente. Esta opción necesita una descripción.",
+          "title": "Permitir que {appName} llame a este agente"
+        },
         "description": "Ajusta los prompts y el conocimiento del agente.",
         "overwritePrompt": {
           "suffix": "(No recomendado)",

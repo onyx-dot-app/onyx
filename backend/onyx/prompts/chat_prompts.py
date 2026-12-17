@@ -190,8 +190,9 @@ IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POS
 
 
 SUBAGENT_ROLE = "You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent."
+SUBAGENT_SPAWN_LINE = "You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."
 SUBAGENT_INSTRUCTIONS = f"""{SUBAGENT_ROLE}
-You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
+{SUBAGENT_SPAWN_LINE}"""
 
 
 # The root agent's block; `{wait_line}` is the agent shape's

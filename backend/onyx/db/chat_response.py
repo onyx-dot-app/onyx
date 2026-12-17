@@ -107,6 +107,7 @@ from onyx.server.query_and_chat.chat_utils import (
     mime_type_to_chat_file_type,
     tool_output_chat_file_type,
 )
+from onyx.skills.naming import delegated_persona_id
 from onyx.tools.models import CustomToolCallSummary, ToolCallInfo
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
@@ -866,24 +867,30 @@ def reserve_child_response__no_commit(
     if child_session is None:
         if agent.parent_id != str(parent.chat_session_id):
             raise ValueError("Child agent belongs to another parent")
+        agent_type = (
+            sanitize_string(agent.restoration_config.agent_type or "") or None
+            if isinstance(agent.restoration_config, ChatConfiguration)
+            else None
+        )
         child_session = ChatSession(
             id=UUID(agent.id),
             spawned_by_message_id=parent.id,
             user_id=root.chat_session.user_id,
-            # The agent that wrote the root response: the chat's, or the
-            # agent the question named.
-            persona_id=root.persona_id
-            if root.persona_id is not None
-            else root.chat_session.persona_id,
+            # A delegated agent's child runs that agent. Any other child runs
+            # the agent that wrote the root response: the chat's, or the agent
+            # the question named.
+            persona_id=delegated_persona_id(agent_type)
+            or (
+                root.persona_id
+                if root.persona_id is not None
+                else root.chat_session.persona_id
+            ),
             onyxbot_flow=root.chat_session.onyxbot_flow,
             incognito_record_mode=root.chat_session.incognito_record_mode,
             agent_name=sanitize_string(agent.path.rsplit("/", 1)[-1]),
             description=sanitize_string(agent.description),
             restoration_config=agent.restoration_config,
-            agent_type=sanitize_string(agent.restoration_config.agent_type or "")
-            or None
-            if isinstance(agent.restoration_config, ChatConfiguration)
-            else None,
+            agent_type=agent_type,
         )
         session.add(child_session)
         session.flush()

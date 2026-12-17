@@ -65,6 +65,7 @@ from onyx.chat.checkpoint import (
     deserialize_checkpoint,
     serialize_checkpoint,
 )
+from onyx.chat.delegation import DelegatedAgentUnavailableError
 from onyx.chat.mention_models import AcceptedPicks, PickedMentions
 from onyx.chat.models import (
     AutoApprovalCall,
@@ -120,6 +121,7 @@ from onyx.db.chat_checkpoint import (
     release_checkpoint_claim__no_commit,
 )
 from onyx.db.chat_inputs import (
+    START_FAILED_MESSAGE,
     active_agent_response_ids,
     agent_result_states,
     consume_inputs__no_commit,
@@ -165,6 +167,7 @@ from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.skills.built_in import skills_for_tools
 from onyx.skills.chat import accept_picks
+from onyx.skills.naming import delegated_persona_id
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import FormRequest
@@ -285,6 +288,8 @@ def resume_failure(error: BaseException) -> RunFailure:
     """The failure of a suspended response that `error` stops from
     continuing. Saved data that the running code cannot read gets the
     message that Onyx was updated."""
+    if isinstance(error, DelegatedAgentUnavailableError):
+        return RunFailure(kind=RunFailureKind.EXECUTION, message=str(error))
     return RunFailure(
         kind=RunFailureKind.EXECUTION,
         message=RESUME_UPDATED_MESSAGE
@@ -1033,7 +1038,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     continue
                 except RETRYABLE_START_ERRORS:
                     raise
-                except Exception:
+                except Exception as error:
                     logger.exception("Could not start agent inbox work")
                     with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                         fail_inbox_start__no_commit(
@@ -1041,6 +1046,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                             inbox.branch,
                             work.agent_id,
                             work.message.id if work.message is not None else None,
+                            str(error)
+                            if isinstance(error, DelegatedAgentUnavailableError)
+                            else START_FAILED_MESSAGE,
                         )
                         session.commit()
                 finally:
@@ -1156,6 +1164,14 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     response = find_response__no_commit(session, response_id)
                     if response is None:
                         raise ValueError("Child response is unavailable")
+                    # A delegated agent's child runs on its own model, not
+                    # on the parent's model that the reservation copied.
+                    if (
+                        display.request_params is not None
+                        and delegated_persona_id(response.chat_session.agent_type)
+                        is not None
+                    ):
+                        response.model_display_name = display.request_params.model_name
                     save_chat_turn(
                         message_text=display.answer or "",
                         reasoning_tokens=display.reasoning,

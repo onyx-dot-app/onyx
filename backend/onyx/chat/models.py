@@ -1252,6 +1252,8 @@ class ChatTurnSetup(BaseModel):
     # The agent definitions the turn's agents can start, by name: those of
     # the built-ins whose skills the user had as the turn started.
     agent_definitions: tuple[AgentDefinition, ...] = ()
+    # The agents that the root can call as subagents (`chat/delegation.py`).
+    delegated_agents: tuple[AgentDefinition, ...] = ()
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None
