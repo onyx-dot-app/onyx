@@ -13,7 +13,7 @@ import useOnMount from "@/hooks/useOnMount";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { SvgX } from "@opal/icons";
 import { Hoverable } from "@opal/core";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import { useShownAppPosition } from "@/lib/navigation/hooks";
 interface SortableItemProps {
   id: number;
   children?: React.ReactNode;
@@ -72,7 +72,7 @@ export function AgentButton({ agent }: AgentButtonProps) {
   const { pinnedAgents, togglePinnedAgent, canWritePins } = usePinnedAgents();
   const isActuallyPinned = pinnedAgents.some((a) => a.id === agent.id);
   const isCurrentAgent = activeAgent?.id === agent.id;
-  const appPosition = useAppPosition();
+  const appPosition = useShownAppPosition();
   // The agent the URL names, else the open chat's.
   const urlAgentId = appPosition.agent();
   const isOpenAgent =

@@ -22,7 +22,7 @@ import { SvgOnyxOctagon } from "@opal/icons";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { AgentButton } from "@/lib/agents/components";
 import { useAgents, useActiveAgent, usePinnedAgents } from "@/lib/agents/hooks";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import { useShownAppPosition } from "@/lib/navigation/hooks";
 
 function buildVisibleAgents(
   pinnedAgents: MinimalAgent[],
@@ -51,7 +51,7 @@ export default function AgentsSidebarContent({
   const t = useTranslations("sidebar");
   const tAgents = useTranslations("agents");
   const navigation = useNavigation();
-  const appPosition = useAppPosition();
+  const appPosition = useShownAppPosition();
   const { isLoading: isLoadingAgents } = useAgents();
   const activeAgent = useActiveAgent();
   const {

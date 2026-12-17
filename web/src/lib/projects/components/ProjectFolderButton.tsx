@@ -45,7 +45,7 @@ import {
   SvgTrash,
 } from "@opal/icons";
 import ChatButton from "@/sections/sidebar/ChatButton";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import { useShownAppPosition } from "@/lib/navigation/hooks";
 import { noProp } from "@/lib/utils";
 import { DRAG_TYPES } from "@/lib/sidebar/constants";
 import { useActiveProject } from "@/lib/projects/hooks";
@@ -164,7 +164,7 @@ export interface ProjectFolderButtonProps {
 }
 export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const t = useTranslations("chat");
-  const appPosition = useAppPosition();
+  const appPosition = useShownAppPosition();
   const activeProject = useActiveProject();
   const isActiveProject = activeProject?.id === project.id;
   // The project the URL names, else the open chat's.

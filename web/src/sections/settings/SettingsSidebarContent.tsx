@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import useSWR from "swr";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
-import { useNavigation, usePathname } from "@opal/navigation";
+import { useNavigation, useUrlPathname } from "@opal/navigation";
 import {
   SvgBarChart,
   SvgBubbleText,
@@ -38,7 +38,7 @@ interface SettingsTab {
 /** The Settings window: one tab per user settings page. */
 export default function SettingsSidebarContent() {
   const t = useTranslations("settings.layout");
-  const pathname = usePathname();
+  const pathname = useUrlPathname();
   const navigation = useNavigation();
   const { permissions } = useUser();
   const { oauth_provider_enabled } = useSettings();
