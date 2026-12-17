@@ -62,20 +62,14 @@ approval notification is dismissed when the run stops waiting. Reject skips the 
 turn finishes. A Stop in the chat cancels a running run, not a parked one.
 
 A run whose agent found nothing that the prompt asks to hear about ends
-**Nothing new** (`NOTHING_NEW`). The chat of a run gives its root agent the
-`report_nothing_new` tool
+**Nothing new** (`NOTHING_NEW`). Only a run's chat gives its root agent the
+IMMEDIATE `report_nothing_new` tool
 (`backend/onyx/tools/tool_implementations/scheduled_tasks/nothing_new_tool.py`,
-IMMEDIATE, offered in every turn of a run chat: `ChatTurnSetup.scheduled_run`).
-A call while the run is in flight records its response in the cache
-(`backend/onyx/scheduled_tasks/nothing_new.py`; no column, so no migration);
-the sync ends the run NOTHING_NEW when that response is the run's response at
-its end, so a later response (the follow-up of a Connect answer) that does not
-call it reports as usual. A lost record ends the run SUCCEEDED. The prompt decides: the tool
-description tells the agent to call it only when the prompt asks to hear only
-about something new or about a condition. There is no task setting. A
-NOTHING_NEW run keeps its summary and chat, does not advance `version` (no
-blue dot), sends no notification, and is a run that is not FAILED for the
-pause streak. The editor's prompt description says how to ask for it.
+`ChatTurnSetup.scheduled_run`). A call while the run is in flight puts the
+response in the cache (`record_nothing_new`, no migration). The sync ends the
+run NOTHING_NEW only when that response ends the run. The prompt decides; there
+is no task setting. A NOTHING_NEW run keeps its summary, does not advance
+`version`, sends no notification, and resets the pause streak.
 
 A blue dot marks runs the owner has not opened: on each run, on each task row
 in the sidebar, and on the Scheduled tab of the rail, which polls

@@ -588,8 +588,7 @@ class ScheduledTaskRunStatus(str, PyEnum):
     SKIPPED = "SKIPPED"
     AWAITING_APPROVAL = "AWAITING_APPROVAL"
     CANCELLED = "CANCELLED"
-    # The run ended and the agent reported that it found nothing new: the
-    # owner gets no notification and no unviewed mark.
+    # No notification and no unviewed mark.
     NOTHING_NEW = "NOTHING_NEW"
 
     def is_terminal(self) -> bool:

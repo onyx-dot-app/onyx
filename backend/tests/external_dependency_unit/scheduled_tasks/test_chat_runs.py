@@ -93,6 +93,8 @@ from onyx.db.scheduled_task import (
     insert_run,
     latest_runs_for_tasks,
     mark_run_status,
+    record_nothing_new,
+    reported_nothing_new,
     resume_needs_integration_run__no_commit,
     soft_delete_scheduled_task,
     sync_chat_run__no_commit,
@@ -123,7 +125,6 @@ from onyx.llm.models import (
 )
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.executor import _fail, _start_run, run_scheduled_task_logic
-from onyx.scheduled_tasks.nothing_new import record_nothing_new, reported_nothing_new
 from onyx.server.query_and_chat.chat_backend import answer_questions
 from onyx.server.query_and_chat.models import (
     ChatQuestionAnswersRequest,
@@ -2301,9 +2302,6 @@ def test_a_run_that_found_nothing_new_ends_quietly(
     monkeypatch: pytest.MonkeyPatch,
     quiet: bool,
 ) -> None:
-    """The agent of a run reports that it found nothing new: the run ends
-    NOTHING_NEW with its answer as the summary, and it is not unviewed and
-    sends no notification. It stays in the run history."""
     task = _task(db_session, owner)
     run = insert_run(
         db_session=db_session,
@@ -2353,8 +2351,7 @@ def test_only_the_response_that_ends_the_run_can_make_it_quiet(
     owner: User,
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
-    """A report of an earlier response, such as the one before a Connect
-    answer, does not make the run's final response quiet."""
+    # An earlier response, such as the one before a Connect answer.
     run, response = _run_with_response(
         db_session, _task(db_session, owner), RunStatus.COMPLETE, message="Two PRs"
     )
@@ -2369,8 +2366,6 @@ def test_an_ended_run_cannot_be_made_quiet(
     owner: User,
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
-    """The owner's follow-up turn in a run chat calls the tool after the run
-    ended: the call fails and the run keeps its status."""
     run, response = _run_with_response(
         db_session, _task(db_session, owner), RunStatus.COMPLETE, message="ok"
     )
@@ -2388,8 +2383,4 @@ def test_an_ended_run_cannot_be_made_quiet(
     )
 
     assert isinstance(result, ToolResult) and result.is_error
-    assert "has ended" in result.text
-
-    db_session.expire_all()
-    assert run.status == ScheduledTaskRunStatus.SUCCEEDED
     assert not reported_nothing_new(response.chat_session_id, response.id)

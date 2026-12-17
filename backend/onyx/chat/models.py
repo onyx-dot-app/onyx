@@ -1185,8 +1185,7 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
-    # The chat is the chat of a scheduled run: its root agent can end the
-    # run as Nothing new (NothingNewTool).
+    # The chat of a scheduled run: it gets NothingNewTool.
     scheduled_run: bool = False
     # The turn's chat session is an Onyx chat (OTHER_SURFACE_ORIGINS): its root
     # agent's prompt has the Mermaid line, and it gets the visuals tools.

@@ -33,6 +33,7 @@ from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import MessageType, NotificationType
 from onyx.db.chat import get_selected_branch
 from onyx.db.chat_connections import follow_up_due, unmet_needs
@@ -64,7 +65,6 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.call_credentials import signed_in
 from onyx.integrations.craft import replace_task_integrations__no_commit
-from onyx.scheduled_tasks.nothing_new import reported_nothing_new
 from onyx.scheduled_tasks.schedule import (
     EditorMode,
     compute_next_dispatch_at,
@@ -772,11 +772,6 @@ _RUN_STATUS_BY_RESPONSE_STATUS = {
     RunStatus.ERROR: ScheduledTaskRunStatus.FAILED,
 }
 
-_ANSWERED_RUN_STATUSES = (
-    ScheduledTaskRunStatus.SUCCEEDED,
-    ScheduledTaskRunStatus.NOTHING_NEW,
-)
-
 _NOTIFICATION_BY_RUN_STATUS = {
     ScheduledTaskRunStatus.FAILED: NotificationType.SCHEDULED_TASK_FAILED,
     ScheduledTaskRunStatus.AWAITING_APPROVAL: (
@@ -937,9 +932,8 @@ def sync_chat_run__no_commit(
     that ends while an app that the task needs is not connected (a needed
     card that is open or answered Not now, and its sign-in does not work for
     the owner: `signed_in`) fails the run, which records those integrations
-    (`missing_integration_ids`). A response that ends after the agent
-    reported nothing new in it (`scheduled_tasks/nothing_new.py`) ends the run
-    NOTHING_NEW, with no notification. A run stays in flight
+    (`missing_integration_ids`). A response in which the agent reported
+    nothing new (`record_nothing_new`) ends the run NOTHING_NEW. A run stays in flight
     while a Connect answer starts its chat's follow-up turn.
     Returns the new status, or None when nothing changed."""
     # Lock and refresh the run first: the executor or another tick may have
@@ -1005,7 +999,9 @@ def sync_chat_run__no_commit(
         status=status,
         summary=(
             clip_summary(response.message.strip())
-            if status in _ANSWERED_RUN_STATUSES and response.message
+            if status
+            in (ScheduledTaskRunStatus.SUCCEEDED, ScheduledTaskRunStatus.NOTHING_NEW)
+            and response.message
             else None
         ),
         error_class=(
@@ -1131,8 +1127,24 @@ def resume_needs_integration_run__no_commit(
     db_session.flush()
 
 
+def _nothing_new_key(chat_session_id: UUID, response_id: int) -> str:
+    return f"scheduled_run_nothing_new:{chat_session_id}:{response_id}"
+
+
+def record_nothing_new(chat_session_id: UUID, response_id: int) -> None:
+    """Keyed by response, so a later response of the run (the follow-up of a
+    Connect answer) reports as usual. A lost record ends the run SUCCEEDED.
+    The TTL is longer than a run stays in flight."""
+    get_cache_backend().set(
+        _nothing_new_key(chat_session_id, response_id), 1, ex=7 * 24 * 60 * 60
+    )
+
+
+def reported_nothing_new(chat_session_id: UUID, response_id: int) -> bool:
+    return get_cache_backend().exists(_nothing_new_key(chat_session_id, response_id))
+
+
 def chat_run_in_flight(db_session: Session, chat_session_id: UUID) -> bool:
-    """Whether the chat's run has not ended."""
     return bool(
         db_session.scalar(
             select(
