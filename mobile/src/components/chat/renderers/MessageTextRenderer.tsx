@@ -67,8 +67,8 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
     }
   }, [streamFullyDisplayed, onComplete]);
 
-  const diagrams = useMemo(() => mermaidBlocks(content), [content]);
-  const segments = splitMermaid(displayed, diagrams);
+  const blocks = useMemo(() => mermaidBlocks(content), [content]);
+  const segments = splitMermaid(displayed, blocks);
   const placement = packets[0]?.placement;
   return children([
     {

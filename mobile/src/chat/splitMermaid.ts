@@ -1,5 +1,8 @@
 import { parseCodeFence } from "@onyx-ai/shared/utils";
-import { Parser } from "commonmark";
+import type { Code, Definition } from "mdast";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { toMarkdown } from "mdast-util-to-markdown";
+import { visit } from "unist-util-visit";
 
 type Diagram = {
   start: number;
@@ -9,65 +12,98 @@ type Diagram = {
 };
 type Segment = { kind: "markdown" | "mermaid"; content: string };
 
-export function mermaidBlocks(text: string): Diagram[] {
+function closedDiagram(text: string, node: Code): Diagram | undefined {
+  const { language } = parseCodeFence(
+    node.lang ?? undefined,
+    node.meta ?? undefined,
+  );
+  const first = node.position?.start;
+  const last = node.position?.end;
+  if (
+    language?.toLowerCase() !== "mermaid" ||
+    first?.offset == null ||
+    last?.offset == null
+  )
+    return;
+  // CommonMark accepts EOF as an implicit close. Streaming needs a real delimiter.
+  const marker = /^(`{3,}|~{3,})/.exec(text.slice(first.offset))?.[1];
+  const closingStart = last.offset - last.column + 1;
+  const closing = /^( {0,3})(`+|~+)[ \t]*$/.exec(
+    text.slice(closingStart, last.offset),
+  );
+  if (!marker || !closing?.[2]?.startsWith(marker)) return;
+  // Trailing markers or a newline can extend the consumed line after the
+  // typewriter has already revealed a complete diagram.
+  return {
+    start: first.offset - first.column + 1,
+    revealAt: closingStart + closing[1]!.length + marker.length,
+    end:
+      last.offset +
+      (/^(?:\r\n?|\n)/.exec(text.slice(last.offset))?.[0].length ?? 0),
+    content: node.value.trimEnd(),
+  };
+}
+
+export function mermaidBlocks(text: string) {
+  const diagrams: Diagram[] = [];
+  const prefixes: string[] = [];
   if (
     !/mermaid|\.mmd/i.test(text) ||
     !/^ {0,3}(?:`{3,}|~{3,})[ \t]*$/m.test(text)
   )
-    return [];
-  const starts = [0];
-  for (const newline of text.matchAll(/\r\n?|\n/g))
-    starts.push(newline.index + newline[0].length);
-  const diagrams: Diagram[] = [];
-  const document = new Parser().parse(text);
-  // Only direct children can be lifted out without breaking a list or quote.
-  for (let node = document.firstChild; node; node = node.next) {
-    if (node.type !== "code_block" || !node.info) continue;
-    const { language } = parseCodeFence(
-      node.info.split(/\s+/, 1)[0],
-      undefined,
-    );
-    if (language?.toLowerCase() !== "mermaid") continue;
-    const [[first], [last]] = node.sourcepos;
-    const start = starts[first - 1]!;
-    const end = starts[last] ?? text.length;
-    // CommonMark also accepts EOF as an implicit close. Wait for the actual
-    // matching delimiter before rendering a streamed diagram.
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(
-      text.slice(start, starts[first]),
-    )?.[1];
-    const closingStart = starts[last - 1]!;
-    const closing = /^( {0,3})(`+|~+)[ \t]*(?:\r\n?|\n)?$/.exec(
-      text.slice(closingStart, end),
-    );
-    if (!marker || !closing?.[2]?.startsWith(marker)) continue;
-    // Once the delimiter matches, extra markers or whitespace can extend
-    // the consumed line without hiding a diagram the typewriter already drew.
-    const revealAt = closingStart + closing[1]!.length + marker.length;
-    diagrams.push({
-      start,
-      revealAt,
-      end,
-      content: (node.literal ?? "").trimEnd(),
-    });
+    return { diagrams, prefixes };
+  const document = fromMarkdown(text);
+  // Each native view parses its own document. Track which definitions
+  // its links and images need from other parts of the same answer.
+  const definitions = new Map<string, { node: Definition; part: number }>();
+  const references: Set<string>[] = [new Set()];
+  visit(document, (node, _index, parent) => {
+    // Lifting a nested diagram out of a list or quote breaks its parent.
+    if (node.type === "code" && parent === document) {
+      const diagram = closedDiagram(text, node);
+      if (diagram) {
+        diagrams.push(diagram);
+        references.push(new Set());
+      }
+      return;
+    }
+    const part = diagrams.length;
+    if (node.type === "definition" && !definitions.has(node.identifier))
+      definitions.set(node.identifier, { node, part });
+    if (node.type === "linkReference" || node.type === "imageReference")
+      references[part]!.add(node.identifier);
+  });
+  for (const [index, labels] of references.entries()) {
+    let prefix = "";
+    for (const label of labels) {
+      const definition = definitions.get(label);
+      if (definition && definition.part !== index)
+        prefix += toMarkdown(definition.node);
+    }
+    prefixes.push(prefix ? prefix + "\n" : "");
   }
-  return diagrams;
+  return { diagrams, prefixes };
 }
 
 export function splitMermaid(
   text: string,
-  diagrams = mermaidBlocks(text),
+  { diagrams, prefixes } = mermaidBlocks(text),
 ): Segment[] {
   const parts: Segment[] = [];
   let offset = 0;
+  let index = 0;
+  const markdown = (end: number) =>
+    parts.push({
+      kind: "markdown",
+      content: (prefixes[index] ?? "") + text.slice(offset, end),
+    });
   for (const { start, revealAt, end, content } of diagrams) {
     if (revealAt > text.length) break;
-    if (offset < start)
-      parts.push({ kind: "markdown", content: text.slice(offset, start) });
+    if (offset < start) markdown(start);
     parts.push({ kind: "mermaid", content });
     offset = end;
+    index++;
   }
-  if (offset < text.length || !parts.length)
-    parts.push({ kind: "markdown", content: text.slice(offset) });
+  if (offset < text.length || !parts.length) markdown(text.length);
   return parts;
 }

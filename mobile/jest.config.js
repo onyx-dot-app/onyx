@@ -16,7 +16,7 @@ module.exports = {
   transformIgnorePatterns: [
     expoPreset.transformIgnorePatterns[0].replace(
       "standard-navigation",
-      "standard-navigation|nativewind|react-native-css-interop|@rn-primitives",
+      "standard-navigation|nativewind|react-native-css-interop|@rn-primitives|mdast-util-|micromark|unist-util-|devlop|decode-named-character-reference|character-entities|longest-streak|zwitch",
     ),
     ...expoPreset.transformIgnorePatterns.slice(1),
   ],

@@ -122,9 +122,9 @@ server is idle. The device never marks a card rejected by itself.
 **Visuals and diagrams.** `chat/messageProcessor.ts` collects `show_widget`
 argument deltas by placement in `widgets`. Direct calls and guide calls have
 no timeline step. `MessageRow` places visuals by turn with `orderCardsByTurn`.
-`MessageTextRenderer` uses CommonMark in `chat/splitMermaid.ts` to
-separate closed top-level Mermaid fences from Markdown. It reads the fence
-language with the same `parseCodeFence` as web, including file names.
+`MessageTextRenderer` uses the Markdown syntax tree in `chat/splitMermaid.ts` to
+separate closed top-level Mermaid fences and preserve reference links across cards.
+Web and mobile use `parseCodeFence` to read fence languages and file names.
 `components/chat/widgets/WidgetFrame.tsx` loads each document in a WebView.
 Web and mobile use the same `@onyx-ai/shared/widgets` document and message
 contract, and load the runtime from the instance's `/widget-libs/`.

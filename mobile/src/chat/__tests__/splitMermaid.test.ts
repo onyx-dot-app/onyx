@@ -145,3 +145,27 @@ it.each([
     ]);
   },
 );
+
+it.each([true, false])(
+  "keeps references across a diagram with definition first %s",
+  (first) => {
+    const definition = "[guide]: https://example.com/guide";
+    const link = "Read [the guide][Guide].";
+    const diagram = "\n~~~mermaid\ngraph TD\n~~~\n";
+    const text = first
+      ? definition + diagram + link
+      : link + diagram + definition;
+    const parts = splitMermaid(text);
+    const paragraph = parts.find((part) => part.content.includes(link));
+    expect(paragraph?.content).toContain(definition);
+    expect(paragraph?.content).toContain(link);
+  },
+);
+
+test("shares only definitions from Markdown and preserves first definition priority", () => {
+  const text =
+    "> [guide]:\n>   https://first.example\n\n~~~mermaid\n[other]: https://ignored.example\n~~~\n[guide]: https://second.example\n\n![guide][] and [other]";
+  const last = splitMermaid(text).at(-1)?.content;
+  expect(last).toMatch(/^\[guide\]: https:\/\/first\.example/);
+  expect(last).not.toContain("ignored.example");
+});
