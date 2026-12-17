@@ -69,6 +69,7 @@ from onyx.db.models import (
     SearchDoc as StoredSearchDoc,
 )
 from onyx.llm.models import Message, UserMessage
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 
 MAX_AGENT_HISTORY_BYTES = 16 * 1024 * 1024
 
@@ -638,6 +639,19 @@ def agent_run_summaries(
         row.id: (row.model_display_name, row.processing_duration_seconds)
         for row in rows
     }
+
+
+def delegated_agents_by_session(
+    db_session: Session, session_ids: Collection[UUID]
+) -> dict[UUID, int | None]:
+    """The agent id of each child session that a delegated agent runs."""
+    rows = db_session.execute(
+        select(ChatSession.id, ChatSession.persona_id).where(
+            ChatSession.id.in_(session_ids),
+            ChatSession.agent_type.startswith(DELEGATED_AGENT_PREFIX),
+        )
+    )
+    return dict(rows.tuples().all())
 
 
 def load_session_agent_metadata(

@@ -22,6 +22,7 @@ export class AgentEditorPage {
   readonly saveButton: Locator;
   readonly defaultModelTrigger: Locator;
   readonly defaultModelListbox: Locator;
+  readonly allowDelegationSwitch: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -40,6 +41,9 @@ export class AgentEditorPage {
     this.defaultModelListbox = page.getByRole("listbox", {
       name: "Select model",
     });
+    this.allowDelegationSwitch = page
+      .locator(".opal-collapsible", { has: page.getByText("Advanced Options") })
+      .locator('button[role="switch"][name="allow_delegation"]');
   }
 
   async goto(): Promise<void> {

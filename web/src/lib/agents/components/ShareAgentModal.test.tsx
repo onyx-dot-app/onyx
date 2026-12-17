@@ -49,6 +49,7 @@ jest.mock("@/lib/agents/hooks", () => ({
         ? null
         : {
             admin_count: 1,
+            allow_delegation: false,
             attached_document_count: 0,
             builtin_persona: false,
             datetime_aware: false,

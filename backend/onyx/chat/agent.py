@@ -27,6 +27,7 @@ from onyx.chat.citation_utils import (
 )
 from onyx.chat.connections import ChatConnections
 from onyx.chat.context_snapshot import step_context
+from onyx.chat.delegation import DelegateBuilder
 from onyx.chat.errors import EMPTY_LLM_RESPONSE_CODE, build_empty_llm_response_error
 from onyx.chat.models import (
     ChatFeatureState,
@@ -1120,9 +1121,10 @@ def build_chat_agent(
     definition: AgentDefinition | None = None,
     connections: ChatConnections | None = None,
     has_unread_agent_result: Callable[[], bool] | None = None,
+    delegate: DelegateBuilder | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
-    `definition`: as `ChatFeature` takes it.
+    `definition`: as `ChatFeature` takes it. Only a root gets `delegate`.
 
     `with_subagents` adds the agent tools. Only callers that deliver follow-up
     responses, such as the web chat, enable them. `depth` counts levels below
@@ -1153,6 +1155,7 @@ def build_chat_agent(
             depth=depth + 1,
             attach_tool_hooks=attach_tool_hooks,
             connections=connections,
+            delegate=delegate,
         )
         if with_subagents
         else (),
@@ -1242,9 +1245,10 @@ def chat_agent_types(
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     connections: ChatConnections | None = None,
+    delegate: DelegateBuilder | None = None,
 ) -> tuple[AgentType, ...]:
     """The typed agents that an agent of the turn can start at `depth`."""
-    return tuple(
+    built_in = tuple(
         AgentType(
             definition,
             chat_subagent_factory(
@@ -1260,3 +1264,48 @@ def chat_agent_types(
         )
         for definition in setup.agent_definitions
     )
+    if delegate is None:
+        return built_in
+    return built_in + tuple(
+        AgentType(
+            definition,
+            partial(
+                delegated_chat_agent,
+                delegate,
+                definition.address,
+                AgentState(),
+                None,
+                None,
+                inject_memories=inject_memories,
+                depth=depth,
+            ),
+        )
+        for definition in setup.delegated_agents
+    )
+
+
+def delegated_chat_agent(
+    delegate: DelegateBuilder,
+    agent_type: str | None,
+    state: AgentState,
+    agent_id: str | None,
+    previous_run_id: str | None,
+    *,
+    inject_memories: bool,
+    depth: int,
+) -> Agent:
+    child = delegate(agent_type)
+    return build_chat_agent(
+        state,
+        agent_id,
+        previous_run_id,
+        setup=child.setup,
+        llm=child.llm,
+        tools=child.tools,
+        inject_memories=inject_memories,
+        with_subagents=True,
+        is_subagent=True,
+        depth=depth,
+        attach_tool_hooks=child.attach_tool_hooks,
+        definition=child.definition,
+    )[0]

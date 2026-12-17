@@ -473,6 +473,7 @@ export default function AgentEditorPage({
       : null,
     replace_base_system_prompt:
       existingAgent?.replace_base_system_prompt ?? false,
+    allow_delegation: existingAgent?.allow_delegation ?? false,
     reminders: existingAgent?.task_prompt ?? "",
     // For new agents, default to false for optional tools to avoid
     // "Tool not available" errors when the tool isn't configured.
@@ -616,6 +617,8 @@ export default function AgentEditorPage({
 
         system_prompt: values.instructions,
         replace_base_system_prompt: values.replace_base_system_prompt,
+        allow_delegation:
+          values.allow_delegation && values.description.trim() !== "",
         task_prompt: values.reminders || "",
         datetime_aware: existingAgent ? existingAgent.datetime_aware : false,
       };
@@ -1344,6 +1347,19 @@ export default function AgentEditorPage({
                           )}
                         >
                           <InputSwitchField name="replace_base_system_prompt" />
+                        </InputHorizontal>
+                        <InputHorizontal
+                          withLabel="allow_delegation"
+                          title={t("editor.advanced.allowDelegation.title", {
+                            appName,
+                          })}
+                          description={t(
+                            "editor.advanced.allowDelegation.description",
+                            { appName }
+                          )}
+                          disabled={values.description.trim() === ""}
+                        >
+                          <InputSwitchField name="allow_delegation" />
                         </InputHorizontal>
                         <InputVertical
                           withLabel="reminders"

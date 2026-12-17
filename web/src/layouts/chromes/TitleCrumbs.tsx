@@ -9,6 +9,8 @@ import type { RichStr } from "@opal/types";
 export interface TitleCrumb {
   key: string;
   label: string | RichStr;
+  /** Shown before the label of a crumb that does not truncate. */
+  icon?: ReactNode;
   /** Where the crumb leads; the last crumb, the page itself, has none. */
   link?: Pick<LinkProps, "href"> & Partial<Pick<LinkProps, "onClick">>;
   /** Cut with a tooltip when the row is short; else kept whole. */
@@ -79,7 +81,8 @@ export default function TitleCrumbs({ crumbs, trailing }: TitleCrumbsProps) {
                 )}
               </Section>
             ) : (
-              <Section width="fit" height="fit">
+              <Section flexDirection="row" gap={0.25} width="fit" height="fit">
+                {crumb.icon}
                 {text}
               </Section>
             )}

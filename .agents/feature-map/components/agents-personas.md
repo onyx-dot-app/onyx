@@ -41,6 +41,9 @@ and per-agent usage stats.
   sends each action id as loaded, so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
+- **Let Onyx call this agent** (Advanced Options, `allow_delegation`) lets
+  Onyx start the agent as a subagent ([[agent-runtime]]). It needs a
+  description, which Onyx reads to pick the agent.
 - **Tool argument overrides** (Advanced Options,
   `web/src/sections/agents/ToolArgumentOverridesSection.tsx`) store
   `action_settings.argument_overrides: {action id: {argument: template}}`.
@@ -379,6 +382,8 @@ Disable.
 - **An agent mention hands off one turn** ([[core-chat-loop]] `turn-agent`).
   The session's `persona_id` answers messages without one. The web sends the
   mention from its `@` chip ([[chat-frontend]] `agent-chip-is-composer-state`).
+- **Delegation is opt-in**, and only Onyx turns outside projects delegate.
+  `@` handoff stays the main path.
 
 ---
 

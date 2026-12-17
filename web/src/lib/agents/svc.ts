@@ -43,6 +43,7 @@ function buildAgentUpsertRequest(
     label_ids: params.label_ids ?? null,
     user_file_ids: params.user_file_ids ?? null,
     replace_base_system_prompt: params.replace_base_system_prompt,
+    allow_delegation: params.allow_delegation,
     hierarchy_node_ids: params.hierarchy_node_ids ?? [],
     document_ids: params.document_ids ?? [],
   };

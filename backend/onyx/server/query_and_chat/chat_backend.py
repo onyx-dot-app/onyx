@@ -165,6 +165,7 @@ from onyx.db.chat_response import (
 from onyx.db.chat_search import search_chat_sessions
 from onyx.db.chat_subagents import (
     agent_run_summaries,
+    delegated_agents_by_session,
     latest_agent_response,
     load_session_agent_metadata,
     selected_agent_message_ids,
@@ -2041,6 +2042,9 @@ def get_chat_session_agents(
             db_session,
             [int(agent.latest_run_id) for agent in agents if agent.latest_run_id],
         )
+        delegated = delegated_agents_by_session(
+            db_session, [UUID(agent.id) for agent in agents]
+        )
     cache = get_cache_backend()
     subagents: list[ChatSubagent] = []
     for agent in agents:
@@ -2068,6 +2072,7 @@ def get_chat_session_agents(
                 activity_tool=pointer.activity_tool if pointer else None,
                 model=model,
                 duration_seconds=duration,
+                persona_id=delegated.get(UUID(agent.id)),
             )
         )
     return subagents

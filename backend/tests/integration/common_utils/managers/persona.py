@@ -33,6 +33,7 @@ class PersonaManager:
         user_file_ids: list[str] | None = None,
         display_priority: int | None = None,
         installation_policy: PluginInstallationPolicy | None = None,
+        allow_delegation: bool = False,
     ) -> DATestPersona:
         name = name or f"test-persona-{uuid4()}"
         description = description or f"Description for {name}"
@@ -54,6 +55,7 @@ class PersonaManager:
             label_ids=label_ids or [],
             user_file_ids=user_file_ids or [],
             display_priority=display_priority,
+            allow_delegation=allow_delegation,
         )
 
         response = client.post(

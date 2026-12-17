@@ -142,6 +142,8 @@ export interface ChatSubagent {
   model: string | null;
   /** How long its latest run worked, once saved. */
   duration_seconds: number | null;
+  /** The custom agent that it runs, when Onyx delegated to one. */
+  persona_id?: number | null;
 }
 
 /** The chat's background agents, as `useChatSubagents` gives them. */

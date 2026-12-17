@@ -10611,6 +10611,10 @@
         }
       },
       "advanced": {
+        "allowDelegation": {
+          "description": "{appName} lit la description pour décider quand appeler cet agent. Ce paramètre nécessite une description.",
+          "title": "Autoriser {appName} à appeler cet agent"
+        },
         "description": "Affinez les prompts et les connaissances de l'agent.",
         "overwritePrompt": {
           "suffix": "(Non recommandé)",
