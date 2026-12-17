@@ -117,8 +117,8 @@ def test_each_family_calls_agents_skills_and_pages_by_its_own_shape(
 ) -> None:
     """A chat answers with the default model, then with a Claude model. Each
     turn starts an agent, messages a missing agent and reads a skill with
-    its family's tools; each agent's result starts a follow-up, also in the
-    Claude shape, which has no wait tool. A reload replays the
+    its family's tools; each agent's result starts a follow-up, since neither
+    root calls its wait tool. A reload replays the
     calls of both shapes without the agents' runs."""
     nonce = uuid4().hex
     first_task = f"Research the first topic. {uuid4().hex}"
@@ -185,7 +185,7 @@ def test_each_family_calls_agents_skills_and_pages_by_its_own_shape(
                 ),
             ],
             conditions=RequestConditions(
-                offers=["agent", "send_message"],
+                offers=["agent", "send_message", "wait_agents"],
                 does_not_offer=["spawn_agent", "wait_agent", "skills_read", "open_url"],
             ),
         ),
@@ -269,8 +269,8 @@ def test_each_family_calls_agents_skills_and_pages_by_its_own_shape(
     openai_tools = _definitions(openai_request)
     claude_tools = _definitions(claude_request)
 
-    # Agents: each family's names and arguments; only the default family
-    # has a wait tool, and only its root prompt names one.
+    # Agents: each family's names and arguments, and the wait tool that its
+    # root prompt names.
     assert _arguments(openai_tools, "spawn_agent") == {
         "task_name",
         "message",
@@ -278,6 +278,7 @@ def test_each_family_calls_agents_skills_and_pages_by_its_own_shape(
     }
     assert _arguments(openai_tools, "send_message") == {"target", "message", "delivery"}
     assert _arguments(openai_tools, "wait_agent") == {"targets"}
+    assert _arguments(claude_tools, "wait_agents") == {"targets"}
     assert _arguments(claude_tools, "agent") == {
         "description",
         "prompt",
@@ -285,8 +286,10 @@ def test_each_family_calls_agents_skills_and_pages_by_its_own_shape(
     }
     assert _arguments(claude_tools, "send_message") == {"to", "message", "delivery"}
     assert "Call `wait_agent` to wait for them." in openai_request.prompt_text
-    assert "wait_agent" not in claude_request.prompt_text
-    assert "End your response to wait" in claude_request.prompt_text
+    assert "Call `wait_agents` to get their results together" in (
+        claude_request.prompt_text
+    )
+    assert "`wait_agent`" not in claude_request.prompt_text
     assert [request.prompt_text for request in mock_llm.requests_in(first_task)]
     assert [request.prompt_text for request in mock_llm.requests_in(second_task)]
     assert NO_AGENT in (requests[1].tool_result("send-first") or "")
@@ -347,17 +350,15 @@ def _finished_children(session_id: UUID) -> int:
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))
-def test_each_family_answers_the_results_of_its_agents(
+def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     mock_llm_of_family: Callable[[ToolFamily], DATestLLMProvider | None],
     family: ToolFamily,
 ) -> None:
     """A root that ends its response while its agents run, without a wait
-    call, answers their results. An OpenAI root answers each result as its
-    agent finishes, and each result names the agents that still run. The
-    Claude shape has no wait tool, so the three agents that one step started
-    give one response, after the last one finishes."""
+    call, answers each result as its agent finishes: three agents that finish at different times give three
+    responses, and each result names the agents that still run."""
     nonce = uuid4().hex
     tasks = [f"Task {index}. {uuid4().hex}" for index in range(3)]
     results = [f"Result {index} {uuid4().hex}" for index in range(3)]
@@ -373,32 +374,20 @@ def test_each_family_answers_the_results_of_its_agents(
             for index, task in enumerate(tasks)
         ]
     )
-    if family is ToolFamily.CLAUDE:
-        expected_answers = ["Agents finished."]
-        follow_ups = [
-            Reply(
-                text=expected_answers[0],
-                conditions=RequestConditions(
-                    prompt_contains=[*results, '"still_running": []']
-                ),
-            )
-        ]
-    else:
-        expected_answers = [f"Agent {index} finished." for index in range(3)]
-        statuses = [
-            '"still_running": ["/root/worker1", "/root/worker2"]',
-            '"still_running": ["/root/worker2"]',
-            '"still_running": []',
-        ]
-        follow_ups = [
-            Reply(
-                text=expected_answers[index],
-                conditions=RequestConditions(
-                    prompt_contains=[*results[: index + 1], statuses[index]]
-                ),
-            )
-            for index in range(3)
-        ]
+    statuses = [
+        '"still_running": ["/root/worker1", "/root/worker2"]',
+        '"still_running": ["/root/worker2"]',
+        '"still_running": []',
+    ]
+    follow_ups = [
+        Reply(
+            text=f"Agent {index} finished.",
+            conditions=RequestConditions(
+                prompt_contains=[*results[: index + 1], statuses[index]]
+            ),
+        )
+        for index in range(3)
+    ]
     mock_llm.conversation(
         nonce,
         Reply(
@@ -445,15 +434,10 @@ def test_each_family_answers_the_results_of_its_agents(
                 lambda finished=index + 1: _finished_children(session.id) >= finished,
                 f"agent {index} finishes",
             )
-            if family is not ToolFamily.CLAUDE:
-                _wait_until(
-                    _answered(session.id, admin_user, expected_answers[index]),
-                    f"the result of agent {index} is answered",
-                )
-        _wait_until(
-            _answered(session.id, admin_user, expected_answers[-1]),
-            "the last result is answered",
-        )
+            _wait_until(
+                _answered(session.id, admin_user, f"Agent {index} finished."),
+                f"the result of agent {index} is answered",
+            )
         answers = [
             message.message
             for message in _detail(session.id, admin_user).messages
@@ -464,7 +448,12 @@ def test_each_family_answers_the_results_of_its_agents(
             mock_llm.release_gate(task)
         assert ChatSessionManager.delete(session, admin_user)
 
-    assert answers == ["Started three agents.", *expected_answers]
+    assert answers == [
+        "Started three agents.",
+        "Agent 0 finished.",
+        "Agent 1 finished.",
+        "Agent 2 finished.",
+    ]
     assert {request.body["model"] for request in mock_llm.requests_in(nonce)} == {
         MOCK_LLM_MODEL_NAME if provider is None else CLAUDE_MOCK_LLM_MODEL_NAME
     }

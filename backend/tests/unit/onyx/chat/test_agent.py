@@ -1056,8 +1056,8 @@ def test_chat_child_has_its_own_context_and_the_parent_tools(code_mode: bool) ->
 
 @pytest.mark.parametrize("family", list(ToolFamily))
 def test_the_root_instructions_name_how_its_shape_waits(family: ToolFamily) -> None:
-    """One root block for both families; only the wait line is the shape's:
-    the wait tool, or ending the response."""
+    """One root block for both families; only the wait line is the shape's,
+    which names the shape's wait tool."""
     _, feature = chat_agent(
         FakeModelClient(
             lambda _request, _signal: AssistantMessage(
@@ -1072,12 +1072,7 @@ def test_the_root_instructions_name_how_its_shape_waits(family: ToolFamily) -> N
     )
     assert feature.agent_instructions is not None
     assert "agent notification" in feature.agent_instructions
-    assert ("`wait_agent`" in feature.agent_instructions) == (
-        family is ToolFamily.OPENAI
-    )
-    assert ("End your response to wait" in feature.agent_instructions) == (
-        family is ToolFamily.CLAUDE
-    )
+    assert f"`{AGENT_SHAPES[family].wait_name}`" in feature.agent_instructions
 
 
 @pytest.mark.parametrize("custom", [False, True])

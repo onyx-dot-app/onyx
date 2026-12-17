@@ -226,8 +226,8 @@ run_in_background)` or `exec_command(cmd, workdir, yield_time_ms,
 max_output_tokens)`, and `write_stdin` with `timeout` or `yield_time_ms` and
 `max_output_tokens`), `tools/tool_implementations/subagents/shapes.py:AGENT_SHAPES` (`agent(description,
 prompt)` or `spawn_agent(task_name, message)`; `send_message` with `to` or
-`target`; only the OpenAI shape has `wait_agent`. The web timeline keeps its
-own copy of the spawn, `send_message`, `interrupt_agent` and `wait_agent` names and
+`target`; `wait_agent` or `wait_agents`. The web timeline keeps its
+own copy of the spawn, `send_message`, `interrupt_agent` and wait names and
 arguments in `web/src/lib/timeline/chat/renderers/agent/agentTools.ts`;
 `web/src/lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx` titles those calls with the agent's name and
 shows the text sent; `list_agents` keeps the generic tool step),
@@ -259,8 +259,8 @@ names the arguments that other code reads by name, as fields: the shell
 card's `command_argument` and `workdir_argument`, and the spawn errors'
 `spawn_name_argument` and `spawn_task_argument`. A sandbox turn carries its
 `ShellShape` (`SandboxTurn.shell`). The agent shape tells whether the root has
-a wait tool (no `wait_name` in the Claude shape, whose root reads the results
-of the agents that one step started together; [[chat-persistence]]); `ChatFeature` picks the root's
+a wait tool under the shape's `wait_name`, which a root may call or skip to read each result
+as its agent finishes ([[chat-persistence]]); `ChatFeature` picks the root's
 instructions from it. A call of another family's name for a tool that the agent offers gets a
 result that names the agent's own (`unknown_tool_hint`). A description
 that names another tool is a template that `Tool.describe(called_name)`
@@ -433,10 +433,10 @@ The root can finish its response while background children continue. A root that
 or messaged agents in the response may end it with no text, and that is a wait, not an empty
 model answer (`chat/agent.py:ChatFeature._after_step`).
 An idle agent starts a follow-up response for unread child results.
-Only the root gets the wait tool (`wait_agent`, in the OpenAI shape only) the `ROOT_AGENT_INSTRUCTIONS` prompt block, the same for both families except its last line, the agent shape's `wait_line` (call the wait tool, or end the response to wait); the wait rule is in [[chat-persistence]]. These results
+Only the root gets the wait tool (`wait_agent`, or `wait_agents` in the Claude shape) and the `ROOT_AGENT_INSTRUCTIONS` prompt block, the same for both families except its last line, the agent shape's `wait_line` (call the wait tool, or end the response to wait); the wait rule is in [[chat-persistence]]. These results
 stay in model history; only the parent's response appears as a chat message.
 Tool replies use concise text, and models see agent paths, never IDs. `send_message` takes
-a `target` (`to` in the Claude shape), `interrupt_agent` a `target`, and `wait_agent` `targets`: a path from spawn/list, or
+a `target` (`to` in the Claude shape), `interrupt_agent` a `target`, and the wait tool `targets`: a path from spawn/list, or
 `..` for the caller's parent (`tools/tool_implementations/subagents/subagent_tools.py:_find_agent`, over `discover_agents`). A path names one agent on the branch: the spawn tool refuses a name whose
 path any visible agent holds, finished agents included (`agents/agent_coordination.py:register_child`).
 

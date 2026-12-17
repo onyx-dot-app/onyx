@@ -1,7 +1,7 @@
-"""The root reads its agents' results: with `wait_agent` it answers them once,
-and without a wait tool (the Claude tool shape) it answers the agents of one
-step together, once each of them finishes or waits for the user. Each result
-says which agents the root started still run.
+"""The root reads its agents' results: with its wait tool (`wait_agent`, or
+`wait_agents` in the Claude tool shape) it answers them once, and without a
+wait it answers each result as its agent finishes. Each result says which
+agents the root started still run.
 
 Each test runs real chat turns against Postgres with a scripted model. Child
 runs release through the run store, whose release event dispatches the root's
@@ -32,7 +32,6 @@ from onyx.db.chat import get_selected_branch
 from onyx.db.chat_inputs import (
     agent_waits,
     read_chat_inbox,
-    read_run_inputs,
     withdraw_agent_result__no_commit,
 )
 from onyx.db.chat_subagents import load_session_agent_metadata
@@ -40,7 +39,6 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import (
     ChatInput,
     ChatMessage,
-    ChatResponseCheckpoint,
     ChatResponseItem,
     ChatSession,
     User,
@@ -57,11 +55,8 @@ from onyx.llm.models import (
 )
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.models import SendMessageRequest
-from onyx.tools.constants import (
-    AGENT_TOOL_NAME,
-    SPAWN_AGENT_TOOL_NAME,
-    WAIT_AGENT_TOOL_NAME,
-)
+from onyx.tools.constants import AGENT_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
+from onyx.tools.tool_implementations.subagents.shapes import AGENT_SHAPES
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import TEST_MODEL_NAMES, FakeModelClient
@@ -104,16 +99,12 @@ class Workers:
         before_wait: Callable[[], object] | None = None,
         wait: bool = True,
         family: ToolFamily = ToolFamily.OPENAI,
-        step_per_spawn: bool = False,
         empty_wait: bool = False,
     ) -> None:
         self.names = names
-        # True ends the first turn with no text at all.
+        # True ends the first turn with no text and no wait call.
         self.empty_wait = empty_wait
-        # True starts each worker in its own step of the first turn.
-        self.step_per_spawn = step_per_spawn
-        # The root's tool family; the Claude shape has no wait tool, so its
-        # root ends its first turn with text.
+        # The root's tool family, which names its spawn and wait tools.
         self.family = family
         self.wait_for = wait_for
         self.failing = failing
@@ -141,13 +132,7 @@ class Workers:
             return _text(f"Result {worker}")
         self.root_requests.append(request)
         spawns = self._spawns(self.names)
-        if self.step_per_spawn:
-            spawned = len(self.root_requests) - 1
-            if spawned < len(self.names):
-                return AssistantMessage(
-                    content=self._spawns(self.names[spawned : spawned + 1])
-                )
-        elif len(self.root_requests) == 1:
+        if len(self.root_requests) == 1:
             if self.spawn_and_wait:
                 return AssistantMessage(content=[*spawns, self._wait_call()])
             return AssistantMessage(content=spawns)
@@ -159,7 +144,7 @@ class Workers:
                 self.before_wait()
             if self.empty_wait:
                 return AssistantMessage(content=[])
-            if not self.wait or self.family is ToolFamily.CLAUDE:
+            if not self.wait:
                 return _text(WAITING)
             return AssistantMessage(
                 content=[TextContent(text=WAITING), self._wait_call()]
@@ -184,11 +169,12 @@ class Workers:
         ]
 
     def _wait_call(self) -> ToolCall:
+        tool = AGENT_SHAPES[self.family].wait_name
         if self.wait_for is None:
-            return ToolCall(id="wait", name=WAIT_AGENT_TOOL_NAME, arguments={})
+            return ToolCall(id="wait", name=tool, arguments={})
         return ToolCall(
             id="wait",
-            name=WAIT_AGENT_TOOL_NAME,
+            name=tool,
             arguments={"targets": [f"/root/{name}" for name in self.wait_for]},
         )
 
@@ -734,130 +720,34 @@ def _still_running(request: GenerationRequest) -> list[list[str]]:
 
 
 @pytest.mark.usefixtures("idle_turn_work")
-def test_a_claude_root_answers_the_agents_of_one_step_together(
+def test_a_claude_root_answers_each_agent_as_it_finishes(
     chat: ChatSession,
     owner: User,
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A Claude root has no wait tool, so the step that started its agents
-    holds their results, a failure too, until the last one finishes."""
+    """A Claude root that ends its response without `wait_agents`: each
+    finished agent, one with an error, starts its own follow-up, and each
+    result names the agents that still run."""
     names = ("alpha", "beta", "gamma")
-    workers = Workers(names, failing=frozenset({"beta"}), family=ToolFamily.CLAUDE)
+    workers = Workers(
+        names, failing=frozenset({"beta"}), family=ToolFamily.CLAUDE, wait=False
+    )
     _start(chat, owner, workers, monkeypatch)
     [answer] = _root_answers(db_session, chat.id)
     assert answer.message == WAITING
-    finished = [_finish(db_session, chat, workers, name) for name in names[:2]]
-    assert read_chat_inbox(db_session, chat.id).next_turn is None
-    assert _follow_ups(db_session, chat.id) == []
-    finished.append(_finish(db_session, chat, workers, names[2]))
-    _settled(db_session, chat.id, 2)
-    [follow_up] = _follow_ups(db_session, chat.id)
-    # Beta failed, so its result has no answer text.
-    assert follow_up.message == "Answer with alpha, gamma"
-    assert _accepted_results(db_session, follow_up) == sorted(
-        response.id for response in finished
-    )
-    assert _still_running(workers.root_requests[-1]) == [[], [], []]
-    assert read_chat_inbox(db_session, chat.id).next_turn is None
-
-
-@pytest.mark.usefixtures("idle_turn_work")
-def test_a_claude_root_that_ends_empty_waits_for_its_agents(
-    chat: ChatSession,
-    owner: User,
-    db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A Claude root can end its response with no text after it starts
-    agents. That ends the response, and the agents' results start the next."""
-    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, empty_wait=True)
-    _start(chat, owner, workers, monkeypatch)
-    _wait_until(
-        lambda: (
-            _root_answers(db_session, chat.id)[0].response_status == RunStatus.COMPLETE
-        ),
-        "the empty answer completes",
-    )
-    for name in workers.names:
+    expected = [["/root/beta", "/root/gamma"], ["/root/gamma"], []]
+    for count, name in enumerate(names, start=1):
         _finish(db_session, chat, workers, name)
-    _settled(db_session, chat.id, 2)
-    [follow_up] = _follow_ups(db_session, chat.id)
-    assert follow_up.message == "Answer with alpha, beta"
-    # Providers refuse an empty assistant message in the history.
-    assert all(
-        message.content
-        for message in workers.root_requests[-1].messages
-        if isinstance(message, AssistantMessage)
-    )
-
-
-@pytest.mark.usefixtures("idle_turn_work")
-@pytest.mark.parametrize(
-    ("family", "wakes"),
-    [(ToolFamily.CLAUDE, True), (ToolFamily.OPENAI, False)],
-    ids=["step", "wait_call"],
-)
-def test_an_agent_that_waits_for_the_user_holds_only_a_wait_call(
-    chat: ChatSession,
-    owner: User,
-    db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-    family: ToolFamily,
-    wakes: bool,
-) -> None:
-    """A parked agent waits for a person. A Claude step's finished results
-    start a follow-up without it, which reads them, and a `wait_agent` call
-    keeps holding them."""
-    workers = Workers(("alpha", "beta"), family=family)
-    _start(chat, owner, workers, monkeypatch)
-    alpha_id = _finish(db_session, chat, workers, "alpha").chat_session_id
-    assert read_chat_inbox(db_session, chat.id).next_turn is None
-    # Beta parks only in this transaction, so its live run never sees it.
-    beta = _worker_responses(db_session, chat.id)["beta"]
-    beta.response_status = RunStatus.SUSPENDED
-    db_session.add(ChatResponseCheckpoint(chat_message_id=beta.id, state={}))
-    db_session.flush()
-    try:
-        woke = read_chat_inbox(db_session, chat.id).next_turn is not None
-        _, branch = get_selected_branch(db_session, chat.id)
-        _, follow_up_reads = read_run_inputs(
-            db_session,
-            str(chat.id),
-            str(branch.message_ids[-1]),
-            branch.message_ids,
-            branch.message_ids,
-            follow_up=True,
-        )
-    finally:
-        db_session.rollback()
-    _finish(db_session, chat, workers, "beta")
-    _settled(db_session, chat.id, 2)
-    [follow_up] = _follow_ups(db_session, chat.id)
-    assert follow_up.message == "Answer with alpha, beta"
-    assert woke is wakes
-    finished = [r.agent_id for r in follow_up_reads if r.status.is_terminal]
-    assert finished == ([alpha_id] if wakes else [])
-
-
-@pytest.mark.usefixtures("idle_turn_work")
-def test_claude_agents_of_different_steps_answer_separately(
-    chat: ChatSession,
-    owner: User,
-    db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, step_per_spawn=True)
-    _start(chat, owner, workers, monkeypatch)
-    _finish(db_session, chat, workers, "alpha")
-    _settled(db_session, chat.id, 2)
-    assert _still_running(workers.root_requests[-1]) == [["/root/beta"]]
-    _finish(db_session, chat, workers, "beta")
-    _settled(db_session, chat.id, 3)
+        _settled(db_session, chat.id, count + 1)
+        assert _still_running(workers.root_requests[-1])[-1] == expected[count - 1]
+    # Beta failed, so its result has no answer text.
     assert [answer.message for answer in _follow_ups(db_session, chat.id)] == [
         "Answer with alpha",
-        "Answer with alpha, beta",
+        "Answer with alpha",
+        "Answer with alpha, gamma",
     ]
+    assert read_chat_inbox(db_session, chat.id).next_turn is None
 
 
 @pytest.mark.usefixtures("idle_turn_work")
@@ -867,12 +757,12 @@ def test_a_user_turn_reads_a_claude_agents_result_with_the_agents_still_running(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The step holds alpha's result while beta runs, but the next user turn
-    reads it; beta's result then starts its own follow-up."""
-    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE)
+    """Alpha's wake is lost, so the next user turn reads its result; beta's
+    result then starts its own follow-up."""
+    dropped = _drop_dispatches(monkeypatch)
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, wait=False)
     _start(chat, owner, workers, monkeypatch)
-    _finish(db_session, chat, workers, "alpha")
-    assert read_chat_inbox(db_session, chat.id).next_turn is None
+    dropped.drop_next(lambda: _finish(db_session, chat, workers, "alpha"))
     _send(chat, owner, "A question")
     _settled(db_session, chat.id, 2)
     assert _root_answers(db_session, chat.id)[-1].message == "Answer with alpha"
@@ -890,16 +780,61 @@ def test_an_interrupted_claude_agent_gives_no_result(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Beta's result waits for alpha, which its step also started. An
-    interrupted run leaves no result, so the interrupt releases beta's."""
-    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE)
+    """Beta's result starts a follow-up while alpha runs; an interrupted run
+    leaves no result, so it starts none."""
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, wait=False)
     _start(chat, owner, workers, monkeypatch)
     beta = _finish(db_session, chat, workers, "beta")
-    assert read_chat_inbox(db_session, chat.id).next_turn is None
-    assert _follow_ups(db_session, chat.id) == []
-    _interrupt(db_session, chat, "alpha")
     _settled(db_session, chat.id, 2)
+    assert _still_running(workers.root_requests[-1]) == [["/root/alpha"]]
+    _interrupt(db_session, chat, "alpha")
+    assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
     [follow_up] = _follow_ups(db_session, chat.id)
     assert _accepted_results(db_session, follow_up) == [beta.id]
-    assert _still_running(workers.root_requests[-1]) == [[]]
     assert read_chat_inbox(db_session, chat.id).next_turn is None
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_a_claude_root_answers_its_agents_once_with_wait_agents(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE)
+    _start(chat, owner, workers, monkeypatch)
+    _finish(db_session, chat, workers, "alpha")
+    assert read_chat_inbox(db_session, chat.id).next_turn is None
+    _finish(db_session, chat, workers, "beta")
+    _settled(db_session, chat.id, 2)
+    [follow_up] = _follow_ups(db_session, chat.id)
+    assert follow_up.message == "Answer with alpha, beta"
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_a_claude_root_that_ends_empty_waits_for_its_agent(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A root can end its response with no text after it starts an agent.
+    That ends the response, and the agent's result starts the next."""
+    workers = Workers(("alpha",), family=ToolFamily.CLAUDE, empty_wait=True)
+    _start(chat, owner, workers, monkeypatch)
+    _wait_until(
+        lambda: (
+            _root_answers(db_session, chat.id)[0].response_status == RunStatus.COMPLETE
+        ),
+        "the empty answer completes",
+    )
+    _finish(db_session, chat, workers, "alpha")
+    _settled(db_session, chat.id, 2)
+    [follow_up] = _follow_ups(db_session, chat.id)
+    assert follow_up.message == "Answer with alpha"
+    # Providers refuse an empty assistant message in the history.
+    assert all(
+        message.content
+        for message in workers.root_requests[-1].messages
+        if isinstance(message, AssistantMessage)
+    )

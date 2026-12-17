@@ -453,7 +453,7 @@ class ChatFeature(AgentFeature):
                 # Subagents wait for their children before they finish.
                 *(
                     []
-                    if is_subagent or agent_shape.wait_name is None
+                    if is_subagent
                     else [
                         WaitAgentTool(
                             agent_shape,
