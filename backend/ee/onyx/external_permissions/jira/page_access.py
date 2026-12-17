@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from ee.onyx.external_permissions.jira.models import Holder, Permission, User
 from onyx.access.models import ExternalAccess
+from onyx.connectors.jira.models import JiraProjectAccess
 from onyx.connectors.jira.source_operations import (
     JiraSourceOperations,
     is_cloud_gateway,
@@ -16,10 +17,16 @@ from onyx.connectors.jira.utils import (
     BROWSE_PROJECTS_PERMISSION,
     HOLDER_TYPE_ANYONE,
     HOLDER_TYPE_APPLICATION_ROLE,
+    HOLDER_TYPE_ASSIGNEE,
     HOLDER_TYPE_GROUP,
+    HOLDER_TYPE_GROUP_CUSTOM_FIELD,
     HOLDER_TYPE_PROJECT_ROLE,
+    HOLDER_TYPE_REPORTER,
     HOLDER_TYPE_USER,
+    HOLDER_TYPE_USER_CUSTOM_FIELD,
+    MAPPABLE_HOLDER_TYPES,
     SUPPORTED_STATIC_HOLDER_TYPES,
+    get_issue_field,
 )
 from onyx.utils.logger import setup_logger
 
@@ -78,7 +85,7 @@ def _get_unsupported_holder_counts(holder_map: HolderMap) -> dict[str, int]:
     return {
         holder_type: count
         for holder_type, count in _get_holder_counts(holder_map).items()
-        if holder_type not in SUPPORTED_STATIC_HOLDER_TYPES
+        if holder_type not in MAPPABLE_HOLDER_TYPES
     }
 
 
@@ -602,8 +609,9 @@ def _build_external_access_from_holder_map(
             )
         else:
             logger.warning(
-                "Jira project %s resolved to empty private ExternalAccess from "
-                "unsupported or dynamic-only %s holders; holder_counts=%s "
+                "Jira project %s resolved to empty project-wide ExternalAccess: its "
+                "%s holders are issue fields or unsupported types, so each issue "
+                "gets only the users and groups in its fields; holder_counts=%s "
                 "unsupported_holder_counts=%s",
                 jira_project,
                 BROWSE_PROJECTS_PERMISSION,
@@ -621,7 +629,7 @@ def _build_external_access_from_holder_map(
 def get_project_permissions(
     source_operations: JiraSourceOperations,
     jira_project: str,
-) -> ExternalAccess | None:
+) -> JiraProjectAccess | None:
     """Get project permissions from Jira."""
     permission_scheme = source_operations.get_project_permission_scheme(
         project_key=jira_project
@@ -647,8 +655,128 @@ def get_project_permissions(
         _get_unsupported_holder_counts(holder_map),
     )
 
-    return _build_external_access_from_holder_map(
+    project_access = _build_external_access_from_holder_map(
         source_operations=source_operations,
         jira_project=jira_project,
         holder_map=holder_map,
+    )
+    if project_access.is_public:
+        return JiraProjectAccess(
+            project_access=project_access, user_field_ids=[], group_field_ids=[]
+        )
+    return JiraProjectAccess(
+        project_access=project_access,
+        user_field_ids=_issue_field_ids(
+            jira_project,
+            holder_map,
+            fixed_fields={
+                HOLDER_TYPE_REPORTER: "reporter",
+                HOLDER_TYPE_ASSIGNEE: "assignee",
+            },
+            custom_field_holder_type=HOLDER_TYPE_USER_CUSTOM_FIELD,
+        ),
+        group_field_ids=_issue_field_ids(
+            jira_project,
+            holder_map,
+            fixed_fields={},
+            custom_field_holder_type=HOLDER_TYPE_GROUP_CUSTOM_FIELD,
+        ),
+    )
+
+
+def _issue_field_ids(
+    jira_project: str,
+    holder_map: HolderMap,
+    fixed_fields: dict[str, str],
+    custom_field_holder_type: str,
+) -> list[str]:
+    """The issue fields whose values can browse each issue. ``fixed_fields``
+    maps a holder type to the one field it names."""
+    field_ids: set[str] = {
+        field_id
+        for holder_type, field_id in fixed_fields.items()
+        if holder_type in holder_map
+    }
+    for holder in holder_map.get(custom_field_holder_type, []):
+        # Cloud sends the field id in `value` and `parameter`, Data Center in
+        # `parameter`.
+        field_id = holder.get("parameter") or holder.get("value")
+        if isinstance(field_id, str) and field_id:
+            field_ids.add(field_id)
+        else:
+            logger.error(
+                "Jira project %s %s holder has no field id; holder=%s",
+                jira_project,
+                custom_field_holder_type,
+                holder,
+            )
+    return sorted(field_ids)
+
+
+def _field_objects(value: object) -> list[object]:
+    """The users or groups of a single or multi picker field value."""
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, dict)]
+    if isinstance(value, dict):
+        return [value]
+    return []
+
+
+def _issue_user_email(
+    source_operations: JiraSourceOperations,
+    user: object,
+    user_email_cache: dict[str, str | None],
+) -> str | None:
+    email = _get_first_str_value(user, ("emailAddress",))
+    if email:
+        return email
+    account_type = _get_first_str_value(user, ("accountType",))
+    if account_type is not None and account_type != "atlassian":
+        return None
+    user_lookup_id = _get_user_lookup_id(source_operations, user)
+    if not user_lookup_id:
+        return None
+    if user_lookup_id not in user_email_cache:
+        looked_up = source_operations.get_user(user_id=user_lookup_id)
+        looked_up_type = looked_up.get("accountType")
+        user_email_cache[user_lookup_id] = (
+            looked_up.get("emailAddress")
+            if looked_up_type is None or looked_up_type == "atlassian"
+            else None
+        )
+    return user_email_cache[user_lookup_id]
+
+
+def get_issue_permissions(
+    source_operations: JiraSourceOperations,
+    project_access: JiraProjectAccess,
+    issue: dict[str, Any],
+    user_email_cache: dict[str, str | None],
+) -> ExternalAccess:
+    """The project's access plus the users and groups in the issue's grant
+    fields. ``user_email_cache`` maps a user id to its email across issues."""
+    access = project_access.project_access
+    if access.is_public or not (
+        project_access.user_field_ids or project_access.group_field_ids
+    ):
+        return access
+
+    emails: set[str] = set(access.external_user_emails)
+    for field_id in project_access.user_field_ids:
+        for user in _field_objects(get_issue_field(issue, field_id)):
+            email = _issue_user_email(source_operations, user, user_email_cache)
+            if email:
+                emails.add(email)
+
+    group_names: set[str] = set(access.external_user_group_ids)
+    for field_id in project_access.group_field_ids:
+        for group in _field_objects(get_issue_field(issue, field_id)):
+            group_name = _get_first_str_value(group, ("name",))
+            if group_name:
+                group_names.add(group_name)
+
+    return ExternalAccess(
+        external_user_emails=emails,
+        external_user_group_ids=group_names,
+        is_public=False,
     )

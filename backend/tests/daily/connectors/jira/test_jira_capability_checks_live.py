@@ -25,6 +25,9 @@ from onyx.connectors.jira.capability_checks import (
 )
 from onyx.connectors.jira.source_operations import JiraSourceOperations
 from onyx.db.enums import AccessType
+from tests.daily.connectors.jira.issue_grant_fixture import (
+    PROJECT_KEY as ISSUE_GRANT_PROJECT_KEY,
+)
 from tests.utils.secret_names import TestSecret
 
 pytestmark = pytest.mark.secrets(
@@ -306,3 +309,21 @@ def test_ci_scoped_token_cannot_read_group_members(
     membership = by_id["jira_group_membership"]
     assert membership.status == CapabilityCheckStatus.FAILED, membership
     assert "read:jira-user" in membership.message
+
+
+def test_issue_field_grants_map_to_users(
+    test_secrets: dict[TestSecret, str],
+) -> None:
+    """The OIG project grants Browse Projects through Reporter, Assignee and
+    picker fields (see ``issue_grant_fixture.py``). Onyx maps them per issue."""
+    by_id = _results(
+        _credential(test_secrets, False),
+        _form(False, project_key=ISSUE_GRANT_PROJECT_KEY),
+        perm_sync=True,
+    )
+
+    result = by_id["jira_project_access_mappable"]
+    assert result.status == CapabilityCheckStatus.PASSED, result.message
+    # Jira also adds its own project-role grants to a new scheme.
+    assert result.summary is not None
+    assert result.summary.endswith("(4 per issue)")
