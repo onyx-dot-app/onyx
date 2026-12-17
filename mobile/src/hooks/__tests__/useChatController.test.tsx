@@ -218,6 +218,19 @@ async function* scripted(events: StreamEvent[]): AsyncGenerator<StreamEvent> {
   for (const event of events) yield event;
 }
 
+function renderNewChat() {
+  return renderHook(
+    () =>
+      useChatController(
+        null,
+        undefined,
+        null,
+        useChatSessionStore.getState().setCurrentSession,
+      ),
+    { wrapper },
+  );
+}
+
 function wrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -239,6 +252,9 @@ function accumulated(packets: { obj: { type: string; content?: string } }[]) {
 describe("useChatController", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    getSessionMock
+      .mockReset()
+      .mockResolvedValue({ ...savedTurn([]), messages: [], packets: [] });
     jest
       .mocked(getChatSessionStatus)
       .mockReset()
@@ -884,29 +900,37 @@ describe("useChatController", () => {
     },
   );
 
-  it("recovers a saved visual turn when its acknowledgement was lost", async () => {
-    useChatSessionStore.getState().ensureSession("s1");
-    jest
-      .mocked(getChatSessionStatus)
-      .mockResolvedValueOnce({ is_processing: false })
-      .mockResolvedValue({ is_processing: false, latest_response_id: 11 });
-    getSessionMock.mockResolvedValue(
-      savedTurn([startPacket("Saved"), stopPacket()], "Saved"),
-    );
-    streamMock.mockReturnValueOnce(scripted([]));
-    const { result } = renderHook(() => useChatController("s1"), { wrapper });
-    await act(async () => {
-      expect(
-        await result.current.submit("Question", {
-          destination: "next-message",
-        }),
-      ).toBe("uncertain");
-    });
-    await waitFor(() =>
-      expect(result.current.messages.map((m) => m.messageId)).toEqual([10, 11]),
-    );
-    expect(streamMock).toHaveBeenCalledTimes(1);
-  });
+  it.each([11, null])(
+    "recovers a saved visual turn after a lost acknowledgement with status response ID %s",
+    async (latestResponseId) => {
+      useChatSessionStore.getState().ensureSession("s1");
+      jest
+        .mocked(getChatSessionStatus)
+        .mockResolvedValueOnce({ is_processing: false })
+        .mockResolvedValue({
+          is_processing: false,
+          latest_response_id: latestResponseId,
+        });
+      getSessionMock.mockResolvedValue(
+        savedTurn([startPacket("Saved"), stopPacket()], "Saved"),
+      );
+      streamMock.mockReturnValueOnce(scripted([]));
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      await act(async () => {
+        expect(
+          await result.current.submit("Question", {
+            destination: "next-message",
+          }),
+        ).toBe("uncertain");
+      });
+      await waitFor(() =>
+        expect(result.current.messages.map((m) => m.messageId)).toEqual([
+          10, 11,
+        ]),
+      );
+      expect(streamMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each([
     { kind: "HTTP 400", delivery: "refused" },
@@ -948,6 +972,9 @@ describe("useChatController", () => {
         await result.current.submit("Question");
       });
       await waitFor(() => expect(result.current.chatState).toBe("input"));
+      getSessionMock.mockResolvedValue(
+        savedTurn([startPacket("Hi"), endPacket(), stopPacket()], "Hi"),
+      );
       const treeBefore = useChatSessionStore
         .getState()
         .sessions.get("s1")!.messageTree;
@@ -958,9 +985,18 @@ describe("useChatController", () => {
       });
       await waitFor(() => expect(result.current.chatState).toBe("input"));
 
-      expect(
-        useChatSessionStore.getState().sessions.get("s1")!.messageTree,
-      ).toEqual(treeBefore);
+      if (delivery === "uncertain") {
+        expect(getSessionMock).toHaveBeenCalledWith("s1");
+        expect(result.current.messages.map((m) => m.message)).toEqual([
+          "Question",
+          "Hi",
+        ]);
+      } else {
+        expect(getSessionMock).not.toHaveBeenCalled();
+        expect(
+          useChatSessionStore.getState().sessions.get("s1")!.messageTree,
+        ).toEqual(treeBefore);
+      }
       expect(toast.error).toHaveBeenCalledWith("Rejected.");
       // The composer keeps the draft until the server accepts a send.
       expect(onAccepted).not.toHaveBeenCalled();
@@ -1032,7 +1068,7 @@ describe("useChatController", () => {
     createSessionMock.mockResolvedValue("err-session");
     streamMock.mockReturnValue(scripted([streamError("nope")]));
 
-    const { result } = renderHook(() => useChatController(null), { wrapper });
+    const { result } = renderNewChat();
     await act(async () => {
       await result.current.submit("first message");
     });
@@ -1291,8 +1327,7 @@ describe("useChatController", () => {
       })(),
     );
 
-    // Hook stays null-bound; after create the store owns the new session, so drive and inspect it there.
-    const { result } = renderHook(() => useChatController(null), { wrapper });
+    const { result } = renderNewChat();
     await act(async () => {
       void result.current.submit("first message");
     });

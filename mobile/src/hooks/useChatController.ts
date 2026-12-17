@@ -381,14 +381,17 @@ async function runChatStream(
       wait.kind === "idle"
         ? store.getState().takeQueuedFollow(sessionId)
         : null;
-    // An idle server still reloads the saved session when this device lacks what the server
-    // saved: a lost send's answer, the requests that refused this send, the outcomes a Stop
-    // gave, or approvals and responses that the chat does not show.
+    // A status read can span a commit and report idle with the previous response ID.
+    // Only saved history can settle a send that lost its acknowledgement.
     if (
       wait.kind === "stream" ||
       queued !== null ||
       (wait.kind === "idle" &&
-        (lost || approvalPending || unresolvedAfterStop || wait.stale))
+        (delivery === "uncertain" ||
+          lost ||
+          approvalPending ||
+          unresolvedAfterStop ||
+          wait.stale))
     ) {
       store.getState().setAbortController(sessionId, null);
       void recoverChatSession(
