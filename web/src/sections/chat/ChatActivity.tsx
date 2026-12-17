@@ -15,13 +15,13 @@ import {
 import { Hoverable } from "@opal/core";
 import { cn } from "@opal/utils";
 import {
-  SvgActivity,
   SvgAlertCircle,
   SvgBranch,
   SvgCheckCircle,
   SvgChevronDown,
   SvgChevronRight,
   SvgHelpCircle,
+  SvgList,
   SvgSquare,
   SvgStopCircle,
   SvgXCircle,
@@ -488,8 +488,9 @@ export default function ChatActivity({
   const trigger = (
     <Dropdown.Trigger asChild>
       <Button
-        icon={SvgActivity}
+        icon={SvgList}
         prominence="tertiary"
+        size="md"
         tooltip={t("trigger.label")}
         aria-label={t("trigger.label")}
       />

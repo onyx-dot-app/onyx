@@ -20,15 +20,13 @@
   If we ever want to remove these styles, we need to add an explicit border
   color utility to any element that depends on these defaults.
 */
-/* The page content's room for the chat's right panel toggle: its 12px inset
-   and its 36px button, which abuts the next button as the header's buttons
-   abut each other. The panel's size button sits beside it at the same 48px
-   (`end-12` in sections/chat/ChatRightPanel.tsx). Registered for its
-   48px default where no open panel sets it. */
+/* The page content's room for the closed chat panel's toggle: its 28px md
+   button and the 2px gap between md buttons, beyond the header's end inset.
+   Registered for its 30px default where no open panel sets it. */
 @property --panel-toggle-reserve {
   syntax: "<length>";
   inherits: true;
-  initial-value: 48px;
+  initial-value: 30px;
 }
 
 @layer base {
