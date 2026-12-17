@@ -4,7 +4,7 @@ import { unstable_noStore as noStore } from "next/cache";
 import { requireAuth } from "@/lib/auth/svcSS";
 import { ProjectsProvider } from "@/lib/projects/providers";
 import { VoiceModeProvider } from "@/providers/VoiceModeProvider";
-import AppSidebar from "@/sections/sidebar/AppSidebar";
+import WindowSidebar from "@/sections/sidebar/WindowSidebar";
 import { RootLayout } from "@opal/layouts";
 import { AppChrome } from "@/layouts/chromes";
 import RequiredIntegrationGate from "@/sections/integrations/RequiredIntegrationGate";
@@ -29,7 +29,7 @@ export default async function Layout({ children }: LayoutProps) {
       <VoiceModeProvider>
         <RequiredIntegrationGate>
           <RootLayout.Root>
-            <AppSidebar />
+            <WindowSidebar />
             <AppChrome>{children}</AppChrome>
           </RootLayout.Root>
         </RequiredIntegrationGate>

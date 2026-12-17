@@ -1,7 +1,7 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
-import AdminSidebar from "@/sections/sidebar/AdminSidebar";
+import WindowSidebar from "@/sections/sidebar/WindowSidebar";
 import type { Route } from "next";
 import { useEffect, useState } from "react";
 import { useSettings } from "@/lib/settings/hooks";
@@ -133,7 +133,7 @@ export default function AdminChrome({
         </div>
       )}
 
-      <AdminSidebar />
+      <WindowSidebar provideProjects />
 
       <RootLayout.App data-main-container>
         {(isMobile || hasHeaderEnd) && (
