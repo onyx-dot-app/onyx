@@ -66,10 +66,23 @@ class ZendeskCustomRole(BaseModel):
 
 
 class ZendeskMembership(BaseModel):
-    """A user's membership in a group or an organization."""
+    """A user's membership in a group, an organization or a brand."""
 
     user_id: int
     container_id: int
+
+
+class ZendeskBrandMembers(BaseModel):
+    """The agents of each brand. None stands for every agent, on plans that do
+    not limit agents to brands. A deleted brand is absent and has no agents."""
+
+    by_brand: dict[int, set[int] | None]
+
+    def includes(self, brand_id: int | None, user_id: int) -> bool:
+        if brand_id is None or brand_id not in self.by_brand:
+            return False
+        members: set[int] | None = self.by_brand[brand_id]
+        return members is None or user_id in members
 
 
 class ZendeskUserSegment(BaseModel):

@@ -366,3 +366,40 @@ def test_a_custom_role_without_configuration_grants_nothing(
     roles = connector.ops.list_custom_roles()
     assert roles is not None
     assert roles[0].ticket_access is None
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        InsufficientPermissionsError("not on this plan"),
+        ZendeskRequestError(404, "not found"),
+    ],
+)
+def test_no_brand_memberships_on_plans_without_them(
+    monkeypatch: pytest.MonkeyPatch, answer: Exception
+) -> None:
+    connector = ZendeskConnector()
+    set_request_function(monkeypatch, connector, MagicMock(side_effect=answer))
+    assert list(connector.ops.iterate_brand_memberships()) == []
+
+
+def test_a_failure_after_the_first_brand_membership_page_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A partial listing would drop agents from their brands without an error."""
+    connector = ZendeskConnector()
+    set_request_function(
+        monkeypatch,
+        connector,
+        MagicMock(
+            side_effect=[
+                {
+                    "brand_agents": [{"user_id": 1, "brand_id": 2}],
+                    "meta": {"has_more": True, "after_cursor": "next"},
+                },
+                InsufficientPermissionsError("lost access"),
+            ]
+        ),
+    )
+    with pytest.raises(InsufficientPermissionsError):
+        list(connector.ops.iterate_brand_memberships())
