@@ -66,11 +66,17 @@ Admin sign-in gives no bot user id or Slack lists no workspace for the bot
 There is also none when **Channels** has only ids and the bot lists each one:
 an id names one channel, so no private channel is missing. The search gets 20
 channels for each request at about 20 requests a minute, so a complete search
-is stored in the cache for one hour (`_ORG_PRIVATE_CHANNELS_TTL_SECONDS`), by
-workspace list. Index attempts, the slim listing and other Slack connectors of
-the tenant on the same workspaces read it. The search results go through
-`filter_channels` with the listed channels
-(`connectors/slack/connector.py:SlackConnector._channels_in_scope`). An attempt
+is stored in the cache, by workspace list: for one hour, or for 10 times the
+time that the search took, up to one day
+(`connectors/slack/connector.py:_org_private_channels_ttl_seconds`). Index
+attempts, the slim listing and other Slack connectors of the tenant on the
+same workspaces read it. The search results go through `filter_channels` with
+the listed channels
+(`connectors/slack/connector.py:SlackConnector._channels_in_scope`). The
+filters see the names from the search, which can be that old, so after an add
+the crawl and the slim listing check the channel's current name against the
+filters and skip a channel that left them
+(`connectors/slack/connector.py:SlackConnector._add_bot_and_read_channel`). An attempt
 that resumes a checkpoint keeps the saved channel list and does not search
 again, so a channel created after that list waits for a new attempt.
 `connectors/slack/connector.py:SlackConnector._move_to_next_channel`

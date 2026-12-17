@@ -8,6 +8,7 @@ error that a retry can fix stops it, so pruning never reads a listing that
 misses a channel."""
 
 from collections.abc import Iterator
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.error import URLError
@@ -82,9 +83,18 @@ def _gateway(
     gateway.fetch_channel_history.side_effect = lambda **_kwargs: iter(
         [SlackHistoryPage(messages=[])]
     )
+    names = {
+        channel["id"]: channel["name"]
+        for channel in [*public, *private, *org_private]
+        if "name" in channel
+    }
     gateway.fetch_channel_info.side_effect = lambda channel_id: (
         SlackChannelInfoResponse(
-            channel=_channel(channel_id, f"name-{channel_id}", is_private=True)
+            channel=_channel(
+                channel_id,
+                names.get(channel_id, f"name-{channel_id}"),
+                is_private=True,
+            )
         )
     )
     return gateway
@@ -769,6 +779,106 @@ def test_a_failed_search_is_not_stored(cache: _Cache) -> None:
 
     assert checkpoint.channels_to_join == ["G2"]
     assert cache.values == {}
+
+
+@pytest.mark.parametrize(
+    ("search_seconds", "stored_seconds"),
+    [
+        (5, 60 * 60),
+        # About 20,000 private channels.
+        (50 * 60, 500 * 60),
+        (5 * 60 * 60, 24 * 60 * 60),
+    ],
+)
+def test_a_long_search_is_stored_for_longer(
+    cache: _Cache, search_seconds: int, stored_seconds: int
+) -> None:
+    """With one hour for each list, an org whose search takes 50 minutes would
+    search again as soon as the list ends, for about half of the time."""
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}],
+    )
+    clock = iter([100.0, 100.0 + search_seconds])
+    with patch(
+        "onyx.connectors.slack.connector.time",
+        SimpleNamespace(monotonic=lambda: next(clock)),
+    ):
+        _first_step(_connector_with_cache(gateway))
+
+    assert list(cache.ttls.values()) == [stored_seconds]
+
+
+def _renamed(gateway: MagicMock, renamed_id: str, name: str) -> None:
+    """Slack now has ``name`` for the channel: someone renamed it after the
+    search."""
+    read_channel = gateway.fetch_channel_info.side_effect
+
+    def channel_info(channel_id: str) -> SlackChannelInfoResponse:
+        if channel_id == renamed_id:
+            return SlackChannelInfoResponse(
+                channel=_channel(channel_id, name, is_private=True)
+            )
+        return read_channel(channel_id)
+
+    gateway.fetch_channel_info.side_effect = channel_info
+
+
+def _history_channel_ids(gateway: MagicMock) -> set[str]:
+    return {
+        call.kwargs["channel_id"]
+        for call in gateway.fetch_channel_history.call_args_list
+    }
+
+
+def test_a_channel_renamed_into_the_exclusions_is_not_read(cache: _Cache) -> None:
+    """The filters see the name from the search, and a stored search can be
+    hours old. A private channel that got an excluded name since then must
+    not be read, so the crawl and the slim listing check the name that Slack
+    has after the add."""
+    org_private = [{"id": "G2", "name": "plans"}, {"id": "G3", "name": "notes"}]
+    gateway = _gateway(
+        public=[_channel("C1", "general")], private=[], org_private=org_private
+    )
+    _first_step(_connector_with_cache(gateway, channels=["general"]))
+    assert len(cache.values) == 1
+
+    renamed = _gateway(
+        public=[_channel("C1", "general")], private=[], org_private=org_private
+    )
+    _renamed(renamed, "G2", "hr-cases")
+    connector = _connector_with_cache(renamed, exclude_channels=["hr-cases"])
+    checkpoint = _crawl(connector)
+
+    renamed.search_org_private_channels.assert_not_called()
+    assert checkpoint.channels_to_join == ["G2", "G3"]
+    assert _history_channel_ids(renamed) == {"C1", "G3"}
+
+    _one_message_per_channel(renamed)
+    assert _slim_doc_ids(connector) == ["C1__1.5", "G3__1.5"]
+
+
+def test_a_channel_renamed_out_of_the_selection_is_not_read() -> None:
+    """Without a stored list too: the crawl can reach a channel hours after
+    its search."""
+    gateway = _gateway(
+        public=[_channel("C1", "eng-general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "eng-plans"}],
+    )
+    _renamed(gateway, "G2", "plans-old")
+    connector = _connector(gateway, channels=["eng-.*"], channel_regex_enabled=True)
+    checkpoint = _crawl(connector)
+
+    gateway.add_user_to_org_channel.assert_called_once_with(
+        channel_id="G2", user_id=_BOT_USER_ID
+    )
+    assert "G2" in checkpoint.channel_completion_map
+    assert _history_channel_ids(gateway) == {"C1"}
+
+    _one_message_per_channel(gateway)
+    assert _slim_doc_ids(connector) == ["C1__1.5"]
 
 
 def test_a_failed_access_read_keeps_each_channel_with_its_own_access() -> None:

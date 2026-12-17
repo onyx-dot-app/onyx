@@ -5,6 +5,7 @@ import itertools
 import json
 import re
 import threading
+import time
 from collections.abc import Callable, Generator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -1143,9 +1144,25 @@ def _org_channel_stub(conversation: dict[str, Any]) -> ChannelType:
 # One search of an org's private channels is 1 request for 20 channels, at
 # about 20 requests a minute: 50 minutes for 20,000 channels. Index attempts,
 # pruning and the permission sync all need the list, so a complete search
-# serves all of them for this time. A private channel that is created in that
-# time is found by the first search after it.
-_ORG_PRIVATE_CHANNELS_TTL_SECONDS = 60 * 60
+# serves all of them for one hour. A search that took more than 6 minutes is
+# kept for 10 times as long as it took, up to one day, so the search uses at
+# most about a tenth of the time. A private channel that is created while a
+# list is stored is found by the first search after it.
+_ORG_PRIVATE_CHANNELS_MIN_TTL_SECONDS = 60 * 60
+_ORG_PRIVATE_CHANNELS_MAX_TTL_SECONDS = 24 * 60 * 60
+_ORG_PRIVATE_CHANNELS_TTL_PER_SEARCH_SECOND = 10
+
+
+def _org_private_channels_ttl_seconds(search_seconds: float) -> int:
+    return int(
+        min(
+            _ORG_PRIVATE_CHANNELS_MAX_TTL_SECONDS,
+            max(
+                _ORG_PRIVATE_CHANNELS_MIN_TTL_SECONDS,
+                _ORG_PRIVATE_CHANNELS_TTL_PER_SEARCH_SECOND * search_seconds,
+            ),
+        )
+    )
 
 
 def _org_private_channels_cache_key(team_ids: list[str]) -> str:
@@ -1166,7 +1183,7 @@ def _cached_org_private_channels(team_ids: list[str]) -> list[ChannelType] | Non
 
 
 def _cache_org_private_channels(
-    team_ids: list[str], channels: list[ChannelType]
+    team_ids: list[str], channels: list[ChannelType], search_seconds: float
 ) -> None:
     get_cache_backend().set(
         _org_private_channels_cache_key(team_ids),
@@ -1176,7 +1193,7 @@ def _cache_org_private_channels(
                 for channel in channels
             ]
         ),
-        ex=_ORG_PRIVATE_CHANNELS_TTL_SECONDS,
+        ex=_org_private_channels_ttl_seconds(search_seconds),
     )
 
 
@@ -1516,10 +1533,10 @@ class SlackConnector(
         complete. Empty and complete without an Org Admin token, and when the
         config selects only channels that the bot lists.
 
-        A complete search is stored and serves each run of the next
-        ``_ORG_PRIVATE_CHANNELS_TTL_SECONDS``. A listing that fails part way
-        keeps what it read: a channel it missed is only not added in this
-        attempt, and the next attempt lists again.
+        A complete search is stored and serves each run of the next hour, or
+        longer after a long search (``_org_private_channels_ttl_seconds``). A
+        listing that fails part way keeps what it read: a channel it missed is
+        only not added in this attempt, and the next attempt lists again.
         """
         metadata = self._workspace_metadata
         org_admin = metadata.org_admin if metadata else _OrgAdminState()
@@ -1563,13 +1580,12 @@ class SlackConnector(
         if org_channels is not None:
             to_join = not_listed(org_channels)
             logger.info(
-                "Private channels that the bot is not in: %s (from the search "
-                "of the last %s minutes)",
+                "Private channels that the bot is not in: %s (from the stored search)",
                 len(to_join),
-                _ORG_PRIVATE_CHANNELS_TTL_SECONDS // 60,
             )
             return to_join, True
         org_channels = []
+        search_start = time.monotonic()
         try:
             for page in slack_client.search_org_private_channels(team_ids=team_ids):
                 org_channels.extend(
@@ -1592,7 +1608,9 @@ class SlackConnector(
             )
             return to_join, False
         if self.use_redis:
-            _cache_org_private_channels(team_ids, org_channels)
+            _cache_org_private_channels(
+                team_ids, org_channels, time.monotonic() - search_start
+            )
         to_join = not_listed(org_channels)
         logger.info("Private channels that the bot is not in: %s", len(to_join))
         return to_join, True
@@ -1689,19 +1707,41 @@ class SlackConnector(
         member, so the channel is read after the add. When the add fails, the
         bot can still be a member: someone can invite it after the search.
         None when the bot is not in the channel. Another read error raises, as
-        the read of a listed channel does."""
+        the read of a listed channel does.
+
+        None also when the channel's name left the channel filters after the
+        search. The filters saw the name from the search, which can be as old
+        as the stored list, so the name that Slack has now is checked before
+        Onyx reads a message. The bot stays in the channel: Slack tells the
+        members about each add and each removal."""
         if self._add_bot_to_private_channel(
             slack_client, channel_id, retry_later_raises
         ):
-            return _get_channel_by_id(slack_client, channel_id)
-        try:
             channel = _get_channel_by_id(slack_client, channel_id)
-        except SlackApiError as e:
-            # Slack hides a private channel that the bot is not in.
-            if e.response.get("error", "") == "channel_not_found":
+        else:
+            try:
+                channel = _get_channel_by_id(slack_client, channel_id)
+            except SlackApiError as e:
+                # Slack hides a private channel that the bot is not in.
+                if e.response.get("error", "") == "channel_not_found":
+                    return None
+                raise
+            if not channel.get("is_member"):
                 return None
-            raise
-        return channel if channel.get("is_member") else None
+        if not channel_in_scope(
+            channel,
+            self.channels,
+            self.channel_regex_enabled,
+            self.exclude_channels,
+            self.exclude_channel_regex_enabled,
+        ):
+            logger.warning(
+                "Private channel %s has a new name that the connector's channel "
+                "filters leave out. Onyx does not read it.",
+                channel_id,
+            )
+            return None
+        return channel
 
     def _move_to_next_channel(
         self,
@@ -1775,9 +1815,9 @@ class SlackConnector(
             if opened is None and exact_selection:
                 # As for a selected channel that the listing cannot find.
                 raise RuntimeError(
-                    f"Onyx cannot add the bot to the selected private channel "
-                    f"'{channel['name']}', so it cannot list the channel's "
-                    "messages."
+                    f"Onyx cannot read the selected private channel "
+                    f"'{channel['name']}': it cannot add the bot, or the channel "
+                    "has a new name. So it cannot list the channel's messages."
                 )
             return opened
 
