@@ -155,7 +155,7 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat. |
 | **Succeeded** | The run completed normally. |
 | **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. Open its chat to investigate. |
-| **Cancelled** | You stopped the run, or nobody answered an approval in time. |
+| **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or nobody answered an approval in time. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
 
 A failed run sends you an Onyx notification. Onyx does not retry failed or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. A skipped run does not count. Select **Resume** to start the automation again.
@@ -169,12 +169,12 @@ Open the actions menu of an automation in the **Automations** sidebar or on the 
 | Action | What it does |
 | --- | --- |
 | **Run once** | Starts a one-off run without changing the recurring schedule. This also works while the automation is paused. |
-| **Pause** | Stops future scheduled runs. It does not cancel a run that is already queued or running. |
+| **Pause** | Stops future scheduled runs. It cancels a scheduled run that is queued or that waits for approval. A run that is running continues to its end. A **Run once** run continues. |
 | **Resume** | Turns the schedule on again and computes the next run from the current time. Missed runs do not run. |
 | **Edit** | Changes the name, prompt, schedule, or integrations of the automation. |
 | **Delete** | Removes the automation and its run history from Automations and stops future runs. |
 
-Deleting an automation does not cancel a run that is already queued or running.
+Deleting an automation cancels each of its runs that is queued, running, or waiting for approval.
 
 An automation whose schedule has no more runs becomes **Completed** after its last run, or when you resume it after that. It stays in the list with its run history, and **Run once** still works. You cannot resume a completed automation or change its schedule. To run the prompt on a schedule again, create a new automation.
 
