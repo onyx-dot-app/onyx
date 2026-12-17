@@ -95,7 +95,7 @@ Opal logo components by `web/tools/email-logos.tsx`) unless the workspace set
 its own name or `use_custom_logo`, in which case the email shows the uploaded
 logo, or the Onyx mark, fitted to a 200 by 40 box with the name beside it. Emails that can go
 where no workspace is read (the magic link and the lifecycle emails on
-multi-tenant) pass `workspace_branding=False` and always carry the wordmark.
+multi-tenant) pass `signed_out=True` and always carry the wordmark.
 
 **Admin page gating.** `web/src/proxy.ts:EE_ROUTES` always rewrites
 `/admin/theme` to `/ee/admin/theme`. `web/src/app/ee/layout.tsx` gates the page
