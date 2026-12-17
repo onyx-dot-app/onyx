@@ -988,7 +988,7 @@ function SidebarFooter({ children }: SidebarFooterProps) {
   return <div className="opal-sidebar-footer">{children}</div>;
 }
 
-/** A section header's action: an icon button sized to the section label.
+/** A section header's action: an icon button the size of a tab's buttons.
  * Its keys are Button props, so the section spreads it onto the Button. */
 interface SidebarSectionAction {
   icon: IconFunctionComponent;
@@ -1047,13 +1047,16 @@ function SidebarSection({
               )}
               {action && (
                 <Hoverable.Item group="sidebar-section">
-                  {/* xs: a 12px icon, the height of the label's text. */}
-                  <Button
-                    {...action}
-                    tooltip={action["aria-label"]}
-                    prominence="tertiary"
-                    size="xs"
-                  />
+                  {/* sm, as the buttons of a tab below it, so their icons
+                    are one size and in one column. */}
+                  <div className="opal-sidebar-section__action">
+                    <Button
+                      {...action}
+                      tooltip={action["aria-label"]}
+                      prominence="tertiary"
+                      size="sm"
+                    />
+                  </div>
                 </Hoverable.Item>
               )}
             </div>
