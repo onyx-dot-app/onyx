@@ -1281,6 +1281,15 @@ class LitellmLLM(LLM):
         else:
             model = f"{model_provider}/{model_bare}"
 
+        # Settle before anything reads it, so every branch below and tracing
+        # see the same effort the provider will.
+        reasoning_effort = resolve_reasoning_effort(
+            reasoning_effort,
+            default=self.config.reasoning_effort_default,
+            user_default=self.config.reasoning_effort_user_default,
+            maximum=self.config.reasoning_effort_max,
+        )
+
         # Tool choice
         # Downgrade tool_choice=required to AUTO for models that mishandle it:
         # Claude skips reasoning when it's set, Qwen thinking models reject it
@@ -1291,7 +1300,7 @@ class LitellmLLM(LLM):
         # behind new Qwen/GLM releases (e.g. qwen3.7-plus, glm-5.3).
         # Shared requests adapt named choices in _prepare_tools. Raw callers
         # retain their explicit named choice and its provider validation.
-        if model_prefers_auto_tool_choice(model_identity_names) and (
+        if model_prefers_auto_tool_choice(model_identity_names, reasoning_effort) and (
             tool_choice == ToolChoiceOptions.REQUIRED
         ):
             tool_choice = ToolChoiceOptions.AUTO
@@ -1328,15 +1337,6 @@ class LitellmLLM(LLM):
 
         if stream and not is_vertex_model_rejecting_stream_options:
             optional_kwargs["stream_options"] = {"include_usage": True}
-
-        # Settle before anything reads it, so every branch below and tracing
-        # see the same effort the provider will.
-        reasoning_effort = resolve_reasoning_effort(
-            reasoning_effort,
-            default=self.config.reasoning_effort_default,
-            user_default=self.config.reasoning_effort_user_default,
-            maximum=self.config.reasoning_effort_max,
-        )
 
         litellm_bridges_tool_turn = bool(
             tools
@@ -2364,7 +2364,13 @@ class LitellmLLM(LLM):
         if isinstance(choice, NamedToolChoice):
             if choice.name not in {tool.name for tool in tools}:
                 raise ValueError("Named tool is not declared for this request")
-            if model_prefers_auto_tool_choice(model_names):
+            effective_reasoning_effort = resolve_reasoning_effort(
+                request.options.reasoning_effort,
+                default=self.config.reasoning_effort_default,
+                user_default=self.config.reasoning_effort_user_default,
+                maximum=self.config.reasoning_effort_max,
+            )
+            if model_prefers_auto_tool_choice(model_names, effective_reasoning_effort):
                 tools = [tool for tool in tools if tool.name == choice.name]
                 choice = ToolChoiceOptions.AUTO
         # Tools stay declared so the cached prefix and the history's calls stay

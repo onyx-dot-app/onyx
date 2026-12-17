@@ -121,9 +121,19 @@ def is_claude_model(model_names: Sequence[str]) -> bool:
     return any(is_claude_name(name) for name in model_names)
 
 
-def model_prefers_auto_tool_choice(model_names: Sequence[str]) -> bool:
+def model_prefers_auto_tool_choice(
+    model_names: Sequence[str],
+    reasoning_effort: ReasoningEffort = ReasoningEffort.AUTO,
+) -> bool:
     """Keep reasoning enabled on Claude and avoid unsupported forced choices."""
-    return model_requires_auto_tool_choice(model_names) or is_claude_model(model_names)
+    if model_requires_auto_tool_choice(model_names):
+        return True
+    if not is_claude_model(model_names):
+        return False
+    return (
+        reasoning_effort is not ReasoningEffort.OFF
+        or anthropic_identity_is_always_thinking(model_names)
+    )
 
 
 def _strip_extra_provider_from_model_name(model_name: str) -> str:
