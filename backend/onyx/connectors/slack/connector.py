@@ -1,6 +1,8 @@
 import contextvars
 import copy
+import hashlib
 import itertools
+import json
 import re
 import threading
 from collections.abc import Callable, Generator
@@ -15,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from typing_extensions import override
 
 from onyx.access.models import ExternalAccess
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     ENABLE_EXPENSIVE_EXPERT_CALLS,
     INDEX_BATCH_SIZE,
@@ -1137,6 +1140,46 @@ def _org_channel_stub(conversation: dict[str, Any]) -> ChannelType:
     )
 
 
+# One search of an org's private channels is 1 request for 20 channels, at
+# about 20 requests a minute: 50 minutes for 20,000 channels. Index attempts,
+# pruning and the permission sync all need the list, so a complete search
+# serves all of them for this time. A private channel that is created in that
+# time is found by the first search after it.
+_ORG_PRIVATE_CHANNELS_TTL_SECONDS = 60 * 60
+
+
+def _org_private_channels_cache_key(team_ids: list[str]) -> str:
+    workspaces = hashlib.sha256(",".join(sorted(team_ids)).encode()).hexdigest()
+    return f"slack:org_private_channels:{workspaces}"
+
+
+def _cached_org_private_channels(team_ids: list[str]) -> list[ChannelType] | None:
+    """The last complete search of these workspaces' private channels, or None
+    when there is none that is new enough."""
+    raw = get_cache_backend().get(_org_private_channels_cache_key(team_ids))
+    if raw is None:
+        return None
+    return [
+        _org_channel_stub({"id": channel_id, "name": name, "created": created})
+        for channel_id, name, created in json.loads(raw)
+    ]
+
+
+def _cache_org_private_channels(
+    team_ids: list[str], channels: list[ChannelType]
+) -> None:
+    get_cache_backend().set(
+        _org_private_channels_cache_key(team_ids),
+        json.dumps(
+            [
+                [channel["id"], channel["name"], channel["created"]]
+                for channel in channels
+            ]
+        ),
+        ex=_ORG_PRIVATE_CHANNELS_TTL_SECONDS,
+    )
+
+
 class SlackConnector(
     SlimConnectorWithPermSync,
     CredentialsConnector,
@@ -1470,14 +1513,19 @@ class SlackConnector(
     ) -> tuple[list[ChannelType], bool]:
         """The unarchived private channels of the bot's workspaces that the bot
         is not in, read with the Org Admin token, and whether that list is
-        complete. Empty and complete without an Org Admin token.
+        complete. Empty and complete without an Org Admin token, and when the
+        config selects only channels that the bot lists.
 
-        A listing that fails part way keeps what it read: a channel it missed
-        is only not added in this attempt, and the next attempt lists again.
+        A complete search is stored and serves each run of the next
+        ``_ORG_PRIVATE_CHANNELS_TTL_SECONDS``. A listing that fails part way
+        keeps what it read: a channel it missed is only not added in this
+        attempt, and the next attempt lists again.
         """
         metadata = self._workspace_metadata
         org_admin = metadata.org_admin if metadata else _OrgAdminState()
         if not org_admin.configured:
+            return [], True
+        if self._bot_lists_every_selected_channel(listed):
             return [], True
         if org_admin.retry_later and retry_later_raises:
             raise RuntimeError(
@@ -1497,18 +1545,42 @@ class SlackConnector(
             )
             return [], False
         known_ids = {channel["id"] for channel in listed}
-        to_join: list[ChannelType] = []
+
+        def not_listed(org_channels: list[ChannelType]) -> list[ChannelType]:
+            to_join: list[ChannelType] = []
+            for channel in org_channels:
+                if channel["id"] not in known_ids:
+                    known_ids.add(channel["id"])
+                    to_join.append(channel)
+            return to_join
+
+        # The slim listing reads the stored search too. It can miss a private
+        # channel that opened after the search, but pruning loses documents
+        # only if that channel also got them and lost the bot in that time.
+        org_channels = (
+            _cached_org_private_channels(team_ids) if self.use_redis else None
+        )
+        if org_channels is not None:
+            to_join = not_listed(org_channels)
+            logger.info(
+                "Private channels that the bot is not in: %s (from the search "
+                "of the last %s minutes)",
+                len(to_join),
+                _ORG_PRIVATE_CHANNELS_TTL_SECONDS // 60,
+            )
+            return to_join, True
+        org_channels = []
         try:
             for page in slack_client.search_org_private_channels(team_ids=team_ids):
-                for conversation in page.conversations:
-                    channel_id = conversation.get("id")
-                    if not channel_id or channel_id in known_ids:
-                        continue
-                    known_ids.add(channel_id)
-                    to_join.append(_org_channel_stub(conversation))
+                org_channels.extend(
+                    _org_channel_stub(conversation)
+                    for conversation in page.conversations
+                    if conversation.get("id")
+                )
         except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
             if retry_later_raises and _retry_later(e):
                 raise
+            to_join = not_listed(org_channels)
             logger.error(
                 "Cannot list private channels with the Org Admin token (%s). "
                 "Onyx adds the bot only to the %s private channels listed before "
@@ -1519,8 +1591,24 @@ class SlackConnector(
                 len(to_join),
             )
             return to_join, False
+        if self.use_redis:
+            _cache_org_private_channels(team_ids, org_channels)
+        to_join = not_listed(org_channels)
         logger.info("Private channels that the bot is not in: %s", len(to_join))
         return to_join, True
+
+    def _bot_lists_every_selected_channel(self, listed: list[ChannelType]) -> bool:
+        """True when the config selects channels by id only, as the channel
+        picker stores them, and the bot lists each one. An id names one
+        channel, so the Org Admin search has nothing to add. A name can match
+        a channel in each workspace, so a name entry still needs the search."""
+        if not self.channels or self.channel_regex_enabled:
+            return False
+        listed_ids = {channel["id"] for channel in listed}
+        return all(
+            _CHANNEL_ID_PATTERN.fullmatch(entry) is not None and entry in listed_ids
+            for entry in normalize_channel_entries(self.channels)
+        )
 
     def _add_bot_to_private_channel(
         self,

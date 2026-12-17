@@ -62,7 +62,13 @@ channels that the bot must be added to before the crawl reads them.
 that starts a new channel list searches the private channels of the bot's Grid
 workspaces (`admin.conversations.search`). There is no search when the Org
 Admin sign-in gives no bot user id or Slack lists no workspace for the bot
-(`connectors/slack/connector.py:SlackConnector._org_private_channels_to_join`). The search results go through
+(`connectors/slack/connector.py:SlackConnector._org_private_channels_to_join`).
+There is also none when **Channels** has only ids and the bot lists each one:
+an id names one channel, so no private channel is missing. The search gets 20
+channels for each request at about 20 requests a minute, so a complete search
+is stored in the cache for one hour (`_ORG_PRIVATE_CHANNELS_TTL_SECONDS`), by
+workspace list. Index attempts, the slim listing and other Slack connectors of
+the tenant on the same workspaces read it. The search results go through
 `filter_channels` with the listed channels
 (`connectors/slack/connector.py:SlackConnector._channels_in_scope`). An attempt
 that resumes a checkpoint keeps the saved channel list and does not search

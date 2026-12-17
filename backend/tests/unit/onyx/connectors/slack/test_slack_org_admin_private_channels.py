@@ -623,6 +623,154 @@ def test_a_complete_search_still_fails_an_unknown_exact_channel() -> None:
         _crawl(connector)
 
 
+_PUBLIC_ID = "C00000001"
+_PRIVATE_ID = "G00000002"
+
+
+def test_ids_that_the_bot_lists_need_no_search() -> None:
+    """The picker stores ids. When the bot lists each selected id, no private
+    channel is missing, so the run does not search the org, also when the Org
+    Admin sign-in did not complete."""
+    gateway = _gateway(
+        public=[_channel(_PUBLIC_ID, "general")],
+        private=[_channel(_PRIVATE_ID, "secret", is_private=True)],
+        org_private=[{"id": "G00000003", "name": "other"}],
+    )
+    connector = _connector(
+        gateway,
+        org_admin=_OrgAdminState(configured=True, retry_later=True),
+        channels=[_PUBLIC_ID, _PRIVATE_ID],
+    )
+
+    assert _crawl(connector).channel_ids == [_PUBLIC_ID, _PRIVATE_ID]
+    _slim_doc_ids(connector)
+    gateway.search_org_private_channels.assert_not_called()
+
+
+def test_an_id_that_the_bot_does_not_list_needs_the_search() -> None:
+    gateway = _gateway(
+        public=[_channel(_PUBLIC_ID, "general")],
+        private=[],
+        org_private=[{"id": _PRIVATE_ID, "name": "secret"}],
+    )
+    connector = _connector(gateway, channels=[_PUBLIC_ID, _PRIVATE_ID])
+
+    _, checkpoint = _step(connector, connector.build_dummy_checkpoint())
+
+    gateway.search_org_private_channels.assert_called_once_with(team_ids=["T1"])
+    assert checkpoint.channels_to_join == [_PRIVATE_ID]
+
+
+def test_a_name_that_the_bot_lists_still_needs_the_search() -> None:
+    """A name can match a channel in each workspace of the org."""
+    gateway = _gateway(
+        public=[_channel(_PUBLIC_ID, "general")],
+        private=[],
+        org_private=[{"id": _PRIVATE_ID, "name": "general"}],
+    )
+    connector = _connector(gateway, channels=["general"])
+
+    _, checkpoint = _step(connector, connector.build_dummy_checkpoint())
+
+    assert checkpoint.channel_ids == [_PUBLIC_ID, _PRIVATE_ID]
+
+
+class _Cache:
+    """The two cache operations that the stored search uses."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+        self.ttls: dict[str, int | None] = {}
+
+    def get(self, key: str) -> bytes | None:
+        value = self.values.get(key)
+        return None if value is None else value.encode()
+
+    def set(self, key: str, value: str, ex: int | None = None) -> None:
+        self.values[key] = value
+        self.ttls[key] = ex
+
+
+@pytest.fixture
+def cache() -> Iterator[_Cache]:
+    stored = _Cache()
+    with patch(
+        "onyx.connectors.slack.connector.get_cache_backend", return_value=stored
+    ):
+        yield stored
+
+
+def _connector_with_cache(gateway: MagicMock, **config: Any) -> SlackConnector:
+    connector = _connector(gateway, **config)
+    connector.use_redis = True
+    return connector
+
+
+def _first_step(connector: SlackConnector) -> tuple[list[_Yielded], SlackCheckpoint]:
+    return _step(connector, connector.build_dummy_checkpoint())
+
+
+def test_a_complete_search_serves_the_runs_after_it(cache: _Cache) -> None:
+    """Index attempts, pruning and the permission sync share one search. The
+    stored list has every private channel of the workspaces, so a run with
+    another channel filter can use it, and a channel that the bot joined
+    since is not added again."""
+    org_private = [
+        {"id": "G2", "name": "secret", "created": 5},
+        {"id": "G3", "name": "tmp-scratch"},
+    ]
+    gateway = _gateway(
+        public=[_channel("C1", "general")], private=[], org_private=org_private
+    )
+
+    _, first = _first_step(_connector_with_cache(gateway, channels=["secret"]))
+    assert first.channels_to_join == ["G2"]
+    assert list(cache.ttls.values()) == [60 * 60]
+
+    joined = _gateway(
+        public=[_channel("C1", "general")],
+        private=[_channel("G2", "secret", is_private=True)],
+        org_private=org_private,
+    )
+    _one_message_per_channel(joined)
+    connector = _connector_with_cache(joined)
+    _, second = _first_step(connector)
+    assert second.channel_ids == ["C1", "G2", "G3"]
+    assert second.channels_to_join == ["G3"]
+    assert len(_slim_doc_ids(connector)) == 3
+
+    gateway.search_org_private_channels.assert_called_once()
+    joined.search_org_private_channels.assert_not_called()
+
+
+def test_a_search_for_other_workspaces_is_not_reused(cache: _Cache) -> None:
+    gateway = _gateway(
+        public=[_channel("C1", "general")],
+        private=[],
+        org_private=[{"id": "G2", "name": "secret"}],
+    )
+    for team_ids in (["T1"], ["T1", "T2"], ["T2", "T1"]):
+        _first_step(_connector_with_cache(gateway, team_ids=team_ids))
+
+    assert gateway.search_org_private_channels.call_count == 2
+    assert len(cache.values) == 2
+
+
+def test_a_failed_search_is_not_stored(cache: _Cache) -> None:
+    gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
+
+    def search(**_kwargs: Any) -> Iterator[SlackOrgChannelsPage]:
+        yield SlackOrgChannelsPage(conversations=[{"id": "G2", "name": "secret"}])
+        raise _slack_error("ratelimited")
+
+    gateway.search_org_private_channels.side_effect = search
+
+    _, checkpoint = _first_step(_connector_with_cache(gateway))
+
+    assert checkpoint.channels_to_join == ["G2"]
+    assert cache.values == {}
+
+
 def test_a_failed_access_read_keeps_each_channel_with_its_own_access() -> None:
     """If reading the next channel's access fails, the checkpoint keeps the
     channel before it with that channel's access. It never pairs the private
