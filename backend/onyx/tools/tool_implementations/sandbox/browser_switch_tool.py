@@ -50,6 +50,7 @@ def _result(value: dict[str, JsonValue], *, is_error: bool = False) -> ToolResul
 
 
 class BrowserSwitchTool(Tool):
+    root_agent_only = True
     id = None
     rank = ToolRank.BROWSER
     name = BROWSER_SWITCH_TOOL_NAME
