@@ -6,13 +6,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from onyx.server.features.lifecycle_emails import models
+from onyx.server.features.email_layout import blocks
+from onyx.server.features.email_layout.blocks import Chip, Chips, Link, Paragraph
+from onyx.server.features.email_layout.branding import ONYX_BRANDING
 from onyx.server.features.lifecycle_emails.models import (
-    Button,
     EmailDefinition,
     FromStart,
-    Link,
-    Paragraph,
     PromptLinks,
     RangedConditionedEmail,
 )
@@ -25,11 +24,11 @@ USER = MagicMock()
 
 @pytest.fixture(autouse=True)
 def web_domain() -> Iterator[None]:
-    with patch.object(models, "WEB_DOMAIN", DOMAIN):
+    with patch.object(blocks, "WEB_DOMAIN", DOMAIN):
         yield
 
 
-def _email(prompts: list[str], *, as_buttons: bool) -> EmailDefinition:
+def _email(prompts: list[str], *, as_chips: bool) -> EmailDefinition:
     return EmailDefinition(
         key="test",
         subject="s",
@@ -38,29 +37,36 @@ def _email(prompts: list[str], *, as_buttons: bool) -> EmailDefinition:
             PromptLinks(
                 intro="Try one of these:",
                 source=lambda _db, _user: prompts,
-                as_buttons=as_buttons,
+                as_chips=as_chips,
             ),
             Paragraph(text="After."),
         ),
     )
 
 
-@pytest.mark.parametrize(("as_buttons", "kind"), [(True, Button), (False, Link)])
-def test_prompts_become_an_intro_and_one_block_each(
-    as_buttons: bool, kind: type
-) -> None:
-    resolved = _email(["First?", "Second?"], as_buttons=as_buttons).resolve(DB, USER)
+def test_prompts_become_an_intro_and_one_link_each() -> None:
+    resolved = _email(["First?", "Second?"], as_chips=False).resolve(DB, USER)
 
     intro, first, second, after = resolved.body
     assert intro == Paragraph(text="Try one of these:")
-    assert isinstance(first, kind) and isinstance(second, kind)
-    assert isinstance(first, (Button, Link))
+    assert isinstance(first, Link) and isinstance(second, Link)
     assert first.as_text({}) == f"First?: {DOMAIN}/app?user-prompt=First%3F"
     assert after == Paragraph(text="After.")
 
 
+def test_prompts_as_chips_become_one_stack() -> None:
+    resolved = _email(["First?", "Second?"], as_chips=True).resolve(DB, USER)
+
+    intro, chips, after = resolved.body
+    assert intro == Paragraph(text="Try one of these:")
+    assert isinstance(chips, Chips)
+    assert [chip.label for chip in chips.chips] == ["First?", "Second?"]
+    assert all(isinstance(chip, Chip) for chip in chips.chips)
+    assert after == Paragraph(text="After.")
+
+
 def test_no_prompts_leave_out_the_intro_too() -> None:
-    resolved = _email([], as_buttons=True).resolve(DB, USER)
+    resolved = _email([], as_chips=True).resolve(DB, USER)
 
     assert resolved.body == (Paragraph(text="After."),)
 
@@ -76,12 +82,15 @@ def test_the_outro_follows_the_prompts_and_goes_with_them() -> None:
 
 
 def test_braces_in_a_prompt_stay_text() -> None:
-    rendered = _email(["What is {name}?"], as_buttons=False).resolve(DB, USER).render()
+    rendered = (
+        _email(["What is {name}?"], as_chips=False)
+        .resolve(DB, USER)
+        .render({}, ONYX_BRANDING, "ada@example.com")
+    )
 
     assert "What is {name}?" in rendered.text
-    assert (
-        f'<a href="{DOMAIN}/app?user-prompt=What%20is%20%7Bname%7D%3F">'
-        in rendered.html
+    assert f'href="{DOMAIN}/app?user-prompt=What%20is%20%7Bname%7D%3F"' in (
+        rendered.html
     )
 
 
@@ -100,4 +109,4 @@ def test_resolving_keeps_the_email_type() -> None:
 
 def test_an_unresolved_email_does_not_render() -> None:
     with pytest.raises(RuntimeError, match="resolve email test"):
-        _email(["x"], as_buttons=True).render()
+        _email(["x"], as_chips=True).render({}, ONYX_BRANDING, "ada@example.com")

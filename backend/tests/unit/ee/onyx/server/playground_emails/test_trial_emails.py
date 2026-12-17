@@ -15,6 +15,8 @@ from ee.onyx.server.playground_emails.trial_emails import (
     suggested_questions_for,
     trial_email_fields,
 )
+from onyx.server.features.email_layout.branding import ONYX_BRANDING
+from onyx.server.features.email_layout.layout import RenderedEmail
 from onyx.server.features.lifecycle_emails import engine
 from onyx.server.features.lifecycle_emails.engine import (
     DAY,
@@ -168,14 +170,26 @@ def person_data(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(trial_emails, "use_case_for", lambda _user: UseCase.HR)
 
 
+def _render(email: EmailDefinition) -> RenderedEmail:
+    return email.resolve(DB, USER).render(
+        trial_email_fields(USER, TRIAL.end, DELETE_AT), ONYX_BRANDING, USER.email
+    )
+
+
 @pytest.mark.usefixtures("person_data")
 @pytest.mark.parametrize("email", TRIAL_EMAILS.emails, ids=lambda email: email.key)
 def test_every_trial_email_renders_with_its_fields(email: EmailDefinition) -> None:
-    rendered = email.resolve(DB, USER).render(
-        trial_email_fields(USER, TRIAL.end, DELETE_AT)
-    )
+    rendered = _render(email)
 
-    assert "If you did not sign up for the Onyx Playground" in rendered.text
+    assert rendered.subject and email.preheader
+    assert email.reason.format(recipient=USER.email) in rendered.text
+
+
+def test_the_nudges_say_they_are_trial_emails() -> None:
+    nudges = {"day1_questions", "day3_howto", "day3_craft", "day7_invite"}
+
+    for email in TRIAL_EMAILS.emails:
+        assert ("during your trial" in email.reason) is (email.key in nudges)
 
 
 @pytest.mark.usefixtures("person_data")
@@ -190,11 +204,7 @@ def test_every_trial_email_renders_with_its_fields(email: EmailDefinition) -> No
 def test_the_ending_emails_give_their_dates_and_a_way_to_sales(
     key: str, dates: list[str]
 ) -> None:
-    rendered = (
-        BY_KEY[key]
-        .resolve(DB, USER)
-        .render(trial_email_fields(USER, TRIAL.end, DELETE_AT))
-    )
+    rendered = _render(BY_KEY[key])
 
     assert all(date in rendered.text for date in dates)
     assert "/app?talk-to-sales=deep-link" in rendered.text

@@ -41,6 +41,7 @@ backend = [
     "chardet==5.2.0",
     "chonkie==1.0.10",
     "croniter==6.2.4",
+    "css-inline==0.28.0",
     "dask==2026.1.1",
     "discord.py==2.7.1",
     "distributed==2026.1.1",
@@ -65,6 +66,7 @@ backend = [
     # The MCP SDK (mcp 2.x) sends through httpx2; Onyx hands it guarded clients.
     "httpx2==2.17.1",
     "httpx-oauth==0.15.1",
+    "jinja2==3.1.6",
     "jira==3.10.5",
     "kubernetes==31.0.0",
     "trafilatura==1.12.2",
