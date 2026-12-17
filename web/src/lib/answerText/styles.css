@@ -456,6 +456,11 @@ pre[class*="language-"] {
 .markdown-table-card[data-scrolled] :is(th, td):first-child {
   background: var(--background-tint-01);
 }
+/* The expanded table is outside the card, which sets the pinned cells' fill,
+   so its first column scrolls with the others. */
+.markdown-table-expanded :is(th, td):first-child {
+  position: static;
+}
 .markdown-table-breakout thead th {
   top: 0;
   z-index: 1;
