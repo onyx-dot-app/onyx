@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { InputChoice } from "@opal/components";
-import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
+import { SvgCheckCircle, SvgHandStop, SvgSlash } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import type { EffectivePolicy, PolicyValue } from "@/lib/integrations/types";
 
@@ -43,7 +43,7 @@ export function usePolicyOptions(): PolicyOption[] {
       value: "ask",
       label: t("ask.label"),
       description: t("ask.description"),
-      icon: SvgHelpCircle,
+      icon: SvgHandStop,
     },
     {
       value: "blocked",
