@@ -7,7 +7,8 @@ The slim listing, which pruning reads, lists the same channels. An Org Admin
 error that a retry can fix stops it, so pruning never reads a listing that
 misses a channel."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -16,6 +17,9 @@ from urllib.error import URLError
 import pytest
 from slack_sdk.web.slack_response import SlackResponse
 
+from ee.onyx.background.celery.tasks.doc_permission_syncing.tasks import (
+    PermissionSyncCallback,
+)
 from onyx.access.models import ExternalAccess
 from onyx.connectors.models import (
     ConnectorFailure,
@@ -39,6 +43,7 @@ from onyx.connectors.slack.source_operations import (
     SlackSourceOperations,
     SlackTeamsPage,
 )
+from onyx.db.permission_sync_attempt import DocPermissionSyncProgress
 
 _BOT_USER_ID = "UBOT"
 _USABLE_ORG_ADMIN = _OrgAdminState(configured=True, bot_user_id=_BOT_USER_ID)
@@ -516,21 +521,24 @@ def test_a_stop_request_stops_the_search_of_the_slim_listing() -> None:
     gateway.add_user_to_org_channel.assert_not_called()
 
 
-def test_a_long_search_keeps_the_lock_of_the_slim_listing() -> None:
-    """Pruning and the permission sync hold a lock for one hour, and each
-    progress call renews it. The search of a large org takes longer, so it
-    reports progress for each page."""
-    gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
-    events: list[str] = []
-
+def _search_of_three_pages(gateway: MagicMock, on_page: Callable[[], None]) -> None:
     def search(**_kwargs: Any) -> Iterator[SlackOrgChannelsPage]:
         for number in (2, 3, 4):
-            events.append("page")
+            on_page()
             yield SlackOrgChannelsPage(
                 conversations=[{"id": f"G{number}", "name": f"team-{number}"}]
             )
 
     gateway.search_org_private_channels.side_effect = search
+
+
+def test_a_long_search_keeps_the_lock_of_the_slim_listing() -> None:
+    """A prune holds its lock for one hour, and each progress call renews it.
+    The search of a large org takes longer, so it reports progress for each
+    page."""
+    gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
+    events: list[str] = []
+    _search_of_three_pages(gateway, lambda: events.append("page"))
     callback = MagicMock()
     callback.should_stop.return_value = False
     callback.progress.side_effect = lambda tag, _amount: events.append(tag)
@@ -539,6 +547,29 @@ def test_a_long_search_keeps_the_lock_of_the_slim_listing() -> None:
     list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
 
     assert events[:6] == ["page", "slack_org_private_channels"] * 3
+
+
+def test_a_long_search_is_progress_for_the_permission_sync() -> None:
+    """A permission sync fails after one hour with no progress, and its
+    callback does not count an amount of 0. So each page of the search has a
+    positive amount."""
+    gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
+    redis_connector = MagicMock()
+    redis_connector.stop.fenced = False
+    sync_progress = DocPermissionSyncProgress()
+    callback = PermissionSyncCallback(redis_connector, sync_progress=sync_progress)
+    progress_times: list[datetime | None] = []
+    _search_of_three_pages(
+        gateway, lambda: progress_times.append(sync_progress.last_progress_at)
+    )
+    connector = _connector(gateway, channels=["general"])
+
+    list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
+
+    # No slim document comes before the search, so only the search can set it.
+    assert progress_times[0] is None
+    assert progress_times[1] is not None
+    assert progress_times[2] is not None
 
 
 @pytest.mark.parametrize(

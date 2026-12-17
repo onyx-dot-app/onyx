@@ -1592,14 +1592,16 @@ class SlackConnector(
         search_start = time.monotonic()
         try:
             for page in slack_client.search_org_private_channels(team_ids=team_ids):
-                # The search of a large org takes longer than the lock of a
-                # prune or a permission sync lasts, and progress renews it.
+                # The search of a large org takes more than one hour. A prune
+                # holds its lock for one hour, and a permission sync fails
+                # after one hour with no progress. A page is progress, and a
+                # permission sync does not count an amount of 0.
                 if callback is not None:
                     if callback.should_stop():
                         raise RuntimeError(
                             "Slack private channel search: Stop signal detected"
                         )
-                    callback.progress("slack_org_private_channels", 0)
+                    callback.progress("slack_org_private_channels", 1)
                 org_channels.extend(
                     _org_channel_stub(conversation)
                     for conversation in page.conversations
