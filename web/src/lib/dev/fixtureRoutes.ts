@@ -21,7 +21,8 @@ function download(name: string, content: string, type = "text/plain") {
   });
 }
 
-export function fixtureResponse(path: string, method: string) {
+export function fixtureResponse(url: string, method: string) {
+  const { pathname: path, searchParams } = new URL(url, "http://localhost");
   if (method !== "GET")
     return json({ detail: "Local examples are read-only." }, { status: 409 });
   if (path === "/api/chat/file/dev-file-0")
@@ -125,6 +126,21 @@ export function fixtureResponse(path: string, method: string) {
       return json([]);
   }
   for (const skill of skills) {
+    if (
+      path === SWR_KEYS.userSkillPreview(skill.id) &&
+      searchParams.has("path")
+    ) {
+      const child = skill.plugin?.skills.find(
+        (item) => item.path === searchParams.get("path")
+      );
+      if (!child) return json({ detail: "Unknown skill" }, { status: 404 });
+      return json({
+        ...skill,
+        name: child.name,
+        description: child.description,
+        instructions_markdown: child.description,
+      });
+    }
     if (
       [
         SWR_KEYS.userSkill(skill.id),

@@ -184,6 +184,29 @@ export const integrations: MemberIntegration[] = [
   };
 });
 
+const bundledSkills = [
+  {
+    "interview-guide":
+      "Start with the research goal. Write five open-ended questions and a follow-up for each.",
+    synthesis:
+      "Group interview quotes by theme. Record how many participants mentioned each theme and note conflicting evidence.",
+  },
+  {
+    "review-diff":
+      "Read the changed code and its callers. Report each defect with its location and a reproduction.",
+    "triage-failures":
+      "Group failing tests by error. Compare the first failing run against the last successful run.",
+  },
+  {
+    draft:
+      "Open with the new capability. Describe a concrete use case and the first step to try it.",
+    proofread:
+      "Check grammar, terminology and links. Return a corrected draft and highlight changes to meaning.",
+    localize:
+      "Translate the announcement for the target locale. Keep product names and code intact.",
+  },
+] as const;
+
 export const skills: SkillEditableDetail[] = [
   [
     "release-notes",
@@ -217,12 +240,7 @@ export const skills: SkillEditableDetail[] = [
   ],
 ].map(([name = "", description = "", instructions_markdown = ""], i) => {
   const plugin = i >= 3;
-  const names =
-    [
-      ["interview-guide", "synthesis"],
-      ["review-diff", "triage-failures"],
-      ["draft", "proofread", "localize"],
-    ][i - 3] ?? [];
+  const children = Object.entries(bundledSkills[i - 3] ?? {});
   return {
     source: "custom",
     id: `00000000-0000-0000-0000-00001986000${i}`,
@@ -275,10 +293,10 @@ export const skills: SkillEditableDetail[] = [
             keywords: [],
             unused_parts: [],
           },
-          skills: names.map((path) => ({
+          skills: children.map(([path, description]) => ({
             path,
             name: path,
-            description: `Run the ${path} workflow. ${instructions_markdown}`,
+            description,
           })),
           needs: [],
           hooks: [],

@@ -1,5 +1,5 @@
 import type { Packet } from "@/app/app/services/streamingModels";
-import { chatExamples } from "./chatExamples";
+import { chatExamples } from "@/lib/dev/chatExamples";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { replayPackets, replaySource } from "./DevChatTools";

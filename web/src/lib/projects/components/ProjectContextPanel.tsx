@@ -1,5 +1,6 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { IconLoader } from "@opal/loaders";
 import React, { useCallback } from "react";
 import { useTranslations } from "next-intl";
@@ -81,12 +82,13 @@ export default function ProjectContextPanel({
     projects,
     renameProject,
   } = useProjectsContext();
+  const example = isFixtureId(currentProjectId);
   const handleUploadFiles = useCallback(
     async (files: File[]) => {
-      if (!files || files.length === 0) return;
+      if (example || !files || files.length === 0) return;
       beginUpload(Array.from(files), currentProjectId);
     },
-    [currentProjectId, beginUpload]
+    [currentProjectId, beginUpload, example]
   );
 
   const totalFiles = allCurrentProjectFiles.length;
@@ -109,6 +111,7 @@ export default function ProjectContextPanel({
 
   // Nested dropzone for drag-and-drop within ProjectContextPanel
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    disabled: example,
     noClick: true,
     noKeyboard: true,
     multiple: true,
@@ -176,14 +179,16 @@ export default function ProjectContextPanel({
           padding={0}
           center
           rightChildren={
-            <Button
-              prominence="tertiary"
-              icon={SvgAddLines}
-              onClick={() => addInstructionModal.toggle(true)}
-              interaction={addInstructionModal.isOpen ? "active" : undefined}
-            >
-              {t("projects.contextPanel.setInstructionsButton.label")}
-            </Button>
+            example ? undefined : (
+              <Button
+                prominence="tertiary"
+                icon={SvgAddLines}
+                onClick={() => addInstructionModal.toggle(true)}
+                interaction={addInstructionModal.isOpen ? "active" : undefined}
+              >
+                {t("projects.contextPanel.setInstructionsButton.label")}
+              </Button>
+            )
           }
         />
 
@@ -198,33 +203,35 @@ export default function ProjectContextPanel({
             padding={0}
             center
             rightChildren={
-              <FilePickerPopover
-                trigger={(open) => (
-                  <Button
-                    icon={SvgPlusCircle}
-                    prominence="tertiary"
-                    interaction={open ? "active" : undefined}
-                  >
-                    {t("projects.contextPanel.addFilesButton.label")}
-                  </Button>
-                )}
-                onFileClick={handleOnView}
-                onPickRecent={async (file) => {
-                  if (file.status === UserFileStatus.UPLOADING) return;
-                  if (file.status === UserFileStatus.DELETING) return;
-                  if (!currentProjectId) return;
-                  if (!linkFileToProject) return;
-                  linkFileToProject(currentProjectId, file);
-                }}
-                onUnpickRecent={async (file) => {
-                  if (!currentProjectId) return;
-                  await unlinkFileFromProject(currentProjectId, file.id);
-                }}
-                handleUploadChange={handleUploadChange}
-                selectedFileIds={(allCurrentProjectFiles || []).map(
-                  (f) => f.id
-                )}
-              />
+              example ? undefined : (
+                <FilePickerPopover
+                  trigger={(open) => (
+                    <Button
+                      icon={SvgPlusCircle}
+                      prominence="tertiary"
+                      interaction={open ? "active" : undefined}
+                    >
+                      {t("projects.contextPanel.addFilesButton.label")}
+                    </Button>
+                  )}
+                  onFileClick={handleOnView}
+                  onPickRecent={async (file) => {
+                    if (file.status === UserFileStatus.UPLOADING) return;
+                    if (file.status === UserFileStatus.DELETING) return;
+                    if (!currentProjectId) return;
+                    if (!linkFileToProject) return;
+                    linkFileToProject(currentProjectId, file);
+                  }}
+                  onUnpickRecent={async (file) => {
+                    if (!currentProjectId) return;
+                    await unlinkFileFromProject(currentProjectId, file.id);
+                  }}
+                  handleUploadChange={handleUploadChange}
+                  selectedFileIds={(allCurrentProjectFiles || []).map(
+                    (f) => f.id
+                  )}
+                />
+              )
             }
           />
 

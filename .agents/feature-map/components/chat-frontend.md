@@ -1639,7 +1639,11 @@ sends the current eligible selection. A preference does not restrict which avail
 [[plugins]] owns Action availability.
 
 **The development `/api` proxy.**
-`web/src/app/api/[...path]/route.ts` forwards every method under `/api` to
+`web/src/app/api/[...path]/route.ts` handles development examples locally
+when a path segment matches a reserved ID in `web/src/lib/dev/fixtureIds.ts`.
+`web/src/lib/dev/fixtureRoutes.ts` serves read-only details and uses the
+`path` query parameter to select a bundled skill. Writes to example paths
+return 409. The proxy forwards other requests under `/api` to
 `INTERNAL_URL` with the `/api` prefix removed. It passes the request body as a
 stream, forwards each `set-cookie` header, and returns redirects to the
 browser. For a streamed response it turns off caching and proxy buffering, so

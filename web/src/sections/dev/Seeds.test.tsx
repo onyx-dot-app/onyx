@@ -1,9 +1,14 @@
 import { isPluginId } from "@/lib/customize/paths";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { isFixtureId } from "./fixtureIds";
-import { chatExamples } from "./chatExamples";
-import { fixtureResponse } from "./fixtureRoutes";
-import { agents, integrations, skills, automations } from "./catalogExamples";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { chatExamples } from "@/lib/dev/chatExamples";
+import { fixtureResponse } from "@/lib/dev/fixtureRoutes";
+import {
+  agents,
+  integrations,
+  skills,
+  automations,
+} from "@/lib/dev/catalogExamples";
 import { pageCollections } from "./Seeds";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
@@ -74,4 +79,27 @@ it("serves valid detail routes for all seeded collections and leaves ordinary ID
       await fixtureResponse(SWR_KEYS.chatScheduledTask(task.id), "GET").json()
     ).toMatchObject({ name: task.name });
   }
+});
+
+it("serves each bundled skill's own instructions and rejects unknown children", async () => {
+  const instructions = new Set<string>();
+  for (const plugin of skills.filter((s) => s.plugin)) {
+    for (const child of plugin.plugin!.skills) {
+      const response = fixtureResponse(
+        SWR_KEYS.userSkillPreview(plugin.id, child.path),
+        "GET"
+      );
+      const preview = await response.json();
+      expect(preview.name).toEqual(child.name);
+      expect(preview.instructions_markdown).not.toEqual(
+        plugin.instructions_markdown
+      );
+      instructions.add(preview.instructions_markdown);
+    }
+    expect(
+      fixtureResponse(SWR_KEYS.userSkillPreview(plugin.id, "missing"), "GET")
+        .status
+    ).toBe(404);
+  }
+  expect(instructions.size).toBe(7);
 });

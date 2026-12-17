@@ -7,9 +7,9 @@ import { Button, Text } from "@opal/components";
 import { SvgTerminal, SvgDevKit, SvgX } from "@opal/icons";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { usePathname, useSearchParams } from "@opal/navigation";
-import { SeedContext } from "./seedData";
+import { SeedContext, useExamples } from "@/lib/dev/hooks";
 import { Permission } from "@/lib/types";
-import { useExamples, SeedControls } from "./Seeds";
+import { SeedControls } from "./Seeds";
 import { UserContext, useUser } from "@/providers/UserProvider";
 
 export const ChatToolsSlot = createContext<HTMLDivElement | null>(null);

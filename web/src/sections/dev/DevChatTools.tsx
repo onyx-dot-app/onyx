@@ -23,6 +23,7 @@ import ChatUI, {
 import { useCurrentIsStreamDraining } from "@/app/app/stores/useChatSessionStore";
 import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
 import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { ChatToolsSlot } from "./DevMode";
 
 // session_loading.py restores the entire answer as one delta. Keep real
@@ -79,29 +80,44 @@ export function replaySource(
 
 export function DevChatTools({
   example,
+  previewDocument,
   scrollToTurn,
   ...props
-}: ChatUIProps & { example: boolean; scrollToTurn: () => void }) {
+}: ChatUIProps & {
+  example: boolean;
+  previewDocument: ChatUIProps["setPresentingDocument"];
+  scrollToTurn: () => void;
+}) {
   const t = useTranslations("devMode");
   const slot = useContext(ChatToolsSlot);
   const files = useContext(PublishedFilesPanelContext);
   const send = useContext(WidgetSendContext);
   const source = useStoreChatViewSource();
+  const { activeMessageNodeId, isTTSPlaying, isAwaitingAutoPlaybackStart } =
+    useVoiceMode();
   const draining = useCurrentIsStreamDraining();
   const last = source.messages.findLast(
     (m) => m.type === "assistant" || m.type === "error"
   );
   const [replay, setReplay] = useState<Replay | null>(null);
-  const idle = source.chatState === "input" && !draining;
+  // Replacing a live answer unmounts the renderer that owns its audio.
+  const idle =
+    source.chatState === "input" &&
+    !draining &&
+    activeMessageNodeId == null &&
+    !isTTSPlaying &&
+    !isAwaitingAutoPlaybackStart;
   const active = replay && replay.answer === last && idle ? replay : null;
   const done = active !== null && active.count === active.packets.length;
   const readOnly = example || !!active;
   useEffect(() => {
-    if (!active || done || !slot) {
+    if (!active || !slot) {
       setReplay(null);
       return;
     }
-    if (active.paused) return;
+    // The last packet can leave text buffered in the typewriter. Keep
+    // the frame mounted for inspection until exit or restart.
+    if (done || active.paused) return;
     const timer = window.setTimeout(
       () =>
         setReplay({
@@ -159,6 +175,7 @@ export function DevChatTools({
         <Button
           size="md"
           prominence="tertiary"
+          disabled={done}
           onClick={() =>
             setReplay({
               ...active,
@@ -202,6 +219,7 @@ export function DevChatTools({
               {...props}
               {...(readOnly
                 ? {
+                    setPresentingDocument: previewDocument,
                     onSubmit: undefined,
                     onResubmit: undefined,
                     onEditMessage: undefined,

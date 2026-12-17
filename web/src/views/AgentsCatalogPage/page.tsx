@@ -25,7 +25,7 @@ type AgentGroup = (typeof AGENT_GROUPS)[number];
 
 export default function AgentsCatalogPage() {
   const t = useTranslations("agents");
-  const { agents, isLoading, error } = useAgents();
+  const { agents, isLoading, error } = useAgents({ includeExamples: true });
   const { user, permissions } = useUser();
   const navigation = useNavigation();
   const canCreateAgent = hasPermission(permissions, Permission.ADD_AGENTS);

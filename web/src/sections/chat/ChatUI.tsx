@@ -366,16 +366,11 @@ const ChatUI = React.memo(function ChatUI({
 
           {multiModelResponses && (
             <MultiModelResponseView
-              key={
-                replay &&
-                multiModelResponses.some((m) => m.nodeId === replay.nodeId)
-                  ? replay.run
-                  : undefined
-              }
+              replay={replay}
               responses={multiModelResponses}
               chatState={{
                 agent: activeAgent,
-                isReplay: !!replay,
+
                 docs: EMPTY_DOCS,
                 citations: undefined,
                 setPresentingDocument,

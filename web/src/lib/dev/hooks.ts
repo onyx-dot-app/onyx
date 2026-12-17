@@ -1,4 +1,6 @@
-import { createContext, useContext, useMemo } from "react";
+import { agents, integrations, automations, skills } from "./catalogExamples";
+import { chatExamples } from "./chatExamples";
+import { createContext, useContext, useMemo, useState } from "react";
 import type { Agent } from "@/lib/agents/types";
 import type { ChatSession } from "@/app/app/types";
 import type { Project } from "@/lib/projects/types";
@@ -29,4 +31,26 @@ export function useSeedRows<T>(
 }
 export function useSeeds() {
   return useContext(SeedContext);
+}
+
+export function useExamples(id: string | undefined) {
+  const [enabled, setEnabled] = useState<Collection[]>([]);
+  const [now] = useState(Date.now);
+  const data = useMemo(() => {
+    const { sessions, projects } = chatExamples(now, id ?? "");
+    return {
+      chats: sessions,
+      projects,
+      agents,
+      automations: automations(now),
+      skills: skills.filter((s) => s.kind === "skill"),
+      plugins: skills.filter((s) => s.kind === "plugin"),
+      integrations,
+    };
+  }, [id, now]);
+  const rows = useMemo(
+    () => Object.fromEntries(enabled.map((key) => [key, data[key]])),
+    [enabled, data]
+  );
+  return { data, enabled, setEnabled, rows };
 }

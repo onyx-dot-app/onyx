@@ -1,6 +1,6 @@
 "use client";
 
-import { isFixtureId } from "@/sections/dev/fixtureIds";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import {
   redirect,
   useNavigation,
@@ -937,6 +937,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
       <div className="w-full h-full overflow-hidden">
         <Dropzone
+          disabled={example}
           onDrop={(acceptedFiles) =>
             handleMessageSpecificFileUpload(acceptedFiles)
           }
@@ -948,7 +949,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
             <div
               className="h-full w-full flex flex-col items-center outline-hidden relative"
               {...getRootProps({ tabIndex: -1 })}
-              {...typeToFocus}
+              {...(example ? {} : typeToFocus)}
             >
               <ChatShell
                 // This page is kept, hidden, while a shared chat shows: it
@@ -1044,6 +1045,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                                 <DevChatTools
                                   key={storeSessionId}
                                   example={example}
+                                  previewDocument={setPresentingDocument}
                                   scrollToTurn={() =>
                                     scrollContainerRef.current?.scrollToNewTurn()
                                   }
@@ -1199,53 +1201,55 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   )
                 }
                 composer={
-                  <>
-                    {appPosition.isChat() && !onboardingPending && (
-                      <ToolRequestsDock
-                        modelProviderLookup={modelProviderLookup}
-                        onEmptied={() => chatInputBarRef.current?.focus()}
-                      />
-                    )}
-                    {onboardingPending ? (
-                      <ChatInputLoader controls={!isSearchMode} />
-                    ) : currentChatSessionId && shownSubagentId ? (
-                      <SubagentBar
-                        sessionId={currentChatSessionId}
-                        agentId={shownSubagentId}
-                      />
-                    ) : (
-                      <>
-                        {appPosition.isChat() && <ReadAloudCard />}
-                        {appPosition.isChat() && activeAgent && (
-                          <div className="pb-1">
-                            <MultiModelSelector
-                              selectedModels={multiModel.selectedModels}
-                              onAdd={multiModel.addModel}
-                              onRemove={multiModel.removeModel}
-                              onReplace={multiModel.replaceModel}
-                              temperatureManager={llmManager}
-                              reasoningManager={llmManager}
-                            />
-                          </div>
-                        )}
-                        <AppInputBar
-                          queue={queue}
-                          toolConfiguration={toolConfiguration}
-                          ref={chatInputBarRef}
-                          isMultiModelActive={multiModel.isMultiModelActive}
-                          llmManager={llmManager}
-                          initialContent={linkContent}
-                          stopGenerating={stopGenerating}
-                          onSubmit={handleAppInputBarSubmit}
-                          chatState={currentChatState}
-                          activeAgent={activeAgent}
-                          handleFileUpload={handleMessageSpecificFileUpload}
-                          setPresentingDocument={setPresentingDocument}
-                          disabled={composerDisabled}
+                  example ? null : (
+                    <>
+                      {appPosition.isChat() && !onboardingPending && (
+                        <ToolRequestsDock
+                          modelProviderLookup={modelProviderLookup}
+                          onEmptied={() => chatInputBarRef.current?.focus()}
                         />
-                      </>
-                    )}
-                  </>
+                      )}
+                      {onboardingPending ? (
+                        <ChatInputLoader controls={!isSearchMode} />
+                      ) : currentChatSessionId && shownSubagentId ? (
+                        <SubagentBar
+                          sessionId={currentChatSessionId}
+                          agentId={shownSubagentId}
+                        />
+                      ) : (
+                        <>
+                          {appPosition.isChat() && <ReadAloudCard />}
+                          {appPosition.isChat() && activeAgent && (
+                            <div className="pb-1">
+                              <MultiModelSelector
+                                selectedModels={multiModel.selectedModels}
+                                onAdd={multiModel.addModel}
+                                onRemove={multiModel.removeModel}
+                                onReplace={multiModel.replaceModel}
+                                temperatureManager={llmManager}
+                                reasoningManager={llmManager}
+                              />
+                            </div>
+                          )}
+                          <AppInputBar
+                            queue={queue}
+                            toolConfiguration={toolConfiguration}
+                            ref={chatInputBarRef}
+                            isMultiModelActive={multiModel.isMultiModelActive}
+                            llmManager={llmManager}
+                            initialContent={linkContent}
+                            stopGenerating={stopGenerating}
+                            onSubmit={handleAppInputBarSubmit}
+                            chatState={currentChatState}
+                            activeAgent={activeAgent}
+                            handleFileUpload={handleMessageSpecificFileUpload}
+                            setPresentingDocument={setPresentingDocument}
+                            disabled={composerDisabled}
+                          />
+                        </>
+                      )}
+                    </>
+                  )
                 }
                 bottom={
                   <>

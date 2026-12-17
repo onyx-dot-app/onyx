@@ -1,14 +1,11 @@
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { Button } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgPlus, SvgTrash } from "@opal/icons";
-import { agents, integrations, automations, skills } from "./catalogExamples";
-import { isFixtureId } from "./fixtureIds";
-import { chatExamples } from "./chatExamples";
-import type { Collection } from "./seedData";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import type { Collection, useExamples } from "@/lib/dev/hooks";
 
 const collections: Collection[] = [
   "chats",
@@ -19,28 +16,6 @@ const collections: Collection[] = [
   "integrations",
   "plugins",
 ];
-
-export function useExamples(id: string | undefined) {
-  const [enabled, setEnabled] = useState<Collection[]>([]);
-  const [now] = useState(Date.now);
-  const data = useMemo(() => {
-    const { sessions, projects } = chatExamples(now, id ?? "");
-    return {
-      chats: sessions,
-      projects,
-      agents,
-      automations: automations(now),
-      skills: skills.filter((s) => s.kind === "skill"),
-      plugins: skills.filter((s) => s.kind === "plugin"),
-      integrations,
-    };
-  }, [id, now]);
-  const rows = useMemo(
-    () => Object.fromEntries(enabled.map((key) => [key, data[key]])),
-    [enabled, data]
-  );
-  return { data, enabled, setEnabled, rows };
-}
 
 export function pageCollections(path: string, agent: boolean): Collection[] {
   if (path.startsWith("/app/automations")) return ["automations"];

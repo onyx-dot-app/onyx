@@ -1,5 +1,5 @@
 "use client";
-import { useSeedRows, useSeeds } from "@/sections/dev/seedData";
+import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import {
   useCallback,

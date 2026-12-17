@@ -1,5 +1,5 @@
 "use client";
-import { useSeedRows, useSeeds } from "@/sections/dev/seedData";
+import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import { useMemo } from "react";
 import useSWR from "swr";
@@ -21,6 +21,7 @@ export function useProjects() {
   );
 
   return {
+    accountProjects: data ?? [],
     projects: useSeedRows(data, useSeeds().projects) ?? [],
     isLoading: !error && !data,
     error,

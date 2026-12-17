@@ -1,5 +1,6 @@
 "use client";
-import { useSeedRows, useSeeds } from "@/sections/dev/seedData";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import { useSearchParams } from "@opal/navigation";
 import useSWR, { useSWRConfig } from "swr";
@@ -33,7 +34,7 @@ import { Permission } from "@/lib/types";
  * Results are deduplicated for 60 s and not revalidated on focus to avoid
  * redundant round-trips across the app.
  */
-export function useAgents() {
+export function useAgents({ includeExamples = false } = {}) {
   const { data, error, isLoading, mutate } = useSWR<MinimalAgent[]>(
     SWR_KEYS.agents,
     errorHandlingFetcher,
@@ -44,8 +45,9 @@ export function useAgents() {
     }
   );
 
+  const seeds = useSeeds();
   return {
-    agents: useSeedRows(data, useSeeds().agents) ?? [],
+    agents: useSeedRows(data, includeExamples ? seeds.agents : undefined) ?? [],
     isLoading,
     error,
     refresh: mutate,
@@ -216,7 +218,7 @@ export function usePinnedAgents() {
       // A write before the pins sync would send a partial list and drop pins.
       // Pins here are mostly automatic (opening a chat), so a refused one is
       // skipped quietly; the pin button is disabled meanwhile.
-      if (!canWritePins) return;
+      if (!canWritePins || isFixtureId(agent.id)) return;
       // Shown before the server agrees; `writePins` puts back the saved pins
       // after a failure, or callers keep reading a pin that never happened.
       const newPinned = shouldPin
@@ -319,7 +321,7 @@ export function usePinChatAgent() {
  * can disagree on step 3. Steps 1 and 2 answer in every ordinary case.
  */
 export function useActiveAgent(): MinimalAgent | undefined {
-  const { agents } = useAgents();
+  const { agents } = useAgents({ includeExamples: true });
   const { pinnedAgents } = usePinnedAgents();
   const settings = useSettings();
   const searchParams = useSearchParams();
