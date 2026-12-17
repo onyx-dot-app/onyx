@@ -15,6 +15,9 @@ from uuid import uuid4
 import pytest
 
 from onyx.db.models import User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.llm.models import ToolResult
 from onyx.server.features.search.api import search
 from onyx.server.features.search.models import SearchRequest
@@ -148,3 +151,38 @@ def test_search_failure_is_recorded_on_the_tool_span(
     assert error["message"] == "RuntimeError: search failed"
     assert "index unreachable" not in error["message"]
     assert error["data"] is None
+
+
+@pytest.mark.parametrize(
+    ("managed", "expected_code"),
+    [
+        (False, OnyxErrorCode.CREDENTIAL_INVALID),
+        (True, OnyxErrorCode.LLM_PROVIDER_ERROR),
+    ],
+)
+def test_search_provider_auth_error(
+    processor: CaptureProcessor,
+    user: MagicMock,
+    search_dependencies: MagicMock,
+    managed: bool,
+    expected_code: OnyxErrorCode,
+) -> None:
+    search_dependencies.llm.config.api_key = "managed" if managed else "customer"
+    search_dependencies.search.side_effect = ClassifiedLLMError(
+        client_error_msg="sensitive provider response",
+        error_code="AUTH_ERROR",
+        is_retryable=False,
+    )
+
+    with (
+        patch("onyx.server.usage_limits._ONYX_MANAGED_API_KEYS", {"managed"}),
+        pytest.raises(OnyxError) as exc,
+    ):
+        _run_search(user)
+
+    assert exc.value.error_code == expected_code
+    assert "sensitive provider response" not in exc.value.detail
+    assert ("API key" in exc.value.detail) == (not managed)
+    (tool_span,) = processor.ended_spans
+    assert tool_span.error is not None
+    assert tool_span.error["message"] == "ClassifiedLLMError: search failed"
