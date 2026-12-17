@@ -60,6 +60,8 @@ For self-hosted Onyx instances, build and host the widget yourself. The widget l
     - **Restrict to Specific Agents**: on, with only the widget's agent selected.
     - **Can Read Chat History**: off.
 
+    The key must also have access to the agent. Make the agent public, or share it with the widget's service account. If the agent's knowledge includes documents that only a group can read, add the key to that group. Every visitor can then read those documents through the widget.
+
     Set the widget's `agent-id` attribute to the ID of the agent that you selected. Without `agent-id`, the widget uses the default agent, and a key restricted to another agent refuses the chat.
 
     <Warning>

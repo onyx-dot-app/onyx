@@ -1292,13 +1292,16 @@ def construct_chat_tools(
             approval_mode=setup.approval_mode,
         )
         # A restricted API key's turn gets the agent's search tool and
-        # nothing else: none of the tools below, no sandbox and no hooks.
+        # nothing else: none of the tools below and no sandbox. The plugin
+        # hooks of the organization still run around the search.
         if setup.search_only:
-            return (
-                [tool for tool in tools if tool.name == INTERNAL_SEARCH_TOOL_NAME],
-                None,
-                None,
-            )
+            search_tools = [
+                tool for tool in tools if tool.name == INTERNAL_SEARCH_TOOL_NAME
+            ]
+            attach = _plugin_hook_attacher(user, None, setup.argument_headers)
+            if attach is not None:
+                attach(search_tools)
+            return search_tools, None, attach
         # The agent searches the apps that this chat does not load, and
         # offers them on a connect card.
         if setup.connector_tools:

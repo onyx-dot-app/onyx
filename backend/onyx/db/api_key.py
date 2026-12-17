@@ -84,6 +84,15 @@ class ApiKeyChatScope(BaseModel):
                 f"This API key cannot use agent {persona_id}.",
             )
 
+    def check_project(self, project_id: int | None) -> None:
+        """A project's files and instructions are knowledge outside the
+        key's agents, and every visitor of a shared key could read them."""
+        if self.is_restricted and project_id is not None:
+            raise OnyxError(
+                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+                "This API key cannot chat in a project.",
+            )
+
     def check_message_input(self, *, overrides_model: bool, has_mentions: bool) -> None:
         """Refuse what a restricted key's message cannot carry: another model,
         or mentions of skills or deep research."""
@@ -127,11 +136,15 @@ def history_private_service_account_ids() -> Select[tuple[uuid.UUID]]:
     )
 
 
-def require_api_key_persona(db_session: Session, user: User, persona_id: int) -> None:
-    """Refuse an agent that the key behind `user` may not chat with."""
+def require_api_key_session(
+    db_session: Session, user: User, persona_id: int, project_id: int | None
+) -> None:
+    """Refuse an agent or a project that the key behind `user` may not chat
+    with."""
     scope = fetch_api_key_chat_scope(db_session, user)
     if scope is not None:
         scope.check_persona(persona_id)
+        scope.check_project(project_id)
 
 
 def require_api_key_chat_history(db_session: Session, user: User) -> None:

@@ -466,13 +466,25 @@ def prepare_chat_turn(
             # The key behind a service account decides its agents, and
             # whether its chats may read what earlier chats left.
             key_scope = fetch_api_key_chat_scope(db_session, user)
-            if key_scope is not None:
-                key_scope.check_persona(chat_session.persona_id)
-                key_scope.check_message_input(
-                    overrides_model=bool(llm_overrides)
-                    or new_msg_req.llm_override is not None,
-                    has_mentions=bool(new_msg_req.mentions),
-                )
+            # The message's own values: the turn adds a saved model later.
+            overrides_model = (
+                bool(llm_overrides) or new_msg_req.llm_override is not None
+            )
+            has_mentions = bool(new_msg_req.mentions)
+
+            def check_key_scope() -> None:
+                if key_scope is not None:
+                    key_scope.check_persona(chat_session.persona_id)
+                    key_scope.check_project(chat_session.project_id)
+                    key_scope.check_message_input(
+                        overrides_model=overrides_model, has_mentions=has_mentions
+                    )
+
+            # A queued message is checked after the turn takes it from the
+            # queue: a refusal is then its error response, and the queue does
+            # not wait behind it.
+            if queued_turn is None:
+                check_key_scope()
             # A restricted key's turn is a basic chat with the agent's search
             # tool: the agent's model, no other tool, and no request headers.
             search_only = key_scope is not None and key_scope.is_restricted
@@ -639,6 +651,8 @@ def prepare_chat_turn(
                 # pauses the queue instead of retrying the turn.
                 if not has_global_permission(user, Permission.WRITE_CHAT):
                     raise OnyxError(OnyxErrorCode.INSUFFICIENT_PERMISSIONS)
+                # The key's scope can change too.
+                check_key_scope()
                 # Document-set access can end too; check the saved filters again.
                 filters = new_msg_req.internal_search_filters
                 require_document_set_access(

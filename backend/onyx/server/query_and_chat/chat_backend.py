@@ -2386,6 +2386,7 @@ def submit_pending_chat_message(
     key_scope = fetch_api_key_chat_scope(db_session, user)
     if key_scope is not None:
         key_scope.check_persona(chat_session.persona_id)
+        key_scope.check_project(chat_session.project_id)
         key_scope.check_message_input(
             overrides_model=body.llm_override is not None,
             has_mentions=bool(body.mentions) or body.deep_research,

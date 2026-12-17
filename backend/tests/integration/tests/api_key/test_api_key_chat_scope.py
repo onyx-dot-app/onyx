@@ -195,6 +195,63 @@ def test_restriction_applies_to_sessions_made_before_it(
     assert "cannot use agent" in refused.error.error
 
 
+def test_restricted_key_cannot_chat_in_a_project(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    mock_llm.conversation("chat", Reply(text="hi", required=False))
+    allowed = _agent(admin_user)
+    # A key with no group cannot make a project; one in the Basic group can.
+    basic_group = UserGroupManager.get_default(
+        user_performing_action=admin_user, name="Basic"
+    )
+    api_key = APIKeyManager.create(
+        user_performing_action=admin_user, group_ids=[basic_group.id]
+    )
+    # Before the restriction, the key's account makes a project and a chat in it.
+    project = client.post(
+        f"{API_SERVER_URL}/user/projects/create",
+        params={"name": "visitor files"},
+        headers=api_key.headers,
+    )
+    project.raise_for_status()
+    project_id = project.json()["id"]
+    created = client.post(
+        f"{API_SERVER_URL}/chat/create-chat-session",
+        json=ChatSessionCreationRequest(
+            persona_id=allowed.id, project_id=project_id
+        ).model_dump(),
+        headers=api_key.headers,
+    )
+    created.raise_for_status()
+    session_id = UUID(created.json()["chat_session_id"])
+
+    APIKeyManager.update(
+        api_key,
+        admin_user,
+        APIKeyArgs(
+            name=api_key.api_key_name,
+            restrict_personas=True,
+            allowed_persona_ids=[allowed.id],
+        ),
+    )
+
+    refused = _send(
+        api_key, SendMessageRequest(message="hello", chat_session_id=session_id)
+    )
+    assert refused.error is not None
+    assert "cannot chat in a project" in refused.error.error
+    refused_create = client.post(
+        f"{API_SERVER_URL}/chat/create-chat-session",
+        json=ChatSessionCreationRequest(
+            persona_id=allowed.id, project_id=project_id
+        ).model_dump(),
+        headers=api_key.headers,
+    )
+    assert refused_create.status_code == 403
+
+
 def test_update_without_the_settings_keeps_them(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
