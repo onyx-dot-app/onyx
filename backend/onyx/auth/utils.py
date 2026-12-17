@@ -1,8 +1,11 @@
 """Shared authentication utilities for bearer token extraction and validation."""
 
+import asyncio
+import math
 from collections.abc import Callable
 from urllib.parse import unquote
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import Request
 
 from onyx.auth.constants import (
@@ -14,6 +17,20 @@ from onyx.auth.constants import (
     MAX_BEARER_TOKEN_LENGTH,
     WORKSPACE_TOKEN_PREFIXES,
 )
+
+# Each lookup already owns a slot from its own budget. A second shared
+# limit would let a stalled shard block routing and healthy shards.
+_ALREADY_ADMITTED = CapacityLimiter(math.inf)
+
+
+async def run_auth_lookup[T](budget: CapacityLimiter, lookup: Callable[[], T]) -> T:
+    # A cancelled request cannot stop a synchronous checkout. Keep the slot
+    # until the worker actually finishes, including after a diagnostic timeout.
+    borrower = object()
+    await budget.acquire_on_behalf_of(borrower)
+    worker = asyncio.create_task(to_thread.run_sync(lookup, limiter=_ALREADY_ADMITTED))
+    worker.add_done_callback(lambda _: budget.release_on_behalf_of(borrower))
+    return await asyncio.shield(worker)
 
 
 def get_hashed_bearer_token_from_request(
@@ -33,6 +50,11 @@ def get_hashed_bearer_token_from_request(
     Returns:
         Hashed token if valid format, else None
     """
+    token = get_bearer_token_from_request(request, valid_prefixes, allow_non_bearer)
+    return hash_fn(token) if token is not None else None
+
+
+def _header_token(request: Request) -> tuple[str, bool] | None:
     auth_header = request.headers.get(
         API_KEY_HEADER_ALTERNATIVE_NAME
     ) or request.headers.get(API_KEY_HEADER_NAME)
@@ -40,22 +62,33 @@ def get_hashed_bearer_token_from_request(
     if not auth_header:
         return None
 
-    if auth_header.startswith(BEARER_PREFIX):
+    bearer = auth_header.startswith(BEARER_PREFIX)
+    if bearer:
         token = auth_header[len(BEARER_PREFIX) :].strip()
-    elif allow_non_bearer:
-        token = auth_header
     else:
-        return None
+        token = auth_header
 
     if len(token) > MAX_BEARER_TOKEN_LENGTH:
         return None
 
+    return token, bearer
+
+
+def get_bearer_token_from_request(
+    request: Request, valid_prefixes: list[str], allow_non_bearer: bool = False
+) -> str | None:
+    parsed = _header_token(request)
+    if parsed is None:
+        return None
+    token, bearer = parsed
+    if not bearer and not allow_non_bearer:
+        return None
     if valid_prefixes:
         valid = any(token.startswith(prefix) for prefix in valid_prefixes)
         if not valid:
             return None
 
-    return hash_fn(token)
+    return token
 
 
 def workspace_token_from_auth_header(request: Request) -> str | None:
@@ -65,22 +98,15 @@ def workspace_token_from_auth_header(request: Request) -> str | None:
     after "Bearer ", API keys also raw. None when the header holds no such
     token.
     """
-    auth_header = request.headers.get(
-        API_KEY_HEADER_ALTERNATIVE_NAME
-    ) or request.headers.get(API_KEY_HEADER_NAME)
-    if not auth_header:
+    parsed = _header_token(request)
+    if parsed is None:
         return None
-
-    if auth_header.startswith(BEARER_PREFIX):
-        token = auth_header[len(BEARER_PREFIX) :].strip()
-        prefixes = WORKSPACE_TOKEN_PREFIXES
-    else:
-        token = auth_header
-        prefixes = [API_KEY_PREFIX, DEPRECATED_API_KEY_PREFIX]
-
-    if len(token) > MAX_BEARER_TOKEN_LENGTH:
-        return None
-
+    token, bearer = parsed
+    prefixes = (
+        WORKSPACE_TOKEN_PREFIXES
+        if bearer
+        else [API_KEY_PREFIX, DEPRECATED_API_KEY_PREFIX]
+    )
     for prefix in prefixes:
         if token.startswith(prefix):
             return token[len(prefix) :]

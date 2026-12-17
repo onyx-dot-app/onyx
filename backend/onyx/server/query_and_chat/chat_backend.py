@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
 from onyx.agents.models import MessageDelivery, RunFailureKind, RunStatus
-from onyx.auth.api_key import get_hashed_api_key_from_request
+from onyx.auth.api_key import get_api_key_from_request
 from onyx.auth.pat import get_hashed_pat_from_request
 from onyx.auth.permissions import (
     has_explicit_permission,
@@ -1129,7 +1129,7 @@ def handle_send_chat_message(
     # Override origin to API when authenticated via API key, PAT or OAuth
     # token to prevent clients from polluting telemetry data
     if (
-        get_hashed_api_key_from_request(request)
+        get_api_key_from_request(request)
         or get_hashed_pat_from_request(request)
         or mcp_oauth_client
     ):

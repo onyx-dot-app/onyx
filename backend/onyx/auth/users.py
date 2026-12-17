@@ -2805,7 +2805,7 @@ async def _resolve_optional_user(
                     pat.pat_name,
                     pat.pat_display,
                 )
-        elif hashed_api_key := get_hashed_api_key_from_request(request):
+        elif hashed_api_key := await get_hashed_api_key_from_request(request):
             api_key = await fetch_api_key_auth_result(hashed_api_key, async_db_session)
             # Deactivating a service account revokes its key, as for PATs.
             if api_key is not None and api_key.user.is_active:

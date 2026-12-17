@@ -3,7 +3,7 @@
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
-from onyx.auth.api_key import get_hashed_api_key_from_request
+from onyx.auth.api_key import get_api_key_from_request
 from onyx.auth.pat import get_hashed_pat_from_request
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.usage import UsageType
@@ -31,7 +31,7 @@ def check_api_key_usage(
     if not is_usage_limits_enabled():
         return
 
-    is_api_key_request = get_hashed_api_key_from_request(request) is not None
+    is_api_key_request = get_api_key_from_request(request) is not None
     is_pat_request = get_hashed_pat_from_request(request) is not None
 
     if not is_api_key_request and not is_pat_request:

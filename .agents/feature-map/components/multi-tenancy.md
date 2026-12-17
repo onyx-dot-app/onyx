@@ -78,11 +78,11 @@ handler -> db/engine/sql_engine.py:get_session
   -> connection with schema_translate_map={None: tenant_id}
 ```
 
-Every source is signed or server-issued, so a caller cannot forge a tenant
-ID. A valid anonymous-user cookie takes precedence over the session token, so
-a browser that holds both goes to the cookie's tenant. A tenant read from a token only selects the schema.
-The credential lookup then runs in that schema, so a forged prefix fails
-authentication. Paths in `TENANT_RESOLUTION_SKIP_PATHS`, such as health checks
+A workspace token selects a schema for credential verification. The middleware
+limits concurrent schema checks because it has only a token prefix at this
+point. The credential lookup in an existing schema authenticates
+the caller. A signed anonymous cookie takes precedence over a Redis session.
+Paths in `TENANT_RESOLUTION_SKIP_PATHS`, such as health checks
 and the OAuth-provider protocol routes, get the default schema.
 The tenant middleware is pure ASGI, so the tenant holds until a streamed body
 and its background task end ([[streaming-protocol#pure-asgi-middleware]]).
