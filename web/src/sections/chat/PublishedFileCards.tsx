@@ -101,9 +101,9 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
         )}
       </previewModal.Provider>
       {/* A grid of tiles 4px apart: two on a line, one in a column too narrow
-          for two. It moves back 12px, so the file icons line up with the
-          step icons. */}
-      <div className="-ms-3 w-[calc(100%+0.75rem)]">
+          for two. It steps out 12px on each side to the card rail, so the
+          file icons line up with the step icons. */}
+      <div className="-mx-3 w-[calc(100%+1.5rem)]">
         <CardGrid columns="one-to-two-compact" gap={1}>
           {files
             .filter((file) => !listedOnly.has(file.file_id))
