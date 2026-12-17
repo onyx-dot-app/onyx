@@ -199,8 +199,9 @@ beforeEach(() => {
 
 test.each([true, false])(
   "a single-model failure survives refetch and reload (structured: %s)",
-  (structured) => {
+  async (structured) => {
     const view = render(<ChatUI {...props} />);
+    await act(async () => {});
     expect(screen.getAllByText("Provider declined the request")).toHaveLength(
       1
     );
@@ -227,6 +228,7 @@ test.each([true, false])(
       ).not.toBeInTheDocument();
     view.unmount();
     render(<ChatUI {...props} />);
+    await act(async () => {});
     expect(screen.getAllByText("Provider declined the request")).toHaveLength(
       1
     );
@@ -262,7 +264,7 @@ test("multi-model panels render a failed response once with its partial output",
   expect(screen.getAllByText("Partial answer")).toHaveLength(2);
 });
 
-test("an earlier response error remains visible after another question", () => {
+test("an earlier response error remains visible after another question", async () => {
   useChatSessionStore.getState().updateSessionData("session", {
     messageTree: new Map([
       [1, question],
@@ -281,14 +283,16 @@ test("an earlier response error remains visible after another question", () => {
     ]),
   });
   render(<ChatUI {...props} />);
+  await act(async () => {});
   expect(screen.getByText("Provider declined the request")).toBeInTheDocument();
 });
 
-test("a session-load failure is visible alongside an existing response error", () => {
+test("a session-load failure is visible alongside an existing response error", async () => {
   useChatSessionStore
     .getState()
     .setUncaughtError("session", { error: "Could not load this session" });
   render(<ChatUI {...props} />);
+  await act(async () => {});
   expect(screen.getByText("Provider declined the request")).toBeInTheDocument();
   expect(screen.getByText("Could not load this session")).toBeInTheDocument();
 });
@@ -359,12 +363,13 @@ test("a failed response keeps partial text and ends search activity", async () =
   });
 });
 
-test("readiness errors do not offer regeneration before input is available", () => {
+test("readiness errors do not offer regeneration before input is available", async () => {
   useChatSessionStore.getState().updateSessionData("session", {
     chatState: "unconfirmed",
     uncaughtError: { error: "Could not confirm readiness" },
   });
   render(<ChatUI {...props} />);
+  await act(async () => {});
   expect(
     screen.queryByRole("button", { name: /regenerate|retry/i })
   ).not.toBeInTheDocument();
@@ -427,6 +432,7 @@ test.each([false, true])(
       .getState()
       .updateSessionMessageTree("session", restored);
     const view = render(<ChatUI {...props} />);
+    await act(async () => {});
     expect(
       screen.queryByText("Sent during this response")
     ).not.toBeInTheDocument();
@@ -444,6 +450,7 @@ test.each([false, true])(
     expect(screen.getAllByText("Use the latest report")).toHaveLength(1);
     view.unmount();
     render(<ChatUI {...props} />);
+    await act(async () => {});
     expect(screen.getAllByText("Use the latest report")).toHaveLength(1);
   }
 );
@@ -859,8 +866,9 @@ test("a regeneration under a multi-model turn shows as another panel", async () 
   expect(screen.getByText("Regenerated answer")).toBeVisible();
 });
 
-test("a sent message offers Edit only while the chat is idle", () => {
+test("a sent message offers Edit only while the chat is idle", async () => {
   render(<ChatUI {...props} onEditMessage={jest.fn()} />);
+  await act(async () => {});
   expect(screen.getByTestId("HumanMessage/edit-button")).toBeInTheDocument();
 
   act(() =>
