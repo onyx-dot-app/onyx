@@ -29,7 +29,6 @@ from onyx.auth.permissions import (
     require_permission,
     token_allows,
 )
-from onyx.auth.users import current_chat_accessible_user
 from onyx.background.task_utils import enqueue_user_file_deletes
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
@@ -102,6 +101,7 @@ from onyx.db.access import (
     user_can_read_chat_session,
 )
 from onyx.db.action_approval import get_chat_action_approval_for_user
+from onyx.db.api_key import fetch_api_key_chat_scope, require_api_key_chat_history
 from onyx.db.approval_request import (
     approval_scope,
     approvals_version,
@@ -367,6 +367,7 @@ def get_user_chat_sessions(
     page_size: int = Query(default=50, ge=1, le=100),
     before: str | None = Query(default=None),
 ) -> ChatSessionsResponse:
+    require_api_key_chat_history(db_session, user)
     user_id = user.id
 
     try:
@@ -1316,7 +1317,9 @@ def set_preferred_response_endpoint(
 )
 def create_chat_feedback(
     feedback: ChatFeedbackRequest,
-    user: User = Depends(current_chat_accessible_user),
+    user: User = Depends(
+        require_permission(Permission.WRITE_CHAT, allow_anonymous=True)
+    ),
     db_session: Session = Depends(get_session),
 ) -> None:
     user_id = user.id
@@ -1337,7 +1340,9 @@ def create_chat_feedback(
 )
 def remove_chat_feedback(
     chat_message_id: int,
-    user: User = Depends(current_chat_accessible_user),
+    user: User = Depends(
+        require_permission(Permission.WRITE_CHAT, allow_anonymous=True)
+    ),
     db_session: Session = Depends(get_session),
 ) -> None:
     user_id = user.id
@@ -1710,6 +1715,7 @@ def search_chats(
     Search for chat sessions based on the provided query.
     If no query is provided, returns recent chat sessions.
     """
+    require_api_key_chat_history(db_session, user)
 
     # Use the enhanced database function for chat search
     chat_sessions, has_more = search_chat_sessions(
@@ -2376,6 +2382,15 @@ def submit_pending_chat_message(
 ) -> PendingChatMessage:
     """Submit text for the next step, normal completion, or interruption."""
     chat_session = get_human_input_session(db_session, session_id, user)
+    # A running response takes a sent message without a new turn's checks.
+    key_scope = fetch_api_key_chat_scope(db_session, user)
+    if key_scope is not None:
+        key_scope.check_persona(chat_session.persona_id)
+        key_scope.check_project(chat_session.project_id)
+        key_scope.check_message_input(
+            overrides_model=body.llm_override is not None,
+            has_mentions=bool(body.mentions) or body.deep_research,
+        )
     _reject_while_user_input_waits(db_session, session_id)
     cache = get_cache_backend()
     pending = submit_human_message__no_commit(

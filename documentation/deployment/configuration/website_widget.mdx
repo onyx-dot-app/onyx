@@ -27,6 +27,7 @@ For Onyx Cloud users, the widget is served from Onyx's CDN. Add the following to
 <onyx-chat-widget
   backend-url="https://cloud.onyx.app/api"
   api-key="your_api_key_here"
+  agent-id="42"
   mode="launcher"
 >
 </onyx-chat-widget>
@@ -53,8 +54,18 @@ For self-hosted Onyx instances, build and host the widget yourself. The widget l
       alt="Creating a widget service account API key in the Onyx admin panel"
     />
 
+    Set these options on the key:
+
+    - **Groups**: none. A key in no group can only chat.
+    - **Restrict to Specific Agents**: on, with only the widget's agent selected.
+    - **Can Read Chat History**: off.
+
+    The key must also have access to the agent. Make the agent public, or share it with the widget's service account. If the agent's knowledge includes documents that only a group can read, add the key to that group. Every visitor can then read those documents through the widget.
+
+    Set the widget's `agent-id` attribute to the ID of the agent that you selected. Without `agent-id`, the widget uses the default agent, and a key restricted to another agent refuses the chat.
+
     <Warning>
-      Create a **limited-scope API key** with only chat permissions. Never use admin or full-access keys since the API key will be visible in client-side code.
+      Every visitor can read the API key in the page. See [API Key Security](#api-key-security) before you publish the page.
     </Warning>
   </Step>
   <Step title="Configure environment (optional)">
@@ -96,6 +107,7 @@ After deployment, provide customers with the embed code:
 <onyx-chat-widget
   backend-url="https://your-backend.com"
   api-key="customer_api_key"
+  agent-id="42"
   agent-name="Support"
   logo="https://path-to-your-logo.com/"
 >
@@ -133,7 +145,7 @@ HTML attributes take priority over values baked into a self-hosted build.
 
 | Attribute | Type | Default | Description |
 | --- | --- | --- | --- |
-| `agent-id` | number | `undefined` | ID of the Agent the widget chats with |
+| `agent-id` | number | `undefined` | ID of the Agent the widget chats with. Without it, the widget uses the default agent. A key restricted to agents needs one of its agents here. |
 | `agent-name` | string | `"Assistant"` | Display name in header |
 | `logo` | string | Onyx logo | URL to custom logo image |
 | `primary-color` | string | `#1c1c1c` | Primary brand color (buttons, accents) |
@@ -151,6 +163,7 @@ HTML attributes take priority over values baked into a self-hosted build.
 <onyx-chat-widget
   backend-url="https://cloud.onyx.app/api"
   api-key="on_abc123"
+  agent-id="42"
   include-citations
 >
 </onyx-chat-widget>
@@ -168,7 +181,7 @@ The widget runs in the browser, so the visitor can read any credential in the pa
 
 ### API key
 
-All visitors share one service account. Use a limited-scope API key (see below). This mode works on Onyx Cloud and on self-hosted Onyx.
+All visitors share one service account. Restrict the key to the widget's agent and turn its chat history off (see [API Key Security](#api-key-security)). This mode works on Onyx Cloud and on self-hosted Onyx.
 
 ### Widget proxy
 
@@ -275,12 +288,18 @@ The widget calls `headersProvider` before every request. Return an object, or a 
 ## API Key Security
 
 <Warning>
-  The widget's API key is exposed in client-side code. Always create a dedicated API key with:
-
-  - **Limited permissions** - Only chat access, no admin features
-  - **Rate limiting** - Prevent abuse from malicious actors
-  - **Monitoring** - Track usage and detect anomalies
+  The widget's API key is in the page, so every visitor can read it and call the Onyx API with it. Anything the key can do, a visitor can do.
 </Warning>
+
+Create a dedicated API key for the widget, and set it up as follows:
+
+- **No groups.** A key in no group can chat, and it cannot search, change settings or use admin features.
+- **Restrict to Specific Agents.** Select only the widget's agent. The key then can chat only with that agent. Its chats use the agent's model, and the only tool they get is the agent's internal search. The key reaches only the chat API, whatever its groups.
+- **Turn chat history off.** All visitors share the key's user, so with chat history on, any visitor can list and read every other visitor's chats. With it off, the key cannot list or search chats, and its chats do not use memories. The widget still reloads a visitor's own chat by its ID. The setting does not block reading a chat by its ID, so a visitor who gets another visitor's chat ID can read that chat. Chat IDs are random and cannot be guessed.
+- **Give the widget's agent only public knowledge.** The agent's search finds every document that the agent's document sets hold and that the key's user can see. Do not give the agent the **Open URL** action: it opens any indexed document by its URL.
+- **Set a spending limit**, so a visitor who sends many messages cannot run up a large bill. The workspace **Shared Budget** covers all users, groups and API keys together; it is not set for one key. See [Spending Limits](/admins/advanced_configs/spending_limits), which requires an Enterprise plan.
+
+For a separate user per visitor, with that visitor's own chat history and document access, use the [`tokenProvider`](#authentication) mode.
 
 ## Browser Support
 

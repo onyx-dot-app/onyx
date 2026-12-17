@@ -312,7 +312,12 @@ panel picks up the new session when the user returns.
    can read the page.** The API key sits in an HTML attribute, or, for a
    self-hosted build, in the bundle (`widget/vite.config.ts` `define`). The
    widget keeps it in memory and never writes it to `sessionStorage`. Keep it
-   that way, and tell integrators to use a scoped key.
+   that way, and tell integrators to use a key with no groups, restricted to
+   the widget's agent and with chat history off
+   ([[auth-and-identity]] "API key chat scope"). With chat history off, the
+   key cannot list chats, but the widget still reloads its own chat by the ID
+   in `sessionStorage` (`get-chat-session`, `status`, `resume-stream`). Keep
+   the reload on those by-ID routes.
 6. `widget-transcript-scoped-by-identity` **The stored widget transcript is
    scoped by credential identity.**
    `widget/src/config/config.ts:deriveCredentialIdentity` uses the JWT `sub` or

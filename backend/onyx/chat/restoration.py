@@ -118,6 +118,7 @@ def restore_chat_agent(
     chat_session_id: UUID | None = None,
     connections: ChatConnections | None = None,
     has_unread_agent_result: Callable[[int], bool] | None = None,
+    with_subagents: bool = True,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -134,7 +135,8 @@ def restore_chat_agent(
     had them, in the saved time zone of the turn.
     `on_root_restored` receives the feature of a restored root before its
     agent is built. `chat_skills`: the user's skills that this turn loaded,
-    for the skills catalog.
+    for the skills catalog. Without `with_subagents`, the agent cannot start
+    agents, whatever its saved step declared.
 
     The agent gets the tool shapes of `llm`, the model that continues the
     run, as its restored children and sandbox tools do. A saved call of
@@ -180,10 +182,13 @@ def restore_chat_agent(
         reminders_enabled=state.reminders_enabled,
         renders_diagrams=state.renders_diagrams,
         create_subagent=subagent_factory(depth + 1)
-        if depth > 0
-        or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
+        if with_subagents
+        and (
+            depth > 0
+            or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
+        )
         else None,
-        agent_types=agent_types(depth + 1),
+        agent_types=agent_types(depth + 1) if with_subagents else (),
         definition=definition,
         can_spawn=depth < MAX_CHILD_DEPTH,
         question_tool=partial(question_tool, int(snapshot.run_id))

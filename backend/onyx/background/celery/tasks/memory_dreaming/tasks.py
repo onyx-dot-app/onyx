@@ -9,6 +9,7 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
+from onyx.db.api_key import fetch_api_key_chat_scope
 from onyx.db.chat_search import users_with_recent_chats
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ModelRole
@@ -52,6 +53,11 @@ def run_user_dream(tenant_id: str, user_id: UUID, now: datetime) -> None:
             return
         # The user can turn the memory tool off after the dream was queued.
         if not fetch_user_preferences(user, db_session).enable_memory_tool:
+            return
+        # An admin can turn off an API key's chat history after the dream was
+        # queued.
+        key_scope = fetch_api_key_chat_scope(db_session, user)
+        if key_scope is not None and key_scope.keeps_history_private:
             return
         try:
             # The admin's dreaming model, else the chat model.

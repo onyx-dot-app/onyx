@@ -84,8 +84,30 @@ OAuth-provider bearer (onyx_oat_ prefix)    -> that grant's user; never falls ba
 session cookie or mobile bearer             -> fastapi-users strategy (AUTH_BACKEND)
 JWT bearer (if a JWT public key URL is set) -> _check_for_saml_and_jwt
 PAT (USER type only)                        -> its owner; request.state.token_scopes = pat.scopes
-API key                                     -> its SERVICE_ACCOUNT user, only if that user is active
+API key                                     -> its SERVICE_ACCOUNT user, only if that user is active;
+                                               a key with restrict_personas gets token_scopes = [write:chat]
 ```
+
+**API key chat scope.** `ApiKey.restrict_personas` with `api_key__persona`
+holds a key to a list of agents, and `ApiKey.can_read_chat_history` decides
+whether it can list and search its chats (`db/api_key.py:ApiKeyChatScope`).
+Each key has its own service account, so code that has only the user looks
+the scope up with `fetch_api_key_chat_scope`. `prepare_chat_turn` refuses an
+agent outside the list or a session in a project, also on a session made
+before the restriction; a queued message is checked after the turn takes it
+from the queue, so the refusal is its error response. A restricted key's turn
+is `ChatTurnSetup.search_only`: the agent's model, its internal search tool
+with the organization's plugin hooks, and nothing else
+(`chat/execution.py:construct_chat_tools`).
+Its request `tool_options` are dropped, so request search filters cannot widen
+the agent's knowledge. Restored agents of the turn get no agent, question or
+scheduled task tools (`bind_run_store`, `build_chat_agent`). The
+pending-messages route runs the same `ApiKeyChatScope` checks as a turn; a new
+path that takes chat input must too. A key that keeps its history private
+(`keeps_history_private`: restricted, or no chat history) gets no memories or
+past-chat tools, `/me` shows it no memories, and the memory job skips its chats
+(`users_with_recent_chats`, and again in `run_user_dream`). Only `can_read_chat_history` off makes
+`get-user-chat-sessions` and `/chat/search` refuse it.
 
 Each branch sets `request.state.usage_credential`, which usage limits and audit
 read. `optional_user` then commits its read transaction, so a streamed chat

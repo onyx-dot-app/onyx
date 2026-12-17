@@ -1,11 +1,8 @@
-import type {
-  APIKeyArgs,
-  APIKey,
-} from "@/views/admin/ServiceAccountsPage/types";
+import type { ApiKeyArgs, ApiKeyDescriptor } from "@onyx-ai/shared/api";
 
 const API_KEY_URL = "/api/admin/api-key";
 
-export async function createApiKey(args: APIKeyArgs): Promise<Response> {
+export async function createApiKey(args: ApiKeyArgs): Promise<Response> {
   return fetch(API_KEY_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -13,7 +10,9 @@ export async function createApiKey(args: APIKeyArgs): Promise<Response> {
   });
 }
 
-export async function regenerateApiKey(apiKey: APIKey): Promise<Response> {
+export async function regenerateApiKey(
+  apiKey: ApiKeyDescriptor
+): Promise<Response> {
   return fetch(`${API_KEY_URL}/${apiKey.api_key_id}/regenerate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -22,7 +21,7 @@ export async function regenerateApiKey(apiKey: APIKey): Promise<Response> {
 
 export async function updateApiKey(
   apiKeyId: number,
-  args: APIKeyArgs
+  args: ApiKeyArgs
 ): Promise<Response> {
   return fetch(`${API_KEY_URL}/${apiKeyId}`, {
     method: "PATCH",

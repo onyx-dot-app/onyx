@@ -24,6 +24,10 @@ class ApiKeyDescriptor(BaseModel):
     api_key: str | None = None  # only present on initial creation
     api_key_name: str | None = None
     groups: list[UserGroupInfo]
+    # When true, the key can chat only with `allowed_persona_ids`.
+    restrict_personas: bool = False
+    allowed_persona_ids: list[int] = []
+    can_read_chat_history: bool = True
 
     user_id: uuid.UUID
 

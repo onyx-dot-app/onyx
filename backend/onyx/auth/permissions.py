@@ -59,8 +59,10 @@ IMPLIED_PERMISSIONS: dict[str, set[str]] = {
         Permission.READ_AGENTS.value,
         Permission.READ_USERS.value,
     },
+    # The key form picks the agents that a key may chat with.
     Permission.MANAGE_SERVICE_ACCOUNT_API_KEYS.value: {
         Permission.READ_USER_GROUPS.value,
+        Permission.READ_AGENTS.value,
     },
     Permission.MANAGE_ACTIONS.value: {
         Permission.READ_USER_GROUPS.value,

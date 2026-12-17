@@ -210,6 +210,7 @@ def _definitions(
     # The client renders the visualizer tools' widgets.
     setup.renders_rich_answers = True
     setup.search_past_chats = True
+    setup.search_only = False
     setup.chat_skills = chat.skills
     setup.skill_authoring = True
     setup.sandbox_tools = sandbox

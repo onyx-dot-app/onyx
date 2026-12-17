@@ -21,6 +21,7 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload
 from sqlalchemy.sql.expression import ColumnClause
 
 from onyx.configs.constants import ANONYMOUS_USER_UUID, MessageType
+from onyx.db.api_key import history_private_service_account_ids
 from onyx.db.chat import (
     branch_message_ids,
     content_persisting_sessions_filter,
@@ -448,7 +449,8 @@ def recent_chat_messages(
 
 def users_with_recent_chats(since: datetime, db_session: Session) -> list[UUID]:
     """Signed-in users who sent a message in one of their own chats since
-    `since` and let the memory tool write memory."""
+    `since` and let the memory tool write memory. A service account whose key
+    keeps its chats private is not one."""
     stmt = (
         select(ChatSession.user_id)
         .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
@@ -456,6 +458,8 @@ def users_with_recent_chats(since: datetime, db_session: Session) -> list[UUID]:
         .where(*_searchable_sessions(None, include_deleted=False))
         .where(ChatSession.user_id.is_not(None))
         .where(ChatSession.user_id != UUID(ANONYMOUS_USER_UUID))
+        # A key that keeps its chats private writes no memory from them.
+        .where(ChatSession.user_id.not_in(history_private_service_account_ids()))
         .where(ChatMessage.message_type == MessageType.USER)
         .where(ChatMessage.time_sent >= since)
         # A user with no preferences row has the default: the tool is on.

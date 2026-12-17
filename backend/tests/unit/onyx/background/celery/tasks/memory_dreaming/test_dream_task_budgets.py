@@ -8,6 +8,7 @@ import pytest
 
 from onyx.background.celery.tasks.memory_dreaming import tasks
 from onyx.background.periodic_poller import _build_periodic_tasks
+from onyx.db.api_key import ApiKeyChatScope
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
@@ -107,6 +108,32 @@ def test_a_user_who_turned_off_the_memory_tool_after_queueing_is_not_dreamed(
         tenant_id="public", user_id=str(uuid4()), now="2026-12-07T00:00:00+00:00"
     )
     dream.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("allowed_persona_ids", "can_read_chat_history", "dreamed"),
+    [(None, True, True), (None, False, False), ([1], True, False)],
+)
+def test_a_key_whose_history_became_private_after_queueing_is_not_dreamed(
+    dream: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    allowed_persona_ids: list[int] | None,
+    can_read_chat_history: bool,
+    dreamed: bool,
+) -> None:
+    monkeypatch.setattr(
+        f"{MODULE}.fetch_api_key_chat_scope",
+        MagicMock(
+            return_value=ApiKeyChatScope(
+                allowed_persona_ids=allowed_persona_ids,
+                can_read_chat_history=can_read_chat_history,
+            )
+        ),
+    )
+    tasks.dream_user_memory_task(
+        tenant_id="public", user_id=str(uuid4()), now="2026-12-07T00:00:00+00:00"
+    )
+    assert dream.called == dreamed
 
 
 def test_lite_runs_each_dream_without_celery(

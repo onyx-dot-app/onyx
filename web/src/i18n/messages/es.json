@@ -7620,6 +7620,25 @@
           "unexpectedError": "Ocurrió un error inesperado.",
           "updateFailed": "Error al actualizar la cuenta de servicio: {detail}",
           "updated": "¡Cuenta de servicio actualizada correctamente!"
+        },
+        "publicKeyHint": "Una clave en HTML público, como un widget de sitio web, debe permitir solo el agente del widget y desactivar el historial de chats.",
+        "agents": {
+          "restrict": {
+            "title": "Restringir a agentes específicos",
+            "description": "La clave solo puede chatear con los agentes que elijas. Sus chats usan solo la herramienta de búsqueda del agente."
+          },
+          "select": {
+            "title": "Agentes permitidos",
+            "placeholder": "Elige agentes",
+            "loading": "Cargando agentes…",
+            "loadError": "Los agentes no se cargaron.",
+            "retry": "Reintentar"
+          },
+          "required": "Elige al menos un agente"
+        },
+        "chatHistory": {
+          "title": "Puede leer el historial de chats",
+          "description": "Si está desactivado, la clave no puede listar ni buscar sus chats. Aún puede abrir un chat por su ID."
         }
       },
       "keyModal": {
@@ -7688,7 +7707,11 @@
           "tooltip": "Más"
         },
         "name": {
-          "unnamed": "Sin nombre"
+          "unnamed": "Sin nombre",
+          "restrictedBadge": {
+            "label": "Restringida",
+            "tooltip": "Esta clave solo puede chatear con agentes específicos."
+          }
         },
         "regenerateButton": {
           "tooltip": "Regenerar"

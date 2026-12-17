@@ -289,6 +289,7 @@ def test_every_signed_in_code_mode_chat_has_the_skill_tools(
     description. An anonymous user never has skills."""
     user = User(id=UUID(ANONYMOUS_USER_UUID) if anonymous else uuid4())
     setup = MagicMock()
+    setup.search_only = False
     setup.responses[0].llm.config.tool_family = ToolFamily.OPENAI
     setup.chat_skills = []
     setup.skill_authoring = False
@@ -334,6 +335,7 @@ def test_a_run_lists_plugin_management_only_with_the_plugin_search(
     )
     skills = [_skill("notes"), plugin_management]
     setup = MagicMock()
+    setup.search_only = False
     setup.responses[0].llm.config.tool_family = family
     setup.chat_skills = skills
     setup.connector_tools = connector_tools

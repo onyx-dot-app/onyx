@@ -1228,6 +1228,9 @@ class ChatTurnSetup(BaseModel):
     use_memories: bool
     enable_memory_tool: bool
     search_past_chats: bool
+    # A restricted API key's turn: its agents get only the agent's search
+    # tool and start no subagents.
+    search_only: bool = False
     # The user's chat skills when the turn starts, with the built-ins for the
     # connector functions of the selected models' families. Each agent's
     # catalog lists those of its model's family; the skill tools read the
