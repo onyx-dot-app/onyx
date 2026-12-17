@@ -227,7 +227,9 @@ export default function ChatShell({
         height="auto"
         gap={0}
         className={cn(
-          "row-start-1 col-start-1 min-h-0 overflow-hidden relative *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
+          // As the chat's cell: in a chat this cell is empty, and it lies
+          // over the messages.
+          "row-start-1 col-start-1 min-h-0 overflow-hidden relative pointer-events-none *:pointer-events-auto *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
           flexLayout && "grow shrink-0 basis-auto"
         )}
       >
