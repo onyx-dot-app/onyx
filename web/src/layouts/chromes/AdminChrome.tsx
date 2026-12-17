@@ -1,6 +1,6 @@
 "use client";
 
-import { IconLoader, PageLoader } from "@opal/loaders";
+import { IconLoader } from "@opal/loaders";
 import AdminSidebar from "@/sections/sidebar/AdminSidebar";
 import type { Route } from "next";
 import { useEffect, useState } from "react";
@@ -33,6 +33,7 @@ import ChromeHeaderEnd, {
   useHasChromeHeaderEnd,
 } from "@/layouts/chromes/ChromeHeaderEnd";
 import { useTranslations } from "next-intl";
+import { AdminChromeLoader } from "@/layouts/chromes/AdminChromeLoader";
 import { AdminTopBarSlotContext } from "@/layouts/chromes/AdminTopBarSlot";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
@@ -163,7 +164,7 @@ export default function AdminChrome({
         )}
         <AdminTopBarSlotContext.Provider value={isMobile ? topBarSlot : null}>
           <RootLayout.MainContent>
-            <PendingRoute base={base} loader={<PageLoader />}>
+            <PendingRoute base={base} loader={<AdminChromeLoader />}>
               <PlaygroundReadOnlyRegion>
                 <PlaygroundRestrictedPage featureKey={rendered?.featureKey}>
                   {content}

@@ -485,7 +485,7 @@ export default function BillingPage() {
   };
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={isLoading || view === null}>
       <SettingsLayouts.Header
         icon={viewConfig.icon}
         title={viewConfig.title}
