@@ -8753,7 +8753,8 @@ export interface paths {
         };
         /**
          * List Custom Skill Versions
-         * @description Every version, newest first.
+         * @description The versions the user may read, newest first: every version for an
+         *     editor; for anyone else, the version they run and the earlier ones.
          */
         get: operations["list_custom_skill_versions"];
         put?: never;
@@ -8853,8 +8854,7 @@ export interface paths {
         };
         /**
          * Download Custom Skill Version
-         * @description The stored ZIP of one version, for the owners and editors who see its
-         *     versions.
+         * @description The stored ZIP of one version, for anyone who can view the skill.
          */
         get: operations["download_custom_skill_version"];
         put?: never;
@@ -25280,6 +25280,8 @@ export interface components {
             created_by_email: string | null;
             /** Is Current */
             is_current: boolean;
+            /** User Runs */
+            user_runs: boolean;
             /**
              * Review Status
              * @enum {string}

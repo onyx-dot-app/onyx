@@ -1,5 +1,6 @@
 """Version list, preview, download and restore of custom skills."""
 
+from collections.abc import Generator
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -125,11 +126,19 @@ def test_restore_of_the_current_content_adds_no_version(owner: DATestUser) -> No
     assert SkillManager.list_versions(skill.id, owner) == history
 
 
-def test_viewers_read_every_version_but_cannot_change_it(
+@pytest.fixture
+def open_publishing_after(admin_user: DATestUser) -> Generator[None, None, None]:
+    yield
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+
+
+@pytest.mark.usefixtures("open_publishing_after")
+def test_viewers_read_their_version_and_earlier_ones_but_cannot_change_them(
     owner: DATestUser, admin_user: DATestUser
 ) -> None:
     """A Can use share runs the current version; an organization member, who
-    sees the skill only because it is published, runs the published one."""
+    sees the skill only because it is published, runs the published one.
+    Neither reads a newer version or one that waits for review."""
     SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
     shared_viewer = UserManager.create(name=f"versions_viewer_{uuid4().hex[:8]}")
     org_member = UserManager.create(name=f"versions_member_{uuid4().hex[:8]}")
@@ -151,37 +160,62 @@ def test_viewers_read_every_version_but_cannot_change_it(
         ],
     )
     SkillManager.publish(skill.id, owner)
+    SkillManager.patch_custom(skill, owner, SkillPatchRequest(description="Two"))
+    SkillManager.set_publishing(PluginPublishingPolicy.REQUIRES_REVIEW, admin_user)
+    SkillManager.publish(skill.id, owner)
     SkillManager.patch_custom(
         skill,
         owner,
         SkillPatchRequest(
-            description="Version two", instructions_markdown="Second instructions"
+            description="Version three", instructions_markdown="Third instructions"
         ),
     )
     owner_history = SkillManager.list_versions(skill.id, owner)
-    draft, published = owner_history
+    current, pending, published = owner_history
+    assert [version.review_status for version in owner_history] == [
+        "draft",
+        "pending",
+        "published",
+    ]
+    assert [version.user_runs for version in owner_history] == [True, False, False]
 
-    for viewer, runs in ((shared_viewer, draft), (org_member, published)):
+    for viewer, readable, hidden in (
+        (shared_viewer, [current, published], [pending]),
+        (org_member, [published], [current, pending]),
+    ):
+        runs = readable[0]
         history = SkillManager.list_versions(skill.id, viewer)
-        assert [version.id for version in history] == [draft.id, published.id]
-        assert [version.review_status for version in history] == [
-            "draft",
-            "published",
+        assert [version.id for version in history] == [
+            version.id for version in readable
         ]
         assert [version.user_runs for version in history] == [
             version.id == runs.id for version in history
         ]
-        assert SkillManager.preview_version(
-            skill.id, published.id, viewer
-        ).description == ("Version one")
+        assert (
+            SkillManager.preview_version(skill.id, published.id, viewer).description
+            == "Version one"
+        )
         file = SkillManager.version_get(
             skill.id, published.id, "file", viewer, params={"path": "reference.txt"}
         )
         file.raise_for_status()
         assert file.json()["text"] == "first attachment"
-        with SkillManager.download_version(skill.id, draft.id, viewer) as bundle:
+        with SkillManager.download_version(skill.id, runs.id, viewer) as bundle:
             assert sorted(bundle.namelist()) == ["SKILL.md", "reference.txt"]
-            assert "Second instructions" in bundle.read("SKILL.md").decode()
+
+        for version in hidden:
+            for response in (
+                client.get(
+                    f"{API_SERVER_URL}/plugins/{skill.id}/versions/{version.id}",
+                    headers=viewer.headers,
+                ),
+                SkillManager.version_get(
+                    skill.id, version.id, "file", viewer, params={"path": "SKILL.md"}
+                ),
+                SkillManager.version_get(skill.id, version.id, "bundle", viewer),
+            ):
+                assert response.status_code == 404
+                assert response.json()["detail"] == "Skill version not found."
 
         patch = client.patch(
             f"{API_SERVER_URL}/plugins/{skill.id}",
@@ -189,16 +223,14 @@ def test_viewers_read_every_version_but_cannot_change_it(
             headers=viewer.headers,
         )
         restore = SkillManager.restore_version_response(
-            skill.id, published.id, draft.id, viewer
+            skill.id, published.id, current.id, viewer
         )
-        publish = SkillManager.publish_response(skill.id, viewer, draft.id)
+        publish = SkillManager.publish_response(skill.id, viewer, current.id)
         for response in (patch, restore, publish):
             assert response.status_code == 404
             assert response.json()["detail"] == "Skill not found"
 
     assert SkillManager.list_versions(skill.id, owner) == owner_history
-    assert SkillManager.get_for_user(skill.id, owner).published_version_number == 1
-    assert [version.user_runs for version in owner_history] == [True, False]
 
 
 def test_users_who_cannot_view_the_skill_get_its_not_found(
