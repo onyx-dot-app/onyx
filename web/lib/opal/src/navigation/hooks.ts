@@ -104,14 +104,6 @@ export function subscribeUrl(listener: () => void): () => void {
   };
 }
 
-function aheadKey(): string {
-  return ahead === null ? "" : `${ahead.from} ${ahead.url}`;
-}
-
-function noAhead(): string {
-  return "";
-}
-
 /** The URL that a subtree has in place of the app's. */
 export interface SubtreeUrl {
   pathname: string;
@@ -126,39 +118,66 @@ export interface SubtreeUrl {
  */
 export const SubtreeUrlContext = createContext<SubtreeUrl | null>(null);
 
+function subscribeNothing(): () => void {
+  return () => {};
+}
+
 /**
- * The app's URL, at once after `go`, whatever subtree the caller is in: the
- * URL that the click wrote while Next still shows the one it left, and Next's
- * otherwise.
+ * A value from the URL: from `heldUrl` when the caller's subtree has its own,
+ * and otherwise from the app's, which is the URL that the click wrote while
+ * Next still shows the one it left, and Next's after that. The snapshot is
+ * the selected value, so a click renders the caller again only when the
+ * value changes, and a subtree with its own URL does not listen to clicks.
  */
-function useAppUrl<T extends string | number | boolean>(
-  select: (url: string) => T
+function useUrlFrom<T extends string | number | boolean>(
+  select: (url: string) => T,
+  heldUrl: string | null
 ): T {
   const pathname = useNextPathname();
   const query = useNextSearchParams().toString();
   const nextUrl = query ? `${pathname}?${query}` : pathname;
-  // Renders the caller again when a click writes a URL.
-  useSyncExternalStore(subscribeUrl, aheadKey, noAhead);
   useEffect(() => {
     lastNextUrl = nextUrl;
     if (ahead !== null && ahead.from !== nextUrl) ahead = null;
   });
-  return select(ahead !== null && ahead.from === nextUrl ? ahead.url : nextUrl);
+  const snapshot = () =>
+    select(
+      heldUrl ??
+        (ahead !== null && ahead.from === nextUrl ? ahead.url : nextUrl)
+    );
+  return useSyncExternalStore(
+    heldUrl === null ? subscribeUrl : subscribeNothing,
+    snapshot,
+    snapshot
+  );
+}
+
+/** The app's URL, at once after `go`, whatever subtree the caller is in. */
+function useAppUrl<T extends string | number | boolean>(
+  select: (url: string) => T
+): T {
+  return useUrlFrom(select, null);
 }
 
 /**
- * A value read from the URL (its pathname and query). The component renders
- * again only when the value changes, so `select` returns a string, a number
- * or a boolean. Use it in place of `usePathname` or `useSearchParams` for a
- * component that needs one fact from the URL, such as which window it names.
+ * A value read from the URL (its pathname and query). A click renders the
+ * component again only when the value changes, so `select` returns a string,
+ * a number or a boolean. Use it in place of `usePathname` or
+ * `useSearchParams` for a component that needs one fact from the URL, such as
+ * which window it names.
  */
 export function useUrl<T extends string | number | boolean>(
   select: (url: string) => T
 ): T {
   const held = useContext(SubtreeUrlContext);
-  const live = useAppUrl(select);
-  if (held === null) return live;
-  return select(held.query ? `${held.pathname}?${held.query}` : held.pathname);
+  return useUrlFrom(
+    select,
+    held === null
+      ? null
+      : held.query
+        ? `${held.pathname}?${held.query}`
+        : held.pathname
+  );
 }
 
 function urlPathname(url: string): string {
