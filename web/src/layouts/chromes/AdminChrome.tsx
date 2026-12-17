@@ -1,7 +1,6 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
-import WindowSidebar from "@/sections/sidebar/WindowSidebar";
 import type { Route } from "next";
 import { useEffect, useState } from "react";
 import { useSettings } from "@/lib/settings/hooks";
@@ -119,7 +118,7 @@ export default function AdminChrome({
   if (denied) return null;
 
   return (
-    <RootLayout.Root>
+    <>
       {application_status === ApplicationStatus.PAYMENT_REMINDER && (
         <div className="fixed top-2 left-1/2 -translate-x-1/2 bg-status-warning-01 p-4 rounded-lg shadow-lg z-50 max-w-md text-center">
           <Text font="main-ui-body" color="text-05">
@@ -132,8 +131,6 @@ export default function AdminChrome({
           </div>
         </div>
       )}
-
-      <WindowSidebar provideProjects />
 
       <RootLayout.App data-main-container>
         {(isMobile || hasHeaderEnd) && (
@@ -175,6 +172,6 @@ export default function AdminChrome({
         </AdminTopBarSlotContext.Provider>
         <ReadOnlyExplainer />
       </RootLayout.App>
-    </RootLayout.Root>
+    </>
   );
 }

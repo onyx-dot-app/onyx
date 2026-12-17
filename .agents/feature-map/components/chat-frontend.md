@@ -1692,9 +1692,12 @@ its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
 that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebarContent`). `AppSidebar` holds each window's
 content, the admin pages included, under one `SidebarLayouts.Root` with `AppRail` as its `rail`.
-The app's layout and `AdminChrome` both mount it through `sections/sidebar/WindowSidebar.tsx`, so
-the sidebar follows a click at once, before the next chrome mounts, and a rail button stays the
-same element when the window changes. Open, the rail's top corner is the close button, and the
+The root layout mounts it one time, in `layouts/chromes/AppShell.tsx`, above the app's chrome and
+`AdminChrome`, for a rendered path under `/app`, `/admin` or `/ee/admin`
+(`lib/sidebar/utils.ts:hasSidebar`). So the sidebar follows a click at once, before the next
+chrome mounts, and a rail button stays the same element between the app and the admin panel. The
+shell also holds `ProjectsProvider` and `RequiredIntegrationGate`, which is off in the admin
+panel. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
 whitelabel logo and name stay side by side (a `logo_only` style shows no name,
 and `name_only` no mark, so its folded corner is always the open button). Under the rail, that logo links to the shown window's home, also in a peek; in Admin it returns to Chats, where the Chats tab goes (`lib/sidebar/hooks.ts:useRailLink`, which the rail tabs use too). `lib/sidebar/hooks.ts:useWindowHomes` is the one table of window homes: the open window's rail tab and the New Session tab use it too, while another window's rail tab returns to that window's last page. Chats' home also clears a new session's query. Fold (⌘⇧S or the button) hides the
