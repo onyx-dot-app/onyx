@@ -538,12 +538,24 @@ export async function onTabAttached(tabId) {
 /** Bind a chat to this Chrome. Another chat's grant ends first. The agent
  * attaches to a tab only when it first needs it. */
 async function bind(message) {
-  // The panel closed before its bind arrived: its chat gets no access.
-  if (message.side_panel === true && !sidePanelOpen(message.tab_id)) {
-    await notifyEnd(message.chat_session_id);
-    return;
-  }
   let grant = await getGrant();
+  let panelTabId = null;
+  if (message.side_panel === true) {
+    // Restoring a chat omits tab_id. Its panel can own a different tab
+    // from the one the agent is currently using.
+    panelTabId = message.tab_id;
+    if (
+      panelTabId == null &&
+      grant?.side_panel &&
+      grant.chat_session_id === message.chat_session_id
+    ) {
+      panelTabId = grant.panel_tab_id;
+    }
+    if (panelTabId == null || !sidePanelOpen(panelTabId)) {
+      await notifyEnd(message.chat_session_id);
+      return;
+    }
+  }
   if (grant && grant.chat_session_id !== message.chat_session_id) {
     await endGrantNow(false);
     grant = null;
@@ -560,7 +572,7 @@ async function bind(message) {
     expires_at: message.expires_at,
     window_id: message.window_id ?? null,
     side_panel: message.side_panel === true,
-    panel_tab_id: message.side_panel ? message.tab_id : null,
+    panel_tab_id: panelTabId,
   };
   const tabId = message.tab_id;
   const tab =
