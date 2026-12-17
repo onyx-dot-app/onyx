@@ -347,6 +347,7 @@ export default function AppSidebar() {
   // Each save sends the whole order, so the saves go one at a time, in drop
   // order: an earlier one that arrived late would put its older order back.
   const orderSaves = useRef<Promise<void>>(Promise.resolve());
+  const lastOrderSave = useRef(0);
 
   // The drop of a project gives it the place of the project it was let go
   // over. The list shows the new order at once; a failed save shows the
@@ -362,13 +363,16 @@ export default function AppSidebar() {
       if (from === -1 || to === -1) return;
       const ordered = arrayMove(projects, from, to);
       void refreshProjects(ordered, { revalidate: false });
+      const saveId = ++lastOrderSave.current;
       const save = orderSaves.current.then(async () => {
         try {
           await setProjectOrder(ordered.map((project) => project.id));
         } catch (error) {
           console.error("Failed to reorder projects:", error);
           showErrorNotification(reorderProjectsErrorMessage);
-          await refreshProjects();
+          // A later drop waits to save the whole order it shows; the
+          // server's order would replace that one in the list.
+          if (saveId === lastOrderSave.current) await refreshProjects();
         }
       });
       orderSaves.current = save;

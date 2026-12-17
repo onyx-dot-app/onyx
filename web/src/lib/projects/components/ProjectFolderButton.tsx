@@ -240,7 +240,9 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   });
   // The row is also sortable among the projects, under its own id: the user
   // drags it by its tab to a new place. `attributes` is dropped, as on a chat
-  // row: it would make the wrapper a second tab stop.
+  // row: it would make the wrapper a second tab stop. Only the pointer starts
+  // the drag: the key listener would take Space and Enter from the tab's own
+  // buttons.
   const {
     listeners: orderListeners,
     setNodeRef: setOrderNodeRef,
@@ -254,6 +256,11 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
     // would start a drag.
     disabled: isEditing || menuOpen,
   });
+  const pointerOrderListeners = Object.fromEntries(
+    Object.entries(orderListeners ?? {}).filter(
+      ([name]) => name !== "onKeyDown"
+    )
+  );
 
   function handleTextClick() {
     appPosition.openProject(project.id);
@@ -332,7 +339,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
         onToggle={() => setOpen((prev) => !prev)}
       >
         {/* The tab is the handle: a drag from a chat below moves the chat. */}
-        <div {...orderListeners}>
+        <div {...pointerOrderListeners}>
           <Dropdown
             width={60}
             side="right"
