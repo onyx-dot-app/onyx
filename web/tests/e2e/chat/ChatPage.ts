@@ -517,9 +517,9 @@ export class ChatPage {
     once = false
   ): Promise<PanelFrame[]> {
     await this.page.evaluate((once) => {
-      const panel = document.querySelector(
-        'aside[aria-label="Files"]'
-      )?.parentElement;
+      // The panel holds its content in a box of the content's full width.
+      const panel = document.querySelector('aside[aria-label="Files"]')
+        ?.parentElement?.parentElement;
       const row = panel?.parentElement?.parentElement?.parentElement;
       const pageColumn = document.querySelector("[data-app-page]");
       if (!panel || !row || !pageColumn)
