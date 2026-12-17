@@ -65,6 +65,18 @@ def test_omitted_field_preserved_generally(
     assert result.maximum_chat_retention_days == 30
 
 
+@pytest.mark.parametrize("sent_tier", ["enterprise", "business"])
+def test_sent_tier_is_not_stored(
+    monkeypatch: pytest.MonkeyPatch, sent_tier: str
+) -> None:
+    """The web sends back the whole settings object, tier included."""
+    result = _patch_settings(
+        {"tier": sent_tier, "company_name": "x"}, Settings(), monkeypatch
+    )
+    assert result.tier is Tier.COMMUNITY
+    assert result.company_name == "x"
+
+
 def test_omitted_llm_gateway_enabled_is_preserved(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

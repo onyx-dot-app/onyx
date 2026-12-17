@@ -36,8 +36,7 @@ from onyx.server.settings.models import Tier
 from onyx.server.settings.tier_order import tier_at_least
 from shared_configs.contextvars import get_optional_tenant_id
 
-# Sorted longest-first so `/admin/enterprise-settings/scim` matches
-# before `/admin/enterprise-settings`.
+# Sorted longest-first so a nested prefix wins over its parent.
 _SORTED_GATES: list[tuple[str, Tier]] = sorted(
     PATH_PREFIX_MIN_TIER.items(),
     key=lambda item: len(item[0]),
