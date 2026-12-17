@@ -8,7 +8,7 @@ without SSO" in what it returns.
 
 from collections.abc import Generator
 from typing import Any, cast
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import dns.exception
@@ -17,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Table, delete, inspect, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from ee.onyx.auth.sso_domain_verification import (
@@ -40,8 +41,10 @@ from onyx.auth.sso_tenant_token import (
     decode_sso_tenant_token,
     generate_sso_tenant_token,
 )
+from onyx.auth.users import UserManager
 from onyx.db.models import (
     TenantSSODomain,
+    User,
     UserTenantMapping,
     UserTenantMappingOAuthAccount,
 )
@@ -456,16 +459,16 @@ def test_is_active_member_only_for_a_current_active_membership(
     tenant_id = f"tenant_{uuid4().hex[:12]}"
     oauth_name, account_id = "oidc", uuid4().hex
     try:
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is False
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is False
 
         _add_mapping(catalog_with_oauth, email, tenant_id, active=False)
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is False
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is False
 
         catalog_with_oauth.execute(
             delete(UserTenantMapping).where(UserTenantMapping.email == email)
         )
         _add_mapping(catalog_with_oauth, email, tenant_id, active=True)
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is True
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is True
 
         # A subject linked to the active membership also identifies the member,
         # even after the provider renames their address.
@@ -478,9 +481,64 @@ def test_is_active_member_only_for_a_current_active_membership(
             )
         )
         catalog_with_oauth.commit()
-        assert (
-            is_active_member(tenant_id, "renamed@example.com", oauth_name, account_id)
-            is True
-        )
+        renamed = _new_email()
+        other = f"tenant_{uuid4()}"
+        _add_mapping(catalog_with_oauth, renamed, other, active=True)
+        try:
+            subject = (oauth_name, account_id)
+            assert is_active_member(tenant_id, renamed, subject)
+            assert not is_active_member(tenant_id, renamed)
+            assert not is_active_member(tenant_id, renamed, (oauth_name, "other"))
+            mapping = catalog_with_oauth.get(UserTenantMapping, (email, tenant_id))
+            assert mapping is not None
+            mapping.active = False
+            catalog_with_oauth.commit()
+            assert not is_active_member(tenant_id, renamed, subject)
+        finally:
+            _cleanup(catalog_with_oauth, renamed)
     finally:
         _cleanup(catalog_with_oauth, email)
+
+
+@pytest.mark.asyncio
+async def test_reset_serializes_with_membership_retirement(
+    catalog_session: Session,
+) -> None:
+    email = _new_email()
+    tenant_id = f"tenant_{uuid4()}"
+    _add_mapping(catalog_session, email, tenant_id, active=True)
+    manager = UserManager(MagicMock())
+    user = User(id=uuid4(), email=email)
+    claims = {"sub": str(user.id), "tenant_id": tenant_id}
+    lock = (
+        select(UserTenantMapping)
+        .where(UserTenantMapping.email == email)
+        .with_for_update(nowait=True)
+    )
+
+    async def change_password(*_args: object) -> User:
+        with pytest.raises(OperationalError, match="could not obtain lock"):
+            catalog_session.scalar(lock)
+        catalog_session.rollback()
+        return user
+
+    try:
+        with (
+            patch("onyx.auth.users.MULTI_TENANT", True),
+            patch(
+                "onyx.utils.variable_functionality.global_version.is_ee_version",
+                return_value=True,
+            ),
+            patch.object(manager, "_reset_claims", return_value=claims),
+            patch("onyx.auth.users.tenant_schema_exists", return_value=True),
+            patch.object(manager, "get", return_value=user),
+            patch(
+                "onyx.auth.users.BaseUserManager.reset_password",
+                side_effect=change_password,
+            ),
+        ):
+            assert await manager.reset_password("token", "new") is user
+        assert catalog_session.scalar(lock) is not None
+    finally:
+        catalog_session.rollback()
+        _cleanup(catalog_session, email)

@@ -108,4 +108,4 @@ async def test_asyncmock_is_not_required_for_the_lookup() -> None:
         with pytest.raises(RuntimeError, match="stop after resolution"):
             await _manager().authenticate(_credentials("user@example.com"))
 
-    lookup.assert_called_once_with(email="user@example.com")
+    lookup.assert_called_once_with("user@example.com")

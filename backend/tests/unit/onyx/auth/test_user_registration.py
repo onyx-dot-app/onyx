@@ -20,7 +20,11 @@ from fastapi.security import OAuth2PasswordRequestForm
 from fastapi_users import exceptions
 
 from onyx.auth.schemas import UserCreate
-from onyx.auth.users import UserManager, _upgrade_placeholder_to_web_login__no_commit
+from onyx.auth.users import (
+    UserManager,
+    _get_request_redis_strategy,
+    _upgrade_placeholder_to_web_login__no_commit,
+)
 from onyx.configs.constants import SIGNUP_CODE_COOKIE_NAME
 from onyx.db.enums import AccountType
 from onyx.db.models import User
@@ -968,7 +972,16 @@ class TestOAuthNoAutoLinkExemptions:
         mock_session_manager.return_value = _AsyncSessionContextManager(
             mock_async_session
         )
-        mock_fetch_ee.return_value = AsyncMock(return_value="test_tenant")
+        membership = MagicMock(return_value=True)
+        implementations = {
+            "get_or_provision_tenant": AsyncMock(return_value="test_tenant"),
+            "rekey_user_mapping_email": MagicMock(),
+            "record_oauth_identity": MagicMock(),
+            "is_active_member": membership,
+        }
+        mock_fetch_ee.side_effect = lambda _module, name, _default: implementations[
+            name
+        ]
         mock_security_settings.return_value = _build_env_defaults().model_copy(
             update={"allow_same_provider_subject_relink": True}
         )
@@ -998,6 +1011,19 @@ class TestOAuthNoAutoLinkExemptions:
         assert update_dict["account_id"] == "new-sub"
         cast(AsyncMock, user_manager.user_db.add_oauth_account).assert_not_awaited()
         assert result is linked
+
+        # Only the subject authenticated by this callback can establish
+        # membership if the catalog still has the old email.
+        redis = AsyncMock()
+        redis.smembers.return_value = set()
+        with (
+            patch("onyx.auth.users.MULTI_TENANT", True),
+            patch("onyx.auth.users.get_async_redis_connection", return_value=redis),
+        ):
+            await _get_request_redis_strategy(user_manager).write_token(result)
+        membership.assert_called_once_with(
+            "test_tenant", result.email, ("entra", "new-sub")
+        )
 
 
 class TestPasswordAuthKillSwitch:
