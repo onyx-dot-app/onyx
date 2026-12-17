@@ -18,6 +18,7 @@ from onyx.db.integration_policy import (
     list_persona_link_settings,
 )
 from onyx.db.models import ChatSession
+from onyx.db.persona import get_delegated_personas_for_user
 from onyx.integrations.models import ActionSettings
 from onyx.skills.hook_runtime import active_plugin_hooks
 from onyx.skills.models import PRESET_HOOK
@@ -27,12 +28,21 @@ from onyx.tools.argument_overrides import template_header_names
 def _agent_header_names(
     db_session: Session, chat_session: ChatSession, agent_id: int | None
 ) -> set[str]:
-    """The lowercase header names that the overrides of the chat's agents and
-    of `agent_id` read, and of its task's links in the chat of a scheduled run."""
+    """The lowercase header names that the overrides of the chat's agents, of
+    `agent_id` and of the agents that Onyx can call read, and of its task's
+    links in the chat of a scheduled run."""
     links: list[ActionSettings] = []
     agent_ids = get_chat_session_agent_ids(db_session, chat_session)
     if agent_id is not None:
         agent_ids.add(agent_id)
+    # Agents that Onyx can call run in child chats, outside this chat's agents.
+    if chat_session.user is not None and chat_session.project_id is None:
+        agent_ids |= {
+            persona.id
+            for persona in get_delegated_personas_for_user(
+                db_session, chat_session.user
+            )
+        }
     for persona_id in agent_ids:
         links += list_persona_link_settings(db_session, persona_id).values()
     links += (list_chat_task_link_settings(db_session, chat_session.id) or {}).values()

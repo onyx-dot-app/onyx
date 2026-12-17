@@ -27,6 +27,9 @@ test("the delegation switch needs a description and keeps its value after save",
 
     await editor.gotoEdit(agentId);
     await expect(editor.allowDelegationSwitch).toBeChecked();
+    // Save turns it off without a description, so the switch shows off.
+    await editor.clearDescription();
+    await expect(editor.allowDelegationSwitch).not.toBeChecked();
   } finally {
     if (agentId !== null)
       await new OnyxApiClient(page.request).deleteAgent(agentId);

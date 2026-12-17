@@ -65,7 +65,10 @@ from onyx.chat.checkpoint import (
     deserialize_checkpoint,
     serialize_checkpoint,
 )
-from onyx.chat.delegation import DelegatedAgentUnavailableError
+from onyx.chat.delegation import (
+    DelegatedAgentUnavailableError,
+    check_delegated_access,
+)
 from onyx.chat.mention_models import AcceptedPicks, PickedMentions
 from onyx.chat.models import (
     AutoApprovalCall,
@@ -145,6 +148,7 @@ from onyx.db.chat_response import (
     save_response_record__no_commit,
 )
 from onyx.db.chat_subagents import (
+    delegated_owners,
     load_agent_history,
     load_session_agent_metadata,
     lookup_session_agent,
@@ -980,24 +984,23 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self.cache, self.tenant_id, inbox.unfinished_response_ids
             ):
                 inbox, selected = self._read_inbox()
-            # A child runs with its own agent's tools: the work of another
-            # agent's children waits for a host with that agent.
-            child_work = [
-                work for work in inbox.child_work if work.persona_id == self._persona_id
-            ]
             if not selected:
                 with self._lock:
                     self._has_running_children = False
                     self._pending_dispatch = self._pending_dispatch or bool(parked)
                 return
+            child_ids = [UUID(work.agent_id) for work in inbox.child_work]
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                spawners = (
-                    session_ancestors(
-                        session, [UUID(work.agent_id) for work in child_work]
-                    )
-                    if child_work
-                    else {}
-                )
+                spawners = session_ancestors(session, child_ids) if child_ids else {}
+                owners = delegated_owners(session, child_ids) if child_ids else {}
+            # A child runs with its own agent's tools: the work of another
+            # agent's children waits for a host with that agent. A delegated
+            # agent's child gets its agent's tools on any host.
+            child_work = [
+                work
+                for work in inbox.child_work
+                if work.persona_id == self._persona_id or UUID(work.agent_id) in owners
+            ]
             waiting = len(
                 ownerless_response_ids(self.control_cache, inbox.waiting_response_ids)
             ) < len(inbox.waiting_response_ids)
@@ -1021,6 +1024,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     spawner_id = spawners[UUID(work.agent_id)].parent_id
                     if spawner_id is None:
                         raise ValueError("Inbox work cannot start the root")
+                    # A loaded child starts without a restore, which checks.
+                    if (owner := owners.get(UUID(work.agent_id))) is not None:
+                        with get_session_with_tenant(
+                            tenant_id=self.tenant_id
+                        ) as session:
+                            check_delegated_access(session, self._user, owner)
                     coordinator.start_message_run(
                         work.agent_id,
                         spawner_id=str(spawner_id),
@@ -1703,13 +1712,14 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
 
     def add_tool_identities(self, tools: Sequence[Tool]) -> None:
         """Record the action of each integration tool of `tools`: the
-        configured tools, and the tools that only a root agent offers. A
+        configured tools, the tools that only a root agent offers, and the
+        tools of a delegated agent's child. A
         saved approval applies only to a tool of the action it names."""
         self._tool_identities |= {
             tool.name: action.action_id
             for tool in tools
             if (action := tool.integration_action) is not None
-        }
+        } | self._tool_identities
 
     def request_approval(
         self,
@@ -2070,13 +2080,14 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self._binding(saved.message_id),
             )
             progress = captured.run_state.progress
+            # Building first gives a delegated agent's tools their identities.
+            agent = self._with_tenant(lambda: build_agent(captured, saved.agent.depth))
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 answers = _saved_answers(
                     session,
                     progress.input_requests if progress else [],
                     self._tool_identities,
                 )
-            agent = self._with_tenant(lambda: build_agent(captured, saved.agent.depth))
             self._coordinator.register(saved.agent)
             for info in self.list_agents():
                 self._coordinator.register(info)

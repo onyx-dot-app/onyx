@@ -793,6 +793,8 @@ class SavedAgentContext(BaseModel):
     configuration: ResearchConfiguration | ChatConfiguration | None
     # The name of the agent definition that the agent was started with.
     agent_type: str | None = None
+    # The delegated agent (`agent:<id>`) whose resources it uses, if any.
+    owner: str | None = None
     messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
     previous_run_id: str | None = None

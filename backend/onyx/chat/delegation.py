@@ -21,11 +21,7 @@ from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import Persona, User
-from onyx.db.persona import (
-    get_delegated_personas_for_user,
-    get_persona_for_chat_turn,
-    get_persona_names,
-)
+from onyx.db.persona import get_delegated_personas_for_user, get_persona_for_chat_turn
 from onyx.db.tools import capture_persona_tool_configuration
 from onyx.db.user_file import capture_user_file_metadata
 from onyx.db.user_preferences import fetch_user_preferences
@@ -79,19 +75,25 @@ def delegated_agent_definitions(
     )
 
 
+def check_delegated_access(
+    db_session: Session, user: User, address: str | None
+) -> None:
+    """The message names no agent: the user may no longer see its name."""
+    persona_id = delegated_persona_id(address) or 0
+    if not get_delegated_personas_for_user(db_session, user, persona_id):
+        raise DelegatedAgentUnavailableError(
+            "This agent is not available. It was deleted, Onyx can no longer "
+            "call it, or you can no longer use it."
+        )
+
+
 def delegated_child_setup(
     setup: ChatTurnSetup, user: User, address: str | None
 ) -> tuple[AgentDefinition, ChatTurnSetup, LLM]:
     """The root's `setup` with the agent's own configuration."""
     persona_id = delegated_persona_id(address) or 0
     with get_session_with_current_tenant() as db_session:
-        if not get_delegated_personas_for_user(db_session, user, persona_id):
-            name = get_persona_names(db_session, {persona_id}).get(persona_id)
-            raise DelegatedAgentUnavailableError(
-                f"The agent {name or address!r} is not available. It was "
-                "deleted, Onyx can no longer call it, or you can no longer "
-                "use it."
-            )
+        check_delegated_access(db_session, user, address)
         persona = get_persona_for_chat_turn(db_session, persona_id)
         llm = get_llm_for_persona(
             persona=persona,
@@ -127,8 +129,20 @@ def delegated_child_setup(
         reserved_token_count=0,
     )
     available_files = setup.available_files
+    options = setup.new_msg_req.tool_options
     child_setup = setup.model_copy(
         update={
+            # The user's search filters for Onyx would replace the agent's
+            # knowledge.
+            "new_msg_req": setup.new_msg_req.model_copy(
+                update={
+                    "tool_options": options.model_copy(
+                        update={"internal_search_filters": None}
+                    )
+                }
+            )
+            if options is not None
+            else setup.new_msg_req,
             "persona_id": persona_id,
             "persona": prompt,
             "custom_agent_prompt": combine_chat_instructions(

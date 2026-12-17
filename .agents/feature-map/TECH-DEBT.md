@@ -107,3 +107,17 @@ link here from **Known issues** and do not restate the entry.
   copy in `backend/onyx/utils/url.py` and keep one guard.
 - **Owner:** rohoswagger. **Added:** 2026-12-03.
 
+
+## A delegated agent's files are not in the sandbox
+
+- **What:** A child of an agent that Onyx calls gets the agent's files in its
+  prompt and through the file reader, but not in the sandbox's agent attachments
+  or in the session file list of its prompt.
+- **Why:** The child shares the root's sandbox turn, which copies only the
+  root's files (`SandboxTurn.vm_chat_files`). A second copy job on that turn
+  would also show the agent's files to Onyx.
+- **Where:** `backend/onyx/chat/delegation.py:delegated_child_setup`,
+  `backend/onyx/tools/tool_implementations/sandbox/turn.py:SandboxTurn`.
+- **Ends when:** The shared turn can copy one agent's files for that agent's
+  calls only, or product decides that Onyx may see them.
+- **Owner:** rohoswagger. **Added:** 2026-12-17.

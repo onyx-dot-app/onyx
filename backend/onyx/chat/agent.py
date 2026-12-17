@@ -87,6 +87,7 @@ from onyx.prompts.chat_prompts import (
 )
 from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.skills.built_in import built_in_agent_definition
 from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
@@ -1278,6 +1279,7 @@ def chat_agent_types(
                 None,
                 inject_memories=inject_memories,
                 depth=depth,
+                role=definition.address,
             ),
         )
         for definition in setup.delegated_agents
@@ -1286,15 +1288,21 @@ def chat_agent_types(
 
 def delegated_chat_agent(
     delegate: DelegateBuilder,
-    agent_type: str | None,
+    owner: str | None,
     state: AgentState,
     agent_id: str | None,
     previous_run_id: str | None,
     *,
     inject_memories: bool,
     depth: int,
+    role: str | None,
 ) -> Agent:
-    child = delegate(agent_type)
+    """An agent with the resources of the delegated agent `owner`: that
+    agent itself (`role` is `owner`), or its child of type `role`."""
+    child = delegate(owner)
+    definition = child.definition
+    if role != owner:
+        definition = None if role is None else built_in_agent_definition(role)
     return build_chat_agent(
         state,
         agent_id,
@@ -1307,5 +1315,5 @@ def delegated_chat_agent(
         is_subagent=True,
         depth=depth,
         attach_tool_hooks=child.attach_tool_hooks,
-        definition=child.definition,
+        definition=definition,
     )[0]

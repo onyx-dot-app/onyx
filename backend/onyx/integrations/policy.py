@@ -58,7 +58,7 @@ from onyx.db.integration_policy import (
     list_persona_link_settings,
 )
 from onyx.db.models import Integration, IntegrationAction
-from onyx.db.persona import user_can_access_persona
+from onyx.db.persona import get_delegated_personas_for_user, user_can_access_persona
 from onyx.integrations.models import (
     ALWAYS_ASK_BUILTIN_ACTIONS,
     OTHER_REQUEST_ACTION_KEY,
@@ -551,15 +551,32 @@ def chat_session_integrations(
         return {}
     options = tool_options if tool_options is not None else chat_session.tool_options
     narrows = tool_options is not None or agent_id == chat_session.persona_id
-    return with_chat_auto(
-        apply_tool_options(
+    held = chat_integrations(
+        db_session,
+        user_id,
+        agent_id,
+        list_persona_link_settings(db_session, agent_id),
+        chat_session_id,
+    )
+    # The child of an agent that Onyx called uses that agent's integrations.
+    # For an integration that both hold, the responding agent's settings
+    # apply.
+    for persona in get_delegated_personas_for_user(
+        db_session, chat_session.user, called_in_chat=chat_session_id
+    ):
+        held = (
             chat_integrations(
                 db_session,
                 user_id,
-                agent_id,
-                list_persona_link_settings(db_session, agent_id),
+                persona.id,
+                list_persona_link_settings(db_session, persona.id),
                 chat_session_id,
-            ),
+            )
+            | held
+        )
+    return with_chat_auto(
+        apply_tool_options(
+            held,
             options.allowed_integrations() if options is not None and narrows else None,
             keep_required=True,
         ),

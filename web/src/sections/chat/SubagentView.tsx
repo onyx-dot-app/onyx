@@ -239,7 +239,7 @@ function useStatusText(agent: ChatSubagent): StatusText {
       ? t(`timedStatus.${state}`, {
           elapsed: formatDurationSeconds(Math.max(1, elapsed)),
         })
-      : state === "completed" && agent.duration_seconds !== null
+      : state === "completed" && typeof agent.duration_seconds === "number"
         ? t("timedStatus.completed", {
             elapsed: formatDurationSeconds(Math.max(1, agent.duration_seconds)),
           })
