@@ -312,8 +312,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     onKeyDown: (event) => typeToFocusHandlers(chatInputBarRef).onKeyDown(event),
     onPaste: (event) => typeToFocusHandlers(chatInputBarRef).onPaste(event),
   };
-  // Not while another window shows over this page, which is kept hidden.
-  useTypeToFocusOutsidePage(chatInputBarRef, useKeptPageShown());
+  const pageShown = useKeptPageShown();
 
   // An unresolved agent reads as plain chat, so a named-agent layout never
   // flashes for an agent that is not there yet.
@@ -541,6 +540,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       refreshChatSessions,
       onSubmit,
     });
+
+  // Not while another window shows over this page, which is kept hidden, and
+  // not while a chat that failed to load hides the input.
+  useTypeToFocusOutsidePage(
+    chatInputBarRef,
+    pageShown && sessionFetchError === null
+  );
 
   // A link can arrive carrying both a prompt and a search scope. Declared here
   // because it submits, so it needs `onSubmit` above it.
