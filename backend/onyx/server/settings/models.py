@@ -71,6 +71,9 @@ class ThemeColors(BaseModel):
 
 THEME_FIELDS: set[str] = set(ThemeColors.model_fields)
 
+# Resolved from the license on each read, so a write never stores them.
+DERIVED_SETTINGS_FIELDS: set[str] = {"tier"}
+
 
 class BuildInfo(BaseModel):
     """Git details of the running build, shown on the app's About page."""
@@ -107,6 +110,15 @@ class Settings(BaseModel):
 
     # Resolved per-tenant tier for ENTERPRISE-only feature gating in the FE.
     tier: Tier = Tier.COMMUNITY
+
+    @field_validator("tier", mode="before")
+    @classmethod
+    def _unknown_tier_is_community(cls, v: object) -> Tier:
+        # Older versions stored the tier, and some stored values are not tiers today.
+        try:
+            return Tier(v)
+        except ValueError:
+            return Tier.COMMUNITY
 
     temperature_override_enabled: bool | None = True
     reasoning_override_enabled: bool | None = True

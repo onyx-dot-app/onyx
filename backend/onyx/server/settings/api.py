@@ -51,6 +51,7 @@ from onyx.server.settings.build_info import get_build_info
 from onyx.server.settings.models import (
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB,
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB,
+    DERIVED_SETTINGS_FIELDS,
     Settings,
     Tier,
     UserSettings,
@@ -103,7 +104,7 @@ def admin_patch_settings(
         merged = existing.model_copy(
             update={
                 field: getattr(settings, field)  # ods: ignore[getattr]
-                for field in settings.model_fields_set
+                for field in settings.model_fields_set - DERIVED_SETTINGS_FIELDS
             }
         )
 

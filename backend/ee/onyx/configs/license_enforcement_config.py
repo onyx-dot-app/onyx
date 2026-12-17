@@ -5,8 +5,8 @@ Two related concerns live here, both consumed by the `tier_gate` middleware:
 1. `LICENSE_ENFORCEMENT_ALLOWED_PREFIXES` — paths that bypass license
    enforcement entirely (auth, billing, health checks, etc.).
 2. `PATH_PREFIX_MIN_TIER` — minimum tier required to access a given path
-   prefix. Longest-prefix-wins, so a nested path can resolve to a
-   different tier than its parent.
+   prefix. Longest-prefix-wins. Every entry is ENTERPRISE, so a prefix
+   covers its nested paths and none of them has an entry.
 
 Import these constants in both production code and tests to ensure
 consistency.
@@ -68,18 +68,15 @@ PATH_PREFIX_MIN_TIER: dict[str, Tier] = {
     "/admin/query-history": Tier.ENTERPRISE,
     "/admin/usage-report": Tier.ENTERPRISE,
     "/admin/service-status": Tier.ENTERPRISE,  # OpenSearch cluster status
-    "/analytics/admin": Tier.ENTERPRISE,  # query/user/onyxbot/persona analytics
     "/admin/api-key": Tier.ENTERPRISE,  # service-account keys (no user-bound variant)
     "/admin/enterprise-settings": Tier.ENTERPRISE,  # admin writes; public /enterprise-settings stays open
     "/manage/admin/user-group": Tier.ENTERPRISE,  # groups + RBAC (Curator roles, group-scoped access)
     GATEWAY_PATH_PREFIX: LLM_GATEWAY_MIN_TIER,  # external LLM gateway API
-    "/admin/enterprise-settings/custom-analytics-script": Tier.ENTERPRISE,  # JS injection
-    "/admin/enterprise-settings/scim": Tier.ENTERPRISE,  # SCIM token mgmt
     "/manage/admin/standard-answer": Tier.ENTERPRISE,
     "/admin/spending-limits": Tier.ENTERPRISE,
     "/admin/hooks": Tier.ENTERPRISE,  # outbound webhooks
     "/admin/log-export": Tier.ENTERPRISE,  # deployment-wide log export
-    "/analytics": Tier.ENTERPRISE,  # non-admin analytics (e.g. assistant stats)
+    "/analytics": Tier.ENTERPRISE,  # admin analytics and assistant stats
     "/evals": Tier.ENTERPRISE,
     "/scim": Tier.ENTERPRISE,  # SCIM protocol
 }

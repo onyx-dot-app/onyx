@@ -22,6 +22,7 @@ from onyx.server.playground import (
 from onyx.server.settings.models import (
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB,
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB,
+    DERIVED_SETTINGS_FIELDS,
     Settings,
 )
 from onyx.utils.logger import setup_logger
@@ -178,4 +179,6 @@ def store_settings(settings: Settings) -> None:
             ex=SETTINGS_TTL,
         )
 
-    get_kv_store().store(KV_SETTINGS_KEY, settings.model_dump())
+    get_kv_store().store(
+        KV_SETTINGS_KEY, settings.model_dump(exclude=DERIVED_SETTINGS_FIELDS)
+    )
