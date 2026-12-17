@@ -101,3 +101,14 @@ def store_next_check(
         )
 
     _change(user_id, update)
+
+
+def opt_out(user_id: UUID, now: datetime) -> None:
+    """Stops the person's optional emails. A second opt-out keeps the first
+    time, and a person with no record yet gets one."""
+    _change(
+        user_id,
+        lambda record: record.model_copy(
+            update={"opted_out_at": record.opted_out_at or now}
+        ),
+    )

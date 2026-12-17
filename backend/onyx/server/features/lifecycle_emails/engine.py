@@ -76,7 +76,7 @@ def next_check(
     upcoming: list[datetime] = []
     for email in emails:
         window = _window(email, period)
-        if email.key not in record.sent and window is not None and window[1] > now:
+        if record.pending(email) and window is not None and window[1] > now:
             upcoming.append(max(window[0], now))
     if not upcoming:
         return None
@@ -107,7 +107,7 @@ def run_lifecycle_emails(
     candidates = [
         email
         for email in due_by_range(sequence.emails, period, now)
-        if email.key not in record.sent
+        if record.pending(email)
     ]
     last = record.last_sent_at()
     sent_key: str | None = None
@@ -116,7 +116,7 @@ def run_lifecycle_emails(
         if email is not None and claim(user.id, email.key, now, DAY):
             try:
                 send_lifecycle_email(
-                    user.email, email.resolve(db_session, user), fields
+                    user.email, email.resolve(db_session, user), fields, user.id
                 )
             except Exception:
                 release(user.id, email.key)

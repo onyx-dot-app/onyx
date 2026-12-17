@@ -65,6 +65,10 @@ PUBLIC_ENDPOINT_SPECS = [
     # /redeem is authenticated by the one-time token in its body.
     ("/auth/magic-link/request", {"POST"}),
     ("/auth/magic-link/redeem", {"POST"}),
+    # The signed token in the address names whose optional emails stop, so
+    # the link in an email works without a sign-in.
+    ("/email/unsubscribe/{token}", {"GET"}),
+    ("/email/unsubscribe/{token}", {"POST"}),
     ("/users/me", {"GET"}),
     ("/users/me", {"PATCH"}),
     ("/users/{id}", {"GET"}),
