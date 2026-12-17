@@ -147,6 +147,7 @@ from onyx.db.auth import (
     get_default_admin_user_emails,
     get_user_count,
     get_user_db,
+    lock_user_for_password_change,
 )
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.engine.sql_engine import (
@@ -2139,6 +2140,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         # Validate before staging, so a rejected password leaves nothing pending.
         await self.validate_password(new_password, user)
+        # Reset links already hold this lock during fingerprint validation.
+        # All password writers must take it before locking any PAT rows.
+        if await lock_user_for_password_change(self.user_db.session, user.id) is None:
+            raise exceptions.UserNotExists()
         revoked_pat_count = await revoke_all_pats_for_user__no_commit(
             self.user_db.session, user.id
         )

@@ -22,13 +22,14 @@ from onyx.auth.invited_users import (
     write_invited_users,
     write_pending_users,
 )
+from onyx.db.auth import lock_user_for_password_change
 from onyx.db.engine.async_sql_engine import get_async_engine_for_shard
 from onyx.db.engine.shard_registry import get_catalog_shard_name
 from onyx.db.engine.sql_engine import (
     get_catalog_session,
     get_session_with_tenant,
 )
-from onyx.db.models import User, UserTenantMapping, UserTenantMappingOAuthAccount
+from onyx.db.models import UserTenantMapping, UserTenantMappingOAuthAccount
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.models import TenantSnapshot
@@ -262,10 +263,7 @@ async def lock_password_reset_account(
     """Serialize password changes and keep the membership active through commit."""
     # Read only the address. FastAPI Users must load the current password
     # fingerprint after both locks, without a cached ORM instance.
-    users = User.__table__.c
-    email = await workspace_session.scalar(
-        select(users.email).where(users.id == user_id).with_for_update()
-    )
+    email = await lock_user_for_password_change(workspace_session, user_id)
     if email is None:
         yield False
         return
