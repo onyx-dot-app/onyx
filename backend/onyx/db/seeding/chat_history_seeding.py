@@ -266,17 +266,16 @@ def _unchanged(chat: ChatSession, example: Example) -> bool:
     )
 
 
-def dev_chat_history(
-    db: Session, user_id: UUID, action: Literal["seed", "clear", "status"]
-) -> SeedState:
-    """One private gallery per local user. Never clear a continued or renamed chat."""
+def _load_gallery(
+    db: Session, user_id: UUID, *, for_update: bool
+) -> tuple[dict[UUID, Example], dict[UUID, ChatSession], set[UUID]]:
     if not LOCAL_SEEDING:
         raise ValueError("Demo chats require a local development database")
     examples = examples_by_id(user_id)
     query = select(ChatSession).where(
         ChatSession.user_id == user_id, ChatSession.id.in_(examples.keys())
     )
-    if action != "status":
+    if for_update:
         # The CLI and overlay can populate the same account concurrently.
         db.execute(
             select(1).select_from(User).filter_by(id=user_id).with_for_update()
@@ -297,8 +296,33 @@ def dev_chat_history(
             )
         )
     )
+    edited = {
+        key
+        for key, chat in existing.items()
+        if key in queued or not _unchanged(chat, examples[key])
+    }
+    return examples, existing, edited
+
+
+def _gallery_state(
+    examples: dict[UUID, Example], existing: dict[UUID, ChatSession], edited: set[UUID]
+) -> SeedState:
+    ids = [key for key in examples if key in existing and not existing[key].deleted]
+    return SeedState(ids=ids, total=len(examples), kept=len(edited.intersection(ids)))
+
+
+def dev_chat_status(db: Session, user_id: UUID) -> SeedState:
+    return _gallery_state(*_load_gallery(db, user_id, for_update=False))
+
+
+def dev_chat_history(
+    db: Session, user_id: UUID, action: Literal["seed", "clear", "status"]
+) -> SeedState:
+    """One private gallery per local user. Never clear a continued or renamed chat."""
+    if action == "status":
+        return dev_chat_status(db, user_id)
+    examples, existing, edited = _load_gallery(db, user_id, for_update=True)
     now = datetime.now(timezone.utc)
-    kept = 0
     for i, (key, example) in enumerate(examples.items()):
         chat = existing.get(key)
         if chat is None:
@@ -308,15 +332,8 @@ def dev_chat_history(
                 )
                 _write_chat(db, chat, example, now - timedelta(minutes=2 * i + 1))
                 existing[key] = chat
-        elif key in queued or not _unchanged(chat, example):
-            kept += int(not chat.deleted)
-        elif action != "status":
+        elif key not in edited:
             chat.deleted = action == "clear"
-    state = SeedState(
-        ids=[key for key in examples if key in existing and not existing[key].deleted],
-        total=len(examples),
-        kept=kept,
-    )
-    if action != "status":
-        db.commit()
+    state = _gallery_state(examples, existing, edited)
+    db.commit()
     return state

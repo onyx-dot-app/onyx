@@ -16,6 +16,7 @@ from onyx.db.models import User
 from onyx.db.seeding.chat_history_seeding import (
     answer_time,
     dev_chat_history,
+    dev_chat_status,
     examples_by_id,
 )
 from onyx.db.seeding.models import SeedState, Turn
@@ -40,7 +41,7 @@ def chat_seed_status(
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> SeedState:
-    return dev_chat_history(db_session, user.id, "status")
+    return dev_chat_status(db_session, user.id)
 
 
 @router.post("/chats/{action}")

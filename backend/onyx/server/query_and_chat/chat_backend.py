@@ -239,7 +239,6 @@ from onyx.server.query_and_chat.command_approvals import (
     saved_answer_or_conflict,
 )
 from onyx.server.query_and_chat.dev_examples import add_example_steps
-from onyx.server.query_and_chat.dev_examples import router as dev_router
 from onyx.server.query_and_chat.models import (
     ApprovalDecisionResponse,
     ChatApprovalDecisionRequest,
@@ -323,8 +322,6 @@ logger = setup_logger()
 MAX_CHAT_SESSION_PAGE_SIZE = 200
 
 router = APIRouter(prefix="/chat")
-if LOCAL_SEEDING:
-    router.include_router(dev_router)
 
 
 def _get_available_tokens_for_persona(
