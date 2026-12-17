@@ -251,7 +251,7 @@
   font-size: var(--height-font-label);
   font-weight: 600;
   line-height: var(--height-line-label);
-  margin-block-end: 0.5rem;
+  margin-block-end: 0.25rem;
 }
 
 /* The block after a heading, a stacked heading too, takes the heading's
@@ -263,7 +263,7 @@
   margin-block-start: 0;
 }
 
-.response-text.prose :where(h5, h6) {
+.response-text.prose :where(h4, h5, h6) {
   color: var(--text-03);
 }
 
@@ -282,23 +282,17 @@
   content: none;
 }
 
-/* H1 to H3 sit 4px closer to the text after them. */
+/* Each level takes the style one step below its own: H1 the second
+   headline, H2 the section heading, H3 the label size in the body color, and
+   H4 to H6 the label size in the quieter color. */
 .response-text.prose :where(h1) {
-  font-size: var(--height-font-h1-sub-headline);
+  font-size: var(--height-font-h2-sub-headline);
   line-height: var(--height-line-h2-sub-headline);
-  margin-block-end: 0.25rem;
 }
 
 .response-text.prose :where(h2) {
-  font-size: var(--height-font-h2-sub-headline);
-  line-height: var(--height-line-h2-sub-headline);
-  margin-block-end: 0.25rem;
-}
-
-.response-text.prose :where(h3) {
   font-size: var(--height-font-h3-section);
   line-height: var(--height-line-h3-section);
-  margin-block-end: 0.25rem;
 }
 
 /* A quote's bar sits on the content rail and its text is indented past it:
