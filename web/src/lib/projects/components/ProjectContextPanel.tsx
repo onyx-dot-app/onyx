@@ -159,21 +159,17 @@ export default function ProjectContextPanel({
       </projectFilesModal.Provider>
 
       <div className="w-(--app-page-main-content-width) mx-auto flex flex-col gap-6 pb-6">
-        {/* The header has side padding of its own: the margin puts its
-            title and its divider on the column's edges. */}
-        <div className="-mx-2 sm:-mx-4">
-          <SettingsLayouts.Header
-            icon={SvgFolderOpen}
-            title={projectName}
-            editable
-            onTitleChange={async (newName) => {
-              if (currentProjectId && newName) {
-                await renameProject(currentProjectId, newName);
-              }
-            }}
-            divider
-          />
-        </div>
+        <SettingsLayouts.Header
+          icon={SvgFolderOpen}
+          title={projectName}
+          editable
+          onTitleChange={async (newName) => {
+            if (currentProjectId && newName) {
+              await renameProject(currentProjectId, newName);
+            }
+          }}
+          divider
+        />
 
         <ContentAction
           font="main-ui-action"
