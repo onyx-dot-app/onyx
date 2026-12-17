@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Presence } from "@opal/components";
 import { SvgChevronDown } from "@opal/icons";
 import { usePublishedHeight } from "@opal/hooks";
 import { Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
+import { cn, prefersReducedMotion } from "@opal/utils";
 import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 
@@ -32,6 +32,19 @@ const ONBOARDING_BOTTOM_CLASS = {
   search: "flex-[0_10000_calc(50%-1.375rem)]",
 } as const;
 
+// The glide of the composer between two layouts: long enough to follow over
+// half a page. It starts at speed and slows into its place, so a glide that
+// starts again mid-way (a project's details arrive) does not stop first.
+const GLIDE: KeyframeAnimationOptions = {
+  duration: 350,
+  easing: "cubic-bezier(0.33, 1, 0.68, 1)",
+};
+
+function translateY(element: HTMLElement): number {
+  const transform = getComputedStyle(element).transform;
+  return transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+}
+
 // The composer row's side gutter. Section sets its own padding inline, so the
 // responsive gutter takes precedence.
 const SIDE_GUTTER = "px-2! sm:px-4!";
@@ -44,8 +57,8 @@ interface JumpToLatest {
 }
 
 export interface ChatShellProps {
-  /** The page shows a chat: the top cell spans the composer's row, so the
-   *  transcript scrolls under the composer. */
+  /** The page shows a chat: the composer row lies over the transcript's end
+   *  and keeps the 14px below it. */
   inChat: boolean;
   /** The wide chat column. */
   wide?: boolean;
@@ -54,8 +67,14 @@ export interface ChatShellProps {
   /** Onboarding lays the cells out as a flex column, for the chat or the
    *  search composer. */
   onboarding?: keyof typeof ONBOARDING_BOTTOM_CLASS;
-  /** The transcript, or the page above the composer. */
-  top: ReactNode;
+  /** The chat. Its cell is the whole shell, so the messages scroll under the
+   *  composer, and a chat that leaves keeps its place while it fades. */
+  transcript?: ReactNode;
+  /** The page above the composer, such as a project's details. */
+  top?: ReactNode;
+  /** The line over the composer on a page with no chat. It is the composer's
+   *  own, so it moves with it. */
+  greeting?: ReactNode;
   /** In the composer's column, above the composer and its spacers. */
   composerHeader?: ReactNode;
   composer: ReactNode;
@@ -71,13 +90,20 @@ export interface ChatShellProps {
  * the jump to the latest message and the space below. `/app` and a shared
  * chat both render it, so the composer and the jump button land in the same
  * place. The composer row publishes its height as `--app-composer-height`.
+ *
+ * A change of layout takes effect at once, and the composer glides from its
+ * old place to its new one, with what is below it. The grid's rows cannot
+ * make this motion: `auto` and `1fr` do not interpolate, and onboarding is
+ * not a grid.
  */
 export default function ChatShell({
   inChat,
   wide = false,
   rows = "chat",
   onboarding,
+  transcript,
   top,
+  greeting,
   composerHeader,
   composer,
   composerHidden = false,
@@ -92,8 +118,76 @@ export default function ChatShell({
   const [composerRow, setComposerRow] = useState<HTMLDivElement | null>(null);
   usePublishedHeight(composerRow, "--app-composer-height");
 
+  // A chat's first message can come while onboarding shows: the chat's
+  // layout then takes over at once, and the steps leave inside the composer.
+  const flexLayout = onboarding !== undefined && !inChat;
+  const layout = flexLayout ? `onboarding-${onboarding}` : rows;
+
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  // The input bar's lower edge: the point that glides. The row's own edges
+  // also move when its content above or below the bar changes.
+  const anchorRef = useRef<HTMLDivElement | null>(null);
+  // Where the anchor is in the layout, from the shell's top. A size change
+  // keeps it current, so a layout change finds the place it leaves.
+  const anchorTop = useRef<number | null>(null);
+  const glides = useRef<Animation[]>([]);
+
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const anchor = anchorRef.current;
+    if (!shell || !composerRow || !anchor) return;
+
+    const measure = () =>
+      anchor.getBoundingClientRect().top -
+      shell.getBoundingClientRect().top -
+      translateY(composerRow);
+    // Moves the anchor to its new place in the layout, and glides there from
+    // where the composer is drawn now, mid-glide or at rest.
+    const settle = (glide: boolean) => {
+      const previous = anchorTop.current;
+      const offset = translateY(composerRow);
+      const next = measure();
+      anchorTop.current = next;
+      if (!glide || previous === null || prefersReducedMotion()) return;
+      const distance = previous + offset - next;
+      if (Math.abs(distance) < 1) return;
+      for (const running of glides.current) running.cancel();
+      glides.current = [composerRow, bottomRef.current].flatMap((element) =>
+        element
+          ? [
+              element.animate(
+                [
+                  { transform: `translateY(${distance}px)` },
+                  { transform: "translateY(0)" },
+                ],
+                GLIDE
+              ),
+            ]
+          : []
+      );
+    };
+    settle(true);
+
+    let shellHeight = shell.clientHeight;
+    const observer = new ResizeObserver(() => {
+      // A project's details load after the page shows them, and its files
+      // come and go: the composer follows them. A window that changes size
+      // moves the composer at once, as in every other layout.
+      const sameShell = shell.clientHeight === shellHeight;
+      shellHeight = shell.clientHeight;
+      settle(layout === "project" && sameShell);
+    });
+    observer.observe(shell);
+    observer.observe(composerRow);
+    if (topRef.current) observer.observe(topRef.current);
+    return () => observer.disconnect();
+  }, [layout, composerRow]);
+
   return (
     <Section
+      ref={shellRef}
       justifyContent="start"
       alignItems="stretch"
       height="auto"
@@ -110,11 +204,7 @@ export default function ChatShell({
           : "[--app-chat-column-width:var(--chat-reading-width)]",
         // Onboarding stays a flex column so the bottom spacer yields to tall
         // steps before the step card shrinks and scrolls.
-        !onboarding &&
-          cn(
-            "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-150 ease-in-out",
-            ROWS_CLASS[rows]
-          )
+        !flexLayout && cn("grid grid-cols-[minmax(0,1fr)]", ROWS_CLASS[rows])
       )}
     >
       <Section
@@ -122,9 +212,23 @@ export default function ChatShell({
         height="auto"
         gap={0}
         className={cn(
+          // Only its content takes the pointer: with no chat, the cell lies
+          // over the page.
+          "row-start-1 -row-end-1 col-start-1 min-h-0 overflow-hidden relative pointer-events-none *:pointer-events-auto *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
+          flexLayout && "hidden"
+        )}
+      >
+        {transcript}
+      </Section>
+
+      <Section
+        ref={topRef}
+        justifyContent="start"
+        height="auto"
+        gap={0}
+        className={cn(
           "row-start-1 col-start-1 min-h-0 overflow-hidden relative *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
-          inChat && "row-end-3",
-          onboarding && "grow shrink-0 basis-auto"
+          flexLayout && "grow shrink-0 basis-auto"
         )}
       >
         {top}
@@ -141,7 +245,7 @@ export default function ChatShell({
           SIDE_GUTTER,
           // Over the chat's scroll area, which keeps its scrollbar
           inChat && "relative z-10 pointer-events-none",
-          onboarding && "grow-0 shrink basis-auto min-h-0",
+          flexLayout && "grow-0 shrink basis-auto min-h-0",
           composerHidden && "hidden"
         )}
       >
@@ -153,10 +257,19 @@ export default function ChatShell({
           className={cn(
             "relative pointer-events-auto",
             inChat && (hasBackground ? "backdrop-blur-md" : "bg-background"),
-            onboarding && "min-h-0",
+            flexLayout && "min-h-0",
             CHAT_COLUMN_WIDTH
           )}
         >
+          <div
+            className={cn(
+              // In the onboarding column it keeps its height, and tall steps
+              // scroll below it.
+              flexLayout ? "shrink-0" : "absolute bottom-full inset-x-0"
+            )}
+          >
+            {greeting}
+          </div>
           {inChat && !hasBackground && (
             <div className="absolute bottom-full inset-x-0 h-6 bg-linear-to-t from-background to-transparent pointer-events-none" />
           )}
@@ -181,32 +294,24 @@ export default function ChatShell({
 
           {composerHeader}
 
-          <div className={cn(onboarding && "shrink-0")}>
-            <div
-              className={cn(
-                "transition-all duration-150 ease-in-out overflow-hidden",
-                composerTopSpace ? "h-[14px]" : "h-0"
-              )}
-            />
+          <div className={cn(flexLayout && "shrink-0")}>
+            {composerTopSpace && <div className="h-[14px]" />}
             {composer}
-            <div
-              className={cn(
-                "transition-all duration-150 ease-in-out overflow-hidden",
-                inChat ? "h-[14px]" : "h-0"
-              )}
-            />
+            <div ref={anchorRef} />
+            {inChat && <div className="h-[14px]" />}
           </div>
         </Section>
       </Section>
 
       <Section
+        ref={bottomRef}
         justifyContent="start"
         height="auto"
         gap={0}
         className={cn(
-          "row-start-3 min-h-0",
+          "row-start-3 col-start-1 min-h-0",
           SIDE_GUTTER,
-          onboarding
+          flexLayout && onboarding
             ? cn("overflow-y-auto", ONBOARDING_BOTTOM_CLASS[onboarding])
             : "overflow-hidden"
         )}
