@@ -204,7 +204,45 @@ def get_project_token_count(
 
 
 def get_user_projects(user_id: UUID, db_session: Session) -> list[UserProject]:
-    return db_session.query(UserProject).filter(UserProject.user_id == user_id).all()
+    """The user's projects in the order the user gave them. A project the user
+    has not placed comes after the placed ones, oldest first."""
+    return (
+        db_session.query(UserProject)
+        .filter(UserProject.user_id == user_id)
+        .order_by(UserProject.display_priority.asc().nulls_last(), UserProject.id.asc())
+        .all()
+    )
+
+
+def set_user_project_order__no_commit(
+    project_ids: list[int], user_id: UUID, db_session: Session
+) -> list[UserProject]:
+    """Puts the user's projects in the order of `project_ids` and returns them
+    in their new order. A project of the user that the list leaves out loses
+    its place, so it comes after the listed ones.
+
+    Raises:
+        ValueError: The list repeats an id, or names a project that the user
+            does not own.
+    """
+    if len(set(project_ids)) != len(project_ids):
+        raise ValueError("A project is in the order more than once")
+    projects = {
+        project.id: project
+        for project in db_session.query(UserProject)
+        .filter(UserProject.user_id == user_id)
+        .with_for_update()
+        .all()
+    }
+    unknown = [project_id for project_id in project_ids if project_id not in projects]
+    if unknown:
+        raise ValueError(f"The user has no project with id {unknown[0]}")
+    for project in projects.values():
+        project.display_priority = None
+    for place, project_id in enumerate(project_ids):
+        projects[project_id].display_priority = place
+    db_session.flush()
+    return get_user_projects(user_id, db_session)
 
 
 def get_owned_user_project(

@@ -8,6 +8,7 @@ import {
 } from "@opal/navigation";
 import {
   useCallback,
+  useMemo,
   useState,
   useEffect,
   useLayoutEffect,
@@ -28,13 +29,18 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import {
+  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { createPortal } from "react-dom";
 import {
   ChatDragProvider,
   projectIdOfChatList,
+  projectIdOfOrderDrag,
+  projectOrderDragId,
+  PROJECT_ORDER_LIST_ID,
   useChatDrag,
   chatCollisionDetection,
   chatListSortingStrategy,
@@ -53,7 +59,10 @@ import { ProjectFolderButton } from "@/lib/projects/components";
 import { CreateProjectModal } from "@/lib/projects/components";
 import { MoveCustomAgentChatModal } from "@/lib/agents/components";
 import { useProjectsContext } from "@/lib/projects/providers";
-import { removeChatSessionFromProject } from "@/lib/projects/svc";
+import {
+  removeChatSessionFromProject,
+  setProjectOrder,
+} from "@/lib/projects/svc";
 import type { Project } from "@/lib/projects/types";
 import { SidebarLoader } from "@opal/loaders";
 import { SidebarLayouts } from "@opal/layouts";
@@ -244,6 +253,9 @@ function SharedSection() {
 export default function AppSidebar() {
   const t = useTranslations("sidebar");
   const moveChatErrorMessage = t("appSidebar.moveChatError.message");
+  const reorderProjectsErrorMessage = t(
+    "appSidebar.reorderProjectsError.message"
+  );
   const navigation = useNavigation();
   const homes = useWindowHomes();
   const deletion = usePlaygroundDeletion();
@@ -324,10 +336,47 @@ export default function AppSidebar() {
           (project) => project.id === projectIdOfChatList(dragShownListId)
         );
 
+  // A dragged project moves by itself, with its chats, so the drag copy that
+  // a dragged chat uses is not there then.
+  const [projectDragged, setProjectDragged] = useState(false);
+  const projectOrderIds = useMemo(
+    () => projects.map((project) => projectOrderDragId(project.id)),
+    [projects]
+  );
+
+  // The drop of a project gives it the place of the project it was let go
+  // over. The list shows the new order at once; a failed save puts it back.
+  const handleProjectDrop = useCallback(
+    async (event: DragEndEvent) => {
+      setProjectDragged(false);
+      const moved = projectIdOfOrderDrag(event.active.id);
+      const target = event.over ? projectIdOfOrderDrag(event.over.id) : null;
+      if (moved === null || target === null || moved === target) return;
+      const from = projects.findIndex((project) => project.id === moved);
+      const to = projects.findIndex((project) => project.id === target);
+      if (from === -1 || to === -1) return;
+      const ordered = arrayMove(projects, from, to);
+      try {
+        await refreshProjects(
+          () => setProjectOrder(ordered.map((project) => project.id)),
+          { optimisticData: ordered, rollbackOnError: true, revalidate: false }
+        );
+      } catch (error) {
+        console.error("Failed to reorder projects:", error);
+        showErrorNotification(reorderProjectsErrorMessage);
+      }
+    },
+    [projects, refreshProjects, reorderProjectsErrorMessage]
+  );
+
   // The drop moves the chat to the list it was let go over. The lists order
   // chats by recency, so the place inside the list is not kept.
   const handleChatDragEnd = useCallback(
     async (event: DragEndEvent) => {
+      if (projectIdOfOrderDrag(event.active.id) !== null) {
+        await handleProjectDrop(event);
+        return;
+      }
       const drop = takeDrop(event);
       if (!drop) return;
       const { chat, from, to } = drop;
@@ -364,6 +413,7 @@ export default function AppSidebar() {
       }
     },
     [
+      handleProjectDrop,
       takeDrop,
       startMove,
       endMove,
@@ -502,10 +552,18 @@ export default function AppSidebar() {
                     restrictToFirstScrollableAncestor,
                     restrictToVerticalAxis,
                   ]}
-                  onDragStart={chatDrag.onDragStart}
+                  onDragStart={(event) => {
+                    setProjectDragged(
+                      projectIdOfOrderDrag(event.active.id) !== null
+                    );
+                    chatDrag.onDragStart(event);
+                  }}
                   onDragOver={chatDrag.onDragOver}
                   onDragEnd={handleChatDragEnd}
-                  onDragCancel={chatDrag.cancel}
+                  onDragCancel={() => {
+                    setProjectDragged(false);
+                    chatDrag.cancel();
+                  }}
                 >
                   <SidebarLayouts.Section
                     title={t("appSidebar.projects.title")}
@@ -519,12 +577,18 @@ export default function AppSidebar() {
                       <SidebarLoader count={2} />
                     ) : (
                       <>
-                        {projects.map((project) => (
-                          <ProjectFolderButton
-                            key={project.id}
-                            project={project}
-                          />
-                        ))}
+                        <SortableContext
+                          id={PROJECT_ORDER_LIST_ID}
+                          items={projectOrderIds}
+                          strategy={verticalListSortingStrategy}
+                        >
+                          {projects.map((project) => (
+                            <ProjectFolderButton
+                              key={project.id}
+                              project={project}
+                            />
+                          ))}
+                        </SortableContext>
                         {projects.length === 0 && newProjectButton}
                       </>
                     )}
@@ -543,6 +607,7 @@ export default function AppSidebar() {
                     to the chat's row. The floating shadow tells it apart from
                     a list whose drop highlight shares its fill. */}
                   {typeof document !== "undefined" &&
+                    !projectDragged &&
                     createPortal(
                       <DragOverlay className="rounded-08 shadow-box-01">
                         {activeDrag ? (

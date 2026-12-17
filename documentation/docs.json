@@ -548,6 +548,7 @@
                   "developers/api_reference/projects/create_project",
                   "developers/api_reference/projects/get_project",
                   "developers/api_reference/projects/update_project",
+                  "developers/api_reference/projects/set_project_order",
                   "developers/api_reference/projects/delete_project",
                   "developers/api_reference/projects/get_project_details",
                   "developers/api_reference/projects/get_project_instructions",

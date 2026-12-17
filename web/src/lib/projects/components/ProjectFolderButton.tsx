@@ -12,10 +12,12 @@ import React, {
 import { useTranslations } from "next-intl";
 import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import { useDroppable } from "@dnd-kit/core";
-import { SortableContext } from "@dnd-kit/sortable";
+import { SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import {
   chatListId,
   chatListSortingStrategy,
+  projectOrderDragId,
   useChatDragState,
   useChatList,
   withLeavingSlot,
@@ -236,6 +238,22 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
       project,
     },
   });
+  // The row is also sortable among the projects, under its own id: the user
+  // drags it by its tab to a new place. `attributes` is dropped, as on a chat
+  // row: it would make the wrapper a second tab stop.
+  const {
+    listeners: orderListeners,
+    setNodeRef: setOrderNodeRef,
+    isDragging,
+    transform,
+    transition,
+  } = useSortable({
+    id: projectOrderDragId(project.id),
+    data: { type: DRAG_TYPES.PROJECT_ORDER },
+    // The menu's rows are in the tab's React tree, so a press on one
+    // would start a drag.
+    disabled: isEditing || menuOpen,
+  });
 
   function handleTextClick() {
     appPosition.openProject(project.id);
@@ -270,10 +288,19 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
 
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node);
+        setOrderNodeRef(node);
+      }}
+      style={{
+        transform: CSS.Translate.toString(transform),
+        transition,
+      }}
       className={cn(
         "transition-colors duration-200 rounded-08",
-        highlighted && "bg-background-tint-03"
+        highlighted && "bg-background-tint-03",
+        // The dragged project moves with its chats, above the other rows.
+        isDragging && "relative z-10 bg-background-tint-02 shadow-box-01"
       )}
     >
       {/* Confirmation Modal (only for deletion) */}
@@ -304,66 +331,71 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
         open={shownOpen}
         onToggle={() => setOpen((prev) => !prev)}
       >
-        <Dropdown
-          width={60}
-          side="right"
-          align="end"
-          open={menuOpen && shown}
-          onOpenChange={setMenuOpen}
-        >
-          <Dropdown.Anchor asChild>
-            <Hoverable.Root
-              group="ProjectFolderButton"
-              interaction={menuOpen ? "hover" : "rest"}
-            >
-              <SidebarTab
-                icon={FolderIcon}
-                selected={
-                  isOpenProject && (appPosition.isProject() || !shownOpen)
-                }
-                interaction={isEditing ? "hover" : undefined}
-                onClick={isEditing ? undefined : noProp(handleTextClick)}
-                // While renaming, no menu (unless it is still closing): the
-                // title keeps its room on hover.
-                rightChildren={
-                  isEditing && !menuOpen ? undefined : (
-                    <>
-                      <div role="presentation" onClick={noProp()}>
-                        {(!isEditing || menuOpen) && (
-                          <Hoverable.Item group="ProjectFolderButton">
-                            <Dropdown.Trigger asChild>
-                              <Button
-                                icon={SvgMoreHorizontal}
-                                prominence="internal"
-                                size="sm"
-                                interaction={menuOpen ? "hover" : "rest"}
-                                aria-label={t("projects.folder.options.label")}
-                              />
-                            </Dropdown.Trigger>
-                          </Hoverable.Item>
-                        )}
-                      </div>
-                      <Dropdown.Data
-                        label={t("projects.folder.options.label")}
-                        items={menuItems}
-                      />
-                    </>
-                  )
-                }
+        {/* The tab is the handle: a drag from a chat below moves the chat. */}
+        <div {...orderListeners}>
+          <Dropdown
+            width={60}
+            side="right"
+            align="end"
+            open={menuOpen && shown}
+            onOpenChange={setMenuOpen}
+          >
+            <Dropdown.Anchor asChild>
+              <Hoverable.Root
+                group="ProjectFolderButton"
+                interaction={menuOpen ? "hover" : "rest"}
               >
-                {isEditing ? (
-                  <ButtonRenaming
-                    initialName={project.name}
-                    onRename={handleRename}
-                    onClose={() => setIsEditing(false)}
-                  />
-                ) : (
-                  project.name
-                )}
-              </SidebarTab>
-            </Hoverable.Root>
-          </Dropdown.Anchor>
-        </Dropdown>
+                <SidebarTab
+                  icon={FolderIcon}
+                  selected={
+                    isOpenProject && (appPosition.isProject() || !shownOpen)
+                  }
+                  interaction={isEditing ? "hover" : undefined}
+                  onClick={isEditing ? undefined : noProp(handleTextClick)}
+                  // While renaming, no menu (unless it is still closing): the
+                  // title keeps its room on hover.
+                  rightChildren={
+                    isEditing && !menuOpen ? undefined : (
+                      <>
+                        <div role="presentation" onClick={noProp()}>
+                          {(!isEditing || menuOpen) && (
+                            <Hoverable.Item group="ProjectFolderButton">
+                              <Dropdown.Trigger asChild>
+                                <Button
+                                  icon={SvgMoreHorizontal}
+                                  prominence="internal"
+                                  size="sm"
+                                  interaction={menuOpen ? "hover" : "rest"}
+                                  aria-label={t(
+                                    "projects.folder.options.label"
+                                  )}
+                                />
+                              </Dropdown.Trigger>
+                            </Hoverable.Item>
+                          )}
+                        </div>
+                        <Dropdown.Data
+                          label={t("projects.folder.options.label")}
+                          items={menuItems}
+                        />
+                      </>
+                    )
+                  }
+                >
+                  {isEditing ? (
+                    <ButtonRenaming
+                      initialName={project.name}
+                      onRename={handleRename}
+                      onClose={() => setIsEditing(false)}
+                    />
+                  ) : (
+                    project.name
+                  )}
+                </SidebarTab>
+              </Hoverable.Root>
+            </Dropdown.Anchor>
+          </Dropdown>
+        </div>
       </FolderIconProvider>
 
       <Fold open={shownOpen}>

@@ -43,12 +43,14 @@ from onyx.db.projects import (
     get_owned_user_project,
     get_project_token_count,
     get_user_projects,
+    set_user_project_order__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.projects.models import (
     CategorizedFilesSnapshot,
     ChatSessionRequest,
+    ProjectOrderRequest,
     TokenCountResponse,
     UserFileSnapshot,
     UserProjectSnapshot,
@@ -165,6 +167,24 @@ def get_projects(
 ) -> list[UserProjectSnapshot]:
     user_id = user.id
     projects = get_user_projects(user_id, db_session)
+    return [UserProjectSnapshot.from_model(project) for project in projects]
+
+
+@router.put("/order", tags=PUBLIC_API_TAGS)
+def set_project_order(
+    body: ProjectOrderRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[UserProjectSnapshot]:
+    """Puts the user's projects in the given order. Only the user changes the
+    order: no activity in a project moves it."""
+    try:
+        projects = set_user_project_order__no_commit(
+            body.project_ids, user.id, db_session
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+    db_session.commit()
     return [UserProjectSnapshot.from_model(project) for project in projects]
 
 

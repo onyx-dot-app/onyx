@@ -107,5 +107,10 @@ class UserProjectSnapshot(BaseModel):
         )
 
 
+class ProjectOrderRequest(BaseModel):
+    # Every project of the user, first to last.
+    project_ids: list[int]
+
+
 class ChatSessionRequest(BaseModel):
     chat_session_id: str

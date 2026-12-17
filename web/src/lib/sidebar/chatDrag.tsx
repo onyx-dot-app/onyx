@@ -48,6 +48,25 @@ export function projectIdOfChatList(listId: string): number | null {
   return Number.isInteger(id) ? id : null;
 }
 
+/** The sortable context of the project rows. Not a chat list id. */
+export const PROJECT_ORDER_LIST_ID = "projects";
+
+const PROJECT_ORDER_PREFIX = `${DRAG_TYPES.PROJECT_ORDER}-`;
+
+/** The id a project row is dragged by, to a new place among the projects.
+ *  The row is also its chat list's drop target, under `chatListId`. */
+export function projectOrderDragId(projectId: number): string {
+  return `${PROJECT_ORDER_PREFIX}${projectId}`;
+}
+
+/** The project of a project row's drag id; null for any other id. */
+export function projectIdOfOrderDrag(id: UniqueIdentifier): number | null {
+  const value = String(id);
+  if (!value.startsWith(PROJECT_ORDER_PREFIX)) return null;
+  const projectId = Number(value.slice(PROJECT_ORDER_PREFIX.length));
+  return Number.isInteger(projectId) ? projectId : null;
+}
+
 export function chatDragId(chatId: string): string {
   return `${DRAG_TYPES.CHAT}-${chatId}`;
 }
@@ -334,9 +353,22 @@ function isChatListId(id: UniqueIdentifier): boolean {
  * (below the last one, say), the nearest row of that list. Without that, the
  * list itself is the target and sortable puts every row back, leaving the gap
  * where the dragged chat started.
+ *
+ * A dragged project sees only the project rows, and a dragged chat sees none
+ * of them as rows: each project is also its chat list's drop target.
  */
 export const chatCollisionDetection: CollisionDetection = (args) => {
-  const hits = pointerWithin(args);
+  if (projectIdOfOrderDrag(args.active.id) !== null) {
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter(
+        (container) => projectIdOfOrderDrag(container.id) !== null
+      ),
+    });
+  }
+  const hits = pointerWithin(args).filter(
+    (hit) => projectIdOfOrderDrag(hit.id) === null
+  );
   const row = hits.find((hit) => !isChatListId(hit.id));
   if (row) return [row];
   const list = hits.find((hit) => isChatListId(hit.id));
@@ -372,6 +404,7 @@ export function useChatDrag({ recents, projects }: UseChatDragOptions) {
 
   const onDragStart = useCallback(
     (event: DragStartEvent) => {
+      if (projectIdOfOrderDrag(event.active.id) !== null) return;
       const from = listOf(event.active);
       if (from === null) return;
       const chat = chatsOf(from).find(

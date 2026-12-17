@@ -3798,6 +3798,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/projects/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Project Order
+         * @description Puts the user's projects in the given order. Only the user changes the
+         *     order: no activity in a project moves it.
+         */
+        put: operations["set_project_order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/projects/create": {
         parameters: {
             query?: never;
@@ -22362,6 +22383,11 @@ export interface components {
             /** Instructions */
             instructions: string | null;
         };
+        /** ProjectOrderRequest */
+        ProjectOrderRequest: {
+            /** Project Ids */
+            project_ids: number[];
+        };
         /** ProjectPayload */
         ProjectPayload: {
             project: components["schemas"]["UserProjectSnapshot"];
@@ -29008,6 +29034,7 @@ export type ProductGatingFullSyncRequest = components['schemas']['ProductGatingF
 export type ProductGatingRequest = components['schemas']['ProductGatingRequest'];
 export type ProductGatingResponse = components['schemas']['ProductGatingResponse'];
 export type ProjectInstructionsResponse = components['schemas']['ProjectInstructionsResponse'];
+export type ProjectOrderRequest = components['schemas']['ProjectOrderRequest'];
 export type ProjectPayload = components['schemas']['ProjectPayload'];
 export type ProposedPairState = components['schemas']['ProposedPairState'];
 export type ProposedPairingValidation = components['schemas']['ProposedPairingValidation'];
@@ -36349,6 +36376,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProjectSnapshot"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_project_order: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectOrderRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
