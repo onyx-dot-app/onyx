@@ -921,7 +921,9 @@ from the server again when the user opens it, so state kept only in the store
 does not survive it. Navigation goes through
 `web/lib/opal/src/navigation/hooks.ts:Navigation.go`: it writes the URL with the
 history API first, so the tabs follow the click, then asks Next to render a new
-route, with `PendingRoute` showing the URL's loader meanwhile. Within `/app`,
+route, with `PendingRoute` showing the URL's loader meanwhile. The loader starts
+in the click's frame (`useRouteRendering` reads the `useUrl` URL), so the page
+being left never stays on screen. Within `/app`,
 `web/src/lib/navigation/hooks.ts:AppPosition` changes only the query, which
 `AppPage` renders itself, so writing the URL is the whole switch; in-app links
 use its `linkTo*` props. `AppPage` mounts in `AppChrome` (`KeptAppPage`), not
@@ -964,7 +966,14 @@ case. `AppChrome`'s `PendingRoute` loader is
 `web/src/layouts/chromes/AppChromeLoader.tsx:AppChromeLoader`, which picks the
 URL's page loader (the agents catalog, the agent editor, the page loader, or
 blank for a view of `/app`). `/app/loading.tsx` re-exports it, so the same
-loader shows while Next commits the route.
+loader shows while Next commits the route. `AdminChrome`'s loader is
+`web/src/layouts/chromes/AdminChromeLoader.tsx:AdminChromeLoader`: a page with
+an entry in `ADMIN_ROUTES` shows its header at once over the page loader, with
+the description, divider and width from `lib/adminNavLabels.tsx:useAdminRouteFrame`.
+Keep that hook in step with the page's own header. A page gives
+`SettingsLayouts.Root` its `loading` state, so the header shows at once and the
+body arrives behind the page loader; it does not return a loader of its own
+from inside the body.
 
 **The message tree.** `app/app/services/messageTree.ts` mirrors the server tree:
 nodes keyed by `nodeId`, each with `latestChildNodeId`.

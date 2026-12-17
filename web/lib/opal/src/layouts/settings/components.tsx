@@ -544,9 +544,12 @@ function SettingsBody({
 
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
-  "icon" | "title" | "description"
+  "icon" | "title" | "description" | "divider"
 > &
-  Pick<SettingsRootProps, "width">;
+  Pick<SettingsRootProps, "width"> & {
+    /** The header's own `width`, where the page caps its header. */
+    headerWidth?: SettingsHeaderProps["width"];
+  };
 
 /**
  * A whole settings page while it loads: its header over the page loader. For
@@ -556,11 +559,19 @@ function SettingsLoading({
   icon,
   title,
   description,
+  divider,
   width,
+  headerWidth,
 }: SettingsLoadingProps) {
   return (
     <SettingsRoot width={width} loading>
-      <SettingsHeader icon={icon} title={title} description={description} />
+      <SettingsHeader
+        icon={icon}
+        title={title}
+        description={description}
+        divider={divider}
+        width={headerWidth}
+      />
       <SettingsBody />
     </SettingsRoot>
   );

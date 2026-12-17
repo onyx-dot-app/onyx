@@ -82,6 +82,8 @@ route's `loading.tsx`.
 | `title`       | `string \| RichStr`                      | —       | As on `Header` (required) |
 | `description` | `string \| RichStr`                      | —       | As on `Header`          |
 | `width`       | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | `"md"`  | As on `Root`            |
+| `divider`     | `boolean`                                | `false` | As on `Header`          |
+| `headerWidth` | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | —       | `Header`'s own `width`  |
 
 ```tsx
 <SettingsLayouts.Loading
