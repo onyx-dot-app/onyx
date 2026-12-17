@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  NavigationPromisesContext,
   PathnameContext,
   SearchParamsContext,
 } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
@@ -105,18 +106,25 @@ function useKeptUrl(live: boolean): KeptUrl {
 }
 
 function KeptUrlProvider({
-  url,
+  pathname,
+  searchParams,
   children,
 }: {
-  url: KeptUrl;
+  pathname: string | null;
+  searchParams: URLSearchParams | null;
   children: ReactNode;
 }) {
   return (
-    <PathnameContext.Provider value={url.pathname}>
-      <SearchParamsContext.Provider value={url.searchParams}>
-        {children}
-      </SearchParamsContext.Provider>
-    </PathnameContext.Provider>
+    // In development, Next's URL hooks read the app's URL from this context
+    // first, and not the two below. Without it they read those, as in
+    // production.
+    <NavigationPromisesContext.Provider value={null}>
+      <PathnameContext.Provider value={pathname}>
+        <SearchParamsContext.Provider value={searchParams}>
+          {children}
+        </SearchParamsContext.Provider>
+      </PathnameContext.Provider>
+    </NavigationPromisesContext.Provider>
   );
 }
 
@@ -162,13 +170,11 @@ export function KeptPage({ shown, children }: KeptPageProps) {
   );
   return (
     <div className={shown ? "contents" : "hidden"}>
-      <PathnameContext.Provider value={kept.pathname}>
-        <SearchParamsContext.Provider value={searchParams}>
-          <KeptPageShownContext.Provider value={shown}>
-            {children}
-          </KeptPageShownContext.Provider>
-        </SearchParamsContext.Provider>
-      </PathnameContext.Provider>
+      <KeptUrlProvider pathname={kept.pathname} searchParams={searchParams}>
+        <KeptPageShownContext.Provider value={shown}>
+          {children}
+        </KeptPageShownContext.Provider>
+      </KeptUrlProvider>
     </div>
   );
 }
@@ -187,5 +193,9 @@ export interface CurrentUrlProps {
  */
 export function CurrentUrl({ current, children }: CurrentUrlProps) {
   const url = useKeptUrl(current);
-  return <KeptUrlProvider url={url}>{children}</KeptUrlProvider>;
+  return (
+    <KeptUrlProvider pathname={url.pathname} searchParams={url.searchParams}>
+      {children}
+    </KeptUrlProvider>
+  );
 }

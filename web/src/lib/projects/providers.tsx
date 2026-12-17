@@ -998,16 +998,23 @@ interface LastProjectProps {
 }
 
 /**
- * Gives a project's page the project it showed last while the page leaves.
- * The current project goes with the URL, so the page would be empty before
- * its exit plays.
+ * Gives a project's page the project it showed last while the provider has
+ * none for it. The current project goes with the app's URL, so without this
+ * the page is empty while it leaves, before its exit plays. The page is also
+ * empty when it comes back from another page: it shows at once, and the
+ * provider gets the project, and loads its details again, a moment later.
  */
 export function LastProject({ current, children }: LastProjectProps) {
   const projects = useProjectsContext();
   const [last, setLast] = useState(projects);
-  if (current && last !== projects) setLast(projects);
+  const reloads =
+    projects.currentProjectId === last.currentProjectId &&
+    !projects.currentProjectDetails &&
+    !!last.currentProjectDetails;
+  const live = current && projects.currentProjectId !== null && !reloads;
+  if (live && last !== projects) setLast(projects);
   return (
-    <ProjectsContext.Provider value={current ? projects : last}>
+    <ProjectsContext.Provider value={live ? projects : last}>
       {children}
     </ProjectsContext.Provider>
   );

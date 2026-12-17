@@ -940,6 +940,11 @@ an effect that calls `go`, which a hidden page aims at the shown page's URL):
 wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
 `ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A shown
 `KeptPage` has the `useUrl` URL, so a chat switch renders in the click's frame.
+What stays around the kept page reads a URL a moment later than the page, so
+it must not leave the page empty or move it after it shows: the chrome's header
+reads `useShownAppPosition`, and `lib/projects/providers.tsx:LastProject` gives
+a project's page its last project until the provider has it again. `KeptPage`
+also clears Next's development-only URL context, which Next's hooks read first.
 In that frame, `useChatSessionController` makes a chat the store has loaded the
 current one (`subscribeUrl`). For another chat, a sidebar row requests its page
 when the pointer rests on it or presses it (`lib/chat/prefetch.ts`), and the
@@ -1931,6 +1936,8 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     composer glides, what the new layout brings in (the chat, a project's
     panel) waits unseen, and fades in when the glide ends. The chat's cell is the whole
     shell in every layout, so a chat that leaves fades where it was.
+    A glide is for a change of layout that the user sees. The page's entry
+    has none: a hidden shell forgets each part's place.
     The button names why to return (`lib/chat/hooks.ts:useJumpToLatestReason`):
     a waiting approval, a waiting question, or new output from a run that went
     on after the button appeared and has ended. Output that only loads, such
