@@ -40,8 +40,11 @@ const outsideMessage = (url) =>
   `${originOf(url) ?? url} is not a site that this chat may use yet. ` +
   "Open the page URL with browser_open, so Onyx asks the user to allow the site.";
 
+// Match the clock used by event timestamps in the page.
+const inputTime = () => performance.timeOrigin + performance.now();
+
 function humanControlError(tabId) {
-  const seconds = Math.max(1, Math.ceil(((tabStates.get(tabId)?.humanUntil ?? 0) - Date.now()) / 1000));
+  const seconds = Math.max(1, Math.ceil(((tabStates.get(tabId)?.humanUntil ?? 0) - inputTime()) / 1000));
   return new OperationError(
     "human_control",
     `A click or key press paused actions on this tab. Wait about ${seconds} seconds, then check the page before retrying. ` +
@@ -135,7 +138,7 @@ export function forgetTab(tabId) {
 }
 
 export function isHumanControlled(tabId) {
-  return (tabStates.get(tabId)?.humanUntil ?? 0) > Date.now();
+  return (tabStates.get(tabId)?.humanUntil ?? 0) > inputTime();
 }
 
 const send = (tabId, method, params = {}) => chrome.debugger.sendCommand({ tabId }, method, params);
@@ -207,7 +210,6 @@ export async function detach(tabId) {
 export function handleEvent({ tabId }, method, params) {
   const state = tabStates.get(tabId);
   if (!state) return;
-  const now = Date.now();
   if (method === "Page.javascriptDialogOpening") {
     const message = String(params.message ?? "").slice(0, 2000);
     state.dialog = { type: params.type, message, origin: params.url ?? "" };
@@ -237,12 +239,11 @@ export function handleEvent({ tabId }, method, params) {
       state.commits += 1;
       state.pageCommits += 1;
     }
-  } else if (
-    method === "Runtime.bindingCalled" &&
-    params.name === HUMAN_BINDING &&
+  } else if (method === "Runtime.bindingCalled" && params.name === HUMAN_BINDING) {
+    const now = inputTime();
     // A busy page can deliver the agent's own input after the margin expires.
-    (Number(params.payload) || now) > state.agentInputUntil + AGENT_INPUT_MARGIN_MS
-  ) {
+    const eventTime = Number(params.payload) || now;
+    if (eventTime <= state.agentInputUntil + AGENT_INPUT_MARGIN_MS) return;
     state.humanUntil = now + HUMAN_HOLD_MS;
     clearTabRefs(state);
   }
@@ -642,7 +643,7 @@ async function actionPoint(ctx, objectId, { scroll = true } = {}) {
 async function input(ctx, method, params) {
   await checkLive(ctx);
   const state = stateOf(ctx.tabId);
-  state.agentInputUntil = Date.now() + 1_000;
+  state.agentInputUntil = inputTime() + 1_000;
   const sent = send(ctx.tabId, method, params);
   sent.catch(() => {});
   let waiter;
@@ -653,7 +654,7 @@ async function input(ctx, method, params) {
     await Promise.race([sent, dialogOpened]);
   } finally {
     state.dialogWaiters = state.dialogWaiters.filter((resolve) => resolve !== waiter);
-    state.agentInputUntil = Date.now();
+    state.agentInputUntil = inputTime();
   }
 }
 
