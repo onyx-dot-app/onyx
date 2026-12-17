@@ -1,12 +1,13 @@
 /**
  * @jest-environment jsdom
  */
+import { BASE_STYLE } from "@/lib/widgets/baseStyle";
 import {
   buildWidgetDocument,
   compatibleWidgetCode,
   partialWidgetMarkup,
-} from "@/lib/widgets/document";
-import type { WidgetTheme } from "@/lib/widgets/theme";
+} from "@onyx-ai/shared/widgets";
+import type { WidgetTheme } from "@onyx-ai/shared/widgets";
 
 const ORIGIN = "https://onyx.example.com";
 const SECRET = "frame-secret";
@@ -22,6 +23,13 @@ const THEME: WidgetTheme = {
 const FULL = { live: false, secret: SECRET };
 
 function parse(html: string): Document {
+  // DOMParser does not run scripts. Expand the body written after startup.
+  const written = /document\.write\((.*)\);<\/script>/.exec(html);
+  if (written)
+    html = html.replace(
+      "</script></body>",
+      () => "</script>" + JSON.parse(written[1]!) + "</body>"
+    );
   return new DOMParser().parseFromString(html, "text/html");
 }
 
@@ -74,7 +82,7 @@ describe("buildWidgetDocument", () => {
 
     expect(html.startsWith("<!DOCTYPE html><html")).toBe(true);
     expect(html.indexOf("Content-Security-Policy")).toBeLessThan(
-      html.indexOf(code)
+      html.indexOf("document.write(")
     );
     const document = parse(html);
     const metas = document.querySelectorAll(
@@ -134,7 +142,7 @@ describe("buildWidgetDocument", () => {
       ':root { --color-text: #ffffff; --font-sans: "Inter", sans-serif; color-scheme: dark; }'
     );
     expect(css).toContain("@font-face");
-    expect(css).toContain("background: transparent");
+    expect(BASE_STYLE).toContain("background: transparent");
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 
@@ -150,10 +158,10 @@ describe("buildWidgetDocument", () => {
       origin: ORIGIN,
     });
     const scripts = parse(html).head.querySelectorAll("script");
-    expect(scripts).toHaveLength(1);
-    expect(scripts[0]!.textContent).toContain("sendPrompt");
-    expect(scripts[0]!.textContent).toContain("\\u003c/script>");
-    expect(scripts[0]!.textContent).toContain(`"secret":"${SECRET}"`);
+    expect(scripts).toHaveLength(2);
+    expect(scripts[0]!.src).toBe(ORIGIN + "/widget-libs/frame.js");
+    expect(scripts[1]!.textContent).toContain("\\u003c/script>");
+    expect(scripts[1]!.textContent).toContain(`"secret":"${SECRET}"`);
   });
 
   test("SVG and HTML code both go in the body", () => {
@@ -185,20 +193,18 @@ describe("buildWidgetDocument", () => {
       Array.from(document.head.querySelectorAll("script"), (script) =>
         script.getAttribute("src")
       )
-    ).toEqual([`${ORIGIN}/widget-libs/morphdom.js`, null]);
+    ).toEqual([
+      `${ORIGIN}/widget-libs/morphdom.js`,
+      `${ORIGIN}/widget-libs/frame.js`,
+      null,
+    ]);
   });
 });
 
 describe("the base style sheet", () => {
   test("gives tone colours only to the eight tone classes", () => {
-    const html = buildWidgetDocument({
-      ...FULL,
-      code: "",
-      theme: THEME,
-      origin: ORIGIN,
-    });
     const style = document.createElement("style");
-    style.textContent = parse(html).head.querySelector("style")!.textContent;
+    style.textContent = BASE_STYLE;
     document.head.appendChild(style);
     // The rules that read a tone: a class that only contains "tone-"
     // defines none, and its box would paint black.
@@ -226,13 +232,7 @@ describe("the base style sheet", () => {
   });
 
   test("draws all text in two weights, 400 and 500", () => {
-    const html = buildWidgetDocument({
-      ...FULL,
-      code: "",
-      theme: THEME,
-      origin: ORIGIN,
-    });
-    const css = parse(html).head.querySelector("style")!.textContent ?? "";
+    const css = BASE_STYLE;
     // Each weight that a rule sets, in `font-weight` or the `font` shorthand.
     const weights = new Set(
       Array.from(
@@ -254,7 +254,7 @@ describe("names for compatibility with Claude models", () => {
     });
     const document = parse(html);
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
-    const css = document.head.querySelector("style")!.textContent!;
+    const css = BASE_STYLE;
     for (const [alias, source] of [
       ["--text-primary", "var(--color-text)"],
       ["--text-secondary", "var(--color-text-muted)"],
@@ -287,6 +287,13 @@ describe("names for compatibility with Claude models", () => {
 });
 
 describe("compatibleWidgetCode", () => {
+  test("resolves library paths without a document base URL", () => {
+    expect(
+      compatibleWidgetCode('<script src="/widget-libs/d3.js"></script>', ORIGIN)
+    ).toBe(
+      '<script src="https://onyx.example.com/widget-libs/d3.js"></script>'
+    );
+  });
   test("loads Chart.js and D3 from the frame instead of a public CDN", () => {
     const code = [
       '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>',
@@ -298,15 +305,15 @@ describe("compatibleWidgetCode", () => {
       '<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3/dist/chartjs-adapter-date-fns.bundle.min.js"></script>',
       '<link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet">',
     ].join("\n");
-    expect(compatibleWidgetCode(code).split("\n")).toEqual([
-      '<script src="/widget-libs/chart.js"></script>',
-      '<script src="/widget-libs/chart.js"></script>',
-      "<script src='/widget-libs/chart.js'></script>",
-      '<script src="/widget-libs/d3.js"></script>',
-      '<script src="/widget-libs/d3.js"></script>',
+    expect(compatibleWidgetCode(code, ORIGIN).split("\n")).toEqual([
+      '<script src="https://onyx.example.com/widget-libs/chart.js"></script>',
+      '<script src="https://onyx.example.com/widget-libs/chart.js"></script>',
+      "<script src='https://onyx.example.com/widget-libs/chart.js'></script>",
+      '<script src="https://onyx.example.com/widget-libs/d3.js"></script>',
+      '<script src="https://onyx.example.com/widget-libs/d3.js"></script>',
       // Not a library the frame serves: the policy blocks it, as before.
       '<script src="https://unpkg.com/d3-sankey@0.12"></script>',
-      '<script src="/widget-libs/chartjs-adapter-date-fns.js"></script>',
+      '<script src="https://onyx.example.com/widget-libs/chartjs-adapter-date-fns.js"></script>',
       "",
     ]);
   });
@@ -315,10 +322,11 @@ describe("compatibleWidgetCode", () => {
     expect(
       compatibleWidgetCode(
         '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-abc==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>' +
-          '<script src="https://unpkg.com/d3-sankey@0.12" integrity="sha384-x" crossorigin></script>'
+          '<script src="https://unpkg.com/d3-sankey@0.12" integrity="sha384-x" crossorigin></script>',
+        ORIGIN
       )
     ).toBe(
-      '<script src="/widget-libs/chart.js" referrerpolicy="no-referrer"></script>' +
+      '<script src="https://onyx.example.com/widget-libs/chart.js" referrerpolicy="no-referrer"></script>' +
         '<script src="https://unpkg.com/d3-sankey@0.12" integrity="sha384-x" crossorigin></script>'
     );
   });

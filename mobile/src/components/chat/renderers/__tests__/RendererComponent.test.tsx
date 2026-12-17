@@ -7,6 +7,8 @@ import { makePacket } from "@/chat/__tests__/fixtures";
 import { RendererComponent } from "../RendererComponent";
 import { type RendererOutput } from "../timelineContract";
 
+jest.mock("@/state/storage");
+
 let mockMarkdownContent: string | null = null;
 jest.mock("@/components/chat/StreamingMarkdown", () => ({
   StreamingMarkdown: (props: { content: string }) => {

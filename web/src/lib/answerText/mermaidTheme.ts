@@ -3,7 +3,7 @@ import {
   ANSWER_CATEGORY_TOKENS,
   ANSWER_ROLE_TOKENS,
   paletteTokenName,
-} from "@/lib/appearance/answerPalette";
+} from "@onyx-ai/shared/widgets";
 
 /** The text size of every diagram, in pixels. */
 export const MERMAID_FONT_SIZE = 14;

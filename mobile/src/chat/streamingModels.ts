@@ -24,7 +24,7 @@ export enum PacketType {
   SEARCH_TOOL_DOCUMENTS_DELTA = "search_tool_documents_delta",
   IMAGE_GENERATION_TOOL_START = "image_generation_start",
   IMAGE_GENERATION_TOOL_DELTA = "image_generation_final",
-  // A visual that the model drew; mobile shows a step that points to the web.
+  WIDGET_GUIDE_START = "widget_guide_start",
   SHOW_WIDGET_START = "show_widget_start",
   PYTHON_TOOL_START = "python_tool_start",
   PYTHON_TOOL_DELTA = "python_tool_delta",
@@ -230,6 +230,8 @@ export interface CustomToolDelta extends BaseObj {
   file_ids?: string[] | null;
   error?: CustomToolErrorInfo | null;
 }
+
+export const SHOW_WIDGET_TOOL_TYPE = "show_widget";
 
 export interface ShowWidgetStart extends BaseObj {
   type: "show_widget_start";
@@ -505,7 +507,12 @@ export type FetchToolObj =
 export type CustomToolObj =
   CustomToolStart | CustomToolArgs | CustomToolDelta | SectionEnd | PacketError;
 
-export type ShowWidgetToolObj = ShowWidgetStart | SectionEnd | PacketError;
+export type ShowWidgetToolObj =
+  | { type: "widget_guide_start" }
+  | ShowWidgetStart
+  | ToolCallArgumentDelta
+  | SectionEnd
+  | PacketError;
 
 export type FileReaderToolObj =
   FileReaderStart | FileReaderResult | SectionEnd | PacketError;

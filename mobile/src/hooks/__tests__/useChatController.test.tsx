@@ -1264,7 +1264,7 @@ describe("useChatController", () => {
       wrapper,
     });
     await act(async () => {
-      await result.current.submit("Summarize my day");
+      expect(await result.current.submit("Summarize my day")).toBe(true);
     });
 
     expect(createSessionMock).toHaveBeenCalledWith(7, null);
@@ -1484,7 +1484,7 @@ describe("useChatController", () => {
     const accepted = jest.fn();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      await result.current.submit("retry me", [], accepted);
+      expect(await result.current.submit("retry me", [], accepted)).toBe(false);
     });
     expect(accepted).not.toHaveBeenCalled();
     expect(streamMock).not.toHaveBeenCalled();
@@ -1501,7 +1501,7 @@ describe("useChatController", () => {
     const accepted = jest.fn();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      await result.current.submit("retry me", [], accepted);
+      expect(await result.current.submit("retry me", [], accepted)).toBe(false);
     });
     expect(accepted).not.toHaveBeenCalled();
     expect(streamMock).not.toHaveBeenCalled();

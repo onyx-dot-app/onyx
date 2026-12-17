@@ -6,6 +6,8 @@ process.env.TZ = "America/Los_Angeles";
 
 module.exports = {
   preset: "jest-expo",
+  // Like Metro, resolve Babel helpers for shared modules outside the app root.
+  modulePaths: ["<rootDir>/node_modules"],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
   },

@@ -70,6 +70,28 @@ if (require.main === module) {
     cpSync(widgetLibrarySource(name), path.join(widgetLibs, name));
   }
 
+  const { execFileSync } = require("node:child_process");
+  const runtime = execFileSync(
+    "bun",
+    ["run", path.join(__dirname, "widgetFrame.ts")],
+    { encoding: "utf8" }
+  );
+  writeFileSync(path.join(widgetLibs, "frame.js"), runtime);
+  execFileSync(
+    "bun",
+    [
+      "build",
+      path.join(__dirname, "../src/lib/widgets/mermaid-frame.ts"),
+      "--format=iife",
+      "--minify",
+      "--outfile",
+      path.join(widgetLibs, "mermaid-frame.js"),
+    ],
+    { stdio: "inherit" }
+  );
+  const mermaid = path.join(widgetLibs, "mermaid-frame.js");
+  writeFileSync(mermaid, runtime + readFileSync(mermaid, "utf8"));
+
   const iconStyles = widgetLibrarySource(WIDGET_ICONS.styles);
   const iconFonts = path.join(widgetLibs, WIDGET_ICONS.fonts);
   mkdirSync(iconFonts, { recursive: true });

@@ -3,7 +3,7 @@
  * function of `{theme, secret}`. It talks to the chat page only by
  * `postMessage`, in the messages `parseWidgetMessage` reads. Each carries
  * the per-frame `secret`, which only this script holds: it keeps it and the
- * chat page's window in its closure and removes its own element, so a page
+ * chat page's window in its closure. Its init script removes itself so a page
  * that the frame navigates to cannot speak for the visual.
  *
  * - To the page: `ready` once the document has loaded, `size {height}` as
@@ -21,13 +21,29 @@
  *
  * It removes WebRTC, which the frame's `connect-src` does not cover.
  */
-import { WIDGET_MAX_HEIGHT } from "@/lib/widgets/messages";
+import { WIDGET_MAX_HEIGHT } from "@onyx-ai/shared/widgets";
 
 export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   "use strict";
   var secret = init.secret;
   var theme = init.theme;
   var parentWindow = window.parent;
+  // The iOS shim looks up the handler on each call. Capture it directly,
+  // and keep inherited toJSON hooks away from the authenticated payload.
+  var nativePost;
+  var stringify = JSON.stringify;
+  var setPrototype = Object.setPrototypeOf;
+  if (init.native) {
+    var handler = window.webkit?.messageHandlers?.ReactNativeWebView || window.ReactNativeWebView;
+    nativePost = handler.postMessage.bind(handler);
+    // WebView dialogs appear outside the card, with the app's identity.
+    Object.defineProperties(window, {
+      alert: { value: function () {}, writable: false, configurable: false },
+      confirm: { value: function () { return false; }, writable: false, configurable: false },
+      prompt: { value: function () { return null; }, writable: false, configurable: false },
+      print: { value: function () {}, writable: false, configurable: false }
+    });
+  }
   var root = document.documentElement;
   var morph = window.morphdom;
   var callbacks = [];
@@ -35,7 +51,6 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   var loaded = false;
   var rendered = false;
   var left = false;
-  if (document.currentScript) document.currentScript.remove();
   ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel"].forEach(
     function (name) {
       try {
@@ -103,7 +118,8 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   // Each message is a literal, so no setter that the visual defines can
   // read the secret.
   function post(message) {
-    parentWindow.postMessage(message, "*");
+    if (nativePost) nativePost(stringify(setPrototype(message, null)));
+    else parentWindow.postMessage(message, "*");
   }
   // In a narrow column, content keeps a readable size and scrolls sideways:
   // a table wider than its column, and a drawing that would shrink below the
@@ -132,7 +148,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     );
     // The page grows the frame one message later: until then, content that
     // fits under the limit overflows, and only past the limit may it scroll.
-    root.style.overflowY = height > ${WIDGET_MAX_HEIGHT} ? "auto" : "hidden";
+    root.style.overflowY = init.native ? (init.zoom ? "auto" : "hidden") : height > ${WIDGET_MAX_HEIGHT} ? "auto" : "hidden";
     if (height === lastHeight) return;
     lastHeight = height;
     post({ secret: secret, type: "size", height: height });
@@ -1102,7 +1118,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     iconsLoaded = true;
     var link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "/widget-libs/tabler-icons.css";
+    link.href = (init.libraryBase || "/widget-libs/") + "tabler-icons.css";
     document.head.appendChild(link);
   }
   function leave() {
@@ -1446,9 +1462,13 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       true
     );
   });
-  window.addEventListener("message", function (event) {
+  function receive(event) {
     var data = event.data;
-    if (event.source !== parentWindow || !data) return;
+    if (init.native) {
+      if (typeof data !== "string") return;
+      try { data = JSON.parse(data); } catch { return; }
+    } else if (event.source !== parentWindow) return;
+    if (!data) return;
     if (
       data.type === "render" &&
       !rendered &&
@@ -1497,7 +1517,9 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         post({ secret: secret, type: "error" });
       }
     });
-  });
+  }
+  window.addEventListener("message", receive);
+  if (init.native) document.addEventListener("message", receive);
   // Forms built from the elicit classes, for compatibility with Claude
   // models, work without their own script: options toggle, an "other"
   // option reveals its field, and the footer's buttons send the answers or
@@ -1638,6 +1660,13 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     if (loaded) return;
     loaded = true;
     post({ secret: secret, type: "ready" });
+    if (init.diagram !== undefined) {
+      window.drawDiagram(init.diagram, function () {
+        post({ secret: secret, type: "error" });
+      });
+      new ResizeObserver(size).observe(document.body);
+      return;
+    }
     layoutNodes();
     layoutDiagrams(true);
     loadIcons();
@@ -1649,7 +1678,7 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   // the drawings lay out again.
   if (document.fonts)
     document.fonts.addEventListener("loadingdone", function () {
-      if (!loaded) return;
+      if (!loaded || init.diagram !== undefined) return;
       layoutNodes();
       layoutDiagrams(layoutFinal);
       size();

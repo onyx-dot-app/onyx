@@ -14,6 +14,8 @@ import { ExpandedTimelineContent } from "@/components/chat/timeline/ExpandedTime
 import type { FullChatState } from "@/components/chat/renderers/timelineContract";
 import type { AwaitingUser } from "@/hooks/timeline/useTimelineHeader";
 
+jest.mock("@/state/storage");
+
 // StreamingMarkdown pulls a native markdown module; render its text so bodies stay assertable.
 jest.mock("@/components/chat/StreamingMarkdown", () => {
   const { Text } = jest.requireActual<typeof import("@/components/ui/text")>(

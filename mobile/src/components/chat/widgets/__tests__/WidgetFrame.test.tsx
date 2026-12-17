@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Alert } from "react-native";
+import { openUrl } from "@/chat/openSource";
+import { MermaidCard } from "../MermaidCard";
+import { VisualCard } from "../VisualCard";
+import { WidgetSendContext } from "../WidgetSendContext";
+
+const mockPost = jest.fn();
+let mockMode = "light";
+jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
+  default: () => mockMode,
+  __esModule: true,
+}));
+jest.mock("react-native-webview", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const { View } =
+    jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    WebView: React.forwardRef(function MockWebView(props: object, ref) {
+      React.useImperativeHandle(ref, () => ({ postMessage: mockPost }));
+      return <View {...props} testID="frame" />;
+    }),
+  };
+});
+jest.mock("@/api/config", () => ({
+  getBaseUrl: () => "https://chat.example/api",
+}));
+jest.mock("expo-crypto", () => ({ randomUUID: jest.fn(() => "test-secret") }));
+jest.mock("@/chat/openSource", () => ({ openUrl: jest.fn() }));
+jest.mock("@/hooks/useReducedMotion", () => ({
+  useReducedMotion: () => false,
+}));
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockMode = "light";
+});
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+const frame = () => screen.getByTestId("frame");
+function message(data: object) {
+  fireEvent(frame(), "message", {
+    nativeEvent: { data: JSON.stringify({ secret: "test-secret", ...data }) },
+  });
+}
+const card = (
+  code = "hello",
+  status: "streaming" | "complete" = "complete",
+) => (
+  <VisualCard
+    cacheKey="one"
+    title="monthly_sales"
+    code={code}
+    status={status}
+  />
+);
+
+test("only the initial blank document can load and only authenticated messages size it", () => {
+  render(card());
+  const allow = frame().props.onShouldStartLoadWithRequest;
+  expect(allow({ url: "https://chat.example" })).toBe(false);
+  expect(allow({ url: "about:blank" })).toBe(true);
+  expect(allow({ url: "about:blank" })).toBe(false);
+  expect(allow({ url: "tel:123" })).toBe(false);
+  message({ type: "size", height: 9999, secret: "wrong" });
+  expect(frame().props.containerStyle.height).toBe(80);
+  message({ type: "size", height: 9999 });
+  expect(frame().props.containerStyle.height).toBe(1600);
+});
+test("one touch allows one send and a rejected send can be retried", async () => {
+  const send = jest
+    .fn<(text: string) => Promise<boolean>>()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValue(true);
+  render(
+    <WidgetSendContext.Provider value={send}>
+      {card()}
+    </WidgetSendContext.Provider>,
+  );
+  const prompt = { type: "prompt", text: "Compare" };
+  message(prompt);
+  expect(send).not.toHaveBeenCalled();
+  fireEvent(frame(), "touchEnd");
+  await act(async () => {
+    message(prompt);
+    message(prompt);
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    fireEvent.press(screen.getByText("Retry"));
+  });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText("Retry")).toBeNull();
+});
+test("links require confirmation after a touch", () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  render(card());
+  fireEvent(frame(), "touchEnd");
+  message({ type: "link", url: "https://example.org/" });
+  expect(openUrl).not.toHaveBeenCalled();
+  alert.mock.calls[0]?.[2]?.[1]?.onPress?.();
+  expect(openUrl).toHaveBeenCalledWith("https://example.org/");
+});
+test("coalesces live updates, finalizes once and changes theme in place", () => {
+  const { rerender } = render(card("<p>a", "streaming"));
+  const source = frame().props.source;
+  message({ type: "ready" });
+  rerender(card("<p>ab", "streaming"));
+  rerender(card("<p>abc", "streaming"));
+  act(() => jest.advanceTimersByTime(100));
+  rerender(card("<p>abc</p>"));
+  mockMode = "dark";
+  rerender(card("<p>abc</p>"));
+  expect(frame().props.source).toBe(source);
+  const posts = mockPost.mock.calls.map(([data]) => JSON.parse(String(data)));
+  expect(posts.filter((m) => m.final)).toEqual([
+    { type: "render", final: true, code: "<p>abc</p>" },
+  ]);
+  expect(
+    posts.filter((m) => m.type === "render" && !m.final).map((m) => m.code),
+  ).toEqual(["<p>a", "<p>abc"]);
+  expect(posts.at(-1)).toMatchObject({ type: "theme", mode: "dark" });
+});
+test("replaces a lost process only once", () => {
+  render(card());
+  const first = frame();
+  fireEvent(first, "contentProcessDidTerminate");
+  expect(frame()).not.toBe(first);
+  fireEvent(frame(), "renderProcessGone");
+  expect(screen.getByText(/unavailable/i)).toBeTruthy();
+});
+test("a stalled load gets one more attempt", () => {
+  const { rerender } = render(card("a", "streaming"));
+  const first = frame();
+  act(() => jest.advanceTimersByTime(3000));
+  rerender(card("ab", "streaming"));
+  act(() => jest.advanceTimersByTime(2000));
+  expect(frame()).not.toBe(first);
+  expect(frame()).toBeTruthy();
+  act(() => jest.advanceTimersByTime(5000));
+  expect(screen.getByText(/unavailable/i)).toBeTruthy();
+});
+
+test("diagram errors and the code toggle expose the original source", () => {
+  const code = "flowchart LR\nA --> B";
+  render(<MermaidCard code={code} cacheKey="diagram" />);
+  expect(frame().props.source.html).toContain("/widget-libs/mermaid-frame.js");
+  fireEvent.press(screen.getByText("Code"));
+  expect(screen.getByText(/flowchart/)).toBeTruthy();
+  fireEvent.press(screen.getByText("Diagram"));
+  message({ type: "error" });
+  expect(screen.getByText(/Could not display/)).toBeTruthy();
+  expect(screen.getByText(/flowchart/)).toBeTruthy();
+});
+
+test("expanding enables zoom and scrolling only in the viewer", () => {
+  render(card());
+  fireEvent.press(screen.getByLabelText("Expand"));
+  const views = screen.getAllByTestId("frame", { includeHiddenElements: true });
+  expect(views.map((v) => v.props.scrollEnabled)).toEqual([false, true]);
+  expect(views.map((v) => v.props.setBuiltInZoomControls)).toEqual([
+    false,
+    true,
+  ]);
+  fireEvent.press(screen.getByLabelText("Close"));
+  expect(frame().props.scrollEnabled).toBe(false);
+});

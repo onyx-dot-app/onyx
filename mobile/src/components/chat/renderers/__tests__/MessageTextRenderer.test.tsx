@@ -10,6 +10,7 @@ import { RenderType, type RendererOutput } from "../timelineContract";
 // StreamingMarkdown pulls a native markdown module; capture its props instead of rendering. Capturing
 // `isStreaming` lets tests pin the completion signal directly, not just via onComplete.
 let mockMarkdownProps: { content: string; isStreaming: boolean } | null = null;
+jest.mock("@/state/storage");
 jest.mock("@/components/chat/StreamingMarkdown", () => ({
   StreamingMarkdown: (props: { content: string; isStreaming: boolean }) => {
     mockMarkdownProps = props;

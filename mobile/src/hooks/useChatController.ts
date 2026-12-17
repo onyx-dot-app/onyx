@@ -83,7 +83,7 @@ async function answerQuestionsWithMessage(
   text: string,
   server: ServerContext,
   onAccepted?: () => void,
-): Promise<void> {
+): Promise<boolean> {
   const { recordStatuses } = useToolQuestionUi.getState();
   let continuation: ChatStream | null = null;
   let answeredIds: string[] = [];
@@ -96,18 +96,18 @@ async function answerQuestionsWithMessage(
   } catch (error) {
     if (isApiError(error) && error.code === APPROVAL_PENDING_ERROR_CODE) {
       showPendingWait("Approve or reject the pending tool calls first.");
-      return;
+      return false;
     }
     if (isApiError(error) && (error.status === 404 || error.status === 409)) {
       // The question no longer waits; the saved session shows how it ended. The draft stays.
       recordStatuses([questionRequestIds[0]!], CLOSED_QUESTION);
       toast.warning("The question no longer waits for an answer.");
       followUserAnswer(sessionId, null, server.serverUrl, server.queryClient);
-      return;
+      return false;
     }
     console.warn("Could not send the answer", error);
     toast.error(getErrorMessage(error, "Could not send your answer."));
-    return;
+    return false;
   }
   onAccepted?.();
   recordStatuses(answeredIds, {
@@ -121,6 +121,7 @@ async function answerQuestionsWithMessage(
     server.serverUrl,
     server.queryClient,
   );
+  return true;
 }
 
 async function nameNewSession(
@@ -419,7 +420,7 @@ async function runChatStream(
 export interface ChatController {
   messages: ReturnType<typeof getLatestMessageChain>;
   chatState: ChatState;
-  // Clear the draft only after the server acknowledges the request.
+  // True when the controller starts a send. Clear the draft only after server acknowledgement.
   // `toolOptions` carries the toolbar controls (deep research / preferred + allowed tools / sources);
   // absent = backend defaults.
   submit: (
@@ -429,7 +430,7 @@ export interface ChatController {
     toolOptions?: ChatToolOptions,
     // Runs before navigation; onAccepted waits for the server's message ID.
     onCreated?: () => void,
-  ) => void;
+  ) => Promise<boolean>;
   stop: () => void;
   // The selected reply shows a waiting question card, so a sent message answers it.
   answersQuestions: boolean;
@@ -503,9 +504,9 @@ export function useChatController(
       onCreated?: () => void,
     ) => {
       const text = overrideText.trim();
-      if (!text) return;
+      if (!text) return false;
       const fileDescriptors = files ?? [];
-      if (submittingRef.current) return;
+      if (submittingRef.current) return false;
       submittingRef.current = true;
       try {
         const isNewSession = sessionId == null;
@@ -521,18 +522,17 @@ export function useChatController(
           if (waiting.length > 0) {
             if (fileDescriptors.length > 0) {
               toast.warning("Remove the attachments to answer the question.");
-              return;
+              return false;
             }
-            await answerQuestionsWithMessage(
+            return await answerQuestionsWithMessage(
               activeId,
               waiting,
               text,
               { serverUrl, queryClient },
               onAccepted,
             );
-            return;
           }
-          if (current && current.chatState !== "input") return; // a run is already active
+          if (current && current.chatState !== "input") return false; // a run is already active
           try {
             if (
               (await getChatSessionStatus(activeId)).is_processing !== false
@@ -540,19 +540,19 @@ export function useChatController(
               toast.info(
                 "This conversation is still processing. Try again shortly.",
               );
-              return;
+              return false;
             }
           } catch {
             toast.error(
               "Could not confirm this conversation is ready. Try again.",
             );
-            return;
+            return false;
           }
           if (
             useChatSessionStore.getState().sessions.get(activeId)
               ?.abortController
           )
-            return;
+            return false;
         }
         if (activeId == null) {
           activeId = await createChatSession(personaId, projectId);
@@ -647,6 +647,7 @@ export function useChatController(
           isNewSession,
           onAccepted,
         );
+        return true;
       } finally {
         submittingRef.current = false;
       }

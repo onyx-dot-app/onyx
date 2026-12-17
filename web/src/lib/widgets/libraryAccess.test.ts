@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
-import { WIDGET_LIBRARY_PATH } from "@/lib/widgets/document";
+import { WIDGET_LIBRARY_PATH } from "@onyx-ai/shared/widgets";
 
 // A visual's frame has an opaque origin, so its library requests carry no
 // session cookie.

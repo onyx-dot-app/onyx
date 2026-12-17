@@ -22,6 +22,7 @@ import { useChatController } from "@/hooks/useChatController";
 import { useChatSessionController } from "@/hooks/useChatSessionController";
 import { useLiveAgent } from "@/hooks/useLiveAgent";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
+import { WidgetSendContext } from "@/components/chat/widgets/WidgetSendContext";
 import {
   ComposerToolsProvider,
   useComposerToolsState,
@@ -135,14 +136,14 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
 
   // Gate on hasBlockingFiles so a still-uploading file can't be sent; a starter keeps the text
   // (consumeAttachments), a send clears both.
-  const sendWithAttachments = (message?: string) => {
-    if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return;
+  const sendWithAttachments = async (message?: string) => {
+    if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return false;
     const clearDraft =
       message == null ? draft.consume : draft.consumeAttachments;
     // Captured before the create await: picking a different agent while it is in flight must not
     // change what this session is recorded as running on.
     const sentWithAgent = composerAgent;
-    submit(
+    return submit(
       message ?? draft.text,
       draft.descriptors,
       clearDraft,
@@ -233,11 +234,19 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
             exiting={FadeOut.duration(TRANSITION_MS)}
             className="flex-1"
           >
-            <MessageList
-              key={sessionId ?? "new"}
-              messages={messages}
-              agent={liveAgent}
-            />
+            <WidgetSendContext.Provider
+              value={async (text) =>
+                chatState === "input" &&
+                !answersQuestions &&
+                sendWithAttachments(text)
+              }
+            >
+              <MessageList
+                key={sessionId ?? "new"}
+                messages={messages}
+                agent={liveAgent}
+              />
+            </WidgetSendContext.Provider>
           </Animated.View>
         )}
       </ChatScreen>
