@@ -16,7 +16,11 @@ _SEPARATOR = Markup("&nbsp;&nbsp;·&nbsp;&nbsp;")
 def _parts(footer: Footer) -> tuple[str, list[tuple[str, str]], str]:
     """The reason, the (label, url) links and the sender line; an empty part
     is left out of the footer."""
-    links = [("Help", EMAIL_HELP_URL), ("Privacy", EMAIL_PRIVACY_URL)]
+    links = [
+        ("Unsubscribe", footer.unsubscribe_url or ""),
+        ("Help", EMAIL_HELP_URL),
+        ("Privacy", EMAIL_PRIVACY_URL),
+    ]
     return (
         footer.reason.format(recipient=footer.recipient),
         [(label, url) for label, url in links if url],

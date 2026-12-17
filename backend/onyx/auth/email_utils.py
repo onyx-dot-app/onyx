@@ -19,6 +19,7 @@ from sendgrid.helpers.mail import (
     FileContent,
     FileName,
     FileType,
+    Header,
     Mail,
     ReplyTo,
     To,
@@ -69,12 +70,14 @@ def send_email(
     *,
     archive: bool = True,
     reply_to: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> None:
     """``inline_images`` are (content ID, PNG bytes) pairs the HTML shows.
     ``archive=False`` keeps the email out of the archive copies. Use it for
     an email whose content is a credential, such as a sign-in link.
     ``reply_to`` sends replies to that address instead of the sender, and
-    defaults to ``EMAIL_REPLY_TO``."""
+    defaults to ``EMAIL_REPLY_TO``. ``unsubscribe_url`` adds the one-click
+    unsubscribe headers that mail providers show as a button."""
     if not EMAIL_CONFIGURED:
         raise ValueError("Email is not configured.")
     reply_to = reply_to or EMAIL_REPLY_TO or None
@@ -89,6 +92,7 @@ def send_email(
             inline_images,
             archive=archive,
             reply_to=reply_to,
+            unsubscribe_url=unsubscribe_url,
         )
         return
 
@@ -102,6 +106,7 @@ def send_email(
             inline_images,
             archive=archive,
             reply_to=reply_to,
+            unsubscribe_url=unsubscribe_url,
         )
         return
 
@@ -114,7 +119,19 @@ def send_email(
         inline_images,
         archive=archive,
         reply_to=reply_to,
+        unsubscribe_url=unsubscribe_url,
     )
+
+
+def _unsubscribe_headers(unsubscribe_url: str | None) -> list[tuple[str, str]]:
+    """The RFC 8058 headers. A mail provider posts to the URL when the person
+    presses its unsubscribe button."""
+    if not unsubscribe_url:
+        return []
+    return [
+        ("List-Unsubscribe", f"<{unsubscribe_url}>"),
+        ("List-Unsubscribe-Post", "List-Unsubscribe=One-Click"),
+    ]
 
 
 def _get_archive_bcc_addresses(
@@ -146,6 +163,7 @@ def send_email_with_sendgrid(
     *,
     archive: bool = True,
     reply_to: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> None:
     from_email = Email(mail_from) if mail_from else Email("noreply@onyx.app")
     to_email = To(user_email)
@@ -163,6 +181,8 @@ def send_email_with_sendgrid(
         mail.reply_to = ReplyTo(reply_to)
 
     mail.add_content(Content("text/html", html_body))
+    for name, value in _unsubscribe_headers(unsubscribe_url):
+        mail.add_header(Header(name, value))
 
     for image_name, image_data in inline_images:
         encoded_image = base64.b64encode(image_data).decode()
@@ -192,6 +212,7 @@ def _build_mime_message(
     mail_from: str,
     inline_images: Sequence[tuple[str, bytes]],
     reply_to: str | None,
+    unsubscribe_url: str | None,
 ) -> MIMEMultipart:
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
@@ -201,6 +222,8 @@ def _build_mime_message(
     msg["Message-ID"] = make_msgid(domain="onyx.app")
     if reply_to:
         msg["Reply-To"] = reply_to
+    for name, value in _unsubscribe_headers(unsubscribe_url):
+        msg[name] = value
 
     # Add text part first (lowest priority)
     text_part = MIMEText(text_body, "plain")
@@ -235,6 +258,7 @@ def send_email_with_smtplib(
     *,
     archive: bool = True,
     reply_to: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> None:
     archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
     if not mail_from:
@@ -247,6 +271,7 @@ def send_email_with_smtplib(
         mail_from,
         inline_images,
         reply_to,
+        unsubscribe_url,
     )
 
     with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS) as s:
@@ -302,6 +327,7 @@ def send_email_with_ses(
     *,
     archive: bool = True,
     reply_to: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> None:
     """Send through Amazon SES. Credentials come from the default AWS chain.
     A raw MIME message keeps the inline images that the HTML references."""
@@ -318,6 +344,7 @@ def send_email_with_ses(
         from_address,
         inline_images,
         _to_ses_address(reply_to) if reply_to else None,
+        unsubscribe_url,
     )
     destination: dict[str, Any] = {"ToAddresses": [to_address]}
     if archive_bcc_addresses:
@@ -346,7 +373,8 @@ def send_rendered_email(
     archive: bool = True,
     reply_to: str | None = None,
 ) -> None:
-    """Sends an email built by the email layout, with its images."""
+    """Sends an email built by the email layout, with its images and, for an
+    email the person can stop, the unsubscribe headers."""
     send_email(
         user_email,
         rendered.subject,
@@ -356,6 +384,7 @@ def send_rendered_email(
         inline_images=rendered.images,
         archive=archive,
         reply_to=reply_to,
+        unsubscribe_url=rendered.unsubscribe_url,
     )
 
 

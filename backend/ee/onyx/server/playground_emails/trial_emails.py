@@ -95,6 +95,7 @@ TRIAL_EMAILS = EmailSequence(
             subject="Your documents are indexed",
             preheader="Onyx can answer from your first source now.",
             reason=_NUDGE_REASON,
+            optional=True,
             heading="Your documents are ready",
             range=FromStart(from_day=1, to_day=3),
             condition=lambda db_session, user: (
@@ -119,6 +120,7 @@ TRIAL_EMAILS = EmailSequence(
             subject="Get your first answer from your own documents",
             preheader="Click a citation to see the exact source.",
             reason=_NUDGE_REASON,
+            optional=True,
             heading="Ask about something in your documents",
             range=FromStart(from_day=3, to_day=7),
             condition=lambda db_session, user: (
@@ -138,6 +140,7 @@ TRIAL_EMAILS = EmailSequence(
             subject="Make something from your documents",
             preheader="Onyx can turn what you connected into a file.",
             reason=_NUDGE_REASON,
+            optional=True,
             heading="Make your first file",
             range=FromStart(from_day=3, to_day=7),
             condition=lambda db_session, user: (
@@ -157,6 +160,7 @@ TRIAL_EMAILS = EmailSequence(
             subject="Invite a teammate",
             preheader="Colleagues can join and ask about the same documents.",
             reason=_NUDGE_REASON,
+            optional=True,
             heading="Onyx is better with your team",
             range=FromStart(from_day=7, to_day=11),
             condition=lambda db_session, user: (
