@@ -7,10 +7,11 @@ backfill, goes out only for a channel that the bot reads."""
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any, cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from onyx.access.models import ExternalAccess
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.factory import source_new_parent_backfill
 from onyx.connectors.models import ConnectorFailure, Document, HierarchyNode
@@ -87,9 +88,14 @@ def _connector(gateway: MagicMock, **config: Any) -> SlackConnector:
 
 
 def _step(
-    connector: SlackConnector, checkpoint: SlackCheckpoint
+    connector: SlackConnector, checkpoint: SlackCheckpoint, perm_sync: bool = False
 ) -> tuple[list[_Yielded], SlackCheckpoint]:
-    generator = connector.load_from_checkpoint(_START, _END, checkpoint)
+    load = (
+        connector.load_from_checkpoint_with_perm_sync
+        if perm_sync
+        else connector.load_from_checkpoint
+    )
+    generator = load(_START, _END, checkpoint)
     yielded: list[_Yielded] = []
     while True:
         try:
@@ -99,14 +105,14 @@ def _step(
 
 
 def _run(
-    connector: SlackConnector, checkpoint: SlackCheckpoint
+    connector: SlackConnector, checkpoint: SlackCheckpoint, perm_sync: bool = False
 ) -> tuple[list[_Yielded], SlackCheckpoint]:
     """Runs every step of an attempt from ``checkpoint``."""
-    yielded, checkpoint = _step(connector, checkpoint)
+    yielded, checkpoint = _step(connector, checkpoint, perm_sync)
     for _ in range(_MAX_STEPS):
         if not checkpoint.has_more:
             return yielded, checkpoint
-        more, checkpoint = _step(connector, checkpoint)
+        more, checkpoint = _step(connector, checkpoint, perm_sync)
         yielded.extend(more)
     raise AssertionError("The run did not end.")
 
@@ -284,6 +290,83 @@ def test_an_update_run_fails_on_a_channel_that_slack_hides_between_pages() -> No
     assert [type(item) for item in yielded] == [ConnectorFailure]
     assert checkpoint.current_channel is not None
     assert checkpoint.current_channel["id"] == "G1"
+
+
+def _access_read_that_fails_for(channel_id: str, error: str) -> Any:
+    """Patches the access read of a channel. For ``channel_id`` Slack answers
+    ``error``, as it does when the channel closes after the run opened it."""
+
+    def channel_access(channel: dict[str, Any], **_kwargs: Any) -> ExternalAccess:
+        if channel["id"] == channel_id:
+            raise _slack_error(error)
+        return ExternalAccess(
+            external_user_emails={"member@example.com"},
+            external_user_group_ids=set(),
+            is_public=False,
+        )
+
+    return patch(
+        "onyx.connectors.slack.connector.get_channel_access",
+        side_effect=channel_access,
+    )
+
+
+@pytest.mark.parametrize("hidden_channel", ["G1", "G2"])
+def test_a_backfill_skips_a_channel_that_slack_hides_before_the_access_read(
+    hidden_channel: str,
+) -> None:
+    """G1 is the first open of the run, and G2 is a later one."""
+    channel_ids = ["G1", "G2", "G3"]
+    gateway = _gateway(*(_channel(cid, cid.lower()) for cid in channel_ids))
+    connector = _connector(gateway)
+
+    with _access_read_that_fails_for(hidden_channel, "channel_not_found"):
+        yielded, checkpoint = _run(
+            connector,
+            connector.build_parent_backfill_checkpoint(channel_ids),
+            perm_sync=True,
+        )
+
+    read = [cid for cid in channel_ids if cid != hidden_channel]
+    assert [item for item in yielded if isinstance(item, ConnectorFailure)] == []
+    assert _read_channel_ids(gateway) == read
+    assert _node_ids(yielded) == read
+    assert checkpoint.has_more is False
+
+
+def test_a_backfill_fails_on_another_error_of_the_access_read() -> None:
+    gateway = _gateway(_channel("G1", "g1"), _channel("G2", "g2"))
+    connector = _connector(gateway)
+
+    with _access_read_that_fails_for("G2", "internal_error"):
+        first, checkpoint = _step(
+            connector,
+            connector.build_parent_backfill_checkpoint(["G1", "G2"]),
+            perm_sync=True,
+        )
+        yielded, checkpoint = _step(connector, checkpoint, perm_sync=True)
+
+    assert first == []
+    assert [type(item) for item in yielded] == [HierarchyNode, ConnectorFailure]
+    assert "G2" not in checkpoint.channel_completion_map
+
+
+def test_an_update_run_fails_on_a_channel_that_slack_hides_before_the_access_read() -> (
+    None
+):
+    """Only a backfill of new channels skips it."""
+    channels = [_channel("G1", "g1"), _channel("G2", "g2")]
+    gateway = _gateway(*channels)
+    connector = _connector(gateway)
+    checkpoint = connector.build_dummy_checkpoint()
+    checkpoint.channel_ids = ["G1", "G2"]
+    checkpoint.current_channel = cast(ChannelType, channels[0])
+
+    with _access_read_that_fails_for("G2", "channel_not_found"):
+        yielded, checkpoint = _step(connector, checkpoint, perm_sync=True)
+
+    assert [type(item) for item in yielded] == [HierarchyNode, ConnectorFailure]
+    assert "G2" not in checkpoint.channel_completion_map
 
 
 def test_an_update_run_fails_on_a_channel_that_slack_hides_after_its_start() -> None:

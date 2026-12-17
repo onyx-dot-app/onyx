@@ -288,6 +288,19 @@ _RUN_LEVEL_SLACK_ERRORS = frozenset(
 )
 
 
+def _backfill_channel_is_hidden(
+    checkpoint: SlackCheckpoint, error: SlackApiError
+) -> bool:
+    """True when Slack hides a channel from a backfill of new channels: the
+    channel was deleted, or the bot left it. The backfill skips the channel
+    and does not fail, because its request retries until a run succeeds. An
+    update run fails, and its next attempt lists the channels again."""
+    return (
+        checkpoint.only_channel_ids is not None
+        and error.response.get("error", "") == "channel_not_found"
+    )
+
+
 def _join_channel(slack_client: SlackSourceOperations, channel: ChannelType) -> None:
     """Join the channel when the bot is not a member."""
     if channel["is_member"]:
@@ -1842,12 +1855,25 @@ class SlackConnector(
             # the previous channel with its own access, and never pairs this
             # channel with the access of another one.
             if include_permissions:
-                checkpoint.current_channel_access = get_channel_access(
-                    slack_client=slack_client,
-                    channel=channel,
-                    user_cache=self.user_cache,
-                    team_id_to_user_emails=self.grid_team_id_to_user_emails,
-                )
+                try:
+                    access = get_channel_access(
+                        slack_client=slack_client,
+                        channel=channel,
+                        user_cache=self.user_cache,
+                        team_id_to_user_emails=self.grid_team_id_to_user_emails,
+                    )
+                except SlackApiError as e:
+                    # A channel can close between its open and this read.
+                    if not _backfill_channel_is_hidden(checkpoint, e):
+                        raise
+                    logger.info(
+                        "Skipping the backfill of channel %s: Slack does not "
+                        "show it to the bot any more.",
+                        channel_id,
+                    )
+                    checkpoint.channel_completion_map[channel_id] = str(end)
+                    continue
+                checkpoint.current_channel_access = access
             checkpoint.current_channel = channel
             return
         checkpoint.current_channel = None
@@ -2023,13 +2049,8 @@ class SlackConnector(
             try:
                 page = _get_messages(channel, self.slack_client, oldest, latest)
             except SlackApiError as e:
-                # A channel can close between two pages of a backfill of new
-                # channels. The run skips the rest of it, as it skips a
-                # channel that closed before the run opened it.
-                if (
-                    checkpoint.only_channel_ids is None
-                    or e.response.get("error", "") != "channel_not_found"
-                ):
+                # A channel can close between two pages.
+                if not _backfill_channel_is_hidden(checkpoint, e):
                     raise
                 logger.info(
                     "Skipping the rest of the backfill of channel %s: Slack "

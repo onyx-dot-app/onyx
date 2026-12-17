@@ -189,11 +189,13 @@ response body, so a failed check shows them as Error Details.
    outside the filters, and does not fail: its request retries until a run
    succeeds. The run makes the same check again when it opens each channel
    (`SlackConnector._open_channel`), because a backfill can read for hours
-   before a channel's turn. It also skips the rest of a channel that Slack
-   hides between two pages. An update run fails on a hidden channel and
-   lists the channels again. The run joins a public channel that the bot is
-   not in, because an update run joins it too and its node is linked: a skip
-   would lose its older messages for good. Another read error raises, so the
+   before a channel's turn. It also skips a channel that Slack hides before
+   the read of its access or between two pages
+   (`connectors/slack/connector.py:_backfill_channel_is_hidden`). An update
+   run fails on a hidden channel and lists the channels again. The run joins
+   a public channel that the bot is not in, because an update run joins it
+   too and its node is linked: a skip would lose its older messages for
+   good. Another read error raises, so the
    retry reads the channel. A backfill does not resume a checkpoint, so a
    failed one starts again. A skipped channel loses its request
    ([[connectors#first-link-queues-parent-backfill]]).
