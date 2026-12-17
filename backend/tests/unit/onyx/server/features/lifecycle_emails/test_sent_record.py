@@ -10,6 +10,7 @@ from onyx.server.features.lifecycle_emails.models import SentRecord
 from onyx.server.features.lifecycle_emails.sent_record import (
     claim,
     load_sent_record,
+    opt_out,
     release,
     store_next_check,
 )
@@ -91,3 +92,10 @@ def test_none_marks_a_sequence_finished(kv: FakeKvStore) -> None:
 
     assert not load_sent_record(USER_ID).due("trial", NOW + 100 * GAP)
     assert kv.writes == writes
+
+
+def test_an_opt_out_creates_the_record_and_keeps_the_first_time() -> None:
+    opt_out(USER_ID, NOW)
+    opt_out(USER_ID, NOW + GAP)
+
+    assert load_sent_record(USER_ID).opted_out_at == NOW

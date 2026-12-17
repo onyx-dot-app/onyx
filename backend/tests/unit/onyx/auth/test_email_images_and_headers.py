@@ -1,5 +1,5 @@
-"""send_email attaches every inline image and falls back to the configured
-Reply-To."""
+"""send_email attaches every inline image, falls back to the configured
+Reply-To, and adds the one-click unsubscribe headers only when asked."""
 
 from types import SimpleNamespace
 from typing import Any
@@ -9,6 +9,7 @@ import pytest
 
 from onyx.auth import email_utils
 
+UNSUBSCRIBE = "https://app.example.com/api/email/unsubscribe/token"
 IMAGES = [("logo-light.png", b"\x89PNG-light"), ("logo-dark.png", b"\x89PNG-dark")]
 
 
@@ -62,6 +63,24 @@ def test_sendgrid_attaches_each_image_under_its_content_id() -> None:
 
     assert {a["content_id"] for a in attachments} == {"logo-light.png", "logo-dark.png"}
     assert {a["disposition"] for a in attachments} == {"inline"}
+
+
+def test_smtp_adds_the_unsubscribe_headers_only_when_asked() -> None:
+    with_url = _smtp_message(unsubscribe_url=UNSUBSCRIBE)
+    without = _smtp_message()
+
+    assert with_url["List-Unsubscribe"] == f"<{UNSUBSCRIBE}>"
+    assert with_url["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    assert without["List-Unsubscribe"] is None
+    assert without["List-Unsubscribe-Post"] is None
+
+
+def test_sendgrid_adds_the_unsubscribe_headers_only_when_asked() -> None:
+    assert _sendgrid_body(unsubscribe_url=UNSUBSCRIBE)["headers"] == {
+        "List-Unsubscribe": f"<{UNSUBSCRIBE}>",
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    }
+    assert "headers" not in _sendgrid_body()
 
 
 @pytest.mark.parametrize(

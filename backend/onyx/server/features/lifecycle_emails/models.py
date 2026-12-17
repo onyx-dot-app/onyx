@@ -125,6 +125,9 @@ class EmailDefinition(BaseModel):
     # The footer's sentence on why the person got the email. ``{recipient}``
     # is filled with their address.
     reason: str = ""
+    # True for an email the person can stop getting: it carries an unsubscribe
+    # link and stops after they use it. The others are about their account.
+    optional: bool = False
 
     def resolve(self, db_session: Session, user: User) -> "EmailDefinition":
         """This email with its data blocks turned into plain blocks for ``user``."""
@@ -141,6 +144,7 @@ class EmailDefinition(BaseModel):
         fields: Mapping[str, str],
         branding: Branding,
         recipient: str,
+        unsubscribe_url: str | None = None,
     ) -> RenderedEmail:
         """Fills the placeholders and lays the email out. Data blocks must be
         resolved first."""
@@ -155,7 +159,11 @@ class EmailDefinition(BaseModel):
             self.heading,
             blocks,
             fields,
-            Footer(recipient=recipient, reason=self.reason),
+            Footer(
+                recipient=recipient,
+                reason=self.reason,
+                unsubscribe_url=unsubscribe_url,
+            ),
             self.preheader,
         )
 
@@ -207,6 +215,14 @@ class SentRecord(BaseModel):
     # When each sequence needs looking at again, by its check key. None means
     # nothing is left in it; a sequence not listed is due.
     next_checks: dict[str, datetime | None] = {}
+    # When the person unsubscribed from the optional emails, if they did.
+    opted_out_at: datetime | None = None
+
+    def pending(self, email: EmailDefinition) -> bool:
+        """Not sent yet, and not an optional email after the person
+        unsubscribed."""
+        opted_out = email.optional and self.opted_out_at is not None
+        return email.key not in self.sent and not opted_out
 
     def last_sent_at(self) -> datetime | None:
         return max((at for times in self.sent.values() for at in times), default=None)

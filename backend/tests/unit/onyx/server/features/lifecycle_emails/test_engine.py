@@ -30,7 +30,7 @@ from onyx.server.features.lifecycle_emails.models import (
     RangedEmail,
     SentRecord,
 )
-from onyx.server.features.lifecycle_emails.sent_record import load_sent_record
+from onyx.server.features.lifecycle_emails.sent_record import load_sent_record, opt_out
 
 DB = MagicMock()
 
@@ -177,6 +177,13 @@ class TestNextCheck:
 
         assert next_check([ending], SentRecord(), longer, START) == longer.end - 3 * DAY
 
+    def test_optional_emails_are_left_out_after_an_opt_out(self) -> None:
+        optional = _ranged("nudge", 1, 3).model_copy(update={"optional": True})
+        emails = [optional, _ranged("notice", 7, 11)]
+        record = SentRecord(opted_out_at=START)
+
+        assert next_check(emails, record, PERIOD, START) == START + 7 * DAY
+
 
 class TestRun:
     def test_sends_the_first_due_email_and_stores_the_next_check(
@@ -187,8 +194,9 @@ class TestRun:
 
         assert _run(user, emails, now, {"f": "v"}) == "a"
 
-        sent_to, sent_email, fields = send.call_args.args
+        sent_to, sent_email, fields, user_id = send.call_args.args
         assert (sent_to, sent_email.key, fields) == ("ada@acme.com", "a", {"f": "v"})
+        assert user_id == user.id
         record = load_sent_record(user.id)
         assert record.sent == {"a": [now]}
         assert record.next_checks == {_sequence(emails).check_key(PERIOD): now + DAY}
@@ -313,3 +321,14 @@ class TestRun:
         extended = Period(start=PERIOD.start, end=PERIOD.end + 14 * DAY)
 
         assert lifecycle_emails_due(user.id, _sequence(emails), extended, later)
+
+    def test_after_an_opt_out_only_the_notices_go(
+        self, user: MagicMock, send: MagicMock
+    ) -> None:
+        nudge = _ranged("nudge", 1, 3).model_copy(update={"optional": True})
+        emails = [nudge, _ranged("notice", 1, 3)]
+        opt_out(user.id, START)
+
+        assert _run(user, emails, START + DAY) == "notice"
+        assert _run(user, emails, START + 2 * DAY + DAY / 2) is None
+        assert send.call_count == 1
