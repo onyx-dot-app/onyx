@@ -32,12 +32,11 @@ const ONBOARDING_BOTTOM_CLASS = {
   search: "flex-[0_10000_calc(50%-1.375rem)]",
 } as const;
 
-// The glide of the composer between two layouts: long enough to follow over
-// half a page. It starts at speed and slows into its place, so a glide that
-// starts again mid-way (a project's details arrive) does not stop first.
+// The glide of the composer between two layouts: it leaves its place and
+// comes to rest gently.
 const GLIDE: KeyframeAnimationOptions = {
-  duration: 350,
-  easing: "cubic-bezier(0.33, 1, 0.68, 1)",
+  duration: 280,
+  easing: "ease-in-out",
 };
 
 function translateY(element: HTMLElement): number {
