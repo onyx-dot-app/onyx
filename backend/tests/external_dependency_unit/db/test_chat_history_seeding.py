@@ -7,8 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import (
-    ANONYMOUS_USER_UUID,
-    NO_AUTH_PLACEHOLDER_USER_UUID,
     MessageType,
 )
 from onyx.db.chat import create_chat_session__no_commit, create_new_chat_message
@@ -18,9 +16,17 @@ from onyx.db.seeding import chat_history_seeding as seeding
 from onyx.server.query_and_chat.chat_backend import _session_messages_and_packets
 from onyx.server.query_and_chat.dev_examples import add_example_steps
 from onyx.server.query_and_chat.streaming_models import OverallStop
+from tests.external_dependency_unit.conftest import create_test_user
 
-_OWNER = UUID(NO_AUTH_PLACEHOLDER_USER_UUID)
-_OTHER = UUID(ANONYMOUS_USER_UUID)
+
+@pytest.fixture
+def owner_id(gallery: Session) -> UUID:
+    return create_test_user(gallery, "gallery", assign_default_group=False).id
+
+
+@pytest.fixture
+def other_id(gallery: Session) -> UUID:
+    return create_test_user(gallery, "other", assign_default_group=False).id
 
 
 @pytest.fixture
@@ -33,36 +39,38 @@ def gallery(db_session: Session) -> Generator[Session]:
         yield db
 
 
-def test_seed_and_clear_are_repeatable_and_scoped_to_one_user(gallery: Session) -> None:
+def test_seed_and_clear_are_repeatable_and_scoped_to_one_user(
+    gallery: Session, owner_id: UUID, other_id: UUID
+) -> None:
     # A user may already have a subset of the gallery from a previous version.
     with patch.object(
         seeding, "chat_examples", return_value=seeding.chat_examples()[-1:]
     ):
-        seeding.dev_chat_history(gallery, _OWNER, "seed")
-    first = seeding.dev_chat_history(gallery, _OWNER, "seed")
-    assert first.ids == list(seeding.examples_by_id(_OWNER))
+        seeding.dev_chat_history(gallery, owner_id, "seed")
+    first = seeding.dev_chat_history(gallery, owner_id, "seed")
+    assert first.ids == list(seeding.examples_by_id(owner_id))
     assert len(set(first.ids)) == first.total == len(seeding.chat_examples())
     gallery.get_one(ChatSession, first.ids[0]).deleted = True
     gallery.flush()
-    again = seeding.dev_chat_history(gallery, _OWNER, "seed")
+    again = seeding.dev_chat_history(gallery, owner_id, "seed")
     assert again.ids == first.ids
 
-    other = seeding.dev_chat_history(gallery, _OTHER, "seed")
+    other = seeding.dev_chat_history(gallery, other_id, "seed")
     assert len(other.ids) == first.total
     assert set(other.ids).isdisjoint(first.ids)
     for _ in range(2):
-        cleared = seeding.dev_chat_history(gallery, _OWNER, "clear")
+        cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
         assert cleared.ids == []
         assert cleared.kept == 0
-    assert set(seeding.dev_chat_history(gallery, _OTHER, "status").ids) == set(
+    assert set(seeding.dev_chat_history(gallery, other_id, "status").ids) == set(
         other.ids
     )
-    restored = seeding.dev_chat_history(gallery, _OWNER, "seed")
+    restored = seeding.dev_chat_history(gallery, owner_id, "seed")
     assert restored.ids == first.ids
 
 
-def test_clear_preserves_personal_changes(gallery: Session) -> None:
-    seeded = seeding.dev_chat_history(gallery, _OWNER, "seed")
+def test_clear_preserves_personal_changes(gallery: Session, owner_id: UUID) -> None:
+    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
     shared = gallery.get_one(ChatSession, seeded.ids[2])
     shared.shared_status = ChatSessionSharedStatus.PUBLIC
     rated = gallery.get_one(ChatSession, seeded.ids[3])
@@ -83,23 +91,25 @@ def test_clear_preserves_personal_changes(gallery: Session) -> None:
         db_session=gallery,
     )
 
-    cleared = seeding.dev_chat_history(gallery, _OWNER, "clear")
+    cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
     assert cleared.kept == 4
-    assert seeding.dev_chat_history(gallery, _OWNER, "status").kept == 4
+    assert seeding.dev_chat_history(gallery, owner_id, "status").kept == 4
     assert not shared.deleted
     assert not rated.deleted
     assert not renamed.deleted
     assert not continued.deleted
-    seeding.dev_chat_history(gallery, _OWNER, "seed")
+    seeding.dev_chat_history(gallery, owner_id, "seed")
     assert renamed.description == "My notes"
     assert any(m.message == "My follow-up" for m in continued.messages)
 
 
 @pytest.mark.parametrize("count", [0, 3, 4])
-def test_bulk_seed_only_populates_new_sessions(gallery: Session, count: int) -> None:
-    existing = create_chat_session__no_commit(gallery, "Existing", _OTHER, None)
+def test_bulk_seed_only_populates_new_sessions(
+    gallery: Session, owner_id: UUID, other_id: UUID, count: int
+) -> None:
+    existing = create_chat_session__no_commit(gallery, "Existing", other_id, None)
     original = existing.time_created, existing.time_updated
-    own = select(ChatSession).where(ChatSession.user_id == _OWNER)
+    own = select(ChatSession).where(ChatSession.user_id == owner_id)
     before = set(gallery.scalars(own.with_only_columns(ChatSession.id)))
     with patch.object(
         seeding,
@@ -108,7 +118,7 @@ def test_bulk_seed_only_populates_new_sessions(gallery: Session, count: int) -> 
             gallery.connection(), join_transaction_mode="rollback_only"
         ),
     ):
-        seeding.seed_chat_history(2, count, 0, user_id=_OWNER)
+        seeding.seed_chat_history(2, count, 0, user_id=owner_id)
     gallery.expire_all()
     assert (existing.time_created, existing.time_updated) == original
     assert existing.messages == []
@@ -128,17 +138,19 @@ def test_bulk_seed_only_populates_new_sessions(gallery: Session, count: int) -> 
                 assert message.model_display_name == "pytest-model"
 
 
-def test_partial_answers_keep_their_own_stop_reason(gallery: Session) -> None:
-    seeding.dev_chat_history(gallery, _OWNER, "seed")
-    for key, example in seeding.examples_by_id(_OWNER).items():
+def test_partial_answers_keep_their_own_stop_reason(
+    gallery: Session, owner_id: UUID
+) -> None:
+    seeding.dev_chat_history(gallery, owner_id, "seed")
+    for key, example in seeding.examples_by_id(owner_id).items():
         if example.name not in ("Partial model comparisons", "Recovered retries"):
             continue
-        details, packets = _session_messages_and_packets(gallery, key, _OWNER)
+        details, packets = _session_messages_and_packets(gallery, key, owner_id)
         assistants = [m for m in details if m.message_type == MessageType.ASSISTANT]
         add_example_steps(
             key,
             gallery.get_one(ChatSession, key).time_created,
-            _OWNER,
+            owner_id,
             details,
             packets,
         )
