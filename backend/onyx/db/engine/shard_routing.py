@@ -210,15 +210,11 @@ def _lookup_shard_in_catalog(
     return str(result[0])
 
 
-def get_shard_for_tenant(
-    tenant_id: str, *, statement_timeout_ms: int | None = None
-) -> str:
-    """Name of the shard holding this tenant's schema."""
-    default_shard = get_default_shard_name()
-
+def get_cached_shard_for_tenant(tenant_id: str) -> str | None:
+    """Resolve a route without catalog SQL. Cache invalidation can read Redis."""
     # Single-database deployments never consult the catalog.
     if not MULTI_TENANT or not is_sharded():
-        return default_shard
+        return get_default_shard_name()
 
     overrides = get_shard_overrides()
     if tenant_id in overrides:
@@ -228,7 +224,14 @@ def get_shard_for_tenant(
     if poll_shard_map_version():
         _ShardCache.invalidate()
 
-    cached = _ShardCache.get(tenant_id)
+    return _ShardCache.get(tenant_id)
+
+
+def get_shard_for_tenant(
+    tenant_id: str, *, statement_timeout_ms: int | None = None
+) -> str:
+    """Name of the shard holding this tenant's schema."""
+    cached = get_cached_shard_for_tenant(tenant_id)
     if cached is not None:
         return cached
 
@@ -237,7 +240,8 @@ def get_shard_for_tenant(
     generation = _ShardCache.generation()
 
     shard_name = (
-        _lookup_shard_in_catalog(tenant_id, statement_timeout_ms) or default_shard
+        _lookup_shard_in_catalog(tenant_id, statement_timeout_ms)
+        or get_default_shard_name()
     )
     if shard_name not in get_shard_specs():
         # A mapping pointing at a shard this process knows nothing about. Falling

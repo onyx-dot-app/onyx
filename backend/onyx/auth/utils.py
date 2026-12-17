@@ -1,11 +1,11 @@
-"""Shared authentication utilities for bearer token extraction and validation."""
+"""Shared authentication lookups and bearer token parsing."""
 
 import asyncio
-import math
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from urllib.parse import unquote
 
-from anyio import CapacityLimiter, to_thread
 from fastapi import Request
 
 from onyx.auth.constants import (
@@ -18,19 +18,12 @@ from onyx.auth.constants import (
     WORKSPACE_TOKEN_PREFIXES,
 )
 
-# Each lookup already owns a slot from its own budget. A second shared
-# limit would let a stalled shard block routing and healthy shards.
-_ALREADY_ADMITTED = CapacityLimiter(math.inf)
 
-
-async def run_auth_lookup[T](budget: CapacityLimiter, lookup: Callable[[], T]) -> T:
-    # A cancelled request cannot stop a synchronous checkout. Keep the slot
-    # until the worker actually finishes, including after a diagnostic timeout.
-    borrower = object()
-    await budget.acquire_on_behalf_of(borrower)
-    worker = asyncio.create_task(to_thread.run_sync(lookup, limiter=_ALREADY_ADMITTED))
-    worker.add_done_callback(lambda _: budget.release_on_behalf_of(borrower))
-    return await asyncio.shield(worker)
+def run_auth_lookup[T](
+    pool: ThreadPoolExecutor, lookup: Callable[[], T]
+) -> asyncio.Future[T]:
+    """Keep tenant and trace context. The pool owns capacity until the work ends."""
+    return asyncio.get_running_loop().run_in_executor(pool, copy_context().run, lookup)
 
 
 def get_hashed_bearer_token_from_request(

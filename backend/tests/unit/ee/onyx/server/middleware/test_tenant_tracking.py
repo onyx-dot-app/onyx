@@ -12,10 +12,11 @@ import json
 import secrets
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from anyio import fail_after
+from anyio import fail_after, to_thread
 from starlette.requests import Request
 from starlette.testclient import TestClient
 from starlette.types import Message, Scope
@@ -415,7 +416,9 @@ async def test_workspace_token_requires_a_live_workspace(workspace: str) -> None
     request = _request({"Authorization": f"Bearer onyx_pat_{workspace}.random"})
     with (
         patch.object(workspace_tokens, "check_workspace", return_value=False) as exists,
-        patch.object(workspace_tokens, "get_shard_for_tenant", return_value="shard"),
+        patch.object(
+            workspace_tokens, "get_cached_shard_for_tenant", return_value="shard"
+        ),
     ):
         with pytest.raises(OnyxError) as exc:
             await tenant_tracking._get_tenant_id_from_request(request, MagicMock())
@@ -426,6 +429,54 @@ async def test_workspace_token_requires_a_live_workspace(workspace: str) -> None
         )
     else:
         exists.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_admission_returns_the_slot() -> None:
+    release = threading.Event()
+    queued = MagicMock()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(release.wait, 5)
+        try:
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(0):
+                    await workspace_tokens.run_auth_lookup(pool, queued)
+        finally:
+            release.set()
+        async with asyncio.timeout(2):
+            request_id = ContextVar("request_id", default="unset")
+            request_id.set("next")
+            assert (
+                await workspace_tokens.run_auth_lookup(pool, request_id.get) == "next"
+            )
+            assert (
+                await asyncio.get_running_loop().run_in_executor(pool, request_id.get)
+                == "unset"
+            )
+    queued.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_workspace_lookup_is_independent_of_sync_endpoint_capacity() -> None:
+    shared = to_thread.current_default_thread_limiter()
+    previous = shared.total_tokens
+    shared.total_tokens = 1
+    try:
+        with (
+            patch.object(
+                workspace_tokens, "get_cached_shard_for_tenant", return_value="cached"
+            ),
+            patch.object(
+                workspace_tokens, "check_workspace", return_value=True
+            ) as check,
+        ):
+            async with shared, asyncio.timeout(2):
+                await asyncio.create_task(
+                    workspace_tokens.require_live_workspace("tenant_dev")
+                )
+            check.assert_called_once_with("cached", "tenant_dev", None)
+    finally:
+        shared.total_tokens = previous
 
 
 @pytest.mark.asyncio
@@ -440,20 +491,20 @@ async def test_saturated_shard_does_not_block_other_workspaces() -> None:
         if shard == "slow":
             loop.call_soon_threadsafe(entered.set)
             return release.wait(10)
-        assert healthy.borrowed_tokens == 1
         return shard == "healthy" and tenant == "tenant_dev" and credential is not None
 
     request = _request({"Authorization": "Bearer onyx_pat_tenant_dev.random"})
     with (
         patch.object(workspace_tokens, "pool_budget_for_shard", return_value=(4, 0)),
         patch.object(
-            workspace_tokens, "get_shard_for_tenant", side_effect=["slow", "healthy"]
+            workspace_tokens,
+            "get_cached_shard_for_tenant",
+            side_effect=["slow", "healthy"],
         ),
         patch.object(workspace_tokens, "check_workspace", check),
         fail_after(3),
     ):
-        slow = workspace_tokens._lookup_budget("slow")
-        healthy = workspace_tokens._lookup_budget("healthy")
+        slow = workspace_tokens._lookup_pool("slow")
         first = asyncio.create_task(
             workspace_tokens.require_live_workspace("tenant_i-a")
         )
@@ -462,14 +513,12 @@ async def test_saturated_shard_does_not_block_other_workspaces() -> None:
             first.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await first
-            assert slow.available_tokens == 0
+            next_check = workspace_tokens.run_auth_lookup(slow, lambda: True)
             await workspace_tokens.require_live_workspace("tenant_dev", request)
-            assert healthy.borrowed_tokens == 0
-            assert slow.available_tokens == 0
+            assert not next_check.done()
         finally:
             release.set()
-        async with slow:
-            assert slow.borrowed_tokens == 1
+        assert await next_check
 
 
 @pytest.mark.parametrize(
@@ -509,7 +558,9 @@ async def test_legacy_key_hash_is_offloaded(header: str, prefix: str) -> None:
 
     with (
         patch("onyx.auth.api_key.hash_api_key", side_effect=digest),
-        patch.object(workspace_tokens, "get_shard_for_tenant", return_value="test"),
+        patch.object(
+            workspace_tokens, "get_cached_shard_for_tenant", return_value="test"
+        ),
         patch.object(workspace_tokens, "check_workspace", return_value=True) as lookup,
     ):
         await workspace_tokens.require_live_workspace("tenant_dev", request)

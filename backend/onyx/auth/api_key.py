@@ -1,10 +1,10 @@
 import hashlib
 import secrets
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from urllib.parse import quote
 
-from anyio import CapacityLimiter
 from fastapi import Request
 from passlib.hash import sha256_crypt
 from pydantic import BaseModel
@@ -64,7 +64,7 @@ def build_displayable_api_key(api_key: str) -> str:
 
 # Legacy keys use a password hash. They must not compete with database work
 # or block the event loop, even when the caller supplies a fabricated key.
-_LEGACY_HASH_BUDGET = CapacityLimiter(2)
+_LEGACY_HASH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="auth-hash")
 
 
 def get_api_key_from_request(request: Request) -> str | None:
@@ -83,6 +83,6 @@ async def get_hashed_api_key_from_request(request: Request) -> str | None:
     cached = request.scope.get("state", {}).get("legacy_key_digest")
     if cached is not None:
         return cached
-    digest = await run_auth_lookup(_LEGACY_HASH_BUDGET, partial(hash_api_key, key))
+    digest = await run_auth_lookup(_LEGACY_HASH_POOL, partial(hash_api_key, key))
     request.state.legacy_key_digest = digest
     return digest
