@@ -1146,6 +1146,7 @@ def handle_send_chat_message(
     # Check before streaming starts, so the client gets a status, not a packet.
     # Only the session's owner learns that it waits; the turn reports any
     # other caller's access error.
+    agent_id = mentioned_agent_id(chat_message_req.mentions)
     if chat_message_req.chat_session_id is not None:
         with get_session_with_current_tenant() as db_session:
             try:
@@ -1160,7 +1161,6 @@ def handle_send_chat_message(
                 _reject_while_user_input_waits(
                     db_session, chat_message_req.chat_session_id
                 )
-                agent_id = mentioned_agent_id(chat_message_req.mentions)
                 require_handoff_access(db_session, user, agent_id, chat_session)
 
     chat_message_req.tool_options = resolve_action_names(chat_message_req.tool_options)
@@ -2428,7 +2428,10 @@ def submit_pending_chat_message(
         db_session,
         session_id,
         message=process_chat_query(body.message, chat_session, user, db_session),
-        delivery=body.delivery,
+        # A running response keeps its agent, so a handoff starts a turn of its own.
+        delivery=MessageDelivery.QUEUE
+        if agent_id is not None and body.delivery == MessageDelivery.SEND
+        else body.delivery,
         target_response_id=body.target_response_id,
         # A turn that holds admission without a stream has no response yet.
         turn_preparing=is_chat_session_processing(session_id, cache)
