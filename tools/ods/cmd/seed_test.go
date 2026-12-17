@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"io"
 	"path/filepath"
 	"reflect"
@@ -239,6 +240,52 @@ func TestSeedRejectsAmbiguousDatabaseURLs(t *testing.T) {
 			if len(devtoolCalls(t, calls)) != 0 {
 				t.Fatal("ran seeder with ambiguous connection fields")
 			}
+		})
+	}
+}
+
+func TestSeedHoldsSharedServerLockUntilFinished(t *testing.T) {
+	root, calls, _ := devtoolBackendRepo(t, "")
+	owner, err := devstack.Open(root, "data-own", devstack.OwnData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.Registry = runtimeRegistry()
+	if err := owner.WriteState(&devstack.State{Phase: devstack.PhaseStopped}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := owner.LockInfrastructure(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	dbFakeBinary(t, filepath.Dir(calls), "docker", `if [ "$2" = "ods-servers-relational_db-1" ]; then echo "0.0.0.0:25432"; else exit 1; fi`)
+	target, err := resolveRuntimeTarget()
+	if err != nil {
+		t.Fatal(err)
+	}
+	servers := &devstack.Stack{StateDir: filepath.Join(owner.Registry.Dir, "projects", devstack.ProjectName(devstack.ServersProject))}
+	for _, database := range []string{"data_own", "scratch"} {
+		t.Run(database, func(t *testing.T) {
+			env := []string{"POSTGRES_HOST=localhost", "POSTGRES_PORT=25432", "POSTGRES_DB=" + database}
+			finish, err := lockSeedDatabase(target, env, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			down, err := servers.Lock(context.Background(), "last user down", 0)
+			finish()
+			if err == nil {
+				down()
+				t.Fatal("the last user could stop Postgres during seeding")
+			}
+			if !errors.Is(err, devstack.ErrLocked) {
+				t.Fatal(err)
+			}
+			down, err = servers.Lock(context.Background(), "last user down", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			down()
 		})
 	}
 }

@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -95,7 +97,8 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 	if err != nil {
 		return nil, fmt.Errorf("invalid POSTGRES_PORT")
 	}
-	owner, found, err := devstack.ResolveNamedDatabaseTarget(target.Root, port, config.Database, runtimeRegistry())
+	registry := runtimeRegistry()
+	owner, found, err := devstack.ResolveNamedDatabaseTarget(target.Root, port, config.Database, registry)
 	if err != nil {
 		return nil, err
 	}
@@ -110,8 +113,28 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 	if err != nil {
 		return nil, err
 	}
+	// Neither a retained own-data database nor a scratch database counts as
+	// a running user when the last active checkout stops the shared servers.
+	shared := owner.Mode == devstack.OwnData
+	if !found {
+		sharedPort, err := registry.SharedDatabasePort()
+		if err != nil {
+			release()
+			return nil, err
+		}
+		shared = sharedPort == port
+	}
+	if shared {
+		releaseServers, err := registry.LockServers(context.Background(), 30*time.Second)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		releaseTarget := release
+		release = func() { releaseServers(); releaseTarget() }
+	}
 	// The port can change hands while we wait for a stack to finish starting.
-	current, managed, err := devstack.ResolveNamedDatabaseTarget(target.Root, port, config.Database, runtimeRegistry())
+	current, managed, err := devstack.ResolveNamedDatabaseTarget(target.Root, port, config.Database, registry)
 	if err != nil || managed != found || current.Project != owner.Project || current.StateDir != owner.StateDir || current.OwnerRoot != owner.OwnerRoot {
 		release()
 		if err != nil {

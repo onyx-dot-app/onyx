@@ -204,25 +204,18 @@ func ResolveNamedDatabaseTarget(dir string, port int, database string, registry 
 	found := false
 	for _, candidate := range candidates {
 		knownPort := candidate.state.Ports["POSTGRES_HOST_PORT"]
-		project := candidate.state.infraProject()
 		if candidate.mode == OwnData {
 			// Down clears this checkout's ports, but another checkout
 			// can still be running the shared Postgres server.
-			project = ServersProject
-		}
-		if actual, err := docker.GetHostPort(docker.ContainerName(project, "relational_db"), 5432); err == nil {
-			knownPort = actual
-		} else if candidate.mode == OwnData && registry != nil {
-			leases, err := registry.Leases()
+			actual, err := registry.SharedDatabasePort()
 			if err != nil {
 				return Target{}, false, err
 			}
-			for _, lease := range leases {
-				if lease.Root == sharedProjectDir(registry, ServersProject) && lease.Name == "POSTGRES_HOST_PORT" {
-					knownPort = lease.Port
-					break
-				}
+			if actual != 0 {
+				knownPort = actual
 			}
+		} else if actual, err := docker.GetHostPort(docker.ContainerName(candidate.state.infraProject(), "relational_db"), 5432); err == nil {
+			knownPort = actual
 		}
 		if knownPort != port {
 			continue
