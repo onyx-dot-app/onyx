@@ -113,7 +113,9 @@ def run_lifecycle_emails(
     sent_key: str | None = None
     if candidates and (last is None or now - last >= DAY):
         email = due_by_condition(db_session, user, candidates)
-        if email is not None and claim(user.id, email.key, now, DAY):
+        if email is not None and claim(
+            user.id, email.key, now, DAY, optional=email.optional
+        ):
             try:
                 send_lifecycle_email(
                     user.email, email.resolve(db_session, user), fields, user.id

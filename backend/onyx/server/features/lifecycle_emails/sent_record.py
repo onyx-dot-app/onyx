@@ -47,17 +47,30 @@ def _change(user_id: UUID, change: Callable[[SentRecord], SentRecord]) -> SentRe
         return changed
 
 
-def claim(user_id: UUID, key: str, now: datetime, min_gap: timedelta) -> bool:
+def claim(
+    user_id: UUID,
+    key: str,
+    now: datetime,
+    min_gap: timedelta,
+    *,
+    optional: bool = False,
+) -> bool:
     """Records ``key`` as sent at ``now`` before the send, so it goes once.
-    Refuses when it was sent already, or when any email went out less than
-    ``min_gap`` ago."""
+    Refuses when it was sent already, when any email went out less than
+    ``min_gap`` ago, or when ``optional`` and the person has unsubscribed,
+    all read under the person's lock."""
 
     claimed = False
 
     def take(record: SentRecord) -> SentRecord:
         nonlocal claimed
         last = record.last_sent_at()
-        if key in record.sent or (last is not None and now - last < min_gap):
+        opted_out = optional and record.opted_out_at is not None
+        if (
+            key in record.sent
+            or opted_out
+            or (last is not None and now - last < min_gap)
+        ):
             return record
         claimed = True
         return record.model_copy(update={"sent": {**record.sent, key: [now]}})
