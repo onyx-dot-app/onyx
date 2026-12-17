@@ -110,8 +110,10 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
     chat: newSessionLink(),
     agents: page("/app/agents"),
     scheduled: page(SCHEDULED_TASKS_PATH),
+    // The first page of each, not the index route that redirects to it: the
+    // sidebar selects the tab of the URL that the click wrote.
     customize: page(customizeTabHref("skills")),
-    settings: page("/app/settings"),
+    settings: page("/app/settings/account"),
     admin: page(getFirstPermittedAdminRoute(adminCapabilities)),
   };
 }

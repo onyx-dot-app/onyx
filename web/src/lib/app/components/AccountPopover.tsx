@@ -37,8 +37,7 @@ import {
   SvgNotificationBubble,
 } from "@opal/icons";
 import { ContentAction, Section, toast, useSidebarFolded } from "@opal/layouts";
-import { useShownAppPosition } from "@/lib/navigation/hooks";
-import { useRailLink } from "@/lib/sidebar/hooks";
+import { useRailLink, useSidebarWindow } from "@/lib/sidebar/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSettings } from "@/lib/settings/hooks";
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
@@ -286,7 +285,9 @@ export default function AccountPopover() {
   const folded = useSidebarFolded();
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, userResolution } = useUser();
-  const appPosition = useShownAppPosition();
+  // The rail window of the URL as the click wrote it: one rail button is
+  // selected at a time.
+  const inSettings = useSidebarWindow() === "settings";
   const { isMobile } = useScreenSize();
   const { vectorDbEnabled } = useSettings();
   const notificationsPageRef = useRef<HTMLDivElement>(null);
@@ -382,7 +383,7 @@ export default function AccountPopover() {
               ) : undefined
             }
             type="button"
-            selected={menuOpen || appPosition.isUserSettings()}
+            selected={menuOpen || inSettings}
           >
             {userDisplayName}
           </SidebarTab>
