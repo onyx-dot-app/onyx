@@ -117,7 +117,7 @@ function SourcesSection({ title, children }: SourcesSectionProps) {
       {/* A section title; it starts on the rows' icon edge. */}
       {title !== undefined && (
         <div className="px-2.5 pt-2">
-          <Text as="p" font="heading-section" color="text-03">
+          <Text as="p" font="main-ui-action" color="text-03">
             {title}
           </Text>
         </div>

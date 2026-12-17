@@ -14193,9 +14193,9 @@
     "sourcesPanel": {
       "title": "Sources",
       "cited": "Cited",
-      "alsoFound": "Also found",
-      "found": "Found",
-      "attachedFiles": "Attached files",
+      "alsoFound": "Also Found",
+      "found": "Found in Search",
+      "attachedFiles": "Attached Files",
       "closeButton": {
         "tooltip": "Close Sidebar"
       },

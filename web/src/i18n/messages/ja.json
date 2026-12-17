@@ -14194,7 +14194,7 @@
       "title": "ソース",
       "cited": "引用",
       "alsoFound": "その他の検索結果",
-      "found": "検索結果",
+      "found": "検索で見つかった結果",
       "attachedFiles": "添付ファイル",
       "closeButton": {
         "tooltip": "サイドバーを閉じる"
