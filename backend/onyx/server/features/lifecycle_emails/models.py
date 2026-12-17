@@ -207,6 +207,12 @@ class EmailSequence(BaseModel):
         return f"{self.name}:{digest}"
 
 
+class OptOut(BaseModel):
+    """When the person unsubscribed from the optional lifecycle emails."""
+
+    at: datetime
+
+
 class SentRecord(BaseModel):
     """The lifecycle emails sent to one person."""
 
@@ -215,14 +221,11 @@ class SentRecord(BaseModel):
     # When each sequence needs looking at again, by its check key. None means
     # nothing is left in it; a sequence not listed is due.
     next_checks: dict[str, datetime | None] = {}
-    # When the person unsubscribed from the optional emails, if they did.
-    opted_out_at: datetime | None = None
 
-    def pending(self, email: EmailDefinition) -> bool:
-        """Not sent yet, and not an optional email after the person
+    def pending(self, email: EmailDefinition, opted_out: bool) -> bool:
+        """Not sent yet, and not an optional email to a person who
         unsubscribed."""
-        opted_out = email.optional and self.opted_out_at is not None
-        return email.key not in self.sent and not opted_out
+        return email.key not in self.sent and not (email.optional and opted_out)
 
     def last_sent_at(self) -> datetime | None:
         return max((at for times in self.sent.values() for at in times), default=None)

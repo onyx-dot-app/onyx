@@ -6,6 +6,7 @@ import asyncio
 import time
 from functools import cache
 from typing import Any
+from urllib.parse import urlencode
 from uuid import UUID
 
 import jwt
@@ -70,7 +71,8 @@ def unsubscribe_url(user_id: UUID) -> str | None:
         _warn_unsigned()
         return None
     token = make_token(get_current_tenant_id(), user_id)
-    return f"{WEB_DOMAIN}/api{UNSUBSCRIBE_PATH}/{token}"
+    # The access log leaves out query strings, so the token is not logged.
+    return f"{WEB_DOMAIN}/api{UNSUBSCRIBE_PATH}?{urlencode({'token': token})}"
 
 
 async def enforce_unsubscribe_rate_limit(request: Request) -> None:

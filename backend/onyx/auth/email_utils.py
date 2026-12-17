@@ -77,10 +77,12 @@ def send_email(
     an email whose content is a credential, such as a sign-in link.
     ``reply_to`` sends replies to that address instead of the sender, and
     defaults to ``EMAIL_REPLY_TO``. ``unsubscribe_url`` adds the one-click
-    unsubscribe headers that mail providers show as a button."""
+    unsubscribe headers that mail providers show as a button, and keeps the
+    email out of the archive copies, which would carry the person's link."""
     if not EMAIL_CONFIGURED:
         raise ValueError("Email is not configured.")
     reply_to = reply_to or EMAIL_REPLY_TO or None
+    archive = archive and not unsubscribe_url
 
     if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
         send_email_with_ses(
