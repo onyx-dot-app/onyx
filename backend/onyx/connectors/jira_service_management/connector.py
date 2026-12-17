@@ -5,6 +5,7 @@ from onyx.connectors.jira.connector import JIRA_CONNECTOR_LABELS_TO_SKIP, JiraCo
 
 class JiraServiceManagementConnector(JiraConnector):
     document_source: DocumentSource = DocumentSource.JIRA_SERVICE_MANAGEMENT
+    project_type: str | None = "service_desk"
 
     def __init__(
         self,

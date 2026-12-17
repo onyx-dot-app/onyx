@@ -403,6 +403,9 @@
         "jira": {
           "description": "Atlassian 问题跟踪"
         },
+        "jiraServiceManagement": {
+          "description": "Atlassian IT service desk"
+        },
         "productboard": {
           "description": "产品管理"
         },
@@ -3215,6 +3218,16 @@
             "comment_email_blacklist": {
               "label": "评论邮箱黑名单",
               "description": "通常用于忽略某些机器人。添加不应索引其评论的用户邮箱。"
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configure Jira Service Management connector",
+          "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
+          "fields": {
+            "everything": {
+              "label": "Indexes every service management issue the account can read",
+              "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
             }
           }
         },

@@ -403,6 +403,9 @@
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
+        "jiraServiceManagement": {
+          "description": "Atlassian IT service desk"
+        },
         "productboard": {
           "description": "제품 관리"
         },
@@ -3215,6 +3218,16 @@
             "comment_email_blacklist": {
               "label": "댓글 이메일 차단 목록",
               "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configure Jira Service Management connector",
+          "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
+          "fields": {
+            "everything": {
+              "label": "Indexes every service management issue the account can read",
+              "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
             }
           }
         },
