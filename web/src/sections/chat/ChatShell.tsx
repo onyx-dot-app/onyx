@@ -74,9 +74,13 @@ export interface ChatShellProps {
   transcript?: ReactNode;
   /** The page above the composer, such as a project's details. */
   top?: ReactNode;
-  /** The line over the composer on a page with no chat. It is the composer's
-   *  own, so it moves with it. */
-  greeting?: ReactNode;
+  /** A waiting request's card, first in the composer's column. */
+  dock?: ReactNode;
+  /** The row over the input bar: the greeting and the model selector. It is
+   *  the composer's own, so it moves with it. The shell sets its distance
+   *  from what is below it: 1.5rem on a page with no chat yet, 0.25rem in a
+   *  chat or a project. */
+  composerTop?: ReactNode;
   /** In the composer's column, above the composer and its spacers. */
   composerHeader?: ReactNode;
   composer: ReactNode;
@@ -105,7 +109,8 @@ export default function ChatShell({
   onboarding,
   transcript,
   top,
-  greeting,
+  dock,
+  composerTop,
   composerHeader,
   composer,
   composerHidden = false,
@@ -134,7 +139,12 @@ export default function ChatShell({
   // Where the anchor is in the layout, from the shell's top. A size change
   // keeps it current, so a layout change finds the place it leaves.
   const anchorTop = useRef<number | null>(null);
+  // The row over the bar, and where its lower edge is from the anchor. Its
+  // distance from the bar differs by layout, so it glides on its own too.
+  const topRowRef = useRef<HTMLDivElement | null>(null);
+  const topRowEdge = useRef<number | null>(null);
   const glides = useRef<Animation[]>([]);
+  const hasTopRow = !!composerTop;
 
   useLayoutEffect(() => {
     const shell = shellRef.current;
@@ -145,35 +155,54 @@ export default function ChatShell({
       anchor.getBoundingClientRect().top -
       shell.getBoundingClientRect().top -
       translateY(composerRow);
-    // Moves the anchor to its new place in the layout, and glides there from
-    // where the composer is drawn now, mid-glide or at rest.
+    // Its content's edge: the row's own box ends at what is below it in
+    // every layout, and the padding inside it is what differs.
+    const measureTopRow = (topRow: HTMLElement) =>
+      (topRow.firstElementChild ?? topRow).getBoundingClientRect().bottom -
+      anchor.getBoundingClientRect().top -
+      translateY(topRow);
+    const glideFrom = (element: HTMLElement, distance: number) =>
+      element.animate(
+        [
+          { transform: `translateY(${distance}px)` },
+          { transform: "translateY(0)" },
+        ],
+        GLIDE
+      );
+    // Moves each part to its new place in the layout, and glides there from
+    // where the part is drawn now, mid-glide or at rest.
     const settle = (glide: boolean) => {
       // The page is kept, hidden, while a shared chat shows. Nothing has a
-      // place then: the anchor keeps its last one, and the page comes back
+      // place then: each part keeps its last one, and the page comes back
       // with no glide.
       if (shell.clientHeight === 0) return;
+      const topRow = topRowRef.current;
       const previous = anchorTop.current;
+      const previousEdge = topRowEdge.current;
       const offset = translateY(composerRow);
+      const topRowOffset = topRow ? translateY(topRow) : 0;
       const next = measure();
+      const nextEdge = topRow ? measureTopRow(topRow) : null;
       anchorTop.current = next;
+      topRowEdge.current = nextEdge;
       if (!glide || previous === null || prefersReducedMotion()) return;
       if (typeof composerRow.animate !== "function") return;
+
       const distance = previous + offset - next;
-      if (Math.abs(distance) < 1) return;
+      const topRowDistance =
+        topRow && previousEdge !== null && nextEdge !== null
+          ? previousEdge + topRowOffset - nextEdge
+          : 0;
+      if (Math.abs(distance) < 1 && Math.abs(topRowDistance) < 1) return;
       for (const running of glides.current) running.cancel();
-      glides.current = [composerRow, bottomRef.current].flatMap((element) =>
-        element
-          ? [
-              element.animate(
-                [
-                  { transform: `translateY(${distance}px)` },
-                  { transform: "translateY(0)" },
-                ],
-                GLIDE
-              ),
-            ]
-          : []
-      );
+      glides.current = [];
+      if (Math.abs(distance) >= 1) {
+        glides.current.push(glideFrom(composerRow, distance));
+        if (bottomRef.current)
+          glides.current.push(glideFrom(bottomRef.current, distance));
+      }
+      if (topRow && Math.abs(topRowDistance) >= 1)
+        glides.current.push(glideFrom(topRow, topRowDistance));
     };
     settle(true);
 
@@ -194,7 +223,9 @@ export default function ChatShell({
     observer.observe(composerRow);
     if (topRef.current) observer.observe(topRef.current);
     return () => observer.disconnect();
-  }, [layout, composerRow]);
+    // The row over the bar can come after the layout, as when the greeting
+    // waits for the onboarding decision: its place is read then.
+  }, [layout, composerRow, hasTopRow]);
 
   return (
     <Section
@@ -274,17 +305,23 @@ export default function ChatShell({
             CHAT_COLUMN_WIDTH
           )}
         >
-          <div
-            className={cn(
-              // In the onboarding column it keeps its height, and tall steps
-              // scroll below it.
-              flexLayout ? "shrink-0" : "absolute bottom-full inset-x-0"
-            )}
-          >
-            {greeting}
-          </div>
-          {inChat && !hasBackground && (
-            <div className="absolute bottom-full inset-x-0 h-6 bg-linear-to-t from-background to-transparent pointer-events-none" />
+          {dock}
+          {composerTop && (
+            <div
+              ref={topRowRef}
+              className={cn(
+                flexLayout
+                  ? // It keeps its height, and tall steps scroll below it.
+                    "shrink-0 pb-6"
+                  : rows === "welcome"
+                    ? // Out of the flow: the bar, not the row with it, is in
+                      // the middle of the page.
+                      "absolute bottom-full inset-x-0 pb-6"
+                    : "pb-1"
+              )}
+            >
+              {composerTop}
+            </div>
           )}
           <div className="absolute -top-11 self-center">
             <Presence show={!!jumpToLatest?.show} width="fit">

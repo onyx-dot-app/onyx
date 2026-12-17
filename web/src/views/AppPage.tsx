@@ -650,13 +650,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     "chat";
 
   const isNewSession = appPosition.isNewSession();
-  // The page has shown something else than a chat, so the next chat comes
-  // from there and not from a page load.
-  const isChat = appPosition.isChat();
-  const [leftChat, setLeftChat] = useState(!isChat);
-  useEffect(() => {
-    if (!isChat) setLeftChat(true);
-  }, [isChat]);
 
   const isSearch =
     state.phase === "searching" || state.phase === "search-results";
@@ -904,6 +897,15 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isWelcomeFocus &&
     (userResolution === "loading" || (!!user && !isOnboardingResolved));
 
+  // The row over the input bar. One selector serves the greeting's page and
+  // the chat, so it stays in place when the first message starts the chat.
+  const showGreeting = isWelcomeFocus && !onboardingPending;
+  const showModelSelector =
+    !!activeAgent &&
+    (appPosition.isChat()
+      ? !onboardingPending && !shownSubagentId
+      : showGreeting && !isSearchMode && llmManager.hasAnyProvider === true);
+
   if (!isReady) return <PageLoader />;
 
   const example =
@@ -1149,27 +1151,31 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     </Presence>
                   )
                 }
-                greeting={
-                  <Fade
-                    show={isWelcomeFocus && !onboardingPending}
-                    className="w-full flex flex-col items-center"
-                  >
+                dock={
+                  appPosition.isChat() &&
+                  !onboardingPending && (
+                    <ToolRequestsDock
+                      modelProviderLookup={modelProviderLookup}
+                      onEmptied={() => chatInputBarRef.current?.focus()}
+                    />
+                  )
+                }
+                composerTop={
+                  (showGreeting || showModelSelector) && (
                     <Section
                       flexDirection="row"
                       justifyContent="between"
                       alignItems="end"
-                      className={CHAT_COLUMN_WIDTH}
                     >
-                      <WelcomeMessage
-                        agent={activeAgent}
-                        isDefaultAgent={isPlainChat}
-                      />
-                      {!isSearch &&
-                        !(
-                          state.phase === "idle" && state.appMode === "search"
-                        ) &&
-                        activeAgent &&
-                        llmManager.hasAnyProvider && (
+                      <Fade show={showGreeting}>
+                        <WelcomeMessage
+                          agent={activeAgent}
+                          isDefaultAgent={isPlainChat}
+                        />
+                      </Fade>
+                      {showModelSelector && (
+                        // At the inline end with or without the greeting
+                        <div className="ms-auto">
                           <MultiModelSelector
                             selectedModels={multiModel.selectedModels}
                             onAdd={multiModel.addModel}
@@ -1178,10 +1184,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             temperatureManager={llmManager}
                             reasoningManager={llmManager}
                           />
-                        )}
+                        </div>
+                      )}
                     </Section>
-                    <Spacer rem={1.5} />
-                  </Fade>
+                  )
                 }
                 composerHeader={
                   onboardingLaidOut && (
@@ -1214,12 +1220,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 composer={
                   example ? null : (
                     <>
-                      {appPosition.isChat() && !onboardingPending && (
-                        <ToolRequestsDock
-                          modelProviderLookup={modelProviderLookup}
-                          onEmptied={() => chatInputBarRef.current?.focus()}
-                        />
-                      )}
                       {onboardingPending ? (
                         <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (
@@ -1230,28 +1230,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       ) : (
                         <>
                           {appPosition.isChat() && <ReadAloudCard />}
-                          {appPosition.isChat() &&
-                            activeAgent && (
-                              // Its room opens after the greeting above the
-                              // composer, with a selector of its own, has left.
-                              <Presence
-                                from="none"
-                                grow
-                                delay={200}
-                                appear={leftChat}
-                              >
-                                <div className="pb-1">
-                                  <MultiModelSelector
-                                    selectedModels={multiModel.selectedModels}
-                                    onAdd={multiModel.addModel}
-                                    onRemove={multiModel.removeModel}
-                                    onReplace={multiModel.replaceModel}
-                                    temperatureManager={llmManager}
-                                    reasoningManager={llmManager}
-                                  />
-                                </div>
-                              </Presence>
-                            )}
                           <AppInputBar
                             queue={queue}
                             toolConfiguration={toolConfiguration}

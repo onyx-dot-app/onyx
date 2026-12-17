@@ -1920,8 +1920,11 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     `scroll-padding-bottom` for focus and `scrollIntoView`.
     `sections/chat/ChatShell.tsx` owns the page's layouts (chat, welcome,
     project, search, onboarding). A change of layout takes effect at once, and
-    the shell glides the composer row, with the greeting above it and the cell
-    below it, from the old place to the new one. The chat's cell is the whole
+    the shell glides the composer row and the cell below it from the old
+    place to the new one. The row over the input bar (`composerTop`: the
+    greeting and the one model selector) is the composer's own; the shell
+    sets its distance from the bar per layout (1.5rem with no chat yet,
+    0.25rem in a chat) and glides that change too. The chat's cell is the whole
     shell in every layout, so a chat that leaves fades where it was.
     The button names why to return (`lib/chat/hooks.ts:useJumpToLatestReason`):
     a waiting approval, a waiting question, or new output from a run that went
