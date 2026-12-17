@@ -1251,6 +1251,8 @@ def test_a_fire_sends_its_run_to_the_executor(
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
     task = _task(db_session, owner, due=True)
+    fire_at = task.next_run_at
+    assert fire_at is not None
 
     sent = _dispatch_with_fake_broker()
 
@@ -1262,6 +1264,7 @@ def test_a_fire_sends_its_run_to_the_executor(
             "kwargs": {
                 "run_id": str(run.id),
                 "tenant_id": POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+                "fire_at": fire_at.isoformat(),
             },
             "queue": OnyxCeleryQueues.SCHEDULED_TASKS,
             "priority": OnyxCeleryPriority.MEDIUM,
@@ -2545,3 +2548,89 @@ def test_a_delete_ends_every_pending_run(
     # The executor stops the response, then records the end.
     assert stop_requested
     assert running.status == ScheduledTaskRunStatus.RUNNING
+
+
+def test_a_run_end_is_recorded_once(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    with patch("onyx.db.scheduled_task.record_run_end") as record_run_end:
+        run = insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        )
+        for status in (
+            ScheduledTaskRunStatus.RUNNING,
+            ScheduledTaskRunStatus.AWAITING_APPROVAL,
+            ScheduledTaskRunStatus.SUCCEEDED,
+            ScheduledTaskRunStatus.SUCCEEDED,
+        ):
+            mark_run_status(db_session=db_session, run_id=run.id, status=status)
+        skipped = insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+            status=ScheduledTaskRunStatus.SKIPPED,
+        )
+        db_session.commit()
+
+    assert [call.args for call in record_run_end.call_args_list] == [
+        (
+            run,
+            ScheduledTaskRunStatus.AWAITING_APPROVAL,
+            POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        ),
+        (skipped, None, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE),
+    ]
+
+
+def test_a_run_start_observes_the_lag_from_its_fire_time(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    db_session.commit()
+    fire_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+
+    with patch("onyx.scheduled_tasks.executor.observe_dispatch_lag") as observe:
+        assert _start_run(run.id, fire_at) is not None
+
+    [(observed_run, observed_fire_at, started_at)] = [
+        call.args for call in observe.call_args_list
+    ]
+    assert observed_run.id == run.id
+    assert observed_fire_at == fire_at
+    assert started_at - fire_at >= timedelta(minutes=10)
+
+
+def test_the_dispatcher_samples_the_oldest_queued_run(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    run.started_at = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    db_session.commit()
+
+    with patch(
+        "onyx.background.celery.tasks.scheduled_tasks.tasks.record_oldest_queued"
+    ) as record:
+        _dispatch_with_fake_broker()
+
+    record.assert_called_once_with(
+        POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, run.started_at
+    )

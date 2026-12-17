@@ -194,7 +194,7 @@ Beat (per tenant, every 30 s, primary queue)
               else                      -> QUEUED run row
               always advance next_run_at (rule fire + per-task offset;
                 no next fire -> task COMPLETED)
-    commit, send run_scheduled_task(run_id)
+    commit, send run_scheduled_task(run_id, fire_at = the old next_run_at)
 
 run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
   1 lock the task, then the run; the run must still be QUEUED (Celery may
@@ -489,6 +489,15 @@ desktop launcher's Ask send none (UTC).
   never starts means the `scheduled_tasks` worker is not running or the
   message expired. No row means the dispatcher did not claim the task: check
   `next_run_at` and the tenant's Beat.
+- `run-metrics` **Run metrics and the run-end log.**
+  `onyx/server/metrics/scheduled_task_metrics.py`. `mark_run_status` and
+  `insert_run` call `record_run_end` when a run first reaches a terminal
+  status: it counts the run (status, error class, trigger), observes its
+  duration when it started, and writes one `scheduled_task_run_end` log line
+  with the task, run and tenant ids. Ids are never labels. `_start_run`
+  observes the dispatch lag from `fire_at`; a run without it (Run now) uses
+  its queue time. Each dispatch tick samples the tenant's oldest QUEUED run
+  for the `onyx_scheduled_task_oldest_queued_age_seconds` gauge.
 - `investigate-silent-failure` **Investigate "my run failed and I got no
   notification".** A dropped run (`no_worker`, `worker_stopped`, older
   `stuck`) is silent by design; its run history row gives the reason. For other

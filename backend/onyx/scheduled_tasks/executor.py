@@ -35,6 +35,7 @@ from onyx.db.scheduled_task import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
+from onyx.server.metrics.scheduled_task_metrics import observe_dispatch_lag
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.utils.logger import setup_logger
@@ -43,11 +44,12 @@ from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 logger = setup_logger()
 
 
-def run_scheduled_task_logic(run_id: UUID) -> None:
+def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> None:
     """Never raises: a Celery retry would run the prompt and its side effects
-    twice. Every failure ends as a FAILED run."""
+    twice. Every failure ends as a FAILED run. ``fire_at`` is the schedule
+    time of a scheduled fire; without it, the run's queue time is used."""
     try:
-        started = _start_run(run_id)
+        started = _start_run(run_id, fire_at)
         if started is None:
             return
         user, chat_session_id, prompt, task_timezone = started
@@ -76,7 +78,9 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
         _fail(run_id, error)
 
 
-def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
+def _start_run(
+    run_id: UUID, fire_at: datetime | None = None
+) -> tuple[User, UUID, str, str] | None:
     """Move a QUEUED run to RUNNING in a new hidden chat. None: nothing to run."""
     with get_session_with_current_tenant() as db_session:
         # A pause or a delete that holds the task waits for this start, or
@@ -132,14 +136,17 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
             user_id=user.id,
             persona_id=DEFAULT_PERSONA_ID,
         )
+        queued_at = run.started_at
+        started_at = datetime.now(tz=timezone.utc)
         mark_run_status(
             db_session=db_session,
             run_id=run_id,
             status=ScheduledTaskRunStatus.RUNNING,
             chat_session_id=chat_session.id,
-            started_at=datetime.now(tz=timezone.utc),
+            started_at=started_at,
         )
         db_session.commit()
+        observe_dispatch_lag(run, fire_at or queued_at, started_at)
         return user, chat_session.id, task.prompt, task.timezone
 
 
