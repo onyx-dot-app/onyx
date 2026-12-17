@@ -1,6 +1,6 @@
 /** A pending backfill shows what requested it: an edit that added items, or items that Onyx found later at the source. */
 import { render, screen } from "@tests/setup/test-utils";
-import type { PendingBackfillSnapshot } from "@/lib/connectors/types";
+import type { PendingBackfillSnapshot } from "@onyx-ai/shared/api";
 import PendingBackfills from "@/views/admin/connectors/ConnectorDetailPage/PendingBackfills";
 
 function backfill(
