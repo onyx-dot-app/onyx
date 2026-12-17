@@ -58,7 +58,8 @@ export default function PendingBackfills({ backfills }: PendingBackfillsProps) {
             rightChildren={
               <Section flexDirection="row" gap={1} height="fit" width="fit">
                 {backfill.scoped && <Badge title={t("scoped")} color="info" />}
-                {backfill.new_parent_count !== null && (
+                {/* An API from before this field sends no count. */}
+                {typeof backfill.new_parent_count === "number" && (
                   <Badge
                     title={t("newParents", {
                       count: backfill.new_parent_count,

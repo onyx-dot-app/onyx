@@ -47,6 +47,16 @@ describe("PendingBackfills", () => {
     expect(screen.queryByText(/found later$/)).not.toBeInTheDocument();
   });
 
+  it("shows no count for a snapshot from an API without the count", () => {
+    // In a rolling deploy, the web app can get a snapshot from the API
+    // version before this field.
+    const { new_parent_count: _, ...older } = backfill();
+    render(<PendingBackfills backfills={[older as PendingBackfillSnapshot]} />);
+
+    expect(screen.getByText("Waits for its run.")).toBeInTheDocument();
+    expect(screen.queryByText(/found later$/)).not.toBeInTheDocument();
+  });
+
   it("lists two backfills that one run requested", () => {
     // One run that finds many items requests more than one backfill, with the
     // same window start and request time.
