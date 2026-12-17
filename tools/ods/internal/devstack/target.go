@@ -191,7 +191,7 @@ func ResolveNamedDatabaseTarget(dir string, port int, database string, registry 
 			case sharedStateDirName:
 				mode = Shared
 			case ownDataStateDirName:
-				if database == "" || state.dataEnv()["POSTGRES_DB"] != database {
+				if database == "" || ownDataDatabase(state.Project) != database {
 					continue
 				}
 				mode = OwnData
@@ -204,9 +204,25 @@ func ResolveNamedDatabaseTarget(dir string, port int, database string, registry 
 	found := false
 	for _, candidate := range candidates {
 		knownPort := candidate.state.Ports["POSTGRES_HOST_PORT"]
-		actual, err := docker.GetHostPort(docker.ContainerName(candidate.state.infraProject(), "relational_db"), 5432)
-		if err == nil {
+		project := candidate.state.infraProject()
+		if candidate.mode == OwnData {
+			// Down clears this checkout's ports, but another checkout
+			// can still be running the shared Postgres server.
+			project = ServersProject
+		}
+		if actual, err := docker.GetHostPort(docker.ContainerName(project, "relational_db"), 5432); err == nil {
 			knownPort = actual
+		} else if candidate.mode == OwnData && registry != nil {
+			leases, err := registry.Leases()
+			if err != nil {
+				return Target{}, false, err
+			}
+			for _, lease := range leases {
+				if lease.Root == sharedProjectDir(registry, ServersProject) && lease.Name == "POSTGRES_HOST_PORT" {
+					knownPort = lease.Port
+					break
+				}
+			}
 		}
 		if knownPort != port {
 			continue
@@ -215,7 +231,9 @@ func ResolveNamedDatabaseTarget(dir string, port int, database string, registry 
 			return Target{}, false, fmt.Errorf("database port %d has several managed owners; resolve their infrastructure before migrating", port)
 		}
 		target = (Target{Root: shared.Root, Project: candidate.state.Project, StateDir: candidate.dir, Mode: candidate.mode, Ports: map[string]int{}}).withState(candidate.state)
-		target.Ports["POSTGRES_HOST_PORT"] = knownPort
+		if target.Mode != OwnData || target.Data != nil {
+			target.Ports["POSTGRES_HOST_PORT"] = knownPort
+		}
 		found = true
 	}
 	return target, found, nil

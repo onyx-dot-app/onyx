@@ -110,6 +110,17 @@ func TestOwnDataStacksShareTheServersWithSeparateData(t *testing.T) {
 	if st, _ := a.ReadState(); st.Servers != "" || st.RedisDB != 0 {
 		t.Fatalf("a stack that is down still records the servers: %+v", st)
 	}
+	// Docker can be unavailable during lookup. The shared server's active
+	// lease still identifies the port of a's retained database.
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	owner, found, err := ResolveNamedDatabaseTarget(b.Root, port, dbA, b.Registry)
+	if err != nil || !found || owner.OwnerRoot != a.Root || owner.Data != nil || owner.Servers != "" {
+		t.Fatalf("lost retained owner or restored its application binding: %+v %v %v", owner, found, err)
+	}
 	if err := b.Down(context.Background(), provider, testOptions()); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +129,9 @@ func TestOwnDataStacksShareTheServersWithSeparateData(t *testing.T) {
 	}
 	if got := leaseNames(t, b.Registry, sharedProjectDir(b.Registry, ServersProject)); len(got) != 0 {
 		t.Fatalf("servers leases after the last down = %v", got)
+	}
+	if _, found, err := ResolveNamedDatabaseTarget(b.Root, port, dbA, b.Registry); err != nil || found {
+		t.Fatalf("claimed released shared server port: %v %v", found, err)
 	}
 }
 

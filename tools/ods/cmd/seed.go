@@ -80,6 +80,13 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 			return nil, fmt.Errorf("unset %s before managing local demo chats", key)
 		}
 	}
+	// Python interpolates these fields into a SQLAlchemy URL. Delimiters
+	// and escapes can change the database or override the checked port.
+	for _, key := range []string{"POSTGRES_USER", "POSTGRES_DB"} {
+		if strings.ContainsAny(devstack.EnvValue(env, key), ":/?#@%\\\r\n") {
+			return nil, fmt.Errorf("%s must not contain URL controls for local demo chats", key)
+		}
+	}
 	config := postgres.NewConfigFromEnvironment(env)
 	if !postgres.IsLoopbackHost(config.Host) {
 		return nil, fmt.Errorf("demo chats require a local database")
@@ -98,7 +105,8 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 		}
 		target = owner
 	}
-	release, err := lockRuntimeTarget(target, mutating)
+	// A scratch database has no owner. Never claim the fallback project.
+	release, err := lockRuntimeTarget(target, found && mutating)
 	if err != nil {
 		return nil, err
 	}

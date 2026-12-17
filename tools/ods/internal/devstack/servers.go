@@ -35,11 +35,16 @@ var ownDataKeys = []string{
 	"REDIS_DB_NUMBER_CELERY",
 }
 
+// The database name survives stack down, unlike the Redis allocation.
+func ownDataDatabase(project string) string {
+	return strings.ReplaceAll(project, "-", "_")
+}
+
 // ownDataEnv names the data of the own-data stack project on the shared
 // servers. Open accepts only a project that is valid in each of these names.
 func ownDataEnv(project string, redisDB int) map[string]string {
 	return map[string]string{
-		"POSTGRES_DB":                           strings.ReplaceAll(project, "-", "_"),
+		"POSTGRES_DB":                           ownDataDatabase(project),
 		"OPENSEARCH_INDEX_PREFIX":               project + "-",
 		"S3_FILE_STORE_BUCKET_NAME":             project,
 		"REDIS_DB_NUMBER":                       strconv.Itoa(redisDB),

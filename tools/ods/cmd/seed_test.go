@@ -132,13 +132,21 @@ func TestSeedChatsChecksSharedServerDatabaseOwner(t *testing.T) {
 	t.Setenv("POSTGRES_HOST", "localhost")
 	t.Setenv("POSTGRES_PORT", "25432")
 	t.Setenv("POSTGRES_DB", "data_other")
-	for _, args := range [][]string{{"chats", "--user", "wenxi@onyx.app"}, {"chats", "--user", "wenxi@onyx.app", "--clear"}} {
-		cmd := NewSeedCommand()
-		cmd.SetArgs(args)
-		cmd.SetErr(io.Discard)
-		cmd.SetOut(io.Discard)
-		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "managed by another checkout") {
-			t.Fatalf("expected foreign own-data refusal, got %v", err)
+	for _, phase := range []string{"running", "down"} {
+		if phase == "down" {
+			// Down clears the live binding but leaves this database on the shared volume.
+			if err := other.WriteState(&devstack.State{Phase: devstack.PhaseStopped}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, flags := range [][]string{nil, {"--clear"}, {"--status"}} {
+			cmd := NewSeedCommand()
+			cmd.SetArgs(append([]string{"chats", "--user", "wenxi@onyx.app"}, flags...))
+			cmd.SetErr(io.Discard)
+			cmd.SetOut(io.Discard)
+			if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "managed by another checkout") {
+				t.Fatalf("%s %v: expected foreign own-data refusal, got %v", phase, flags, err)
+			}
 		}
 	}
 	if got := devtoolCalls(t, calls); len(got) != 0 {
@@ -155,7 +163,7 @@ func TestSeedChatsChecksSharedServerDatabaseOwner(t *testing.T) {
 	}
 }
 
-func TestSeedStatusLeavesStoppedOwnerAlone(t *testing.T) {
+func TestSeedScratchLeavesStoppedOwnerAlone(t *testing.T) {
 	_, calls, _ := devtoolBackendRepo(t, "")
 	target, err := resolveRuntimeTarget()
 	if err != nil {
@@ -176,13 +184,16 @@ func TestSeedStatusLeavesStoppedOwnerAlone(t *testing.T) {
 	dbFakeBinary(t, filepath.Dir(calls), "docker", "exit 1")
 	t.Setenv("POSTGRES_HOST", "localhost")
 	t.Setenv("POSTGRES_PORT", "25432")
-	cmd := NewSeedCommand()
-	cmd.SetArgs([]string{"chats", "--user", "wenxi@onyx.app", "--status"})
-	if err := cmd.Execute(); err != nil {
-		t.Fatal(err)
-	}
-	if after := devtoolReadFile(t, path); after != before {
-		t.Fatalf("status changed owner from %s to %s", before, after)
+	t.Setenv("POSTGRES_DB", "devseed_19860_scratch")
+	for _, flags := range [][]string{{"--status"}, nil, {"--clear"}} {
+		cmd := NewSeedCommand()
+		cmd.SetArgs(append([]string{"chats", "--user", "wenxi@onyx.app"}, flags...))
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if after := devtoolReadFile(t, path); after != before {
+			t.Fatalf("%v changed owner from %s to %s", flags, before, after)
+		}
 	}
 }
 
@@ -201,6 +212,32 @@ func TestSeedRefusesLibpqDestinationOverrides(t *testing.T) {
 			}
 			if len(devtoolCalls(t, calls)) != 0 {
 				t.Fatal("ran seeder with a libpq override")
+			}
+		})
+	}
+}
+
+func TestSeedRejectsAmbiguousDatabaseURLs(t *testing.T) {
+	for _, tc := range []struct{ key, value string }{
+		{"POSTGRES_DB", "postgres?host=127.0.0.1&port=25432"},
+		{"POSTGRES_DB", "data%5fother"},
+		{"POSTGRES_USER", "postgres@localhost:25432/postgres?x="},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			root, calls, _ := devtoolBackendRepo(t, "")
+			t.Setenv("POSTGRES_HOST", "localhost")
+			t.Setenv("POSTGRES_PORT", "15432")
+			devtoolUnsetenv(t, tc.key)
+			writeFile(t, filepath.Join(root, ".vscode", ".env"), tc.key+"="+tc.value+"\n")
+			cmd := NewSeedCommand()
+			cmd.SetArgs([]string{"chats", "--user", "wenxi@onyx.app", "--clear"})
+			cmd.SetErr(io.Discard)
+			cmd.SetOut(io.Discard)
+			if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), tc.key) || strings.Contains(err.Error(), tc.value) {
+				t.Fatalf("expected a refusal naming only %s, got %v", tc.key, err)
+			}
+			if len(devtoolCalls(t, calls)) != 0 {
+				t.Fatal("ran seeder with ambiguous connection fields")
 			}
 		})
 	}
