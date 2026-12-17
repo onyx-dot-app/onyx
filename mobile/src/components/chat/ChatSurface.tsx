@@ -22,6 +22,7 @@ import { useChatController } from "@/hooks/useChatController";
 import { useChatSessionController } from "@/hooks/useChatSessionController";
 import { useLiveAgent } from "@/hooks/useLiveAgent";
 import { useComposerDraft } from "@/hooks/useComposerDraft";
+import { WidgetSendContext } from "@/components/chat/widgets/WidgetSendContext";
 import {
   ComposerToolsProvider,
   useComposerToolsState,
@@ -142,13 +143,12 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     // Captured before the create await: picking a different agent while it is in flight must not
     // change what this session is recorded as running on.
     const sentWithAgent = composerAgent;
-    submit(
-      message ?? draft.text,
-      draft.descriptors,
-      clearDraft,
-      composerTools.resolveToolOptions(),
-      () => composerTools.notePendingSend(sentWithAgent),
-    );
+    void submit(message ?? draft.text, {
+      files: draft.descriptors,
+      onAccepted: clearDraft,
+      toolOptions: composerTools.resolveToolOptions(),
+      onCreated: () => composerTools.notePendingSend(sentWithAgent),
+    });
   };
 
   const composer = (
@@ -233,11 +233,26 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
             exiting={FadeOut.duration(TRANSITION_MS)}
             className="flex-1"
           >
-            <MessageList
-              key={sessionId ?? "new"}
-              messages={messages}
-              agent={liveAgent}
-            />
+            <WidgetSendContext.Provider
+              value={async (text) => {
+                if (
+                  chatState !== "input" ||
+                  answersQuestions ||
+                  !composerTools.toolOptionsReady
+                )
+                  return "refused";
+                return submit(text, {
+                  destination: "next-message",
+                  toolOptions: composerTools.resolveToolOptions(),
+                });
+              }}
+            >
+              <MessageList
+                key={sessionId ?? "new"}
+                messages={messages}
+                agent={liveAgent}
+              />
+            </WidgetSendContext.Provider>
           </Animated.View>
         )}
       </ChatScreen>

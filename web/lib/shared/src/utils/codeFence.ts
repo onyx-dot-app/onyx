@@ -1,6 +1,6 @@
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 
-import { getLanguageFromPath } from "@/lib/codeHighlight/language";
+import { getLanguageFromPath } from "./language";
 
 const FENCE_TITLE_ATTR_REGEX =
   /(?:^|\s)(?:title|file(?:name)?)=(?:"([^"]+)"|'([^']+)'|(\S+))/i;

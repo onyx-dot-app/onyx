@@ -657,7 +657,9 @@
   session, the default system prompt's
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
   model that Mermaid blocks render; turns of another surface (`backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS`)
-  get nothing, and the mobile app shows the source as code.
+  omit this guidance. The [[mobile-app]] renders closed top-level Mermaid
+  fences in a WebView. Open and nested fences stay in Markdown. If a
+  diagram fails to render, the app shows its source.
 - **A user sees a visual that the model drew.** A `show_widget` call has
   no timeline step: `ProcessorState.steplessGroupKeys` keeps
   its group out of `toolTurnGroups`, and its visual is placed by its turn
@@ -666,21 +668,19 @@
   column's width, in `<iframe srcdoc sandbox="allow-scripts" csp=…>`. A card
   that first renders while the arguments stream (`tool_call_argument_delta`
   with `tool_type: "show_widget"`) mounts at once with an empty live document
-  and posts `render` messages: `lib/widgets/document.ts:partialWidgetMarkup`
+  and posts `render` messages: `web/lib/shared/src/widgets/document.ts:partialWidgetMarkup`
   (no scripts, no unclosed last tag), and the full code once
   `show_widget_start` has `complete: true`. The bridge morphs the body with
   morphdom (new elements fade in) and runs the scripts once, in order, on the
   final render. Other cards mount near the view (the transcript's
   `observeNearViewport`) with their code in the document; a stopped or failed
   call keeps its markup without scripts and a quiet notice.
-  `lib/widgets/document.ts` builds the document: a fixed prologue (doctype, a
-  CSP that names the page's absolute origin and allows only inline code and
-  `/widget-libs/` scripts, the theme variables and a base style sheet in
-  `:where()` that styles plain HTML and the helper classes that the guide's core
-  table lists (cards, tiles, charts, slider rows, tones, diagram
-  nodes and edges, form options; `lib/widgets/guidance.test.ts` checks the
-  two agree), and the bridge script of `lib/widgets/bridge.ts`), then the
-  code. After each render the bridge lays out diagrams: it centers node
+  `web/lib/shared/src/widgets/document.ts` builds the document for both clients.
+  The prologue sets the CSP and theme variables, loads `/widget-libs/frame.js`
+  and starts the bridge before it writes the visual's code. The runtime
+  installs the styles from `lib/widgets/baseStyle.ts` and the bridge from
+  `lib/widgets/bridge.ts`. `lib/widgets/guidance.test.ts` checks the helper
+  classes against the guide. After each render the bridge lays out diagrams: it centers node
   texts, routes `.edge` paths named by `data-from`/`data-to` (and any edge
   through a box that is not one of its ends) around the boxes with
   orthogonal segments, keeps edge labels clear of boxes, edges and
@@ -689,7 +689,7 @@
   CSS variable aliases and `data-mode`, SVG classes (`t`, `ts`, `th`, `box`,
   `arr`, `leader`, `c-*` ramps), `.elicit-*` forms that send their answers
   without a script, Chart.js and D3 CDN script tags
-  (`lib/widgets/document.ts:compatibleWidgetCode`), Tabler `ti` icons, a
+  (`web/lib/shared/src/widgets/document.ts:compatibleWidgetCode`), Tabler `ti` icons, a
   global `sendPrompt`, and `openLink` or web link clicks, which the card
   opens only after the user confirms them.
   The bridge adds the `#onyx-arrow` marker outside the body, and
@@ -716,10 +716,11 @@
   `useSubmitUserText`, the entry the composer also uses (answer a waiting question, send, or queue). It sends with
   `OnSubmitProps.returnTo`, so the composer's draft stays; a refused send
   shows a notice with Retry. Shared chats provide no context, so their visuals
-  send nothing. Colours come from `web/src/lib/appearance/answerPalette.ts`, which
+  send nothing. Colours come from `web/lib/shared/src/widgets/answerPalette.ts`, which
   Mermaid's theme also reads. The guide call (`widget_guide_start`) is a
   silent setup call: its group is in `steplessGroupKeys` too, so the
-  timeline shows nothing for it. `web/tools/prepare-public-assets.cjs` copies the
+  timeline shows nothing for it. `web/tools/prepare-public-assets.cjs` builds the runtime
+  for both clients and a second bundle for mobile diagrams. It copies the
   Chart.js, D3 and morphdom UMD builds into the gitignored `/widget-libs/`
   folder of the web app's public files before `dev` and `build`;
   `next.config.js` serves the font files with `Access-Control-Allow-Origin: *`

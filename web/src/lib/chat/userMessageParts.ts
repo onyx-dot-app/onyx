@@ -1,6 +1,6 @@
 import { unified } from "unified";
 import remarkParse from "remark-parse";
-import { parseCodeFence, type CodeFence } from "@/lib/answerText/codeFence";
+import { parseCodeFence, type CodeFence } from "@onyx-ai/shared/utils";
 import { MENTION_TRIGGER, placeMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
 import { TILE_PLACEHOLDER } from "@/lib/contentEditable";

@@ -293,7 +293,7 @@ every shape), and the string arguments of the tools in `chat/renderer.py:TEXT_AR
 (the image prompt of `generate_image`, and the `title` and `widget_code` of
 `show_widget`), while the model writes them, with the tool name as `tool_type`; the code
 mode run tool of every shape is `execute_code` (backend
-`tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). The image step shows
+`tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). Web and mobile draw the visual from the deltas until `show_widget_start` supplies the saved code. The image step shows
 the prompt until the revised prompts arrive. Native model reasoning streams
 as reasoning packets.
 

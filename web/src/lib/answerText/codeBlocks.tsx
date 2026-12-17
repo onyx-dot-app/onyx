@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import type { ExtraProps } from "react-markdown";
 import type { Element, ElementContent } from "hast";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
-import { parseCodeFence } from "@/lib/answerText/codeFence";
+import { parseCodeFence } from "@onyx-ai/shared/utils";
 import { MermaidBlock } from "@/lib/answerText/mermaidBlock";
 import { readMermaidFenceState } from "@/lib/answerText/remarkMermaidFences";
 

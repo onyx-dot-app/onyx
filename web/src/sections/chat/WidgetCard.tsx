@@ -23,13 +23,13 @@ import {
   compatibleWidgetCode,
   partialWidgetMarkup,
   widgetContentPolicy,
-} from "@/lib/widgets/document";
-import { parseWidgetMessage, WIDGET_MIN_HEIGHT } from "@/lib/widgets/messages";
-import {
-  readWidgetFontFaces,
+  WIDGET_PROMPT_INTERVAL_MS,
+  WIDGET_MIN_HEIGHT,
   widgetThemeVariables,
   type WidgetThemeMode,
-} from "@/lib/widgets/theme";
+} from "@onyx-ai/shared/widgets";
+import { parseWidgetMessage } from "@/lib/widgets/messages";
+import { readWidgetFontFaces } from "@/lib/widgets/theme";
 import type { WidgetState } from "@/lib/timeline/chat/hooks/packetProcessor";
 
 /** Outside the chat, a visual mounts once its card is this close to the view. */
@@ -38,8 +38,6 @@ const MOUNT_MARGIN = "800px 0px";
 export const WIDGET_READY_TIMEOUT_MS = 5000;
 /** A visual whose bridge has not said `alive` for this long is gone. */
 export const WIDGET_ALIVE_TIMEOUT_MS = 5000;
-/** A visual can send a message at most once in this time. */
-export const WIDGET_PROMPT_INTERVAL_MS = 1000;
 
 /**
  * Sends a visual's message as the user's next message; resolves to false
@@ -151,7 +149,7 @@ export const WidgetCard = memo(function WidgetCard({
           variables: widgetThemeVariables(readThemeTokens(), mode),
           reducedMotion,
         },
-        origin: window.location.origin,
+        assetBase: window.location.origin,
         secret,
         fontFaces: readWidgetFontFaces(),
       }),
@@ -275,9 +273,8 @@ export const WidgetCard = memo(function WidgetCard({
   useEffect(() => {
     if (!mount?.live || !ready || lost || rendered.current?.final) return;
     const final = state === "complete";
-    const markup = final
-      ? compatibleWidgetCode(code)
-      : partialWidgetMarkup(compatibleWidgetCode(code));
+    const compatible = compatibleWidgetCode(code, window.location.origin);
+    const markup = final ? compatible : partialWidgetMarkup(compatible);
     if (!final && markup === rendered.current?.markup) return;
     rendered.current = { markup, final };
     frame?.contentWindow?.postMessage(

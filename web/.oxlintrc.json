@@ -92,6 +92,22 @@
       {
         "paths": [
           {
+            "name": "@/lib/answerText/codeFence",
+            "message": "Import from @onyx-ai/shared/utils."
+          },
+          {
+            "name": "@/lib/codeHighlight/language",
+            "message": "Import from @onyx-ai/shared/utils."
+          },
+          {
+            "name": "@/lib/widgets/document",
+            "message": "Import from @onyx-ai/shared/widgets."
+          },
+          {
+            "name": "@/lib/appearance/answerPalette",
+            "message": "Import from @onyx-ai/shared/widgets."
+          },
+          {
             "name": "lucide-react",
             "message": "Use icons from `@opal/icons`."
           }
@@ -326,6 +342,22 @@
           "warn",
           {
             "paths": [
+              {
+                "name": "@/lib/answerText/codeFence",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/codeHighlight/language",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/widgets/document",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@/lib/appearance/answerPalette",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
               {
                 "name": "lucide-react",
                 "message": "Use icons from `@opal/icons`."
@@ -835,6 +867,22 @@
           "error",
           {
             "paths": [
+              {
+                "name": "@/lib/answerText/codeFence",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/codeHighlight/language",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/widgets/document",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@/lib/appearance/answerPalette",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
               {
                 "name": "@playwright/test",
                 "importNames": ["test"],

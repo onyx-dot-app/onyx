@@ -22,6 +22,19 @@ jest.mock("@/components/avatars/AgentAvatar", () => ({
   AgentAvatar: () => null,
 }));
 
+jest.mock("@/components/chat/widgets/VisualCard", () => {
+  const { Text } = jest.requireActual<typeof import("@/components/ui/text")>(
+    "@/components/ui/text",
+  );
+  return { VisualCard: ({ title }: { title: string }) => <Text>{title}</Text> };
+});
+jest.mock("@/components/chat/widgets/MermaidCard", () => {
+  const { Text } = jest.requireActual<typeof import("@/components/ui/text")>(
+    "@/components/ui/text",
+  );
+  return { MermaidCard: ({ code }: { code: string }) => <Text>{code}</Text> };
+});
+
 describe("MessageRow", () => {
   it("renders nothing for an automatic follow-up's hidden question", () => {
     const node: Message = {
@@ -65,4 +78,65 @@ describe("MessageRow", () => {
 
     expect(screen.getByText("Replayed answer")).toBeTruthy();
   });
+});
+
+it("places visuals and closed diagrams among the surrounding answer text", () => {
+  const node: Message = {
+    nodeId: 2,
+    messageId: 2,
+    message: "",
+    type: "assistant",
+    files: [],
+    parentNodeId: 1,
+    childrenNodeIds: [],
+    latestChildNodeId: null,
+    packets: [
+      makePacket({ type: "message_start", id: "a", content: "Intro" }),
+      makePacket(
+        {
+          type: "show_widget_start",
+          title: "Visual",
+          widget_code: "<svg/>",
+          complete: true,
+        },
+        1,
+      ),
+      makePacket(
+        {
+          type: "message_start",
+          id: "b",
+          content:
+            "Later\n```mermaid\ngraph LR\n```\nEnd\n```mermaid\ngraph TD",
+        },
+        2,
+      ),
+      makePacket({ type: "stop" }, 2),
+    ],
+  };
+  const delta = makePacket(
+    {
+      type: "tool_call_argument_delta",
+      tool_type: "show_widget",
+      tool_id: "a",
+      argument_deltas: { title: "draw" },
+    },
+    1,
+  );
+  const live = (packets: Message["packets"]) => (
+    <MessageRow node={{ ...node, packets }} agent={null} />
+  );
+  const view = render(live([delta]));
+  expect(screen.getByText("draw")).toBeTruthy();
+  view.rerender(live([delta, delta]));
+  expect(screen.getByText("drawdraw")).toBeTruthy();
+  view.rerender(<MessageRow node={node} agent={null} />);
+  expect(screen.queryByText("drawdraw")).toBeNull();
+  const blocks = screen.getAllByText(/Intro|Visual|Later|graph LR|End/);
+  expect(blocks.map((block) => block.props.children)).toEqual([
+    "Intro",
+    "Visual",
+    "Later\n",
+    "graph LR",
+    "End\n```mermaid\ngraph TD",
+  ]);
 });
