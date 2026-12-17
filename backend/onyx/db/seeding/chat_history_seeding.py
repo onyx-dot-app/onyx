@@ -275,7 +275,7 @@ def dev_chat_history(
         elif action != "status":
             chat.deleted = action == "clear"
     state = SeedState(
-        ids=[key for key, chat in existing.items() if not chat.deleted],
+        ids=[key for key in examples if key in existing and not existing[key].deleted],
         total=len(examples),
         kept=kept,
     )

@@ -129,7 +129,7 @@
           "type": "file_tool_progress",
           "tool_name": "apply_patch",
           "paths": [
-            "calc.py"
+            "price.py"
           ]
         },
         {
@@ -939,6 +939,16 @@
         {
           "type": "exec_output_delta",
           "text": "12 passed"
+        },
+        {
+          "type": "exec_end",
+          "exit_code": 0,
+          "completion": "exited",
+          "session_id": null,
+          "wall_time_seconds": 2.3,
+          "truncated": false,
+          "output": "12 passed",
+          "error": null
         },
         {
           "type": "section_end"

@@ -31,10 +31,18 @@ def gallery(db_session: Session) -> Generator[Session]:
 
 
 def test_seed_and_clear_are_repeatable_and_scoped_to_one_user(gallery: Session) -> None:
+    # A user may already have a subset of the gallery from a previous version.
+    with patch.object(
+        seeding, "chat_examples", return_value=seeding.chat_examples()[-1:]
+    ):
+        seeding.dev_chat_history(gallery, _OWNER, "seed")
     first = seeding.dev_chat_history(gallery, _OWNER, "seed")
+    assert first.ids == list(seeding.examples_by_id(_OWNER))
     assert len(set(first.ids)) == first.total == len(seeding.chat_examples())
+    gallery.get_one(ChatSession, first.ids[0]).deleted = True
+    gallery.flush()
     again = seeding.dev_chat_history(gallery, _OWNER, "seed")
-    assert set(again.ids) == set(first.ids)
+    assert again.ids == first.ids
 
     other = seeding.dev_chat_history(gallery, _OTHER, "seed")
     assert len(other.ids) == first.total
@@ -47,7 +55,7 @@ def test_seed_and_clear_are_repeatable_and_scoped_to_one_user(gallery: Session) 
         other.ids
     )
     restored = seeding.dev_chat_history(gallery, _OWNER, "seed")
-    assert set(restored.ids) == set(first.ids)
+    assert restored.ids == first.ids
 
 
 def test_clear_preserves_personal_changes(gallery: Session) -> None:
