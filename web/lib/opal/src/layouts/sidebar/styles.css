@@ -23,6 +23,16 @@
   width: var(--sidebar-width-folded);
 }
 
+/* A railed sidebar pads its two columns, not itself, so the rail's darker
+   fill reaches the bottom edge. */
+.opal-sidebar-root__column[data-railed],
+.opal-sidebar-root__overlay[data-railed] {
+  @apply pb-0;
+}
+[data-railed] > .opal-sidebar-root__inner {
+  @apply pb-2;
+}
+
 .opal-sidebar-root__rail {
   @apply shrink-0 bg-background-tint-03;
   width: var(--sidebar-width-folded);
