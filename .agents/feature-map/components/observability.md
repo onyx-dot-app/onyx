@@ -203,7 +203,10 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    models and child agents. It stays open through suspension and until all
    locally owned child work drains, including background agents after the
    browser stream closes. Ending the trace earlier loses provider parent
-   links and per-trace content controls for later spans.
+   links and per-trace content controls for later spans. A background
+   agent's spans start under the tool call that started the agent, which
+   ends first, so each external processor keeps an ended span's handle until
+   its trace ends (`_ended_spans` in Braintrust, `_trace_span_ids` in Langfuse).
 2. `tag-llm-flow` **Tag each new LLM, embedding, rerank, image or voice call
    with an `LLMFlow`.** Set `GenerationContext.flow` on `invoke` or `stream`,
    or use `tracing/llm_utils.py:llm_generation_span` or
