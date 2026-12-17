@@ -397,6 +397,9 @@
         "confluence": {
           "description": "Atlassian 위키"
         },
+        "jira_service_management": {
+          "description": "서비스 요청 및 공개 답변"
+        },
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
@@ -3175,6 +3178,10 @@
               "description": "페이지에 첨부된 파일과 이미지를 색인합니다. [이미지 색인/처리 설정]({indexSettingsPath})을 참조하세요."
             }
           }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management",
+          "subtext": "하나의 서비스 프로젝트에서 티켓과 공개 답변을 색인합니다. 내부 메모는 제외됩니다."
         },
         "jira": {
           "description": "Jira 커넥터 구성",

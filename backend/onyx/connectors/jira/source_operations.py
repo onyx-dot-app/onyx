@@ -289,6 +289,25 @@ class JiraSourceOperations(SourceOperations):
         capabilities={CredentialCapability.INDEXING},
         consumes=OperationConsumes.BOTH,
     )
+    def get_request_comments_page(
+        self, *, issue_key: str, start: int, fast: bool = False
+    ) -> dict[str, Any]:
+        with _translate_errors(fast=fast):
+            return self._client(fast=fast)._get_json(
+                f"request/{issue_key}/comment",
+                base="{server}/rest/servicedeskapi/{path}",
+                params={
+                    "start": start,
+                    "limit": 50,
+                    "public": "true",
+                    "internal": "false",
+                },
+            )
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.BOTH,
+    )
     def get_project(self, *, project_key: str, fast: bool = False) -> dict[str, Any]:
         """Returns one project. Raises ``JiraApiError`` (404) when it does not
         exist or the credential cannot browse it."""
