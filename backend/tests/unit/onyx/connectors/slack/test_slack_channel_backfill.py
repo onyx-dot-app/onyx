@@ -183,23 +183,39 @@ def test_a_backfill_skips_a_channel_that_left_the_scope(
     assert not any(isinstance(item, ConnectorFailure) for item in yielded)
 
 
-def test_a_backfill_skips_a_channel_that_slack_hides_after_the_run_started() -> None:
-    """The bot left G2, or G2 was deleted, while the run read G1."""
-    channels = [
-        _channel(channel_id, channel_id.lower()) for channel_id in ("G1", "G2", "G3")
-    ]
-    gateway = _gateway(*channels)
-    connector = _connector(gateway)
+@pytest.mark.parametrize(
+    "later_state",
+    [
+        pytest.param(None, id="hidden-from-the-bot"),
+        pytest.param({"is_archived": True}, id="archived"),
+        pytest.param({"is_member": False}, id="bot-not-a-member"),
+        pytest.param({"name": "closed"}, id="renamed-out-of-the-filters"),
+    ],
+)
+def test_a_backfill_skips_a_channel_that_left_the_scope_after_the_run_started(
+    later_state: dict[str, Any] | None,
+) -> None:
+    """G2 changed while the run read G1. A backfill can read for hours before
+    it opens a channel."""
+    channels = {
+        channel_id: _channel(channel_id, channel_id.lower())
+        for channel_id in ("G1", "G2", "G3")
+    }
+    gateway = _gateway(*channels.values())
+    connector = _connector(gateway, exclude_channels=["closed"])
     _, checkpoint = _step(
         connector, connector.build_parent_backfill_checkpoint(["G1", "G2", "G3"])
     )
     assert checkpoint.channel_ids == ["G1", "G2", "G3"]
-    open_channels = {"G1": channels[0], "G3": channels[2]}
+    if later_state is None:
+        del channels["G2"]
+    else:
+        channels["G2"] = {**channels["G2"], **later_state}
 
     def channel_info(channel_id: str) -> SlackChannelInfoResponse:
-        if channel_id not in open_channels:
+        if channel_id not in channels:
             raise _slack_error("channel_not_found")
-        return SlackChannelInfoResponse(channel=open_channels[channel_id])
+        return SlackChannelInfoResponse(channel=channels[channel_id])
 
     gateway.fetch_channel_info.side_effect = channel_info
 
@@ -209,6 +225,65 @@ def test_a_backfill_skips_a_channel_that_slack_hides_after_the_run_started() -> 
     assert _read_channel_ids(gateway) == ["G1", "G3"]
     assert _node_ids(yielded) == ["G1", "G3"]
     assert checkpoint.has_more is False
+
+
+def _hide_after_the_first_page(gateway: MagicMock, channel_id: str) -> None:
+    """Slack shows one page of ``channel_id`` that has a next page, and then
+    hides the channel: it was deleted, or the bot left it."""
+    pages_read: list[str] = []
+
+    def history(**kwargs: Any) -> Iterator[SlackHistoryPage]:
+        if kwargs["channel_id"] != channel_id:
+            return iter([SlackHistoryPage(messages=[])])
+        if pages_read:
+            raise _slack_error("channel_not_found")
+        pages_read.append(channel_id)
+        return iter(
+            [
+                SlackHistoryPage(
+                    messages=[{"ts": "1700000001.000100", "subtype": "channel_join"}],
+                    response_metadata=SlackResponseMetadata(next_cursor="more"),
+                )
+            ]
+        )
+
+    gateway.fetch_channel_history.side_effect = history
+
+
+def test_a_backfill_skips_the_rest_of_a_channel_that_slack_hides_between_pages() -> (
+    None
+):
+    gateway = _gateway(_channel("G1", "secret"), _channel("G2", "plans"))
+    _hide_after_the_first_page(gateway, "G1")
+    connector = _connector(gateway)
+
+    yielded, checkpoint = _run(
+        connector, connector.build_parent_backfill_checkpoint(["G1", "G2"])
+    )
+
+    assert [item for item in yielded if isinstance(item, ConnectorFailure)] == []
+    assert _read_channel_ids(gateway) == ["G1", "G1", "G2"]
+    assert _node_ids(yielded) == ["G1", "G2"]
+    assert checkpoint.has_more is False
+
+
+def test_an_update_run_fails_on_a_channel_that_slack_hides_between_pages() -> None:
+    """Only a backfill of new channels skips it."""
+    channels = [_channel("G1", "secret"), _channel("G2", "plans")]
+    gateway = _gateway(*channels)
+    _hide_after_the_first_page(gateway, "G1")
+    connector = _connector(gateway)
+    checkpoint = connector.build_dummy_checkpoint()
+    checkpoint.channel_ids = ["G1", "G2"]
+    checkpoint.current_channel = cast(ChannelType, channels[0])
+    first_page, checkpoint = _step(connector, checkpoint)
+    assert [type(item) for item in first_page] == [HierarchyNode]
+
+    yielded, checkpoint = _step(connector, checkpoint)
+
+    assert [type(item) for item in yielded] == [ConnectorFailure]
+    assert checkpoint.current_channel is not None
+    assert checkpoint.current_channel["id"] == "G1"
 
 
 def test_an_update_run_fails_on_a_channel_that_slack_hides_after_its_start() -> None:

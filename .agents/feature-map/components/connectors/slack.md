@@ -72,7 +72,7 @@ link of a channel node to the pair queues a backfill of that channel from the
 indexing start. The node carries the channel's creation time, so a channel
 that was created inside the run's window queues nothing. The backfill run
 opens each channel by id
-(`connectors/slack/connector.py:SlackConnector._backfill_channels_in_scope`),
+(`connectors/slack/connector.py:SlackConnector._backfill_channel_in_scope`),
 with no channel listing, no Org Admin search and no add to a private channel.
 It joins a public channel that the bot is not in, as an update run does. A channel that the
 connector read before this backfill existed has its link, so it gets none: its
@@ -187,8 +187,10 @@ response body, so a failed check shows them as Error Details.
    signal. The backfill run skips a channel that Slack hides from the bot, an
    archived channel, a private channel that the bot left and a channel
    outside the filters, and does not fail: its request retries until a run
-   succeeds. It skips a channel that Slack hides after the run started in the
-   same way (`SlackConnector._open_channel`); an update run fails there and
+   succeeds. The run makes the same check again when it opens each channel
+   (`SlackConnector._open_channel`), because a backfill can read for hours
+   before a channel's turn. It also skips the rest of a channel that Slack
+   hides between two pages. An update run fails on a hidden channel and
    lists the channels again. The run joins a public channel that the bot is
    not in, because an update run joins it too and its node is linked: a skip
    would lose its older messages for good. Another read error raises, so the
