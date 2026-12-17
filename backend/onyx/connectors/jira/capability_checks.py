@@ -25,7 +25,6 @@ from typing import Any, NoReturn
 from urllib.parse import urlparse
 
 import requests
-from pydantic import BaseModel
 
 from onyx.connectors.capability_checks.form_state import FormState
 from onyx.connectors.capability_checks.models import (
@@ -54,6 +53,7 @@ from onyx.connectors.jira.models import (
     JiraGroupMemberSample,
     JiraIssueIdPage,
     JiraProjectSample,
+    JiraSampledIssue,
 )
 from onyx.connectors.jira.source_operations import (
     JiraApiError,
@@ -651,19 +651,13 @@ class _ConfiguredProjectCheck(_JiraCheck):
         ) from error
 
 
-class _SampledIssue(BaseModel):
-    """The first matched issue that Jira returned with all fields. ``issue`` is
-    None when the fetch returned none of the matched ``issue_ids``."""
-
-    issue: dict[str, Any] | None
-    issue_ids: list[str]
-
-
 def _issue_label(issue: dict[str, Any]) -> str:
     return str(issue.get("key") or issue.get("id") or "?")
 
 
-def _search_one_issue(gateway: JiraSourceOperations, jql: str) -> _SampledIssue | None:
+def _search_one_issue(
+    gateway: JiraSourceOperations, jql: str
+) -> JiraSampledIssue | None:
     """The first issue the query matches, with all fields, read through the
     API family the connector uses. None when the query matches no issue.
     Raises ``JiraApiError``."""
@@ -676,13 +670,13 @@ def _search_one_issue(gateway: JiraSourceOperations, jql: str) -> _SampledIssue 
         issues: list[dict[str, Any]] = gateway.bulk_fetch_issues(
             issue_ids=page.issue_ids, fast=True
         )
-        return _SampledIssue(
+        return JiraSampledIssue(
             issue=issues[0] if issues else None, issue_ids=page.issue_ids
         )
     issues = gateway.search_issues(jql=jql, start_at=0, max_results=1, fast=True)
     if not issues:
         return None
-    return _SampledIssue(issue=issues[0], issue_ids=[_issue_label(issues[0])])
+    return JiraSampledIssue(issue=issues[0], issue_ids=[_issue_label(issues[0])])
 
 
 class _JqlQueryCheck(_JiraCheck):
@@ -702,7 +696,7 @@ class _JqlQueryCheck(_JiraCheck):
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         config: JiraConnectorConfig = self.config(context)
         try:
-            sample: _SampledIssue | None = _search_one_issue(
+            sample: JiraSampledIssue | None = _search_one_issue(
                 _gateway(context), _scope_jql(config)
             )
         except JiraApiError as e:
@@ -761,7 +755,7 @@ class _IssueReadCheck(_JiraCheck):
         )
         need: str = _need(config, scope=_INDEXING_SCOPE, user_permission=_BROWSE_NEED)
         try:
-            sample: _SampledIssue | None = _search_one_issue(
+            sample: JiraSampledIssue | None = _search_one_issue(
                 _gateway(context), _scope_jql(config)
             )
         except JiraApiError as e:

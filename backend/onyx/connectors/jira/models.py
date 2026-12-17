@@ -51,3 +51,11 @@ class JiraProjectAccess(BaseModel):
     project_access: ExternalAccess
     user_field_ids: list[str]
     group_field_ids: list[str]
+
+
+class JiraSampledIssue(BaseModel):
+    """The first matched issue that Jira returned with all fields. ``issue`` is
+    None when the fetch returned none of the matched ``issue_ids``."""
+
+    issue: dict[str, Any] | None
+    issue_ids: list[str]

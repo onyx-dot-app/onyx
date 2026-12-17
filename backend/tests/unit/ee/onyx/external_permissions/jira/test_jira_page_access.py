@@ -2,6 +2,7 @@ import logging
 from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
+import pytest
 from pytest import LogCaptureFixture
 
 from ee.onyx.external_permissions.jira.page_access import (
@@ -9,7 +10,7 @@ from ee.onyx.external_permissions.jira.page_access import (
     get_project_permissions,
 )
 from onyx.access.models import ExternalAccess
-from onyx.connectors.jira.source_operations import JiraSourceOperations
+from onyx.connectors.jira.source_operations import JiraApiError, JiraSourceOperations
 
 PROJECT_KEY = "PROJ"
 
@@ -432,3 +433,38 @@ def test_public_project_ignores_issue_field_grants() -> None:
 
     assert access.is_public is True
     assert access.external_user_emails == set()
+
+
+def _reporter_grant(gateway: MagicMock) -> Any:
+    gateway.get_project_permission_scheme.return_value = _project_permissions(
+        _permission({"type": "user", "user": {"emailAddress": "lead@example.com"}}),
+        _permission({"type": "reporter"}),
+    )
+    project_access = get_project_permissions(gateway, PROJECT_KEY)
+    assert project_access is not None
+    return project_access
+
+
+def test_issue_user_jira_cannot_find_gets_no_access() -> None:
+    gateway = _gateway(is_cloud=True)
+    project_access = _reporter_grant(gateway)
+    gateway.get_user.side_effect = JiraApiError("gone", status_code=404)
+    issue = _issue(reporter={"accountId": "deleted-1"})
+    cache: dict[str, str | None] = {}
+
+    access = get_issue_permissions(gateway, project_access, issue, cache)
+    get_issue_permissions(gateway, project_access, issue, cache)
+
+    assert access.external_user_emails == {"lead@example.com"}
+    gateway.get_user.assert_called_once_with(user_id="deleted-1")
+
+
+def test_issue_user_lookup_errors_other_than_not_found_propagate() -> None:
+    gateway = _gateway(is_cloud=True)
+    project_access = _reporter_grant(gateway)
+    gateway.get_user.side_effect = JiraApiError("busy", status_code=503)
+
+    with pytest.raises(JiraApiError):
+        get_issue_permissions(
+            gateway, project_access, _issue(reporter={"accountId": "a-1"}), {}
+        )

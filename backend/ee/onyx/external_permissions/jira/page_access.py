@@ -8,6 +8,7 @@ from ee.onyx.external_permissions.jira.models import Holder, Permission, User
 from onyx.access.models import ExternalAccess
 from onyx.connectors.jira.models import JiraProjectAccess
 from onyx.connectors.jira.source_operations import (
+    JiraApiError,
     JiraSourceOperations,
     is_cloud_gateway,
 )
@@ -284,6 +285,31 @@ def _get_user_lookup_id(
     return _get_first_str_value(actor_user, ("name", "key", "accountId"))
 
 
+def _lookup_user_email(
+    source_operations: JiraSourceOperations,
+    user_lookup_id: str,
+    user_email_cache: dict[str, str | None],
+) -> str | None:
+    """The email of an Atlassian user, read once per id. A user that Jira no
+    longer finds (HTTP 404) has no email, so its grant maps to nobody. Other
+    errors propagate."""
+    if user_lookup_id in user_email_cache:
+        return user_email_cache[user_lookup_id]
+    email: str | None = None
+    try:
+        user = source_operations.get_user(user_id=user_lookup_id)
+    except JiraApiError as e:
+        if e.status_code != 404:
+            raise
+        logger.warning("Jira user %s was not found; it gets no access", user_lookup_id)
+    else:
+        account_type = user.get("accountType")
+        if account_type is None or account_type == "atlassian":
+            email = user.get("emailAddress")
+    user_email_cache[user_lookup_id] = email
+    return email
+
+
 def _get_actor_user_email(
     source_operations: JiraSourceOperations,
     jira_project: str,
@@ -305,19 +331,7 @@ def _get_actor_user_email(
         )
         return None
 
-    user = source_operations.get_user(user_id=user_lookup_id)
-    account_type = user.get("accountType")
-    if account_type is not None and account_type != "atlassian":
-        logger.info(
-            "Skipping Jira project %s project role %s user %s because it is not an "
-            "atlassian user",
-            jira_project,
-            role_id,
-            user_lookup_id,
-        )
-        return None
-
-    email = user.get("emailAddress")
+    email = _lookup_user_email(source_operations, user_lookup_id, {})
     if email:
         return email
 
@@ -736,15 +750,7 @@ def _issue_user_email(
     user_lookup_id = _get_user_lookup_id(source_operations, user)
     if not user_lookup_id:
         return None
-    if user_lookup_id not in user_email_cache:
-        looked_up = source_operations.get_user(user_id=user_lookup_id)
-        looked_up_type = looked_up.get("accountType")
-        user_email_cache[user_lookup_id] = (
-            looked_up.get("emailAddress")
-            if looked_up_type is None or looked_up_type == "atlassian"
-            else None
-        )
-    return user_email_cache[user_lookup_id]
+    return _lookup_user_email(source_operations, user_lookup_id, user_email_cache)
 
 
 def get_issue_permissions(
