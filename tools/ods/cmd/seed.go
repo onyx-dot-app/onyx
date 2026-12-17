@@ -74,9 +74,11 @@ func seedEnvironment(target devstack.Target) ([]string, error) {
 }
 
 func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func(), error) {
-	// Own-data stacks share one port. The selected stack supplies the database name.
-	if target.Mode == devstack.OwnData {
-		return lockRuntimeTarget(target, mutating)
+	// libpq can select a different destination even with POSTGRES_HOST set.
+	for _, key := range []string{"PGHOSTADDR", "PGSERVICE"} {
+		if devstack.EnvValue(env, key) != "" {
+			return nil, fmt.Errorf("unset %s before managing local demo chats", key)
+		}
 	}
 	config := postgres.NewConfigFromEnvironment(env)
 	if !postgres.IsLoopbackHost(config.Host) {
@@ -86,11 +88,14 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 	if err != nil {
 		return nil, fmt.Errorf("invalid POSTGRES_PORT")
 	}
-	owner, found, err := devstack.ResolveManagedDatabaseTarget(target.Root, port, runtimeRegistry())
+	owner, found, err := devstack.ResolveNamedDatabaseTarget(target.Root, port, config.Database, runtimeRegistry())
 	if err != nil {
 		return nil, err
 	}
 	if found {
+		if owner.OwnerRoot != target.Root {
+			return nil, fmt.Errorf("database %s is managed by another checkout; run this command from %s", config.Database, owner.OwnerRoot)
+		}
 		target = owner
 	}
 	release, err := lockRuntimeTarget(target, mutating)
@@ -98,8 +103,8 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 		return nil, err
 	}
 	// The port can change hands while we wait for a stack to finish starting.
-	current, managed, err := devstack.ResolveManagedDatabaseTarget(target.Root, port, runtimeRegistry())
-	if err != nil || managed != found || current.Project != owner.Project || current.StateDir != owner.StateDir {
+	current, managed, err := devstack.ResolveNamedDatabaseTarget(target.Root, port, config.Database, runtimeRegistry())
+	if err != nil || managed != found || current.Project != owner.Project || current.StateDir != owner.StateDir || current.OwnerRoot != owner.OwnerRoot {
 		release()
 		if err != nil {
 			return nil, err

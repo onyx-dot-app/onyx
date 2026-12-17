@@ -111,6 +111,12 @@ func (t Target) withState(st *State) Target {
 }
 
 func ResolveManagedDatabaseTarget(dir string, port int, registry *Registry) (Target, bool, error) {
+	return ResolveNamedDatabaseTarget(dir, port, "", registry)
+}
+
+// ResolveNamedDatabaseTarget matches an own-data stack only when both the
+// shared server port and its database name are known.
+func ResolveNamedDatabaseTarget(dir string, port int, database string, registry *Registry) (Target, bool, error) {
 	if port <= 0 || port > 65535 {
 		return Target{}, false, fmt.Errorf("invalid database port %d", port)
 	}
@@ -185,9 +191,10 @@ func ResolveManagedDatabaseTarget(dir string, port int, registry *Registry) (Tar
 			case sharedStateDirName:
 				mode = Shared
 			case ownDataStateDirName:
-				// Own-data stacks share one Postgres port, so a port does
-				// not select one of them. Use --own-data instead.
-				continue
+				if database == "" || state.dataEnv()["POSTGRES_DB"] != database {
+					continue
+				}
+				mode = OwnData
 			}
 			candidates = append(candidates, candidate{dir: owner.StateDir, mode: mode, state: state})
 			seen[owner.StateDir] = true
@@ -197,7 +204,7 @@ func ResolveManagedDatabaseTarget(dir string, port int, registry *Registry) (Tar
 	found := false
 	for _, candidate := range candidates {
 		knownPort := candidate.state.Ports["POSTGRES_HOST_PORT"]
-		actual, err := docker.GetHostPort(docker.ContainerName(candidate.state.Project, "relational_db"), 5432)
+		actual, err := docker.GetHostPort(docker.ContainerName(candidate.state.infraProject(), "relational_db"), 5432)
 		if err == nil {
 			knownPort = actual
 		}

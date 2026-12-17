@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"io"
 	"path/filepath"
 	"reflect"
@@ -111,5 +112,96 @@ func TestSeedChatsCannotBypassAnotherCheckoutsDatabaseLock(t *testing.T) {
 	}
 	if got := devtoolCalls(t, calls); len(got) != 0 {
 		t.Fatalf("ran seeder against another checkout: %v", got)
+	}
+}
+
+func TestSeedChatsChecksSharedServerDatabaseOwner(t *testing.T) {
+	root, calls, _ := devtoolBackendRepo(t, "")
+	other := &devstack.Stack{Root: devtoolRepo(t), Project: "data-other", StateDir: filepath.Join(t.TempDir(), "ods-stack-own-data"), Mode: devstack.OwnData, Registry: runtimeRegistry()}
+	t.Chdir(root)
+	if err := other.WriteState(&devstack.State{Servers: devstack.ServersProject, RedisDB: 16, Ports: map[string]int{"POSTGRES_HOST_PORT": 5432}}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := other.LockInfrastructure(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	dbFakeBinary(t, filepath.Dir(calls), "docker", `if [ "$2" = "ods-servers-relational_db-1" ]; then echo "0.0.0.0:25432"; else exit 1; fi`)
+	writeFile(t, filepath.Join(root, ".vscode", ".env"), "POSTGRES_HOST=localhost\nPOSTGRES_PORT=25432\n")
+	t.Setenv("POSTGRES_HOST", "localhost")
+	t.Setenv("POSTGRES_PORT", "25432")
+	t.Setenv("POSTGRES_DB", "data_other")
+	for _, args := range [][]string{{"chats", "--user", "wenxi@onyx.app"}, {"chats", "--user", "wenxi@onyx.app", "--clear"}} {
+		cmd := NewSeedCommand()
+		cmd.SetArgs(args)
+		cmd.SetErr(io.Discard)
+		cmd.SetOut(io.Discard)
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "managed by another checkout") {
+			t.Fatalf("expected foreign own-data refusal, got %v", err)
+		}
+	}
+	if got := devtoolCalls(t, calls); len(got) != 0 {
+		t.Fatalf("ran seeder against another checkout: %v", got)
+	}
+	t.Setenv("POSTGRES_DB", "devseed_19860_scratch")
+	cmd := NewSeedCommand()
+	cmd.SetArgs([]string{"chats", "--user", "wenxi@onyx.app"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unmanaged scratch database: %v", err)
+	}
+	if got := devtoolCalls(t, calls); len(got) != 1 {
+		t.Fatalf("expected one invocation for unmanaged scratch, got %v", got)
+	}
+}
+
+func TestSeedStatusLeavesStoppedOwnerAlone(t *testing.T) {
+	_, calls, _ := devtoolBackendRepo(t, "")
+	target, err := resolveRuntimeTarget()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := &devstack.Stack{Root: devtoolRepo(t), Project: target.Project, StateDir: filepath.Join(t.TempDir(), "ods-stack"), Registry: runtimeRegistry()}
+	t.Chdir(target.Root)
+	if err := other.WriteState(&devstack.State{Phase: devstack.PhaseStopped, Ports: map[string]int{"POSTGRES_HOST_PORT": 15432}}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := other.LockInfrastructure(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	path := filepath.Join(other.Registry.Dir, "projects", devstack.ProjectName(target.Project), "owner.json")
+	before := devtoolReadFile(t, path)
+	dbFakeBinary(t, filepath.Dir(calls), "docker", "exit 1")
+	t.Setenv("POSTGRES_HOST", "localhost")
+	t.Setenv("POSTGRES_PORT", "25432")
+	cmd := NewSeedCommand()
+	cmd.SetArgs([]string{"chats", "--user", "wenxi@onyx.app", "--status"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if after := devtoolReadFile(t, path); after != before {
+		t.Fatalf("status changed owner from %s to %s", before, after)
+	}
+}
+
+func TestSeedRefusesLibpqDestinationOverrides(t *testing.T) {
+	for _, key := range []string{"PGHOSTADDR", "PGSERVICE"} {
+		t.Run(key, func(t *testing.T) {
+			_, calls, _ := devtoolBackendRepo(t, "")
+			t.Setenv("POSTGRES_HOST", "localhost")
+			t.Setenv(key, "192.0.2.1")
+			cmd := NewSeedCommand()
+			cmd.SetArgs([]string{"chats", "--user", "wenxi@onyx.app", "--status"})
+			cmd.SetErr(io.Discard)
+			cmd.SetOut(io.Discard)
+			if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), key) {
+				t.Fatalf("expected %s refusal, got %v", key, err)
+			}
+			if len(devtoolCalls(t, calls)) != 0 {
+				t.Fatal("ran seeder with a libpq override")
+			}
+		})
 	}
 }
