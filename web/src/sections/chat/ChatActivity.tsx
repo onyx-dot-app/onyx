@@ -217,6 +217,7 @@ interface ChatActivityProps {
   // Lists the published files, each of which opens in the chat's output
   // panel; a page without that panel, such as the extension's, leaves them out
   showFiles?: boolean;
+  isSidePanel?: boolean;
   // A shared chat, for a reader: its agents only. The requests, files and
   // Chrome that the card reads otherwise are the reader's own chat's.
   shared?: boolean;
@@ -237,6 +238,7 @@ const NO_FILES: PublishedFile[] = [];
 export default function ChatActivity({
   sessionId,
   showFiles = true,
+  isSidePanel = false,
   shared = false,
 }: ChatActivityProps) {
   const t = useTranslations("chat.activity");
@@ -485,6 +487,17 @@ export default function ChatActivity({
     });
   }
 
+  const trigger = (
+    <Dropdown.Trigger asChild>
+      <Button
+        icon={SvgActivity}
+        prominence="tertiary"
+        tooltip={t("trigger.label")}
+        aria-label={t("trigger.label")}
+      />
+    </Dropdown.Trigger>
+  );
+
   return (
     <Dropdown
       open={open && pageShown}
@@ -492,14 +505,13 @@ export default function ChatActivity({
       width={80}
       align="end"
     >
-      <Dropdown.Trigger asChild>
-        <Button
-          icon={SvgActivity}
-          prominence="tertiary"
-          tooltip={t("trigger.label")}
-          aria-label={t("trigger.label")}
-        />
-      </Dropdown.Trigger>
+      {isSidePanel ? (
+        <Dropdown.Anchor asChild>
+          <div className="-my-3 py-3">{trigger}</div>
+        </Dropdown.Anchor>
+      ) : (
+        trigger
+      )}
       <Dropdown.Data
         label={t("trigger.label")}
         maxHeight="32rem"

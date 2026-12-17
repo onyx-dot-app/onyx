@@ -237,10 +237,12 @@ and `extensions/chrome/src/pages/onyx_home.js` for the iframe logic; their error
 `{domain}/nrf/side-panel`. The selection icon
 (`extensions/chrome/src/utils/selection-icon.js`, a content script on every
 page) sends an `OPEN_SIDE_PANEL_WITH_INPUT` message to the service worker,
-which opens the panel with a `user-prompt` URL. The keyboard command takes the
-same route through `extensions/chrome/service_worker.js:sendToOnyx`. When tab
-reading is on, the service worker sends the URL of the active tab to the
-panel, which passes it to the iframe. `extensions/chrome/src/utils/storage.js`
+which saves the selection in session storage under the sender's tab ID.
+`extensions/chrome/src/utils/panel.js:openTabPanel` configures and opens a
+separate panel for each tab. The panel consumes its selection as a
+`user-prompt` and watches only its own tab URL when reading is on.
+The embedded app reports its theme through `PREFERENCES_UPDATED`.
+`extensions/chrome/src/utils/storage.js`
 reads `chrome.storage.managed` (policy) before `chrome.storage.local`.
 
 **Chat browser control.** `extensions/chrome/src/browser/relay.js` keeps one
@@ -267,11 +269,12 @@ it skips the cursor. `detach` removes the cursor and the glow. The
 cursor hides after `CURSOR_IDLE_MS` without actions. `refreshGlows` keeps the
 glow for `GLOW_IDLE_MS` after the last call; without a refresh (Chrome's
 Cancel, a worker restart) the page removes both after `GLOW_TTL_MS`. The grant lives in `chrome.storage.session`. The side panel
-(`extensions/chrome/src/pages/panel.js`) sends its window and active tab to the app
-(`BROWSER_CONTEXT`) and holds a port (`onyx-side-panel`). The window's first port makes
-`extensions/chrome/src/browser/relay.js:onSidePanelOpened` put the active tab in an Onyx
-group; when the last port closes, the service worker ends that window's grant and
-`onSidePanelClosed` removes the panel's group. The backend half is `backend/onyx/browser_extension/relay.py` and
+(`extensions/chrome/src/pages/panel.js`) sends its window and owning tab to the app
+(`BROWSER_CONTEXT`) and holds a port (`onyx-side-panel`). The tab's first port makes
+`extensions/chrome/src/browser/relay.js:onSidePanelOpened` create a new Onyx
+group for the tab, even when the tab already has a group. When the tab's last port
+closes, `onSidePanelClosed` ends that panel's grant, removes its group and
+restores the previous group when possible. The backend half is `backend/onyx/browser_extension/relay.py` and
 `backend/onyx/server/query_and_chat/chrome_browser.py`.
 
 **Framed sign-in.** In an iframe,

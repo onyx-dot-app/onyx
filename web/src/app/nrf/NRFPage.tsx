@@ -194,6 +194,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       key={currentSessionId}
       sessionId={currentSessionId}
       showFiles={false}
+      isSidePanel={isSidePanel}
     />
   ) : null;
 

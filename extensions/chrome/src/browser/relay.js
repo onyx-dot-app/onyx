@@ -18,11 +18,10 @@ const GRANT_KEY = "onyxBrowserGrant";
 const STATUS_KEY = "onyxBrowserStatus";
 // Stops that Onyx has not heard yet: sent on the next welcome.
 const PENDING_ENDS_KEY = "onyxBrowserPendingEnds";
-// The Onyx group that the side panel made in each window, by window ID
+// The Onyx group that each panel made, by its tab ID
 const PANEL_GROUPS_KEY = "onyxPanelGroups";
-// The tabs that the side panel put in a chat's group of each window, with
-// that group
-const PANEL_TABS_KEY = "onyxPanelTabs";
+// The group that each tab belonged to before its panel opened
+const PREVIOUS_GROUPS_KEY = "onyxPreviousGroups";
 // A domain without chat browser control, and when to ask it again. Kept in
 // storage, so a restarted worker does not ask it every minute.
 const UNSUPPORTED_KEY = "onyxBrowserUnsupported";
@@ -434,16 +433,17 @@ async function sendGrant() {
 
 const reportGrant = () => serial(sendGrant);
 
-/** Put a tab that is in no group into the chat's Onyx group of its window,
- * which it makes when that window has none; a tab in the user's own group
- * stays there. Returns the chat's Onyx groups. */
-async function groupTab(tabId, groupIds = [], stillOwned = async () => true) {
+/** A panel always creates a group. A chat only groups ungrouped tabs. */
+async function groupTab(
+  tabId,
+  { groupIds = [], stillOwned = async () => true, fresh = false } = {}
+) {
   // Chrome refuses tab edits while the user drags a tab.
   for (let attempt = 0; ; attempt += 1) {
     if (!(await stillOwned())) return groupIds;
     try {
       const tab = await chrome.tabs.get(tabId).catch(() => null);
-      if (!tab || tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE)
+      if (!tab || (!fresh && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE))
         return groupIds;
       // A group in another window would pull the tab back there.
       for (const groupId of groupIds) {
@@ -497,18 +497,20 @@ async function groupNow(tabId, grantId, move) {
   };
   const grant = await owned();
   if (!grant) return;
-  // A tab joins the side panel's group of its window too, which the panel
-  // keeps: the grant's end leaves it.
-  const panelGroups = Object.values(await readSession(PANEL_GROUPS_KEY, {}));
-  const groupIds = await groupTab(
-    tabId,
-    [...(grant.group_ids ?? []), ...panelGroups],
-    owned
-  );
+  // The panel owns its group, so ending the grant must leave it intact.
+  const groups = await readSession(PANEL_GROUPS_KEY, {});
+  const panelGroup = grant.side_panel ? groups[grant.panel_tab_id] : undefined;
+  const groupIds = await groupTab(tabId, {
+    groupIds: [
+      ...(panelGroup === undefined ? [] : [panelGroup]),
+      ...(grant.group_ids ?? []),
+    ],
+    stillOwned: owned,
+  });
   await serial(async () => {
     const current = await owned();
     if (current) {
-      const own = groupIds.filter((groupId) => !panelGroups.includes(groupId));
+      const own = groupIds.filter((groupId) => groupId !== panelGroup);
       await setGrant({
         ...current,
         group_ids: [...new Set([...(current.group_ids ?? []), ...own])],
@@ -537,7 +539,7 @@ export async function onTabAttached(tabId) {
  * attaches to a tab only when it first needs it. */
 async function bind(message) {
   // The panel closed before its bind arrived: its chat gets no access.
-  if (message.side_panel === true && !sidePanelOpen(message.window_id)) {
+  if (message.side_panel === true && !sidePanelOpen(message.tab_id)) {
     await notifyEnd(message.chat_session_id);
     return;
   }
@@ -558,6 +560,7 @@ async function bind(message) {
     expires_at: message.expires_at,
     window_id: message.window_id ?? null,
     side_panel: message.side_panel === true,
+    panel_tab_id: message.side_panel ? message.tab_id : null,
   };
   const tabId = message.tab_id;
   const tab =
@@ -584,7 +587,11 @@ async function bind(message) {
 /** Where the agent's new tabs open: the bound window, else the user's
  * focused one. A side panel chat shows the tab; a web chat opens it behind. */
 async function newTabOptions(grant) {
+  const panelTab = grant.side_panel
+    ? await chrome.tabs.get(grant.panel_tab_id).catch(() => null)
+    : null;
   const windowId =
+    panelTab?.windowId ??
     grant.window_id ??
     (
       await chrome.windows
@@ -725,88 +732,82 @@ export async function onTabUpdated(tabId, changeInfo) {
   await reportGrant();
 }
 
-// Whether a window's side panel is open; the service worker holds the ports.
+// Whether a tab's side panel is open; the service worker holds the ports.
 let sidePanelOpen = () => true;
 export function setSidePanelCheck(check) {
   sidePanelOpen = check;
 }
 
-/** The side panel of a window closed: its chat loses access. */
-export async function onSidePanelClosed(windowId) {
-  await serial(async () => {
+/** Queue cleanup before a quick reopen can create the next group. */
+export function onSidePanelClosed(tabId) {
+  const ended = serial(async () => {
     const grant = await getGrant();
-    if (grant?.side_panel && grant.window_id === windowId)
+    if (grant?.side_panel && grant.panel_tab_id === tabId)
       await endGrantNow(true);
   });
-  // The panel's own group goes with it, unless the panel opened again
-  // meanwhile and uses the group.
-  await groupQueue(async () => {
-    if (sidePanelOpen(windowId)) return;
+  return groupQueue(async () => {
+    await ended;
     const stored = await readSession(PANEL_GROUPS_KEY, {});
-    const groupId = stored[windowId];
-    if (groupId !== undefined) {
-      const { [windowId]: _closed, ...rest } = stored;
-      await chrome.storage.session.set({ [PANEL_GROUPS_KEY]: rest });
-      const tabs = await chrome.tabs.query({ groupId }).catch(() => []);
-      if (tabs.length > 0)
-        await chrome.tabs.ungroup(tabs.map((tab) => tab.id)).catch(() => {});
+    const groupId = stored[tabId];
+    if (groupId === undefined) return;
+    const previous = await readSession(PREVIOUS_GROUPS_KEY, {});
+    const { [tabId]: original, ...others } = previous;
+    const { [tabId]: _closed, ...rest } = stored;
+    const tabs = await chrome.tabs.query({ groupId }).catch(() => []);
+    if (tabs.length > 0)
+      await chrome.tabs.ungroup(tabs.map((tab) => tab.id)).catch(() => {});
+    // A tab the user moved out of our group stays where they put it.
+    const owner = tabs.find((tab) => tab.id === tabId);
+    if (owner && original) {
+      const group = await chrome.tabGroups.get(original.id).catch(() => null);
+      if (group?.windowId === owner.windowId) {
+        await chrome.tabs.group({ tabIds: [tabId], groupId: group.id }).catch(() => {});
+      } else if (original.restore && !group) {
+        // Chrome removes a group when its only tab leaves it.
+        const restored = await chrome.tabs.group({
+          tabIds: [tabId],
+          createProperties: { windowId: owner.windowId },
+        }).catch(() => null);
+        if (restored !== null)
+          await chrome.tabGroups.update(restored, original.restore).catch(() => {});
+      }
     }
-    // A tab that the panel put in a chat's group leaves it, unless the chat uses it.
-    const lent = await readSession(PANEL_TABS_KEY, {});
-    const tabIds = lent[windowId] ?? [];
-    if (tabIds.length === 0) return;
-    const { [windowId]: _returned, ...others } = lent;
-    await chrome.storage.session.set({ [PANEL_TABS_KEY]: others });
-    const grant = await getGrant();
-    for (const { tabId, groupId: lentTo } of tabIds) {
-      if (grant?.tabs.includes(tabId)) continue;
-      // A tab that the user moved to another group stays there.
-      const tab = await chrome.tabs.get(tabId).catch(() => null);
-      if (tab?.groupId === lentTo)
-        await chrome.tabs.ungroup(tabId).catch(() => {});
-    }
+    await chrome.storage.session.set({
+      [PANEL_GROUPS_KEY]: rest,
+      [PREVIOUS_GROUPS_KEY]: others,
+    });
   });
 }
 
-/** The side panel opened in a window: its active tab joins an Onyx group, a
- * chat's group of that window or one that the panel makes. A tab in a group
- * already stays there. */
-export function onSidePanelOpened(windowId) {
+/** A new panel owns a new group, even on a tab another chat opened. */
+export function onSidePanelOpened(tabId) {
   return groupQueue(async () => {
-    const [tab] = await chrome.tabs
-      .query({ active: true, windowId })
-      .catch(() => []);
-    if (tab?.id === undefined) return;
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) return;
     const stored = await readSession(PANEL_GROUPS_KEY, {});
-    const known = [
-      ...((await getGrant())?.group_ids ?? []),
-      ...Object.values(stored),
-    ];
-    const groupIds = await groupTab(tab.id, known);
-    const made = groupIds.find((groupId) => !known.includes(groupId));
-    if (made !== undefined) {
-      await chrome.storage.session.set({
-        [PANEL_GROUPS_KEY]: { ...stored, [windowId]: made },
-      });
-      return;
+    // A service worker restart reconnects the same live panel.
+    if (stored[tabId] !== undefined) return;
+    const previous = await readSession(PREVIOUS_GROUPS_KEY, {});
+    delete previous[tabId];
+    if (tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) {
+      const group = await chrome.tabGroups.get(tab.groupId).catch(() => null);
+      if (group) {
+        const owned = Object.values(stored).includes(group.id) ||
+          (await getGrant())?.group_ids?.includes(group.id);
+        const members = await chrome.tabs.query({ groupId: group.id });
+        previous[tabId] = {
+          id: group.id,
+          restore: !owned && members.length === 1
+            ? { title: group.title, color: group.color }
+            : null,
+        };
+      }
     }
-    // The tab joined a chat's group: the panel takes it back out on close.
-    const joined = await chrome.tabs.get(tab.id).catch(() => null);
-    if (
-      tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE ||
-      !joined ||
-      !known.includes(joined.groupId)
-    )
-      return;
-    const lent = await readSession(PANEL_TABS_KEY, {});
+    const [made] = await groupTab(tabId, { fresh: true });
+    if (made === undefined) return;
     await chrome.storage.session.set({
-      [PANEL_TABS_KEY]: {
-        ...lent,
-        [windowId]: [
-          ...(lent[windowId] ?? []).filter((entry) => entry.tabId !== tab.id),
-          { tabId: tab.id, groupId: joined.groupId },
-        ],
-      },
+      [PANEL_GROUPS_KEY]: { ...stored, [tabId]: made },
+      [PREVIOUS_GROUPS_KEY]: previous,
     });
   });
 }
