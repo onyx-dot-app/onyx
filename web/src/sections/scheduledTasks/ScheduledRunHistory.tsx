@@ -236,6 +236,10 @@ export default function ScheduledRunHistory({
       return t("errorClass", { errorClass: run.error_class });
     if (run.skip_reason === "needs_sign_in" && run.error_detail)
       return run.error_detail;
+    // One row stands for the fires missed while Onyx was down; its detail
+    // holds their count.
+    if (run.skip_reason === "missed_while_down")
+      return t("missedWhileDown", { count: Number(run.error_detail ?? 0) });
     if (run.skip_reason) return t("skipReason", { reason: run.skip_reason });
     return "";
   }

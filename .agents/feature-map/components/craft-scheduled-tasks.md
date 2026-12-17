@@ -83,7 +83,13 @@ outage sends one notification per task. While a run waits in the queue for
 worker starts a run; then the sweep deletes the rows, so the next stop alerts
 again. In multi-tenant deployments the sweep logs an error instead, because
 tenant admins cannot fix the workers. A fire that overlaps a run that still
-runs is recorded as skipped. There are no automatic retries. When the last 5
+runs is recorded as skipped. When more than one fire is due at a dispatch (Beat
+or the primary worker was down), only the latest runs, and one skipped row
+(`missed_while_down`, the count in `error_detail`, `started_at` at the first
+missed fire) records the earlier ones. A fire more than
+`SCHEDULED_TASK_LATE_START_LIMIT_SECONDS` (3 h) late is skipped (`too_late`).
+The latest due fire is always less than one interval late, so the limit is
+the interval of the rule or the cap, whichever is shorter. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
 notifies the owner (`_pause_after_failures__no_commit`; no Celery task).
 
@@ -167,7 +173,10 @@ Beat (per tenant, every 30 s, primary queue)
     _sync_chat_runs: interrupt ownerless responses, then
                      sync_chat_run__no_commit for each in-flight chat run
     claim_due_scheduled_tasks            FOR UPDATE SKIP LOCKED
-    per task: cancel runs AWAITING_APPROVAL (superseded_by_next_fire)
+    per task: due_fires: fires before the latest due one -> one SKIPPED
+                (missed_while_down); latest past the late-start limit
+                -> SKIPPED (too_late), advance, next task
+              cancel runs AWAITING_APPROVAL (superseded_by_next_fire)
               run QUEUED or RUNNING     -> SKIPPED (prior_in_flight)
               else                      -> QUEUED run row
               always advance next_run_at (rule fire + per-task offset;

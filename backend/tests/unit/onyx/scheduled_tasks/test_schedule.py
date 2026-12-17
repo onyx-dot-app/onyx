@@ -27,6 +27,7 @@ from onyx.scheduled_tasks.schedule import (
     decode_editor_state,
     describe_rrule,
     dispatch_fire,
+    due_fires,
     format_rrule,
     next_fires,
     offset_seconds,
@@ -1174,3 +1175,33 @@ def test_an_unknown_timezone_is_a_value_error_for_each_schedule_input() -> None:
         with pytest.raises(ValueError, match="IANA name") as error:
             convert()
         assert "Cron expression" not in str(error.value)
+
+
+def test_due_fires_give_the_latest_due_fire_and_the_next_dispatch_follows_it() -> None:
+    task_id = uuid4()
+    offset = timedelta(seconds=offset_seconds(task_id))
+    rule = "DTSTART:20260601T090000\nRRULE:FREQ=HOURLY"
+    first = datetime(2026, 6, 1, 9, tzinfo=UTC)
+    now = first + timedelta(hours=3, minutes=30) + offset
+
+    due = due_fires(rule, "UTC", first + offset, now, task_id)
+
+    assert (due.first, due.latest, due.missed) == (
+        first,
+        first + timedelta(hours=3),
+        3,
+    )
+    assert (
+        compute_next_dispatch_at(rule, "UTC", now, task_id, first + offset)
+        == first + timedelta(hours=4) + offset
+    )
+
+
+def test_a_fire_dispatched_on_time_has_no_missed_fires() -> None:
+    task_id = uuid4()
+    offset = timedelta(seconds=offset_seconds(task_id))
+    first = datetime(2026, 6, 1, 9, tzinfo=UTC)
+
+    due = due_fires(DAILY_9, "UTC", first + offset, first + offset, task_id)
+
+    assert (due.latest, due.missed) == (first, 0)

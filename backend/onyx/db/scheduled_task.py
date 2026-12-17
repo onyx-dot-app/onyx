@@ -478,14 +478,20 @@ def insert_run(
     trigger_source: ScheduledTaskTriggerSource,
     status: ScheduledTaskRunStatus = ScheduledTaskRunStatus.QUEUED,
     skip_reason: ScheduledTaskSkipReason | None = None,
+    error_detail: str | None = None,
+    started_at: datetime | None = None,
 ) -> ScheduledTaskRun:
-    """Insert a new run row. Returns the persisted row (with id)."""
-    started_at = datetime.now(tz=UTC)
+    """Insert a new run row. Returns the persisted row (with id).
+
+    A skipped row can give ``started_at``, the time of the fire that it
+    records; other rows start now."""
+    started_at = started_at or datetime.now(tz=UTC)
     run = ScheduledTaskRun(
         task_id=task_id,
         status=status,
         trigger_source=trigger_source,
         skip_reason=skip_reason,
+        error_detail=error_detail,
         started_at=started_at,
         # Skipped rows are terminal on insert — populate finished_at so the
         # UI doesn't have to special-case them.

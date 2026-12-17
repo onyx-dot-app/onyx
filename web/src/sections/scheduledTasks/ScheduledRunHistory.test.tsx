@@ -294,6 +294,17 @@ it("names why a run failed on, skipped for or waited for an integration", async 
       chat_session_id: null,
       skip_reason: "prior_in_flight",
     }),
+    run("down", {
+      status: "SKIPPED",
+      chat_session_id: null,
+      skip_reason: "missed_while_down",
+      error_detail: "4",
+    }),
+    run("late", {
+      status: "SKIPPED",
+      chat_session_id: null,
+      skip_reason: "too_late",
+    }),
   ];
   render(<ScheduledRunHistory taskId="task" />);
 
@@ -312,6 +323,14 @@ it("names why a run failed on, skipped for or waited for an integration", async 
   ).toBeInTheDocument();
   expect(
     screen.getByText("Skipped: the previous run was still running.")
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Skipped 4 runs: Onyx was not running.")
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Skipped: Onyx was not running, and this run was too late to start."
+    )
   ).toBeInTheDocument();
 });
 

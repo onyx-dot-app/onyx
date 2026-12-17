@@ -157,7 +157,7 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Stopped early** | The agent used all its steps before it finished. The result can be incomplete. Open the run chat to read it and send a follow-up message to continue. |
 | **Failed** | The run had an error, used an integration that does not work, or reached the time limit of a run. Open its chat to investigate. The limit is 30 minutes by default. An administrator can change the limit with the `SCHEDULED_RUN_TIMEOUT_S` environment variable, in seconds, up to 3600. |
 | **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or nobody answered an approval in time. |
-| **Skipped** | The run did not start because the previous run of the automation was still running. |
+| **Skipped** | The run did not start. The previous run of the automation was still running, Onyx was not running at the scheduled time, or the run was more than 3 hours late. |
 
 A failed run sends you an Onyx notification. A run that no worker starts in 3 hours fails, and its notification says that no worker picked up the run. While the workers stay down, you get this notification only for the first such run, until a run of the automation succeeds again. Onyx does not retry failed or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. A skipped run does not count. Select **Resume** to start the automation again.
 
@@ -190,6 +190,8 @@ The header of an automation page has the gear icon, which edits the automation, 
 
   <Accordion title="A run was skipped">
     The previous run of the automation was still running when the next run was due. Make the prompt smaller, or use a less frequent schedule. If the previous run is still queued, Onyx does not record a skip. The queued run starts one time and uses the current prompt.
+
+    If Onyx was not running when one or more runs were due, Onyx starts only the latest of them when it runs again. One row in the run history shows how many earlier runs it skipped. Onyx also skips a run that is more than 3 hours late, so a daily automation does not run hours after its time. Your admin can change this limit with `SCHEDULED_TASK_LATE_START_LIMIT_SECONDS`.
   </Accordion>
 
   <Accordion title="A run stays queued, or failed because no worker picked it up">

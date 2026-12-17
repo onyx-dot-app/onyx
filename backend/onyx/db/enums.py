@@ -641,6 +641,13 @@ class ScheduledTaskSkipReason(str, PyEnum):
     """Well-known values for ``ScheduledTaskRun.skip_reason``."""
 
     PRIOR_IN_FLIGHT = "prior_in_flight"
+    # One row for the fires that came due while no dispatch ran (Beat or the
+    # primary worker was down), before the fire that the dispatcher handled.
+    # ``error_detail`` holds the number of fires as a decimal integer.
+    MISSED_WHILE_DOWN = "missed_while_down"
+    # The fire was due more than ``SCHEDULED_TASK_LATE_START_LIMIT_SECONDS``
+    # before the dispatch.
+    TOO_LATE = "too_late"
     # Older rows only: a fire skipped while a run waited for an integration.
     NEEDS_SIGN_IN = "needs_sign_in"
 

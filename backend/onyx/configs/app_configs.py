@@ -1236,6 +1236,13 @@ CELERY_WORKER_SCHEDULED_TASKS_CONCURRENCY = int(
 SCHEDULED_TASK_FIRE_WINDOW_SECONDS = max(
     0, int(os.environ.get("SCHEDULED_TASK_FIRE_WINDOW_SECONDS") or 300)
 )
+# The longest time after its fire that a scheduled fire can start. The
+# dispatcher runs only the latest due fire, which is always less than one
+# interval of the rule late, so the limit is the interval of the rule or this
+# value, whichever is shorter.
+SCHEDULED_TASK_LATE_START_LIMIT_SECONDS = max(
+    0, int(os.environ.get("SCHEDULED_TASK_LATE_START_LIMIT_SECONDS") or 3 * 60 * 60)
+)
 
 # The maximum number of tasks that can be queued up to sync to the document index
 # in a single pass. Connector deletion queues cleanup for at most this many

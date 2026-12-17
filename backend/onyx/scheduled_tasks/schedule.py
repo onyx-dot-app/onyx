@@ -518,11 +518,9 @@ def _on_clock(recurrence: Recurrence, timezone: str) -> tuple[Recurrence, ZoneIn
     )
 
 
-def next_fires(
-    rrule_text: str, timezone: str, after: datetime, n: int
-) -> list[datetime]:
-    """The next ``n`` UTC fire times strictly after ``after`` in the window;
-    fewer when the rule ends. A naive ``after`` is UTC."""
+def _fires_after(rrule_text: str, timezone: str, after: datetime) -> Iterator[datetime]:
+    """The UTC fire times strictly after ``after`` in the window, in order. A
+    naive ``after`` is UTC."""
     recurrence, zone = _on_clock(parse_rrule(rrule_text), timezone)
     after = datetime_to_utc(after)
     local_after = after.astimezone(zone).replace(tzinfo=None)
@@ -533,9 +531,7 @@ def next_fires(
         (after - timedelta(days=1)).astimezone(zone).replace(tzinfo=None)
         + timedelta(days=1),
     )
-    fires: list[datetime] = []
-    if n <= 0:
-        return fires
+    previous: datetime | None = None
     # A local time that the clock skips maps later by the size of the change,
     # so its instant can come after that of a later local time. Each instant
     # waits here until the local times pass its own local time.
@@ -551,12 +547,20 @@ def next_fires(
             fire = heapq.heappop(pending)
             # A local time in a repeated hour maps to its first instance,
             # which can be before ``after``.
-            if fire <= after or (fires and fire <= fires[-1]):
+            if fire <= after or (previous is not None and fire <= previous):
                 continue
-            fires.append(fire)
-            if len(fires) == n:
-                return fires
-    return fires
+            previous = fire
+            yield fire
+
+
+def next_fires(
+    rrule_text: str, timezone: str, after: datetime, n: int
+) -> list[datetime]:
+    """The next ``n`` UTC fire times strictly after ``after`` in the window;
+    fewer when the rule ends. A naive ``after`` is UTC."""
+    if n <= 0:
+        return []
+    return list(islice(_fires_after(rrule_text, timezone, after), n))
 
 
 def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
@@ -657,6 +661,40 @@ def dispatch_fire(
         if (candidate := local.replace(tzinfo=zone).astimezone(UTC)) <= dispatch
     ]
     return max(previous) if previous else fire
+
+
+class DueFires(BaseModel):
+    """The fires of a rule that are due at one time. The dispatcher runs only
+    ``latest`` and records the others as missed."""
+
+    first: datetime
+    latest: datetime
+    # The due fires before ``latest``.
+    missed: int
+
+
+def due_fires(
+    rrule_text: str,
+    timezone: str,
+    dispatch_at: datetime,
+    now: datetime,
+    task_id: UUID,
+) -> DueFires:
+    """The fires that are due at ``now``, from the fire of the stored dispatch
+    time ``dispatch_at`` to the last fire whose dispatch time is at or before
+    ``now``. ``compute_next_dispatch_at`` with ``handled_dispatch_at`` gives
+    the first fire after them."""
+    offset = timedelta(seconds=offset_seconds(task_id))
+    until = datetime_to_utc(now) - offset
+    first = dispatch_fire(rrule_text, timezone, dispatch_at, task_id)
+    latest = first
+    missed = 0
+    for fire in _fires_after(rrule_text, timezone, first):
+        if fire > until:
+            break
+        latest = fire
+        missed += 1
+    return DueFires(first=first, latest=latest, missed=missed)
 
 
 def cron_to_rrule(cron: str, dtstart: datetime) -> str:

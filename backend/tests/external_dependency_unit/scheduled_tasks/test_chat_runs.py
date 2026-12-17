@@ -195,18 +195,24 @@ def _task(
     due: bool = False,
     integrations: list[IntegrationLinkConfiguration] | None = None,
 ) -> ScheduledTask:
+    # A due task fires daily 10 minutes ago, which is later than its offset
+    # and sooner than the late-start limit. It was saved before that fire.
+    fire = datetime.now(timezone.utc) - timedelta(minutes=10)
     task = create_scheduled_task(
         db_session=db_session,
         user_id=owner.id,
         name="Daily digest",
         prompt="Summarize my day",
-        rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+        rrule=(
+            f"DTSTART:{fire:%Y%m%dT%H%M00}\nRRULE:FREQ=DAILY"
+            if due
+            else "DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0"
+        ),
         timezone="UTC",
         editor_mode="advanced",
         integrations=integrations,
+        now=fire - timedelta(minutes=1) if due else None,
     )
-    if due:
-        task.next_run_at = datetime.now(timezone.utc) - timedelta(seconds=5)
     db_session.commit()
     return task
 

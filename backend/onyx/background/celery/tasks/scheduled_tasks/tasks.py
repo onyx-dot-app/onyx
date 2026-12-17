@@ -3,9 +3,11 @@
 - ``dispatch_due_scheduled_tasks`` (primary queue, per tenant, every 30 s):
   brings in-flight runs up to the status of their chat response, then claims
   due tasks with ``FOR UPDATE SKIP LOCKED``, advances ``next_run_at``, and
-  writes a QUEUED run (enqueued after commit) or a SKIPPED run. A fire
-  cancels a prior run that still waits for approval, and is skipped while a
-  prior run is QUEUED or RUNNING.
+  writes a QUEUED run (enqueued after commit) or a SKIPPED run. When more
+  than one fire is due (no dispatch ran for a time), only the latest runs and
+  one SKIPPED row records the others. A fire more than
+  ``LATE_START_LIMIT`` late is skipped. A fire cancels a prior run that still
+  waits for approval, and is skipped while a prior run is QUEUED or RUNNING.
 - ``run_scheduled_task(run_id)`` (``scheduled_tasks`` queue): runs the task
   as a chat turn.
 - ``cleanup_stuck_scheduled_runs`` (primary queue, every 5 min): fails runs
@@ -29,6 +31,7 @@ from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.run_store import interrupt_ownerless_responses
+from onyx.configs.app_configs import SCHEDULED_TASK_LATE_START_LIMIT_SECONDS
 from onyx.configs.constants import NotificationType, OnyxCeleryTask
 from onyx.configs.sandbox_configs import SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -67,6 +70,7 @@ from onyx.db.scheduled_task import (
 from onyx.db.users import get_active_admin_users
 from onyx.scheduled_tasks.cancel import cancel_parked_runs__no_commit
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
+from onyx.scheduled_tasks.schedule import due_fires
 from shared_configs.configs import MULTI_TENANT
 
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
@@ -86,6 +90,7 @@ NO_RESPONSE_OLDER_THAN = timedelta(minutes=15)
 QUEUE_ALERT_AFTER = timedelta(minutes=15)
 NO_WORKER_CAUSE = "no worker picked up this run"
 APPROVAL_WAIT_LIMIT = timedelta(hours=24)
+LATE_START_LIMIT = timedelta(seconds=SCHEDULED_TASK_LATE_START_LIMIT_SECONDS)
 _APPROVAL_WAIT_ENDED = {
     ScheduledTaskErrorClass.APPROVAL_TIMEOUT: RunFailure(
         kind=RunFailureKind.APPROVAL_EXPIRED,
@@ -192,6 +197,38 @@ def _record_failed_fire(
         )
 
 
+def _skip_missed_fires(db_session: Session, task: ScheduledTask, now: datetime) -> bool:
+    """Record the due fires that do not run. The fires before the latest one
+    become one SKIPPED row (``missed_while_down``) with their count in
+    ``error_detail``. Returns
+    True when the latest fire is too late to run, after it records it as a
+    SKIPPED row (``too_late``)."""
+    if task.next_run_at is None:
+        raise RuntimeError(f"Bug: claimed scheduled task {task.id} has no next run")
+    due = due_fires(task.rrule, task.timezone, task.next_run_at, now, task.id)
+    if due.missed:
+        insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+            status=ScheduledTaskRunStatus.SKIPPED,
+            skip_reason=ScheduledTaskSkipReason.MISSED_WHILE_DOWN,
+            error_detail=str(due.missed),
+            started_at=due.first,
+        )
+    if now - due.latest <= LATE_START_LIMIT:
+        return False
+    insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        status=ScheduledTaskRunStatus.SKIPPED,
+        skip_reason=ScheduledTaskSkipReason.TOO_LATE,
+        started_at=due.latest,
+    )
+    return True
+
+
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.SCHEDULED_TASKS_DISPATCH_DUE,
     ignore_result=True,
@@ -233,6 +270,10 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
             queued_run_id: UUID | None = None
             try:
                 with db_session.begin_nested():
+                    if _skip_missed_fires(db_session, task, now):
+                        advance_next_run_at(db_session=db_session, task=task, now=now)
+                        skipped_count += 1
+                        continue
                     parked = list_chat_runs_in_flight(
                         db_session=db_session,
                         task_id=task.id,
