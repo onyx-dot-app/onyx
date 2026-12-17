@@ -7,10 +7,15 @@ from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import quote, urlparse
 
 import boto3
+import requests
+from botocore.awsrequest import AWSPreparedRequest, AWSResponse
 from botocore.client import Config
+from botocore.compat import HTTPHeaders
 from botocore.credentials import RefreshableCredentials
 from botocore.exceptions import ClientError, NoCredentialsError, PartialCredentialsError
 from botocore.session import get_session
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from onyx.configs.app_configs import (
     BLOB_STORAGE_SIZE_THRESHOLD,
@@ -26,6 +31,7 @@ from onyx.connectors.exceptions import (
     CredentialExpiredError,
     InsufficientPermissionsError,
     UnexpectedValidationError,
+    UnreachableValidationError,
 )
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
@@ -42,16 +48,16 @@ from onyx.connectors.models import (
     SlimDocument,
     TextSection,
 )
-from onyx.connectors.outbound_http import connector_outbound_params
+from onyx.connectors.outbound_http import (
+    connector_http_session,
+    connector_outbound_params,
+    validate_connector_url,
+)
 from onyx.file_processing.extract_file_text import get_file_ext
 from onyx.file_processing.file_types import OnyxFileExtensions
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import (
-    HostnameResolutionError,
-    SSRFException,
-    validate_outbound_http_url,
-)
+from onyx.utils.url import SSRFException
 from shared_configs.configs import MULTI_TENANT
 
 if TYPE_CHECKING:
@@ -62,31 +68,25 @@ logger = setup_logger()
 
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 SIZE_THRESHOLD_BUFFER = 64
-# SigV4 needs a region to sign with. S3-compatible stores accept any, and this
-# is the one their own clients default to.
+# SigV4 needs a region to sign with, and most S3-compatible stores accept any.
 S3_COMPATIBLE_DEFAULT_REGION = "us-east-1"
+S3_COMPATIBLE_CONNECT_TIMEOUT_SECONDS = 10
+S3_COMPATIBLE_READ_TIMEOUT_SECONDS = 60
 
 
 def _validate_endpoint_url(endpoint_url: str) -> None:
-    """Applies the shared connector network policy to an admin-supplied
-    endpoint. boto3 cannot re-check the address when it connects, so a
-    multi-tenant deployment refuses custom endpoints outright. Elsewhere the
-    SSRF protection level decides whether private hosts are reachable."""
+    """The usual store is on a private network, which a multi-tenant deployment
+    must never reach. Elsewhere the SSRF protection level decides."""
     if MULTI_TENANT:
         raise ConnectorValidationError(
             "S3-compatible storage is available on self-hosted Onyx only."
         )
-    outbound_params = connector_outbound_params()
     try:
-        validate_outbound_http_url(endpoint_url, **outbound_params._asdict())
-    except HostnameResolutionError:
-        # A lookup that fails now fails the request too, as a connection
-        # error a later run can clear instead of a refusal that stops the pair.
-        return
+        validate_connector_url(endpoint_url)
     except (SSRFException, ValueError) as e:
         hint: str = (
             ""
-            if outbound_params.allow_private_network
+            if connector_outbound_params().allow_private_network
             else " To reach a host on a private network, an operator must lower "
             "the SSRF protection level in the security settings."
         )
@@ -94,6 +94,52 @@ def _validate_endpoint_url(endpoint_url: str) -> None:
             f"Onyx may not connect to the endpoint '{endpoint_url}': "
             f"{str(e).rstrip('.')}.{hint}"
         ) from e
+
+
+def _send_through_ssrf_guard(client: "S3Client") -> None:
+    """boto3 resolves the host again when it connects and checks nothing, so a
+    name could pass the URL check and then lead to a private address. The
+    guarded session checks the address that each connection uses."""
+    session = requests.Session()
+    # boto3 does not retry the connection errors of a session it does not own.
+    adapter = HTTPAdapter(
+        max_retries=Retry(total=3, backoff_factor=0.5, allowed_methods=("GET", "HEAD"))
+    )
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    connector_http_session(session)
+
+    def send(request: AWSPreparedRequest, **_: Any) -> AWSResponse:
+        prepared = requests.Request(
+            request.method,
+            request.url,
+            headers=dict(request.headers.items()),
+            data=request.body,
+        ).prepare()
+        # requests quotes the URL again, and the signature covers boto3's spelling.
+        prepared.url = request.url
+        response = session.send(
+            prepared,
+            allow_redirects=False,
+            timeout=(
+                S3_COMPATIBLE_CONNECT_TIMEOUT_SECONDS,
+                S3_COMPATIBLE_READ_TIMEOUT_SECONDS,
+            ),
+            **session.merge_environment_settings(request.url, {}, True, None, None),
+        )
+        return AWSResponse(
+            request.url,
+            response.status_code,
+            HTTPHeaders.from_pairs(response.headers.items()),
+            response.raw,
+        )
+
+    # The stub types every handler as returning None. boto3 uses the response
+    # that a before-send handler returns instead of sending the request.
+    client.meta.events.register(
+        "before-send.s3",
+        send,  # ty: ignore[invalid-argument-type]
+    )
 
 
 class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
@@ -123,12 +169,14 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             region_name.strip() if region_name and region_name.strip() else None
         )
         self.endpoint_url: str | None = normalize_endpoint_url(endpoint_url)
-        # Stores reuse bucket names, so ids of a custom endpoint carry its host.
-        self._bucket_scope: str = (
-            f"{urlparse(self.endpoint_url).netloc.lower()}/{self.bucket_name}"
-            if self.endpoint_url
-            else self.bucket_name
-        )
+        # Two stores can hold the same bucket name, so ids under a custom
+        # endpoint carry its host, port and path.
+        self._bucket_scope: str = self.bucket_name
+        if self.endpoint_url:
+            endpoint = urlparse(self.endpoint_url)
+            self._bucket_scope = (
+                f"{endpoint.netloc.lower()}{endpoint.path}/{self.bucket_name}"
+            )
 
     def set_allow_images(  # ty: ignore[invalid-method-override]
         self, allow_images: bool
@@ -321,23 +369,31 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             raise ConnectorMissingCredentialError("S3-compatible storage")
 
         _validate_endpoint_url(self.endpoint_url)
-        return boto3.client(
-            "s3",
-            endpoint_url=self.endpoint_url,
-            aws_access_key_id=credentials["access_key_id"],
-            aws_secret_access_key=credentials["secret_access_key"],
-            region_name=self.region_name or S3_COMPATIBLE_DEFAULT_REGION,
-            config=Config(
-                signature_version="s3v4",
-                # A bucket subdomain needs wildcard DNS, which self-hosted
-                # stores rarely have.
-                s3={"addressing_style": "path"},
-                # Not every S3-compatible store implements the optional
-                # integrity checksums boto3 asks for by default.
-                request_checksum_calculation="when_required",
-                response_checksum_validation="when_required",
-            ),
-        )
+        try:
+            client: "S3Client" = boto3.client(
+                "s3",
+                endpoint_url=self.endpoint_url,
+                aws_access_key_id=credentials["access_key_id"],
+                aws_secret_access_key=credentials["secret_access_key"],
+                region_name=self.region_name or S3_COMPATIBLE_DEFAULT_REGION,
+                config=Config(
+                    signature_version="s3v4",
+                    # A bucket subdomain needs wildcard DNS, which self-hosted
+                    # stores rarely have.
+                    s3={"addressing_style": "path"},
+                    # Not every S3-compatible store implements the optional
+                    # integrity checksums boto3 asks for by default.
+                    request_checksum_calculation="when_required",
+                    response_checksum_validation="when_required",
+                ),
+            )
+        except ValueError as e:
+            # boto3 refuses some host names a URL allows, such as one with "_".
+            raise ConnectorValidationError(
+                f"'{self.endpoint_url}' is not an endpoint Onyx can use: {e}"
+            ) from e
+        _send_through_ssrf_guard(client)
+        return client
 
     def _download_object(self, key: str) -> bytes | None:
         if self.s3_client is None:
@@ -545,9 +601,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
                         source=DocumentSource(self.bucket_type.value),
                         link=link,
                         last_modified=last_modified,
-                        image_file_id=f"{self.bucket_type}_{self._bucket_scope}_{key}".replace(
-                            "/", "_"
-                        ),
+                        image_file_id=f"{self.bucket_type}_{self._bucket_scope}_{key.replace('/', '_')}",
                         raw_file_callback=self.raw_file_callback,
                         include_embedded_images=False,
                     )
@@ -643,10 +697,16 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             # commercial endpoint due to a missing/incorrect region) rather than
             # a bucket-policy problem, so don't lump them in with AccessDenied.
             if error_code in ["InvalidAccessKeyId", "InvalidToken"]:
+                advice: str = (
+                    "Verify the access key and the secret key."
+                    if self.bucket_type == BlobType.S3_COMPATIBLE
+                    else "Verify the credentials and that the configured AWS region "
+                    "matches the bucket's partition (e.g. us-gov-west-1 for "
+                    "GovCloud buckets)."
+                )
                 raise CredentialExpiredError(
                     f"Blob storage credentials were rejected (code={error_code}). "
-                    "Verify the credentials and that the configured AWS region matches "
-                    "the bucket's partition (e.g. us-gov-west-1 for GovCloud buckets)."
+                    f"{advice}"
                 )
 
             if error_code in [
@@ -675,6 +735,11 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             raise ConnectorValidationError(
                 f"Unexpected S3 client error (code={error_code}, status={status_code}): {e}"
             )
+
+        except requests.exceptions.RequestException as e:
+            raise UnreachableValidationError(
+                f"Onyx cannot reach the endpoint '{self.endpoint_url}': {e}"
+            ) from e
 
         except Exception as e:
             # Catch-all for anything not captured by the above

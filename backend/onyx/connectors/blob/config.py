@@ -13,11 +13,15 @@ from onyx.connectors.connector_config import (
 from onyx.connectors.field_policy import FieldClass, FieldPolicy, ScopeOpaque
 
 _IDENTITY = FieldPolicy(FieldClass.IDENTITY)
+ENDPOINT_URL_FORMAT_ERROR = (
+    "Enter the endpoint as a URL such as https://s3.example.com, with no user "
+    "name, query or fragment."
+)
 
 
 def normalize_endpoint_url(endpoint_url: str | None) -> str | None:
-    """A trailing slash is dropped so one endpoint has one spelling in
-    document ids and links. The web form sends "" for an empty input."""
+    """A trailing slash would double the slash in object links. The web form
+    sends "" for an empty input."""
     if endpoint_url is None:
         return None
     return endpoint_url.strip().rstrip("/") or None
@@ -27,7 +31,6 @@ class BlobStorageCredentialBinding(CredentialBinding):
     bucket_type: Annotated[BlobType, _IDENTITY]
     european_residency: Annotated[bool, _IDENTITY] = False
     region_name: Annotated[str | None, _IDENTITY] = None
-    # The S3 API of an S3-compatible store, e.g. an on-premises array.
     endpoint_url: Annotated[str | None, _IDENTITY] = None
 
     @field_validator("endpoint_url", mode="before")
@@ -42,21 +45,17 @@ class BlobStorageCredentialBinding(CredentialBinding):
             return None
         try:
             parsed = urlparse(value)
-            valid = (
-                parsed.scheme in ("http", "https")
-                and bool(parsed.hostname)
-                and parsed.username is None
-                and parsed.password is None
-                and not parsed.query
-                and not parsed.fragment
-            )
-        except ValueError:
-            valid = False
-        if not valid:
-            raise field_format_error(
-                "Enter the endpoint as a URL that starts with http:// or https://, "
-                "such as https://s3.example.com."
-            )
+        except ValueError as e:
+            raise field_format_error(ENDPOINT_URL_FORMAT_ERROR) from e
+        if (
+            parsed.scheme not in ("http", "https")
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or "?" in value
+            or "#" in value
+        ):
+            raise field_format_error(ENDPOINT_URL_FORMAT_ERROR)
         return value
 
 

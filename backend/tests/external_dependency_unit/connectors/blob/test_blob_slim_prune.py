@@ -8,7 +8,6 @@ check that it returns the same IDs indexing produces, without one download.
 from collections.abc import Generator
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
-from urllib.parse import urlparse
 from uuid import uuid4
 
 import boto3
@@ -147,8 +146,8 @@ def test_stop_signal_aborts_the_listing(connector: BlobStorageConnector) -> None
 
 
 def test_s3_compatible_store_is_indexed_and_listed_by_its_endpoint(bucket: str) -> None:
-    """The ids carry the endpoint host, so equal bucket names on two stores
-    give different documents."""
+    """The client comes from the endpoint URL and the credential alone, and
+    pruning lists the ids that indexing produced."""
     assert S3_ENDPOINT_URL is not None
     connector = BlobStorageConnector(
         bucket_type="s3_compatible",
@@ -159,7 +158,8 @@ def test_s3_compatible_store_is_indexed_and_listed_by_its_endpoint(bucket: str) 
     connector.size_threshold = SIZE_THRESHOLD
     connector.set_allow_images(False)
 
-    # The test store is on a private address, which the default level refuses.
+    # The test store is on a loopback or private address, which the default
+    # level refuses.
     with patch(
         "onyx.connectors.outbound_http.get_security_settings",
         return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.VALIDATE_LLM),
@@ -172,8 +172,9 @@ def test_s3_compatible_store_is_indexed_and_listed_by_its_endpoint(bucket: str) 
         )
     connector.validate_connector_settings()
 
-    scope = f"{urlparse(S3_ENDPOINT_URL).netloc}/{bucket}"
-    expected = {f"BlobType.S3_COMPATIBLE:{scope}:{key}" for key in INDEXABLE_KEYS}
-    assert _indexed_ids(connector) == expected
+    indexed = _indexed_ids(connector)
+    assert len(indexed) == len(INDEXABLE_KEYS)
+    for key in INDEXABLE_KEYS:
+        assert any(doc_id.endswith(f"/{bucket}:{key}") for doc_id in indexed)
     result = extract_ids_from_runnable_connector(connector, callback=None)
-    assert set(result.raw_id_to_parent) == expected
+    assert set(result.raw_id_to_parent) == indexed

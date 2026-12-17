@@ -42,14 +42,14 @@ At the default [SSRF protection level](/admins/advanced_configs/security_hardeni
   <Step title="Choose the bucket">
     In **Bucket Name**, enter the bucket to index. In **Prefix**, enter a folder path to index only part of the bucket, or leave it empty to index the whole bucket.
 
-    Under **Document Access**, choose who can see the indexed files. **Everyone in Your Organization** shows them to all Onyx users. **Specific Groups** limits them to the Onyx user groups you pick. **Specific Groups** is a paid feature. A self-hosted deployment needs the Enterprise Edition. The connector does not sync bucket permissions.
+    Under **Document Access**, choose who can see the indexed files. **Everyone in Your Organization** shows them to all Onyx users. **Specific Groups** limits them to the Onyx user groups you pick, and **Only Me** to the owner of the authentication account. **Specific Groups** and **Only Me** are paid features. A self-hosted deployment needs the Enterprise Edition. The connector does not sync bucket permissions.
   </Step>
   <Step title="Start indexing">
     Select **Create Connector** to save the connector and start indexing. Open **Admin Panel → Indexing Status** and select the connector to follow the first indexing run. Create one connector per bucket to index more buckets.
   </Step>
 </Steps>
 
-A citation links to the object's URL on the store. The link opens only for a reader the store itself authorizes.
+A citation links to the object's URL on the store. The link opens in a browser only if the store allows anonymous read of the object.
 
 ## Troubleshooting
 
