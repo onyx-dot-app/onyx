@@ -1,15 +1,26 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { PageLoader } from "@opal/loaders";
-import { Badge, Tabs, Text, type BadgeProps } from "@opal/components";
+import {
+  Button,
+  Tabs,
+  Text,
+  type BadgeProps,
+  type DropdownMenuItem,
+  type DropdownWidth,
+} from "@opal/components";
 import {
   Section,
   SettingsLayouts,
   type SettingsTrailItem,
 } from "@opal/layouts";
+import { SvgSettings, SvgTrash } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { CanLeaveContext } from "@/sections/customize/CustomizeDetailLayout";
+import HeaderPrimaryButton from "@/sections/customize/HeaderPrimaryButton";
+import MoreMenu from "@/sections/customize/MoreMenu";
 
 export interface DetailTab<T extends string> {
   value: T;
@@ -21,6 +32,87 @@ export interface DetailTab<T extends string> {
   keepMounted?: boolean;
 }
 
+/** An icon button of the header. */
+interface HeaderIconAction {
+  /** The tooltip and accessible name, which name the object, such as
+   * "Edit skill". */
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}
+
+/** The gear: a button, or a link to where the object is edited. */
+type HeaderEditAction =
+  | HeaderIconAction
+  | (Omit<HeaderIconAction, "onClick"> & { href: string; onClick?: never });
+
+interface HeaderPendingAction {
+  /** More about what the button does, such as that it installs a whole
+   * plugin. */
+  tooltip?: string;
+  onClick: () => void;
+  /** In flight: the button shows its loader and ignores clicks, with its
+   * usual look. */
+  pending?: boolean;
+  /** Goes on the element around the button, for a form that gives focus
+   * back to it. */
+  focusRef?: RefObject<HTMLSpanElement | null>;
+}
+
+/** Install, Connect or "Connect my account" when `on` is false; Uninstall,
+ * Disconnect or "Disconnect my account" when it is true. */
+export interface HeaderToggleAction extends HeaderPendingAction {
+  on: boolean;
+  /** The label while on. @default "Uninstall" */
+  onLabel?: string | RichStr;
+  /** The label while off. @default "Install" */
+  offLabel?: string | RichStr;
+  onAriaLabel?: string;
+  offAriaLabel?: string;
+}
+
+/** A primary action that is not a toggle, such as Add on a list page. */
+export interface HeaderPlainAction extends HeaderPendingAction {
+  label: string | RichStr;
+  ariaLabel?: string;
+}
+
+export type HeaderPrimaryAction = HeaderToggleAction | HeaderPlainAction;
+
+/** The primary action, or the text of why the toggle cannot change now,
+ * such as "Used by Plugin X". A block that lasts has no primary action: the
+ * title badge says why. */
+export type HeaderPrimary = HeaderPrimaryAction | { reason: ReactNode };
+
+/** The actions of a detail page. Each slot has one place, left to right:
+ * Edit, Delete, the secondary, the primary action, then More. An empty slot takes
+ * no space, and the others keep their order. */
+export interface DetailHeader {
+  /** The gear: opens where the object is edited. */
+  edit?: HeaderEditAction;
+  /** The trash: opens the confirmation of a delete for everyone. */
+  remove?: HeaderIconAction;
+  /** The "…" menu: rare actions that manage the object and have no other
+   * place. Never Edit, Delete, Share or the primary action. */
+  overflow?: {
+    label: string;
+    items: DropdownMenuItem[];
+    /** The open list's width. @default 40 */
+    width?: DropdownWidth;
+  };
+  /** One labeled button, such as Share or Test connection. Labeled buttons
+   * have no icon: only the icon buttons do. */
+  secondary?: {
+    label: string | RichStr;
+    ariaLabel?: string;
+    onClick: () => void;
+    disabled?: boolean;
+  };
+  /** The rightmost button: the toggle of a detail page, or the action of a
+   * list page. */
+  primary?: HeaderPrimary;
+}
+
 type CustomizePanelProps<T extends string> = (
   | {
       /** The pages above this one, outermost first, such as Plugins >
@@ -30,16 +122,19 @@ type CustomizePanelProps<T extends string> = (
     }
   | { trail?: undefined; icon?: IconFunctionComponent }
 ) & {
-  /** In place of a trail, a link back to the parent page. */
+  /** In place of a trail, a link back to the parent page. A `BackLink` asks
+   * `canLeave` before it opens. */
   back?: ReactNode;
   title: string | RichStr;
+  /** Makes the title editable in place: a pencil on hover, then a field
+   * with Save and Cancel. Resolves to the error the field shows, or to null
+   * once saved. */
+  onTitleSave?: (title: string) => Promise<string | null>;
   description?: string | RichStr;
-  /** A badge before the actions, such as Required. */
+  /** A status beside the title, such as Required or Needs setup. */
   badge?: BadgeProps;
-  /** A mono line under the title, such as a source. */
-  url?: string;
   status?: ReactNode;
-  actions?: ReactNode;
+  header?: DetailHeader;
   /** Return false to stay on the page, as for unsaved changes. */
   canLeave?: () => boolean;
   /** The item is not known yet. The page shows one loader and no header,
@@ -53,20 +148,24 @@ type CustomizePanelProps<T extends string> = (
   tabs?: DetailTab<T>[] | null;
   tab?: T;
   onTabChange?: (tab: T) => void;
+  /** The body takes the height left in the window, for content that grows
+   * to fit it, such as the file viewer of a skill. */
+  fill?: boolean;
   children?: ReactNode;
 };
 
-/** A Customize subpage: its title continues the trail from its list. */
+/** A Customize subpage: its title continues the trail from its list, or
+ * sits under a link back to its parent page. */
 export default function CustomizePanel<T extends string = string>({
   trail,
   back,
   icon,
   title,
+  onTitleSave,
   description,
   badge,
-  url,
   status,
-  actions,
+  header,
   canLeave,
   loading,
   error,
@@ -74,6 +173,7 @@ export default function CustomizePanel<T extends string = string>({
   tabs,
   tab,
   onTabChange,
+  fill = false,
   children,
 }: CustomizePanelProps<T>) {
   const t = useTranslations("customize.detail");
@@ -84,10 +184,13 @@ export default function CustomizePanel<T extends string = string>({
       </SettingsLayouts.Root>
     );
   const listCrumb = trail?.[0];
-  if (notFound && listCrumb)
+  if (notFound && (listCrumb || back))
     return (
       <SettingsLayouts.Root width="lg">
-        <SettingsLayouts.Header trail={[listCrumb]} title={t("notFound")} />
+        <SettingsLayouts.Header
+          title={t("notFound")}
+          {...(listCrumb ? { trail: [listCrumb] } : { back })}
+        />
         <SettingsLayouts.Body>
           <Text as="p" font="main-ui-body" color="text-03">
             {notFound}
@@ -100,12 +203,84 @@ export default function CustomizePanel<T extends string = string>({
   const shown = tabs?.some((candidate) => candidate.value === tab)
     ? tab
     : tabs?.[0]?.value;
+  const primary = header?.primary;
+  const actions = [
+    header?.edit && (
+      <Button
+        key="edit"
+        prominence="tertiary"
+        icon={SvgSettings}
+        aria-label={header.edit.label}
+        tooltip={header.edit.label}
+        disabled={header.edit.disabled}
+        {...("href" in header.edit
+          ? { href: header.edit.href }
+          : { onClick: header.edit.onClick })}
+      />
+    ),
+    header?.remove && (
+      <Button
+        key="remove"
+        prominence="tertiary"
+        icon={SvgTrash}
+        aria-label={header.remove.label}
+        tooltip={header.remove.label}
+        disabled={header.remove.disabled}
+        onClick={header.remove.onClick}
+      />
+    ),
+    header?.secondary && (
+      <Button
+        key="secondary"
+        prominence="secondary"
+        aria-label={header.secondary.ariaLabel}
+        disabled={header.secondary.disabled}
+        onClick={header.secondary.onClick}
+      >
+        {header.secondary.label}
+      </Button>
+    ),
+    primary &&
+      ("reason" in primary ? (
+        // As tall as the buttons, so the text sits on their center line.
+        // 2.25rem: the height of a header button (`lg`).
+        <Section
+          key="primary"
+          justifyContent="center"
+          width="auto"
+          height="auto"
+          minHeight={2.25}
+        >
+          {primary.reason}
+        </Section>
+      ) : (
+        <HeaderPrimaryButton key="primary" action={primary} />
+      )),
+    header?.overflow && header.overflow.items.length > 0 && (
+      <MoreMenu
+        key="overflow"
+        header
+        label={header.overflow.label}
+        items={header.overflow.items}
+        width={header.overflow.width}
+      />
+    ),
+  ].filter(Boolean);
   return (
-    <SettingsLayouts.Root width="lg" error={error}>
+    <SettingsLayouts.Root width="lg" error={error} fill={fill}>
       <SettingsLayouts.Header
         title={title}
+        badge={badge}
+        editable={onTitleSave !== undefined}
+        onTitleSave={onTitleSave}
         description={description}
-        back={back}
+        back={
+          back && (
+            <CanLeaveContext.Provider value={canLeave}>
+              {back}
+            </CanLeaveContext.Provider>
+          )
+        }
         // A trail page asks `canLeave` before it opens.
         {...(trail
           ? {
@@ -118,38 +293,11 @@ export default function CustomizePanel<T extends string = string>({
               })),
             }
           : { icon })}
-        actions={
-          actions || badge
-            ? [
-                <Section
-                  key="actions"
-                  flexDirection="row"
-                  alignItems="center"
-                  width="auto"
-                  height="auto"
-                  gap={1}
-                >
-                  {badge && <Badge {...badge} />}
-                  {actions}
-                </Section>,
-              ]
-            : undefined
-        }
+        actions={actions.length > 0 ? actions : undefined}
         stackActionsOnMobile
       >
-        {(url || status) && (
+        {status && (
           <Section gap={2} alignItems="start" height="auto" className="-mt-4">
-            {url && (
-              <Text
-                as="p"
-                font="secondary-mono"
-                color="text-03"
-                maxLines={1}
-                overflowTooltip
-              >
-                {url}
-              </Text>
-            )}
             {status}
           </Section>
         )}
@@ -161,6 +309,7 @@ export default function CustomizePanel<T extends string = string>({
             value={shown}
             variant="underline"
             gap={6}
+            fill={fill}
             onValueChange={(value) => {
               const next = tabs.find((candidate) => candidate.value === value);
               if (next) onTabChange?.(next.value);
@@ -219,34 +368,50 @@ export function PanelSection({ title, action, children }: PanelSectionProps) {
   );
 }
 
-/** Where a create form's page sits: the pages above it. */
-export interface CreatePageChrome {
-  trail: SettingsTrailItem[];
-  canLeave?: () => boolean;
-}
+/** Where a create form's page sits: under the pages of a trail, or under a
+ * link back to its parent page. */
+export type CreatePageChrome = (
+  | { trail: SettingsTrailItem[]; back?: undefined }
+  | { trail?: undefined; back: ReactNode }
+) & { canLeave?: () => boolean };
 
-interface CreatePageProps extends CreatePageChrome {
+type CreatePageProps = CreatePageChrome & {
+  /** The body takes the height left in the window, and its content can grow
+   * to fit it. */
+  fill?: boolean;
   parts: {
     title: string | RichStr;
     description?: string | RichStr;
     body: ReactNode;
     footer: ReactNode;
   };
-}
+};
 
-/** An add or upload form on its own page, under a List > form trail, with
- * its buttons below the fields. */
-export function CreatePage({ trail, parts, canLeave }: CreatePageProps) {
+/** An add or upload form on its own page, under a List > form trail or a
+ * back link, with its buttons below the fields. */
+export function CreatePage({
+  trail,
+  back,
+  parts,
+  canLeave,
+  fill = false,
+}: CreatePageProps) {
   return (
     <CustomizePanel
-      trail={trail}
+      {...(trail ? { trail } : { back })}
       title={parts.title}
       description={parts.description}
       canLeave={canLeave}
       loading={false}
       error={false}
+      fill={fill}
     >
-      <Section gap={2} alignItems="stretch" height="auto">
+      <Section
+        gap={2}
+        alignItems="stretch"
+        height="auto"
+        grow={fill ? 1 : undefined}
+      >
         {parts.body}
       </Section>
       <Section flexDirection="row" justifyContent="end" height="auto" gap={2}>

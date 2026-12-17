@@ -29,6 +29,7 @@ from onyx.agents.tool_execution import NO_TOOL_CAN_RUN_RESULT
 from onyx.agents.tools import ToolInvocation
 from onyx.chat.agent import ChatFeature
 from onyx.chat.emitter import Emitter
+from onyx.chat.errors import EmptyLLMResponseError
 from onyx.chat.models import (
     ChatMessageMetadata,
     ContextDocuments,
@@ -42,11 +43,11 @@ from onyx.chat.presentation import (
     project_response,
     replay_response,
 )
+from onyx.chat.renderer import RESEARCH_AGENT_TOOL_NAME
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.run_store import agent_result_message
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.file_store.models import ContextFileMetadata, ExtractedContextFiles
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM, LLMConfig
@@ -1054,8 +1055,8 @@ def test_chat_child_has_its_own_context_and_the_parent_tools(code_mode: bool) ->
 
 @pytest.mark.parametrize("family", list(ToolFamily))
 def test_the_root_instructions_name_how_its_shape_waits(family: ToolFamily) -> None:
-    """One root block for both families; only the wait line is the shape's:
-    the wait tool, or ending the response."""
+    """One root block for both families; only the wait line is the shape's,
+    which names the shape's wait tool."""
     _, feature = chat_agent(
         FakeModelClient(
             lambda _request, _signal: AssistantMessage(
@@ -1070,12 +1071,7 @@ def test_the_root_instructions_name_how_its_shape_waits(family: ToolFamily) -> N
     )
     assert feature.agent_instructions is not None
     assert "agent notification" in feature.agent_instructions
-    assert ("`wait_agent`" in feature.agent_instructions) == (
-        family is ToolFamily.OPENAI
-    )
-    assert ("End your response to wait" in feature.agent_instructions) == (
-        family is ToolFamily.CLAUDE
-    )
+    assert f"`{AGENT_SHAPES[family].wait_name}`" in feature.agent_instructions
 
 
 @pytest.mark.parametrize("custom", [False, True])
@@ -1083,6 +1079,7 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
     configured = (
         RestTool(
             integration_id=42,
+            integration_name="Shop",
             method_spec=MethodSpec(
                 name="list_agents",
                 raw_name="list_agents",
@@ -1094,26 +1091,28 @@ def test_builtin_subagent_controls_do_not_shadow_configured_tools(custom: bool) 
             base_url="https://example.com",
             headers={},
             approval=None,
+            action_id=1,
             action_key="list_agents",
             credentials=NO_CREDENTIALS,
         )
         if custom
         else MCPTool(
+            mcp_server_id=3,
             integration_id=42,
             integration_name="remote",
             namespace_description=None,
+            server_name="remote",
             server_url="https://example.com",
             transport=None,
             acting_user_id=None,
             credentials=NO_CREDENTIALS,
+            action_id=1,
             tool_name="list_agents",
             tool_description="List remote agents",
             tool_definition={"type": "object", "properties": {}},
         )
     )
-    expected_name = (
-        "custom__42__list_agents" if custom else "mcp__42__remote__list_agents"
-    )
+    expected_name = "mcp__Shop__list_agents" if custom else "mcp__remote__list_agents"
 
     def reply(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
         names = [tool.name for tool in request.tools or []]
@@ -1564,3 +1563,29 @@ def test_resumed_run_adds_only_new_documents_after_whole_list_steps() -> None:
     assert projection.answer == (
         "See [[2]](https://example.com/b) and [[3]](https://example.com/c)."
     )
+
+
+@pytest.mark.parametrize(
+    ("unread_result", "stop_reason", "waits"),
+    [(True, None, True), (False, None, False), (True, "content_filter", False)],
+    ids=["unread_result", "no_unread_result", "refused"],
+)
+def test_a_root_ends_empty_to_wait_only_for_an_unread_agent_result(
+    unread_result: bool, stop_reason: str | None, waits: bool
+) -> None:
+    """An empty reply ends the response to wait while an agent that the
+    response started has an unread result. Without one, or after a refusal,
+    it stays an empty answer."""
+    _, feature = chat_agent(ScriptedLLM([]), [EchoTool()])
+    feature._has_unread_agent_result = lambda: unread_result
+    empty = StepResult(
+        step=AgentStep(index=1, limit=3),
+        message=AssistantMessage(content=[], stop_reason=stop_reason),
+        tool_results=(),
+        options=GenerationOptions(),
+    )
+    if waits:
+        assert feature._after_step(empty) is False
+    else:
+        with pytest.raises(EmptyLLMResponseError):
+            feature._after_step(empty)

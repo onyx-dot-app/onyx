@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { CHECKERED_PNG } from "@tests/e2e/fixtures/images";
 import { AppSidebarPage } from "@tests/e2e/pages/AppSidebarPage";
 import { SettingsAccountPage } from "@tests/e2e/pages/SettingsAccountPage";

@@ -44,7 +44,10 @@ from onyx.server.features.mcp.oauth import (
 )
 from onyx.server.security.models import SSRFProtectionLevel, outbound_ssrf_params
 from tests.external_dependency_unit.conftest import MakeTestUser
-from tests.external_dependency_unit.integration_helpers import make_mcp_integration
+from tests.external_dependency_unit.integration_helpers import (
+    give_access,
+    make_mcp_integration,
+)
 from tests.external_dependency_unit.integrations.conftest import new_oauth_client
 
 CallbackIss = Literal["correct", "missing", "other"]
@@ -183,13 +186,15 @@ def _integration(
         registration=registration,
     )
     oauth_client.cimd_enabled = cimd_enabled
-    return make_mcp_integration(
+    integration, _ = make_mcp_integration(
         db_session,
         server_url=f"{server.base_url}/mcp",
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.OAUTH2,
         oauth_client=oauth_client,
-    )[0]
+    )
+    give_access(db_session, [integration])
+    return integration
 
 
 def _start(integration: Integration, user: User, db_session: Session) -> dict:
@@ -205,12 +210,15 @@ def _start(integration: Integration, user: User, db_session: Session) -> dict:
 def _callback(user: User, db_session: Session, params: dict[str, str]) -> None:
     request = Request({"type": "http"})
     request.state.token_scopes = [Permission.MANAGE_ACTIONS]
-    oauth_callback(
-        request,
-        IntegrationOAuthCallbackRequest.model_validate(params),
-        user,
-        db_session,
-    )
+    # The fake MCP server refuses every token; these tests check the sign-in,
+    # not the tool list that follows it.
+    with patch("onyx.integrations.oauth.fetch_and_save_unloaded_mcp_actions"):
+        oauth_callback(
+            request,
+            IntegrationOAuthCallbackRequest.model_validate(params),
+            user,
+            db_session,
+        )
 
 
 def _sign_in(integration: Integration, user: User, db_session: Session) -> dict:
@@ -313,13 +321,14 @@ def test_callback_with_a_wrong_or_missing_issuer_is_rejected_before_the_exchange
     assert _status(db_session, integration, user) is None
 
 
-@pytest.mark.parametrize("callback_iss", ["correct", "other"])
-def test_provider_error_text_is_shown_only_after_the_issuer_check(
+@pytest.mark.parametrize("callback_iss", ["correct", "missing", "other"])
+def test_provider_error_is_shown_unless_a_different_server_sent_it(
     db_session: Session,
     make_test_user: MakeTestUser,
     auth_server: FakeAuthorizationServer,
     callback_iss: CallbackIss,
 ) -> None:
+    """An error response can omit iss even when the server advertises it."""
     auth_server.callback_error = "access_denied"
     auth_server.callback_iss = callback_iss
     integration = _integration(db_session, server=auth_server)
@@ -329,9 +338,11 @@ def test_provider_error_text_is_shown_only_after_the_issuer_check(
     with pytest.raises(OnyxError) as error:
         _callback(user, db_session, {**params, "error_description": "Provider\ntext"})
 
-    if callback_iss == "correct":
-        # One line, because the text also goes to the log.
-        assert error.value.detail == "Provider text"
+    if callback_iss != "other":
+        assert error.value.detail == (
+            f"The sign-in to {integration.name} was cancelled or denied. Try again. "
+            f"Error from {integration.name}: Provider text"
+        )
         assert error.value.extra == {"oauth_error": "access_denied"}
     else:
         assert "Provider" not in error.value.detail

@@ -80,6 +80,8 @@ function TTSButton({ getText, voice, speed }: TTSButtonProps) {
     <Button
       icon={icon}
       onClick={handleClick}
+      // A red stop while it plays.
+      variant={isButtonPlaying ? "danger" : "default"}
       prominence="tertiary"
       size="sm"
       tooltip={tooltip}

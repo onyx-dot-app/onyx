@@ -1,8 +1,10 @@
 """The chat tool of one root field of a GraphQL app. The server writes the
 document for that one field, so a call cannot reach a second root field."""
 
+import json
 from collections.abc import Mapping
 from typing import cast
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from graphql import (
@@ -31,7 +33,7 @@ from graphql import (
 )
 from pydantic import JsonValue
 
-from onyx.external_apps.matching.graphql_parsing import operation_invocations
+from onyx.integrations.kinds.graphql_parsing import operation_invocations
 from onyx.integrations.models import CallCredentials
 from onyx.tools.models import (
     CustomToolUserFileSnapshot,
@@ -40,7 +42,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.api_app.openapi_parsing import InlineBudget
 from onyx.tools.tool_implementations.api_app.rest_tool import ApiTool
-from onyx.tools.tool_name import api_app_tool_name
+from onyx.tools.tool_implementations.code_mode.stubs import MAX_TOOL_DESCRIPTION_CHARS
 
 SELECTION = "selection"
 # An input object deeper than this takes any object, so a recursive filter
@@ -224,6 +226,50 @@ def graphql_failed(tool_result: CustomToolUserFileSnapshot | JsonValue) -> bool:
     )
 
 
+def graphql_error_message(
+    tool_result: CustomToolUserFileSnapshot | JsonValue,
+) -> str | None:
+    """The message of the first error in a GraphQL ``errors`` list, or None
+    when the result has none."""
+    results = tool_result if isinstance(tool_result, list) else [tool_result]
+    for result in results:
+        errors = result.get("errors") if isinstance(result, dict) else None
+        first = errors[0] if isinstance(errors, list) and errors else None
+        message = first.get("message") if isinstance(first, dict) else None
+        if isinstance(message, str) and message.strip():
+            return " ".join(message.split())
+    return None
+
+
+def looks_like_graphql(endpoint_url: str, body: str) -> bool:
+    """True when the URL path has a ``graphql`` segment or the answer is a
+    GraphQL ``errors`` list. A server that refuses a call with no sign-in
+    gives no schema, so these are the only signs of GraphQL it gives."""
+    try:
+        path = urlsplit(endpoint_url).path
+    except ValueError:
+        path = ""
+    if any(segment.lower() == "graphql" for segment in path.split("/")):
+        return True
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        return False
+    return graphql_error_message(answer) is not None
+
+
+def graphql_action_description(key: str, field: GraphQLField) -> str:
+    """The field's description, else its return type's, else a made one.
+    Many fields can share one type, so its description is cut short."""
+    named = get_named_type(field.type)
+    type_text = named.description if isinstance(named, GraphQLObjectType) else None
+    return (
+        (field.description or "").strip()
+        or (type_text or "").strip()[:MAX_TOOL_DESCRIPTION_CHARS]
+        or f"GraphQL {key.replace('.', ' ')}. Returns {field.type}."
+    )
+
+
 class GraphQLTool(ApiTool):
     """One root field of a GraphQL app. It sends and reads like a REST
     operation; only the request differs."""
@@ -231,6 +277,8 @@ class GraphQLTool(ApiTool):
     def __init__(
         self,
         integration_id: int,
+        action_id: int,
+        integration_name: str,
         action_key: str,
         schema: GraphQLSchema,
         field: GraphQLField,
@@ -240,20 +288,25 @@ class GraphQLTool(ApiTool):
         approval: ToolApprovalScope | None,
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
+        member_private: bool = False,
+        namespace_description: str | None = None,
     ) -> None:
         operation, field_name = action_key.split(".", 1)
         super().__init__(
             integration_id=integration_id,
+            action_id=action_id,
             action_key=action_key,
-            name=api_app_tool_name(integration_id, action_key),
+            name_parts=(integration_name, action_key),
             display_name=field_name,
-            description=field.description or f"The GraphQL {operation} {field_name}.",
+            description=graphql_action_description(action_key, field),
             parameters=parameters,
             base_url=endpoint_url,
             headers=headers,
             approval=approval,
             credentials=credentials,
             acting_user_id=acting_user_id,
+            member_private=member_private,
+            namespace_description=namespace_description,
         )
         self._schema = schema
         self._operation = operation

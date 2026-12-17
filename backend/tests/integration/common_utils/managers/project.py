@@ -38,6 +38,20 @@ class ProjectManager:
         return [UserProjectSnapshot.model_validate(obj) for obj in response.json()]
 
     @staticmethod
+    def set_order(
+        project_ids: list[int],
+        user_performing_action: DATestUser,
+    ) -> List[UserProjectSnapshot]:
+        """Put the user's projects in the given order via API."""
+        response = client.put(
+            f"{API_SERVER_URL}/user/projects/order",
+            json={"project_ids": project_ids},
+            headers=user_performing_action.headers,
+        )
+        response.raise_for_status()
+        return [UserProjectSnapshot.model_validate(obj) for obj in response.json()]
+
+    @staticmethod
     def delete(
         project_id: int,
         user_performing_action: DATestUser,

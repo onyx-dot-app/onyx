@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import type { Page } from "@playwright/test";
 import { loginAs, loginAsRandomUser, apiLogin } from "@tests/e2e/utils/auth";
 import { OnboardingNamePromptPage } from "@tests/e2e/pages/OnboardingNamePromptPage";
@@ -262,13 +262,9 @@ test.describe("Onboarding Flow @exclusive", () => {
       await adminClient.ensurePublicProvider();
     });
 
-    test("shows the member onboarding flow", async ({ page }) => {
-      const onboarding = new OnboardingNamePromptPage(page);
-      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
-    });
-
     test("skips the workspace steps", async ({ page }) => {
       const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
       await expect(onboarding.onboardingHeader).toBeVisible({ timeout: 15000 });
       await onboarding.enterFullName("Test User");
 
@@ -309,11 +305,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       await createFreshUser(page);
     });
 
-    test("shows the onboarding flow when name not set", async ({ page }) => {
-      const onboarding = new OnboardingNamePromptPage(page);
-      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
-    });
-
     test("chat input bar is enabled", async ({ page }) => {
       await expect(page.locator("#onyx-chat-input")).toBeVisible({
         timeout: 15000,
@@ -329,6 +320,7 @@ test.describe("Onboarding Flow @exclusive", () => {
       page,
     }) => {
       const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
       await expect(onboarding.onboardingHeader).toBeVisible({ timeout: 15000 });
 
       await onboarding.enterFullName("E2E User");

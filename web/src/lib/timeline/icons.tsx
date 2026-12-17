@@ -1,6 +1,7 @@
 import {
   SvgActions,
   SvgAlertCircle,
+  SvgAlertTriangle,
   SvgBookOpen,
   SvgCheckCircle,
   SvgBrain,
@@ -10,10 +11,12 @@ import {
   SvgGlobe,
   SvgImage,
   SvgMessageCircle,
+  SvgPlug,
   SvgSearch,
   SvgStop,
   SvgTerminal,
   SvgTextLines,
+  SvgUnplug,
 } from "@opal/icons";
 import { OnyxLoader } from "@opal/components";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
@@ -27,6 +30,17 @@ function RunningMark({ size = 16 }: IconProps) {
 function FailedMark({ style, ...props }: IconProps) {
   return (
     <SvgAlertCircle
+      {...props}
+      style={{ ...style, color: "var(--status-error-05)" }}
+    />
+  );
+}
+
+// A step whose approval request the user rejected: a warning, in red. The
+// colour is inline for the same reason as FailedMark's.
+function RejectedMark({ style, ...props }: IconProps) {
+  return (
+    <SvgAlertTriangle
       {...props}
       style={{ ...style, color: "var(--status-error-05)" }}
     />
@@ -48,6 +62,10 @@ export const STEP_ICONS = {
   skill: SvgBookOpen,
   skillList: SvgTextLines,
   memory: SvgBrain,
+  /** An app that the user connected from a connect card. */
+  connect: SvgPlug,
+  /** An app that the user chose not to connect. */
+  notConnected: SvgUnplug,
   /** An approval or a question that waited for the user. */
   request: SvgMessageCircle,
   done: SvgCheckCircle,
@@ -57,4 +75,6 @@ export const STEP_ICONS = {
   failed: FailedMark,
   /** Replaces the kind's icon when the user stopped the step. */
   stopped: SvgStop,
+  /** Replaces the kind's icon when the user rejected the step's approval. */
+  rejected: RejectedMark,
 } as const satisfies Record<string, IconFunctionComponent>;

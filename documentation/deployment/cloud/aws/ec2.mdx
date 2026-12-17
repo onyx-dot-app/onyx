@@ -10,8 +10,7 @@ import DeploymentNextSteps from "/snippets/deployment-next-steps.mdx"
 A single EC2 instance is the simplest way to self-host Onyx.
 
 <Tip>
-  To run Onyx on EKS with managed RDS, ElastiCache, and S3 instead, see the [EKS guide](/deployment/cloud/aws/eks)
-  or the [Terraform modules](/deployment/local/terraform).
+  To run Onyx on EKS with managed RDS, ElastiCache, and S3 instead, see the [EKS guide](/deployment/cloud/aws/eks) or the [Terraform modules](/deployment/local/terraform).
 </Tip>
 
 ## Guide
@@ -20,16 +19,16 @@ A single EC2 instance is the simplest way to self-host Onyx.
   <Step title="Create an EC2 instance">
     Create an EC2 instance with the appropriate resources. This guide uses the recommended `m7g.xlarge` instance.
 
-    - Give your instance a descriptive name like `onyx-prod`
-    - Select the `Amazon Linux 2023` AMI
-    - Select the `64-bit (Arm)` architecture
-    - Select the `m7g.xlarge` instance type
-    - Select `Allow HTTPS traffic from the internet` in the *Network settings* section
-    - Configure storage following the [Resourcing guide](/deployment/getting_started/resourcing)
+    * Give your instance a descriptive name like `onyx-prod`
+    * Select the `Amazon Linux 2023` AMI
+    * Select the `64-bit (Arm)` architecture
+    * Select the `m7g.xlarge` instance type
+    * Select `Allow HTTPS traffic from the internet` in the *Network settings* section
+    * Configure storage following the [Resourcing guide](/deployment/getting_started/resourcing)
 
-    <img className="rounded-image" src="/assets/deployment/ec2_create_instance.webp" alt="EC2 Instance Creation"/>
+    <img className="rounded-image" src="/assets/deployment/ec2_create_instance.webp" alt="EC2 Instance Creation" />
 
-    <img className="rounded-image" src="/assets/deployment/ec2_https.webp" alt="EC2 Security Group Configuration"/>
+    <img className="rounded-image" src="/assets/deployment/ec2_https.webp" alt="EC2 Security Group Configuration" />
   </Step>
 
   <Step title="Launch the instance">
@@ -39,7 +38,7 @@ A single EC2 instance is the simplest way to self-host Onyx.
       Save the **Public IPv4 address** of the instance.
     </Tip>
 
-    <img className="rounded-image" src="/assets/deployment/ec2_ipv4.webp" alt="EC2 Public IPv4 Address"/>
+    <img className="rounded-image" src="/assets/deployment/ec2_ipv4.webp" alt="EC2 Public IPv4 Address" />
   </Step>
 
   <CustomDomain />
@@ -79,8 +78,6 @@ A single EC2 instance is the simplest way to self-host Onyx.
 
 ## Use managed AWS services
 
-The default install runs PostgreSQL, Redis, OpenSearch, and the object store as containers on the instance.
-For larger deployments, you can move the database to [Amazon RDS](/deployment/cloud/aws/rds)
-and keep the rest on the instance. See [External services](/deployment/production/external_services) for Redis and S3.
+The default install runs PostgreSQL, Redis, OpenSearch, and the object store as containers on the instance. For larger deployments, you can move the database to [Amazon RDS](/deployment/cloud/aws/rds) and keep the rest on the instance. See [External services](/deployment/production/external_services) for Redis and S3.
 
 <DeploymentNextSteps />

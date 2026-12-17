@@ -4,9 +4,9 @@ import type {
 } from "@/lib/agents/types";
 import type {
   AgentCatalogIntegration,
-  IntegrationAction,
+  IntegrationActionView,
   LinkValue,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 
@@ -18,16 +18,17 @@ export interface AgentIntegrationDraft {
   integration_id: number;
   integration_name: string;
   default: LinkValue;
-  actions: Record<string, LinkValue>;
+  /** By action id. */
+  actions: Record<number, LinkValue>;
   /** Arguments that the agent sets for its actions, in the order the user
    * added them. A new row has an empty `argument` until the user picks one. */
   argument_overrides: ArgumentOverrideDraft[];
 }
 
-/** One tool argument override: the agent sets `argument` of the action to
- * `value`, a template with `{{header.Name}}` placeholders. */
+/** One tool argument override: the agent sets `argument` of the action
+ * (by id) to `value`, a template with `{{header.Name}}` placeholders. */
 export interface ArgumentOverrideDraft {
-  action: string;
+  action: number;
   argument: string;
   value: string;
 }
@@ -44,7 +45,7 @@ export function draftFromLink(
     argument_overrides: Object.entries(overrides).flatMap(
       ([action, argumentValues]) =>
         Object.entries(argumentValues).map(([argument, value]) => ({
-          action,
+          action: Number(action),
           argument,
           value,
         }))
@@ -53,24 +54,40 @@ export function draftFromLink(
 }
 
 /** Integration drafts read back from a saved form draft. A draft saved
- * before tool argument overrides has no `argument_overrides`. */
+ * before tool argument overrides has no `argument_overrides`. A draft saved
+ * when settings named actions by key has keys that the server refuses, so
+ * those settings go. */
+/** A value from a draft saved before Auto stopped being a saved policy:
+ *  Auto reads as Ask, as the migration that removed it does. */
+function withoutAuto(value: LinkValue | "auto"): LinkValue {
+  return value === "auto" ? "ask" : value;
+}
+
 export function restoreIntegrationDrafts(
   drafts: (Omit<AgentIntegrationDraft, "argument_overrides"> &
     Partial<Pick<AgentIntegrationDraft, "argument_overrides">>)[]
 ): AgentIntegrationDraft[] {
   return drafts.map((draft) => ({
     ...draft,
-    argument_overrides: draft.argument_overrides ?? [],
+    default: withoutAuto(draft.default),
+    actions: Object.fromEntries(
+      Object.entries(draft.actions)
+        .filter(([id]) => Number.isInteger(Number(id)))
+        .map(([id, value]) => [id, withoutAuto(value)])
+    ),
+    argument_overrides: (draft.argument_overrides ?? []).filter(
+      (row) => typeof row.action === "number"
+    ),
   }));
 }
 
-/** The overrides as the API stores them: action key, then argument name.
+/** The overrides as the API stores them: action id, then argument name.
  * Rows with no argument are left out. */
 function overridesByAction(
   rows: ArgumentOverrideDraft[]
-): Record<string, Record<string, string>> {
-  // Maps, not object literals: a key can name an Object member.
-  const byAction = new Map<string, Map<string, string>>();
+): Record<number, Record<string, string>> {
+  // Maps, not object literals: an argument name can name an Object member.
+  const byAction = new Map<number, Map<string, string>>();
   for (const row of rows) {
     if (!row.argument.trim()) continue;
     const argumentValues =
@@ -129,23 +146,12 @@ export function hasArgumentOverrideErrors(
   );
 }
 
-/** The action's own setting in the draft, if any. An action key can name an
- * Object member, such as `constructor`. */
-export function ownSetting(
-  draft: AgentIntegrationDraft,
-  key: string
-): LinkValue | undefined {
-  return Object.hasOwn(draft.actions, key) ? draft.actions[key] : undefined;
-}
-
 type LockReason = "adminBlocked" | "alwaysAsks" | "adminFinal";
 
-/** Why the agent cannot set Allow on the action, or null when it can. A
- * locked action takes Auto only when Auto is not less strict than the
- * admin value (`canSetAuto`). */
+/** Why the agent cannot set Allow on the action, or null when it can. */
 export function lockReason(
   integration: AgentCatalogIntegration,
-  action: IntegrationAction
+  action: IntegrationActionView
 ): LockReason | null {
   if (action.effective_admin_policy === "blocked") return "adminBlocked";
   if (action.always_asks) return "alwaysAsks";
@@ -153,23 +159,10 @@ export function lockReason(
   return null;
 }
 
-/** Whether an agent's Auto applies to the action. */
-export function canSetAuto(
-  integration: AgentCatalogIntegration,
-  action: IntegrationAction
-): boolean {
-  const lock = lockReason(integration, action);
-  return (
-    lock === null ||
-    (lock === "adminFinal" &&
-      stricterPolicy(action.effective_admin_policy, "auto") === "auto")
-  );
-}
-
 type SettingSource = "integration" | "agentDefault" | "agent";
 
 export interface EffectiveSetting {
-  policy: PolicyValue;
+  policy: EffectivePolicy;
   source: SettingSource;
 }
 
@@ -177,10 +170,10 @@ export interface EffectiveSetting {
  * choice of a user. Follows the backend policy order. */
 export function effectiveSetting(
   integration: AgentCatalogIntegration,
-  action: IntegrationAction,
+  action: IntegrationActionView,
   draft: AgentIntegrationDraft
 ): EffectiveSetting {
-  const own = ownSetting(draft, action.key);
+  const own = draft.actions[action.id];
   const link = own ?? draft.default;
   const source: SettingSource = own ? "agent" : "agentDefault";
   const admin = action.effective_admin_policy;
@@ -195,10 +188,6 @@ export function effectiveSetting(
       return { policy: "blocked", source };
     case "ask":
       return admin === "blocked" ? fromIntegration : { policy: "ask", source };
-    case "auto":
-      return canSetAuto(integration, action)
-        ? { policy: "auto", source }
-        : fromIntegration;
     case "allow":
       return lockReason(integration, action)
         ? fromIntegration

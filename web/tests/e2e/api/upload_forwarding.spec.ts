@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 
 const inspectPath = "/api/plugins/skill-bundle/inspect";
 const instructions = "End of uploaded instructions.";

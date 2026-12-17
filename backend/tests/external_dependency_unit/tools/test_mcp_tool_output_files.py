@@ -1,15 +1,18 @@
 """Files that MCP tools return, through chat against a real server: the model
 reads the name, type and ID of each file and the text of text files, read_file
 reads a tool file in the same turn, after an approval wait and in a later
-turn, and only a file stamped with the chat's session counts as the chat's.
+turn, and only a file stamped with the chat's session, or published by the
+chat, counts as the chat's.
 Each request gives a model that takes images the images that tools returned,
-and gives any other model a marker in their place. At the end of the turn the
+and gives any other model a marker in their place; a code mode program gives
+only the images that it shows with image(). At the end of the turn the
 files become files of the answer, also the files of subagent calls, so later
 turns find them; an incognito turn keeps none, and a chat delete deletes them
 but not a file that another chat lists."""
 
 import base64
 import json
+import re
 from collections.abc import Callable, Generator, Sequence
 from io import BytesIO
 from typing import Any
@@ -43,6 +46,8 @@ from onyx.db.enums import IncognitoRecordMode, IntegrationActionPolicyValue
 from onyx.db.file_record import get_incognito_file_ids
 from onyx.db.models import (
     ApprovalRequest,
+    ChatArtifact,
+    ChatArtifactVersion,
     ChatMessage,
     ChatSession,
     FileRecord,
@@ -53,7 +58,11 @@ from onyx.db.models import (
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ChatFileType, FileDescriptor
-from onyx.file_store.utils import load_chat_file_by_id, save_chat_output_file
+from onyx.file_store.utils import (
+    load_chat_file_by_id,
+    save_chat_output_file,
+    save_files,
+)
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage, ToolMessage, UserMessage
@@ -98,7 +107,7 @@ from onyx.tools.tool_implementations.mcp.results import (
     MAX_MCP_IMAGE_SIDE_PX,
     MAX_MCP_INLINE_TEXT_CHARS,
 )
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.answer.stream_test_utils import final_answer
 from tests.external_dependency_unit.chat.test_wait_agent import (
     ScriptedLLM as WaitAgentLLM,
@@ -118,6 +127,7 @@ from tests.external_dependency_unit.integration_helpers import (
     link_persona,
     make_mcp_integration,
     set_policy,
+    stored_action_id,
 )
 from tests.external_dependency_unit.mcp_test_servers import (
     raw_results_app,
@@ -248,7 +258,9 @@ class ToolChat:
             set_policy(
                 db_session,
                 integration.id,
-                name,
+                stored_action_id(
+                    db_session, integration.id, name, mcp_server_id=server.id
+                ),
                 IntegrationActionPolicyValue.ASK
                 if name in ask
                 else IntegrationActionPolicyValue.ALLOW,
@@ -261,9 +273,7 @@ class ToolChat:
         ).id
 
     def tool(self, name: str) -> str:
-        return normalize_external_tool_name(
-            f"mcp__{self.integration.id}__files__{name}"
-        )
+        return model_tool_name("files", name)
 
 
 @pytest.fixture
@@ -507,7 +517,27 @@ def test_read_file_reads_a_tool_file_after_an_approval_wait(
     assert "north,7" in tool_text(llm.requests[-1]["prompt"], "c3")
 
 
-def test_only_a_file_stamped_with_the_chat_counts_as_the_chats(
+def _published_file(db_session: Session, chat_session_id: UUID, user: User) -> str:
+    """A file that the chat published, before the turn's message lists it."""
+    file_id = get_default_file_store().save_file(
+        content=BytesIO(b"published"),
+        display_name="report.md",
+        file_origin=FileOrigin.CHAT_ARTIFACT,
+        file_type="text/markdown",
+    )
+    artifact = ChatArtifact(
+        chat_session_id=chat_session_id, user_id=user.id, path=f"/w/{file_id}.md"
+    )
+    db_session.add(artifact)
+    db_session.flush()
+    db_session.add(
+        ChatArtifactVersion(artifact_id=artifact.id, version=1, file_id=file_id)
+    )
+    db_session.commit()
+    return file_id
+
+
+def test_only_a_file_stamped_with_or_published_by_the_chat_counts_as_the_chats(
     db_session: Session,
     make_test_user: MakeTestUser,
     make_chat: Callable[..., ToolChat],
@@ -533,13 +563,27 @@ def test_only_a_file_stamped_with_the_chat_counts_as_the_chats(
         file_origin=FileOrigin.CHAT_IMAGE_GEN,
         file_type="text/plain",
     )
+    published = _published_file(db_session, chat.chat_session_id, owner)
+    published_by_other = _published_file(db_session, other.chat_session_id, owner)
+    without_artifact = get_default_file_store().save_file(
+        content=BytesIO(b"no artifact"),
+        display_name="draft.md",
+        file_origin=FileOrigin.CHAT_ARTIFACT,
+        file_type="text/markdown",
+    )
     request = MagicMock(headers={})
 
-    record = _chat_session_file_record(
-        chat.chat_session_id, own, owner, request, db_session
-    )
-    assert record.file_id == own
-    for file_id in (of_other_chat, unstamped):
+    for file_id in (own, published):
+        record = _chat_session_file_record(
+            chat.chat_session_id, file_id, owner, request, db_session
+        )
+        assert record.file_id == file_id
+    for file_id in (
+        of_other_chat,
+        unstamped,
+        published_by_other,
+        without_artifact,
+    ):
         with pytest.raises(OnyxError):
             _chat_session_file_record(
                 chat.chat_session_id, file_id, owner, request, db_session
@@ -551,8 +595,14 @@ def test_only_a_file_stamped_with_the_chat_counts_as_the_chats(
         chat_file_ids=[],
         chat_session_id=chat.chat_session_id,
     )
-    assert str(reader._validate_file_id(own)) == own
-    for file_id in (of_other_chat, unstamped):
+    for file_id in (own, published):
+        assert str(reader._validate_file_id(file_id)) == file_id
+    for file_id in (
+        of_other_chat,
+        unstamped,
+        published_by_other,
+        without_artifact,
+    ):
         with pytest.raises(ToolCallException):
             reader._validate_file_id(file_id)
 
@@ -812,7 +862,7 @@ def test_a_request_leaves_out_the_oldest_images_in_groups_on_any_provider(
     assert _colors(_in_result(prompt, "c3")) == ["red"]
 
 
-def test_a_program_gives_the_images_of_the_tools_it_called(
+def test_a_program_gives_the_model_only_the_images_that_it_shows(
     make_test_user: MakeTestUser, make_chat: Callable[..., ToolChat]
 ) -> None:
     user = make_test_user("tool-images-code-mode")
@@ -823,20 +873,55 @@ def test_a_program_gives_the_images_of_the_tools_it_called(
                 OPENAI_CODE_MODE,
                 "c1",
                 f"await tools.{chat.tool('red')}()\n"
-                f"await tools.{chat.tool('blue')}()\n"
-                "print('ok')\n",
+                f"blue = await tools.{chat.tool('blue')}()\n"
+                "print('shown', await image(blue['content'][1]['fileId']))\n",
             ),
-            Delta(content="Red and blue."),
+            Delta(content="Blue."),
         ],
         images=True,
     )
 
     send(chat.chat_session_id, user, llm, "Get both.", code_mode=True)
 
-    assert _colors(_after_results(llm.requests[1]["prompt"], "c1")) == [
-        "red",
-        "blue",
-    ]
+    prompt = llm.requests[1]["prompt"]
+    parts = _after_results(prompt, "c1")
+    assert _colors(parts) == ["blue"]
+    [label] = _texts(parts)
+    [shown] = re.findall(r"shown (\S+)", tool_text(prompt, "c1"))
+    assert shown in label
+
+
+def test_a_program_shows_a_generated_image_and_not_another_chats_image(
+    make_test_user: MakeTestUser, make_chat: Callable[..., ToolChat]
+) -> None:
+    user = make_test_user("tool-images-generated")
+    chat = make_chat(user)
+    other = make_chat(make_test_user("tool-images-other-user"))
+    # Saved as image generation saves its images.
+    [generated] = save_files([_b64(RED)], chat.chat_session_id)
+    [elsewhere] = save_files([_b64(BLUE)], other.chat_session_id)
+    llm = ImageLLM(
+        [
+            code_step(
+                OPENAI_CODE_MODE,
+                "c1",
+                f"await image({generated!r})\n"
+                f"try:\n    await image({elsewhere!r})\n"
+                "except ValueError as error:\n    print(error)\n",
+            ),
+            Delta(content="Red."),
+        ],
+        images=False,
+    )
+
+    send(chat.chat_session_id, user, llm, "Check the image.", code_mode=True)
+
+    prompt = llm.requests[1]["prompt"]
+    assert f"No file of this chat has the reference {elsewhere!r}" in tool_text(
+        prompt, "c1"
+    )
+    [marker] = _texts(_after_results(prompt, "c1"))
+    assert generated in marker and NOT_SUPPORTED in marker
 
 
 def test_the_images_stay_after_an_approval_wait(

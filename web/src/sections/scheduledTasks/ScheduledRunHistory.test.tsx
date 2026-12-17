@@ -78,7 +78,7 @@ function run(
 
 beforeEach(() => {
   pageSize = 50;
-  window.history.replaceState(null, "", "/app/scheduled-tasks/task");
+  window.history.replaceState(null, "", "/app/automations/task");
   mockReplace.mockReset();
   jest.mocked(listScheduledTaskRuns).mockReset();
   jest.mocked(markScheduledRunsViewed).mockReset();
@@ -115,9 +115,9 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
 });
 
 const RETIRED =
-  "This run is no longer available. Runs from before scheduled tasks moved to chat cannot be opened.";
+  "This run is no longer available. Runs from before automations moved to chat cannot be opened.";
 const NO_CHAT =
-  "This run has no chat to open. It ended before its chat started, or it is from before scheduled tasks moved to chat.";
+  "This run has no chat to open. It ended before its chat started, or it is from before automations moved to chat.";
 const DELETED = "This run's chat was deleted, so there is no chat to open.";
 
 it.each([
@@ -249,8 +249,13 @@ it("keeps updating a run that a new run pushes off the first page", async () => 
   );
 });
 
-it("names why a run was skipped or waited too long for an integration", async () => {
+it("names why a run failed on, skipped for or waited for an integration", async () => {
   serverRuns = [
+    run("needs", {
+      status: "FAILED",
+      error_class: "needs_integration",
+      error_detail: "Slack",
+    }),
     run("waited", {
       status: "CANCELLED",
       error_class: "integration_wait_timeout",
@@ -270,7 +275,12 @@ it("names why a run was skipped or waited too long for an integration", async ()
 
   expect(
     await screen.findByText(
-      "Cancelled: an integration did not work for 7 days, so the task was paused."
+      "Failed: connect Slack in the run chat to finish this run."
+    )
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Cancelled: an integration did not work for 7 days, so the automation was paused."
     )
   ).toBeInTheDocument();
   expect(

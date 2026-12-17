@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import {
@@ -11,7 +11,10 @@ import {
   mockLlmToolCallReply,
   type MockLlmReply,
 } from "@tests/e2e/utils/mockLlm";
-import { qualifiedMcpToolName } from "@tests/e2e/mcp/mcpToolInvocation";
+import {
+  mcpToolAction,
+  qualifiedMcpToolName,
+} from "@tests/e2e/mcp/mcpToolInvocation";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
@@ -37,7 +40,6 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
   let agentId: number;
   let agentName: string;
   let approvalTool: string;
-  let approvalHeadline: string;
 
   test.beforeAll(async ({ browser }) => {
     let serverUrl = SHARED_SERVER_URL;
@@ -53,7 +55,7 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
 
     const approvalName = `PW Resume Approval ${stamp}`;
     const approval = await admin.createIntegration({
-      for_organization: true,
+      state: "available",
       name: approvalName,
       description: "MCP server whose tools ask for approval (e2e)",
       auth_mode: "shared",
@@ -73,11 +75,11 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
       { data: { fields: { api_key: API_KEY } } }
     );
     expect(connect.ok(), await connect.text()).toBeTruthy();
+    // An Available integration is on for a user who turns it on.
+    await admin.setIntegrationEnabled(approval.id, true);
     const { actions } = await admin.refreshIntegrationActions(approval.id);
-    const tool = actions.find((action) => action.key === "tool_0");
-    if (!tool) throw new Error("The approval server has no tool_0");
-    approvalHeadline = `${tool.display_name} in ${approvalName}`;
-    approvalTool = qualifiedMcpToolName(approval.id, approvalName, "tool_0");
+    mcpToolAction(actions, "tool_0");
+    approvalTool = qualifiedMcpToolName(approvalName, "tool_0");
 
     agentName = `PW Resume Agent ${stamp}`;
     agentId = await admin.createAgentWithIntegrations(
@@ -143,8 +145,9 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     await chat.expectAnswerParagraph(answer);
     await chat.expectFirstRunStepKept();
     await chat.expectRunStepsShownOnce();
-    await card.expectApproved(approvalHeadline);
-    await expect(card.cards).toHaveCount(1);
+    // The reply keeps no card and no record of the decision.
+    await card.expectApproved();
+    await expect(card.cards).toHaveCount(0);
   });
 
   test("after a question", async ({ page }) => {
@@ -182,7 +185,6 @@ test.describe("A reply continues in place after the user answers @code-mode", ()
     await chat.expectAnswerParagraph(answer);
     await chat.expectFirstRunStepKept();
     await chat.expectRunStepsShownOnce();
-    await card.expectRecord("Answered 1 question");
-    await expect(card.records).toHaveCount(1);
+    await card.expectStep("Answered 1 question");
   });
 });

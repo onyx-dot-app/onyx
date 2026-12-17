@@ -45,4 +45,7 @@ spacing keys. `mobile/eslint-suppressions.json` counts older violations; lower i
 - `@onyx-ai/shared` holds design tokens and neutral contracts. `/native` is React Native only;
   cross-platform types go in `/contracts`. Chat code stays in `mobile/src/chat/` by decision.
 - Mobile consumes the built `dist` of `web/lib/shared`. Rebuild it (`bun run build` there) after
-  you edit the package. The mobile `preinstall` hook builds it before bun links the dependency.
+  you edit the package. The mobile `postinstall` hook builds it and links
+  `node_modules/@onyx-ai/shared` to `web/lib/shared`. Bun installs a `file:` package as a copy
+  made before any install script runs, and Jest and Metro resolve the package by its real path,
+  so do not build `dist` in that copy. Installs need lifecycle scripts (no `--ignore-scripts`).

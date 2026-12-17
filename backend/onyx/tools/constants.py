@@ -18,6 +18,7 @@ MEMORY_TOOL_ID = "MemoryTool"
 FILE_READER_TOOL_NAME = "read_file"
 
 EXECUTE_CODE_TOOL_NAME = "execute_code"
+SEARCH_PLUGINS_TOOL_NAME = "search_plugins"
 WAIT_TOOL_NAME = "wait"
 POLL_TOOL_NAME = "poll"
 EXEC_COMMAND_TOOL_NAME = "exec_command"
@@ -27,6 +28,9 @@ SPAWN_AGENT_TOOL_NAME = "spawn_agent"
 AGENT_TOOL_NAME = "agent"
 SEND_MESSAGE_TOOL_NAME = "send_message"
 WAIT_AGENT_TOOL_NAME = "wait_agent"
+WAIT_AGENTS_TOOL_NAME = "wait_agents"
+LIST_AGENTS_TOOL_NAME = "list_agents"
+INTERRUPT_AGENT_TOOL_NAME = "interrupt_agent"
 SKILLS_LIST_TOOL_NAME = "skills_list"
 LIST_FILES_TOOL_NAME = "list_files"
 SKILLS_READ_TOOL_NAME = "skills_read"
@@ -48,12 +52,49 @@ AUTOMATIONS_CREATE_TOOL_NAME = "automations_create"
 AUTOMATIONS_UPDATE_TOOL_NAME = "automations_update"
 AUTOMATIONS_PEEK_TOOL_NAME = "automations_peek"
 AUTOMATIONS_RUN_NOW_TOOL_NAME = "automations_run_now"
+SHOW_WIDGET_TOOL_NAME = "show_widget"
+# The widget guide's names (widgets/shapes.py WIDGET_SHAPES).
+READ_ME_TOOL_NAME = "read_me"
+READ_WIDGET_GUIDE_TOOL_NAME = "read_widget_guide"
 
 INTERNAL_SEARCH_TOOL_NAME = "internal_search"
 WEB_SEARCH_TOOL_NAME = "web_search"
 POSTGRES_TOOL_NAME = "postgres_query"
 
+# The tools an agent definition can name (`onyx.skills.models.AgentDefinition`):
+# the built-in tools that a chat subagent can have. A name of one tool
+# family selects that tool in every family.
+AGENT_DEFINITION_TOOL_NAMES = frozenset(
+    {
+        INTERNAL_SEARCH_TOOL_NAME,
+        WEB_SEARCH_TOOL_NAME,
+        OPEN_URL_TOOL_NAME,
+        WEB_FETCH_TOOL_NAME,
+        FILE_READER_TOOL_NAME,
+        POSTGRES_TOOL_NAME,
+        EXEC_COMMAND_TOOL_NAME,
+        BASH_TOOL_NAME,
+        WRITE_STDIN_TOOL_NAME,
+        SPAWN_AGENT_TOOL_NAME,
+        AGENT_TOOL_NAME,
+        SEND_MESSAGE_TOOL_NAME,
+        LIST_AGENTS_TOOL_NAME,
+        INTERRUPT_AGENT_TOOL_NAME,
+        SKILLS_LIST_TOOL_NAME,
+        SKILLS_READ_TOOL_NAME,
+        SKILL_TOOL_NAME,
+        LOAD_SKILL_TOOL_NAME,
+    }
+)
+
 FILE_READER_MAX_CHARS = 16000
+
+# The code mode group of read_file and list_files.
+CHAT_FILES_NAMESPACE = "chat_files"
+CHAT_FILES_NAMESPACE_DESCRIPTION = (
+    "List the files of this chat and read them: files that the user attached "
+    "and files that tools returned."
+)
 
 DEFAULT_MAX_OUTPUT_CHARS = 40_000
 MAX_OUTPUT_CHARS = 160_000

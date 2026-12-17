@@ -11,7 +11,7 @@ import {
   type APIResponse,
   type Browser,
   type Page,
-} from "@playwright/test";
+} from "@tests/e2e/fixtures/base";
 import { loginAs, apiLogin } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 

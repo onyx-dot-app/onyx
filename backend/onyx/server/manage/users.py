@@ -20,9 +20,12 @@ from onyx.auth.invited_users import (
     write_invited_users,
 )
 from onyx.auth.permissions import (
+    RESOURCE_GRANTING_PERMISSIONS,
     get_effective_permissions,
     has_global_permission,
+    has_permission,
     require_permission,
+    token_allows,
 )
 from onyx.auth.scoped_permissions import get_scoped_groups
 from onyx.auth.session_tokens import (
@@ -62,7 +65,7 @@ from onyx.configs.constants import (
 from onyx.db.api_key import is_api_key_email_address
 from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
-from onyx.db.enums import AccountType, Permission
+from onyx.db.enums import AccountType, Permission, PermissionAuthority
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.memory import list_memory_files, list_memory_line_sources
 from onyx.db.models import User
@@ -87,6 +90,7 @@ from onyx.db.users import (
     fetch_scim_synced_user_ids,
     fetch_user_by_id,
     get_all_accepted_users,
+    get_all_user_emails,
     get_all_users,
     get_page_of_filtered_users,
     get_total_filtered_users_count,
@@ -154,7 +158,9 @@ from onyx.server.models import (
     UserGroupInfo,
 )
 from onyx.server.security.store import get_security_settings
+from onyx.server.settings.models import ThemeColors, Tier
 from onyx.server.settings.store import resolve_user_language
+from onyx.server.settings.tier_order import get_current_tier, tier_at_least
 from onyx.server.usage_limits import (
     check_team_invites,
     is_tenant_on_trial_fn,
@@ -379,7 +385,7 @@ def list_invited_users(
 ) -> list[InvitedUserSnapshot]:
     invited_emails = get_invited_users()
 
-    active_user_emails = {user.email for user in get_all_users(db_session)}
+    active_user_emails = set(get_all_user_emails(db_session))
     filtered_invited_emails = [
         email for email in invited_emails if email not in active_user_emails
     ]
@@ -443,6 +449,7 @@ def list_all_users(
         db_session,
         email_filter_string=q,
         include_api_key_users=include_api_keys,
+        with_permissions=is_global,
     )
 
     slack_users: list[User] = []
@@ -578,7 +585,7 @@ def bulk_invite_users(
     with team_admission(tenant_id):
         # Count only new users (not already invited or existing) that need
         # seats.
-        existing_users = {user.email for user in get_all_users(db_session)}
+        existing_users = set(get_all_user_emails(db_session))
         already_invited = set(get_invited_users())
         emails_needing_seats = [
             e
@@ -944,20 +951,50 @@ def get_valid_domains(
 
 @router.get("/users", tags=PUBLIC_API_TAGS)
 def list_all_users_basic_info(
+    request: Request,
     include_api_keys: bool = False,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
+    manageable_for: Permission | None = None,
 ) -> list[MinimalUserSnapshot]:
+    """``manageable_for``: only the users the caller can give a resource to
+    with that permission. A scoped manager gets itself and the members of the
+    groups it manages, and a user or a token without the permission gets
+    none."""
     if (
-        get_security_settings().user_directory_admin_only
-        and Permission.READ_USERS not in get_effective_permissions(user)
+        manageable_for is not None
+        and manageable_for not in RESOURCE_GRANTING_PERMISSIONS
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "manageable_for must be a permission that gives resources.",
+        )
+    authority = None
+    if manageable_for is not None:
+        authority = (
+            has_permission(user, manageable_for)
+            if token_allows(request, manageable_for)
+            else PermissionAuthority.NONE
+        )
+    if authority is PermissionAuthority.NONE:
+        return []
+    if (
+        authority is None
+        and get_security_settings().user_directory_admin_only
+        and not (
+            Permission.READ_USERS in get_effective_permissions(user)
+            and token_allows(request, Permission.READ_USERS)
+        )
     ):
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "You do not have the required permissions for this action.",
         )
 
-    users = get_all_users(db_session)
+    users = get_all_users(
+        db_session,
+        grantable_by=user if authority is PermissionAuthority.SCOPED else None,
+    )
     return [
         MinimalUserSnapshot(id=u.id, email=u.email)
         for u in users
@@ -1188,6 +1225,9 @@ def verify_user_logged_in(
         memories=memories,
         effective_permissions=sorted(p.value for p in get_effective_permissions(user)),
     )
+    user_info.preferences = user_info.preferences.model_copy(
+        update=effective_theme_colors(preferences).model_dump()
+    )
 
     set_preference_cookie(
         request,
@@ -1361,21 +1401,35 @@ def update_user_language_api(
     )
 
 
+def theme_colors_of(preferences: UserPreferencesModel) -> ThemeColors:
+    return ThemeColors(
+        theme_base_color=preferences.theme_base_color,
+        theme_accent_color=preferences.theme_accent_color,
+        theme_contrast=preferences.theme_contrast,
+    )
+
+
+def effective_theme_colors(preferences: UserPreferencesModel) -> ThemeColors:
+    # Below Enterprise the saved colors stay stored but do not apply.
+    if tier_at_least(get_current_tier(), Tier.ENTERPRISE):
+        return theme_colors_of(preferences)
+    return ThemeColors()
+
+
 def set_appearance_cookie(
     request: Request, response: Response, preferences: UserPreferencesModel
 ) -> None:
     """The value is a form-encoded query string, percent-encoded once more so
     it stays a plain cookie value (web/src/lib/appearance/preferences.ts reads it)."""
-    value = quote(
-        urlencode(
-            {
-                "interface_font": preferences.interface_font.value,
-                "response_font": preferences.response_font.value,
-                "motion": preferences.motion.value,
-            }
-        )
+    fields: dict[str, str | int] = {
+        "interface_font": preferences.interface_font.value,
+        "response_font": preferences.response_font.value,
+        "motion": preferences.motion.value,
+    }
+    fields.update(effective_theme_colors(preferences).model_dump(exclude_none=True))
+    set_preference_cookie(
+        request, response, APPEARANCE_COOKIE_NAME, quote(urlencode(fields))
     )
-    set_preference_cookie(request, response, APPEARANCE_COOKIE_NAME, value)
 
 
 @router.patch("/user/appearance")
@@ -1389,6 +1443,25 @@ def update_user_appearance_api(
     upsert_user_preferences__no_commit(
         db_session, user.id, **body.model_dump(exclude_none=True)
     )
+    db_session.commit()
+    set_appearance_cookie(request, response, fetch_user_preferences(user, db_session))
+
+
+@router.patch("/user/theme-colors")
+def update_user_theme_colors_api(
+    body: ThemeColors,
+    request: Request,
+    response: Response,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    saved = theme_colors_of(fetch_user_preferences(user, db_session))
+    if body != saved and not tier_at_least(get_current_tier(), Tier.ENTERPRISE):
+        raise OnyxError(
+            OnyxErrorCode.FEATURE_NOT_AVAILABLE,
+            "Theme settings require the Enterprise plan.",
+        )
+    upsert_user_preferences__no_commit(db_session, user.id, **body.model_dump())
     db_session.commit()
     set_appearance_cookie(request, response, fetch_user_preferences(user, db_session))
 

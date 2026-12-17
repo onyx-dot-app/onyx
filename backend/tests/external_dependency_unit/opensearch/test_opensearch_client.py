@@ -3378,6 +3378,30 @@ class TestIndexReclaimPrimitive:
         assert deleted == 2
         assert test_client.count_by_query({"query": {"match_all": {}}}) == 3
 
+    def test_delete_by_query_deletes_a_chunk_updated_during_the_delete(
+        self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A chunk whose live version is newer than the refreshed one the delete
+        searches is what a concurrent update leaves; the delete must still
+        remove it."""
+        self._create_mt_index(test_client, monkeypatch)
+        test_client._client.indices.put_settings(
+            index=test_client._index_name, body={"index": {"refresh_interval": "-1"}}
+        )
+        ts = TenantState(tenant_id=POSTGRES_DEFAULT_SCHEMA, multitenant=True)
+        self._index_docs(test_client, ts, "doc", 3)
+        test_client.refresh_index()
+        updated_chunk_id = get_opensearch_doc_chunk_id(
+            tenant_state=ts, document_id="doc-0", chunk_index=0
+        )
+        test_client.update_document(updated_chunk_id, {"hidden": True})
+
+        deleted = test_client.delete_by_query({"query": {"match_all": {}}})
+
+        assert deleted == 3
+        test_client.refresh_index()
+        assert test_client.count_by_query({"query": {"match_all": {}}}) == 0
+
     def test_reclaim_multi_tenant_drains_over_multiple_calls(
         self, test_client: OpenSearchIndexClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:

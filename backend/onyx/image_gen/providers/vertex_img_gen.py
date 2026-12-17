@@ -21,6 +21,7 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_LOCATION_KWARG,
     VERTEX_PROJECT_KWARG,
 )
+from onyx.natural_language_processing.vertex_auth import validate_vertex_credentials
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import traced_llm_call
 
@@ -273,6 +274,10 @@ def _parse_to_vertex_credentials(
         raise ImageProviderCredentialsError(
             "Vertex credentials must be valid JSON"
         ) from e
+    try:
+        validate_vertex_credentials(vertex_credentials)
+    except ValueError as e:
+        raise ImageProviderCredentialsError(str(e)) from e
     vertex_project = vertex_json.get("project_id")
 
     if not vertex_project:

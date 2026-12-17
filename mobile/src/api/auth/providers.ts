@@ -1,4 +1,4 @@
-import type { AuthTypeMetadata } from "@/api/types";
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
 
 export type ProviderId = "password" | "google" | "oidc" | "saml" | "apple";
 export type ProviderKind = "password" | "browser";
@@ -26,7 +26,7 @@ export const PROVIDER_REGISTRY: Partial<
 
 // Returns [] until the backend config loads.
 export function visibleProviders(
-  config: AuthTypeMetadata | undefined,
+  config: AuthConfigResponse | undefined,
 ): ProviderDescriptor[] {
   if (!config) return [];
 

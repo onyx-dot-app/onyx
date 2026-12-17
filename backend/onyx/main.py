@@ -3,6 +3,7 @@ import re
 import sys
 import traceback
 import warnings
+from collections import Counter
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, cast
@@ -47,6 +48,7 @@ from onyx.configs.app_configs import (
     OAUTH_CLIENT_ID,
     OAUTH_CLIENT_SECRET,
     OAUTH_ENABLED,
+    PLAYGROUND_DAILY_SIGNUP_CAP,
     POSTGRES_API_SERVER_POOL_OVERFLOW,
     POSTGRES_API_SERVER_POOL_SIZE,
     POSTGRES_API_SERVER_READ_ONLY_POOL_OVERFLOW,
@@ -119,6 +121,9 @@ from onyx.server.features.persona.api import admin_router as admin_persona_route
 from onyx.server.features.persona.api import basic_router as persona_router
 from onyx.server.features.playground_onboarding.api import (
     router as playground_onboarding_router,
+)
+from onyx.server.features.playground_trial.api import (
+    router as playground_trial_router,
 )
 from onyx.server.features.projects.api import router as projects_router
 from onyx.server.features.scheduled_tasks.api import (
@@ -325,11 +330,16 @@ def use_route_function_names_as_operation_ids(app: FastAPI) -> None:
     function + route + HTTP method, which usually looks very redundant.
 
     This function changes the operation IDs to be just the function name.
+    A route whose function name another route also uses keeps its current ID,
+    because each operation ID in the schema must be unique. That ID is the
+    FastAPI default, or the name that an earlier call gave the route.
 
     Should be called only after all routes have been added.
     """
-    for route in app.routes:
-        if isinstance(route, APIRoute):
+    api_routes = [route for route in app.routes if isinstance(route, APIRoute)]
+    name_counts = Counter(route.name for route in api_routes)
+    for route in api_routes:
+        if name_counts[route.name] == 1:
             route.operation_id = route.name
 
 
@@ -401,10 +411,19 @@ def validate_no_vector_db_settings() -> None:
         )
 
 
+def validate_playground_settings() -> None:
+    """The playground needs a daily sign-up cap; there is no "no cap" value."""
+    if IS_PLAYGROUND and PLAYGROUND_DAILY_SIGNUP_CAP <= 0:
+        raise RuntimeError(
+            "PLAYGROUND_DAILY_SIGNUP_CAP must be a positive number on the playground."
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     validate_no_vector_db_settings()
     validate_cache_backend_settings()
+    validate_playground_settings()
     validate_registry()
 
     # Set recursion limit
@@ -687,14 +706,17 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, connector_edit_router)
     include_router_with_global_prefix_prepended(application, targeted_reindex_router)
     include_router_with_global_prefix_prepended(application, projects_router)
-    # The chat page's suggested questions and the onboarding exist only on the
-    # playground.
+    # The chat page's suggested questions, the onboarding and Talk to sales
+    # exist only on the playground.
     if IS_PLAYGROUND:
         include_router_with_global_prefix_prepended(
             application, suggested_questions_router
         )
         include_router_with_global_prefix_prepended(
             application, playground_onboarding_router
+        )
+        include_router_with_global_prefix_prepended(
+            application, playground_trial_router
         )
     if SANDBOX_FIRECRACKER_ENABLED:
         include_router_with_global_prefix_prepended(application, microvm_router)

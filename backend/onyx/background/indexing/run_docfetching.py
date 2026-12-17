@@ -10,6 +10,7 @@ from celery import Celery
 from sqlalchemy.orm import Session
 
 from onyx.access.access import (
+    apply_email_aliases_for_indexing_write,
     source_fetches_permissions_on_every_index,
     source_should_fetch_permissions_during_indexing,
 )
@@ -72,7 +73,10 @@ from onyx.db.connector_credential_pair import (
     update_connector_credential_pair,
 )
 from onyx.db.constants import CONNECTOR_VALIDATION_ERROR_MESSAGE_PREFIX
-from onyx.db.document import get_unchanged_document_ids
+from onyx.db.document import (
+    get_unchanged_document_ids,
+    mark_cc_pair_documents_for_sync__no_commit,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
@@ -858,6 +862,14 @@ def connector_document_extraction(
             else:
                 window_end = datetime.now(tz=timezone.utc)
 
+        # The pipeline skips a document that did not change, so a full run
+        # does not rewrite its access. Metadata sync does. A run for a new
+        # index writes every document, access included. Perm-synced pairs are
+        # marked too: prepare commits a new external ACL before the index
+        # write, so a failed write leaves an index ACL that no gate sees.
+        if from_beginning and is_primary:
+            mark_cc_pair_documents_for_sync__no_commit(db_session, [cc_pair_id])
+
         index_attempt.poll_range_start = window_start
         index_attempt.poll_range_end = window_end
         index_attempt.connector_config_hash = connector_config_hash
@@ -1603,6 +1615,9 @@ def cache_and_upsert_hierarchy_nodes(
         hierarchy_node_batch
     )
     with get_session_with_current_tenant() as db_session:
+        hierarchy_node_batch_cleaned = apply_email_aliases_for_indexing_write(
+            db_session, db_connector.id, db_credential.id, hierarchy_node_batch_cleaned
+        )
         upserted_nodes = persist_hierarchy_nodes_for_cc_pair(
             db_session=db_session,
             nodes=hierarchy_node_batch_cleaned,

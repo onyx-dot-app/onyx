@@ -100,6 +100,27 @@ if (typeof window !== "undefined") {
   } as any;
 
   global.scrollTo = jest.fn();
+
+  // jsdom has no CSS.supports. A browser that does not know a feature
+  // answers false.
+  if (typeof CSS === "undefined") {
+    Object.defineProperty(globalThis, "CSS", {
+      configurable: true,
+      writable: true,
+      value: {},
+    });
+  }
+  Object.defineProperty(CSS, "supports", {
+    configurable: true,
+    writable: true,
+    value: jest.fn(() => false),
+  });
+
+  // jsdom has no canvas: its getContext logs "Not implemented". A null
+  // context is what a browser without the context type returns.
+  HTMLCanvasElement.prototype.getContext = jest.fn(
+    () => null
+  ) as typeof HTMLCanvasElement.prototype.getContext;
 }
 
 // Muted lines are not test output:

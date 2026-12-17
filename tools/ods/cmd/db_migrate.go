@@ -36,6 +36,17 @@ func resolveDBMigrationTarget() (devstack.Target, error) {
 		if err != nil {
 			return devstack.Target{}, err
 		}
+		if runtimeMode() == devstack.OwnData {
+			// Own-data stacks share one Postgres port, so the port does not
+			// select one of them, but the checkout does.
+			target, err := resolveRuntimeTarget()
+			if err == nil {
+				err = requireOwnData(target)
+			}
+			if err != nil || (target.Managed && target.Ports["POSTGRES_HOST_PORT"] == port) {
+				return target, err
+			}
+		}
 		if target, found, err := devstack.ResolveManagedDatabaseTarget(root, port, runtimeRegistry()); err != nil || found {
 			return target, err
 		}
@@ -45,7 +56,11 @@ func resolveDBMigrationTarget() (devstack.Target, error) {
 		}
 		return devstack.Target{Root: stack.Root, Project: stack.Project, StateDir: stack.StateDir, Mode: stack.Mode, Ports: map[string]int{}}, nil
 	}
-	return resolveRuntimeTarget()
+	target, err := resolveRuntimeTarget()
+	if err == nil {
+		err = requireOwnData(target)
+	}
+	return target, err
 }
 
 func lockDBMigrationTarget(target devstack.Target, mutating bool) (func(), error) {
@@ -55,6 +70,27 @@ func lockDBMigrationTarget(target devstack.Target, mutating bool) (func(), error
 	}
 	if !postgres.IsLoopbackHost(host) {
 		return func() {}, nil
+	}
+	if target.Mode == devstack.OwnData && target.Managed {
+		// Own-data stacks share the servers' port, so the stack's record,
+		// read again under its lock, confirms the port.
+		release, err := lockStoppedMigrationTarget(target, mutating)
+		if err != nil {
+			return nil, err
+		}
+		port, err := loopbackDBPort(target.Root)
+		var st *devstack.State
+		if err == nil {
+			st, err = stackForTarget(target).ReadState()
+		}
+		if err == nil && (st == nil || st.Ports["POSTGRES_HOST_PORT"] != port) {
+			err = fmt.Errorf("the shared servers' database port changed after target selection; retry the command")
+		}
+		if err != nil {
+			release()
+			return nil, err
+		}
+		return release, nil
 	}
 	port, err := loopbackDBPort(target.Root)
 	if err != nil {
@@ -104,8 +140,11 @@ func lockStoppedMigrationTarget(target devstack.Target, mutating bool) (func(), 
 				if service.PID > 0 || service.PGID > 0 {
 					release()
 					prefix := "ods"
-					if target.Mode == devstack.Isolated {
+					switch target.Mode {
+					case devstack.Isolated:
 						prefix += " --isolated"
+					case devstack.OwnData:
+						prefix += " --own-data"
 					}
 					return nil, fmt.Errorf("project %s has managed services; run '%s stack stop' before manual migrations, or use '%s stack up' for a safe upgrade", target.Project, prefix, prefix)
 				}

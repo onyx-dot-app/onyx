@@ -1,3 +1,4 @@
+import type { RejectedFile } from "@onyx-ai/shared/api";
 import { ChatFileType, ChatSession } from "@/app/app/types";
 
 export interface Project {
@@ -29,17 +30,6 @@ export interface ProjectFile {
   token_count: number | null;
   chunk_count: number | null;
   temp_id?: string | null;
-}
-
-export interface RejectedFile {
-  file_name: string;
-  reason: string;
-}
-
-export interface UserFileDeleteResult {
-  has_associations: boolean;
-  project_names: string[];
-  assistant_names: string[];
 }
 
 export enum UserFileStatus {

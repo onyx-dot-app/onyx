@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -29,10 +29,14 @@ from sqlalchemy import (
     select,
     update,
 )
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.engine.cursor import CursorResult
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
+from onyx.db.chat import get_selected_branch
+from onyx.db.chat_connections import follow_up_due, unmet_needs
+from onyx.db.chat_response import waiting_approval_reply_ids
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
@@ -40,12 +44,11 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
-from onyx.db.integration_policy import list_task_integration_links
+from onyx.db.integration_policy import list_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     ChatSession,
-    Notification,
     QuestionRequest,
     ScheduledTask,
     ScheduledTask__Integration,
@@ -59,6 +62,7 @@ from onyx.db.notification import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.call_credentials import signed_in
 from onyx.integrations.craft import replace_task_integrations__no_commit
 from onyx.scheduled_tasks.schedule import (
     EditorMode,
@@ -66,6 +70,7 @@ from onyx.scheduled_tasks.schedule import (
     validate_rrule,
 )
 from onyx.tools.models import IntegrationLinkConfiguration
+from onyx.tools.tool_implementations.question.models import ConnectTarget
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -149,7 +154,7 @@ def get_scheduled_task(
         query = query.with_for_update().execution_options(populate_existing=True)
     task = db_session.scalar(query)
     if task is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation not found")
     return task
 
 
@@ -205,8 +210,8 @@ def update_scheduled_task(
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            "This task is completed: its schedule has no more runs. "
-            "Create a new task to run it on a schedule again.",
+            "This automation is completed: its schedule has no more runs. "
+            "Create a new automation to run it on a schedule again.",
         )
 
     if name is not None:
@@ -237,26 +242,17 @@ def update_scheduled_task(
         )
 
     if integrations is not None:
-        before = _stored_links(db_session, task.id)
+        before = list_task_link_settings(db_session, task.id)
         replace_task_integrations__no_commit(
             db_session, task.user, task.id, integrations
         )
         db_session.flush()
         # A change of the integrations changes the task too, so an approval
         # of the task from before the change no longer applies.
-        if _stored_links(db_session, task.id) != before:
+        if list_task_link_settings(db_session, task.id) != before:
             task.updated_at = func.now()
     db_session.flush()
     return task
-
-
-def _stored_links(
-    db_session: Session, task_id: UUID
-) -> list[tuple[int, dict[str, Any]]]:
-    return [
-        (link.integration_id, link.action_settings)
-        for link in list_task_integration_links(db_session, task_id)
-    ]
 
 
 def soft_delete_scheduled_task(
@@ -279,7 +275,7 @@ def soft_delete_scheduled_task(
         )
     ).scalar_one_or_none()
     if task is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation not found")
     if task.deleted:
         return
     task.deleted = True
@@ -292,19 +288,23 @@ def soft_delete_scheduled_task(
     db_session.flush()
 
 
-def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> None:
+def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> bool:
     """Pause an active task that cannot run, so it stops firing. A completed
-    task stays completed."""
-    db_session.execute(
-        update(ScheduledTask)
-        .where(
-            ScheduledTask.id == task_id,
-            ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
-            ScheduledTask.deleted.is_(False),
-        )
-        .values(status=ScheduledTaskStatus.PAUSED, next_run_at=None)
-        .execution_options(synchronize_session="fetch")
+    task stays completed. Returns whether the task was paused."""
+    result = cast(
+        CursorResult[Any],
+        db_session.execute(
+            update(ScheduledTask)
+            .where(
+                ScheduledTask.id == task_id,
+                ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
+                ScheduledTask.deleted.is_(False),
+            )
+            .values(status=ScheduledTaskStatus.PAUSED, next_run_at=None)
+            .execution_options(synchronize_session="fetch")
+        ),
     )
+    return result.rowcount > 0
 
 
 def claim_due_scheduled_tasks(
@@ -342,7 +342,6 @@ def claim_due_scheduled_tasks(
         return []
     stmt = (
         select(ScheduledTask)
-        .options(selectinload(ScheduledTask.user))
         .where(
             ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
             ScheduledTask.deleted.is_(False),
@@ -441,6 +440,7 @@ def mark_run_status(
     skip_reason: ScheduledTaskSkipReason | None = None,
     error_class: ScheduledTaskErrorClass | None = None,
     error_detail: str | None = None,
+    missing_integration_ids: list[int] | None = None,
     summary: str | None = None,
     started_at: datetime | None = None,
     clear_chat_session: bool = False,
@@ -460,7 +460,11 @@ def mark_run_status(
         .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if run is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task run not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation run not found")
+    newly_failed = (
+        status == ScheduledTaskRunStatus.FAILED
+        and run.status != ScheduledTaskRunStatus.FAILED
+    )
     if status.has_results() and run.status != status:
         run.version += 1
     if (
@@ -485,6 +489,8 @@ def mark_run_status(
         run.error_class = error_class
     if error_detail is not None:
         run.error_detail = error_detail
+    if missing_integration_ids is not None:
+        run.missing_integration_ids = missing_integration_ids
     if summary is not None:
         run.summary = summary
     if started_at is not None:
@@ -492,7 +498,39 @@ def mark_run_status(
     if status.is_terminal():
         run.finished_at = datetime.now(tz=UTC)
     db_session.flush()
+    if newly_failed:
+        _pause_after_failures__no_commit(db_session, run)
     return run
+
+
+FAILED_RUNS_BEFORE_PAUSE = 5
+
+
+def _pause_after_failures__no_commit(
+    db_session: Session, run: ScheduledTaskRun
+) -> None:
+    """Pause an active task whose last ``FAILED_RUNS_BEFORE_PAUSE`` runs all
+    failed, and tell the owner. A skipped fire is not a run."""
+    task = run.task
+    if task.status != ScheduledTaskStatus.ACTIVE or task.deleted:
+        return
+    statuses = db_session.scalars(
+        select(ScheduledTaskRun.status)
+        .where(
+            ScheduledTaskRun.task_id == task.id,
+            ScheduledTaskRun.status != ScheduledTaskRunStatus.SKIPPED,
+        )
+        .order_by(desc(ScheduledTaskRun.started_at), desc(ScheduledTaskRun.id))
+        .limit(FAILED_RUNS_BEFORE_PAUSE)
+    ).all()
+    if (
+        len(statuses) == FAILED_RUNS_BEFORE_PAUSE
+        and all(status == ScheduledTaskRunStatus.FAILED for status in statuses)
+        and pause_scheduled_task__no_commit(db_session, task.id)
+    ):
+        notify_run_owner__no_commit(
+            db_session, run, NotificationType.SCHEDULED_TASK_PAUSED
+        )
 
 
 def fail_queued_run__no_commit(
@@ -534,7 +572,7 @@ def get_run(
         stmt = stmt.with_for_update().execution_options(populate_existing=True)
     run = db_session.execute(stmt).scalar_one_or_none()
     if run is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Scheduled task run not found")
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation run not found")
     return run
 
 
@@ -756,16 +794,29 @@ def missing_chat_session_ids(
 
 
 def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage | None:
-    """The response to the task prompt: the first response of the run's chat.
-    Follow-up messages of the owner come after it."""
-    return db_session.scalar(
+    """The run's latest response: the response to the task prompt, or a
+    hidden follow-up of it, such as the turn that a Connect answer on the
+    run's connect card starts. Follow-up messages of the owner come after
+    the prompt's response and are not the run's."""
+    question = aliased(ChatMessage)
+    responses = (
         select(ChatMessage)
+        .join(question, question.id == ChatMessage.parent_message_id)
         .where(
             ChatMessage.chat_session_id == chat_session_id,
             ChatMessage.message_type == MessageType.ASSISTANT,
             ChatMessage.response_status.is_not(None),
         )
-        .order_by(ChatMessage.id)
+    )
+    first = responses.with_only_columns(func.min(ChatMessage.id)).scalar_subquery()
+    return db_session.scalar(
+        responses.where(
+            or_(
+                ChatMessage.id == first,
+                question.message_type == MessageType.AGENT_RESULTS,
+            )
+        )
+        .order_by(ChatMessage.id.desc())
         .limit(1)
         # The response changes in other sessions; never decide on a stale copy.
         .execution_options(populate_existing=True)
@@ -808,13 +859,13 @@ def record_removed_task_integration__no_commit(
                     notif_type=NotificationType.SCHEDULED_TASK_INTEGRATION_REMOVED,
                     db_session=db_session,
                     title=(
-                        f'{name} was removed, so scheduled task "{task.name}" '
+                        f'{name} was removed, so automation "{task.name}" '
                         "no longer uses it"
                     ),
                     additional_data={
                         "task_id": str(task.id),
                         "integration_id": integration_id,
-                        "link": f"/app/scheduled-tasks/{task.id}",
+                        "link": f"/app/automations/{task.id}",
                     },
                     autocommit=False,
                 )
@@ -829,10 +880,12 @@ def notify_run_owner__no_commit(
 ) -> None:
     """Best effort: a notification error must not undo the status change."""
     task = run.task
-    title = f'Scheduled task "{task.name}" ' + {
+    title = f'Automation "{task.name}" ' + {
         NotificationType.SCHEDULED_TASK_FAILED: "failed",
-        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "is waiting for an integration",
-        NotificationType.SCHEDULED_TASK_PAUSED: "is paused: an integration did not work for 7 days",
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN: "needs an integration",
+        NotificationType.SCHEDULED_TASK_PAUSED: (
+            f"is paused: its last {FAILED_RUNS_BEFORE_PAUSE} runs failed"
+        ),
     }.get(notif_type, "needs approval")
     try:
         with db_session.begin_nested():
@@ -851,7 +904,7 @@ def notify_run_owner__no_commit(
                     "link": (
                         f"/app?chatId={run.chat_session_id}&scheduledTask={task.id}"
                         if run.chat_session_id
-                        else f"/app/scheduled-tasks/{task.id}"
+                        else f"/app/automations/{task.id}"
                     ),
                 },
                 autocommit=False,
@@ -874,8 +927,13 @@ def sync_chat_run__no_commit(
 ) -> ScheduledTaskRunStatus | None:
     """Give an in-flight run the status of its chat response, and notify the
     owner when it fails or waits for approval. The response is the source of
-    truth; this converges whenever and however often it runs. Returns the new
-    status, or None when nothing changed."""
+    truth; this converges whenever and however often it runs. A response
+    that ends while an app that the task needs is not connected (a needed
+    card that is open or answered Not now, and its sign-in does not work for
+    the owner: `signed_in`) fails the run, which records those integrations
+    (`missing_integration_ids`). A run stays in flight
+    while a Connect answer starts its chat's follow-up turn.
+    Returns the new status, or None when nothing changed."""
     # Lock and refresh the run first: the executor or another tick may have
     # moved it since the caller read it.
     run = get_run(db_session=db_session, run_id=run.id, for_update=True)
@@ -886,6 +944,20 @@ def sync_chat_run__no_commit(
         or response.response_status is None
     ):
         return None
+    if (
+        response.response_status.is_terminal
+        and _answered_recently(db_session, run.chat_session_id)
+        and (selected := get_selected_branch(db_session, run.chat_session_id)[0])
+        is not None
+        and selected.response_status is not None
+        and selected.response_status.is_terminal
+        and follow_up_due(db_session, selected.id)
+    ):
+        # A Connect answer starts the chat's follow-up turn under the chat's
+        # selected response, also after the owner's own turns; it becomes
+        # the run's response. A follow-up that never starts (for example
+        # over the usage limit) lets the run end after the grace.
+        return None
     failure = response.response_failure
     timed_out = failure is not None and failure.kind is RunFailureKind.DEADLINE
     status = (
@@ -893,9 +965,27 @@ def sync_chat_run__no_commit(
         if timed_out
         else _RUN_STATUS_BY_RESPONSE_STATUS[response.response_status]
     )
+    needed: list[ConnectTarget] = []
+    if status == ScheduledTaskRunStatus.SUCCEEDED and (
+        needed := [
+            target
+            for target in unmet_needs(db_session, run.chat_session_id)
+            if not signed_in(target.integration_id, run.task.user, db_session)
+        ]
+    ):
+        status = ScheduledTaskRunStatus.FAILED
+    elif (
+        status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+        and response.id
+        not in waiting_approval_reply_ids(db_session, run.chat_session_id)
+        and _answered_recently(db_session, run.chat_session_id)
+    ):
+        # Nothing waits for the owner: an answer resumed the response, and its
+        # continuation has not started yet. A continuation that never starts
+        # (for example over the usage limit) parks the run after the grace, so
+        # the next fire and the approval expiry still end it.
+        return None
     if status == run.status:
-        if status == ScheduledTaskRunStatus.AWAITING_APPROVAL:
-            _follow_wait_notice__no_commit(db_session, run)
         return None
     mark_run_status(
         db_session=db_session,
@@ -907,7 +997,9 @@ def sync_chat_run__no_commit(
             else None
         ),
         error_class=(
-            ScheduledTaskErrorClass.TIMEOUT
+            ScheduledTaskErrorClass.NEEDS_INTEGRATION
+            if needed
+            else ScheduledTaskErrorClass.TIMEOUT
             if timed_out
             else ScheduledTaskErrorClass.AGENT_EXCEPTION
             if status == ScheduledTaskRunStatus.FAILED
@@ -915,92 +1007,116 @@ def sync_chat_run__no_commit(
             if status == ScheduledTaskRunStatus.CANCELLED
             else None
         ),
+        missing_integration_ids=[
+            target.integration_id
+            for target in needed
+            if target.integration_id is not None
+        ]
+        if needed
+        else None,
         error_detail=(
-            failure.message[:ERROR_DETAIL_MAX_CHARS]
+            ", ".join(dict.fromkeys(target.name for target in needed))
+            if needed
+            else failure.message[:ERROR_DETAIL_MAX_CHARS]
             if failure is not None and status == ScheduledTaskRunStatus.FAILED
             else None
         ),
     )
-    if notif_type := _NOTIFICATION_BY_RUN_STATUS.get(status):
-        if status == ScheduledTaskRunStatus.AWAITING_APPROVAL:
-            notif_type = _wait_notice(db_session, run)
+    if notif_type := (
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+        if needed
+        else _NOTIFICATION_BY_RUN_STATUS.get(status)
+    ):
         notify_run_owner__no_commit(db_session, run, notif_type)
     return status
 
 
-def _wait_notice(db_session: Session, run: ScheduledTaskRun) -> NotificationType:
-    """The notification of what the waiting run waits for now."""
-    if run.chat_session_id in connect_wait_chat_ids(
-        db_session, [run.chat_session_id] if run.chat_session_id else []
-    ):
-        return NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
-    return NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL
+ANSWER_RESUME_GRACE = timedelta(minutes=2)
 
 
-def _follow_wait_notice__no_commit(db_session: Session, run: ScheduledTaskRun) -> None:
-    """A run can move from an approval wait to a connect wait, or back, with
-    no sync in between, so its status stays the same. Its open notification
-    then names the other wait, or the owner dismissed it; send the current
-    one."""
-    current = _wait_notice(db_session, run)
-    stale = (
-        NotificationType.SCHEDULED_TASK_AWAITING_APPROVAL
-        if current is NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
-        else NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN
+def _answered_recently(db_session: Session, chat_session_id: UUID) -> bool:
+    """Whether the owner answered a request of the chat within the grace."""
+    answered_at = db_session.scalar(
+        select(
+            func.greatest(
+                select(func.max(ApprovalRequest.decided_at))
+                .where(ApprovalRequest.chat_session_id == chat_session_id)
+                .scalar_subquery(),
+                select(func.max(QuestionRequest.resolved_at))
+                .where(QuestionRequest.chat_session_id == chat_session_id)
+                .scalar_subquery(),
+            )
+        )
+    )
+    return answered_at is not None and answered_at > (
+        datetime.now(tz=UTC) - ANSWER_RESUME_GRACE
     )
 
-    def notice_exists(notif_type: NotificationType, *, open_only: bool) -> bool:
-        conditions = [
-            Notification.notif_type == notif_type,
-            Notification.additional_data["run_id"].astext == str(run.id),
-        ]
-        if open_only:
-            conditions.append(Notification.dismissed.is_(False))
-        return bool(db_session.scalar(select(exists().where(*conditions))))
 
-    # The wait changed when the run has no notice of it yet, or still shows
-    # the other one. A notice of the current wait that the owner dismissed
-    # stays dismissed.
-    if notice_exists(current, open_only=False) and not notice_exists(
-        stale, open_only=True
-    ):
-        return
-    dismiss_notifications_by_data_value(stale, "run_id", str(run.id), db_session)
-    notify_run_owner__no_commit(db_session, run, current)
+def resume_needs_integration_run__no_commit(
+    db_session: Session, chat_session_id: UUID, owner: User
+) -> None:
+    """A Connect answer in its chat puts a run that failed as needing an
+    integration in flight once each integration that it recorded works for
+    the owner (`signed_in`); the connection starts the run chat's follow-up turn,
+    and the record clears. A run of an earlier version, which recorded none,
+    resumes on any Connect answer.
 
-
-def connect_wait_chat_ids(
-    db_session: Session, chat_session_ids: Collection[UUID]
-) -> set[UUID]:
-    """The chats of ``chat_session_ids`` whose response waits for the user to
-    connect an integration."""
-    return set(connect_wait_targets(db_session, chat_session_ids))
-
-
-def connect_wait_targets(
-    db_session: Session, chat_session_ids: Collection[UUID]
-) -> dict[UUID, set[int]]:
-    """The integrations that each chat of ``chat_session_ids`` waits for the
-    user to connect, for the chats that wait on one."""
-    if not chat_session_ids:
-        return {}
-    targets: dict[UUID, set[int]] = {}
-    for chat_session_id, questions in db_session.execute(
-        select(QuestionRequest.chat_session_id, QuestionRequest.questions).where(
-            QuestionRequest.chat_session_id.in_(chat_session_ids),
-            QuestionRequest.outcome.is_(None),
-            # Only a connect request has a connect target; the model's own
-            # questions can use any id.
-            QuestionRequest.questions.contains([{"connect": {}}]),
+    Raises OnyxError(INVALID_INPUT) while another run of the task is in
+    flight: the card shows the message and stays open. A 409 would close it."""
+    # Lock the run whatever its status: a sync that holds it can be about to
+    # fail it on this card. Then lock the task, as the sync does when it
+    # pauses one, so that run-now cannot start a second run meanwhile.
+    run = db_session.scalar(
+        select(ScheduledTaskRun)
+        .where(ScheduledTaskRun.chat_session_id == chat_session_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if (
+        run is None
+        or run.status != ScheduledTaskRunStatus.FAILED
+        or run.error_class != ScheduledTaskErrorClass.NEEDS_INTEGRATION
+        or (
+            run.missing_integration_ids is not None
+            and not all(
+                signed_in(integration_id, owner, db_session)
+                for integration_id in run.missing_integration_ids
+            )
         )
     ):
-        for question in questions:
-            connect = question.get("connect")
-            if isinstance(connect, dict) and isinstance(
-                integration_id := connect.get("integration_id"), int
-            ):
-                targets.setdefault(chat_session_id, set()).add(integration_id)
-    return targets
+        return
+    db_session.execute(
+        select(ScheduledTask.id)
+        .where(ScheduledTask.id == run.task_id)
+        .with_for_update()
+    )
+    if db_session.scalar(
+        select(
+            exists().where(
+                ScheduledTaskRun.task_id == run.task_id,
+                ScheduledTaskRun.status.in_(
+                    (ScheduledTaskRunStatus.QUEUED, *_CHAT_IN_FLIGHT)
+                ),
+            )
+        )
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Another run of this automation is in progress. Try again when it ends.",
+        )
+    run.status = ScheduledTaskRunStatus.RUNNING
+    run.finished_at = None
+    run.error_class = None
+    run.error_detail = None
+    run.missing_integration_ids = None
+    dismiss_notifications_by_data_value(
+        NotificationType.SCHEDULED_TASK_NEEDS_SIGN_IN,
+        "run_id",
+        str(run.id),
+        db_session,
+    )
+    db_session.flush()
 
 
 def get_run_of_chat_session(

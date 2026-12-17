@@ -1,7 +1,7 @@
 """Tools that list the user's skills and read their instructions. Each call
 reads the user's current skills, as Codex reads the current files."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Final, NamedTuple
 
 from pydantic import BaseModel, Field
@@ -12,10 +12,16 @@ from onyx.db.models import User
 from onyx.db.skill import find_chat_skill, list_chat_skills
 from onyx.integrations.plugin_needs import unavailable_need_names
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.llm.models import SystemMessage, ToolDefinition, ToolResult
+from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.skill_prompts import SKILLS_UNAVAILABLE_INTEGRATIONS_LINE
-from onyx.skills.chat import render_skills_catalog, truncate_catalog_description
+from onyx.skills.built_in import skills_for_tools
+from onyx.skills.chat import (
+    record_skill_use,
+    render_skills_catalog,
+    truncate_catalog_description,
+)
 from onyx.skills.content import read_chat_skills_md
+from onyx.skills.models import ChatSkill, SkillsCatalog, SkillsCatalogEntry
 from onyx.tools.constants import (
     SKILL_TOOL_NAME,
     SKILLS_LIST_TOOL_NAME,
@@ -77,14 +83,20 @@ class SkillReadShape(NamedTuple):
 
     name: str
     arguments: type[ToolArguments[SkillReadRequest]]
+    # The family whose chats list the skills: a built-in can be for one
+    # family only (BuiltInSkillDefinition.tool_family).
+    family: ToolFamily
 
 
 SKILL_READ_SHAPES: Mapping[ToolFamily, SkillReadShape] = {
-    ToolFamily.OPENAI: SkillReadShape(SKILLS_READ_TOOL_NAME, SkillsReadArguments),
-    ToolFamily.CLAUDE: SkillReadShape(SKILL_TOOL_NAME, SkillArguments),
+    ToolFamily.OPENAI: SkillReadShape(
+        SKILLS_READ_TOOL_NAME, SkillsReadArguments, ToolFamily.OPENAI
+    ),
+    ToolFamily.CLAUDE: SkillReadShape(
+        SKILL_TOOL_NAME, SkillArguments, ToolFamily.CLAUDE
+    ),
 }
 SKILLS_READ_TOOL_NAMES = frozenset(shape.name for shape in SKILL_READ_SHAPES.values())
-SKILL_TOOL_NAMES = SKILLS_READ_TOOL_NAMES | {SKILLS_LIST_TOOL_NAME}
 
 
 class _SkillTool(Tool):
@@ -96,11 +108,19 @@ class _SkillTool(Tool):
     arguments: type[BaseModel]
 
     def __init__(
-        self, user: User, read_shape: SkillReadShape, *, with_sandbox: bool
+        self,
+        user: User,
+        read_shape: SkillReadShape,
+        *,
+        with_sandbox: bool,
+        tool_names: Collection[str] = (),
     ) -> None:
+        """`tool_names`: the names of the agent's tools, which decide the
+        built-ins that the tools give (`skills_for_tools`)."""
         self.user = user
         self.with_sandbox = with_sandbox
         self.read_shape = read_shape
+        self.tool_names = tool_names
 
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
@@ -127,9 +147,12 @@ class SkillsListTool(_SkillTool):
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         request = parse_tool_arguments(SkillsListArguments, invocation.arguments)
         with get_session_with_current_tenant() as db_session:
-            skills = list_chat_skills(
-                db_session, self.user, with_sandbox=self.with_sandbox
+            skills = skills_for_tools(
+                list_chat_skills(db_session, self.user, with_sandbox=self.with_sandbox),
+                self.tool_names,
             )
+        if not skills:
+            return ToolResult(content="The user has no skills yet.")
         page = skills[request.offset : request.offset + SKILLS_PER_PAGE]
         lines = [
             f"- {skill.name}: {truncate_catalog_description(skill.description)}"
@@ -155,9 +178,16 @@ class SkillsReadTool(_SkillTool):
     )
 
     def __init__(
-        self, user: User, read_shape: SkillReadShape, *, with_sandbox: bool
+        self,
+        user: User,
+        read_shape: SkillReadShape,
+        *,
+        with_sandbox: bool,
+        tool_names: Collection[str] = (),
     ) -> None:
-        super().__init__(user, read_shape, with_sandbox=with_sandbox)
+        super().__init__(
+            user, read_shape, with_sandbox=with_sandbox, tool_names=tool_names
+        )
         self.arguments = read_shape.arguments
 
     @property
@@ -172,7 +202,7 @@ class SkillsReadTool(_SkillTool):
             skill = find_chat_skill(
                 request.name, db_session, self.user, with_sandbox=self.with_sandbox
             )
-            if skill is None:
+            if skill is None or not skills_for_tools([skill], self.tool_names):
                 raise ToolCallException(
                     message=f"Unknown skill: {request.name}",
                     llm_facing_message=(
@@ -191,6 +221,7 @@ class SkillsReadTool(_SkillTool):
                     f"The SKILL.md of skill '{request.name}' cannot be read now."
                 ),
             )
+        record_skill_use(self.user.id, skill)
         end = min(request.start_char + SKILL_READ_MAX_CHARS, len(skill_md))
         content = skill_md[request.start_char : end]
         if end < len(skill_md):
@@ -201,35 +232,48 @@ class SkillsReadTool(_SkillTool):
         return ToolResult(content=content)
 
 
-def skills_catalog_message(
+def skills_catalog(
     tools: Sequence[Tool],
+    skills: Sequence[ChatSkill],
     context_window_tokens: int,
     called_name: Callable[[str], str] = str,
-) -> SystemMessage | None:
-    """The catalog of the user's current skills, for the prompt of an agent
-    that has `skills_list`, naming the skill tools by `called_name`. Chat,
-    Deep Research and research agents each build it once, when the agent is
-    built, so the prompt stays the same for the agent's steps."""
+) -> SkillsCatalog | None:
+    """The catalog of `skills`, the user's skills that the turn loaded, for
+    the prompt of an agent that has `skills_list`, naming the skill tools by
+    `called_name`. It lists the skills that an agent with `tools` can use
+    (`skills_for_tools`). Each chat agent builds it once, when the agent is
+    built; the chat context snapshot (chat/context_snapshot.py) keeps the
+    prompt's catalog the same while a cached prompt can be reused."""
     list_tool = next((tool for tool in tools if isinstance(tool, SkillsListTool)), None)
     if list_tool is None:
         return None
+    skills = skills_for_tools(skills, {tool.name for tool in tools})
+    text = render_skills_catalog(
+        skills,
+        context_window_tokens,
+        read_tool_name=list_tool.read_shape.name,
+        called_name=called_name,
+    )
+    if text is None:
+        return None
     with get_session_with_current_tenant() as db_session:
-        skills = list_chat_skills(
-            db_session, list_tool.user, with_sandbox=list_tool.with_sandbox
-        )
-        catalog = render_skills_catalog(
-            skills,
-            context_window_tokens,
-            read_tool_name=list_tool.read_shape.name,
-            called_name=called_name,
-        )
-        if catalog is None:
-            return None
         unavailable = unavailable_need_names(
             list_tool.user, {skill.version_id for skill in skills}, db_session
         )
     if unavailable:
-        catalog += "\n" + SKILLS_UNAVAILABLE_INTEGRATIONS_LINE.format(
+        text += "\n" + SKILLS_UNAVAILABLE_INTEGRATIONS_LINE.format(
             names=", ".join(unavailable)
         )
-    return SystemMessage(content=catalog)
+    return SkillsCatalog(
+        text=text,
+        skills=tuple(
+            SkillsCatalogEntry(
+                name=skill.name,
+                description=truncate_catalog_description(
+                    skill.short_description or skill.description
+                ),
+            )
+            for skill in skills
+        ),
+        unavailable_integrations=tuple(unavailable),
+    )

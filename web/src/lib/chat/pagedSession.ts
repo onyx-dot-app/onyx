@@ -8,7 +8,10 @@ import {
   startChatLoad,
 } from "@/lib/chat/publishedFiles";
 import { fetchSettledChatSession } from "@/lib/chat/sessionReadiness";
-import { readWaitingToolRequests } from "@/lib/chat/toolApprovals";
+import {
+  NO_LOCAL_DECISIONS,
+  readWaitingToolRequests,
+} from "@/lib/chat/toolApprovals";
 import type { ChatHistoryPage } from "@/lib/chat/types";
 
 /**
@@ -28,7 +31,7 @@ export function mergeLatestChatPage(
   if (
     first?.parentNodeId == null ||
     !localChain.some((message) => message.messageId === first.parentNodeId) ||
-    readWaitingToolRequests(local).some(
+    readWaitingToolRequests(local, NO_LOCAL_DECISIONS).some(
       ({ response }) =>
         response.messageId != null && !saved.has(response.messageId)
     )
@@ -215,11 +218,8 @@ export async function reloadLatestChatPage(sessionId: string): Promise<void> {
       return;
     }
 
-    store.updateSessionMessageTree(
-      sessionId,
-      processRawChatHistory(page.messages, page.packets)
-    );
     store.applyLoadedSession(sessionId, page, chatLoad, {
+      messageTree: processRawChatHistory(page.messages, page.packets),
       hasOlderMessages: page.has_older_messages ?? false,
     });
   } catch (error) {

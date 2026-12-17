@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,7 +157,9 @@ func runDBRestore(input string, opts *DBRestoreOptions) error {
 
 	log.Infof("Restoring database '%s' from: %s", config.Database, inputPath)
 
-	containerTmpFile := "/tmp/onyx_restore_tmp"
+	// Own-data stacks share one container, and a project lock serializes
+	// only the commands of one database.
+	containerTmpFile := "/tmp/onyx_restore_" + url.PathEscape(config.Database)
 	defer func() { _ = docker.Exec(container, "rm", "-f", containerTmpFile) }()
 	if err := docker.CopyToContainer(container, inputPath, containerTmpFile); err != nil {
 		return fatalErrorf("Failed to copy file to container: %w", err)

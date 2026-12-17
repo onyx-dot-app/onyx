@@ -27,6 +27,7 @@ from onyx.chat.response import response_record
 from onyx.configs.constants import DocumentSource, MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc, SearchDocsResponse
 from onyx.db.chat import translate_db_search_doc_to_saved_search_doc
+from onyx.db.enums import IntegrationKind
 from onyx.db.models import ChatMessage, StoredToolResult, Tool, ToolCall
 from onyx.db.models import SearchDoc as DbSearchDoc
 from onyx.llm.models import AssistantMessage, ToolResultMessage
@@ -54,6 +55,7 @@ from onyx.tools.models import (
     ChatFile,
     CustomToolCallSummary,
     CustomToolUserFileSnapshot,
+    MemoryStepCommand,
     ToolExecutionError,
 )
 from onyx.tools.tool_implementations.images.image_generation_tool import (
@@ -174,7 +176,10 @@ def test_custom_result_file_type_survives_storage(
         tool_name=call.name,
         content="model output",
         details=CustomToolCallSummary(
-            tool_name=call.name, response_type=response_type, tool_result=payload
+            tool_name=call.name,
+            integration_kind=IntegrationKind.MCP,
+            response_type=response_type,
+            tool_result=payload,
         ),
     )
     stored = StoredToolResult.model_validate_json(result.model_dump_json())
@@ -621,4 +626,87 @@ def test_a_saved_call_of_the_earlier_memory_tool_replays_as_a_memory_step() -> N
     renderer = ToolRenderer(call, Placement(turn_index=0))
     objects = [packet.obj for packet in renderer.start() + renderer.complete(stored)]
     assert objects[0] == MemoryToolStart(command="append", path="MEMORY.md")
-    assert MemoryToolDelta(command="append", path="MEMORY.md") in objects
+    assert MemoryToolDelta(command="append", path="MEMORY.md", changed=True) in objects
+
+
+@pytest.mark.parametrize(
+    "name, arguments, details, step",
+    [
+        # The single `memory` tool, OpenAI shape, saved with the file hash.
+        (
+            "memory",
+            {"command": "str_replace", "path": "MEMORY.md", "old_str": "- a"},
+            {
+                "type": "memory_file_result",
+                "command": "str_replace",
+                "path": "MEMORY.md",
+                "hash": "0" * 64,
+            },
+            ("str_replace", "MEMORY.md"),
+        ),
+        # The single `memory` tool, Claude shape, with /memories paths.
+        (
+            "memory",
+            {"command": "view", "path": "/memories"},
+            {"type": "memory_file_result", "command": "view", "path": None},
+            ("view", None),
+        ),
+        (
+            "memory",
+            {
+                "command": "rename",
+                "old_path": "/memories/a.md",
+                "new_path": "/memories/b.md",
+            },
+            {"type": "memory_file_result", "command": "rename", "path": "b.md"},
+            ("rename", "b.md"),
+        ),
+        (
+            "memory_write",
+            {"path": "/projects/a.md", "content": "- a", "if_version": "new"},
+            {"type": "memory_file_result", "command": "write", "path": "projects/a.md"},
+            ("write", "projects/a.md"),
+        ),
+        (
+            "memory_read",
+            {"path": ["MEMORY.md", "a.md"]},
+            {"type": "memory_file_result", "command": "read", "path": None},
+            ("read", None),
+        ),
+        (
+            "memory_delete",
+            {"path": "a.md", "if_version": "0123456789ab"},
+            {"type": "memory_file_result", "command": "delete", "path": "a.md"},
+            ("delete", "a.md"),
+        ),
+        (
+            "bio",
+            {"new_information": "The user keeps bees"},
+            {"type": "memory_file_result", "command": "remember", "path": "MEMORY.md"},
+            ("remember", None),
+        ),
+    ],
+)
+def test_saved_memory_calls_replay_as_memory_steps(
+    name: str,
+    arguments: dict[str, JsonValue],
+    details: dict[str, JsonValue],
+    step: tuple[MemoryStepCommand, str | None],
+) -> None:
+    """Each memory function's saved call, and both shapes of the single
+    `memory` tool that saved chats hold, replay as a memory step with the
+    change it made."""
+    call = ModelToolCall(id="call", name=name, arguments=arguments)
+    stored = StoredToolResult.model_validate(
+        {"tool_call_id": "call", "tool_name": name, "content": "", "details": details}
+    )
+    renderer = ToolRenderer(call, Placement(turn_index=0))
+    objects = [packet.obj for packet in renderer.start() + renderer.complete(stored)]
+    command, path = step
+    assert objects[0] == MemoryToolStart(command=command, path=path)
+    assert (
+        MemoryToolDelta.model_validate(
+            {"command": details["command"], "path": details["path"]}
+        )
+        in objects
+    )

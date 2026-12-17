@@ -5,6 +5,7 @@
  * individual tests remain declarative.
  */
 
+import { onScreen } from "@tests/e2e/utils/locators";
 import {
   type Download,
   type Page,
@@ -50,9 +51,9 @@ export class ChatPage {
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
   readonly agentResultsFollowUps: Locator;
-  /** The chat's activity card, which opens when agents start. */
+  /** The chat's activity menu, which opens when agents start. */
   readonly activityPanel: Locator;
-  /** One Stop button per live agent in the activity card. */
+  /** One Stop button per live agent in the activity menu. */
   readonly stopAgentButtons: Locator;
   /** One row per message; far from the viewport, an empty placeholder. */
   readonly messageRows: Locator;
@@ -93,7 +94,7 @@ export class ChatPage {
     this.agentResultsFollowUps = this.scrollContainer.locator(
       "[data-agent-results]"
     );
-    this.activityPanel = page.getByRole("region", { name: "Activity" });
+    this.activityPanel = page.getByRole("menu", { name: "Activity" });
     this.stopAgentButtons = this.activityPanel.getByRole("button", {
       name: /^Stop /,
     });
@@ -101,7 +102,9 @@ export class ChatPage {
     this.scrollToBottomButton = page.getByRole("button", {
       name: "Scroll to bottom",
     });
-    this.usageLimitBanner = page.getByText(/you've reached the usage budget/i);
+    this.usageLimitBanner = onScreen(
+      page.getByText(/you've reached the usage budget/i)
+    );
     this.errorBanners = page.getByTestId("chat-error-banner");
     this.editMessageBanner = page.getByTestId("edit-message-banner");
     this.rightPanelToggle = page.getByRole("button", {
@@ -129,7 +132,7 @@ export class ChatPage {
       '[data-interactive-state="empty"]'
     );
     this.shareMenuButton = page.getByTestId("share-chat-button");
-    this.shareMenu = page.getByRole("menu", { name: "Share or export" });
+    this.shareMenu = page.getByRole("menu", { name: "Share or Export" });
     this.shareDialog = new ShareChatDialog(page);
   }
 
@@ -305,7 +308,7 @@ export class ChatPage {
   /** Opens an answer's sources in the right panel from its toolbar. */
   async openSources(index = 0): Promise<void> {
     await this.aiMessage(index)
-      .getByTestId("AgentMessage/toolbar")
+      .getByTestId("AgentMessage/footer")
       .getByRole("button", { name: "Sources" })
       .click();
   }
@@ -651,6 +654,26 @@ export class ChatPage {
     if (skills) await this.waitForChatSkills();
   }
 
+  async goBackToSession(sessionId: string): Promise<void> {
+    await this.page.goBack();
+    await this.page.waitForURL(
+      (url) => url.searchParams.get("chatId") === sessionId
+    );
+  }
+
+  /** Shares the open chat with the organization and opens its shared view,
+   *  where the viewer only reads the chat. */
+  async openSharedView(): Promise<void> {
+    const sessionId = new URL(this.page.url()).searchParams.get("chatId");
+    if (!sessionId) throw new Error("No chat is open");
+    const shared = await this.page.request.patch(
+      `/api/chat/chat-session/${sessionId}`,
+      { data: { sharing_status: "public" } }
+    );
+    expect(shared.ok()).toBe(true);
+    await this.page.goto(`/app?sharedChatId=${sessionId}`);
+  }
+
   /** Opens a new chat with an agent and waits until the chat uses it. A
    * message sent sooner goes to the default agent. */
   async gotoAgent(agentId: number, name: string): Promise<void> {
@@ -662,7 +685,55 @@ export class ChatPage {
 
   /** With `skills`, also waits until the composer has the user's chat
    * skills, so that `/` opens the picker at once. */
-  /** Stops one live agent, by its name, from the activity card. */
+  private get activityButton(): Locator {
+    return this.page.getByRole("button", { name: "Activity", exact: true });
+  }
+
+  /** Opens the activity menu when its button shows and it is closed. The
+   * menu also opens by itself, so a caller retries around this. */
+  private async showActivityMenu(): Promise<void> {
+    if (
+      (await this.activityButton.isVisible()) &&
+      !(await this.activityPanel.isVisible())
+    )
+      await this.activityButton.click();
+  }
+
+  /** Closes the activity menu. Open, it covers the top messages of the
+   * chat, and their buttons take no click. */
+  async hideActivityMenu(): Promise<void> {
+    await expect(async () => {
+      if (await this.activityPanel.isVisible())
+        await this.activityButton.click();
+      await expect(this.activityPanel).toBeHidden({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The activity menu lists a live agent. A press outside closes the
+   * menu, so this opens it first. */
+  async expectLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      await expect(this.stopAgentButtons.first()).toBeVisible({
+        timeout: 2000,
+      });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The chat has no live agent. A closed menu shows no agent at all, so
+   * this reads the open menu, or a chat with no Activity button. */
+  async expectNoLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      // The menu can open by itself just before the click, which then
+      // closes it.
+      if (await this.activityButton.isVisible())
+        await expect(this.activityPanel).toBeVisible({ timeout: 2000 });
+      await expect(this.stopAgentButtons).toHaveCount(0, { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** Stops one live agent, by its name, from the activity menu. */
   async stopAgent(name: string): Promise<void> {
     await this.activityPanel.getByText(name, { exact: true }).hover();
     await this.activityPanel
@@ -979,7 +1050,7 @@ export class ChatPage {
     await expect(failedRow).toContainText(partialText);
     await expect(failedRow.getByTestId("chat-error-banner")).toBeVisible();
     await expect(
-      failedRow.getByRole("button", { name: "Regenerate", exact: true })
+      failedRow.getByRole("button", { name: "Retry", exact: true })
     ).toHaveCount(canRegenerate ? 1 : 0);
   }
 
@@ -1090,7 +1161,9 @@ export class ChatPage {
 
   async openShareModal(): Promise<void> {
     await this.openShareMenu();
-    await this.shareMenu.getByRole("menuitem", { name: "Share…" }).click();
+    await this.shareMenu
+      .getByRole("menuitem", { name: "Share", exact: true })
+      .click();
     await expect(this.shareDialog.dialog).toBeVisible();
   }
 
@@ -1219,7 +1292,10 @@ export class ChatPage {
   }
 
   async selectPreviousHumanMessage(index = 0): Promise<void> {
-    await this.humanMessage(index)
+    // The message's actions show, and take clicks, only while it is hovered.
+    const message = this.humanMessage(index);
+    await message.hover();
+    await message
       .getByTestId("MessageSwitcher/container")
       .getByRole("button")
       .first()
@@ -1299,6 +1375,6 @@ export class ChatPage {
 
   async expectAccountUsageLimit(): Promise<void> {
     await expect(this.usageLimitBanner).toBeVisible();
-    await expect(this.page.getByText(/your account/i)).toBeVisible();
+    await expect(onScreen(this.page.getByText(/your account/i))).toBeVisible();
   }
 }

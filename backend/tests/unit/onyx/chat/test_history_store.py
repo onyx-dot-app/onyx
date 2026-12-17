@@ -82,6 +82,7 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
     """An agent at the nesting limit keeps every agent tool except spawn_agent."""
     setup = Mock(spec=ChatTurnSetup)
     setup.new_msg_req = Mock(deep_research=True, include_citations=True, timezone="UTC")
+    setup.chat_session_id = None
     setup.custom_agent_prompt = None
     setup.session_files_prompt = None
     setup.extracted_context_files = ExtractedContextFiles(
@@ -98,7 +99,8 @@ def test_research_request_restores_a_chat_child_without_a_live_chat_root(
     setup.user_identity = LLMUserIdentity()
     setup.chat_files_for_tools = []
     setup.reasoning_effort = ReasoningEffort.AUTO
-    setup.has_chat_skills = False
+    setup.chat_skills = []
+    setup.agent_definitions = ()
     setup.all_injected_file_metadata = {}
     setup.incognito_record_mode = None
     configuration = ChatConfiguration(kind="chat")

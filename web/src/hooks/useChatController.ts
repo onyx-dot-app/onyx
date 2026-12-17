@@ -115,8 +115,6 @@ const SYSTEM_MESSAGE_ID = -3;
 export interface OnSubmitProps extends ComposedMessage {
   currentMessageFiles: ProjectFile[];
 
-  deepResearch: boolean;
-
   messageIdToResend?: number;
   queryOverride?: string;
   isSeededChat?: boolean;
@@ -125,6 +123,12 @@ export interface OnSubmitProps extends ComposedMessage {
   additionalContext?: string;
   /** When 2+ models, triggers multi-model parallel generation via backend. */
   selectedModels?: SelectedModel[];
+  /**
+   * Text from outside the composer, such as a visual's message: the send
+   * leaves the composer as it is, and a send that fails before it starts
+   * gives the text back here instead of to the composer.
+   */
+  returnTo?: (unsent: UnsentMessage) => void;
 }
 
 interface RegenerationRequest {
@@ -248,29 +252,8 @@ export default function useChatController({
     }
   };
 
-  const updateStatesWithNewSessionId = (
-    newSessionId: string,
-    incognito = false,
-    select = true
-  ) => {
-    const existingSession = sessions.get(newSessionId);
-    if (!existingSession) {
-      // Pinned here so vote suppression holds even before any backend
-      // session fetch stores the flag.
-      createSession(newSessionId, { incognito });
-    }
-
-    if (select) setCurrentSession(newSessionId);
-  };
-
   const handleNewSessionNavigation = (chatSessionId: string) => {
-    const newUrl = buildChatUrl(
-      searchParams,
-      chatSessionId,
-      null,
-      false,
-      true // skipReload
-    );
+    const newUrl = buildChatUrl(searchParams, chatSessionId, null);
 
     // Navigate immediately if still on chat page
     // For NRF pages (/chat/nrf, /chat/nrf/side-panel), don't navigate immediately
@@ -360,7 +343,6 @@ export default function useChatController({
     async ({
       message,
       currentMessageFiles,
-      deepResearch,
       mentions,
       messageIdToResend,
       queryOverride,
@@ -368,13 +350,18 @@ export default function useChatController({
       regenerationRequest,
       additionalContext,
       selectedModels,
+      returnTo,
     }: OnSubmitProps) => {
       const submissionStore = useChatSessionStore.getState();
       if (
         (submissionStore.sessions.get(getCurrentSessionId())?.chatState ??
           "input") !== "input"
-      )
+      ) {
+        // A busy chat sends nothing; text from outside the composer goes
+        // back to its sender.
+        returnTo?.({ message, mentions, files: currentMessageFiles });
         return;
+      }
       const newSessionAtSubmit = getNewSessionNavigation();
       const stillOnComposer = () =>
         getNewSessionNavigation() === newSessionAtSubmit;
@@ -394,7 +381,7 @@ export default function useChatController({
         };
         if (messageIdToResend !== undefined && !regenerationRequest)
           unsent.messageIdToResend = messageIdToResend;
-        restoreInputBar(unsent);
+        (returnTo ?? restoreInputBar)(unsent);
       };
       const isMultiModel =
         !regenerationRequest && (selectedModels?.length ?? 0) >= 2;
@@ -565,23 +552,24 @@ export default function useChatController({
         )
       );
 
-      updateStatesWithNewSessionId(
-        currChatSessionId,
-        incognito,
-        stillOnComposer()
-      );
-
-      // Navigate immediately for new sessions (before streaming starts)
-      if (isNewSession && stillOnComposer()) {
-        handleNewSessionNavigation(currChatSessionId);
+      // Publish the first send as a live session before the URL or the
+      // composer can observe it. There is no earlier history to load.
+      if (isNewSession) {
+        createSession(currChatSessionId, {
+          incognito,
+          isLoaded: true,
+          abortController: controller,
+          chatState: "loading",
+        });
+      } else if (submissionSessionId !== currChatSessionId) {
+        setAbortController(currChatSessionId, controller);
       }
+      if (stillOnComposer()) setCurrentSession(currChatSessionId);
 
       const shouldAutoNameChatSessionAfterResponse =
         !searchParamBasedChatSessionName &&
         !hadAnyUserMessagesBeforeSubmit &&
         !sessions.get(currChatSessionId)?.description;
-
-      setAbortController(currChatSessionId, controller);
 
       const messageToResend =
         messageIdToResend === undefined
@@ -630,7 +618,7 @@ export default function useChatController({
           originalFiles.get(file.id) ?? projectsFileToFileDescriptor(file)
       );
 
-      updateChatStateAction(frozenSessionId, "loading");
+      if (!isNewSession) updateChatStateAction(frozenSessionId, "loading");
 
       const currMessageHistory =
         messageToResendIndex !== null
@@ -783,7 +771,10 @@ export default function useChatController({
         completeMessageTreeOverride: currentMessageTreeLocal,
         chatSessionId: frozenSessionId,
       });
-      if (stillOnComposer() && !messageToResend) resetInputBar();
+      if (isNewSession && stillOnComposer()) {
+        handleNewSessionNavigation(currChatSessionId);
+      }
+      if (stillOnComposer() && !messageToResend && !returnTo) resetInputBar();
       // The server saved nothing for this turn: drop its nodes, restore the
       // links of the node they hung from, and give the text back for a retry.
       // Other live changes, such as a preference pick, stay.
@@ -1083,14 +1074,12 @@ export default function useChatController({
           }
         }
 
-        const effectivePreference = deepResearch
-          ? null
-          : effectiveChatPreference({
-              requestedToolId: toolConfiguration.preferredToolId,
-              requestedAction: toolConfiguration.preferredAction,
-              agent: activeAgent,
-              isIntegrationEnabled: toolConfiguration.isIntegrationEnabled,
-            });
+        const effectivePreference = effectiveChatPreference({
+          requestedToolId: toolConfiguration.preferredToolId,
+          requestedAction: toolConfiguration.preferredAction,
+          agent: activeAgent,
+          isIntegrationEnabled: toolConfiguration.isIntegrationEnabled,
+        });
 
         const { isExtension, context: extensionContext } =
           getExtensionContext();
@@ -1155,7 +1144,6 @@ export default function useChatController({
           temperature: llmManager.hasTemperatureOverride
             ? llmManager.temperature
             : undefined,
-          deepResearch,
           origin: messageOrigin,
           additionalContext,
           chromeContext: sentChromeContext,
@@ -1218,6 +1206,11 @@ export default function useChatController({
             }
 
             if ((packet as MessageResponseIDInfo).user_message_id) {
+              // The server saved the follow-up, which moves its chat to the
+              // top of the sidebar. A new chat refreshes on navigation.
+              if (!isNewSession && newUserMessageId === null) {
+                void refreshChatSessions();
+              }
               newUserMessageId = (packet as MessageResponseIDInfo)
                 .user_message_id;
               // SAFETY: only ID info lines carry user_message_id.
@@ -1230,7 +1223,6 @@ export default function useChatController({
                   extension_context: extensionContext,
                   assistant_id: activeAgent?.id,
                   has_files: effectiveFileDescriptors.length > 0,
-                  deep_research: deepResearch,
                 });
               }
             }

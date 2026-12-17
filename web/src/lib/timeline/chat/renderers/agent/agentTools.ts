@@ -42,6 +42,7 @@ const AGENT_TOOLS: ReadonlyMap<string, AgentTool> = new Map([
     { action: "interrupt", nameArg: "target", messageArg: null },
   ],
   ["wait_agent", { action: "wait", nameArg: null, messageArg: null }],
+  ["wait_agents", { action: "wait", nameArg: null, messageArg: null }],
 ]);
 
 function agentTool(packets: readonly Packet[]): AgentTool | undefined {

@@ -4,6 +4,7 @@
 
 import * as yup from "yup";
 import { FetchError } from "@/lib/fetcher";
+import type { OAuthTokenEndpointAuthMethod } from "@/lib/integrations/types";
 import type { MCPProbeProgress } from "@/lib/mcp/types";
 import {
   MCPOAuthDiscovery,
@@ -59,8 +60,14 @@ function parseProbeResult(value: unknown): MCPSetupProbeResult {
               supports_client_metadata: yup.boolean().nullable().defined(),
               authorization_endpoint: yup.string().nullable().defined(),
               token_endpoint: yup.string().nullable().defined(),
+              token_endpoint_auth_method: yup
+                .mixed<OAuthTokenEndpointAuthMethod>()
+                .oneOf(["client_secret_basic", "client_secret_post"])
+                .nullable()
+                .defined(),
             })
             .defined(),
+          resource_name: yup.string().nullable(),
         })
         .validateSync(value, { strict: true });
     case "auth_unknown":
@@ -68,6 +75,7 @@ function parseProbeResult(value: unknown): MCPSetupProbeResult {
         .object({
           kind: yup.mixed<"auth_unknown">().oneOf(["auth_unknown"]).defined(),
           transport: probeTransport.nullable(),
+          resource_name: yup.string().nullable(),
         })
         .validateSync(value, { strict: true });
     case "unreachable":
@@ -90,7 +98,7 @@ export async function streamMCPServerProbe(
   onProgress: (event: MCPProbeProgress) => void,
   signal?: AbortSignal
 ): Promise<MCPSetupProbeResult> {
-  const response = await fetch("/api/admin/mcp/probe", {
+  const response = await fetch("/api/mcp/probe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ server_url: serverUrl }),

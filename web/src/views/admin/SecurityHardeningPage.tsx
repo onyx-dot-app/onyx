@@ -46,6 +46,7 @@ import type {
   SecuritySettings,
   SSRFProtectionLevel,
 } from "@/lib/types";
+import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 
 const route = ADMIN_ROUTES.SECURITY_HARDENING;
 
@@ -416,6 +417,14 @@ export default function SecurityHardeningPage() {
                   icon={SvgLock}
                   title={anonymousAccess.title}
                   description={anonymousAccess.description}
+                  rightChildren={
+                    anonymousAccess.action && (
+                      <SalesActionButton
+                        action={anonymousAccess.action}
+                        size="sm"
+                      />
+                    )
+                  }
                 />
               )}
               {anonymousAccess.known && (
@@ -494,13 +503,19 @@ export default function SecurityHardeningPage() {
                 </>
               )}
 
-              {showPasswordLockdown && (
+              {showPasswordLockdown && pinnedFields && (
                 <ToggleRow
                   title={t("authentication.passwordLockdown.title")}
                   description={t("authentication.passwordLockdown.description")}
                   checked={!draft.password_auth_enabled}
                   onCheckedChange={(checked) =>
                     void saveSettings({ password_auth_enabled: !checked })
+                  }
+                  disabled={pinnedFields.includes("password_auth_enabled")}
+                  disabledTooltip={
+                    pinnedFields.includes("password_auth_enabled")
+                      ? t("jwt.pinnedField.description")
+                      : undefined
                   }
                 />
               )}

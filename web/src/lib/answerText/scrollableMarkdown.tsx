@@ -32,7 +32,7 @@ function scrollWithArrowKeys(event: React.KeyboardEvent<HTMLElement>) {
 }
 
 /** A keyboard stop only when the reader can pan the content. */
-function horizontalScrollProps(overflows: boolean, label: string) {
+export function horizontalScrollProps(overflows: boolean, label: string) {
   return overflows
     ? {
         role: "group",

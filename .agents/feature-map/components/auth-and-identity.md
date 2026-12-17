@@ -121,6 +121,27 @@ workspace, by membership first and verified domain second, and returns a
 short-lived signed workspace token that pins the next authorize call to that
 tenant. Mobile SSO puts its parameters in the signed OAuth state and returns a
 one-time PKCE-bound code to the app (`auth/mobile_sso/`, [[mobile-app]]).
+
+The OAuth and OIDC callback routes in the web app use one helper to call the
+backend and send the browser on
+(`web/src/app/auth/ssoCallbackSS.ts:finishSsoCallback`).
+
+On the playground, a Google sign-in can build a new workspace, and that takes
+minutes. So the Google sign-in shows a progress page first:
+
+1. When the sign-in starts, the backend adds a flag to the signed state
+   (`onyx/auth/users.py:PROGRESS_PAGE_STATE_KEY`).
+2. When Google sends the browser back, the callback route sees the flag. It
+   keeps Google's code and state in a cookie for five minutes and sends the
+   browser to `/auth/oauth/finishing`.
+3. That page shows the progress screen and calls the callback route again. The
+   route finishes the sign-in with the kept code and state.
+
+The code and state wait in a cookie, not in the page URL, because analytics
+records page URLs. Each sign-in gets its own cookie, so two tabs do not mix. If
+the code and state are too long for a cookie, the sign-in skips the progress
+page.
+
 The custom login's token refresh
 (`backend/ee/onyx/server/enterprise_settings/api.py:refresh_access_token`) sits
 in the enterprise settings router, but it is an identity rule: `_caller_owns_subject`
@@ -133,7 +154,12 @@ before `oauth_callback` runs.
 only way in. With "Disable Password Login & Signup" on, both routes refuse with
 `MAGIC_LINK_USE_SSO` (`onyx/auth/magic_link.py:is_sso_only`), since a link would
 get around the identity provider. The routes read the setting strictly and
-answer 503 when the read fails, because the fallback defaults allow passwords.
+answer 503 when the read fails, because the fallback defaults allow passwords
+unless `PASSWORD_AUTH_ENABLED` pins them off. That env var
+(`onyx/configs/app_configs.py`) pins the setting on single-tenant: it wins over
+the stored override in `server/security/store.py:merge_with_env` and in the
+fallback defaults, `env_pinned_active_fields` reports it so the PUT refuses edits
+and the admin toggle is locked, and the no-SSO lockout check skips it.
 The request route refuses an address on its domain alone: disposable or
 disallowed domains, and free-mail on the playground. For every other address the
 answer does not show whether it has an account, so nothing leaks before the
@@ -154,7 +180,12 @@ Onyx long term. Below the `lg` breakpoint the panel hides and the form shows a
 short facts line and the long-term links. The link opens a web page
 (`web/src/app/auth/magic-link/MagicLinkRedeem.tsx`) that POSTs the token once,
 so a mail scanner that fetches the link cannot use it up; it shows the
-playground's join-or-new question itself. The request sets an HttpOnly cookie in
+playground's join-or-new question itself. While the POST runs, the playground
+page says the workspace is being set up, because a sign-up without a ready
+tenant builds one inside the request
+(`web/src/sections/auth/SignInProgress.tsx`). On the playground a gateway
+timeout opens `PLAYGROUND_STILL_BUILDING` on `/auth/error` (`web/src/lib/auth/utils.ts:signInFailureCode`), because the
+build goes on on the server. The request sets an HttpOnly cookie in
 the asking browser and the record keeps its hash
 (`onyx/auth/magic_link.py:opened_where_requested`). Redeeming in that browser
 signs in at once; anywhere else the route answers `confirm_email` without using
@@ -170,6 +201,23 @@ signs the existing user in, and sets the session cookie. An account whose SSO
 session has expired (`oidc_expiry`) is sent to SSO with `MAGIC_LINK_USE_SSO`. A
 used or expired token is `MAGIC_LINK_INVALID`. The playground adds its sign-up
 rules through EE hooks; see [[multi-tenancy]].
+
+**First admin and email verification.** Without `REQUIRE_EMAIL_VERIFICATION`,
+the first registered user joins the Admin group at registration
+(`UserManager.on_after_register`). An email in the default admin list joins
+Admin only once it is verified, in every mode: SSO accounts are verified at
+creation, password accounts get admin in `UserManager.on_after_verify`. On
+single-tenant with verification on (`onyx/auth/users.py:ADMIN_WAITS_FOR_VERIFICATION`),
+an unverified registrant gets the Basic group and no access
+(`double_check_user`). A verified user, at verification or at creation through
+SSO or a magic link, gets admin when no other verified web-login admin exists
+(`onyx/db/users.py:grant_admin_to_verified_user__no_commit`,
+serialized by the group membership lock). Verification only adds Admin; it
+does not change other group memberships. If that grant fails after the
+account is verified, login retries it only while no account holds admin
+access, active or not (`onyx/auth/users.py:grant_first_admin_if_missing`). Verification checks the allowed
+email domains again with a strict settings read. A magic link click that
+verifies an account runs the same hook.
 
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
@@ -232,8 +280,11 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    client (the MCP SDK uses httpx2) is `utils/url_httpx2.py:SSRFGuardAsyncClient`,
    a copy of the async guard with the same rules. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
-   The name `localhost` follows the loopback flags; the other
-   `BLOCKED_HOSTNAMES` stay refused at every level.
+   The name `localhost` follows the loopback flags. Every policy and level
+   refuses the floor in `_is_targeted_blocked_ip` and `is_always_blocked_hostname`:
+   unspecified, link-local and cloud metadata addresses, the Kubernetes API
+   service address (`CLUSTER_API_ADDRESSES`, from `KUBERNETES_SERVICE_HOST`), and
+   the metadata and `kubernetes[.default[.svc...]]` names.
    A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`

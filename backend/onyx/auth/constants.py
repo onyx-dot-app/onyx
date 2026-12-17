@@ -14,9 +14,13 @@ PAT_LENGTH = 192
 OAUTH_PROVIDER_ACCESS_TOKEN_PREFIX = "onyx_oat_"
 OAUTH_PROVIDER_REFRESH_TOKEN_PREFIX = "onyx_ort_"
 OAUTH_PROVIDER_CODE_PREFIX = "onyx_oac_"
-# Every OAuth provider grant carries all of these scopes. Grants made before
-# read:chat was added carry only read:search.
-OAUTH_PROVIDER_SCOPES = (Permission.READ_SEARCH.value, Permission.READ_CHAT.value)
+# Every OAuth provider grant carries all of these scopes. Older grants carry
+# a subset that holds read:search.
+OAUTH_PROVIDER_SCOPES = (
+    Permission.READ_SEARCH.value,
+    Permission.READ_CHAT.value,
+    Permission.WRITE_CHAT.value,
+)
 OAUTH_PROVIDER_SECRET_PATTERN = r"[A-Za-z0-9_-]{43}"
 OAUTH_PROVIDER_TENANT_PATTERN = r"[A-Za-z0-9_-]{1,63}"
 OAUTH_PROVIDER_MAX_URL_LENGTH = 2048

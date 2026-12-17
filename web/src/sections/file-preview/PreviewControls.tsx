@@ -60,7 +60,7 @@ export function DocumentToolbar({
         <Section flexDirection="row" width="fit" gap={1}>
           <Button
             icon={SvgSidebar}
-            size="xs"
+            size="md"
             prominence={showThumbnails ? "secondary" : "tertiary"}
             aria-label={thumbnailsLabel}
             aria-pressed={showThumbnails}
@@ -68,7 +68,7 @@ export function DocumentToolbar({
           />
           <Button
             icon={SvgChevronLeft}
-            size="xs"
+            size="md"
             prominence="tertiary"
             aria-label={previousLabel}
             disabled={page <= 1}
@@ -79,7 +79,7 @@ export function DocumentToolbar({
           </Text>
           <Button
             icon={SvgChevronRight}
-            size="xs"
+            size="md"
             prominence="tertiary"
             aria-label={nextLabel}
             disabled={page >= pageCount}

@@ -43,7 +43,10 @@ from onyx.db.models import ApiApp, Integration, IntegrationConnection, Tool, Use
 from onyx.db.tools import get_tools, get_tools_by_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.access import check_user_choice
+from onyx.integrations.access import (
+    refuse_off_while_required,
+    set_member_switch__no_commit,
+)
 from onyx.integrations.connection_models import (
     ConnectionSecret,
     literal_header_value,
@@ -55,13 +58,14 @@ from onyx.integrations.connections import (
     render_headers,
 )
 from onyx.integrations.service import (
+    admin_setup_reason,
     check_api_document_size,
     check_company_setting_change,
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
     get_manageable_integration,
     keep_masked_values,
-    manages_integration,
+    managed_integration_ids,
     update_integration__no_commit,
     validate_openapi_definition,
 )
@@ -91,9 +95,6 @@ from onyx.utils.encryption import mask_string
 router = APIRouter(prefix="/tool")
 admin_router = APIRouter(prefix="/admin/tool")
 
-_DEFAULT_CHAT_POLICIES = frozenset(
-    {PluginInstallationPolicy.DEFAULT, PluginInstallationPolicy.REQUIRED}
-)
 _BEARER_TEMPLATE = "Bearer {access_token}"
 
 
@@ -175,18 +176,21 @@ def _set_default_chat(
     integration: Integration, enabled: bool | None, db_session: Session
 ) -> None:
     """Default Chat availability is the company install setting of the
-    integration. On makes it Installed by default for each user, unless it
-    is Required. Off makes an integration that is Installed by default or
-    Required Available; a private integration stays private. The caller
-    locked the integration."""
+    integration. On makes it Required, which is on for each user. Off makes
+    a Required integration Available: each user can turn it on. A private
+    integration stays private. The caller locked the integration."""
     if enabled is None:
         return
-    is_default_chat = integration.installation_policy in _DEFAULT_CHAT_POLICIES
+    is_default_chat = (
+        integration.installation_policy is PluginInstallationPolicy.REQUIRED
+    )
     if enabled and not is_default_chat:
         check_company_setting_change(
-            integration, PluginInstallationPolicy.DEFAULT, db_session
+            integration,
+            PluginInstallationPolicy.REQUIRED,
+            admin_setup_reason(integration, db_session),
         )
-        integration.installation_policy = PluginInstallationPolicy.DEFAULT
+        integration.installation_policy = PluginInstallationPolicy.REQUIRED
     elif not enabled and is_default_chat:
         integration.installation_policy = PluginInstallationPolicy.AVAILABLE
     db_session.flush()
@@ -271,7 +275,9 @@ def _alias_snapshot(
         ),
         oauth_config_id=None,
         oauth_config_name=None,
-        default_chat_enabled=integration.installation_policy in _DEFAULT_CHAT_POLICIES,
+        enabled=True,
+        default_chat_enabled=integration.installation_policy
+        is PluginInstallationPolicy.REQUIRED,
         integration_id=integration.id,
     )
 
@@ -324,7 +330,6 @@ def create_custom_tool(
     integration = create_integration__no_commit(
         user,
         IntegrationCreate(
-            for_organization=has_global_permission(user, Permission.MANAGE_ACTIONS),
             name=tool_data.name,
             description=tool_data.description,
             auth_mode=auth.auth_mode,
@@ -456,10 +461,13 @@ def _openapi_snapshots(
     api_apps = list_api_apps_by_integration(
         [integration.id for _, integration, _ in tools], db_session
     )
+    managed = managed_integration_ids(
+        user, [integration for _, integration, _ in tools], db_session
+    )
     snapshots: list[ToolSnapshot] = []
     for tool, integration, organization in tools:
         state = states.get(integration.id)
-        can_manage = manages_integration(user, integration)
+        can_manage = integration.id in managed
         if state is None and not (include_managed and can_manage):
             continue
         if tool.mcp_server_id is not None:
@@ -470,7 +478,7 @@ def _openapi_snapshots(
             )
         snapshot.user_enabled_in_chat = state.turned_on if state is not None else True
         snapshot.default_chat_enabled = (
-            integration.installation_policy in _DEFAULT_CHAT_POLICIES
+            integration.installation_policy is PluginInstallationPolicy.REQUIRED
         )
         if include_managed:
             snapshot.permissions = tool_permissions(can_manage=can_manage)
@@ -529,7 +537,9 @@ def update_tool_user_preferences(
     db_session: Session = Depends(get_session),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> ToolUserPreferences:
-    """Turn the integration of the custom tool on or off for the user."""
+    """Turn the integration of the custom tool on or off for the user. On
+    needs a connected individual sign-in; Off saves only the choice and keeps
+    the user's sign-in (Disconnect deletes it)."""
     tools = get_tools_by_ids([tool_id], db_session)
     if tools and (
         tools[0].in_code_tool_id is not None or tools[0].mcp_server_id is not None
@@ -544,10 +554,15 @@ def update_tool_user_preferences(
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS, "Plugin is not available"
         )
-    check_user_choice(states[0], request.enabled_in_chat)
-    set_integration_preferences__no_commit(
-        user.id, [integration.id], request.enabled_in_chat, db_session
-    )
+    if request.enabled_in_chat:
+        # On goes through the member's Connect, which needs a connected
+        # individual sign-in.
+        set_member_switch__no_commit(user, integration, True, db_session)
+    else:
+        refuse_off_while_required(states[0], integration)
+        set_integration_preferences__no_commit(
+            user.id, [integration.id], False, db_session
+        )
     db_session.commit()
     return ToolUserPreferences(enabled_in_chat=request.enabled_in_chat)
 

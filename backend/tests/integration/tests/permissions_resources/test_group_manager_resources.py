@@ -31,7 +31,6 @@ from onyx.db.models import (
     DocumentByConnectorCredentialPair,
     User__UserGroup,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from tests.integration.common_utils.constants import ADMIN_USER_NAME
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.connector import ConnectorManager
@@ -73,7 +72,7 @@ class _ScopedEnv(NamedTuple):
 
 
 def _promote_to_manager(user_id: str, group_id: int) -> None:
-    """Flip is_manager on the (user, group) edge and recompute the cached flag."""
+    """Flip is_manager on the (user, group) edge."""
     with get_session_with_current_tenant() as db_session:
         db_session.execute(
             update(User__UserGroup)
@@ -83,8 +82,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
             )
             .values(is_manager=True)
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(user_id, db_session)
         db_session.commit()
 
 

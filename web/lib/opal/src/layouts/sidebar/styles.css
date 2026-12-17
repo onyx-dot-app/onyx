@@ -389,3 +389,8 @@
 .opal-sidebar-section__tag {
   @apply ms-auto me-0.5;
 }
+
+/* With the header's padding, the same inset as a tab's buttons (`end-1.5`). */
+.opal-sidebar-section__action {
+  @apply flex me-0.5;
+}

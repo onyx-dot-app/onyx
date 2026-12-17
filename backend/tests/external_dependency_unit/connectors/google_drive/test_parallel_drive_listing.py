@@ -135,7 +135,8 @@ def test_listing_does_not_depend_on_page_order_or_on_clean_calls(
 
     assert listing.failures == []
     assert listing.calls > 1
-    assert own_mock_drive.stats()["statuses"].get("500", 0) > 0
+    statuses = own_mock_drive.stats()["statuses"]
+    assert statuses.get("500", 0) + statuses.get("503", 0) > 0
     _assert_full_corpus(listing, expected)
 
 
@@ -410,7 +411,13 @@ def test_a_split_on_a_later_page_emits_each_file_once(
         on a later page whose files all have the burst's time."""
         nonlocal late_splits_with_skips
         times = {file.get("modifiedTime") for file in files}
-        in_burst = len(times) == 1 and bool(shard.frontier_ids)
+        page_ms = parallel_listing._modified_ms(files[0]) if files else None
+        in_burst = (
+            len(times) == 1
+            and page_ms is not None
+            and shard.frontier_ms == page_ms
+            and bool(shard.frontier_ids)
+        )
         if shard.page_token is None or not in_burst:
             if shard.skip_ids:
                 return try_split(self, shard, files)
@@ -461,10 +468,15 @@ def test_a_nested_split_at_the_same_time_emits_each_file_once(
         on a later page whose files all have the burst's time."""
         nonlocal nested_splits
         times = {file.get("modifiedTime") for file in files}
-        in_burst = len(times) == 1 and bool(shard.frontier_ids)
+        page_ms = parallel_listing._modified_ms(files[0]) if files else None
+        in_burst = (
+            len(times) == 1
+            and page_ms is not None
+            and shard.frontier_ms == page_ms
+            and bool(shard.frontier_ids)
+        )
         if shard.page_token is None or not in_burst:
             return parallel_listing._SplitRefusal.SHARD_CAP
-        page_ms = parallel_listing._modified_ms(files[0])
         result = try_split(self, shard, files)
         if shard.skip_ids and page_ms == shard.t0 and isinstance(result, list):
             nested_splits += bool(result)

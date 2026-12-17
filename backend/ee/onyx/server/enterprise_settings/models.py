@@ -4,6 +4,8 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, field_validator
 
+from onyx.server.settings.models import ThemeColors
+
 
 class NavigationItem(BaseModel):
     link: str
@@ -63,7 +65,7 @@ APPEARANCE_FIELD_MAX_LENGTHS: dict[str, int] = {
 }
 
 
-class EnterpriseSettings(BaseModel):
+class EnterpriseSettings(ThemeColors):
     """General settings that only apply to the Enterprise Edition of Onyx
 
     NOTE: don't put anything sensitive in here, as this is accessible without auth."""

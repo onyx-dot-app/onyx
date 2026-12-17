@@ -34,6 +34,7 @@ from onyx.agents.models import (
     StepRecord,
 )
 from onyx.agents.runtime import Agent, Run
+from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
     AgentTool,
     ChildRunWait,
@@ -70,22 +71,24 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IntegrationActionPolicyValue,
-    PluginInstallationPolicy,
     QuestionAnsweredVia,
     QuestionOutcome,
 )
-from onyx.db.integration_policy import list_session_granted_actions
+from onyx.db.integration_policy import (
+    get_session_granted_builtin_actions,
+    list_session_granted_actions,
+)
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     ChatResponseCheckpoint,
     ChatSession,
+    IntegrationAction,
     QuestionRequest,
     User,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.file_store.azure_blob_file_store import AzureBlobBackedFileStore
 from onyx.file_store.file_store import (
     FileStore,
@@ -93,7 +96,12 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.gcs_file_store import GCSBackedFileStore
-from onyx.integrations.models import CallCredentials
+from onyx.integrations.models import (
+    OTHER_REQUEST_ACTION_KEY,
+    CallCredentials,
+    EffectivePolicy,
+)
+from onyx.integrations.policy import current_chat_action_policies
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
@@ -156,9 +164,9 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
-    make_app_integration,
     make_mcp_integration,
     set_policy,
+    stored_action_id,
 )
 from tests.unit.onyx.agents.fakes import FakeModelClient
 from tests.unit.onyx.tools.code_mode.fakes import (
@@ -169,6 +177,8 @@ from tests.unit.onyx.tools.code_mode.fakes import (
 )
 
 ACTION = "send_email"
+# A second action of the chat's integration.
+OTHER_ACTION = "send_sms"
 
 
 class ApprovalChat(BaseModel):
@@ -179,21 +189,28 @@ class ApprovalChat(BaseModel):
 
     user: User
     integration_id: int
+    # The integration action that the chat's tool calls.
+    action_id: int
     chat_session_id: UUID
     question: UserMessage
     response_id: int
 
     def scope(self) -> ToolApprovalScope:
-        return ToolApprovalScope(integration_id=self.integration_id, action_id=ACTION)
+        return ToolApprovalScope(
+            integration_id=self.integration_id, integration_action_id=self.action_id
+        )
 
     def tool(self) -> MCPTool:
         """The server's tool as tool construction builds it for an ASK policy."""
         return MCPTool(
+            mcp_server_id=3,
             integration_id=self.integration_id,
             integration_name="approvals",
             namespace_description=None,
+            server_name="approvals",
             server_url="https://example.com/mcp",
             transport=None,
+            action_id=self.action_id,
             tool_name=ACTION,
             tool_description="",
             tool_definition={},
@@ -282,13 +299,16 @@ def chat(
         db_session,
         server_url="https://example.com/mcp",
         name=f"approvals_{uuid4().hex[:8]}",
-        tools=[ACTION],
+        tools=[ACTION, OTHER_ACTION],
     )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
+    give_access(db_session, [integration], turned_on_for=[user.id])
     integration_id = integration.id
-    chat = _saved_turn(db_session, user, integration_id)
+    chat = _saved_turn(
+        db_session,
+        user,
+        integration_id,
+        stored_action_id(db_session, integration_id, ACTION),
+    )
     try:
         yield chat
     finally:
@@ -297,7 +317,9 @@ def chat(
         delete_integrations(db_session, [integration_id])
 
 
-def _saved_turn(db_session: Session, user: User, integration_id: int) -> ApprovalChat:
+def _saved_turn(
+    db_session: Session, user: User, integration_id: int, action_id: int
+) -> ApprovalChat:
     """A new chat session of the user, with a saved question and its response."""
     chat_session = ChatSession(
         id=uuid4(),
@@ -329,6 +351,7 @@ def _saved_turn(db_session: Session, user: User, integration_id: int) -> Approva
     return ApprovalChat(
         user=user,
         integration_id=integration_id,
+        action_id=action_id,
         chat_session_id=chat_session.id,
         question=UserMessage(id=f"chat:{question.id}", content=question.message),
         response_id=response.id,
@@ -464,7 +487,8 @@ def _sending(tool: MCPTool) -> AgentTool:
     return AgentTool(
         definition=tool.tool_definition(),
         execute=lambda _invocation: ToolResult(content="sent"),
-        approval_required=[tool.name],
+        approval_tool=tool.approval_tool,
+        binding=tool.bind(ToolContext).binding,
     )
 
 
@@ -506,7 +530,8 @@ def _recording(tool: MCPTool, sent: list[str]) -> AgentTool:
     return AgentTool(
         definition=tool.tool_definition(),
         execute=execute,
-        approval_required=[tool.name],
+        approval_tool=tool.approval_tool,
+        binding=tool.bind(ToolContext).binding,
     )
 
 
@@ -519,7 +544,11 @@ def _resumable(db_session: Session, chat: ApprovalChat) -> list[int]:
 
 
 def _resume_direct_call_in_process(
-    chat_session_id: str, response_id: str, user_id: str, integration_id: str
+    chat_session_id: str,
+    response_id: str,
+    user_id: str,
+    integration_id: str,
+    action_id: str,
 ) -> None:
     """Resume the handed-off response with fresh objects and its saved
     decision, as another API pod does."""
@@ -533,6 +562,7 @@ def _resume_direct_call_in_process(
         chat = ApprovalChat(
             user=user,
             integration_id=int(integration_id),
+            action_id=int(action_id),
             chat_session_id=UUID(chat_session_id),
             question=UserMessage(content="Email the team"),
             response_id=int(response_id),
@@ -603,6 +633,7 @@ def test_a_waiting_direct_call_hands_off_and_another_process_resumes_it(
             str(chat.response_id),
             str(chat.user.id),
             str(chat.integration_id),
+            str(chat.action_id),
         ],
         cwd=Path(__file__).resolve().parents[3],
         capture_output=True,
@@ -664,6 +695,47 @@ def test_a_session_grant_decides_every_request_and_the_run_resumes_once(
     )
     assert resumed.run.result(timeout=10).output.text == "done"
     assert sorted(sent) == ["first", "second"]
+
+
+def test_a_parked_call_runs_only_on_a_tool_of_its_saved_action(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """An approved call resumes on the rebuilt tool of its name only when
+    that tool calls the same integration action. When the name now belongs
+    to another action, the call gets the unavailable result and nothing
+    runs."""
+    tool = chat.tool()
+    sent: list[str] = []
+    _hand_off(
+        _start(
+            chat,
+            owned_runs,
+            reply=_calls(tool, "send"),
+            tools=[_recording(tool, sent)],
+            gated=[tool],
+        )
+    )
+    [row] = chat.rows(db_session)
+    chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
+    other_action = chat.model_copy(
+        update={
+            "action_id": stored_action_id(db_session, chat.integration_id, OTHER_ACTION)
+        }
+    ).tool()
+    assert other_action.name == tool.name
+
+    resumed = _resume(
+        chat,
+        owned_runs,
+        reply=_calls(other_action, "send"),
+        tools=[_recording(other_action, sent)],
+        gated=[other_action],
+    )
+
+    assert resumed is not None
+    assert resumed.run.result(timeout=10).output.text == "done"
+    assert resumed.first_result("send") == UNAVAILABLE_CALL_MESSAGE
+    assert sent == []
 
 
 @pytest.mark.parametrize("first", ["decision", "stop"])
@@ -816,8 +888,7 @@ def test_a_typed_answer_waits_for_the_responses_approval_requests(
         db_session,
         chat_session_id=chat.chat_session_id,
         chat_message_id=chat.response_id,
-        integration_id=chat.integration_id,
-        action_id=ACTION,
+        scope=chat.scope(),
         tool_call_id="send",
         tool_name=ACTION,
         display_name="Send email",
@@ -1198,9 +1269,7 @@ def test_a_stopped_program_call_ends_its_request_and_its_card_closes(
         waits, stop the program's cell."""
         last = request.messages[-1] if request.messages else None
         if not isinstance(last, ToolResultMessage):
-            code = (
-                f"yield_control()\nawait tools.mcp__1__acme__{ACTION}(value='team')\n"
-            )
+            code = f"yield_control()\nawait tools.mcp__acme__{ACTION}(value='team')\n"
             return AssistantMessage(
                 content=[
                     ToolCall(
@@ -1252,7 +1321,7 @@ def test_a_stopped_program_call_ends_its_request_and_its_card_closes(
     ]
 
 
-_SEND_PROGRAM = f"await tools.mcp__1__acme__{ACTION}(value='team')\n"
+_SEND_PROGRAM = f"await tools.mcp__acme__{ACTION}(value='team')\n"
 
 
 def _program(
@@ -1396,6 +1465,34 @@ def test_a_checkpoint_that_this_version_cannot_read_fails_with_the_update_messag
     _reject_while_user_input_waits(db_session, chat.chat_session_id)
 
 
+def test_a_parked_chat_whose_checkpoint_this_version_cannot_read_still_loads(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """The load reads only the parked code cells of the checkpoint. A
+    checkpoint that this version cannot read names no waiting call, and the
+    chat's requests still load; resuming it fails with the update message."""
+    _hand_off(_direct_call(chat, owned_runs))
+    row = db_session.get_one(ChatResponseCheckpoint, chat.response_id)
+    progress = row.state["progress"]
+    assert isinstance(progress, dict)
+    row.state = {
+        **row.state,
+        "progress": {
+            **progress,
+            "tool_configuration_digest": "digest",
+            "feature_state": {"kind": "chat.state.v1", "code_cells": [{"old": 1}]},
+        },
+    }
+    db_session.commit()
+
+    approvals = load_chat_approvals(
+        db_session, chat.chat_session_id, [chat.response_id]
+    )
+
+    [request] = approvals.requests[chat.response_id]
+    assert request.waiting_call is None
+
+
 def test_a_response_whose_owner_is_lost_ends_its_requests(
     db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
 ) -> None:
@@ -1422,8 +1519,7 @@ def test_a_saved_decision_repeated_after_the_tool_is_disabled_returns_it(
         db_session,
         chat_session_id=chat.chat_session_id,
         chat_message_id=chat.response_id,
-        integration_id=chat.integration_id,
-        action_id=ACTION,
+        scope=chat.scope(),
         tool_call_id="send",
         tool_name=ACTION,
         display_name="Send email",
@@ -1473,8 +1569,7 @@ def test_a_chat_grant_leaves_a_request_that_a_plugin_hook_asked_about(
             db_session,
             chat_session_id=chat.chat_session_id,
             chat_message_id=chat.response_id,
-            integration_id=chat.integration_id,
-            action_id=ACTION,
+            scope=chat.scope(),
             tool_call_id=call_id,
             tool_name=ACTION,
             display_name="Send email",
@@ -1521,7 +1616,7 @@ def test_a_park_refused_for_its_size_ends_the_request_and_does_not_block_sends(
                         id="program",
                         name="execute_code",
                         arguments={
-                            "code": f"await tools.mcp__1__acme__{ACTION}(value='team')\n"
+                            "code": f"await tools.mcp__acme__{ACTION}(value='team')\n"
                         },
                     )
                 ]
@@ -1538,7 +1633,7 @@ def test_a_park_refused_for_its_size_ends_the_request_and_does_not_block_sends(
 
     assert owned.run.result(timeout=20).output.text == "done"
     assert owned.run.wait_for_idle(10)
-    assert PARK_REFUSED_MESSAGE.format(name=f"mcp__1__acme__{ACTION}") in (
+    assert PARK_REFUSED_MESSAGE.format(name=f"mcp__acme__{ACTION}") in (
         owned.first_result("program")
     )
     assert sent == []
@@ -1858,7 +1953,7 @@ def _library(ran: list[str]) -> _LibraryTool:
             "required": ["operation", "name"],
         },
     )
-    tool.approval = ToolApprovalScope(integration_id=None, action_id=BUILTIN_ACTION)
+    tool.approval = ToolApprovalScope(builtin_action=BUILTIN_ACTION)
     return tool
 
 
@@ -1931,7 +2026,11 @@ def test_a_builtin_call_that_asks_waits_with_its_tools_card(
     _hand_off(owned)
 
     [row] = chat.rows(db_session)
-    assert (row.integration_id, row.action_id) == (None, BUILTIN_ACTION)
+    assert (row.integration_id, row.integration_action_id, row.builtin_action) == (
+        None,
+        None,
+        BUILTIN_ACTION,
+    )
     assert (row.display_name, row.arguments) == (
         "Delete report.pdf",
         {"Delete": ["report.pdf"]},
@@ -1968,7 +2067,7 @@ def test_a_chat_grant_of_a_builtin_action_runs_later_calls_of_that_chat_only(
 ) -> None:
     """ "Approve for this chat" approves the action's other waiting call, and
     a later call of the chat runs with no request. Another chat still asks."""
-    other = _saved_turn(db_session, chat.user, chat.integration_id)
+    other = _saved_turn(db_session, chat.user, chat.integration_id, chat.action_id)
     try:
         ran: list[str] = []
         tool = _library(ran)
@@ -2002,9 +2101,12 @@ def test_a_chat_grant_of_a_builtin_action_runs_later_calls_of_that_chat_only(
         assert [(row.decision, row.decided_via) for row in chat.rows(db_session)] == [
             (ApprovalDecision.APPROVED, ApprovalDecidedVia.SESSION_GRANT)
         ] * 2
+        assert get_session_granted_builtin_actions(
+            db_session, chat.chat_session_id
+        ) == {BUILTIN_ACTION}
         assert list_session_granted_actions(
-            db_session, chat.chat_session_id, [None, chat.integration_id]
-        ) == {None: {BUILTIN_ACTION}, chat.integration_id: set()}
+            db_session, chat.chat_session_id, [chat.integration_id]
+        ) == {chat.integration_id: set()}
 
         resumed = _resume(
             chat,
@@ -2045,27 +2147,32 @@ def test_a_chat_grant_of_a_builtin_action_runs_later_calls_of_that_chat_only(
 def test_an_approval_of_a_builtin_request_is_never_a_policy_rejection(
     db_session: Session, chat: ApprovalChat, choice: ApprovalChoice
 ) -> None:
-    """No policy covers a built-in action. A request whose integration was
-    deleted also has no integration, and its approval is still rejected."""
+    """No policy covers a built-in action. A request whose action was deleted
+    names no action, and its approval is a rejection by the policy."""
     approvals = {
-        action_id: create_approval_request__no_commit(
+        name: create_approval_request__no_commit(
             db_session,
             chat_session_id=chat.chat_session_id,
             chat_message_id=chat.response_id,
-            integration_id=None,
-            action_id=action_id,
-            tool_call_id=action_id,
+            scope=scope,
+            tool_call_id=name,
             tool_name="library",
             display_name="Delete report.pdf",
             arguments={},
         )
-        for action_id in (BUILTIN_ACTION, ACTION)
+        for name, scope in (
+            (BUILTIN_ACTION, ToolApprovalScope(builtin_action=BUILTIN_ACTION)),
+            (ACTION, chat.scope()),
+        )
     }
+    db_session.execute(
+        delete(IntegrationAction).where(IntegrationAction.id == chat.action_id)
+    )
     db_session.commit()
 
     decided = {
-        action_id: chat.decide(db_session, approval_id, choice)
-        for action_id, approval_id in approvals.items()
+        name: chat.decide(db_session, approval_id, choice)
+        for name, approval_id in approvals.items()
     }
 
     assert (decided[BUILTIN_ACTION].decision, decided[BUILTIN_ACTION].decided_via) == (
@@ -2143,6 +2250,79 @@ def test_a_builtin_program_call_asks_the_same_way(
     assert [packet.placement.sub_turn_index for packet in replayed] == [1, 1]
 
 
+def test_an_approved_call_of_a_tool_that_joined_the_run_runs(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """A tool that joins the run mid-turn, as a connected integration's
+    action does, asks for approval like the tools that the run started with,
+    and its call runs once the user approves it. The store did not get the
+    tool when it was built."""
+    sent: list[str] = []
+
+    def send(invocation: ToolInvocation, _context: ToolContext) -> ToolResult:
+        sent.append(str(invocation.arguments["value"]))
+        return ToolResult(content=json.dumps({"tool_result": "sent"}))
+
+    joining = FakeMCPTool(
+        ACTION,
+        send,
+        {
+            "type": "object",
+            "properties": {"value": {"type": "string"}},
+            "required": ["value"],
+        },
+        integration_id=chat.integration_id,
+        action_id=chat.action_id,
+    )
+    joining.approval = chat.scope()
+
+    def connect(_invocation: ToolInvocation, _context: ToolContext) -> ToolResult:
+        code_tool.add_deferred_tools([joining])
+        return ToolResult(content=json.dumps({"tool_result": "connected"}))
+
+    def program(call_id: str, code: str) -> AssistantMessage:
+        return AssistantMessage(
+            content=[
+                ToolCall(id=call_id, name="execute_code", arguments={"code": code})
+            ]
+        )
+
+    def reply(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        last = request.messages[-1] if request.messages else None
+        if not isinstance(last, ToolResultMessage):
+            return program("connect", "await tools.connect(value='acme')\n")
+        if last.tool_call_id == "connect":
+            return program("send", _SEND_PROGRAM)
+        return AssistantMessage(content=[TextContent(text="done")])
+
+    cells = CodeCells(OPENAI_CODE_MODE)
+    code_tool = CodeModeTool(
+        [FakeTool("connect", connect)], cells=cells, limits=PARKING_LIMITS
+    )
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=reply,
+        tools=[
+            code_tool.bind(ToolContext),
+            WaitCodeTool(cells, code_tool.program).bind(ToolContext),
+        ],
+        gated=[],
+    )
+    assert owned.run.wait_until_settled(10).status == RunStatus.SUSPENDED
+    assert sent == []
+    [row] = chat.rows(db_session)
+    assert row.tool_call_id == "send"
+
+    chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
+    owned.owner.poll_control()
+
+    assert owned.run.result(timeout=20).output.text == "done"
+    assert sent == ["team"]
+
+
 def test_a_resumed_run_ends_the_requests_an_earlier_process_opened(
     db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
 ) -> None:
@@ -2199,36 +2379,124 @@ def test_the_hook_decides_on_the_arguments_that_the_call_runs_with(
     ):
         assert (
             _store(chat, [tool]).request_approval(
-                MagicMock(spec=Run, id=str(chat.response_id)), call, None
+                MagicMock(spec=Run, id=str(chat.response_id)), call, None, tool
             )
             is None
         )
 
 
-def test_an_action_with_no_integration_needs_a_builtin_key() -> None:
-    """Only a built-in action has no integration."""
+def test_a_chat_grant_covers_later_calls_of_the_same_action_id_only(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """ "Approve for this chat" of an integration action approves its later
+    calls in the chat; another action of the integration still asks, and a
+    built-in grant works the same way. A waiting request whose action was
+    deleted matches no grant, and its approval is a rejection by the
+    policy."""
+    other = ToolApprovalScope(
+        integration_id=chat.integration_id,
+        integration_action_id=stored_action_id(
+            db_session, chat.integration_id, OTHER_ACTION
+        ),
+    )
+    builtin = ToolApprovalScope(builtin_action=BUILTIN_ACTION)
+    waiting_other = _ask_for_request_tool(chat, other)
+    first = _ask_for_request_tool(chat, chat.scope())
+    first_builtin = _ask_for_request_tool(chat, builtin)
+    assert isinstance(waiting_other, PendingToolInput)
+    assert isinstance(first, PendingToolInput)
+    assert isinstance(first_builtin, PendingToolInput)
+
+    chat.decide(db_session, first.request_id, ApprovalChoice.APPROVE_SESSION)
+    chat.decide(db_session, first_builtin.request_id, ApprovalChoice.APPROVE_SESSION)
+
+    decisions = {str(row.id): row.decision for row in chat.rows(db_session)}
+    assert decisions[waiting_other.request_id] is None
+    assert _ask_for_request_tool(chat, chat.scope()) is None
+    assert _ask_for_request_tool(chat, builtin) is None
+    later_other = _ask_for_request_tool(chat, other)
+    assert isinstance(later_other, PendingToolInput)
+
+    db_session.execute(
+        delete(IntegrationAction).where(
+            IntegrationAction.id == other.integration_action_id
+        )
+    )
+    db_session.commit()
+    decided = chat.decide(
+        db_session, waiting_other.request_id, ApprovalChoice.APPROVE_SESSION
+    )
+
+    assert (decided.decision, decided.decided_via) == (
+        ApprovalDecision.REJECTED,
+        ApprovalDecidedVia.POLICY,
+    )
+    decisions = {str(row.id): row.decision for row in chat.rows(db_session)}
+    assert decisions[later_other.request_id] is None
+
+
+def test_a_deleted_action_is_blocked_and_its_call_opens_no_request(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """An action deleted after the turn built its tool is Blocked, also with
+    an admin default of Allow, and its call gets the disabled result with no
+    saved request."""
+    deleted = stored_action_id(db_session, chat.integration_id, OTHER_ACTION)
+    set_policy(
+        db_session, chat.integration_id, None, IntegrationActionPolicyValue.ALLOW
+    )
+    db_session.execute(delete(IntegrationAction).where(IntegrationAction.id == deleted))
+    db_session.commit()
+
+    policies = current_chat_action_policies(
+        db_session,
+        integration_id=chat.integration_id,
+        action_ids=[chat.action_id, deleted],
+        user_id=chat.user.id,
+        chat_session_id=chat.chat_session_id,
+    )
+    called = _ask_for_request_tool(
+        chat,
+        ToolApprovalScope(
+            integration_id=chat.integration_id, integration_action_id=deleted
+        ),
+    )
+
+    assert policies == {
+        chat.action_id: EffectivePolicy.ALLOW,
+        deleted: EffectivePolicy.BLOCKED,
+    }
+    assert isinstance(called, ToolResult) and called.is_error
+    assert chat.rows(db_session) == []
+
+
+def test_an_approval_scope_names_one_integration_action_or_a_builtin_key() -> None:
     with pytest.raises(ValidationError):
-        ToolApprovalScope(integration_id=None, action_id=ACTION)
-    assert ToolApprovalScope(integration_id=None, action_id=BUILTIN_ACTION)
+        ToolApprovalScope(builtin_action=ACTION)
+    with pytest.raises(ValidationError):
+        ToolApprovalScope(integration_id=1)
+    with pytest.raises(ValidationError):
+        ToolApprovalScope(
+            integration_id=1, integration_action_id=2, builtin_action=BUILTIN_ACTION
+        )
+    assert ToolApprovalScope(builtin_action=BUILTIN_ACTION)
+    assert ToolApprovalScope(integration_id=1, integration_action_id=2)
 
 
 def _ask_for_request_tool(
-    chat: ApprovalChat, action_id: str, *, builtin: bool = False
+    chat: ApprovalChat, scope: ToolApprovalScope
 ) -> PendingToolInput | ToolResult | None:
-    """A call of the chat integration's action, or of the built-in action."""
+    """A call of the action of `scope` in the chat."""
     return open_tool_approval(
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
         chat_session_id=chat.chat_session_id,
         response_id=chat.response_id,
         user_id=chat.user.id,
         tool_call_id=f"call-{uuid4().hex[:8]}",
-        tool_name="app__1__request",
+        tool_name="mcp__App1__request",
         details=ToolApprovalDetails(display_name="Any other request"),
         arguments={},
-        scope=ToolApprovalScope(
-            integration_id=None if builtin else chat.integration_id,
-            action_id=action_id,
-        ),
+        scope=scope,
     )
 
 
@@ -2266,59 +2534,40 @@ def _replayed_request(
     return card
 
 
-def test_an_approval_for_the_chat_does_not_cover_the_request_tool(
-    db_session: Session, chat: ApprovalChat
-) -> None:
-    """The other-request action of an app (`unspecified`) asks each time: an
-    approval for the chat is saved as a single approval, and the next call
-    asks again."""
-    integration, _ = make_app_integration(
-        db_session, upstream_url_patterns=["https://api.example.com/*"]
-    )
-    give_access(
-        db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
-    )
-    app_chat = _saved_turn(db_session, chat.user, integration.id)
-    try:
-        first = _ask_for_request_tool(app_chat, OTHER_REQUEST_ACTION_KEY)
-        assert isinstance(first, PendingToolInput)
-        assert not first.can_approve_for_chat
-        assert not _replayed_request(db_session, app_chat, first).can_approve_for_chat
-
-        app_chat.decide(db_session, first.request_id, ApprovalChoice.APPROVE_SESSION)
-
-        [row] = app_chat.rows(db_session)
-        assert (row.decision, row.decided_via) == (
-            ApprovalDecision.APPROVED,
-            ApprovalDecidedVia.USER,
-        )
-        assert isinstance(
-            _ask_for_request_tool(app_chat, OTHER_REQUEST_ACTION_KEY),
-            PendingToolInput,
-        )
-    finally:
-        db_session.rollback()
-        delete_messages_and_files_from_chat_session(
-            app_chat.chat_session_id, db_session
-        )
-        delete_integrations(db_session, [integration.id])
-
-
 def test_an_mcp_tool_named_like_the_request_tool_can_be_approved_for_the_chat(
     db_session: Session, chat: ApprovalChat
 ) -> None:
-    pending = _ask_for_request_tool(chat, OTHER_REQUEST_ACTION_KEY)
+    integration, _ = make_mcp_integration(
+        db_session,
+        server_url="https://example.com/mcp",
+        tools=[OTHER_REQUEST_ACTION_KEY],
+    )
+    give_access(db_session, [integration], turned_on_for=[chat.user.id])
+    mcp_chat = _saved_turn(
+        db_session,
+        chat.user,
+        integration.id,
+        stored_action_id(db_session, integration.id, OTHER_REQUEST_ACTION_KEY),
+    )
+    try:
+        pending = _ask_for_request_tool(mcp_chat, mcp_chat.scope())
 
-    assert isinstance(pending, PendingToolInput)
-    assert pending.can_approve_for_chat
-    assert _replayed_request(db_session, chat, pending).can_approve_for_chat
+        assert isinstance(pending, PendingToolInput)
+        assert pending.can_approve_for_chat
+        assert _replayed_request(db_session, mcp_chat, pending).can_approve_for_chat
+    finally:
+        db_session.rollback()
+        delete_messages_and_files_from_chat_session(
+            mcp_chat.chat_session_id, db_session
+        )
+        delete_integrations(db_session, [integration.id])
 
 
 @pytest.mark.parametrize(
     "action",
     [
-        SCHEDULED_TASK_CREATE_APPROVAL.action_id,
-        SCHEDULED_TASK_RESUME_APPROVAL.action_id,
+        SCHEDULED_TASK_CREATE_APPROVAL.builtin_action,
+        SCHEDULED_TASK_RESUME_APPROVAL.builtin_action,
     ],
 )
 def test_each_new_or_resumed_scheduled_task_asks(
@@ -2328,7 +2577,7 @@ def test_each_new_or_resumed_scheduled_task_asks(
     turns on, ask each time: the card and its reload offer no approval for
     the chat, an approval for the chat is saved as a single approval, and the
     next call asks again."""
-    first = _ask_for_request_tool(chat, action, builtin=True)
+    first = _ask_for_request_tool(chat, ToolApprovalScope(builtin_action=action))
     assert isinstance(first, PendingToolInput)
     assert not first.can_approve_for_chat
     assert not _replayed_request(db_session, chat, first).can_approve_for_chat
@@ -2341,5 +2590,6 @@ def test_each_new_or_resumed_scheduled_task_asks(
         ApprovalDecidedVia.USER,
     )
     assert isinstance(
-        _ask_for_request_tool(chat, action, builtin=True), PendingToolInput
+        _ask_for_request_tool(chat, ToolApprovalScope(builtin_action=action)),
+        PendingToolInput,
     )

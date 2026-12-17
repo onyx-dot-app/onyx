@@ -1,6 +1,12 @@
 "use client";
 
 import {
+  caretOnEdgeLine,
+  setCursorToEnd,
+  setCursorToStart,
+} from "@/lib/contentEditable";
+
+import {
   useKeptPageShown,
   useNavigation,
   useSearchParams,
@@ -17,10 +23,12 @@ import {
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import {
-  PacketType,
-  type ToolQuestionAnswer,
-} from "@/app/app/services/streamingModels";
+import { PacketType } from "@/app/app/services/streamingModels";
+import type {
+  CurrentStreamInfo,
+  SharedChatStatus,
+  ToolQuestionAnswer,
+} from "@onyx-ai/shared/api";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
 import { useAvailableSources } from "@/lib/connectors/hooks";
 import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
@@ -31,7 +39,7 @@ import {
   type ToolConfigurationHandle,
 } from "@/lib/tools/hooks";
 
-import useSWR, { type SWRResponse, useSWRConfig } from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { useTranslations } from "next-intl";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "@opal/layouts";
@@ -45,6 +53,8 @@ import {
 } from "@/lib/fetcher";
 import {
   followChatStream,
+  followSharedChat,
+  prepareSavedChat,
   refreshChatSession,
 } from "@/lib/chat/settleChatSession";
 import {
@@ -65,7 +75,6 @@ import type {
 } from "@/lib/chat/types";
 import {
   getLatestMessageChain,
-  getMessageByMessageId,
   type MessageTreeState,
 } from "@/app/app/services/messageTree";
 import { getUnresolvedMultiModelTurn } from "@/lib/timeline/chat/message/multiModel";
@@ -82,22 +91,20 @@ import {
   parseArtifactLink,
 } from "@/lib/chat/publishedFiles";
 import {
-  awaitsDecision,
   type AwaitingUser,
   decidedStatus,
-  readToolApprovals,
-  readWaitingQuestions,
+  type LocalDecisions,
+  localDecision,
+  NO_LOCAL_DECISIONS,
+  readToolRequests,
   readWaitingToolRequests,
-  type ToolRequestRecord,
-  toolApprovalStatus,
-  ToolRequestDeciderContext,
+  stepRequestState,
+  type ToolRequestEntry,
+  type ToolRequestState,
+  toolRequestState,
   useToolRequestUi,
   type WaitingToolRequest,
 } from "@/lib/chat/toolApprovals";
-import {
-  readToolQuestions,
-  toolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
 import type {
   Packet,
   PublishedFile,
@@ -105,9 +112,11 @@ import type {
 } from "@/app/app/services/streamingModels";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
-import { SubagentPathContext } from "@/lib/chat/subagents";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
+import { isLiveSubagent, SubagentPathContext } from "@/lib/chat/subagents";
 import {
   APPROVAL_PENDING_ERROR_CODE,
+  type BackendChatSession,
   type BackendMessage,
   type ChatSession,
   type ChatStream,
@@ -120,6 +129,9 @@ import {
 import { UNNAMED_CHAT } from "@/lib/constants";
 import type { DropdownAction } from "@opal/components";
 import { SvgChevronLeft, SvgDownload, SvgFileText, SvgHash } from "@opal/icons";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
+import { runStatus } from "@/lib/timeline/chat/transformers";
+import type { StepNote, TimelineEntryStatus } from "@/lib/timeline/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
@@ -162,91 +174,183 @@ function isApprovalPendingError(error: unknown): boolean {
   );
 }
 
-export interface ResponseToolRequests {
-  /** Requests and questions that wait no more, as records in the reply's
-   * timeline. */
-  records: ToolRequestRecord[];
-  /** What the reply's own requests wait for, if anything. */
-  awaiting: AwaitingUser | null;
+/**
+ * The state of each request, keyed by request ID. It reads only these
+ * requests' local decisions, so decisions on other requests do not re-render
+ * the caller. Keep `entries` the same array while they stay the same.
+ */
+export function useToolRequestStates(
+  entries: readonly ToolRequestEntry[]
+): ReadonlyMap<string, ToolRequestState> {
+  const locals = useToolRequestUi(
+    useShallow((state) => entries.map((entry) => localDecision(state, entry)))
+  );
+  return useMemo(
+    () =>
+      new Map(
+        entries.map((entry, index) => [
+          entry.id,
+          toolRequestState(entry, locals[index]),
+        ])
+      ),
+    [entries, locals]
+  );
+}
+
+// The requests of the chat on screen, read once per change of its tree or of
+// this client's decisions, for every reader.
+let lastWaiting: {
+  tree: MessageTreeState;
+  local: LocalDecisions;
+  requests: WaitingToolRequest[];
+} | null = null;
+const NO_REQUESTS: WaitingToolRequest[] = [];
+
+/** Every request on the selected branch that waits for the user, oldest
+ *  response first. The dock, the activity panel, the composer's answers and
+ *  the jump-to-latest reason share one read. */
+export function useWaitingToolRequests(): WaitingToolRequest[] {
+  const tree = useCurrentMessageTree();
+  const local = useToolRequestUi(
+    useShallow((state) => ({
+      localStatuses: state.localStatuses,
+      localAnswers: state.localAnswers,
+    }))
+  );
+  if (!tree) return NO_REQUESTS;
+  if (
+    lastWaiting?.tree !== tree ||
+    lastWaiting.local.localStatuses !== local.localStatuses ||
+    lastWaiting.local.localAnswers !== local.localAnswers
+  )
+    lastWaiting = {
+      tree,
+      local,
+      requests: readWaitingToolRequests(tree, local),
+    };
+  return lastWaiting.requests;
+}
+
+/** How a step shows: its status, and what its request waits for or why its
+ *  call did not run, with the call's name as the request names it. */
+export interface StepPresentation {
+  status: TimelineEntryStatus;
+  note?: StepNote;
+  neutralTitle?: string;
+}
+
+/** The viewer reads a chat that they do not own (`SharedChatContext`). */
+export function useIsSharedChat(): boolean {
+  return useContext(SharedChatContext);
 }
 
 /**
- * The approval requests and questions of one response, as its timeline
- * shows them. Cards that wait for the user show in the transcript's trailing
- * regions.
+ * How each step of a run shows. A step whose request waits has the status
+ * `waiting`; a call whose approval did not pass stopped. Either way its note
+ * says so and its title is the call's name, as the dock's card names it.
+ * Every other step shows its run status. Keep `steps` the same array while
+ * they stay the same.
  */
-export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
-  const approvals = readToolApprovals(rawPackets).entries;
-  const questions = readToolQuestions(rawPackets).entries;
-  const viewerDecides = useContext(ToolRequestDeciderContext);
-  // Only this response's statuses, so other decisions do not re-render it.
-  const localStatuses = useToolRequestUi(
-    useShallow((state) =>
-      approvals.map((entry) =>
-        state.localStatuses.get(entry.request.approval_id)
-      )
-    )
+export function useStepPresentations<S extends { packets: Packet[] }>(
+  steps: readonly S[],
+  stopPacketSeen: boolean,
+  userStopped: boolean
+): (StepPresentation & { step: S })[] {
+  const tRequest = useTranslations("chat.messages.timeline.request");
+  const tApproval = useTranslations("common.approvalCard");
+  const viewerDecides = !useIsSharedChat();
+  const stepRequests = useMemo(
+    () => steps.map((step) => readToolRequests(step.packets)),
+    [steps]
   );
-  const localAnswers = useToolRequestUi(
-    useShallow((state) =>
-      questions.map((entry) =>
-        state.localAnswers.get(entry.request.question_request_id)
-      )
-    )
+  const requests = useMemo(() => stepRequests.flat(), [stepRequests]);
+  const states = useToolRequestStates(requests);
+  return useMemo(
+    () =>
+      steps.map((step, index): StepPresentation & { step: S } => {
+        const status = runStatus(step.packets, stopPacketSeen, userStopped);
+        const entries = stepRequests[index] ?? [];
+        const request = stepRequestState(entries, states);
+        if (request === null) return { step, status };
+        const asked = entries.find(
+          (entry) => entry.kind === "approval" && entry.agentName === null
+        );
+        const neutralTitle =
+          asked?.kind !== "approval"
+            ? undefined
+            : asked.request.app_name
+              ? tApproval("headline.singleAction", {
+                  action: stripBidiControls(asked.request.display_name),
+                  app: stripBidiControls(asked.request.app_name),
+                })
+              : stripBidiControls(asked.request.display_name);
+        if (request.kind === "notRun")
+          return {
+            step,
+            status: "stopped",
+            note: tRequest(`notRun.${request.reason}`),
+            neutralTitle,
+          };
+        if (request.kind === "approval") {
+          const note: StepNote = {
+            kind: "approval",
+            requestIds: request.requestIds,
+            state: request.state,
+            owner: !viewerDecides,
+          };
+          if (request.state === "waiting")
+            return { step, status: "waiting", note, neutralTitle };
+          if (request.state === "rejected")
+            return { step, status: "stopped", note, neutralTitle };
+          // An approved call runs on: its step keeps its run status.
+          return { step, status, note };
+        }
+        return {
+          step,
+          status: "waiting",
+          note: tRequest(
+            viewerDecides ? "waitingForAnswer" : "waitingForOwnerAnswer"
+          ),
+          neutralTitle,
+        };
+      }),
+    [
+      steps,
+      stepRequests,
+      states,
+      stopPacketSeen,
+      userStopped,
+      viewerDecides,
+      tRequest,
+      tApproval,
+    ]
   );
-  const resolvedIds = [
-    ...approvals
-      .filter((entry) => entry.outcome !== null)
-      .map((entry) => entry.request.approval_id),
-    ...questions
-      .filter((entry) => entry.resolution !== null)
-      .map((entry) => entry.request.question_request_id),
-  ].join(" ");
+}
+
+/**
+ * What the reply's own requests wait for, for its timeline header, if
+ * anything. A background agent's request does not make the reply wait. Once
+ * a resolution arrives, this client's local decision on the request is
+ * dropped.
+ */
+export function useAwaitingUser(rawPackets: Packet[]): AwaitingUser | null {
+  const entries = readToolRequests(rawPackets);
+  const states = useToolRequestStates(entries);
+  const viewerDecides = !useIsSharedChat();
+  const resolvedIds = entries
+    .filter((entry) => entry.outcome !== null)
+    .map((entry) => entry.id)
+    .join(" ");
   useEffect(() => {
     if (resolvedIds)
       useToolRequestUi.getState().forgetStatuses(resolvedIds.split(" "));
   }, [resolvedIds]);
-  return useMemo(() => {
-    const records: ToolRequestRecord[] = [];
-    let awaitingApproval = false;
-    let awaitingAnswer = false;
-    approvals.forEach((entry, index) => {
-      const status = toolApprovalStatus(entry, localStatuses[index]);
-      if (!awaitsDecision(entry))
-        records.push({
-          kind: "approval",
-          turnIndex: entry.turnIndex,
-          tabIndex: entry.tabIndex,
-          subTurnIndex: entry.subTurnIndex,
-          request: entry.request,
-          status,
-          ...(entry.reason !== null && { reason: entry.reason }),
-        });
-      else if (entry.request.agent_name === null && status === "pending")
-        awaitingApproval = true;
-    });
-    questions.forEach((entry, index) => {
-      const status = toolQuestionStatus(entry, localAnswers[index]);
-      if (entry.resolution !== null)
-        records.push({
-          kind: "question",
-          turnIndex: entry.turnIndex,
-          request: entry.request,
-          status,
-        });
-      else if (status.kind === "pending") awaitingAnswer = true;
-    });
-    const awaiting: AwaitingUser | null = awaitingApproval
-      ? viewerDecides
-        ? "approval"
-        : "ownerApproval"
-      : awaitingAnswer
-        ? viewerDecides
-          ? "answer"
-          : "ownerAnswer"
-        : null;
-    return { records, awaiting };
-  }, [approvals, questions, localStatuses, localAnswers, viewerDecides]);
+  const waits = stepRequestState(entries, states);
+  if (waits?.kind === "approval" && waits.state === "waiting")
+    return viewerDecides ? "approval" : "ownerApproval";
+  if (waits?.kind === "waiting")
+    return viewerDecides ? "answer" : "ownerAnswer";
+  return null;
 }
 
 /**
@@ -295,23 +399,21 @@ export function useShowPendingRequest(): (
     (kind) => {
       const { currentSessionId, sessions } = useChatSessionStore.getState();
       const session = currentSessionId ? sessions.get(currentSessionId) : null;
-      // A background subagent's request does not block input, and a
-      // question that this client answered waits only for its resolution.
-      const { localAnswers } = useToolRequestUi.getState();
+      // A background subagent's request does not block input.
+      const waiting = session
+        ? readWaitingToolRequests(
+            session.messageTree,
+            useToolRequestUi.getState()
+          ).filter((item) => item.agentName === null)
+        : [];
       const approval =
-        kind === "question" || !session
+        kind === "question"
           ? undefined
-          : readWaitingToolRequests(session.messageTree).flatMap((item) =>
-              item.kind === "approval" && item.request.agent_name === null
-                ? [item.request]
-                : []
-            )[0];
+          : waiting.find((item) => item.kind === "approval");
       const question =
-        kind === "approval" || !session
+        kind === "approval"
           ? undefined
-          : readWaitingQuestions(session.messageTree, localAnswers).find(
-              (item) => item.status.kind === "pending"
-            );
+          : waiting.find((item) => item.kind === "question");
       toast.warning(
         t(
           approval
@@ -322,8 +424,7 @@ export function useShowPendingRequest(): (
         )
       );
       if (!currentSessionId || !session) return;
-      const requestId =
-        approval?.approval_id ?? question?.request.question_request_id;
+      const requestId = approval?.id ?? question?.id;
       if (requestId) useToolRequestUi.getState().nudgeRequest(requestId);
       else if (session.chatState === "input")
         void refreshChatSession(currentSessionId, tReadiness("checkFailed"));
@@ -345,19 +446,31 @@ export function useShowPendingRequest(): (
  * writes its answers. A continuation that already ended is read from the
  * saved answer through a refresh.
  *
- * `refused` handles a 409 or 404: the request no longer waits, and another
- * decision or answer can have started the continuation. The status read
- * also reaches the status subscriber.
+ * `refused` handles a 409 or 404: the request was resolved elsewhere. It
+ * says so, then follows the continuation that another decision or answer
+ * can have started, or else loads the saved session once, so the request
+ * leaves the dock and its step shows how it ended.
  */
 export function useFollowUserInput() {
   const tReadiness = useTranslations("chat.readiness");
+  const tRequests = useTranslations("chat.requestsDock");
   const { mutate } = useSWRConfig();
   return useMemo(() => {
     const checkFailed = tReadiness("checkFailed");
     return {
-      continued: async (sessionId: string, continuation: ChatStream | null) => {
+      continued: async (
+        sessionId: string,
+        continuation: CurrentStreamInfo | null | undefined
+      ) => {
         if (continuation) {
-          followChatStream(sessionId, continuation, checkFailed);
+          followChatStream(
+            sessionId,
+            {
+              stream_id: continuation.stream_id,
+              response_ids: continuation.response_ids ?? [],
+            },
+            checkFailed
+          );
           return;
         }
         if (
@@ -371,12 +484,14 @@ export function useFollowUserInput() {
         else await refreshChatSession(sessionId, checkFailed);
       },
       refused: async (sessionId: string) => {
+        toast.info(tRequests("resolvedElsewhere.toast"));
         const status = await readChatSessionStatus(sessionId);
         if (status.is_processing && status.current_stream)
           followChatStream(sessionId, status.current_stream, checkFailed);
+        else await refreshChatSession(sessionId, checkFailed);
       },
     };
-  }, [tReadiness, mutate]);
+  }, [tReadiness, tRequests, mutate]);
 }
 
 /** Whether the request no longer waits: the server answers 409 or 404. */
@@ -421,23 +536,25 @@ export function useToolApprovalDecision(
  * that they continue. A request that no longer waits shows as closed. */
 export function useToolQuestionAnswers(
   questionRequestId: string
-): (answers: ToolQuestionAnswer[]) => Promise<void> {
+): (answers: ToolQuestionAnswer[] | "decline") => Promise<void> {
   const follow = useFollowUserInput();
   return useCallback(
-    async (answers: ToolQuestionAnswer[]) => {
+    async (answers: ToolQuestionAnswer[] | "decline") => {
       const { recordAnswer } = useToolRequestUi.getState();
       const sessionId = useChatSessionStore.getState().currentSessionId;
-      let continuation: ChatStream | null;
+      let continuation: CurrentStreamInfo | null | undefined;
       try {
-        const response = await postQuestionAnswers(questionRequestId, {
-          answers,
-        });
+        const response = await postQuestionAnswers(
+          questionRequestId,
+          answers === "decline" ? { decline: true } : { answers }
+        );
         continuation = response.continuation;
-        recordAnswer(questionRequestId, {
-          kind: "answered",
-          answers,
-          message: null,
-        });
+        recordAnswer(
+          questionRequestId,
+          answers === "decline"
+            ? { kind: "declined" }
+            : { kind: "answered", answers, message: null }
+        );
       } catch (cause) {
         if (!isClosedRequestError(cause)) throw cause;
         recordAnswer(questionRequestId, { kind: "closed" });
@@ -451,24 +568,20 @@ export function useToolQuestionAnswers(
 }
 
 /**
- * The questions on the selected branch that wait for the user's answer, by
- * request ID, oldest first. A typed message answers them all: it goes to the
- * first, and the server answers every question of its response that waits.
+ * The questions of the replies' own runs on the selected branch that wait for
+ * the user's answer, by request ID, oldest first. A typed message goes to the
+ * first; a background subagent's questions take answers only on their cards. The server's
+ * response names the questions that the message answered; the other
+ * questions still wait.
  * They wait also while a foreground part of their response still runs.
  */
 export function useWaitingQuestionIds(): string[] {
-  const tree = useCurrentMessageTree();
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
-  const ids = useMemo(
-    () =>
-      tree
-        ? readWaitingQuestions(tree, localAnswers)
-            .filter((item) => item.status.kind === "pending")
-            .map((item) => item.request.question_request_id)
-            .join(" ")
-        : "",
-    [tree, localAnswers]
-  );
+  const waiting = useWaitingToolRequests();
+  // A background subagent's questions take answers only on their cards.
+  const ids = waiting
+    .filter((item) => item.kind === "question" && item.agentName === null)
+    .map((item) => item.id)
+    .join(" ");
   // A string key keeps the same list while the tree streams.
   return useMemo(() => (ids ? ids.split(" ") : []), [ids]);
 }
@@ -487,19 +600,9 @@ export function useJumpToLatestReason(
 ): JumpToLatestReason | null {
   const tree = useCurrentMessageTree();
   const chatState = useCurrentChatState();
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const waitingQuestionIds = useWaitingQuestionIds();
-  const approvalWaits = useMemo(
-    () =>
-      tree
-        ? readWaitingToolRequests(tree).some(
-            (item) =>
-              item.kind === "approval" &&
-              !localStatuses.has(item.request.approval_id)
-          )
-        : false,
-    [tree, localStatuses]
-  );
+  const waiting = useWaitingToolRequests();
+  const approvalWaits = waiting.some((item) => item.kind === "approval");
+  const questionWaits = waiting.some((item) => item.kind === "question");
   const contentKey = useMemo(() => {
     if (!tree) return "";
     const chain = getLatestMessageChain(tree);
@@ -525,17 +628,18 @@ export function useJumpToLatestReason(
 
   if (!visible) return null;
   if (approvalWaits) return "approval";
-  if (waitingQuestionIds.length > 0) return "question";
+  if (questionWaits) return "question";
   if (chatState === "input" && seen.ran && seen.contentKey !== contentKey)
     return "newAnswer";
   return null;
 }
 
 /**
- * Sends text that the user typed as the answer to the waiting questions,
- * and follows the response that it continues. The questions show as
- * answered until their resolution arrives. Resolves to false when the
- * server did not take the text, so the caller keeps it as a draft.
+ * Sends text that the user typed as the answer to the first waiting
+ * question, and follows the response that it continues. The questions that
+ * the server says the text answered show as answered until their resolution
+ * arrives. Resolves to false when the server did not take the text, so the
+ * caller keeps it as a draft.
  */
 export function useAnswerWithMessage(): (
   questionRequestIds: string[],
@@ -552,7 +656,7 @@ export function useAnswerWithMessage(): (
       const { recordAnswer } = useToolRequestUi.getState();
       try {
         const response = await postQuestionAnswers(first, { message });
-        for (const id of questionRequestIds)
+        for (const id of response.answered_question_request_ids)
           recordAnswer(id, { kind: "answered", answers: null, message });
         void follow.continued(sessionId, response.continuation);
         return true;
@@ -560,8 +664,7 @@ export function useAnswerWithMessage(): (
         if (isApprovalPendingError(cause)) {
           showPendingRequest("approval");
         } else if (isClosedRequestError(cause)) {
-          for (const id of questionRequestIds)
-            recordAnswer(id, { kind: "closed" });
+          recordAnswer(first, { kind: "closed" });
           void follow.refused(sessionId);
         } else {
           toast.error(fetchErrorDetail(cause) ?? t("submitError"));
@@ -583,10 +686,10 @@ export function useAnswerWithMessage(): (
 function statusPollInterval(
   current: ChatSessionStatus | undefined,
   streaming: boolean,
-  requestWaits: boolean
+  awaitingContinuation: boolean
 ): number {
   return streaming ||
-    requestWaits ||
+    awaitingContinuation ||
     current?.has_startable_input ||
     current?.has_active_subagents
     ? SERVER_WORK_POLL_MS
@@ -598,23 +701,33 @@ function statusPollInterval(
  * all poll by one rule, `statusPollInterval`. Pass a null `sessionId` to load
  * nothing.
  */
-export function useChatSessionStatus(
-  sessionId: string | null
-): SWRResponse<ChatSessionStatus, Error> {
-  // Primitives only: the message tree changes on every streamed frame.
-  const { streaming, requestWaits } = useChatSessionStore(
+export function useChatSessionStatus(sessionId: string | null) {
+  // During streaming the tree changes every frame. Only inspect idle trees.
+  const { streaming, idleTree } = useChatSessionStore(
     useShallow((state) => {
       const session = sessionId ? state.sessions.get(sessionId) : undefined;
-      const streaming = session !== undefined && session.chatState !== "input";
       return {
-        streaming,
-        requestWaits:
-          !streaming && session !== undefined
-            ? readWaitingToolRequests(session.messageTree).length > 0
-            : false,
+        streaming: session !== undefined && session.chatState !== "input",
+        idleTree:
+          session?.chatState === "input" ? session.messageTree : undefined,
       };
     })
   );
+  const { awaitingContinuation, suspendedResponseId } = useMemo(() => {
+    if (!idleTree) return { awaitingContinuation: false };
+    const chain = getLatestMessageChain(idleTree);
+    const latest = chain.at(-1);
+    const suspended = latest?.responseStatus === "suspended";
+    return {
+      awaitingContinuation:
+        suspended ||
+        // A connect card does not pause its response.
+        readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).some(
+          (item) => item.kind !== "connect"
+        ),
+      suspendedResponseId: suspended ? latest.messageId : undefined,
+    };
+  }, [idleTree]);
   const key = sessionId ? SWR_KEYS.chatSessionStatus(sessionId) : null;
   // The current status, for the interval below. SWR restarts its poll timer
   // each time `refreshInterval` changes, so the interval is a number that
@@ -626,17 +739,30 @@ export function useChatSessionStatus(
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-  return useSWR<ChatSessionStatus, Error>(key, errorHandlingFetcher, {
-    refreshInterval: statusPollInterval(cached, streaming, requestWaits),
-    onErrorRetry: skipRetryOnAuthError,
-  });
+  const { data, mutate } = useSWR<ChatSessionStatus, Error>(
+    key,
+    errorHandlingFetcher,
+    {
+      refreshInterval: statusPollInterval(
+        cached,
+        streaming,
+        awaitingContinuation
+      ),
+      onErrorRetry: skipRetryOnAuthError,
+    }
+  );
+  return { data, mutate, suspendedResponseId };
 }
 
 /**
  * Server-owned pending messages and background activity of the current chat.
  * Mount once per chat surface; the composer only renders the result.
+ * `onMessageSaved` runs once the server saves a submitted message.
  */
-export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
+export function useChatSessionQueue(
+  enabled: boolean,
+  onMessageSaved?: () => void
+): ChatSessionQueue {
   const t = useTranslations("chat.input.pendingMessages");
   const tReadiness = useTranslations("chat.readiness");
   // Primitives only: the message tree changes on every streamed frame.
@@ -654,7 +780,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
       const target = pendingInputTarget(session?.messageTree);
       return {
         sessionId: state.currentSessionId,
-        idle: session?.chatState === "input" && !session.isFetchingChatMessages,
+        idle: session?.chatState === "input" && !session.historyLoad,
         incognito: session?.incognito ?? false,
         needsResponseSelection: target.needsResponseSelection,
         loadedApprovalsVersion: session?.approvalsVersion,
@@ -673,33 +799,41 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-  const { data: status } = useChatSessionStatus(statusSessionId);
+  const { data: status, suspendedResponseId } =
+    useChatSessionStatus(statusSessionId);
 
-  // A reader owns a busy session; an idle one attaches to turns the server
-  // started, whichever status read found them.
+  // An idle chat can miss work started elsewhere. Before its first load a
+  // new chat has the empty approvals version, so a clean send keeps its tree.
   const checkFailed = tReadiness("checkFailed");
   useEffect(() => {
     if (!sessionId || !status || !idle) return;
     const session = useChatSessionStore.getState().sessions.get(sessionId);
     if (!session) return;
-    const missingResponse =
-      status.latest_response_id !== null &&
-      !getMessageByMessageId(session.messageTree, status.latest_response_id);
-    if (status.is_processing || missingResponse)
+    // A continuation can finish between polls without changing the
+    // response ID or the approvals version.
+    const finishedContinuation =
+      status.latest_response_id === suspendedResponseId &&
+      status.latest_response_status != null &&
+      status.latest_response_status !== "suspended" &&
+      status.latest_response_status !== "running";
+    if (
+      finishedContinuation ||
+      status.is_processing ||
+      status.approvals_version !== (loadedApprovalsVersion ?? "") ||
+      (status.latest_response_id !== null &&
+        !getLatestMessageChain(session.messageTree).some(
+          (message) => message.messageId === status.latest_response_id
+        ))
+    )
       void refreshChatSession(sessionId, checkFailed);
-  }, [sessionId, status, idle, checkFailed]);
-
-  // Background agents' requests and their resolutions arrive only through a
-  // load. A status version that differs from the loaded one refreshes. A chat
-  // that this browser started loaded nothing, so it compares against the
-  // empty version of a chat with no request: a clean send keeps its streamed
-  // messages, and any request refreshes.
-  const approvalsVersion = status?.approvals_version;
-  useEffect(() => {
-    if (!sessionId || approvalsVersion === undefined || !idle) return;
-    if (approvalsVersion !== (loadedApprovalsVersion ?? ""))
-      void refreshChatSession(sessionId, checkFailed);
-  }, [sessionId, approvalsVersion, loadedApprovalsVersion, idle, checkFailed]);
+  }, [
+    sessionId,
+    status,
+    idle,
+    loadedApprovalsVersion,
+    suspendedResponseId,
+    checkFailed,
+  ]);
 
   // Every turn saves a new response, so a new latest response means a turn
   // may have taken pending input, whoever started it and whether or not this
@@ -783,7 +917,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
                   delivery,
                   target_response_id: pendingInputTarget(session?.messageTree)
                     .targetResponseId,
-                  deep_research: turn.deepResearch,
                   llm_override: turn.llmOverride,
                   mentions: requestMentions(mentions),
                 }),
@@ -794,6 +927,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
               ...current,
               accepted,
             ]);
+            onMessageSaved?.();
             return true;
           } catch (failure) {
             if (isApprovalPendingError(failure)) showPendingRequest();
@@ -846,6 +980,7 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
     pendingKey,
     statusSessionId,
     mutate,
+    onMessageSaved,
     t,
     showPendingRequest,
   ]);
@@ -854,8 +989,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
 interface UseSendChatMessageFromURLProps {
   /** From `useChatController`, which needs more than this hook can see. */
   onSubmit: (props: OnSubmitProps) => void;
-  /** Resolved against the active project, so the page decides it, not this. */
-  deepResearch: boolean;
   /** Where the filters a URL names are written: the chat's own configuration. */
   toolConfiguration: ToolConfigurationHandle;
 }
@@ -887,12 +1020,10 @@ interface UseSendChatMessageFromURLProps {
  *
  * Everything reachable from context is read here — the filters, the project's
  * files, and the sources, sets and tags a name resolves against. Only the
- * submit itself and the deep-research flag come from the caller, because
- * neither is context.
+ * submit itself comes from the caller, because it is not context.
  */
 export function useSendChatMessageFromURL({
   onSubmit,
-  deepResearch,
   toolConfiguration,
 }: UseSendChatMessageFromURLProps) {
   const navigation = useNavigation();
@@ -1086,9 +1217,8 @@ export function useSendChatMessageFromURL({
     onSubmit({
       ...pendingMessage,
       currentMessageFiles: [],
-      deepResearch,
     });
-  }, [pendingMessage, onSubmit, deepResearch]);
+  }, [pendingMessage, onSubmit]);
 }
 
 export interface PublishedFilesSource {
@@ -1136,10 +1266,25 @@ export const MAX_LISTED_SUBAGENTS = 128;
  */
 export function useChatSubagents(sessionId: string | null): ChatSubagents {
   const t = useTranslations("chat.activity.agents");
-  const { data: status, mutate: reloadStatus } =
-    useChatSessionStatus(sessionId);
+  // A reader of a shared chat has the chat's shared status, not the owner's:
+  // it says that the chat runs, and the list says which agents still do.
+  const shared = useAppPosition().sharedChat() === sessionId;
+  const { data: ownStatus, mutate: reloadStatus } = useChatSessionStatus(
+    shared ? null : sessionId
+  );
+  const { data: sharedStatus } = useSWR<SharedChatStatus, Error>(
+    shared && sessionId ? SWR_KEYS.sharedChatStatus(sessionId) : null,
+    errorHandlingFetcher,
+    { refreshInterval: SERVER_WORK_POLL_MS }
+  );
+  const status = shared
+    ? sharedStatus && {
+        has_active_subagents: sharedStatus.is_processing,
+        latest_response_id: sharedStatus.latest_message_id ?? null,
+      }
+    : ownStatus;
   const active = status?.has_active_subagents ?? false;
-  const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId) : "";
+  const url = sessionId ? SWR_KEYS.chatSessionAgents(sessionId, shared) : "";
   const {
     data,
     error,
@@ -1149,7 +1294,12 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
     status && sessionId ? [url, active, status.latest_response_id] : null,
     () => errorHandlingFetcher<ChatSubagent[]>(url),
     {
-      refreshInterval: active ? SERVER_WORK_POLL_MS : 0,
+      // A shared chat's agents can outlive its turn: the list is read
+      // while one of them runs
+      refreshInterval: (latest) =>
+        active || (shared && latest?.some(isLiveSubagent))
+          ? SERVER_WORK_POLL_MS
+          : 0,
       keepPreviousData: true,
       onErrorRetry: skipRetryOnAuthError,
     }
@@ -1293,7 +1443,9 @@ interface ChatExportOption {
  * Without a session the rows do nothing.
  */
 export function useChatExportMenu(
-  chatSession: ChatSession | null
+  chatSession: Pick<ChatSession, "id" | "name"> | null,
+  // The chat is someone else's, shared: its shared copy is exported.
+  shared = false
 ): ChatExportMenu {
   const t = useTranslations("chat.export");
 
@@ -1303,7 +1455,8 @@ export function useChatExportMenu(
       await exportChatSession(
         chatSession.id,
         chatSession.name || UNNAMED_CHAT,
-        format
+        format,
+        shared
       );
     } catch (error) {
       console.error("Failed to export chat:", error);
@@ -1369,13 +1522,16 @@ export function useChatExportMenu(
 
 /** The run status that a chat's sidebar row shows. */
 export function useChatRunStatus(sessionId: string): ChatRunStatus | null {
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
+  const local = useToolRequestUi(
+    useShallow((state) => ({
+      localStatuses: state.localStatuses,
+      localAnswers: state.localAnswers,
+    }))
+  );
   const session = useChatSessionStore((state) => state.sessions.get(sessionId));
   const live = useMemo(
-    () =>
-      session ? liveRunStatus(session, localStatuses, localAnswers) : null,
-    [session, localStatuses, localAnswers]
+    () => (session ? liveRunStatus(session, local) : null),
+    [session, local]
   );
   const unseen = useUnseenRuns((state) => state.unseen.get(sessionId) ?? null);
   return live ?? unseen;
@@ -1430,9 +1586,9 @@ interface SpawnedSubagents {
   /** The agent for each name; undefined for an empty or unlisted name. */
   agents: (ChatSubagent | undefined)[];
   /**
-   * The chat has an agents list. Without one (such as a shared chat), an
-   * undefined agent is unknown, not starting. While the list loads, a spawn
-   * still counts as starting, so a running group does not flash done.
+   * The chat has an agents list. Without one, an undefined agent is unknown,
+   * not starting. While the list loads, a spawn still counts as starting, so
+   * a running group does not flash done.
    */
   available: boolean;
   /**
@@ -1450,7 +1606,10 @@ export function useSpawnedSubagents(
   names: readonly string[]
 ): SpawnedSubagents {
   const base = useContext(SubagentPathContext);
-  const sessionId = useChatSessionStore((state) => state.currentSessionId);
+  const shared = useIsSharedChat();
+  const sharedChatId = useAppPosition().sharedChat();
+  const ownSessionId = useChatSessionStore((state) => state.currentSessionId);
+  const sessionId = shared ? sharedChatId : ownSessionId;
   const { agents } = useChatSubagents(sessionId);
   return {
     agents: names.map((name) =>
@@ -1472,10 +1631,11 @@ async function* followSubagentStream(
   agentId: string,
   streamId: number,
   cursor: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  shared: boolean
 ): AsyncGenerator<Packet | StreamCursor, void, unknown> {
   const response = await fetch(
-    `/api/chat/chat-session/${sessionId}/agents/${agentId}/stream?stream_id=${streamId}&cursor=${cursor}`,
+    `/api/chat/chat-session/${sessionId}/agents/${agentId}/stream?stream_id=${streamId}&cursor=${cursor}${shared ? "&is_shared=True" : ""}`,
     { signal }
   );
   if (!response.ok)
@@ -1511,7 +1671,8 @@ export function useSubagentTranscript(
   streamId: number | null,
   runId: number | null
 ): SubagentTranscript {
-  const url = SWR_KEYS.chatSubagentHistory(sessionId, agentId);
+  const shared = useAppPosition().sharedChat() === sessionId;
+  const url = SWR_KEYS.chatSubagentHistory(sessionId, agentId, shared);
   const { data, error, isLoading, mutate } = useSWR<SubagentHistory, Error>(
     [url, runId],
     () => errorHandlingFetcher<SubagentHistory>(url),
@@ -1559,7 +1720,8 @@ export function useSubagentTranscript(
             agentId,
             followed,
             cursor,
-            controller.signal
+            controller.signal,
+            shared
           )) {
             if (!isPacket(item)) {
               cursor = item.next_cursor;
@@ -1621,5 +1783,214 @@ export function useSubagentTranscript(
     messages,
     loading: isLoading,
     failed: error !== undefined,
+  };
+}
+
+/** A sent user message that Up and Down recall. */
+export interface ComposerHistoryEntry extends ComposedMessage {
+  /** The message's node in the chat's tree. */
+  nodeId: number;
+}
+
+interface UseComposerHistoryOptions {
+  /** The composer's chat; another chat starts from its newest message. */
+  scope: string;
+  /** The chat's sent user messages, oldest first. */
+  history: readonly ComposerHistoryEntry[];
+  /** What the composer holds now. */
+  composed: ComposedMessage;
+  /** Replaces what the composer holds. */
+  setMessage: (text: string, mentions?: ComposedMessage["mentions"]) => void;
+  /** The composer's editable element. */
+  inputRef: React.RefObject<HTMLDivElement | null>;
+}
+
+/**
+ * Up and Down recall the chat's sent messages in the composer, as a shell
+ * recalls its history. Inside a message of several lines they move the caret
+ * as usual; on its first line Up copies the message before into the
+ * composer, and on its last line Down the message after. The first Up keeps
+ * what the user was typing, which the server has not seen, and Down past the
+ * newest message puts it back unchanged. An edit to a recalled message makes
+ * it the new draft: Up then recalls the newest message again, and Down
+ * returns to the edited text. A send starts over from the newest message.
+ */
+export function useComposerHistory({
+  scope,
+  history,
+  composed,
+  setMessage,
+  inputRef,
+}: UseComposerHistoryOptions) {
+  // The shown message's place in `history`; null while the draft shows.
+  const [index, setIndex] = useState<number | null>(null);
+  const [draft, setDraft] = useState<ComposedMessage | null>(null);
+  const newest = history.at(-1)?.nodeId ?? null;
+  const [seen, setSeen] = useState({
+    scope,
+    newest,
+    length: history.length,
+  });
+  if (seen.scope !== scope) {
+    setSeen({ scope, newest, length: history.length });
+    setIndex(null);
+    setDraft(null);
+  } else if (seen.newest !== newest) {
+    // A send clears the composer, which ends recall first. Another version
+    // of the chat keeps the recalled message on show, so Down still puts
+    // the held draft back.
+    setSeen({ scope, newest, length: history.length });
+    if (index !== null) {
+      if (history.length === 0) {
+        setIndex(null);
+        setDraft(null);
+      } else {
+        setIndex(Math.min(index, history.length - 1));
+      }
+    }
+  } else if (seen.length !== history.length) {
+    // Older messages loaded before the first: the shown message moves.
+    setSeen({ scope, newest, length: history.length });
+    if (index !== null) {
+      const moved = index + history.length - seen.length;
+      setIndex(moved >= 0 ? moved : null);
+      if (moved < 0) setDraft(null);
+    }
+  }
+  // Set while this hook replaces the composer's text, which is no edit.
+  const replacingRef = useRef(false);
+  function show(message: ComposedMessage) {
+    replacingRef.current = true;
+    try {
+      setMessage(message.message, message.mentions);
+    } finally {
+      replacingRef.current = false;
+    }
+  }
+
+  function showPrevious(element: HTMLElement): boolean {
+    const next = index === null ? history.length - 1 : index - 1;
+    if (next < 0) return false;
+    if (index === null) setDraft(composed);
+    const shown = history[next]!;
+    setIndex(next);
+    show(shown);
+    requestAnimationFrame(() => setCursorToEnd(element));
+    return true;
+  }
+
+  function showNext(element: HTMLElement): boolean {
+    if (index === null) return false;
+    const next = index + 1;
+    if (next >= history.length) {
+      const restored = draft ?? { message: "", mentions: [] };
+      setDraft(null);
+      setIndex(null);
+      show(restored);
+      requestAnimationFrame(() => setCursorToEnd(element));
+      return true;
+    }
+    const shown = history[next]!;
+    setIndex(next);
+    show(shown);
+    requestAnimationFrame(() => setCursorToStart(element));
+    return true;
+  }
+
+  return {
+    /** What the user was typing before the first Up, while a recalled
+     *  message shows; null while the draft shows. */
+    heldDraft: index === null ? null : draft,
+    /** The composer's text changed other than by Up or Down: what it holds
+     *  is the draft now, and the next Up starts from the newest message
+     *  again. */
+    markEdited(): void {
+      if (replacingRef.current) return;
+      setIndex(null);
+      setDraft(null);
+    },
+    /** Handles Up or Down in the composer; returns whether it took the key. */
+    handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): boolean {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return false;
+      if (
+        event.shiftKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.nativeEvent.isComposing
+      ) {
+        return false;
+      }
+      const element = inputRef.current;
+      if (!element || history.length === 0) return false;
+      const edge = event.key === "ArrowUp" ? "top" : "bottom";
+      if (!caretOnEdgeLine(element, edge)) return false;
+      const moved =
+        event.key === "ArrowUp" ? showPrevious(element) : showNext(element);
+      if (moved) event.preventDefault();
+      return moved;
+    },
+    /** Up or Down pressed outside the composer: the composer has just taken
+     *  focus, so it steps through the history as if the caret were there. */
+    recall(direction: "previous" | "next"): void {
+      const element = inputRef.current;
+      if (!element || history.length === 0) return;
+      if (direction === "previous") showPrevious(element);
+      else showNext(element);
+    },
+  };
+}
+
+interface SharedChatView {
+  source: BackendChatSession | null;
+  page: BackendChatSession | null;
+  liveTree: Map<number, Message> | null;
+}
+
+/**
+ * A shared chat's latest page and the message tree to show. While the
+ * owner's answer streams, the tree follows the live stream
+ * (`followSharedChat`); when it ends, the tree is the saved page's.
+ */
+export function useSharedChatSession(initial: BackendChatSession | null): {
+  page: BackendChatSession | null;
+  messageTree: Map<number, Message> | null;
+  /** The owner's answer is running and the view follows it live. */
+  isStreaming: boolean;
+} {
+  const [view, setView] = useState<SharedChatView>({
+    source: initial,
+    page: initial,
+    liveTree: null,
+  });
+  const current: SharedChatView =
+    view.source === initial
+      ? view
+      : { source: initial, page: initial, liveTree: null };
+  useEffect(() => {
+    // A page can name a stream that started after its `is_processing` read
+    if (!initial?.is_processing && !initial?.current_stream) return;
+    const controller = new AbortController();
+    void followSharedChat(initial, controller.signal, (page, liveTree) =>
+      setView({ source: initial, page, liveTree })
+    );
+    return () => controller.abort();
+  }, [initial]);
+  const page = current.page;
+  // A running answer shows its stream, not its saved placeholder.
+  const savedTree = useMemo(
+    () =>
+      page &&
+      prepareSavedChat(
+        processRawChatHistory(page.messages, page.packets),
+        undefined,
+        page.current_stream
+      ).messageTree,
+    [page]
+  );
+  return {
+    page,
+    messageTree: current.liveTree ?? savedTree,
+    isStreaming: current.liveTree !== null,
   };
 }

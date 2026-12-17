@@ -8,7 +8,7 @@ the signals here are best-effort over `CacheBackend`. Two lists:
 * `approval:wake:{approval_id}` — api-server RPUSHes when a decision is
   recorded; the parked proxy BLPOPs to wake before the wait timeout.
 
-A command that a chat runs in its VM also uses four more keys. These keys live only in the cache, with no row: a
+A command that a chat runs in its VM also uses five more keys. These keys live only in the cache, with no row: a
 command grant must end with its command, and the ended mark that ends it is
 cache-only too. A lost grant only asks the user again.
 
@@ -22,6 +22,9 @@ cache-only too. A lost grant only asks the user again.
   (`drop_command_grants`).
 * `approval:command:{command_id}:granted` — set before the first grant of the
   command, so the drop scans for grant keys only when the command has one.
+* `approval:command:{command_id}:secret` — the chat and secret that the API
+  server gave the command. The proxy takes a tag only with them, so a process
+  cannot claim another chat. Kept for the command deadline, not dropped at the end.
 * `approval:command:{command_id}:ended` — set by `drop_command_grants` before
   it drops the grants. A grant saved after the drop sees it and removes
   itself, so a late save cannot restore a grant of an ended command. A grant
@@ -29,14 +32,15 @@ cache-only too. A lost grant only asks the user again.
 """
 
 import asyncio
+import hmac
 import time
 from collections.abc import Iterable
 from uuid import UUID
 
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
 from onyx.db.enums import ApprovalDecision, IntegrationKind
-from onyx.external_apps.matching.engine import ActionLike, actions_requiring_approval
 from onyx.integrations.policy import always_asks
+from onyx.sandbox_proxy.matching import ActionLike, action_identity, asked_actions
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -134,11 +138,34 @@ def _command_granted_key(command_id: UUID) -> str:
 
 
 def _command_grant_key(
-    command_id: UUID, chat_session_id: UUID, integration_id: int, action_type: str
+    command_id: UUID, chat_session_id: UUID, integration_id: int, action: str
 ) -> str:
     return (
         f"{_command_grant_prefix(command_id)}"
-        f"{chat_session_id}:{integration_id}:{action_type}"
+        f"{chat_session_id}:{integration_id}:{action}"
+    )
+
+
+def _command_secret_key(command_id: UUID) -> str:
+    return f"approval:command:{command_id}:secret"
+
+
+def register_command(
+    command_id: UUID, chat_session_id: UUID, secret: str, cache: CacheBackend
+) -> None:
+    cache.set(
+        _command_secret_key(command_id),
+        f"{chat_session_id}:{secret}",
+        ex=COMMAND_GRANT_TTL_S,
+    )
+
+
+def command_is_registered(
+    command_id: UUID, chat_session_id: UUID, secret: str, cache: CacheBackend
+) -> bool:
+    value = cache.get(_command_secret_key(command_id))
+    return value is not None and hmac.compare_digest(
+        value, f"{chat_session_id}:{secret}".encode()
     )
 
 
@@ -166,25 +193,26 @@ def command_in_foreground(
 
 
 def command_grant_actions(actions: Iterable[ActionLike]) -> list[str]:
-    """The action types that approving a request for the rest of its command
-    covers: its Ask actions. None when one of its actions could always ask:
-    the row has no integration kind, so this takes the strict API rule."""
-    action_types = actions_requiring_approval(actions)
-    if any(always_asks(IntegrationKind.API, t) for t in action_types):
+    """The actions (``action_identity``) that approving a request for the
+    rest of its command covers: its Ask actions. None when one of its actions
+    could always ask: the row has no integration kind, so this takes the
+    strict API rule."""
+    asked = asked_actions(actions)
+    if any(always_asks(IntegrationKind.API, action.action_type) for action in asked):
         return []
-    return action_types
+    return sorted({action_identity(action) for action in asked})
 
 
 def grant_command_actions(
     command_id: UUID,
     chat_session_id: UUID,
     integration_id: int,
-    action_types: Iterable[str],
+    actions: Iterable[str],
     cache: CacheBackend,
 ) -> None:
     keys = {
-        _command_grant_key(command_id, chat_session_id, integration_id, action_type)
-        for action_type in action_types
+        _command_grant_key(command_id, chat_session_id, integration_id, action)
+        for action in actions
     }
     cache.set(_command_granted_key(command_id), b"1", ex=COMMAND_GRANT_TTL_S)
     for key in keys:
@@ -200,15 +228,15 @@ def command_grants_cover(
     command_id: UUID,
     chat_session_id: UUID,
     integration_id: int,
-    action_types: Iterable[str],
+    actions: Iterable[str],
     cache: CacheBackend,
 ) -> bool:
-    """Whether the user of the chat approved every one of `action_types`
+    """Whether the user of the chat approved every one of `actions`
     (non-empty) for the rest of the command. The ended mark wins over grants
     that its drop has not removed yet."""
     keys = {
-        _command_grant_key(command_id, chat_session_id, integration_id, action_type)
-        for action_type in action_types
+        _command_grant_key(command_id, chat_session_id, integration_id, action)
+        for action in actions
     }
     return (
         bool(keys)

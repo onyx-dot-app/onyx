@@ -39,9 +39,10 @@ jest.mock("next/navigation", () => ({
     return id ? { id } : {};
   },
 }));
+let mockCanCreatePlugins = true;
 jest.mock("@/lib/permissions/hooks", () => ({
-  usePermissionAuthority: () => ({
-    isGlobalHolder: false,
+  usePermissionAuthority: (permission: string) => ({
+    isGlobalHolder: permission === "create:plugins" && mockCanCreatePlugins,
     isScopedManager: false,
   }),
 }));
@@ -49,6 +50,7 @@ jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: { id: "user-me", email: "me@example.com" },
     isAdmin: false,
+    adminCapabilities: [],
   }),
 }));
 
@@ -123,6 +125,7 @@ afterEach(() => {
   jest.restoreAllMocks();
   customizeListQueries.clear();
   mockRenderedPath = null;
+  mockCanCreatePlugins = true;
 });
 
 test("the header explains the tab, and the user's own skills are only under Created by you", async () => {
@@ -143,14 +146,22 @@ test("the header explains the tab, and the user's own skills are only under Crea
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("Created by you shows only the user's own skills", async () => {
-  open([own("mine", "my-notes"), shared("theirs", "team-notes")], {
-    path: "/app/customize/skills?filter=mine",
-  });
-  expect(await screen.findByText("my-notes")).toBeInTheDocument();
-  expect(screen.queryByText("team-notes")).not.toBeInTheDocument();
-  expect(screen.queryByRole("region")).not.toBeInTheDocument();
-});
+// A user who lost create:plugins keeps the skills they created.
+test.each([true, false])(
+  "Created by you shows only the user's own skills (can create: %s)",
+  async (canCreate) => {
+    mockCanCreatePlugins = canCreate;
+    open([own("mine", "my-notes"), shared("theirs", "team-notes")], {
+      path: "/app/customize/skills?filter=mine",
+    });
+    expect(await screen.findByText("my-notes")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: catalogCopy.filters.mine })
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByText("team-notes")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+  }
+);
 
 test("a skill another user shared and an Organization library skill are both From your organization", async () => {
   open([
@@ -221,6 +232,22 @@ test("a section shows 8 cards; Show all opens the rest in place and says so, and
   );
 });
 
+test("a section that Show all opened shows its cards 12 to a page", async () => {
+  const { rerender } = open(sharedSkills(15));
+  const cards = () =>
+    within(
+      screen.getByRole("region", { name: sections.organization })
+    ).getAllByRole("link", { name: /^shared-/ });
+  await screen.findByRole("region", { name: sections.organization });
+
+  await user().click(screen.getByRole("button", { name: "Show all (15)" }));
+  rerender(<CustomizeSkillsPage />);
+  expect(cards()).toHaveLength(12);
+
+  await user().click(screen.getByRole("button", { name: "Next page" }));
+  expect(cards()).toHaveLength(3);
+});
+
 test("From your plugins lists an installed plugin's skills by plugin, and a card opens under Plugins", async () => {
   open([
     shared("kit", "review-kit", {
@@ -276,13 +303,31 @@ test("+ installs a skill in one click", async () => {
   );
 });
 
-test("a skill the user cannot install or use is left out", async () => {
+test("a skill a manager sees but was not given is left out, and one whose version has errors shows Has errors and no control", async () => {
   open([
-    shared("locked", "locked-skill", { enabled: false, can_toggle: false }),
+    shared("not-given", "not-given-skill", {
+      enabled: false,
+      can_toggle: false,
+      member_visible: false,
+    }),
+    shared("broken", "broken-skill", {
+      enabled: false,
+      can_toggle: false,
+      is_valid: false,
+    }),
     shared("on", "team-notes"),
   ]);
   expect(await screen.findByText("team-notes")).toBeInTheDocument();
-  expect(screen.queryByText("locked-skill")).not.toBeInTheDocument();
+  expect(screen.getByText("broken-skill")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Install broken-skill" })
+  ).not.toBeInTheDocument();
+  const badge = screen.getByText(messages.customize.detail.status.invalid);
+  await user().hover(badge);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it."
+  );
+  expect(screen.queryByText("not-given-skill")).not.toBeInTheDocument();
 });
 
 test("Try in chat opens a new chat with the skill as the @ menu names it", async () => {
@@ -677,4 +722,45 @@ describe("the list crumb returns to the list as the user left it", () => {
       await screen.findByRole("button", { name: "Show all (9)" })
     ).toHaveAttribute("aria-expanded", "false");
   });
+});
+
+test("a built-in plugin's skill is From Onyx, names its plugin and opens under Plugins", async () => {
+  open([], {
+    builtins: [
+      builtinFixture({
+        id: "research",
+        name: "deep-research",
+        kind: "plugin",
+        plugin: {
+          manifest: null,
+          needs: [],
+          hooks: [],
+          skills: [
+            { path: "skills/run", name: "run", description: "Research." },
+          ],
+        },
+      }),
+    ],
+    chatSkills: [
+      chatSkill({
+        name: "onyx:deep-research:run",
+        built_in_skill_id: "deep-research",
+        version_id: "research",
+        path: "skills/run",
+      }),
+    ],
+  });
+
+  const builtins = await screen.findByRole("region", {
+    name: sections.builtin,
+  });
+  expect(within(builtins).getByText("deep-research")).toBeVisible();
+  expect(
+    screen.queryByRole("region", { name: sections.plugins })
+  ).not.toBeInTheDocument();
+
+  await user().click(within(builtins).getByText("run"));
+  expect(window.location.pathname + window.location.search).toBe(
+    "/app/customize/plugins/research?skill=skills%2Frun"
+  );
 });

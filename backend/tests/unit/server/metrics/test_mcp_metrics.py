@@ -40,13 +40,24 @@ _NO_AUTH = CallCredentials(
 )
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 def _mcp_tool(credentials: CallCredentials = _NO_AUTH) -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=1,
         integration_name="Customer MCP",
         namespace_description=None,
+        server_name="Customer MCP",
         server_url="https://mcp.example",
         transport=None,
+        action_id=1,
         tool_name="lookup",
         tool_description="Lookup",
         tool_definition={"type": "object", "properties": {}},
@@ -195,7 +206,7 @@ def test_server_upstream_failure_is_recorded_once() -> None:
         patch.object(search, "require_access_token", return_value=MagicMock()),
         patch.object(
             search,
-            "_post_model",
+            "post_model",
             new=AsyncMock(return_value=failed_response),
         ),
         patch.object(search, "record_mcp_server_tool_outcome") as outcome,

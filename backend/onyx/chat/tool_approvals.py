@@ -26,10 +26,9 @@ other call asks, or is refused in a run with no approver. A usage-only
 incognito run has no store and saves nothing (`StorelessAutoApprovals`).
 """
 
-from collections.abc import Sequence
 from uuid import UUID, uuid4
 
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.agents.agent_coordination import ToolApprovals
@@ -51,21 +50,23 @@ from onyx.chat.models import (
     ToolAutoApproval,
 )
 from onyx.chat.response import tool_arguments_for_display
+from onyx.chat.tool_questions import unanswerable_form_result
 from onyx.db.approval_request import (
     create_approval_request__no_commit,
     lock_session_grants__no_commit,
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
-from onyx.db.integration import get_integration_by_id
+from onyx.db.integration import get_integration_action, get_integration_by_id
 from onyx.db.integration_policy import (
     get_session_granted_actions,
+    get_session_granted_builtin_actions,
 )
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
+    action_always_asks,
     current_chat_action_policies,
-    integration_action_always_asks,
     recheck_approval,
 )
 from onyx.llm.models import ToolCall, ToolResult
@@ -74,8 +75,8 @@ from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolOptions,
-    is_builtin_action,
 )
+from onyx.tools.tool_implementations.question.models import FormRequest
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 
@@ -102,25 +103,35 @@ def open_tool_approval(
         lock_session_grants__no_commit(db_session, chat_session_id)
         # A plugin hook that asks to confirm the call needs the user's
         # decision on this call, not a grant for the chat.
-        can_approve_for_chat = (
-            details.ask_reason is None
-            and not integration_action_always_asks(
-                db_session, scope.integration_id, scope.action_id
+        can_approve_for_chat = details.ask_reason is None and not action_always_asks(
+            db_session, scope.integration_action_id, scope.builtin_action
+        )
+        granted = (
+            scope.builtin_action
+            in get_session_granted_builtin_actions(db_session, chat_session_id)
+            if scope.builtin_action is not None
+            else scope.integration_id is not None
+            and scope.integration_action_id
+            in get_session_granted_actions(
+                db_session, chat_session_id, scope.integration_id
             )
         )
-        if can_approve_for_chat and scope.action_id in get_session_granted_actions(
-            db_session, chat_session_id, scope.integration_id
-        ):
+        if can_approve_for_chat and granted:
             # A grant does not outlast a policy that now blocks the action.
             if not action_now_blocked(
                 db_session,
-                integration_id=scope.integration_id,
-                action_id=scope.action_id,
+                scope=scope,
                 user_id=user_id,
                 chat_session_id=chat_session_id,
             ):
                 return None
-            return _disabled_result(details.display_name or tool_name)
+            return disabled_result(details.display_name or tool_name)
+        # An action deleted since the turn built its tool takes no request.
+        if (
+            scope.integration_action_id is not None
+            and get_integration_action(scope.integration_action_id, db_session) is None
+        ):
+            return disabled_result(details.display_name or tool_name)
         # The live card and the saved request show the same arguments: the
         # call's after its tool prepared them, not the model's.
         shown_arguments = arguments if details.payload is None else details.payload
@@ -128,8 +139,7 @@ def open_tool_approval(
             db_session,
             chat_session_id=chat_session_id,
             chat_message_id=response_id,
-            integration_id=scope.integration_id,
-            action_id=scope.action_id,
+            scope=scope,
             tool_call_id=tool_call_id,
             tool_name=tool_name,
             display_name=details.display_name,
@@ -179,7 +189,7 @@ def record_auto_approval(
             db_session, scope=scope, user_id=user_id, chat_session_id=chat_session_id
         )
         if policy is EffectivePolicy.BLOCKED:
-            return _disabled_result(call.name)
+            return disabled_result(call.name)
         if policy is EffectivePolicy.ASK:
             return None
         shown = arguments if details.payload is None else details.payload
@@ -187,8 +197,7 @@ def record_auto_approval(
             db_session,
             chat_session_id=chat_session_id,
             chat_message_id=response_id,
-            integration_id=scope.integration_id,
-            action_id=scope.action_id,
+            scope=scope,
             tool_call_id=tool_call_id,
             tool_name=call.name,
             display_name=details.display_name,
@@ -216,6 +225,14 @@ def record_auto_approval(
     )
 
 
+def gated_tool(tool: object) -> tuple[Tool, ToolApprovalScope]:
+    """The tool that `ToolApprovals.request_approval` gets, which
+    `Tool.approval_tool` gave, and its approval scope."""
+    if not isinstance(tool, Tool) or tool.approval is None:
+        raise TypeError(f"Not a gated tool: {tool!r}")
+    return tool, tool.approval
+
+
 class StorelessAutoApprovals(ToolApprovals):
     """The approvals of a run with no run store (a usage-only incognito
     chat). Nothing can wait and nothing is saved, so the Auto Approve Model
@@ -228,7 +245,6 @@ class StorelessAutoApprovals(ToolApprovals):
         tenant_id: str,
         user_id: UUID,
         chat_session_id: UUID,
-        tools: Sequence[Tool],
         auto_approval_llm: AutoApprovalClientFactory,
         tool_options: ToolOptions | None,
     ) -> None:
@@ -237,11 +253,6 @@ class StorelessAutoApprovals(ToolApprovals):
         self._tool_options = tool_options
         self._user_id = user_id
         self._chat_session_id = chat_session_id
-        self._gated = {
-            tool.name: (tool, scope)
-            for tool in tools
-            if (scope := tool.approval) is not None
-        }
         self._auto_approval_llm = auto_approval_llm
 
     def request_approval(
@@ -249,12 +260,10 @@ class StorelessAutoApprovals(ToolApprovals):
         run: Run,  # noqa: ARG002
         tool_call: ToolCall,
         nested_call: ToolCall | None,
+        tool: object,
     ) -> ToolResult | ToolProgress | None:
+        tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        gated = self._gated.get(call.name)
-        if gated is None:
-            return cannot_ask_result(call.name)
-        tool, scope = gated
         details = tool.approval_details(call.arguments)
         if details is None:
             return None
@@ -284,7 +293,7 @@ class StorelessAutoApprovals(ToolApprovals):
                 tool_options=self._tool_options,
             )
         if policy is EffectivePolicy.BLOCKED:
-            return _disabled_result(call.name)
+            return disabled_result(call.name)
         if policy is EffectivePolicy.ASK:
             return cannot_ask_result(call.name)
         arguments = tool_arguments_for_display(call)
@@ -301,7 +310,19 @@ class StorelessAutoApprovals(ToolApprovals):
             )
         )
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def request_input(
+        self,
+        run: Run,  # noqa: ARG002
+        tool_call: ToolCall,  # noqa: ARG002
+        nested_call: ToolCall | None,  # noqa: ARG002
+        request: BaseModel,
+    ) -> ToolResult:
+        """No one can answer a form in this run."""
+        if not isinstance(request, FormRequest):
+            raise TypeError(f"Unknown input request: {type(request).__name__}")
+        return unanswerable_form_result(request.form)
+
+    def withdraw_input(self, request: PendingToolInput) -> None:  # noqa: ARG002
         """No request is ever opened."""
 
 
@@ -318,51 +339,53 @@ def current_auto_policy(
     integration is gone or turned off. No policy covers a built-in action.
     `tool_options` stands for the chat's saved options in a turn that saves
     none."""
-    if is_builtin_action(scope.integration_id, scope.action_id):
+    if scope.builtin_action is not None:
         return EffectivePolicy.AUTO
     policies = current_chat_action_policies(
         db_session,
         integration_id=scope.integration_id,
-        action_keys=[scope.action_id],
+        action_ids=[scope.integration_action_id],
         user_id=user_id,
         chat_session_id=chat_session_id,
         tool_options=tool_options,
     )
     if policies is None:
         return EffectivePolicy.BLOCKED
-    return policies.get(scope.action_id, EffectivePolicy.ASK)
+    return policies.get(scope.integration_action_id, EffectivePolicy.ASK)
 
 
 def action_now_blocked(
     db_session: Session,
     *,
-    integration_id: int | None,
-    action_id: str,
+    scope: ToolApprovalScope | None,
     user_id: UUID,
     chat_session_id: UUID,
 ) -> bool:
     """True when the current policies block the action for the chat's agent,
-    or its integration is gone or turned off. No policy covers a built-in
-    action."""
-    if is_builtin_action(integration_id, action_id):
+    or its action or integration is gone (``scope`` None) or turned off. No
+    policy covers a built-in action."""
+    if scope is None:
+        return True
+    if scope.builtin_action is not None:
         return False
+    action_ids = [scope.integration_action_id]
     policies = current_chat_action_policies(
         db_session,
-        integration_id=integration_id,
-        action_keys=[action_id],
+        integration_id=scope.integration_id,
+        action_ids=action_ids,
         user_id=user_id,
         chat_session_id=chat_session_id,
     )
     return (
-        recheck_approval(policies, [action_id], asked=[action_id])
+        recheck_approval(policies, action_ids, asked=action_ids)
         is ApprovalRecheck.BLOCKED
     )
 
 
-def _disabled_result(display_name: str) -> ToolResult:
+def disabled_result(display_name: str) -> ToolResult:
     """The result of a call whose action the policies now disable. It names
     the action as its approval card does: the model may quote it to the user,
-    and the internal tool name (custom__<id>__<action>) means nothing to them."""
+    and the internal tool name (mcp__<app>__<action>) means less to them."""
     return ToolResult(
         content=f'"{display_name}" is blocked, so this call did not run.',
         is_error=True,
@@ -395,7 +418,7 @@ def tool_answer(
             standing=approval.decided_via == ApprovalDecidedVia.SESSION_GRANT,
         )
     if approval.decided_via == ApprovalDecidedVia.POLICY:
-        result = _disabled_result(name)
+        result = disabled_result(name)
     else:
         result = ToolResult(
             content=f'The user rejected "{name}", so it did not run.',

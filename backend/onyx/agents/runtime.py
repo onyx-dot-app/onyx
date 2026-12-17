@@ -118,6 +118,7 @@ from onyx.llm.models import (
     GenerationRequest,
     Message,
     NamedToolChoice,
+    SentRequest,
     ToolCall,
     ToolChoiceOptions,
     ToolDefinition,
@@ -356,8 +357,10 @@ class Agent:
         `max_steps` bounds the steps, with one exception; see "Preparing and
         completing steps" in the agents README.
         """
-        AgentStep(index=0, limit=max_steps)
         hooks, tools = self._bind()
+        if hooks.step_limit is not None:
+            max_steps = min(max_steps, hooks.step_limit)
+        AgentStep(index=0, limit=max_steps)
         with self._lock:
             previous = self._latest_run
             if previous is not None:
@@ -441,8 +444,8 @@ class Agent:
             defaults=self._step_defaults(),
             tools=tools,
             tool_phases=self._tool_phases,
-            approval_required=frozenset(
-                name for tool in tools for name in tool.approval_required
+            approval_tools=tuple(
+                tool.approval_tool for tool in tools if tool.approval_tool is not None
             ),
             generation_context=self.generation_context.model_copy(
                 update={
@@ -485,6 +488,7 @@ class Agent:
                 input_messages=(),
                 messages=(),
                 step=AgentStep(index=0, limit=max_steps),
+                checkpoint=state.checkpoint,
             ),
         )
         request, _ = _working_request(
@@ -1014,14 +1018,14 @@ class Run:
                     )
                 )
         approvals = self.approvals
-        if request.request.approval and approvals is not None:
+        if approvals is not None:
             try:
                 # The gate saves how the request ended; a gate that fails is
                 # logged, so the call still ends.
-                approvals.withdraw_approval(request_id)
+                approvals.withdraw_input(request.request)
             except Exception:
                 logger.exception(
-                    "Run %s could not withdraw approval request %s", self.id, request_id
+                    "Run %s could not withdraw input request %s", self.id, request_id
                 )
 
     def _input_waits(
@@ -1878,6 +1882,7 @@ def _advance_loop(
                     if progress.step_index > 0
                     else None,
                     received_inputs=tuple(received),
+                    checkpoint=run._state.checkpoint,
                 )
                 if run.config.hooks.prepare_step is not None
                 else None,
@@ -2055,8 +2060,16 @@ def _advance_step(
         )
         generation_started = time.monotonic()
         sent = _request_to_send(run, request)
+        sent_at = datetime.now(timezone.utc)
+        with run.execution_lock:
+            recorded_step.message.request = SentRequest(
+                sent_at=sent_at,
+                provider=llm.config.model_provider,
+                model=llm.config.model_name,
+                tool_family=llm.config.tool_family,
+            )
         run.last_request = sent
-        run.last_request_started_at = time.time()
+        run.last_request_started_at = sent_at.timestamp()
         completed = False
         try:
             with closing(llm.stream(sent, generation_context)) as events:
@@ -2142,6 +2155,9 @@ def _advance_step(
             run.event_delivery.publish(ended)
         run._progress.options = execution_options
         run._progress.tools = list(definitions)
+        run._progress.tool_bindings = {
+            tool.name: tool.binding for tool in phase_tools if tool.binding is not None
+        }
         run._progress.allowed_tool_names = allowed
         run._progress.action = RunAction.TOOLS
         run._state.revision += 1
@@ -2371,12 +2387,14 @@ def _execute_tools(run: Run) -> bool:
         }:
             raise ValueError("Restored tool permissions exceed the saved declarations")
         # A restored step runs only the tools whose parameters its calls were
-        # made with; descriptions and other tools can differ.
+        # made with, and that run what the step's tool ran (the same binding);
+        # descriptions and other tools can differ.
         run._step_tools = [
             tool
             for declaration in progress.tools
             if (tool := available.get(declaration.name)) is not None
             and tool.definition.parameters == declaration.parameters
+            and tool.binding == progress.tool_bindings.get(declaration.name)
             and (allowed is None or tool.name in allowed)
         ]
     recorded = [
@@ -2489,6 +2507,7 @@ def _complete_step(run: Run) -> None:
             progress.pending_tool_calls = {}
             progress.options = None
             progress.tools = []
+            progress.tool_bindings = {}
             progress.allowed_tool_names = None
         run._state.revision += 1
 

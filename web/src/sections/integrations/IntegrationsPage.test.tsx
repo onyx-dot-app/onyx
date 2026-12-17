@@ -6,24 +6,29 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
+import { toast } from "@opal/layouts";
 import IntegrationsPage from "@/sections/integrations/IntegrationsPage";
+import CatalogSetupPage from "@/sections/integrations/CatalogSetupPage";
 import messages from "@/i18n/messages/en.json";
 import {
+  makeDetail,
   makeIntegration,
   mockFetch,
+  mockProbe,
+  optionStarting,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
 import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
+import type { CatalogIntegrationView } from "@/lib/integrations/types";
 
 const copy = messages.admin.integrations;
 const kindCopy = messages.customize.integrations.kind;
-const policyCopy = messages.skills.installationPolicy;
+const catalogCopy = copy.catalog;
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 let mockGlobalHolder = true;
 let mockScopedManager = false;
 let mockPlayground = false;
-const mockProbe = jest.fn();
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -51,6 +56,16 @@ jest.mock("react-markdown", () => ({
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
 }));
+let mockGroups: { id: number; name: string }[] = [];
+jest.mock("@/hooks/useShareableGroups", () => ({
+  __esModule: true,
+  default: () => ({ data: mockGroups }),
+}));
+let mockUsers: { id: string; email: string }[] = [];
+jest.mock("@/hooks/useShareableUsers", () => ({
+  __esModule: true,
+  default: () => ({ data: mockUsers }),
+}));
 
 const linear = makeIntegration();
 const reports = makeIntegration({
@@ -61,13 +76,10 @@ const reports = makeIntegration({
   description: "Weekly reports",
   auth_mode: "shared",
   auth_method: "api_key",
-  needs_setup: true,
-  setup_reason: "Connect the organization account",
-  installation_policy: "NOT_AVAILABLE",
+  state: "off",
+  setup_reason: "organization_not_connected",
   access: makeAccess({
     installation_policy: "NOT_AVAILABLE",
-    owner_email: "owner@example.com",
-    shared_with_everyone: false,
     can_manage: true,
   }),
 });
@@ -76,6 +88,7 @@ function mockList(extra: Parameters<typeof mockFetch>[0] = {}) {
   return mockFetch({
     "/api/admin/integrations": [linear, reports],
     "/api/admin/integrations/requested": [],
+    "/api/integrations/catalog": [],
     "/api/integrations": [],
     ...extra,
   });
@@ -89,134 +102,982 @@ beforeEach(() => {
   mockGlobalHolder = true;
   mockScopedManager = false;
   mockPlayground = false;
+  mockGroups = [];
+  mockUsers = [];
 });
 afterEach(() => jest.restoreAllMocks());
 
-const ZENDESK_PRESET = {
-  id: "ZENDESK",
-  name: "Zendesk",
-  auth_methods: ["oauth2"],
-  required_org_credential_fields: [],
+const NOTION_ENTRY: CatalogIntegrationView = {
+  key: "notion",
+  name: "Notion",
+  description: "Pages and databases",
+  category: "productivity",
+  needs_oauth_client: false,
+  onyx_client_available: false,
+  redirect_uri: "https://onyx.example.com/oauth/callback",
+  console_url: null,
+  apis_to_enable: [],
   setup_steps: [],
-  setup_url: null,
-  callback_url: null,
-  scopes: [],
+  enable_command: null,
+  can_set_up: true,
+  can_set_up_personally: true,
+  products: [
+    {
+      key: "notion",
+      name: "Notion",
+      url: "https://mcp.notion.com/mcp",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+  ],
 };
 
 const AIRTABLE = {
   name: "airtable",
   url: "https://mcp.airtable.com/mcp",
   transport: "http",
+  catalog_key: null,
   plugins: [{ id: "p1", name: "airtable-sync" }],
 };
 
-async function uninstallSelected(user: ReturnType<typeof setupUser>) {
-  await user.click(
-    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
-  );
-  await user.click(
-    await screen.findByRole("menuitem", {
-      name: copy.detail.overview.delete.label,
-    })
-  );
-  await user.click(
-    await screen.findByRole("button", {
-      name: copy.detail.overview.delete.confirm,
-    })
-  );
-}
-
-test("the Add menu offers each catalog app that is not added yet", async () => {
+test("one table lists the integrations and the catalog entries that the organization has not set up, with Needs setup alone", async () => {
   mockList({
-    "/api/admin/integrations/presets": [
-      ZENDESK_PRESET,
-      { ...ZENDESK_PRESET, id: "LINEAR", name: "Linear" },
+    "/api/admin/integrations": [
+      { ...linear, catalog_key: "linear" },
+      { ...linear, id: 3, name: "Linear Support", catalog_key: "linear" },
+      reports,
     ],
-    "/api/admin/integrations": [{ ...linear, preset_id: "LINEAR" }, reports],
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      { ...NOTION_ENTRY, key: "jira", name: "Jira", can_set_up: false },
+      {
+        ...NOTION_ENTRY,
+        key: "linear",
+        name: "Linear",
+        description: "Issues and projects",
+      },
+    ],
   });
-  const user = setupUser();
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   render(<IntegrationsPage />);
 
-  await user.click(await screen.findByRole("button", { name: copy.add.label }));
-  await user.click(
-    await screen.findByRole("menuitem", { name: copy.add.menu.fromCatalog })
-  );
+  const table = await screen.findByRole("table", { name: copy.title });
+  expect(screen.getAllByRole("table")).toHaveLength(1);
+  expect(within(table).queryByText("Jira")).not.toBeInTheDocument();
+  // Two shared integrations from one catalog entry, and no Needs setup row
+  // for that entry.
   expect(
-    screen.queryByRole("menuitem", { name: "Linear" })
+    within(table).getByRole("row", { name: "Open Linear Support" })
+  ).toBeInTheDocument();
+  expect(
+    within(table).getAllByRole("row", { name: "Open Linear" })
+  ).toHaveLength(1);
+  expect(
+    within(table).queryByText("Issues and projects")
   ).not.toBeInTheDocument();
-  await user.click(await screen.findByRole("menuitem", { name: "Zendesk" }));
 
+  const notion = within(
+    within(table).getByRole("row", { name: "Open Notion" })
+  );
+  expect(notion.getByText(kindCopy.mcp_server)).toBeInTheDocument();
+  expect(notion.getByText("Pages and databases")).toBeInTheDocument();
+  // Needs setup is the one control of the state: no badge repeats it.
+  expect(notion.getAllByText("Needs setup")).toHaveLength(1);
+  expect(
+    notion.queryByRole("button", { name: "Set up Notion" })
+  ).not.toBeInTheDocument();
+  expect(
+    notion.queryByRole("button", { name: "More actions for Notion" })
+  ).not.toBeInTheDocument();
+  expect(
+    notion.getByRole("checkbox", { name: "Select Notion" })
+  ).toHaveAccessibleDescription(copy.selectReason.catalogEntry);
+
+  await user.click(notion.getByRole("button", { name: "Needs setup" }));
   await waitFor(() =>
     expect(window.location.pathname + window.location.search).toBe(
-      "/admin/integrations/new?preset=ZENDESK"
+      "/admin/integrations/new?catalog=notion"
     )
   );
 });
 
-test("a link to a catalog app opens its add form", async () => {
-  window.history.replaceState(
-    null,
-    "",
-    "/admin/integrations/new?preset=ZENDESK"
-  );
-  mockList({ "/api/admin/integrations/presets": [ZENDESK_PRESET] });
+test("the catalog entries follow the search and the type filter", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
   render(<IntegrationsPage />);
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
 
-  expect(
-    await screen.findByRole("heading", { level: 1, name: "Add Zendesk" })
-  ).toBeVisible();
+  await user.click(screen.getByRole("combobox", { name: copy.filters.label }));
+  await user.click(screen.getByRole("option", { name: copy.filters.api }));
+  expect(screen.getByText("Reports API")).toBeInTheDocument();
+  expect(screen.queryByText("Notion")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("combobox", { name: copy.filters.label }));
+  await user.click(screen.getByRole("option", { name: copy.filters.all }));
+  await user.type(
+    screen.getByRole("searchbox", { name: copy.search }),
+    "linear"
+  );
+  expect(screen.getByText("Linear")).toBeInTheDocument();
+  expect(screen.queryByText("Notion")).not.toBeInTheDocument();
 });
 
-test("shows each integration with its type, sign-in, install setting and status", async () => {
-  mockList();
-  render(<IntegrationsPage />);
-
-  const table = await screen.findByRole("table");
-  for (const column of Object.values(copy.columns))
-    expect(within(table).getByText(column)).toBeInTheDocument();
-
-  const linearRow = within(table).getByText("Linear").closest("tr");
-  expect(linearRow).not.toBeNull();
-  const row = within(linearRow as HTMLElement);
-  expect(row.getByText(kindCopy.mcp_server)).toBeInTheDocument();
-  expect(row.queryByText("Each user (OAuth)")).not.toBeInTheDocument();
-  expect(
-    row.getByRole("button", { name: "Install setting of Linear" })
-  ).toHaveTextContent(messages.skills.installationPolicy.AVAILABLE.label);
-  expect(row.queryByText(copy.status.ready)).not.toBeInTheDocument();
-
-  const reportsRow = within(
-    within(table).getByText("Reports API").closest("tr") as HTMLElement
-  );
-  expect(reportsRow.getByText(kindCopy.openapi)).toBeInTheDocument();
-  expect(reportsRow.getByText("Weekly reports")).toBeInTheDocument();
-  expect(
-    reportsRow.queryByText("Owned by owner@example.com")
-  ).not.toBeInTheDocument();
-  expect(
-    reportsRow.getByRole("button", {
-      name: "Install setting of Reports API",
-    })
-  ).toHaveTextContent(policyCopy.NOT_AVAILABLE.label);
-  expect(reportsRow.getByText(copy.status.needsSetup)).toBeInTheDocument();
-});
-
-test("shows the owner when the integration has no description", async () => {
-  mockFetch({
-    "/api/admin/integrations": [{ ...reports, description: "" }],
+test("with no integrations, the catalog entries fill the table", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": [NOTION_ENTRY],
   });
   render(<IntegrationsPage />);
 
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.empty.noResults)).not.toBeInTheDocument();
+});
+
+test("a link to a catalog entry opens its setup page", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
+  render(<IntegrationsPage />);
+
   expect(
-    await screen.findByText("Owned by owner@example.com")
+    await screen.findByRole("heading", { level: 1, name: "Set up Notion" })
+  ).toBeVisible();
+});
+
+test("a scoped manager sees the starting access read-only on a catalog setup, and the server starts it Off", async () => {
+  mockGlobalHolder = false;
+  mockScopedManager = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9 }),
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
+  const access = screen.getByRole("combobox", { name: "Access of Notion" });
+  expect(access).toHaveValue("Restricted");
+  expect(access).toBeDisabled();
+  await setupUser().click(
+    screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).not.toHaveProperty("state")
+  );
+});
+
+test("the setup link opens the create form also when an integration from the entry exists", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/admin/integrations": [
+      makeIntegration({ id: 7, name: "Notion", catalog_key: "notion" }),
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
+  await setupUser().click(
+    screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({
+      oauth_client: { provider_mode: "discovery", client_id: null },
+      config: { catalog_key: "notion" },
+    })
+  );
+  await waitFor(() =>
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      "/admin/integrations/9?tab=actions"
+    )
+  );
+});
+
+test("a user who cannot set up a catalog entry reads why and gets no setup form", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({
+    "/api/integrations/catalog": [{ ...NOTION_ENTRY, can_set_up: false }],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(catalogCopy.cannotSetUp)).toBeVisible();
+  expect(screen.queryByText(/failed to load/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  ).not.toBeInTheDocument();
+  expect(window.location.pathname).toBe("/admin/integrations/new");
+});
+
+test("a setup opens the new integration on the tab that it needs", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const submit = await screen.findByRole("button", {
+    name: new RegExp(`^${catalogCopy.submit}$`),
+  });
+
+  await setupUser().click(submit);
+
+  await waitFor(() =>
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      "/admin/integrations/9?tab=actions"
+    )
+  );
+});
+
+test("a setup finishes as a custom add does: the same toast, then the tab that it needs", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const toastSuccess = jest.spyOn(toast, "success");
+  mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({
+      id: 9,
+      name: "Notion",
+      setup_reason: "missing_client",
+    }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  await setupUser().click(
+    await screen.findByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+
+  await waitFor(() =>
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      "/admin/integrations/9?tab=configuration"
+    )
+  );
+  expect(toastSuccess).toHaveBeenCalledWith(
+    copy.add.created.replace("{name}", "Notion")
+  );
+});
+
+test("a setup sends the name that the admin enters, and needs a name", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const user = setupUser();
+  const name = await screen.findByRole("textbox", {
+    name: copy.add.name.title,
+  });
+  const submit = screen.getByRole("button", {
+    name: new RegExp(`^${catalogCopy.submit}$`),
+  });
+  expect(name).toHaveValue("Notion");
+
+  await user.clear(name);
+  await user.click(submit);
+  expect(await screen.findByText(copy.add.name.required)).toBeVisible();
+  expect(name).toHaveFocus();
+  expect(() =>
+    requestBody(fetchMock, "POST", "/api/admin/integrations")
+  ).toThrow();
+
+  await user.type(name, " Notion Sales ");
+  await user.click(submit);
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({ name: "Notion Sales" })
+  );
+});
+
+test("a setup offers Required, except for one account that signs in after the setup", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const user = setupUser();
+  const access = await screen.findByRole("combobox", {
+    name: "Access of Notion",
+  });
+  await user.click(access);
+  await user.click(screen.getByRole("option", { name: /^Required/ }));
+  expect(access).toHaveValue("Required");
+
+  await user.click(screen.getByRole("tab", { name: "Organization" }));
+  expect(access).toHaveValue("Available");
+  await user.click(access);
+  expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
+});
+
+test("a setup gives the groups and the users of Access with Add, with no Save of its own", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockGroups = [{ id: 3, name: "Sales" }];
+  mockUsers = [{ id: "u2", email: "ana@example.com" }];
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const user = setupUser();
+  const section = within(
+    await screen.findByRole("region", { name: copy.access.title })
+  );
+  await user.click(section.getByPlaceholderText(copy.access.groups.add));
+  await user.click(await screen.findByRole("option", { name: /^Sales/ }));
+  await user.click(section.getByRole("combobox", { name: "Access of Notion" }));
+  await user.click(screen.getByRole("option", { name: /^Restricted/ }));
+  await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+  await user.click(
+    await screen.findByRole("option", { name: /ana@example.com/ })
+  );
+  expect(section.queryByRole("button", { name: /^Save/ })).toBeNull();
+
+  await user.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({
+      state: "off",
+      group_settings: [{ group_id: 3, state: "available" }],
+      added_user_ids: ["u2"],
+    })
+  );
+});
+
+test("a failed setup shows its error in the Sign-in section, above Access", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": () => new Response("{}", { status: 500 }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  await setupUser().click(
+    await screen.findByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+  const error = await screen.findByText(
+    catalogCopy.createFailed.replace("{name}", "Notion")
+  );
+  expect(
+    screen
+      .getByRole("tab", { name: "Organization" })
+      .compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(
+    error.compareDocumentPosition(
+      screen.getByRole("combobox", { name: "Access of Notion" })
+    ) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+});
+
+test("a setup starts from the entry's description and sends the one that the admin edits", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const user = setupUser();
+  const description = await screen.findByRole("textbox", {
+    name: copy.add.description.title,
+  });
+  expect(description).toHaveValue("Pages and databases");
+
+  await user.clear(description);
+  await user.type(description, "Sales wiki");
+  await user.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^${catalogCopy.submit}$`),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({ description: "Sales wiki" })
+  );
+});
+
+test("Enter in the name field sends the setup once, also when pressed again while it is sent", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
+    "POST /api/admin/integrations": () => new Promise<never>(() => {}),
+  });
+  render(<CatalogSetupPage catalogKey="notion" from="admin" />);
+  const user = setupUser();
+  const name = await screen.findByRole("textbox", {
+    name: copy.add.name.title,
+  });
+
+  await user.type(name, " Sales{Enter}");
+  await screen.findByRole("button", { name: catalogCopy.submitting });
+  await user.type(name, "{Enter}");
+
+  expect(
+    requestBody(fetchMock, "POST", "/api/admin/integrations")
+  ).toMatchObject({ name: "Notion Sales" });
+  expect(
+    fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url) === "/api/admin/integrations" && init?.method === "POST"
+    )
+  ).toHaveLength(1);
+});
+
+const GOOGLE_ENTRY: CatalogIntegrationView = {
+  ...NOTION_ENTRY,
+  key: "google_workspace",
+  name: "Google Workspace",
+  description: "Gmail, Docs and more",
+  category: "productivity",
+  needs_oauth_client: true,
+  setup_steps: [{ text: "Create an OAuth client.", url: null }],
+  products: [
+    {
+      key: "gmail",
+      name: "Gmail",
+      url: "https://gmailmcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+    {
+      key: "docs",
+      name: "Docs",
+      url: "https://docsmcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: true,
+      reason: null,
+    },
+  ],
+};
+
+const CLIENT = messages.admin.integrations.signIn.oauth.providerMode.title;
+const CLIENT_ID = messages.admin.integrations.signIn.oauth.clientId;
+
+/** Picks the organization's own OAuth client as the client of a catalog app. */
+async function pickOwnClient(user: ReturnType<typeof setupUser>) {
+  await user.click(screen.getByRole("combobox", { name: CLIENT }));
+  await user.click(optionStarting("Enter client ID and secret"));
+}
+
+test.each([
+  ["without Onyx's client, asks for the organization's client", false],
+  ["with Onyx's client, offers the own OAuth app as a client", true],
+])("a catalog entry that needs a client %s", async (_name, onyxClient) => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  mockList({
+    "/api/integrations/catalog": [
+      { ...GOOGLE_ENTRY, onyx_client_available: onyxClient },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Set up Google Workspace",
+  });
+  expect(!!screen.queryByText(catalogCopy.steps.title)).toBe(!onyxClient);
+  expect(!!screen.queryByLabelText(CLIENT_ID)).toBe(!onyxClient);
+  expect(!!screen.queryByRole("combobox", { name: CLIENT })).toBe(onyxClient);
+});
+
+test("a catalog entry that needs no client shows its steps, with the redirect URI inside the step that names it, and asks for no client", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({
+    "/api/integrations/catalog": [
+      {
+        ...NOTION_ENTRY,
+        setup_steps: [
+          {
+            text: "Open the clients of the workspace.",
+            url: "https://www.notion.com/help/notion-mcp",
+          },
+          { text: "Approve this redirect URI.", shows: "redirect_uri" },
+        ],
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
+  expect(
+    screen.getByText(catalogCopy.steps.beforeConnectTitle)
   ).toBeInTheDocument();
+  const [open, approve] = screen.getAllByRole("listitem");
+  expect(
+    within(open!).getByRole("link", { name: catalogCopy.steps.open })
+  ).toHaveAttribute("href", "https://www.notion.com/help/notion-mcp");
+  expect(
+    within(open!).queryByLabelText(catalogCopy.steps.redirectUri)
+  ).toBeNull();
+  expect(
+    within(approve!).getByLabelText(catalogCopy.steps.redirectUri)
+  ).toHaveValue(NOTION_ENTRY.redirect_uri);
+  expect(screen.getAllByLabelText(catalogCopy.steps.redirectUri)).toHaveLength(
+    1
+  );
+  expect(screen.queryByLabelText(CLIENT_ID)).toBeNull();
+  expect(screen.queryByText(catalogCopy.steps.title)).toBeNull();
+});
+
+test("the organization's own client shows the scopes inside the step that names them, with the copy button inside the field, and copies them comma-separated", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  mockList({
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY,
+        setup_steps: [
+          ...GOOGLE_ENTRY.setup_steps,
+          { text: "Add these scopes.", shows: "scopes" },
+        ],
+      },
+    ],
+    "/api/integrations/catalog/google_workspace/scopes?products=gmail&products=docs":
+      [
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/documents",
+      ],
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  const scopes = await screen.findByLabelText<HTMLInputElement>(
+    catalogCopy.steps.scopes
+  );
+  expect(scopes.closest("li")).toHaveTextContent("Add these scopes.");
+  expect(scopes).toHaveAttribute("data-font", "mono");
+  expect(scopes).toHaveValue(
+    "https://www.googleapis.com/auth/gmail.readonly, https://www.googleapis.com/auth/documents"
+  );
+  const copyScopes = screen.getByRole("button", {
+    name: catalogCopy.steps.copyScopes,
+  });
+  expect(scopes.closest(".opal-input")).toContainElement(copyScopes);
+  await user.click(copyScopes);
+  await waitFor(async () =>
+    expect(await navigator.clipboard.readText()).toBe(
+      "https://www.googleapis.com/auth/gmail.readonly,https://www.googleapis.com/auth/documents"
+    )
+  );
+});
+
+test("an entry with no step that names the scopes neither reads nor shows them", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=slack"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [
+      {
+        ...GOOGLE_ENTRY,
+        key: "slack",
+        name: "Slack",
+        setup_steps: [
+          { text: "Add this redirect URL.", shows: "redirect_uri" },
+        ],
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Slack" });
+  expect(screen.getByLabelText(catalogCopy.steps.redirectUri)).toBeVisible();
+  expect(screen.queryByLabelText(catalogCopy.steps.scopes)).toBeNull();
+  expect(
+    fetchMock.mock.calls.some(([url]) => String(url).includes("/scopes"))
+  ).toBe(false);
+});
+
+const GOOGLE_WITH_DRIVE: CatalogIntegrationView = {
+  ...GOOGLE_ENTRY,
+  onyx_client_available: true,
+  products: [
+    ...GOOGLE_ENTRY.products,
+    {
+      key: "drive",
+      name: "Drive",
+      url: "https://drivemcp.googleapis.com/mcp/v1",
+      default_on: true,
+      allowed: false,
+      reason: "needs_own_client",
+    },
+  ],
+};
+
+test("the Apps card starts folded with the count, shows why an app is unavailable, and the setup adds only the chosen apps", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [GOOGLE_WITH_DRIVE],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  const expand = await screen.findByRole("button", { name: /2 apps/ });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("checkbox", { name: "Gmail" })).toBeNull();
+
+  await user.click(expand);
+  const docs = await screen.findByRole("checkbox", { name: "Docs" });
+  expect(screen.getByRole("checkbox", { name: "Gmail" })).toBeChecked();
+  expect(docs).toBeChecked();
+  const drive = screen.getByRole("checkbox", { name: "Drive" });
+  expect(drive).not.toBeChecked();
+  expect(drive).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("Needs your own OAuth app.")).toBeInTheDocument();
+
+  await user.click(docs);
+  expect(docs).not.toBeChecked();
+  expect(screen.getByRole("button", { name: /1 app/ })).toBeInTheDocument();
+  await user.click(
+    screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({
+      config: {
+        products: [
+          { key: "gmail", enabled: true },
+          { key: "docs", enabled: false },
+          { key: "drive", enabled: false },
+        ],
+      },
+    })
+  );
+});
+
+test("a setup shows the details, the Apps, the sign-in and the access in that order, with a missing app error in the Apps card", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  mockList({ "/api/integrations/catalog": [GOOGLE_WITH_DRIVE] });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  const name = await screen.findByRole("textbox", {
+    name: copy.add.name.title,
+  });
+  const apps = screen.getByRole("button", { name: /2 apps/ });
+  const method = screen.getByRole("tab", { name: "Organization" });
+  const access = screen.getByRole("combobox", {
+    name: "Access of Google Workspace",
+  });
+  const follows = (first: Element, second: Element) =>
+    first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(follows(name, apps)).toBeTruthy();
+  expect(follows(apps, method)).toBeTruthy();
+  expect(follows(method, access)).toBeTruthy();
+
+  await user.click(apps);
+  for (const app of ["Gmail", "Docs"])
+    await user.click(await screen.findByRole("checkbox", { name: app }));
+  await user.click(
+    screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
+  );
+  const error = await screen.findByText(catalogCopy.products.required);
+  // The error sits in the Apps card, before the sign-in.
+  expect(follows(apps, error)).toBeTruthy();
+  expect(follows(error, method)).toBeTruthy();
+});
+
+test("a setup with its own client ends with an Advanced section after Access", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  mockList({ "/api/integrations/catalog": [GOOGLE_WITH_DRIVE] });
+  render(<IntegrationsPage />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+
+  const access = await screen.findByRole("combobox", {
+    name: "Access of Google Workspace",
+  });
+  // Onyx's own client has nothing to set under Advanced.
+  expect(
+    screen.queryByRole("region", { name: copy.add.advanced })
+  ).not.toBeInTheDocument();
+  await user.click(
+    screen.getByRole("combobox", {
+      name: copy.signIn.oauth.providerMode.title,
+    })
+  );
+  await user.click(
+    screen.getByRole("option", { name: /^Enter client ID and secret/ })
+  );
+  const advanced = screen.getByRole("region", { name: copy.add.advanced });
+  expect(
+    access.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  await user.click(
+    within(advanced).getByRole("button", {
+      name: `Expand ${copy.add.advanced}`,
+    })
+  );
+  expect(
+    within(advanced).getByRole("textbox", {
+      name: copy.signIn.oauth.clientAuthentication.title,
+    })
+  ).toHaveValue("From the server");
+});
+
+test("an app that the own OAuth app serves becomes selectable, and a setup with no app asks for one", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=google_workspace"
+  );
+  const fetchMock = mockList({
+    "/api/integrations/catalog": [GOOGLE_WITH_DRIVE],
+    "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser();
+
+  await user.click(await screen.findByRole("button", { name: /2 apps/ }));
+  await pickOwnClient(user);
+  await user.type(screen.getByLabelText(CLIENT_ID), "own-id");
+  const drive = screen.getByRole("checkbox", { name: "Drive" });
+  expect(drive).not.toHaveAttribute("aria-disabled");
+  expect(drive).toBeChecked();
+  expect(screen.getByRole("button", { name: /3 apps/ })).toBeInTheDocument();
+
+  for (const name of ["Gmail", "Docs", "Drive"])
+    await user.click(screen.getByRole("checkbox", { name }));
+  const submit = screen.getByRole("button", {
+    name: new RegExp(`^${catalogCopy.submit}$`),
+  });
+  await user.click(submit);
+  expect(
+    await screen.findByText(catalogCopy.products.required)
+  ).toBeInTheDocument();
+  expect(() =>
+    requestBody(fetchMock, "POST", "/api/admin/integrations")
+  ).toThrow();
+
+  await user.click(screen.getByRole("checkbox", { name: "Drive" }));
+  await user.click(submit);
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).toMatchObject({
+      config: {
+        products: [
+          { key: "gmail", enabled: false },
+          { key: "docs", enabled: false },
+          { key: "drive", enabled: true },
+        ],
+      },
+    })
+  );
+});
+
+test("an entry with one app has no Apps card", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/admin/integrations/new?catalog=notion"
+  );
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
+  expect(
+    screen.queryByRole("button", { name: /\d+ apps?/ })
+  ).not.toBeInTheDocument();
+});
+
+test.each([
+  ["Onyx's own client", false, "onyx"],
+  ["the own OAuth app", true, "discovery"],
+])(
+  "a catalog entry with Onyx's client sets up on %s",
+  async (_name, ownClient, providerMode) => {
+    window.history.replaceState(
+      null,
+      "",
+      "/admin/integrations/new?catalog=google_workspace"
+    );
+    const [gmail, docs] = GOOGLE_ENTRY.products;
+    const fetchMock = mockList({
+      "/api/integrations/catalog": [
+        {
+          ...GOOGLE_ENTRY,
+          onyx_client_available: true,
+          products: [
+            { ...gmail!, default_on: false },
+            { ...docs!, allowed: false, reason: "needs_own_client" },
+          ],
+        },
+      ],
+      "POST /api/admin/integrations": makeDetail({ id: 9, setup_reason: null }),
+    });
+    render(<IntegrationsPage />);
+    const user = setupUser();
+
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Set up Google Workspace",
+    });
+    if (ownClient) {
+      await pickOwnClient(user);
+      await user.type(screen.getByLabelText(CLIENT_ID), "own-id");
+    }
+    await user.click(
+      screen.getByRole("button", {
+        name: new RegExp(`^${catalogCopy.submit}$`),
+      })
+    );
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        oauth_client: {
+          provider_mode: providerMode,
+          client_id: ownClient ? "own-id" : null,
+        },
+        // Each app that the client can serve is on.
+        config: {
+          products: [
+            { key: "gmail", enabled: true },
+            { key: "docs", enabled: ownClient },
+          ],
+        },
+      })
+    );
+  }
+);
+
+test("shows each integration with its type and its access, or what it waits for", async () => {
+  mockList();
+  render(<IntegrationsPage />);
+
+  const table = await screen.findByRole("table", { name: copy.title });
+  for (const column of [copy.columns.name, copy.columns.access])
+    expect(
+      within(table).getByRole("columnheader", { name: column })
+    ).toBeInTheDocument();
+
+  const row = within(within(table).getByRole("row", { name: "Open Linear" }));
+  expect(row.getByText(kindCopy.mcp_server)).toBeInTheDocument();
+  expect(row.getByText("Manage issues")).toBeInTheDocument();
+  expect(
+    row.getByRole("button", { name: "Access of Linear" })
+  ).toHaveTextContent("Available");
+  expect(row.queryByText("Needs setup")).not.toBeInTheDocument();
+
+  // An integration that needs setup says what the setup needs, in place of
+  // its description, and has no access select.
+  const reportsRow = within(
+    within(table).getByRole("row", { name: "Open Reports API" })
+  );
+  expect(reportsRow.getByText(kindCopy.openapi)).toBeInTheDocument();
+  expect(
+    reportsRow.getByText("Connect the organization account.")
+  ).toBeInTheDocument();
+  expect(reportsRow.queryByText("Weekly reports")).not.toBeInTheDocument();
+  expect(reportsRow.getAllByText("Needs setup")).toHaveLength(1);
+  expect(
+    reportsRow.getByRole("button", { name: "Needs setup" })
+  ).toBeInTheDocument();
+  expect(
+    reportsRow.queryByRole("button", { name: "Access of Reports API" })
+  ).not.toBeInTheDocument();
 });
 
 test("a cut description shows in full in a tooltip", async () => {
   jest.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(100);
   const description = "A long reason that does not fit on one line";
   mockFetch({
-    "/api/admin/integrations": [{ ...reports, description }],
+    "/api/admin/integrations": [
+      { ...reports, setup_reason: null, description },
+    ],
   });
   render(<IntegrationsPage />);
 
@@ -234,7 +1095,7 @@ test("on a phone the list shows only the name", async () => {
     const table = await screen.findByRole("table");
     await waitFor(() =>
       expect(
-        within(table).queryByText(copy.columns.installation)
+        within(table).queryByText(copy.columns.access)
       ).not.toBeInTheDocument()
     );
     expect(within(table).getByText(copy.columns.name)).toBeInTheDocument();
@@ -246,53 +1107,182 @@ test("on a phone the list shows only the name", async () => {
   }
 });
 
-test("an organization-wide action manager changes the install setting", async () => {
+test("an organization-wide action manager picks Restricted, Available or Required", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
-    "PUT /api/admin/integrations/1/installation-policy": {
-      installation_policy: "REQUIRED",
-    },
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
   });
   render(<IntegrationsPage />);
   await user.click(
-    await screen.findByRole("button", { name: "Install setting of Linear" })
+    await screen.findByRole("button", { name: "Access of Linear" })
   );
-  await user.click(
-    screen.getByRole("option", {
-      name: new RegExp(messages.skills.installationPolicy.REQUIRED.label),
-    })
-  );
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent)
+  ).toEqual([
+    `Restricted${copy.access.off}`,
+    `Available${copy.access.available}`,
+    `Required${copy.access.required}`,
+  ]);
+  await user.click(screen.getByRole("option", { name: /^Required/ }));
   await waitFor(() =>
     expect(
-      requestBody(
-        fetchMock,
-        "PUT",
-        "/api/admin/integrations/1/installation-policy"
-      )
-    ).toEqual({ installation_policy: "REQUIRED" })
+      requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
+    ).toEqual({
+      state: "required",
+      group_settings: [],
+      added_user_ids: [],
+      removed_user_ids: [],
+    })
   );
 });
 
-test("a scoped manager sees the install setting and cannot change it", async () => {
+test("an integration that is off shows Restricted and its access select saves only the access, quietly", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const fetchMock = mockList({
+    "/api/admin/integrations": [{ ...linear, state: "off" }],
+    "PATCH /api/admin/integrations/1": linear,
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
+  });
+  render(<IntegrationsPage />);
+  const select = await screen.findByRole("button", {
+    name: "Access of Linear",
+  });
+  expect(select).toHaveTextContent("Restricted");
+
+  await user.click(select);
+  await user.click(screen.getByRole("option", { name: /^Available/ }));
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
+    ).toEqual({
+      state: "available",
+      group_settings: [],
+      added_user_ids: [],
+      removed_user_ids: [],
+    })
+  );
+  expect(
+    fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+  ).toBe(false);
+  await waitFor(() => expect(select).toBeEnabled());
+  expect(toastSuccess).not.toHaveBeenCalled();
+});
+
+test("a failed access save in the table shows the error", async () => {
+  const toastError = jest.spyOn(toast, "error");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList({
+    "PUT /api/admin/integrations/1/availability": () =>
+      new Response(JSON.stringify({ detail: "Not saved." }), { status: 500 }),
+  });
+  render(<IntegrationsPage />);
+  await user.click(
+    await screen.findByRole("button", { name: "Access of Linear" })
+  );
+  await user.click(screen.getByRole("option", { name: /^Required/ }));
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith("Not saved."));
+  expect(
+    screen.getByRole("button", { name: "Access of Linear" })
+  ).toHaveTextContent("Available");
+});
+
+test("a scoped manager sees the access and cannot change it", async () => {
   mockGlobalHolder = false;
   mockScopedManager = true;
   mockList();
   render(<IntegrationsPage />);
   expect(
-    await screen.findByRole("button", { name: "Install setting of Linear" })
+    await screen.findByRole("button", { name: "Access of Linear" })
   ).toBeDisabled();
 });
 
 test("lists an integration that needs setup first", async () => {
   mockList();
   render(<IntegrationsPage />);
-  const table = await screen.findByRole("table");
+  const table = await screen.findByRole("table", { name: copy.title });
   const names = within(table)
     .getAllByRole("row")
     .slice(1)
     .map((row) => row.textContent ?? "");
   expect(names[0]).toContain("Reports API");
   expect(names[1]).toContain("Linear");
+});
+
+function rowNames(table: HTMLElement): string[] {
+  return within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.getAttribute("aria-label") ?? "");
+}
+
+test.each([
+  {
+    column: copy.columns.name,
+    ascending: ["Open Linear", "Open Notion", "Open Reports API"],
+  },
+  {
+    // By the shown label: Available, Needs setup, Restricted.
+    column: copy.columns.access,
+    ascending: ["Open Linear", "Open Notion", "Open Reports API"],
+  },
+])(
+  "sorting by $column toggles ascending, descending, then the default order",
+  async ({ column, ascending }) => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    mockList({
+      "/api/admin/integrations": [
+        linear,
+        { ...reports, setup_reason: null, state: "off" },
+      ],
+      "/api/integrations/catalog": [NOTION_ENTRY],
+    });
+    render(<IntegrationsPage />);
+    const table = await screen.findByRole("table", { name: copy.title });
+    await within(table).findByRole("row", { name: "Open Notion" });
+    // The integrations by name, then the catalog entries.
+    const initial = ["Open Linear", "Open Reports API", "Open Notion"];
+    expect(rowNames(table)).toEqual(initial);
+
+    const header = within(table).getByRole("columnheader", { name: column });
+    const sort = within(header).getByRole("button", {
+      name: messages.opal.table.sortColumn.replace("{title}", column),
+    });
+    await user.click(sort);
+    expect(rowNames(table)).toEqual(ascending);
+    expect(header).toHaveAttribute("aria-sort", "ascending");
+    await user.click(sort);
+    expect(rowNames(table)).toEqual([...ascending].reverse());
+    expect(header).toHaveAttribute("aria-sort", "descending");
+    await user.click(sort);
+    expect(rowNames(table)).toEqual(initial);
+    expect(header).toHaveAttribute("aria-sort", "none");
+  }
+);
+
+test("the name column resizes against the access column", async () => {
+  mockList();
+  render(<IntegrationsPage />);
+  const table = await screen.findByRole("table", { name: copy.title });
+  const handle = (name: string) =>
+    within(table)
+      .getByRole("columnheader", { name })
+      .querySelector(".cursor-col-resize");
+  expect(handle(copy.columns.name)).toBeInTheDocument();
+  // The last data column has only the fixed actions column after it.
+  expect(handle(copy.columns.access)).not.toBeInTheDocument();
+});
+
+test("the name column keeps 200px in a narrow table", async () => {
+  jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+  mockList();
+  render(<IntegrationsPage />);
+  const table = await screen.findByRole("table", { name: copy.title });
+  expect(
+    within(table).getByRole("columnheader", { name: copy.columns.name })
+  ).toHaveStyle({ width: "200px" });
 });
 
 test("filters by kind and by search", async () => {
@@ -319,6 +1309,12 @@ test("filters by kind and by search", async () => {
   expect(screen.queryByText("Reports API")).not.toBeInTheDocument();
 
   await user.click(filter);
+  // The filter names types only: MCP servers and Apps.
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+    copy.filters.all,
+    copy.filters.mcp,
+    copy.filters.api,
+  ]);
   await user.click(screen.getByRole("option", { name: copy.filters.all }));
   await user.type(screen.getByRole("searchbox", { name: copy.search }), "week");
   expect(screen.getByText("Reports API")).toBeInTheDocument();
@@ -342,31 +1338,118 @@ test("hides Add without manage:actions", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("the Add menu has MCP server and Custom API", async () => {
+test("the Add menu has Browse the directory, MCP server and Custom API", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  mockList();
+  mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
   render(<IntegrationsPage />);
   await screen.findByText("Linear");
 
   await user.click(screen.getByRole("button", { name: copy.add.label }));
   expect(
     (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
-  ).toEqual([copy.add.menu.mcpServer, copy.add.menu.customApi]);
+  ).toEqual([
+    copy.add.menu.browse + copy.add.menu.browseDescription,
+    copy.add.menu.mcpServer + copy.add.modal.mcp_server.description,
+    copy.add.menu.customApi + copy.add.modal.api.description,
+  ]);
+  expect(
+    screen.getByRole("menuitem", { name: /^Browse the directory/ })
+  ).toHaveAttribute("href", "/admin/integrations/new?browse=1");
+  expect(
+    screen.getByRole("menuitem", { name: new RegExp(copy.add.menu.customApi) })
+  ).toHaveAttribute("href", "/admin/integrations/new?kind=api");
 });
 
-test("an integration that needs setup shows its stored setting, which can change", async () => {
-  mockFetch({
-    "/api/admin/integrations": [{ ...reports, installation_policy: "DEFAULT" }],
+test("with no app that the admin can set up, the Add menu has no Browse the directory", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList({
+    "/api/integrations/catalog": [{ ...NOTION_ENTRY, can_set_up: false }],
+  });
+  render(<IntegrationsPage />);
+  await screen.findByText("Linear");
+
+  await user.click(screen.getByRole("button", { name: copy.add.label }));
+  expect(
+    (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+  ).toEqual([
+    copy.add.menu.mcpServer + copy.add.modal.mcp_server.description,
+    copy.add.menu.customApi + copy.add.modal.api.description,
+  ]);
+});
+
+test("Needs setup opens the configuration of an integration that needs setup", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockList();
+  render(<IntegrationsPage />);
+
+  const reportsRow = within(
+    await screen.findByRole("row", { name: "Open Reports API" })
+  );
+  await user.click(reportsRow.getByRole("button", { name: "Needs setup" }));
+  await waitFor(() =>
+    expect(window.location.pathname + window.location.search).toBe(
+      "/admin/integrations/2?tab=configuration"
+    )
+  );
+});
+
+test("a refused organization key reads Needs reconnect, not Needs setup", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      {
+        ...reports,
+        message: "The service refused the sign-in. Connect it again.",
+        organization_status: {
+          state: "needs_reconnect",
+          reason: "The service refused the sign-in. Connect it again.",
+          uses_organization_connection: true,
+        },
+      },
+    ],
   });
   render(<IntegrationsPage />);
 
-  const select = await screen.findByRole("button", {
-    name: "Install setting of Reports API",
-  });
-  expect(select).toHaveTextContent(
-    messages.skills.installationPolicy.DEFAULT.label
+  const row = within(
+    await screen.findByRole("row", { name: "Open Reports API" })
   );
-  expect(select).toBeEnabled();
+  expect(
+    row.getByRole("button", { name: "Needs reconnect" })
+  ).toBeInTheDocument();
+  expect(
+    row.getByText("The service refused the key. Connect it again.")
+  ).toBeInTheDocument();
+  expect(row.queryByText("Needs setup")).not.toBeInTheDocument();
+});
+
+test("an integration that needs setup has only its state for a user who cannot manage it", async () => {
+  mockList({
+    "/api/admin/integrations": [{ ...reports, can_manage: false }],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText("Needs setup")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Needs setup" })
+  ).not.toBeInTheDocument();
+});
+
+test("a scoped manager sees no Requested servers", async () => {
+  mockGlobalHolder = false;
+  mockScopedManager = true;
+  const fetchMock = mockList({
+    "/api/admin/integrations/requested": [AIRTABLE],
+  });
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("table", { name: copy.title });
+  expect(
+    screen.queryByRole("button", { name: `${copy.requested.title} (1)` })
+  ).not.toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.some(([url]) =>
+      String(url).endsWith("/api/admin/integrations/requested")
+    )
+  ).toBe(false);
 });
 
 test("lists the servers that organization plugins need", async () => {
@@ -391,14 +1474,63 @@ test("lists the servers that organization plugins need", async () => {
   expect(screen.queryByText("Linear")).not.toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: copy.search })).toBeVisible();
   // The row opens the add form; its menu offers the same.
-  const row = within(
-    screen.getByRole("row", { name: "Add the airtable integration" })
-  );
+  const row = within(screen.getByRole("row", { name: "Set up airtable" }));
   expect(row.getByText("https://mcp.airtable.com/mcp")).toBeInTheDocument();
   expect(row.getByText("airtable-sync and 1 more")).toBeInTheDocument();
   expect(
     row.getByRole("button", { name: "More for airtable" })
   ).toBeInTheDocument();
+});
+
+test("the Requested servers show while the catalog of an empty list still loads", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/requested": [AIRTABLE],
+    "/api/integrations/catalog": () => new Promise(() => {}),
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+
+  await user.click(
+    await screen.findByRole("button", { name: `${copy.requested.title} (1)` })
+  );
+
+  expect(
+    await screen.findByRole("row", { name: "Set up airtable" })
+  ).toBeInTheDocument();
+});
+
+test("a requested server opens the setup page of its catalog entry, or else the add form", async () => {
+  mockList({
+    "/api/admin/integrations/requested": [
+      AIRTABLE,
+      {
+        name: "Notion",
+        url: "https://mcp.notion.com/mcp",
+        transport: "http",
+        catalog_key: "notion",
+        plugins: [{ id: "p2", name: "notion-notes" }],
+      },
+    ],
+  });
+  render(<IntegrationsPage />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(
+    await screen.findByRole("button", {
+      name: `${copy.requested.title} (2)`,
+    })
+  );
+
+  await user.click(screen.getByRole("row", { name: "Set up Notion" }));
+  expect(`${window.location.pathname}${window.location.search}`).toBe(
+    "/admin/integrations/new?catalog=notion"
+  );
+
+  await user.click(screen.getByRole("row", { name: "Set up airtable" }));
+  expect(window.location.pathname).toBe("/admin/integrations/new");
+  expect(new URLSearchParams(window.location.search).get("server_url")).toBe(
+    "https://mcp.airtable.com/mcp"
+  );
 });
 
 test("a long list shows ten rows a page", async () => {
@@ -426,9 +1558,11 @@ test("a long list shows ten rows a page", async () => {
   expect(screen.queryByText("Server 01")).not.toBeInTheDocument();
 });
 
-test("each row has a menu with View details and Uninstall", async () => {
+test("each row has a menu with View details and Delete", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  mockList();
+  mockList({
+    "/api/admin/integrations": [{ ...linear, state: "off" }],
+  });
   render(<IntegrationsPage />);
 
   await user.click(
@@ -436,29 +1570,32 @@ test("each row has a menu with View details and Uninstall", async () => {
   );
   expect(
     (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
-  ).toEqual([
-    messages.skills.adminTable.viewDetails,
-    copy.detail.overview.delete.label,
-  ]);
+  ).toEqual([messages.skills.adminTable.viewDetails, "Delete"]);
 });
 
-test("Select all and Uninstall removes every selected integration", async () => {
+test("Select all and Delete removes every selected integration", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({
+    "/api/integrations/catalog": [NOTION_ENTRY],
     "DELETE /api/admin/integrations/1": null,
     "DELETE /api/admin/integrations/2": null,
   });
   render(<IntegrationsPage />);
 
   await screen.findByText("Linear");
-  const moreActions = screen.getByRole("button", {
-    name: messages.skills.bulk.moreActions,
-  });
-  expect(moreActions).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: messages.skills.bulk.moreActions })
+  ).not.toBeInTheDocument();
 
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
-  await uninstallSelected(user);
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("Delete 2 integrations?")).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Delete" }));
 
   await waitFor(() =>
     expect(
@@ -470,7 +1607,7 @@ test("Select all and Uninstall removes every selected integration", async () => 
   );
 });
 
-test("says why an integration cannot be selected for Uninstall", async () => {
+test("says why an integration cannot be selected for Delete", async () => {
   mockFetch({
     "/api/admin/integrations": [
       makeIntegration({ id: 1, name: "Owned", can_delete: true }),
@@ -502,7 +1639,7 @@ test("says why an integration cannot be selected for Uninstall", async () => {
   ).toHaveAccessibleDescription(copy.selectReason.notManaged);
 });
 
-test("a server that an uninstalled integration served goes back to Requested", async () => {
+test("a server that a deleted integration served goes back to Requested", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   let deleted = false;
   mockList({
@@ -517,7 +1654,19 @@ test("a server that an uninstalled integration served goes back to Requested", a
 
   await screen.findByText("Linear");
   await user.click(screen.getAllByRole("checkbox")[0]!);
-  await uninstallSelected(user);
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  await user.click(
+    await screen.findByRole("menuitem", {
+      name: copy.detail.overview.delete.label,
+    })
+  );
+  await user.click(
+    await screen.findByRole("button", {
+      name: copy.detail.overview.delete.confirm,
+    })
+  );
 
   expect(
     await screen.findByRole("button", {
@@ -560,7 +1709,75 @@ test("a failed list of requested servers says so", async () => {
   ).toBeInTheDocument();
 });
 
-test("a search clears the selection", async () => {
+test("a failed catalog keeps the integrations and offers Retry", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  let catalogFails = true;
+  const fetchMock = mockList({
+    "/api/integrations/catalog": () =>
+      catalogFails
+        ? new Response(JSON.stringify({ detail: "boom" }), { status: 500 })
+        : [NOTION_ENTRY],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(catalogCopy.loadFailed)).toBeInTheDocument();
+  const table = screen.getByRole("table", { name: copy.title });
+  expect(within(table).getByText("Linear")).toBeInTheDocument();
+  expect(within(table).getByText("Reports API")).toBeInTheDocument();
+
+  catalogFails = false;
+  const catalogCalls = () =>
+    fetchMock.mock.calls.filter(
+      ([input]) => String(input) === "/api/integrations/catalog"
+    ).length;
+  const before = catalogCalls();
+  await user.click(screen.getByRole("button", { name: catalogCopy.retry }));
+
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+  expect(catalogCalls()).toBeGreaterThan(before);
+  expect(screen.queryByText(catalogCopy.loadFailed)).not.toBeInTheDocument();
+});
+
+test("with no integrations, a failed catalog still shows its error and Retry", async () => {
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": () =>
+      new Response(JSON.stringify({ detail: "boom" }), { status: 500 }),
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(catalogCopy.loadFailed)).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: catalogCopy.retry })
+  ).toBeInTheDocument();
+});
+
+test("with no integrations, the empty state waits for the catalog", async () => {
+  let releaseCatalog: (value: unknown) => void = () => {};
+  mockList({
+    "/api/admin/integrations": [],
+    "/api/integrations/catalog": () =>
+      new Promise((resolve) => {
+        releaseCatalog = resolve;
+      }),
+  });
+  render(<IntegrationsPage />);
+
+  await waitFor(() =>
+    expect(
+      (global.fetch as jest.Mock).mock.calls.some(
+        ([input]) => String(input) === "/api/integrations/catalog"
+      )
+    ).toBe(true)
+  );
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+
+  releaseCatalog([NOTION_ENTRY]);
+  expect(await screen.findByText("Pages and databases")).toBeInTheDocument();
+  expect(screen.queryByText(copy.empty.title)).not.toBeInTheDocument();
+});
+
+test("a search or filter keeps only the selected rows that stay visible", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();
   render(<IntegrationsPage />);
@@ -568,12 +1785,27 @@ test("a search clears the selection", async () => {
   await screen.findByText("Linear");
   await user.click(screen.getAllByRole("checkbox")[0]!);
   expect(screen.getByText("2 selected")).toBeInTheDocument();
-  await user.type(
-    screen.getByRole("searchbox", { name: copy.search }),
-    "Linear"
-  );
+  const search = screen.getByRole("searchbox", { name: copy.search });
+  await user.type(search, "Linear");
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+  // A row that was hidden does not come back selected.
+  await user.clear(search);
+  expect(screen.getByText("1 selected")).toBeInTheDocument();
+});
 
-  expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+test("with no integrations, the empty state replaces the table and offers Add", async () => {
+  mockList({ "/api/admin/integrations": [] });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText(copy.empty.title)).toBeInTheDocument();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("link", { name: copy.add.menu.mcpServer })
+  ).toHaveAttribute("href", "/admin/integrations/new");
+  // An empty catalog has no app to browse.
+  expect(
+    screen.queryByRole("link", { name: copy.add.menu.browse })
+  ).not.toBeInTheDocument();
 });
 
 // ── Playground caps ──────────────────────────────────────────────────────────
@@ -595,7 +1827,6 @@ function escaped(text: string): RegExp {
 function mockAtMcpCap() {
   mockPlayground = true;
   return mockList({
-    "/api/admin/integrations/presets": [],
     "/api/manage/admin/playground-caps": {
       mcp_servers: { used: 5, limit: 5 },
       custom_apis: { used: 1, limit: 5 },
@@ -617,11 +1848,8 @@ test("on the playground, shows the caps and disables an add option at its cap", 
       escaped(filled(capsCopy.customApis, { used: 1, limit: 5 }))
     )
   ).toBeInTheDocument();
-  // The markdown source, since react-markdown is stubbed above.
   expect(
-    screen.getByText(
-      /\[Talk to sales\]\(https:\/\/www\.onyx\.app\/contact-sales\)/
-    )
+    screen.getByText(escaped(capsCopy.integrationsFooter))
   ).toBeInTheDocument();
 
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
@@ -636,7 +1864,7 @@ test("on the playground, shows the caps and disables an add option at its cap", 
 
   await user.hover(mcp);
   expect(
-    (await screen.findAllByText(capsCopy.mcpServersTooltip))[0]
+    (await screen.findAllByText(escaped(capsCopy.mcpServersTooltip)))[0]
   ).toBeInTheDocument();
 });
 
@@ -650,7 +1878,7 @@ test("at the MCP cap, a link that opens the MCP form shows the cap instead", asy
   render(<IntegrationsPage />);
 
   expect(
-    await screen.findByText(capsCopy.mcpServersTooltip)
+    await screen.findByText(escaped(capsCopy.mcpServersTooltip))
   ).toBeInTheDocument();
   expect(mockProbe).not.toHaveBeenCalled();
 });
@@ -666,4 +1894,47 @@ test("off the playground, neither caps nor a notice", async () => {
       String(input).includes("playground-caps")
     )
   ).toBe(false);
+});
+
+test("Browse the directory lists the catalog by category and search, and Set up opens an app", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  window.history.replaceState(null, "", "/admin/integrations/new?browse=1");
+  mockList({
+    "/api/admin/integrations": [{ ...linear, catalog_key: "notion" }],
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      { ...NOTION_ENTRY, key: "gh", name: "GitHub", category: "development" },
+    ],
+  });
+  render(<IntegrationsPage />);
+
+  expect(await screen.findByText("GitHub")).toBeInTheDocument();
+  expect(await screen.findByText(copy.catalog.added)).toBeInTheDocument();
+  const productivity = screen.getByRole("button", { name: "Productivity" });
+  await user.click(productivity);
+  expect(productivity).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("GitHub")).not.toBeInTheDocument();
+  // Set up is a link, so it can open in a new tab.
+  const setUp = screen.getByRole("link", { name: "Set up Notion" });
+  expect(setUp).toHaveAttribute(
+    "href",
+    expect.stringContaining("catalog=notion")
+  );
+  await user.click(setUp);
+  await waitFor(() => expect(window.location.search).toBe("?catalog=notion"));
+});
+
+test("a private integration from a catalog entry keeps the entry's Needs setup row", async () => {
+  mockList({
+    "/api/admin/integrations": [
+      { ...linear, name: "Notion", catalog_key: "notion", state: "off" },
+    ],
+    "/api/integrations/catalog": [NOTION_ENTRY],
+  });
+  render(<IntegrationsPage />);
+
+  const table = await screen.findByRole("table", { name: copy.title });
+  const rows = within(table).getAllByRole("row", { name: "Open Notion" });
+  expect(rows).toHaveLength(2);
+  expect(within(table).getByText("Pages and databases")).toBeInTheDocument();
 });

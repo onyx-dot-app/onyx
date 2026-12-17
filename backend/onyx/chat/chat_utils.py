@@ -455,11 +455,3 @@ def convert_chat_history(
         input_start=input_start,
         all_injected_file_metadata=all_injected_file_metadata,
     )
-
-
-def is_last_assistant_message_clarification(chat_history: list[ChatMessage]) -> bool:
-    """Return whether the last assistant response requested clarification."""
-    for message in reversed(chat_history):
-        if message.message_type == MessageType.ASSISTANT:
-            return message.is_clarification
-    return False

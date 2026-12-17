@@ -136,6 +136,7 @@ module.exports = {
         "theme-primary-06": "var(--theme-primary-06)",
         "theme-primary-05": "var(--theme-primary-05)",
         "theme-primary-04": "var(--theme-primary-04)",
+        "theme-primary-foreground": "var(--theme-primary-foreground)",
         "theme-gradient-05": "var(--theme-gradient-05)",
         "theme-gradient-00": "var(--theme-gradient-00)",
         "theme-red-05": "var(--theme-red-05)",

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.chat.citation_utils import result_cites_documents
+from onyx.chat.context_snapshot import StepContext, change_reminders
 from onyx.chat.models import (
     ChatPrompt,
     ChatReminderContext,
@@ -16,6 +17,7 @@ from onyx.chat.models import (
     PersonaPromptConfig,
     PromptMetadata,
     SearchPassages,
+    StepReplay,
 )
 from onyx.chat.prompt_formatting import (
     count_message_tokens,
@@ -39,6 +41,7 @@ from onyx.llm.models import (
     AssistantMessage,
     Message,
     SystemMessage,
+    ThinkingContent,
     ToolResultMessage,
     UserMessage,
 )
@@ -93,14 +96,18 @@ from onyx.tools.constants import (
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolPreference
 from onyx.tools.ordering import ToolRank, tool_order
+from onyx.tools.tool_implementations.code_mode.prompt import deferred_namespaces_text
 from onyx.tools.tool_implementations.code_mode.sandbox import TOOLS_NAMESPACE
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
-from onyx.tools.tool_implementations.memory.shapes import MEMORY_SHAPES
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryReadTool,
+)
+from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -116,6 +123,10 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
 from onyx.tools.tool_implementations.sandbox.shapes import SHELL_TOOL_NAMES
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
+from onyx.tools.tool_implementations.widgets.shapes import (
+    WIDGET_GUIDE_DESCRIPTION,
+    WIDGET_SHAPES,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.timing import log_function_time
 
@@ -125,6 +136,21 @@ logger = setup_logger()
 def callable_tools(tools: Sequence[Tool]) -> list[Tool]:
     """The offered tools, then the tools that run inside their calls."""
     return [*tools, *(inner for tool in tools for inner in tool.inner_tools)]
+
+
+def memory_read_name(
+    tools: Sequence[Tool], called_name: Callable[[str], str]
+) -> str | None:
+    """The name the model calls the memory read function by; None when the
+    turn has none."""
+    return next(
+        (
+            called_name(tool.name)
+            for tool in callable_tools(tools)
+            if isinstance(tool, MemoryReadTool)
+        ),
+        None,
+    )
 
 
 def build_chat_reminder(
@@ -186,6 +212,13 @@ def combine_chat_instructions(
     return agent_instructions or project_instructions or None
 
 
+def prompt_has_user_info(persona: PersonaPromptConfig | None, base_prompt: str) -> bool:
+    """Whether the chat prompt holds the user-information message, the only
+    place that shows the user's details and MEMORY.md. An agent that
+    replaces the base system prompt, or an empty base prompt, leaves it out."""
+    return bool(base_prompt) and not (persona and persona.replace_base_system_prompt)
+
+
 def build_chat_prompt(
     *,
     tools: list[Tool],
@@ -194,6 +227,7 @@ def build_chat_prompt(
     base_prompt: str,
     files: ExtractedContextFiles,
     memory: UserMemoryContext | None,
+    memory_reader: str | None,
     inject_memories: bool,
     reminders_enabled: bool,
     results: Sequence[ToolResultMessage],
@@ -203,13 +237,17 @@ def build_chat_prompt(
     preferred_tool: ToolPreference | None = None,
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
+    renders_diagrams: bool = False,
     timezone: str = "UTC",
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
-    mode run tool when code mode applies. The date is on the clock of
-    `timezone`, the user's. The user details and memory are a system message
+    mode run tool when code mode applies. `renders_diagrams`: the turn's
+    client renders Mermaid code blocks. The date is on the clock of
+    `timezone`, the user's. `memory_reader` is the name of the memory read
+    function that the prompt's memory section names, as the chat context
+    snapshot recorded it (`memory_read_name`). The user details and memory are a system message
     for every model: Anthropic joins consecutive user messages into one turn,
     so as a user message they joined the user's first message, and Claude
     read that message as the end of the memory."""
@@ -242,15 +280,14 @@ def build_chat_prompt(
             append_datetime_if_aware=append_datetime,
             should_cite_documents=citations,
             append_citation_if_missing=False,
+            renders_diagrams=renders_diagrams,
             timezone=timezone,
         )
         return rendered
 
     custom = render(custom_prompt)
     user_info = None
-    if persona and persona.replace_base_system_prompt:
-        system = render(persona_system, True)
-    elif base_prompt:
+    if prompt_has_user_info(persona, base_prompt):
         memory = (
             memory if inject_memories else memory.without_memories() if memory else None
         )
@@ -261,9 +298,14 @@ def build_chat_prompt(
             include_user_info=False,
             called_name=called_name,
             code_mode_run_name=code_mode_run_name,
+            renders_diagrams=renders_diagrams,
             timezone=timezone,
         )
-        user_info = build_user_information_prompt(memory).strip()
+        user_info = build_user_information_prompt(
+            memory, memory_read_name=memory_reader
+        ).strip()
+    elif persona and persona.replace_base_system_prompt:
+        system = render(persona_system, True)
     else:
         system = render(custom_prompt, True)
         custom = None
@@ -379,8 +421,10 @@ def calculate_reserved_tokens(
         OpenURLTool.DESCRIPTION_NO_WEB_FETCH,
         PostgresTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
-        MEMORY_SHAPES[tool_family].description,
-        SearchChatsTool.description,
+        *(tool.DESCRIPTION for tool in MEMORY_TOOLS[tool_family]),
+        *(tool.DESCRIPTION for tool in PAST_CHAT_TOOLS[tool_family]),
+        WIDGET_GUIDE_DESCRIPTION,
+        WIDGET_SHAPES[tool_family].show_description,
         *(
             tool.describe_in(sandbox.shell, str)
             for tool in sandbox.tools
@@ -455,12 +499,6 @@ def build_language_section(language: SupportedLanguage | None) -> str:
     )
 
 
-def with_language_section(prompt: str, language_section: str) -> str:
-    """Deep research builds its own system prompts, so the reply-language line that
-    build_system_prompt adds for chat is appended to the user-facing ones here."""
-    return f"{prompt}\n\n{language_section}"
-
-
 def _build_shared_user_information_section(company_context: str | None) -> str:
     """Org-wide part of '# User Information': the framing for the per-user block
     and the company context. Identical for every user, so it lives in the system
@@ -473,9 +511,13 @@ def _build_shared_user_information_section(company_context: str | None) -> str:
     return section
 
 
-def build_user_information_prompt(user_memory_context: UserMemoryContext | None) -> str:
+def build_user_information_prompt(
+    user_memory_context: UserMemoryContext | None, *, memory_read_name: str | None
+) -> str:
     """Per-user sub-sections, in order: Basic Info → Organization Profile →
-    Language → Preferences → Memories."""
+    Language → Preferences → Memories. `memory_read_name` is the name the
+    model calls the memory read function by; without one the model cannot
+    read memory files, so the section lists none."""
     sections: list[str] = []
 
     if user_memory_context:
@@ -538,10 +580,11 @@ def build_user_information_prompt(user_memory_context: UserMemoryContext | None)
                     memory_index=ctx.memory_index or "(MEMORY.md is empty.)"
                 )
             )
-        if ctx.memory_files:
+        if ctx.memory_files and memory_read_name is not None:
             sections.append(
                 USER_MEMORY_FILES_PROMPT.format(
-                    memory_files=", ".join(ctx.memory_files)
+                    memory_read=memory_read_name,
+                    memory_files=", ".join(ctx.memory_files),
                 )
             )
 
@@ -559,6 +602,7 @@ def build_system_prompt(
     all_guidance_sandbox: bool = False,
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
+    renders_diagrams: bool = False,
     timezone: str = "UTC",
 ) -> str:
     """Should only be called with the default behavior system prompt.
@@ -572,7 +616,9 @@ def build_system_prompt(
     code mode applies. With `all_guidance_family`, the prompt is a token
     estimate: it has every piece of that guidance, with tools named as that
     tool family names them, and with `all_guidance_sandbox` the family's
-    environment section and sandbox tools' lines.
+    environment section and sandbox tools' lines. `renders_diagrams`: the
+    turn's client renders Mermaid code blocks (the estimate counts that
+    guidance too).
 
     With include_user_info=False the per-user block is left out so the result is
     byte-identical across users of one time zone (the date is on the clock of
@@ -586,12 +632,18 @@ def build_system_prompt(
         should_cite_documents=should_cite_documents,
         include_all_guidance=all_guidance_family is not None,
         append_citation_if_missing=True,
+        renders_diagrams=renders_diagrams,
         timezone=timezone,
     )
 
     system_prompt += _build_shared_user_information_section(get_company_context())
     if include_user_info:
-        system_prompt += "\n" + build_user_information_prompt(user_memory_context)
+        system_prompt += "\n" + build_user_information_prompt(
+            user_memory_context,
+            memory_read_name=MemoryReadTool.NAME
+            if all_guidance_family is ToolFamily.CLAUDE
+            else memory_read_name(tools or (), called_name),
+        )
 
     # Append citation guidance after company context if placeholder was not present
     if should_append_citation_guidance:
@@ -750,6 +802,79 @@ def _deduplicate_search_passages(
             message.content = content
 
 
+def build_step_context(
+    history: Sequence[Message],
+    *,
+    reminder_message: Message | None,
+    context_files: ExtractedContextFiles | None,
+    token_counter: Callable[[str], int],
+    request_context_message: Message | None = None,
+    all_injected_file_metadata: dict[str, FileToolMetadata] | None = None,
+    available_tool_names: set[str] | None = None,
+) -> list[Message]:
+    """The messages after the history that one step sends: request context,
+    file notices and the reminder. They change between steps, so they stay
+    outside the cacheable prefix."""
+    context: list[Message] = []
+    if request_context_message is not None:
+        context.append(
+            request_context_message.model_copy(
+                update={
+                    "cacheable": False,
+                    "metadata": prompt_metadata(request_context_message).model_copy(
+                        update={"should_cache": False}
+                    ),
+                }
+            )
+        )
+    if context_files and context_files.file_metadata_for_tool:
+        context.append(
+            _create_file_tool_metadata_message(
+                context_files.file_metadata_for_tool,
+                token_counter,
+                available_tool_names,
+            )
+        )
+    present_files = {prompt_metadata(message).file_id for message in history}
+    omitted_files = [
+        metadata
+        for file_id, metadata in (all_injected_file_metadata or {}).items()
+        if file_id not in present_files
+    ]
+    if omitted_files:
+        context.append(
+            _create_file_tool_metadata_message(
+                omitted_files, token_counter, available_tool_names
+            )
+        )
+    if reminder_message is not None:
+        context.append(reminder_message.model_copy())
+    return context
+
+
+def _without_thinking(message: AssistantMessage) -> AssistantMessage:
+    return message.model_copy(
+        update={
+            "content": [
+                part
+                for part in message.content
+                if not isinstance(part, ThinkingContent)
+            ]
+        }
+    )
+
+
+def _cacheable(message: Message) -> Message:
+    return message.model_copy(
+        update={
+            "cacheable": True,
+            "metadata": prompt_metadata(message).model_copy(
+                update={"should_cache": True}
+            ),
+        }
+    )
+
+
 def prepare_prompt(
     messages: Sequence[Message],
     *,
@@ -760,7 +885,7 @@ def prepare_prompt(
     token_counter: Callable[[str], int],
     search_passage_cache: SearchPassageCache,
     user_info_prompt: Message | None = None,
-    skills_catalog_message: Message | None = None,
+    context: StepContext | None = None,
     session_files_message: Message | None = None,
     request_context_message: Message | None = None,
     agent_instructions: str | None = None,
@@ -768,25 +893,85 @@ def prepare_prompt(
     llm_config: LLMConfig | None = None,
     available_tool_names: set[str] | None = None,
     context_file_citations: Mapping[str, int] | None = None,
+    step_replay: StepReplay | None = None,
 ) -> list[Message]:
     """Assemble prompt messages without changing the input messages. Pass the
     agent's `search_passage_cache` so that each step's search results are
-    deduplicated once."""
+    deduplicated once.
+
+    `context` is the step's chat context (chat/context_snapshot.py): the
+    skills catalog and the deferred namespaces of its base snapshot follow
+    the user information, and a reminder tells of each later change."""
+    replay = (
+        step_replay
+        if step_replay is not None and len(messages) == step_replay.history_length
+        else None
+    )
+    kept_thinking = replay.thinking_ids if replay is not None else frozenset()
     # Each message is a shallow copy; nested payloads stay shared and read-only.
-    history = [message.model_copy() for message in messages]
+    history = [
+        _without_thinking(message)
+        if isinstance(message, AssistantMessage)
+        and step_replay is not None
+        and message.id not in kept_thinking
+        and message.thinking_blocks
+        else message.model_copy()
+        for message in messages
+    ]
+    context_reminders = (
+        change_reminders(messages, context, token_counter) if context else {}
+    )
     _deduplicate_search_passages(history, search_passage_cache)
     for message in history:
         metadata = prompt_metadata(message).model_copy()
         message.metadata = metadata
         metadata.token_count = count_message_tokens(message, token_counter)
         metadata.should_cache = not metadata.is_reminder
+    # Before each message: the change reminder of the step that was first
+    # told of it, then that step's replayed context, as that step sent them.
+    history = [
+        *(
+            replayed
+            for index, message in enumerate(history)
+            for replayed in (
+                *([context_reminders[index]] if index in context_reminders else []),
+                *(
+                    _cacheable(step_message)
+                    for step_message in (
+                        replay.earlier_context.get(message.id, ())
+                        if replay is not None
+                        and isinstance(message, AssistantMessage)
+                        and message.id
+                        else ()
+                    )
+                ),
+                message,
+            )
+        ),
+        *(
+            [context_reminders[len(history)]]
+            if len(history) in context_reminders
+            else []
+        ),
+    ]
     result: list[Message] = []
     if system_prompt is not None:
         result.append(system_prompt.model_copy())
     if user_info_prompt is not None:
         result.append(user_info_prompt.model_copy())
-    if skills_catalog_message is not None:
-        result.append(skills_catalog_message.model_copy())
+    if context is not None:
+        # The base snapshot's skills catalog and deferred namespaces; the
+        # user information holds its MEMORY.md.
+        result.extend(
+            SystemMessage(content=text)
+            for text in (
+                context.base.skills.text if context.base.skills else None,
+                deferred_namespaces_text(context.base.namespaces, context.shape)
+                if context.shape is not None
+                else None,
+            )
+            if text
+        )
     if custom_agent_prompt is not None:
         result.append(custom_agent_prompt.model_copy())
     if agent_instructions is not None:
@@ -804,42 +989,19 @@ def prepare_prompt(
             update={"should_cache": True}
         )
     result.extend(history)
-    if request_context_message is not None:
-        result.append(
-            request_context_message.model_copy(
-                update={
-                    "cacheable": False,
-                    "metadata": prompt_metadata(request_context_message).model_copy(
-                        update={"should_cache": False}
-                    ),
-                }
-            )
+    result.extend(
+        replay.context
+        if replay is not None
+        else build_step_context(
+            messages,
+            reminder_message=reminder_message,
+            context_files=context_files,
+            token_counter=token_counter,
+            request_context_message=request_context_message,
+            all_injected_file_metadata=all_injected_file_metadata,
+            available_tool_names=available_tool_names,
         )
-
-    # Tool-dependent file notices change between rounds, so keep them after
-    # the stable history and before the reminder, outside the cacheable prefix.
-    if context_files and context_files.file_metadata_for_tool:
-        result.append(
-            _create_file_tool_metadata_message(
-                context_files.file_metadata_for_tool,
-                token_counter,
-                available_tool_names,
-            )
-        )
-    present_files = {prompt_metadata(message).file_id for message in history}
-    omitted_files = [
-        metadata
-        for file_id, metadata in (all_injected_file_metadata or {}).items()
-        if file_id not in present_files
-    ]
-    if omitted_files:
-        result.append(
-            _create_file_tool_metadata_message(
-                omitted_files, token_counter, available_tool_names
-            )
-        )
-    if reminder_message is not None:
-        result.append(reminder_message.model_copy())
+    )
     return (
         prepare_model_messages(result, llm_config, token_counter=token_counter)
         if llm_config

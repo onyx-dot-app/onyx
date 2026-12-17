@@ -79,13 +79,126 @@
   background: var(--background-neutral-01);
 }
 
-/* Use the same opaque surfaces for code in either speaker's message. */
-.dark .opal-code-panel:has(> .answer-code-source) {
-  background: var(--background-neutral-01);
+/* The surface of code and diagrams in either speaker's message. The panel,
+   a diagram's large view and the diagram theme (`mermaidTheme.ts`) read it. */
+:root {
+  --answer-code-surface: var(--background-tint-00);
 }
 
-.dark .opal-code-panel:has(> .answer-code-source) > .opal-code-panel-header {
+.dark {
+  --answer-code-surface: var(--background-neutral-01);
+}
+
+.opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid)) {
+  background: var(--answer-code-surface);
+}
+
+.dark
+  .opal-code-panel:has(> :is(.answer-code-source, .answer-mermaid))
+  > .opal-code-panel-header {
   background: var(--background-neutral-02);
+}
+
+.answer-mermaid {
+  position: relative;
+}
+
+.answer-mermaid-scroll {
+  padding: 1rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-03) transparent;
+}
+
+/* A wide diagram scrolls sideways: its end edge fades out, as a wide
+   table's does. */
+.answer-mermaid[data-overflows]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 2rem;
+  pointer-events: none;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--answer-code-surface)
+  );
+}
+
+.answer-mermaid-svg {
+  display: contents;
+}
+
+/* Nothing in a diagram's SVG can draw outside its box. */
+.answer-mermaid-image,
+.answer-mermaid-canvas {
+  contain: layout paint;
+}
+
+.answer-mermaid-image {
+  position: relative;
+  margin-inline: auto;
+}
+
+.answer-mermaid-image svg,
+.answer-mermaid-canvas svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.answer-mermaid-open {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-in;
+}
+
+.answer-mermaid-pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The large view shares the panel's surface, which the diagram's colours
+   are built on. */
+.opal-modal-card:has(.answer-mermaid-viewer) {
+  background: var(--answer-code-surface);
+}
+
+.answer-mermaid-viewer {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.answer-mermaid-viewer:active {
+  cursor: grabbing;
+}
+
+.answer-mermaid-viewer:focus-visible {
+  outline: 2px solid var(--border-05);
+  outline-offset: -2px;
+}
+
+.answer-mermaid-canvas {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform-origin: 0 0;
+}
+
+.answer-mermaid-canvas svg {
+  height: 100%;
+}
+
+.answer-mermaid-zoom {
+  min-width: 3.5rem;
+  text-align: center;
 }
 
 .answer-code-source {
@@ -351,4 +464,89 @@ pre[class*="language-"] {
 .markdown-table-copy-surface {
   border-radius: 0.5rem;
   background: var(--background-neutral-01);
+}
+
+/* A visual sits in the answer on the page's background, across the column.
+   Its height follows its content as it draws in; it shows once loaded. */
+.answer-widget-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  transition:
+    height 160ms ease-out,
+    opacity 200ms ease-out;
+}
+
+.answer-widget-frame[data-ready] {
+  opacity: 1;
+}
+
+/* While the visual shows nothing yet, the frame lies over the 120px drawing
+   placeholder, so it keeps a size and draws, and adds no height. */
+.answer-widget {
+  position: relative;
+}
+.answer-widget-frame[data-drawing] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 120px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-widget-frame {
+    transition: none;
+  }
+}
+
+/* It takes the focus after each send: a ring only for the keyboard. */
+.answer-widget:focus {
+  outline: none;
+}
+
+.answer-widget:focus-visible {
+  outline: 2px solid var(--action-selection-05);
+  outline-offset: 2px;
+  border-radius: var(--radius-08);
+}
+
+/* A link the visual asks to open, in full, until the user confirms it. */
+.answer-widget-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-01);
+  border-radius: var(--radius-08);
+}
+
+.answer-widget-link-url {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+  color: var(--text-05);
+  font-size: 0.8125rem;
+}
+
+.answer-widget-link-actions {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.answer-widget-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-top: 0.25rem;
+}
+
+.answer-widget-notice-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  stroke: var(--text-03);
 }

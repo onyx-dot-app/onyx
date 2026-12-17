@@ -14,6 +14,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -27,18 +28,24 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    and_,
     case,
     desc,
     event,
+    exists,
     func,
     inspect,
+    literal,
+    select,
     text,
     true,
+    type_coerce,
     update,
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import JSONB as PGJSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.engine import Connection
 from sqlalchemy.engine.interfaces import Dialect
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -46,6 +53,8 @@ from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
     Mapper,
+    column_property,
+    declared_attr,
     mapped_column,
     relationship,
     validates,
@@ -63,6 +72,7 @@ from onyx.agents.models import (
 )
 from onyx.auth.schemas import UserRole
 from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
+from onyx.chat.research_models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.configs.constants import (
     ANONYMOUS_USER_UUID,
     DEFAULT_BOOST,
@@ -99,8 +109,6 @@ from onyx.db.enums import (
     ConnectorManageRole,
     DefaultAppMode,
     DefaultBrowser,
-    ExternalAppType,
-    GatedAppKind,
     GrantSource,
     HierarchyNodeType,
     HookFailStrategy,
@@ -119,6 +127,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     InterfaceFont,
+    LinkValue,
     LLMModelFlowType,
     LLMProviderPurpose,
     MarketplaceKind,
@@ -130,6 +139,7 @@ from onyx.db.enums import (
     ModelRole,
     MotionPreference,
     NotificationSeverity,
+    OAuthTokenEndpointAuthMethod,
     PatType,
     Permission,
     PermissionSyncStatus,
@@ -167,8 +177,6 @@ from onyx.db.enums import (
 )
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
 from onyx.db.pydantic_type import PydanticListType, PydanticType
-from onyx.deep_research.models import ResearchAgentCallResult, ResearchConfiguration
-from onyx.external_apps.url_glob import UrlGlob
 from onyx.file_store.models import FileDescriptor
 from onyx.kg.models import KGEntityTypeAttributes, KGStage
 from onyx.llm.models import (
@@ -433,6 +441,72 @@ Auth/Authz (users, permissions, access) Tables
 """
 
 
+class User__UserGroup(Base):
+    __tablename__ = "user__user_group"
+
+    __table_args__ = (Index("ix_user__user_group_user_id", "user_id"),)
+
+    is_curator: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Group-manager role binding for this (user, group) edge.
+    is_manager: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+    user_group_id: Mapped[int] = mapped_column(
+        ForeignKey("user_group.id"), primary_key=True
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True, nullable=True
+    )
+
+
+class PermissionGrant(Base):
+    __tablename__ = "permission_grant"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "group_id", "permission", name="uq_permission_grant_group_permission"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    group_id: Mapped[int] = mapped_column(
+        ForeignKey("user_group.id", ondelete="CASCADE"), nullable=False
+    )
+    permission: Mapped[Permission] = mapped_column(
+        Enum(
+            Permission,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=False,
+    )
+    grant_source: Mapped[GrantSource] = mapped_column(
+        Enum(GrantSource, native_enum=False), nullable=False
+    )
+    granted_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    granted_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+    group: Mapped["UserGroup"] = relationship(
+        "UserGroup", back_populates="permission_grants"
+    )
+
+    @validates("permission")
+    def _validate_permission(self, _key: str, value: Permission) -> Permission:
+        if value in Permission.IMPLIED:
+            raise ValueError(
+                f"{value!r} is an implied permission and cannot be granted directly"
+            )
+        return value
+
+
 class OAuthAccount(SQLAlchemyBaseOAuthAccountTableUUID, Base):
     # even an almost empty token from keycloak will not fit the default 1024 bytes
     access_token: Mapped[str] = mapped_column(Text, nullable=False)
@@ -488,16 +562,78 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         lazy="selectin",
     )
 
-    effective_permissions: Mapped[list[str]] = mapped_column(
-        postgresql.JSONB(),
-        nullable=False,
-        default=list,
-        server_default=text("'[]'::jsonb"),
-    )
-    # Cached for a zero-query route gate; the managed-group list stays live.
-    is_group_manager: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
+    # Every User row load computes the two permission values below in its own
+    # SELECT, so a grant or membership change applies on the next load. Bulk
+    # loads use SKIP_USER_PERMISSIONS (db/permissions.py) or select only the
+    # columns they need. A flush does not expire the values: a flush of the user
+    # row in async code would otherwise reload them outside the event loop. A
+    # refresh or an expiry reads them again.
+    #
+    # The sorted, distinct permissions that the user's groups grant. A service
+    # account in no group gets write:chat (which implies read:chat): it has no
+    # grants to draw chat scope from. Implied permissions expand at read time in
+    # get_effective_permissions. The aliases keep the subquery from correlating
+    # with a membership table in the outer query.
+    @declared_attr
+    def effective_permissions(cls) -> Mapped[list[str]]:
+        membership = User__UserGroup.__table__.alias("permission_membership")
+        grant = PermissionGrant.__table__.alias("permission_source_grant")
+        group_grants = (
+            select(
+                func.jsonb_agg(
+                    aggregate_order_by(
+                        grant.c.permission.distinct(), grant.c.permission
+                    )
+                )
+            )
+            .select_from(
+                membership.join(
+                    grant,
+                    and_(
+                        grant.c.group_id == membership.c.user_group_id,
+                        grant.c.is_deleted.is_(False),
+                    ),
+                )
+            )
+            .where(membership.c.user_id == cls.id)
+            .scalar_subquery()
+        )
+        groupless_service_account = and_(
+            cls.account_type == AccountType.SERVICE_ACCOUNT,  # ty: ignore[invalid-argument-type]
+            ~exists().where(membership.c.user_id == cls.id),
+        )
+        return column_property(
+            type_coerce(
+                func.coalesce(
+                    group_grants,
+                    case(
+                        (
+                            groupless_service_account,
+                            type_coerce(
+                                literal([Permission.WRITE_CHAT.value], PGJSONB),
+                                PGJSONB,
+                            ),
+                        ),
+                        else_=text("'[]'::jsonb"),
+                    ),
+                ),
+                PGJSONB,
+            ),
+            expire_on_flush=False,
+        )
+
+    # Whether the user manages any group, default groups included, computed on
+    # every User row load like effective_permissions. The managed groups
+    # themselves are read live (db/scoped_permissions.py).
+    @declared_attr
+    def is_group_manager(cls) -> Mapped[bool]:
+        membership = User__UserGroup.__table__.alias("manager_membership")
+        return column_property(
+            exists().where(
+                membership.c.user_id == cls.id, membership.c.is_manager.is_(True)
+            ),
+            expire_on_flush=False,
+        )
 
     oidc_expiry: Mapped[datetime.datetime] = mapped_column(
         TIMESTAMPAware(timezone=True), nullable=True
@@ -626,6 +762,10 @@ class UserPreferences(Base):
     # UI language. None = follow Settings.default_language.
     language: Mapped[str | None] = mapped_column(String, nullable=True)
     chat_background: Mapped[str | None] = mapped_column(String, nullable=True)
+    # None follows the workspace theme, field by field.
+    theme_base_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    theme_accent_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    theme_contrast: Mapped[int | None] = mapped_column(Integer, nullable=True)
     default_app_mode: Mapped[DefaultAppMode] = mapped_column(
         Enum(DefaultAppMode, native_enum=False),
         nullable=False,
@@ -692,7 +832,7 @@ class UserPreferences(Base):
     enable_memory_tool: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
-    # Offers the search_chats tool.
+    # Offers the past-chat tools (tools/tool_implementations/memory/past_chat_tools.py).
     search_past_chats: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
@@ -3621,6 +3761,8 @@ class ChatSession(Base):
         ForeignKey("chat_message.id", ondelete="CASCADE"), nullable=True, index=True
     )
     agent_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The name of the agent definition that a subagent was started with.
+    agent_type: Mapped[str | None] = mapped_column(String, nullable=True)
     restoration_config: Mapped[ResearchConfiguration | ChatConfiguration | None] = (
         mapped_column(
             PydanticType(
@@ -3716,10 +3858,12 @@ class ChatSession(Base):
     queue_paused_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The chat's last activity: a new user message sets it
+    # (`update_chat_session_updated_at_timestamp`). No onupdate: a rename or
+    # another write to the row does not make the chat more recent.
     time_updated: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
-        onupdate=func.now(),
     )
     time_created: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -3773,8 +3917,7 @@ class ApprovalRequest(Base):
         Index(
             "ix_approval_request_session_action",
             "chat_session_id",
-            "gated_app_id",
-            "action_id",
+            "integration_action_id",
         ),
         Index("ix_approval_request_chat_message", "chat_message_id"),
     )
@@ -3807,9 +3950,20 @@ class ApprovalRequest(Base):
         ),
         nullable=True,
     )
-    # The action key that the request asks to run, such as an MCP tool name,
-    # an OpenAPI operationId, or `onyx:<operation>` for a built-in action.
-    action_id: Mapped[str] = mapped_column(String, nullable=False)
+    # The integration action that the request asks to run. NULL for a
+    # built-in Onyx action, and after the action is deleted.
+    integration_action_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey(
+            "integration_action.id",
+            ondelete="SET NULL",
+            name="fk_approval_request_integration_action_id",
+        ),
+        nullable=True,
+    )
+    # The key of a built-in Onyx action, `onyx:<operation>`. NULL for an
+    # integration action.
+    builtin_action: Mapped[str | None] = mapped_column(String, nullable=True)
     # The call of the response's step whose card shows the request: the call
     # that waits, or the call whose tool, such as a program, made it. Places
     # the request's record when the saved response is shown again.
@@ -3877,6 +4031,11 @@ class QuestionRequest(Base):
     answers: Mapped[list[dict[str, JsonValue]] | None] = mapped_column(
         PGJSONB, nullable=True
     )
+    # The MCP server's form that the questions show (`SavedElicitation`);
+    # None for the other questions.
+    elicitation: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        PGJSONB, nullable=True
+    )
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     outcome: Mapped[QuestionOutcome | None] = mapped_column(
         Enum(QuestionOutcome, native_enum=False, name="questionoutcome"),
@@ -3905,7 +4064,11 @@ class ChatMessage(Base):
         Index("ix_chat_message_chat_session_id", "chat_session_id"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    # Optional: the column stays SERIAL, so inserts keep the server default.
+    # reserve_stream_id takes IDs from this Sequence in the tenant schema.
+    id: Mapped[int] = mapped_column(
+        Sequence("chat_message_id_seq", optional=True), primary_key=True
+    )
 
     response_status: Mapped[RunStatus | None] = mapped_column(
         Enum(
@@ -5908,8 +6071,9 @@ class ChatArtifactVersion(Base):
 
 
 class Skill(Base):
-    """A built-in skill. Old custom rows stay in the table for a rollback, with
-    columns this model does not map (``alembic/env.py``)."""
+    """Rows that earlier releases read, built-in and custom. No code reads or
+    writes them: a built-in comes from ``onyx.skills.built_in`` and a custom
+    skill is a plugin. Some columns are not mapped (``alembic/env.py``)."""
 
     __tablename__ = "skill"
 
@@ -5921,9 +6085,8 @@ class Skill(Base):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
 
-    # The definition (source files, has_template, etc.) comes from
-    # BUILT_IN_SKILLS in `onyx.skills.built_in`. NULL only on an old custom
-    # row, which no code reads: a custom skill is a plugin.
+    # The id in BUILT_IN_SKILLS of an old built-in row. NULL on an old custom
+    # row.
     built_in_skill_id: Mapped[str | None] = mapped_column(String, nullable=True)
 
     created_at: Mapped[datetime.datetime] = mapped_column(
@@ -6204,6 +6367,28 @@ class PluginReviewRequest(Base):
     )
 
 
+class PluginUsage(Base):
+    """One day on which a user used a plugin in chat: a message picked one of
+    its skills, or the agent loaded one. A row for each day keeps the table
+    small and still counts the users of a period."""
+
+    __tablename__ = "plugin_usage"
+
+    plugin_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("plugin.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("user.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    used_on: Mapped[datetime.date] = mapped_column(Date, primary_key=True)
+
+    __table_args__ = (Index("ix_plugin_usage_used_on", "used_on"),)
+
+
 class PluginSkill(Base):
     """One skill in one plugin version."""
 
@@ -6319,15 +6504,16 @@ class UserPluginPreference(Base):
 
 class Integration(Base):
     """A connection from Onyx to one service: an MCP server or an HTTP API. It
-    stands alone and owns its access: the owner, the install setting, the
-    shares (``integration__user``, ``integration__user_group``) and the on/off
-    choice of each user (``user_integration_preference``). A plugin gives no
+    stands alone and owns its access: the install setting of the company and
+    of groups (``integration__user_group``), the admin grants to users
+    (``integration__user``) and the on/off choice of each user
+    (``user_integration_preference``). It is for the organization: an
+    action manager adds it and gives it to people. A plugin gives no
     access to it. The settings of each kind stay on the kind's own table
-    (``mcp_server``, ``external_app``, or the OpenAPI ``tool`` row), which this
-    row points at, as ``GatedApp`` does.
+    (``mcp_server``, ``api_app``, or the OpenAPI ``tool`` row).
 
     Read a kind table only for the settings of its kind: the server URL and
-    transport, the preset and URL patterns, the spec. Its name, owner, access,
+    transport, the spec. Its name, owner, access,
     sign-in and approval columns are old copies. This table, its access
     tables, ``integration_oauth_client``, ``integration_connection`` and
     ``integration_action_policy`` own those."""
@@ -6345,17 +6531,19 @@ class Integration(Base):
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # The owner always has access. NULL when not known, as for an external
-    # app made before this column, or when the owner was deleted. The person
-    # who signs in is ``IntegrationConnection.user_id``.
+    # The creator, for display and for the integrations that a scoped
+    # manager manages. The creator always has access (db/integration_access.py)
+    # but no right to manage. NULL when not known, or when the
+    # creator was deleted. The person who signs in is
+    # ``IntegrationConnection.user_id``.
     owner_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("user.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
-    # The company install setting. NOT_AVAILABLE is private: only the owner
-    # and the shares have access.
+    # The company install setting. NOT_AVAILABLE (Off): only the groups with
+    # their own setting above it and the granted users have access.
     installation_policy: Mapped[PluginInstallationPolicy] = mapped_column(
         Enum(PluginInstallationPolicy, native_enum=False),
         nullable=False,
@@ -6392,20 +6580,9 @@ class Integration(Base):
     extra_server_urls: Mapped[list[str]] = mapped_column(
         postgresql.ARRAY(String), nullable=False, default=list, server_default="{}"
     )
-    # The row of its kind that holds the settings: exactly one is set, and it
-    # matches kind. Deleting that row deletes the integration.
-    mcp_server_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("mcp_server.id", ondelete="CASCADE"),
-        nullable=True,
-        unique=True,
-    )
-    external_app_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("external_app.id", ondelete="CASCADE"),
-        nullable=True,
-        unique=True,
-    )
+    # The API row of its kind that holds the settings. Deleting that row
+    # deletes the integration. The settings of an MCP integration are its
+    # mcp_server rows, which point at it.
     tool_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("tool.id", ondelete="CASCADE"), nullable=True, unique=True
     )
@@ -6447,12 +6624,10 @@ class Integration(Base):
         # REST app has both tool_id and api_app_id; a GraphQL app has only
         # api_app_id.
         CheckConstraint(
-            "num_nonnulls(mcp_server_id, external_app_id, "
-            "coalesce(tool_id, api_app_id)) = 1",
-            name="ck_integration_single_kind_row",
-        ),
-        CheckConstraint(
-            "(kind = 'mcp') = (mcp_server_id IS NOT NULL)",
+            "CASE WHEN kind = 'mcp' "
+            "THEN num_nonnulls(tool_id, api_app_id) = 0 "
+            "ELSE coalesce(tool_id, api_app_id) IS NOT NULL "
+            "END",
             name="ck_integration_kind_row",
         ),
         CheckConstraint("kind IN ('mcp', 'api')", name="ck_integration_kind"),
@@ -6507,8 +6682,10 @@ class ApiApp(Base):
 
 class IntegrationAction(Base):
     """One action of an integration: an MCP tool, an OpenAPI operation, a
-    GraphQL root field, or an entry of a built-in provider catalog. Policies
-    key on ``key``."""
+    GraphQL root field, or an entry of a built-in provider catalog. Every
+    reference (policies, agent and task settings, approvals, chat tool
+    options) points at ``id``. A sync keeps the row of a tool that it lists
+    again, so the id lasts as long as the tool."""
 
     __tablename__ = "integration_action"
 
@@ -6550,6 +6727,11 @@ class IntegrationAction(Base):
     # OpenAPI only: the egress proxy matches a request on these.
     http_method: Mapped[str | None] = mapped_column(String, nullable=True)
     path_template: Mapped[str | None] = mapped_column(String, nullable=True)
+    # False: no listing has confirmed the tool since its server changed or
+    # stopped answering. Chat does not offer it; its references stay.
+    available: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -6563,10 +6745,27 @@ class IntegrationAction(Base):
     integration: Mapped["Integration"] = relationship(
         "Integration", back_populates="actions"
     )
+    # The MCP server of the tool, for an action of an MCP integration.
+    mcp_server_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey(
+            "mcp_server.id",
+            ondelete="CASCADE",
+            name="fk_integration_action_mcp_server",
+        ),
+        nullable=True,
+        index=True,
+    )
 
     __table_args__ = (
-        UniqueConstraint(
-            "integration_id", "key", name="uq_integration_action_integration_key"
+        # An MCP tool is unique on its server, so two servers of an
+        # integration can have a tool of one name.
+        Index(
+            "uq_integration_action_integration_key",
+            "integration_id",
+            text("COALESCE(mcp_server_id, 0)"),
+            "key",
+            unique=True,
         ),
         CheckConstraint(
             "source IN ('mcp', 'openapi', 'external_app', 'graphql')",
@@ -6595,7 +6794,8 @@ class IntegrationOAuthClient(Base):
         ),
         nullable=False,
     )
-    # NULL for preset and discovery: code or discovery gives the endpoints.
+    # NULL for discovery and onyx: discovery or the catalog entry gives the
+    # endpoints.
     authorization_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     token_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     # NULL: the provider or discovery default.
@@ -6607,6 +6807,18 @@ class IntegrationOAuthClient(Base):
     )
     # NULL: the provider or the MCP client decides.
     pkce: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # For a client that an admin entered. NULL: automatic, from the methods
+    # that the authorization server lists.
+    token_endpoint_auth_method: Mapped[OAuthTokenEndpointAuthMethod | None] = (
+        mapped_column(
+            Enum(
+                OAuthTokenEndpointAuthMethod,
+                native_enum=False,
+                values_callable=lambda x: [e.value for e in x],
+            ),
+            nullable=True,
+        )
+    )
     cimd_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
@@ -6641,7 +6853,7 @@ class IntegrationOAuthClient(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "provider_mode IN ('preset', 'manual', 'discovery')",
+            "provider_mode IN ('manual', 'discovery', 'onyx')",
             name="ck_integration_oauth_client_provider_mode",
         ),
     )
@@ -6719,6 +6931,9 @@ class IntegrationConnection(Base):
 
 
 class Integration__User(Base):
+    """An admin grant of an integration to one user, who gets it as
+    Available."""
+
     __tablename__ = "integration__user"
 
     integration_id: Mapped[int] = mapped_column(
@@ -6752,15 +6967,10 @@ class Integration__UserGroup(Base):
         ForeignKey("user_group.id", ondelete="CASCADE"),
         primary_key=True,
     )
-    # NULL: the row holds only a group install setting and grants no access.
-    permission: Mapped[SkillSharePermission | None] = mapped_column(
-        Enum(SkillSharePermission, native_enum=False),
-        nullable=True,
-    )
-    # NULL: no group override.
-    installation_policy: Mapped[PluginInstallationPolicy | None] = mapped_column(
+    # The group's own install setting of the integration.
+    installation_policy: Mapped[PluginInstallationPolicy] = mapped_column(
         Enum(PluginInstallationPolicy, native_enum=False),
-        nullable=True,
+        nullable=False,
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -6795,8 +7005,8 @@ class UserIntegrationPreference(Base):
 
 class IntegrationActionPolicy(Base):
     """The admin value (no user_id and no user_group_id), the value for one
-    group, or the saved choice of one user for one action. The row with the
-    empty action is the default for each action with no row of its own."""
+    group, or the saved choice of one user for one action. The row with no
+    action is the default for each action with no row of its own."""
 
     __tablename__ = "integration_action_policy"
 
@@ -6804,7 +7014,16 @@ class IntegrationActionPolicy(Base):
     integration_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("integration.id", ondelete="CASCADE"), nullable=False
     )
-    action: Mapped[str] = mapped_column(String, nullable=False, server_default="")
+    # NULL: the default row of the integration.
+    action_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey(
+            "integration_action.id",
+            ondelete="CASCADE",
+            name="fk_integration_action_policy_action_id",
+        ),
+        nullable=True,
+    )
     user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("user.id", ondelete="CASCADE"),
@@ -6844,10 +7063,13 @@ class IntegrationActionPolicy(Base):
             name="ck_integration_action_policy_single_scope",
         ),
         Index("ix_integration_action_policy_integration_id", "integration_id"),
+        Index("ix_integration_action_policy_action_id", "action_id"),
+        # COALESCE: Postgres before 15 has no NULLS NOT DISTINCT, and the
+        # default row has no action.
         Index(
             "uq_integration_action_policy_admin",
             "integration_id",
-            "action",
+            text("COALESCE(action_id, 0)"),
             unique=True,
             postgresql_where=text("user_id IS NULL AND user_group_id IS NULL"),
         ),
@@ -6855,7 +7077,7 @@ class IntegrationActionPolicy(Base):
             "uq_integration_action_policy_user_group",
             "user_group_id",
             "integration_id",
-            "action",
+            text("COALESCE(action_id, 0)"),
             unique=True,
             postgresql_where=text("user_group_id IS NOT NULL"),
         ),
@@ -6863,16 +7085,11 @@ class IntegrationActionPolicy(Base):
             "uq_integration_action_policy_user",
             "user_id",
             "integration_id",
-            "action",
+            text("COALESCE(action_id, 0)"),
             unique=True,
             postgresql_where=text("user_id IS NOT NULL"),
         ),
     )
-
-
-# action_settings of an agent or task link: {"default": <value>, "actions":
-# {<action name>: <value>}}, each value inherit, allow, ask or blocked. A
-# missing key is inherit.
 
 
 class Persona__Integration(Base):
@@ -6887,12 +7104,74 @@ class Persona__Integration(Base):
     integration_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("integration.id", ondelete="CASCADE"), primary_key=True
     )
-    action_settings: Mapped[dict[str, Any]] = mapped_column(
-        PGJSONB(), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    # The setting of each action that has no row in persona__integration_action.
+    default_policy: Mapped[LinkValue] = mapped_column(
+        Enum(
+            LinkValue,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=False,
+        default=LinkValue.INHERIT,
+        server_default=LinkValue.INHERIT.value,
     )
 
     __table_args__ = (
         Index("ix_persona__integration_integration_id", "integration_id"),
+        CheckConstraint(
+            "default_policy IN ('inherit', 'allow', 'auto', 'ask', 'blocked')",
+            name="ck_persona__integration_default_policy",
+        ),
+    )
+
+
+class Persona__IntegrationAction(Base):
+    """The setting of one action on an agent link. A row exists only for an action with a setting or argument
+    overrides; each other action takes the link's ``default_policy``.
+    Removing the integration from the link, or deleting the action, deletes
+    the row."""
+
+    __tablename__ = "persona__integration_action"
+
+    persona_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    integration_action_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("integration_action.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    integration_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    # NULL: the row holds only argument overrides, and the action takes the
+    # link's default. Inherit is an explicit choice of the integration's
+    # value over a stricter or looser link default.
+    policy: Mapped[LinkValue | None] = mapped_column(
+        Enum(
+            LinkValue,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=True,
+    )
+    # Argument name to value template (onyx/tools/argument_overrides.py). The
+    # model does not see these arguments.
+    argument_overrides: Mapped[dict[str, str]] = mapped_column(
+        PGJSONB(), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["persona_id", "integration_id"],
+            ["persona__integration.persona_id", "persona__integration.integration_id"],
+            ondelete="CASCADE",
+            name="fk_persona__integration_action_link",
+        ),
+        Index(
+            "ix_persona__integration_action_integration_action_id",
+            "integration_action_id",
+        ),
+        CheckConstraint(
+            "policy IN ('inherit', 'allow', 'auto', 'ask', 'blocked')",
+            name="ck_persona__integration_action_policy",
+        ),
     )
 
 
@@ -6925,12 +7204,79 @@ class ScheduledTask__Integration(Base):
     integration_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("integration.id", ondelete="CASCADE"), primary_key=True
     )
-    action_settings: Mapped[dict[str, Any]] = mapped_column(
-        PGJSONB(), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    # The setting of each action that has no row in scheduled_task__integration_action.
+    default_policy: Mapped[LinkValue] = mapped_column(
+        Enum(
+            LinkValue,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=False,
+        default=LinkValue.INHERIT,
+        server_default=LinkValue.INHERIT.value,
     )
 
     __table_args__ = (
         Index("ix_scheduled_task__integration_integration_id", "integration_id"),
+        CheckConstraint(
+            "default_policy IN ('inherit', 'allow', 'auto', 'ask', 'blocked')",
+            name="ck_scheduled_task__integration_default_policy",
+        ),
+    )
+
+
+class ScheduledTask__IntegrationAction(Base):
+    """The setting of one action on a task link. A row exists only for an action with a setting or argument
+    overrides; each other action takes the link's ``default_policy``.
+    Removing the integration from the link, or deleting the action, deletes
+    the row."""
+
+    __tablename__ = "scheduled_task__integration_action"
+
+    scheduled_task_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True
+    )
+    integration_action_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("integration_action.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    integration_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    # NULL: the row holds only argument overrides, and the action takes the
+    # link's default. Inherit is an explicit choice of the integration's
+    # value over a stricter or looser link default.
+    policy: Mapped[LinkValue | None] = mapped_column(
+        Enum(
+            LinkValue,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=True,
+    )
+    # Argument name to value template (onyx/tools/argument_overrides.py). The
+    # model does not see these arguments.
+    argument_overrides: Mapped[dict[str, str]] = mapped_column(
+        PGJSONB(), nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["scheduled_task_id", "integration_id"],
+            [
+                "scheduled_task__integration.scheduled_task_id",
+                "scheduled_task__integration.integration_id",
+            ],
+            ondelete="CASCADE",
+            name="fk_scheduled_task__integration_action_link",
+        ),
+        Index(
+            "ix_scheduled_task__integration_action_integration_action_id",
+            "integration_action_id",
+        ),
+        CheckConstraint(
+            "policy IN ('inherit', 'allow', 'auto', 'ask', 'blocked')",
+            name="ck_scheduled_task__integration_action_policy",
+        ),
     )
 
 
@@ -6961,72 +7307,6 @@ class SamlAccount(Base):
     )
 
     user: Mapped[User] = relationship("User")
-
-
-class User__UserGroup(Base):
-    __tablename__ = "user__user_group"
-
-    __table_args__ = (Index("ix_user__user_group_user_id", "user_id"),)
-
-    is_curator: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # Group-manager role binding for this (user, group) edge.
-    is_manager: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
-
-    user_group_id: Mapped[int] = mapped_column(
-        ForeignKey("user_group.id"), primary_key=True
-    )
-    user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True, nullable=True
-    )
-
-
-class PermissionGrant(Base):
-    __tablename__ = "permission_grant"
-
-    __table_args__ = (
-        UniqueConstraint(
-            "group_id", "permission", name="uq_permission_grant_group_permission"
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    group_id: Mapped[int] = mapped_column(
-        ForeignKey("user_group.id", ondelete="CASCADE"), nullable=False
-    )
-    permission: Mapped[Permission] = mapped_column(
-        Enum(
-            Permission,
-            native_enum=False,
-            values_callable=lambda x: [e.value for e in x],
-        ),
-        nullable=False,
-    )
-    grant_source: Mapped[GrantSource] = mapped_column(
-        Enum(GrantSource, native_enum=False), nullable=False
-    )
-    granted_by: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
-    )
-    granted_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    is_deleted: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
-
-    group: Mapped["UserGroup"] = relationship(
-        "UserGroup", back_populates="permission_grants"
-    )
-
-    @validates("permission")
-    def _validate_permission(self, _key: str, value: Permission) -> Permission:
-        if value in Permission.IMPLIED:
-            raise ValueError(
-                f"{value!r} is an implied permission and cannot be granted directly"
-            )
-        return value
 
 
 class UserGroup__ConnectorCredentialPair(Base):
@@ -7566,14 +7846,24 @@ class UserProject(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # The project's place in its owner's list, lowest first. Null until the
+    # user orders the list: those projects come last, by id. The column is as
+    # old as the table (`9aadf32dfeb4`, when it was `user_folder`), so it
+    # needs no migration; rows from then can hold 0.
+    display_priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
     user: Mapped["User"] = relationship(back_populates="projects")
     user_files: Mapped[list["UserFile"]] = relationship(
         "UserFile",
         secondary=Project__UserFile.__table__,
         back_populates="projects",
     )
+    # Newest activity first, as the sidebar lists chats: the order a dragged
+    # chat is shown in before the server confirms its move.
     chat_sessions: Mapped[list["ChatSession"]] = relationship(
-        "ChatSession", back_populates="project", lazy="selectin"
+        "ChatSession",
+        back_populates="project",
+        lazy="selectin",
+        order_by="desc(ChatSession.time_updated)",
     )
     instructions: Mapped[str] = mapped_column(String)
 
@@ -7904,6 +8194,20 @@ class MCPServer(Base):
     __tablename__ = "mcp_server"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # The integration that the server serves. An integration can have many
+    # servers, which share its sign-in.
+    integration_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey(
+            "integration.id", ondelete="CASCADE", name="fk_mcp_server_integration"
+        ),
+        nullable=False,
+        index=True,
+    )
+    # Off: the server gives no tools and no scopes to its integration.
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     # Owner email of user who configured this server
     owner: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
@@ -8005,6 +8309,8 @@ class MCPServer(Base):
     updated_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # The last listing that answered for the server; None until one does, and
+    # again after the server goes off or moves.
     last_refreshed_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -9162,6 +9468,12 @@ class ScheduledTaskRun(Base):
     # "stuck"). Full traceback / message lives in error_detail.
     error_class: Mapped[str | None] = mapped_column(String, nullable=True)
     error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The integrations that a run which failed as needing an integration
+    # waits for: the run continues once each of them works for the owner.
+    # NULL for each other run.
+    missing_integration_ids: Mapped[list[int] | None] = mapped_column(
+        PGJSONB(none_as_null=True), nullable=True
+    )
 
     started_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -9412,107 +9724,18 @@ class HookExecutionLog(Base):
     hook: Mapped["Hook"] = relationship("Hook", back_populates="execution_logs")
 
 
-class ExternalApp(Base):
-    __tablename__ = "external_app"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # App display metadata is independent of the linked skill's canonical name.
-    name: Mapped[str] = mapped_column(String, nullable=False)
-    # Discriminator for the OAuth-provider dispatch layer. Decoupled
-    # from the linked skill's name so renaming the skill doesn't
-    # silently break OAuth.
-    #
-    # `CUSTOM` covers admin-defined apps that don't go through any
-    # built-in OAuth flow. Built-in values match entries in
-    # `external_apps.providers.PROVIDERS`.
-    #
-    # NOT unique — providers like self-hosted GitLab/Jira can have
-    # multiple distinct instances within one Onyx (each with its own
-    # client_id + base URL) and would all share the same app_type.
-    # Duplicate detection for the typical "one Slack" case happens
-    # at the UI layer.
-    app_type: Mapped[ExternalAppType] = mapped_column(
-        Enum(ExternalAppType, native_enum=False),
-        nullable=False,
-        default=ExternalAppType.CUSTOM,
-        server_default=ExternalAppType.CUSTOM.value,
-    )
-    enabled: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=True,
-        server_default=true(),
-    )
-    # CUSTOM apps store URL globs here (translated to regexes at match time).
-    upstream_url_patterns: Mapped[list[str]] = mapped_column(
-        postgresql.ARRAY(String), nullable=False, default=list, server_default="{}"
-    )
-    auth_template: Mapped[dict[str, Any]] = mapped_column(
-        postgresql.JSONB(),
-        nullable=False,
-        default=dict,
-        server_default=text("'{}'::jsonb"),
-    )
-    # Old: integration_connection holds the credentials. A read raises.
-    organization_credentials: Mapped[SensitiveValue[dict[str, Any]]] = mapped_column(
-        EncryptedJson(),
-        nullable=False,
-        default=dict,
-        deferred=True,
-        deferred_raiseload=True,
-    )
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False,
-    )
-    updated_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        onupdate=func.now(),
-        nullable=False,
-    )
-
-    @property
-    def upstream_url_regexes(self) -> list[str]:
-        """``upstream_url_patterns`` as match-ready regexes: CUSTOM apps author
-        globs (translated here), built-in providers author regexes used as-is."""
-        if self.app_type == ExternalAppType.CUSTOM:
-            return [
-                UrlGlob(value=pattern).to_regex()
-                for pattern in self.upstream_url_patterns
-            ]
-        return list(self.upstream_url_patterns)
-
-
 class GatedApp(Base):
-    """Polymorphic identity for a gated egress target — one row per external app
-    or MCP server.
-
-    The approval pipeline (action policy, approval rows, scheduled-task
-    permissions) references this single id instead of a per-catalog FK, so a
-    new target type adds one nullable column here rather than a column on every
-    consumer table. Rows are created with their target (the migration backfills
-    pre-existing targets), so a row's existence doesn't imply the target was
-    ever policied or approved.
-
-    Exactly one of ``external_app_id`` / ``mcp_server_id`` is set; ``kind`` is
-    derived from which. Deleting the underlying target CASCADEs this row away,
-    which in turn CASCADEs its policies.
-    """
+    """An old table of the approval pipeline: one row for each MCP server.
+    No runtime code reads it; the ``gated_app_id`` columns of the approval
+    rows still reference it."""
 
     __tablename__ = "gated_app"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    external_app_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("external_app.id", ondelete="CASCADE"),
-        nullable=True,
-    )
-    mcp_server_id: Mapped[int | None] = mapped_column(
+    mcp_server_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("mcp_server.id", ondelete="CASCADE"),
-        nullable=True,
+        nullable=False,
     )
 
     users_can_manage_policies: Mapped[bool] = mapped_column(
@@ -9521,40 +9744,8 @@ class GatedApp(Base):
 
     # Constraints are named to match the live schema created by the migration.
     __table_args__ = (
-        UniqueConstraint("external_app_id", name="uq_gated_app_external_app"),
         UniqueConstraint("mcp_server_id", name="uq_gated_app_mcp_server"),
-        CheckConstraint(
-            "num_nonnulls(external_app_id, mcp_server_id) = 1",
-            name="ck_gated_app_single_target",
-        ),
     )
-
-    @property
-    def kind(self) -> GatedAppKind:
-        """Which catalog the target lives in, derived from the populated FK so a
-        kind/column mismatch is unrepresentable."""
-        return (
-            GatedAppKind.EXTERNAL_APP
-            if self.external_app_id is not None
-            else GatedAppKind.MCP_SERVER
-        )
-
-    @property
-    def target_id(self) -> int:
-        """Id of the underlying target row named by ``kind``."""
-        tid = (
-            self.external_app_id
-            if self.external_app_id is not None
-            else self.mcp_server_id
-        )
-        if tid is None:
-            raise ValueError("Gated app must have a target")
-        return tid
-
-    @property
-    def target_key(self) -> tuple[GatedAppKind, int]:
-        """The ``(kind, target_id)`` pair consumers key grants and lookups off."""
-        return self.kind, self.target_id
 
 
 class SSOProvider(Base):

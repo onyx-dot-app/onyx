@@ -8,11 +8,16 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
+from unittest.mock import MagicMock
 
 import pydantic_monty
 import pytest
+from mcp.types import ElicitRequest, ElicitRequestFormParams
+from mcp.types import InputRequiredResult as MCPInputRequiredResult
+from mcp.types import TextContent as MCPTextContent
 from pydantic import BaseModel, JsonValue
 
+from onyx.agents.agent_coordination import ToolApprovals
 from onyx.agents.concurrency import WorkTracker
 from onyx.agents.events import (
     AgentEvent,
@@ -36,16 +41,23 @@ from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
     HumanToolAnswer,
     InputDecision,
+    InputKind,
     InputMode,
+    NestedInputAnswer,
     NestedInputWait,
     PendingToolInput,
+    ToolExecutionMode,
     ToolInvocation,
     ToolOutcome,
+    ToolProgress,
 )
 from onyx.chat.emitter import Emitter
 from onyx.chat.models import ResponseReplayData
 from onyx.chat.presentation import ResponsePresenter
 from onyx.chat.response import response_record
+from onyx.db.chat_response import _waiting_program_calls
+from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
+from onyx.integrations.call_credentials import CallCredentials
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
@@ -57,6 +69,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     CodeModeStart,
@@ -67,7 +80,12 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
-from onyx.tools.models import ResolvedArgumentOverrides, ToolContext
+from onyx.tools.models import (
+    CodeModeFunctionName,
+    IntegrationActionRef,
+    ResolvedArgumentOverrides,
+    ToolContext,
+)
 from onyx.tools.tool_implementations.code_mode import cells as cells_module
 from onyx.tools.tool_implementations.code_mode import sandbox
 from onyx.tools.tool_implementations.code_mode import store as store_module
@@ -85,11 +103,24 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CellClosing,
     CodeModeExecutionResult,
     SavedCodeCell,
+    ShownImage,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
+from onyx.tools.tool_implementations.mcp.file_references import ImageResolver
+from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.question.models import (
+    ElicitationReply,
+    FormRequest,
+    QuestionToolDetails,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
-from tests.unit.onyx.tools.code_mode.fakes import LIMITS, FakeTool, until
+from tests.unit.onyx.tools.code_mode.fakes import (
+    LIMITS,
+    FakeTool,
+    fake_image_resolver,
+    until,
+)
 
 # The default memory limit: a dump fits within its share of it.
 PARKING_LIMITS = LIMITS.model_copy(update={"max_memory_bytes": 128 * 1024 * 1024})
@@ -201,6 +232,8 @@ class Agents:
         self.steps = steps
         self.reply = reply
         self.sent: list[JsonValue] = []
+        # The approved request of each `send` call.
+        self.approval_ids: list[str | None] = []
         self.sent_once = threading.Event()
         self.parameters = parameters
         # Builds agents without the `send` tool, as after its server is removed.
@@ -214,9 +247,22 @@ class Agents:
         self.prepare: Callable[[ToolResultContext], ToolResult] | None = None
         # The agent's argument values for `send`.
         self.overrides: ResolvedArgumentOverrides | None = None
+        # The integration action that `send` runs.
+        self.send_action: IntegrationActionRef | None = None
+        # Reads the images that programs show; None for a chat without files.
+        self.image_resolver: ImageResolver | None = None
+        # `send` and `peek` are sequential tools of one sequence group, as
+        # the memory functions are.
+        self.sequential = False
+        self.peeked: list[JsonValue] = []
+
+    def peek(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        self.peeked.append(invocation.arguments["value"])
+        return ToolResult(content=json.dumps({"peeked": invocation.arguments["value"]}))
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
+        self.approval_ids.append(invocation.approval_id)
         self.sent_once.set()
         return ToolResult(content=json.dumps({"sent": invocation.arguments["value"]}))
 
@@ -237,13 +283,25 @@ class Agents:
         return ToolResult(content=json.dumps({"stuck": invocation.arguments["value"]}))
 
     def agent(self, state: AgentState | None = None) -> Agent:
-        cells = CodeCells(OPENAI_CODE_MODE)
-        send = FakeTool("send", self.send, parameters=self.parameters)
+        cells = CodeCells(OPENAI_CODE_MODE, self.image_resolver)
+        mode = (
+            ToolExecutionMode.SEQUENTIAL
+            if self.sequential
+            else ToolExecutionMode.PARALLEL
+        )
+        send = FakeTool(
+            "send", self.send, parameters=self.parameters, execution_mode=mode
+        )
         send.argument_overrides = self.overrides
+        send.integration_action = self.send_action
+        peek = FakeTool("peek", self.peek, execution_mode=mode)
+        if self.sequential:
+            send.sequence_group = peek.sequence_group = "memory"
         tools: list[Tool] = [
             *([] if self.send_removed else [send]),
             FakeTool("wait", self.wait),
             FakeTool("stuck", self.stuck),
+            peek,
         ]
         execute = CodeModeTool(tools, cells=cells, limits=self.limits)
         return Agent(
@@ -321,10 +379,111 @@ def test_a_program_parks_and_another_agent_continues_it(approved: bool) -> None:
     assert "before" in output
     if approved:
         assert agents.sent == ["x"]
+        # A hook's request is no approval, so the call has no approved card.
+        assert agents.approval_ids == [None]
         assert "sent {'sent': 'x'}" in output
     else:
         assert agents.sent == []
         assert "rejected" in output
+
+
+def _resumed_program(agents: Agents) -> CodeModeExecutionResult:
+    """Run the program to its approval, continue it in another process with
+    the approval, and return its observation."""
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Go")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+    agent = agents.agent(checkpoint.agent_state)
+    resumed = agent.resume(
+        checkpoint.run_state, answers=[_answer(InputDecision.APPROVE)]
+    )
+    resumed.result(timeout=20)
+    assert resumed.wait_for_idle(10)
+    [details] = [
+        message.details
+        for message in agent.state.messages
+        if isinstance(message, ToolResultMessage) and message.tool_call_id == "program"
+    ]
+    assert isinstance(details, CodeModeExecutionResult)
+    return details
+
+
+def test_an_image_shown_before_a_park_stays_with_its_observation() -> None:
+    agents = Agents(
+        _execute(
+            "program",
+            "await image('img-red')\nr = await tools.send(value='x')\nprint(r)",
+        )
+    )
+    agents.image_resolver, _ = fake_image_resolver()
+
+    details = _resumed_program(agents)
+
+    assert details.images == [ShownImage(file_id="img-red-file")]
+
+
+def test_the_image_limit_holds_across_a_park(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cells_module, "MAX_SHOWN_IMAGES", 1)
+    agents = Agents(
+        _execute(
+            "program",
+            "await image('img-red')\nawait tools.send(value='x')\n"
+            "try:\n    await image('img-blue')\n"
+            "except ValueError as error:\n    print(error)\n",
+        )
+    )
+    agents.image_resolver, _ = fake_image_resolver()
+
+    details = _resumed_program(agents)
+
+    assert "A program can show at most 1 images." in details.stdout
+    assert details.images == [ShownImage(file_id="img-red-file")]
+
+
+def test_a_call_that_asks_while_an_image_is_read_gets_its_approval() -> None:
+    gate = threading.Event()
+    agents = Agents(
+        _execute(
+            "program",
+            "a, b = await asyncio.gather(image('img-red'), tools.send(value='x'))\n"
+            "print(a, b)",
+        )
+    )
+    agents.image_resolver, looked_up = fake_image_resolver(gate)
+    events: list[AgentEvent] = []
+    run = agents.agent().start(
+        max_steps=3, messages=[UserMessage(content="Go")], on_event=events.append
+    )
+    until(lambda: looked_up == ["img-red"])
+    # The request opens while the image is still read.
+    until(lambda: any(isinstance(event, InputRequiredEvent) for event in events))
+    gate.set()
+
+    saved = _suspended(run)
+
+    assert saved.progress is not None
+    assert isinstance(saved.progress.pending_tool_calls["program"], NestedInputWait)
+    run.cancel()
+    assert run.wait_for_idle(10)
+
+
+def test_an_approved_program_call_gets_the_id_of_its_approval() -> None:
+    """The tool reads the card that the user approved by the request's ID."""
+    agents = Agents(_execute("program", 'r = await tools.send(value="bg2")\nprint(r)'))
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Send")])
+    saved = _suspended(run)
+    checkpoint = _transferred(run)
+
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state,
+        answers=[_answer(InputDecision.APPROVE, SECOND_BACKGROUND_REQUEST_ID)],
+    )
+    resumed.result(timeout=20)
+    assert resumed.wait_for_idle(10)
+
+    assert saved.status == RunStatus.SUSPENDED
+    assert agents.sent == ["bg2"]
+    assert agents.approval_ids == [SECOND_BACKGROUND_REQUEST_ID]
 
 
 def test_parking_waits_for_a_running_call_of_the_program() -> None:
@@ -973,7 +1132,7 @@ def test_a_stopped_program_reports_its_request_end_once_the_run_ends(
     withdrawn_after_run_end = threading.Event()
 
     class Approvals:
-        def withdraw_approval(self, _request_id: str) -> None:
+        def withdraw_input(self, _request: PendingToolInput) -> None:
             withdrawing.set()
             run.wait_for_completion(10)
             withdrawn_after_run_end.set()
@@ -1082,6 +1241,36 @@ def test_a_restored_call_whose_tool_changed_does_not_run(change: str) -> None:
 
     assert agents.sent == []
     assert UNAVAILABLE_CALL_MESSAGE in output
+
+
+@pytest.mark.parametrize("rebound", [False, True])
+def test_a_restored_call_runs_only_on_a_tool_of_its_saved_action(
+    rebound: bool,
+) -> None:
+    """A later turn can give the tool name of a parked call to another
+    integration action with the same parameters; its approval does not carry
+    over to that action."""
+    agents = Agents(_execute("program", PROGRAM))
+    agents.send_action = IntegrationActionRef(integration_id=1, action_id=1, key="send")
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Send")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+
+    if rebound:
+        agents.send_action = IntegrationActionRef(
+            integration_id=1, action_id=2, key="send"
+        )
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state, answers=[_answer(InputDecision.APPROVE)]
+    )
+    output = resumed.result(timeout=20).output.text
+    assert resumed.wait_for_idle(10)
+
+    if rebound:
+        assert agents.sent == []
+        assert UNAVAILABLE_CALL_MESSAGE in output
+    else:
+        assert agents.sent == ["x"]
 
 
 def test_a_restored_call_whose_overridden_argument_changed_does_not_run() -> None:
@@ -1207,6 +1396,27 @@ def test_a_restored_run_that_ends_before_its_answer_closes_the_saved_cell() -> N
     assert result is not None and result.is_error
     assert "before" in result.text and "[0] send: unfinished" in result.text
     assert agents.sent == []
+
+
+def test_a_restored_run_that_ends_before_its_answer_keeps_the_shown_images() -> None:
+    agents = Agents(
+        _execute("program", "await image('img-red')\nr = await tools.send(value='x')")
+    )
+    agents.image_resolver, _ = fake_image_resolver()
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Go")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state, answers=[]
+    )
+    _suspended(resumed)
+
+    resumed.cancel()
+    assert resumed.wait_for_idle(10)
+
+    result = resumed.snapshot().steps[0].tools["program"].result
+    assert result is not None and isinstance(result.details, CodeModeExecutionResult)
+    assert result.details.images == [ShownImage(file_id="img-red-file")]
 
 
 def test_a_restored_cell_gives_the_hook_the_output_that_its_cut_leaves_out() -> None:
@@ -1690,3 +1900,465 @@ def _card_placement(packets: list[Packet], code: str) -> Placement:
         if isinstance(packet.obj, CodeModeStart) and packet.obj.code == code
     ]
     return placement
+
+
+class _Form(BaseModel):
+    title: str = "Fill"
+
+
+class _FormApprovals(ToolApprovals):
+    """Opens each form that a call asks for as `form-1`, `form-2`, ..."""
+
+    def __init__(self) -> None:
+        self.opened = 0
+
+    def request_approval(
+        self,
+        run: Run,  # noqa: ARG002
+        tool_call: ToolCall,  # noqa: ARG002
+        nested_call: ToolCall | None,  # noqa: ARG002
+        tool: object,  # noqa: ARG002
+    ) -> PendingToolInput | ToolResult | ToolProgress | None:
+        raise NotImplementedError("No call of these tests asks for approval")
+
+    def request_input(
+        self,
+        run: Run,  # noqa: ARG002
+        tool_call: ToolCall,  # noqa: ARG002
+        nested_call: ToolCall | None,  # noqa: ARG002
+        request: BaseModel,  # noqa: ARG002
+    ) -> PendingToolInput:
+        self.opened += 1
+        return PendingToolInput(
+            request_id=f"form-{self.opened}",
+            prompt="Fill",
+            mode=InputMode.RESULT,
+            input_kind=InputKind.FORM,
+        )
+
+    def withdraw_input(self, request: PendingToolInput) -> None:
+        """A withdrawn form has nothing to end."""
+
+
+def test_a_background_cell_asks_for_a_second_form_after_its_first_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The call of a background cell continues with the first form's answer
+    and opens a second form at the place of the cell's call."""
+    approvals = _FormApprovals()
+    monkeypatch.setattr(Run, "approvals", property(lambda _self: approvals))
+
+    def ask(invocation: ToolInvocation) -> ToolOutcome:
+        if invocation.input_requests is None:
+            return ToolResult(content="no one can answer", is_error=True)
+        opened = invocation.input_requests.ask(_Form())
+        if isinstance(opened, ToolResult):
+            return opened
+        return NestedInputWait(requests=[opened])
+
+    def resume(
+        invocation: ToolInvocation,
+        _context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolOutcome:
+        if answers[0].request.request.request_id == "form-1":
+            return ask(invocation)
+        return ToolResult(content="filled")
+
+    fill = FakeTool("fill", lambda invocation, _context: ask(invocation))
+    fill.resume_with_input = resume
+    reply = _one_call_per_step(
+        _execute(
+            "background",
+            'yield_control()\nr = await tools.fill(value="a")\nprint(r)',
+        ),
+        _execute("program", PROGRAM),
+        _read_cell(1),
+    )
+    agents = Agents(reply=reply)
+    cells = CodeCells(OPENAI_CODE_MODE)
+    execute = CodeModeTool(
+        [fill, FakeTool("send", agents.send)], cells=cells, limits=agents.limits
+    )
+    run = Agent(
+        FakeModelClient(reply),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        agent_id="agent",
+        tools=[
+            execute.bind(ToolContext),
+            WaitCodeTool(cells, execute.program).bind(ToolContext),
+        ],
+        feature=CellsFeature(cells, before_tool_call=_ask_for_send),
+    ).start(max_steps=5, messages=[UserMessage(content="Fill")])
+    try:
+        _suspended(run)
+        run.submit(
+            HumanToolAnswer(
+                request_id="form-1",
+                decision=InputDecision.RESULT,
+                result=ToolResult(content="a"),
+            )
+        )
+        until(
+            lambda: (
+                approvals.opened == 2
+                or _closing(run.snapshot(), "background") is not None
+            )
+        )
+        saved = _suspended(run)
+
+        assert _closing(saved, "background") is None
+        assert saved.progress is not None
+        [second] = saved.progress.open_inputs.values()
+        assert (second.request.request_id, second.tool_call.id) == (
+            "form-2",
+            "background",
+        )
+        assert (second.message_id, second.step_index) == (
+            saved.steps[0].message.id,
+            0,
+        )
+    finally:
+        run.cancel()
+        assert run.wait_for_idle(10)
+
+
+@pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed"])
+def test_a_restored_form_continues_only_an_unchanged_tool(
+    monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    """A parked program's form continues its call after a reload only when
+    the call's tool is as it was, as an approval does."""
+    approvals = _FormApprovals()
+    monkeypatch.setattr(Run, "approvals", property(lambda _self: approvals))
+    filled: list[str] = []
+
+    def ask(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        assert invocation.input_requests is not None
+        opened = invocation.input_requests.ask(_Form())
+        if isinstance(opened, ToolResult):
+            return opened
+        return NestedInputWait(requests=[opened])
+
+    def resume(
+        _invocation: ToolInvocation,
+        _context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolOutcome:
+        answer = answers[0].answer.result
+        assert answer is not None
+        filled.append(answer.content)
+        return ToolResult(content="filled")
+
+    shown = threading.Event()
+    reply = _reply(
+        (_execute("program", 'r = await tools.fill(value="a")\nprint(r)'),), shown
+    )
+
+    def agent(
+        parameters: dict[str, JsonValue] | None, state: AgentState | None = None
+    ) -> Agent:
+        fill = FakeTool("fill", ask, parameters=parameters)
+        fill.resume_with_input = resume
+        cells = CodeCells(OPENAI_CODE_MODE)
+        execute = CodeModeTool([fill], cells=cells, limits=PARKING_LIMITS)
+        return Agent(
+            FakeModelClient(reply),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            agent_id="agent",
+            state=state,
+            tools=[
+                execute.bind(ToolContext),
+                WaitCodeTool(cells, execute.program).bind(ToolContext),
+            ],
+            feature=CellsFeature(cells, before_tool_call=_ask_for_send),
+        )
+
+    run = agent(None).start(max_steps=3, messages=[UserMessage(content="Fill")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+
+    resumed = agent(
+        {"type": "object", "properties": {"other": {"type": "string"}}}
+        if changed
+        else None,
+        checkpoint.agent_state,
+    ).resume(
+        checkpoint.run_state,
+        answers=[
+            HumanToolAnswer(
+                request_id="form-1",
+                decision=InputDecision.RESULT,
+                result=ToolResult(content="a"),
+            )
+        ],
+    )
+    output = resumed.result(timeout=20).output.text
+    assert resumed.wait_for_idle(10)
+
+    if changed:
+        assert filled == []
+        assert UNAVAILABLE_CALL_MESSAGE in output
+    else:
+        assert filled == ["a"]
+        assert "filled" in output
+
+
+def test_a_parked_call_names_the_forms_of_its_earlier_rounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A program's call that parks on its second form names both forms, so a
+    reload shows the first round on the call too."""
+    approvals = _FormApprovals()
+    monkeypatch.setattr(Run, "approvals", property(lambda _self: approvals))
+
+    def ask(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        assert invocation.input_requests is not None
+        opened = invocation.input_requests.ask(_Form())
+        if isinstance(opened, ToolResult):
+            return opened
+        return NestedInputWait(requests=[opened])
+
+    def resume(
+        invocation: ToolInvocation,
+        context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolOutcome:
+        if answers[0].request.request.request_id == "form-1":
+            return ask(invocation, context)
+        return ToolResult(content="filled")
+
+    fill = FakeTool("fill", ask)
+    fill.resume_with_input = resume
+    cells = CodeCells(OPENAI_CODE_MODE)
+    execute = CodeModeTool([fill], cells=cells, limits=PARKING_LIMITS)
+    run = Agent(
+        FakeModelClient(
+            _reply(
+                (_execute("program", 'r = await tools.fill(value="a")\nprint(r)'),),
+                threading.Event(),
+            )
+        ),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        agent_id="agent",
+        tools=[
+            execute.bind(ToolContext),
+            WaitCodeTool(cells, execute.program).bind(ToolContext),
+        ],
+        feature=CellsFeature(cells, before_tool_call=_ask_for_send),
+    ).start(max_steps=3, messages=[UserMessage(content="Fill")])
+    try:
+        _suspended(run)
+        run.submit(
+            HumanToolAnswer(
+                request_id="form-1",
+                decision=InputDecision.RESULT,
+                result=ToolResult(content="a"),
+            )
+        )
+        until(lambda: approvals.opened == 2)
+        _suspended(run)
+        session = MagicMock()
+        session.scalars.return_value = [
+            [cell.model_dump(mode="json") for cell in cells.saved()]
+        ]
+
+        calls = _waiting_program_calls(session, {1})
+
+        assert {request_id: call.index for request_id, call in calls.items()} == {
+            "form-1": 0,
+            "form-2": 0,
+        }
+    finally:
+        run.cancel()
+        assert run.wait_for_idle(10)
+
+
+class _RecordingFormApprovals(_FormApprovals):
+    """Opens each form as `_FormApprovals` does and keeps its request."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.requests: list[BaseModel] = []
+
+    def request_input(
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        request: BaseModel,
+    ) -> PendingToolInput:
+        self.requests.append(request)
+        return super().request_input(run, tool_call, nested_call, request)
+
+
+def _mcp_tool(integration_id: int, server_url: str) -> MCPTool:
+    return MCPTool(
+        integration_id=integration_id,
+        integration_name="mail",
+        namespace_description=None,
+        server_name="mail",
+        server_url=server_url,
+        mcp_server_id=integration_id,
+        transport=None,
+        action_id=integration_id * 10,
+        tool_name="send_message",
+        tool_description="",
+        tool_definition={"type": "object", "properties": {"to": {"type": "string"}}},
+        acting_user_id=None,
+        credentials=CallCredentials(
+            integration_id=integration_id,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
+    )
+
+
+class _HoldingName(MCPTool):
+    """A tool of another integration that has the model name and the program
+    function name of `holder`."""
+
+    def __init__(self, holder: MCPTool, tool: MCPTool) -> None:
+        self.__dict__.update(tool.__dict__)
+        self._name = holder.name
+        self._function_name = holder.code_mode_function_name
+
+    @property
+    def code_mode_function_name(self) -> CodeModeFunctionName:
+        return self._function_name
+
+
+@pytest.mark.parametrize("swapped", [False, True], ids=["same tool", "swapped"])
+def test_a_restored_program_form_continues_only_the_mcp_tool_that_asked(
+    monkeypatch: pytest.MonkeyPatch, swapped: bool
+) -> None:
+    """A program's MCP call parks on its server's form. When another MCP tool
+    has the call's name after a reload, with the same arguments and schema,
+    the answer reaches no server and the call gets the result of a tool that
+    is no longer available."""
+    approvals = _RecordingFormApprovals()
+    monkeypatch.setattr(Run, "approvals", property(lambda _self: approvals))
+    calls: list[tuple[str, object]] = []
+
+    def server(
+        url: str, _name: str, _arguments: dict[str, object], **kwargs: object
+    ) -> MCPInputRequiredResult | MCPCallResult:
+        responses = kwargs.get("input_responses")
+        calls.append((url, responses))
+        if responses:
+            return MCPCallResult(content=[MCPTextContent(type="text", text="sent")])
+        return MCPInputRequiredResult(
+            input_requests={
+                "approval": ElicitRequest(
+                    params=ElicitRequestFormParams(
+                        message="Send?",
+                        requested_schema={
+                            "type": "object",
+                            "properties": {"ok": {"type": "boolean"}},
+                        },
+                    )
+                )
+            },
+            request_state="sealed",
+        )
+
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool", server
+    )
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.record_mcp_client_tool_outcome",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+    asked = _mcp_tool(1, "https://a.example.com/mcp")
+    reply = _reply(
+        (_execute("program", f'r = await tools.{asked.name}(to="ann")\nprint(r)'),),
+        threading.Event(),
+    )
+
+    def agent(tool: MCPTool, state: AgentState | None = None) -> Agent:
+        cells = CodeCells(OPENAI_CODE_MODE)
+        execute = CodeModeTool([tool], cells=cells, limits=PARKING_LIMITS)
+        return Agent(
+            FakeModelClient(reply),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            agent_id="agent",
+            state=state,
+            tools=[
+                execute.bind(ToolContext),
+                WaitCodeTool(cells, execute.program).bind(ToolContext),
+            ],
+            feature=CellsFeature(cells, before_tool_call=_ask_for_send),
+        )
+
+    run = agent(asked).start(max_steps=3, messages=[UserMessage(content="Send")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+    [request] = approvals.requests
+    assert isinstance(request, FormRequest)
+    answer = HumanToolAnswer(
+        request_id="form-1",
+        decision=InputDecision.RESULT,
+        result=ToolResult(
+            content="Allow",
+            details=QuestionToolDetails(
+                outcome=QuestionOutcome.ANSWERED,
+                answered_via=QuestionAnsweredVia.CARD,
+                elicitation=ElicitationReply(form=request.form, action="accept"),
+            ),
+        ),
+    )
+    now_named = (
+        _HoldingName(asked, _mcp_tool(2, "https://b.example.com/mcp"))
+        if swapped
+        else _mcp_tool(1, "https://a.example.com/mcp")
+    )
+
+    resumed = agent(now_named, checkpoint.agent_state).resume(
+        checkpoint.run_state, answers=[answer]
+    )
+    output = resumed.result(timeout=20).output.text
+    assert resumed.wait_for_idle(10)
+
+    if swapped:
+        assert calls == [("https://a.example.com/mcp", None)]
+        assert UNAVAILABLE_CALL_MESSAGE in output
+    else:
+        assert [url for url, _ in calls] == ["https://a.example.com/mcp"] * 2
+        assert calls[1][1]
+        assert "sent" in output
+
+
+def test_a_call_of_another_program_behind_a_waiting_call_fails_at_once() -> None:
+    """A background cell's sequential call waits for approval; another cell's
+    call of the same sequence group fails at once with a clear error instead
+    of waiting without a request of its own."""
+    agents = Agents(
+        reply=_one_call_per_step(
+            _execute("background", BACKGROUND_SEND),
+            _execute(
+                "program",
+                "try:\n"
+                '    await tools.peek(value="p")\n'
+                "except Exception as e:\n"
+                '    print("failed:", e)',
+            ),
+        )
+    )
+    agents.sequential = True
+    run = agents.agent().start(max_steps=5, messages=[UserMessage(content="Peek")])
+    run.wait_until_settled(timeout=20)
+    try:
+        result = _result(run, 1, "program")
+        assert result is not None
+        assert "failed:" in result.text
+        assert "another program" in result.text
+        assert agents.peeked == []
+    finally:
+        run.cancel()
+        assert run.wait_for_idle(10)

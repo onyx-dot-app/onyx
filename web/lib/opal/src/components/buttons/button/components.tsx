@@ -40,8 +40,8 @@ type ButtonProps = DistributiveOmit<InteractiveStatelessProps, "children"> &
     size?: ContainerSizeVariants;
     rounding?: Rounding;
 
-    /** Tooltip text shown on hover. */
-    tooltip?: string;
+    /** Tooltip text shown on hover. `markdown()` gives it a link. */
+    tooltip?: string | RichStr;
 
     /** Width preset. `"fit"` shrink-wraps, `"full"` stretches to parent width. */
     width?: ExtremaSizeVariants;

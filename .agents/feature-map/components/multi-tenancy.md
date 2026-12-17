@@ -131,6 +131,61 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Playground daily cap.** After the rules, a new playground tenant takes one of
+the day's slots (`ee/onyx/server/tenants/signup_cap.py:playground_signup_slot`):
+an atomic increment of a per-UTC-day counter in the shared cache, taken before
+the pool step so a tenant still being built counts. Past
+`PLAYGROUND_DAILY_SIGNUP_CAP` the sign-up is refused with
+`PLAYGROUND_SIGNUP_FULL`, after the slot's `on_refused` callback runs. A sign-up
+that fails after taking a slot gives it back. The API server does not start on
+the playground without a positive cap (`onyx/main.py:validate_playground_settings`).
+A cache that does not answer lets the sign-up in. When the pool is empty the
+tenant is built inside the request, and the build is logged when it passes 120 s.
+
+**Playground emails.** The texts are entries in
+`ee/onyx/server/playground_emails/catalog.py`, built from the generic lifecycle
+email module (`onyx/server/features/lifecycle_emails/`): an email is a subject,
+a heading and body blocks (paragraphs and buttons), and it renders itself to
+plain text and HTML in the layout of `onyx/auth/email_utils.py`, with the name
+and logo from `load_email_branding`. A sign-up that builds its tenant sends
+"your workspace is ready". A refused sign-up is noted by
+`ee/onyx/server/playground_emails/signups.py:note_refused_signup`: the address
+goes into the day's refused set and gets one "we got your request" email a day.
+After a pool run that leaves tenants, the pool task sends
+`CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS` to the light worker
+(`ee/onyx/background/celery/tasks/playground_emails/tasks.py`), which emails the
+addresses refused on the two days before today that workspaces are available,
+while today has room, up to 200 a run, and removes each address it told. An
+address that has a workspace by now (`user_owns_a_tenant`) is removed without
+an email. Sends
+on a request never fail the request. `PLAYGROUND_EMAILS_ENABLED=false` stops
+every playground email. Email sends time out after 30 seconds.
+
+**Playground trial emails.** A per-tenant beat task on the light worker,
+`ee/onyx/background/celery/tasks/playground_emails/tasks.py:playground_send_due_email`,
+sends the workspace creator the trial email that is due now, from the
+`EmailSequence` `ee/onyx/server/playground_emails/trial_emails.py:TRIAL_EMAILS`. Its
+beat interval is 30 minutes, which cloud multiplies by the beat multiplier
+(`CLOUD_BEAT_MULTIPLIER_DEFAULT`, 8), so it runs about every 4 hours. The trial from
+the control plane is the period. The generic engine
+(`onyx/server/features/lifecycle_emails/engine.py`) picks it: an email's type
+says how it is decided (`RangedEmail` by a day range in the period,
+`ConditionedEmail` by a condition on the database, `RangedConditionedEmail` by
+both), the first due email in the sequence's order wins, and a person gets at
+most one email a day across all sequences. The record of what each person was
+sent, with each sequence's next check, is in the workspace's key-value store
+(`onyx/server/features/lifecycle_emails/sent_record.py`), so most runs stop at
+one read. The next check is kept under a key made from the sequence's name, its
+email keys and the trial dates, so a record that finished a sequence gets the
+emails added to it later, and a trial extension is looked at again. A failed
+send clears the stored next checks. The nudges count days from the trial
+start. The three ending emails count from the trial end (`BeforeEnd`,
+`AfterEnd`), so a sales extension moves them, and their "Talk to sales" button
+opens the sales panel. The beat entry has `skip_gated: False`, so the
+trial-ended email reaches a tenant in its read-only week.
+`LIFECYCLE_EMAIL_DAY_SECONDS` sets the length of a day, so a test of a
+shortened trial gets every email.
+
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
 one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
 with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in
@@ -234,6 +289,69 @@ the sign-up rules above run when the link is redeemed, through
 question, a running trial from the domain: the redeem route answers
 `team_choice` with a fresh token that carries "start a new team", so the
 question costs no second email.
+
+**Playground trial.** The control plane owns each playground tenant's trial
+dates and sends `trial_start`, `trial_end` and `delete_at` (the end of the
+read-only week) in its per-tenant feed
+(`GET /tenants/{id}/usage-limit-overrides`), cached by
+`ee/onyx/server/tenants/usage_limit_cache.py`; the start is kept in memory,
+the end and the delete date are read from the shared entry each time because a
+sales extension moves them. `/settings` reports both to every user (None while
+the control plane cannot be read) and which "Talk to sales" choices the deployment offers
+(`PLAYGROUND_SALES_CAL_LINK`, `PLAYGROUND_SALES_EMAIL`), both from
+`onyx/server/features/playground_trial/trial_settings.py`. An admin's "Talk to
+sales" lead (`POST /playground/trial/talk-to-sales`, `onyx/server/features/playground_trial/api.py`,
+five an hour per admin) is emailed to `PLAYGROUND_SALES_EMAIL` with the message,
+the onboarding answers, the days left and the workspace's usage
+(`onyx/server/features/playground_trial/lead.py`); replies go to the admin.
+On the web, `usePlaygroundTrial` (`web/src/lib/playground-trial/`) turns the end
+into days left and a phase (urgent from three days left), and
+`web/src/layouts/chromes/ChromeHeaderEnd.tsx` shows it at the end of the page
+header (`web/src/sections/playground-trial/`); both chromes render the header on
+every page while it has items. For an admin it also holds Talk to sales, which
+opens the app-wide panel (`SalesPanelProvider` in `web/src/providers/AppProvider.tsx`,
+an end-side Opal `Modal`); `?talk-to-sales=<source>` opens it from a link.
+The panel offers a call on the cal.com booking page (`PLAYGROUND_SALES_CAL_LINK`,
+loaded by `web/src/lib/calcom/embed.ts`; the strict CSP in `web/src/proxy.ts`
+allows `app.cal.com`) and a question by email (`PLAYGROUND_SALES_EMAIL`); a booked
+call also sends a lead when sales email is set.
+`useSalesHandoff` (`web/src/lib/playground-sales/`) is how any surface hands off to
+sales: an admin opens the panel when the deployment offers a call or email, a
+member reads "Contact your admin.", and off the playground, or with neither
+choice set up for an admin, there is no handoff. The server's playground sentences state the
+fact only; the web adds the handoff. A surface with room for a control (the caps
+notice, a restricted feature's notice, the chat limit banner, a refusal toast,
+the invite modal)
+gives an admin the Talk to sales button and a member the sentence; a tooltip
+ends with the sentence. `usePlaygroundRefusalToast` shows a refused request
+(`policy: "playground"` or `PLAYGROUND_RESTRICTED`) that way. A new surface
+calls the hook with its own `SALES_SOURCES` entry, which the lead email shows as
+"Opened from".
+
+**Read-only week.** For the seven days between the end of a playground trial
+and the deletion of its data, the control plane sends `READ_ONLY`
+(`application_status`, `POST /tenants/product-gating`); the data plane keeps
+such tenants in the `read_only_tenants` Redis set beside `gated_tenants`
+(`ee/onyx/server/tenants/product_gating.py`; a tenant is in at most one).
+`tenant_id_middleware` lets a read-only tenant's `GET`, `HEAD` and `OPTIONS`
+through and refuses every other method with `TRIAL_READ_ONLY` (403,
+`policy: "playground"`), except the paths in `READ_ONLY_ALLOWED_WRITES`
+(`ee/onyx/configs/multi_tenant_gating_config.py`: sign-in, health, Talk to
+sales, the admin document explorer). GET routes that write, the OAuth
+callbacks, are refused too (`READ_ONLY_REFUSED_READS`). The rule is by method,
+so a route added later is covered; reads do no lookup. Nothing runs for the
+tenant in the background: the cloud beat fan-out skips `get_paused_tenants()`
+(gated or read-only) except for the cleanup entries with `skip_gated: False`,
+the Discord bot drops the tenant, and the Slack bot answers with a read-only
+notice. On the web, `usePlaygroundReadOnly` (`web/src/lib/playground-trial/`)
+reads `application_status`; both chromes put the page in
+`PlaygroundReadOnlyRegion` (`web/src/sections/playground-trial/`), an Opal
+`ReadOnlyRegion` in its `readable` mode: Opal input fields turn off (search
+stays on); text, links, buttons, tabs and scrolling work, and the server
+refuses any change a button sends. Chats, new sessions, agents' chats and
+projects are exempt, and the composer locks itself with the reason. A refused
+change shows the refusal toast with the way to sales. At day 21 the control
+plane gates the tenant before the delete.
 
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key

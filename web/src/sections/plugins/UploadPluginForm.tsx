@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -11,7 +11,6 @@ import {
 } from "@opal/components";
 import { Content, InputHorizontal, Section } from "@opal/layouts";
 import { SvgBlocks, SvgUploadCloud } from "@opal/icons";
-import type { RichStr } from "@opal/types";
 import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginUploadPreview } from "@/lib/plugins/types";
 import { pluginUploadKind } from "@/lib/plugins/upload";
@@ -29,6 +28,8 @@ import {
 } from "@/lib/skills/creationDraft";
 import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
+import PluginWarningList from "@/sections/plugins/PluginWarningList";
+import PreviewSection from "@/sections/plugins/PreviewSection";
 import SkillBundlePicker from "@/sections/skills/SkillBundlePicker";
 import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
 import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
@@ -36,6 +37,7 @@ import {
   CreatePage,
   type CreatePageChrome,
 } from "@/sections/customize/CustomizePanel";
+import PagedList from "@/sections/customize/PagedList";
 
 type UploadStep =
   | { step: "pick"; bundle: PreparedSkillBundle | null }
@@ -58,22 +60,6 @@ interface UploadPluginFormProps {
   onContinueSkill: (draft: SkillCreationDraft) => void;
   onSaved: (result: PluginUploadResult, needsAttention: boolean) => void;
   page: CreatePageChrome;
-}
-
-interface PreviewSectionProps {
-  title: string | RichStr;
-  children: ReactNode;
-}
-
-function PreviewSection({ title, children }: PreviewSectionProps) {
-  return (
-    <Section gap={1} alignItems="stretch" height="auto">
-      <Text as="p" font="main-ui-action" color="text-04">
-        {title}
-      </Text>
-      {children}
-    </Section>
-  );
 }
 
 type PluginStep = Extract<UploadStep, { step: "plugin" }>;
@@ -150,25 +136,22 @@ function PluginPreview({
         <PreviewSection
           title={t("sections.skills", { count: preview.skills.length })}
         >
-          {preview.skills.map((skill) => (
-            <Card key={skill.path} padding={2}>
-              <Content
-                font="main-ui-action"
-                title={skill.name}
-                description={skill.description}
-              />
-              {skill.warnings.map((warning) => (
-                <Text
-                  key={warning}
-                  as="p"
-                  font="secondary-body"
-                  color="status-warning-05"
-                >
-                  {warning}
-                </Text>
-              ))}
-            </Card>
-          ))}
+          <PagedList items={preview.skills}>
+            {(shown) =>
+              shown.map((skill) => (
+                <Card key={skill.path} padding={2}>
+                  <Section gap={1} alignItems="stretch" height="auto">
+                    <Content
+                      font="main-ui-action"
+                      title={skill.name}
+                      description={skill.description}
+                    />
+                    <PluginWarningList warnings={skill.warnings} />
+                  </Section>
+                </Card>
+              ))
+            }
+          </PagedList>
         </PreviewSection>
       )}
       {preview.needs.length > 0 && (
@@ -180,7 +163,7 @@ function PluginPreview({
               ? t("integrationsNote")
               : t("integrationsNoteOff")}
           </Text>
-          <PluginNeedList needs={preview.needs} interactive={false} />
+          <PluginNeedList needs={preview.needs} interactive={false} embedded />
         </PreviewSection>
       )}
       {preview.hooks.length > 0 && (
@@ -190,7 +173,7 @@ function PluginPreview({
           <Text as="p" font="secondary-body" color="text-03">
             {hooksCopy("intro")}
           </Text>
-          <PluginHookList hooks={preview.hooks} />
+          <PluginHookList hooks={preview.hooks} embedded />
         </PreviewSection>
       )}
       {manifest.unused_parts.length > 0 && (
@@ -203,21 +186,9 @@ function PluginPreview({
         </PreviewSection>
       )}
       {preview.warnings.length > 0 && (
-        <MessageCard
-          variant="warning"
-          outerPadding={1}
-          innerPadding={1}
-          title={t("sections.warnings")}
-          bottomChildren={
-            <Section gap={1} alignItems="stretch" height="auto">
-              {preview.warnings.map((warning) => (
-                <Text key={warning} as="p" font="secondary-body">
-                  {warning}
-                </Text>
-              ))}
-            </Section>
-          }
-        />
+        <PreviewSection title={t("sections.warnings")}>
+          <PluginWarningList warnings={preview.warnings} />
+        </PreviewSection>
       )}
     </Section>
   );

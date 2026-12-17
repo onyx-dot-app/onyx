@@ -1,26 +1,23 @@
-from collections.abc import Callable
-from typing import cast
-from uuid import UUID
+from collections.abc import Callable, Mapping
+from typing import TypeVar, cast
 
 from sqlalchemy.orm import Session
 
 from onyx.access.cc_pair_access import get_cc_pair_access_mode
-from onyx.access.models import DocumentAccess
+from onyx.access.models import DocExternalAccess, DocumentAccess, NodeExternalAccess
 from onyx.access.utils import (
     EXTERNAL_GROUP_ACL_PREFIX,
     USER_EMAIL_ACL_PREFIX,
     prefix_user_email,
 )
 from onyx.configs.constants import (
-    CHAT_ARTIFACT_FILE_ORIGINS,
-    CHAT_SESSION_ID_FILE_METADATA_KEY,
     PUBLIC_DOC_PAT,
     DocumentSource,
-    FileOrigin,
 )
+from onyx.connectors.models import Document, HierarchyNode
 from onyx.context.search.models import CCPairAccessMode, InferenceChunk
 from onyx.db.access import (
-    get_chat_output_file_row,
+    get_chat_output_file_owner,
     get_document_ids_for_file,
     get_document_ids_from_file_connector_config,
     user_can_access_chat_message_file,
@@ -179,6 +176,42 @@ def get_censoring_enabled_sources() -> set[DocumentSource]:
     )()
 
 
+_AliasableT = TypeVar(
+    "_AliasableT",
+    bound=Document | HierarchyNode | DocExternalAccess | NodeExternalAccess,
+)
+
+
+def with_email_aliases(element: _AliasableT, aliases: Mapping[str, str]) -> _AliasableT:
+    if not aliases or element.external_access is None:
+        return element
+    return element.model_copy(
+        update={"external_access": element.external_access.with_email_aliases(aliases)}
+    )
+
+
+def apply_email_aliases_for_indexing_write(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    elements: list[_AliasableT],
+) -> list[_AliasableT]:
+    """Store permissions that name a SCIM email alias under the user it belongs
+    to. A no-op without EE, or for a pair whose permissions are not synced."""
+    if not any(element.external_access for element in elements):
+        return elements
+    fetch_aliases = cast(
+        Callable[[Session, int, int], dict[str, str]],
+        fetch_ee_implementation_or_noop(
+            "onyx.external_permissions.email_aliases",
+            "fetch_email_aliases_for_indexing_write",
+            {},
+        ),
+    )
+    aliases = fetch_aliases(db_session, connector_id, credential_id)
+    return [with_email_aliases(element, aliases) for element in elements]
+
+
 def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> bool:
     _source_should_fetch_permissions_during_indexing_func = cast(
         Callable[[DocumentSource], bool],
@@ -302,25 +335,12 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     # when its response is saved, so the stamp and the artifact are the real
     # access paths for them. Kept above the connector branch so
     # previews hit a PK lookup.
-    record = get_chat_output_file_row(db_session, file_id)
-    if record is not None:
-        origin, file_metadata, artifact_session_id = record
-        if origin in CHAT_ARTIFACT_FILE_ORIGINS:
-            return artifact_session_id is not None and user_can_read_chat_session(
-                db_session, artifact_session_id, user.id
-            )
-        raw_session_id = (
-            file_metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
-            if isinstance(file_metadata, dict)
-            else None
-        )
-        if raw_session_id is None:
-            return origin == FileOrigin.CHAT_IMAGE_GEN
-        try:
-            chat_session_id = UUID(str(raw_session_id))
-        except ValueError:
-            return False
-        return user_can_read_chat_session(db_session, chat_session_id, user.id)
+    owner = get_chat_output_file_owner(db_session, file_id)
+    if owner is not None:
+        # An image from before the session stamp stays open to every user.
+        if owner.chat_session_id is None:
+            return owner.unstamped_image
+        return user_can_read_chat_session(db_session, owner.chat_session_id, user.id)
 
     return _user_can_access_connector_file(file_id, user, db_session)
 

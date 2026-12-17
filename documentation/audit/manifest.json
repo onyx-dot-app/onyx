@@ -2978,7 +2978,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": []
@@ -2993,7 +2993,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": [
@@ -3008,10 +3008,6 @@
         {
           "src": "/assets/admins/plugins/integration_actions_tab.webp",
           "kind": "onyx-ui"
-        },
-        {
-          "src": "/assets/admins/plugins/integration_configuration_tab.webp",
-          "kind": "onyx-ui"
         }
       ]
     },
@@ -3025,7 +3021,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": [
@@ -3045,7 +3041,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": []
@@ -5656,7 +5652,7 @@
         "mcp-and-custom-tools",
         "chat-frontend",
         "craft-scheduled-tasks",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "skills"
       ],
       "images": [
@@ -5675,10 +5671,10 @@
       ]
     },
     {
-      "page": "overview/core_features/scheduled_tasks.mdx",
+      "page": "overview/core_features/automations.mdx",
       "tab": "Overview",
       "in_nav": true,
-      "title": "Scheduled Tasks",
+      "title": "Automations",
       "words": 2118,
       "last_commit": "2026-12-01",
       "components": [
@@ -6210,7 +6206,7 @@
       "last_commit": "2026-12-01",
       "components": [
         "craft-sandboxes",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "auth-and-identity",
         "observability"
       ],

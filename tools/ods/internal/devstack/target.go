@@ -19,6 +19,16 @@ type Target struct {
 	Mode      Mode
 	Ports     map[string]int
 	Managed   bool
+	// Servers is the Compose project whose containers hold the data of an
+	// own-data stack, and Data names that data on them.
+	Servers string
+	Data    map[string]string
+}
+
+// ContainerProject is the Compose project whose containers serve the
+// target.
+func (t Target) ContainerProject() string {
+	return (&State{Project: t.Project, Servers: t.Servers}).infraProject()
 }
 
 func ResolveTarget(dir, project string, mode Mode) (Target, error) {
@@ -92,6 +102,8 @@ func resolveOpenedTarget(stack *Stack, explicit bool) (Target, error) {
 func (t Target) withState(st *State) Target {
 	t.Managed = true
 	t.OwnerRoot = st.Root
+	t.Servers = st.Servers
+	t.Data = st.dataEnv()
 	for name, port := range st.Ports {
 		t.Ports[name] = port
 	}
@@ -169,8 +181,13 @@ func ResolveManagedDatabaseTarget(dir string, port int, registry *Registry) (Tar
 				continue
 			}
 			mode := Isolated
-			if filepath.Base(owner.StateDir) == "ods-stack-shared" {
+			switch filepath.Base(owner.StateDir) {
+			case sharedStateDirName:
 				mode = Shared
+			case ownDataStateDirName:
+				// Own-data stacks share one Postgres port, so a port does
+				// not select one of them. Use --own-data instead.
+				continue
 			}
 			candidates = append(candidates, candidate{dir: owner.StateDir, mode: mode, state: state})
 			seen[owner.StateDir] = true
@@ -219,12 +236,14 @@ func (t Target) ServiceEnv() (Env, error) {
 			if ports[spec.ComposeVar] > 0 {
 				continue
 			}
-			if port, err := docker.GetHostPort(docker.ContainerName(t.Project, service.Name), spec.ContainerPort); err == nil {
+			if port, err := docker.GetHostPort(docker.ContainerName(t.ContainerProject(), service.Name), spec.ContainerPort); err == nil {
 				ports[spec.ComposeVar] = port
 			}
 		}
 	}
-	return HostServiceEnv(t.Project, ports), nil
+	env := HostServiceEnv(t.Project, ports)
+	env.Overrides = MergeEnv(env.Overrides, mapToEnv(t.Data))
+	return env, nil
 }
 
 // HostServiceEnv builds the environment of a stack's services. A project also

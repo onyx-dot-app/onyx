@@ -290,9 +290,22 @@ class Tool(abc.ABC):
     post_tool_use: Callable[[dict[str, JsonValue], ToolResult], ToolResult] | None = (
         None
     )
+    # The namespace (its MCP server's or its app's name), the own name and a
+    # stable identity of an integration's tool. Its name is model_tool_name
+    # of the first two, and model_tool_names renames the tools of a turn that
+    # share one.
+    model_name_source: tuple[str, str, str] | None = None
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
+    # The code mode namespace that groups the tool for the deferred functions'
+    # list, and the line that describes the namespace there
+    # (`code_mode_function_name`).
+    code_mode_namespace: ClassVar[str | None] = None
+    code_mode_namespace_description: ClassVar[str | None] = None
+    # The function's name in its namespace, for a tool that programs call as
+    # `<namespace>__<function>` instead of by its own name.
+    code_mode_function: ClassVar[str | None] = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -300,6 +313,15 @@ class Tool(abc.ABC):
     # counts toward the playground's action call limit
     # (onyx/tools/action_call_limit.py).
     counts_as_action_call: ClassVar[bool] = False
+    # True for tools that only the root agent of a chat gets; subagents drop
+    # them (chat/agent.py:ChatFeature).
+    root_agent_only: ClassVar[bool] = False
+
+    def credentials_changed(self) -> None:
+        """The user signed in to this tool's integration again while the run
+        holds the tool: its next call reads the new sign-in. A tool that reads
+        no sign-in ignores it."""
+        return None
 
     @property
     def execution_mode(self) -> ToolExecutionMode:
@@ -315,8 +337,7 @@ class Tool(abc.ABC):
             return self.id == preference.tool_id
         return (
             self.integration_action is not None
-            and self.integration_action.integration_id == preference.integration_id
-            and self.integration_action.action == preference.action
+            and self.integration_action.action_id == preference.action_id
         )
 
     def operation_names(self, preference: ToolPreference) -> list[str]:
@@ -332,7 +353,18 @@ class Tool(abc.ABC):
 
     @property
     def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(name=self.name)
+        """The tool's name; with `code_mode_namespace`, the namespace groups
+        it for the deferred functions' list, and programs still call it by
+        its own name, or as `<namespace>__<code_mode_function>` when that is
+        set. A tool whose namespace depends on the instance overrides this."""
+        if self.code_mode_namespace is None:
+            return CodeModeFunctionName(name=self.name)
+        return CodeModeFunctionName(
+            name=self.code_mode_function or self.name,
+            namespace=self.code_mode_namespace,
+            namespace_description=self.code_mode_namespace_description,
+            qualified_name=None if self.code_mode_function else self.name,
+        )
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -350,6 +382,12 @@ class Tool(abc.ABC):
     def name(self) -> str:
         raise NotImplementedError
 
+    def rename(self, name: str) -> None:
+        """Give the tool another name for the model, when two tools of a turn
+        share one (``tool_name.model_tool_names``). Only the tools of
+        integrations take one."""
+        raise NotImplementedError(f"{type(self).__name__} keeps its name")
+
     @property
     @abc.abstractmethod
     def description(self) -> str:
@@ -359,13 +397,6 @@ class Tool(abc.ABC):
     @abc.abstractmethod
     def display_name(self) -> str:
         raise NotImplementedError
-
-    @property
-    def summary(self) -> str:
-        """What the tool does, without the usage guidance that its description
-        can carry. A caller that writes its own guidance, as deep research
-        does, shows the summary instead."""
-        return self.description
 
     def describe(self, called_name: Callable[[str], str]) -> str | None:  # noqa: ARG002
         """The description, naming each other tool by the name that
@@ -378,6 +409,12 @@ class Tool(abc.ABC):
     @classmethod
     def is_available(cls, db_session: Session) -> bool:  # noqa: ARG003
         return True
+
+    def approval_tool(self, name: str) -> "Tool | None":
+        """The gated tool of a call of `name`, this tool's own call or one
+        that it makes for the model; None for a call that runs without
+        approval."""
+        return self if name == self.name and self.approval is not None else None
 
     def approval_details(
         self,
@@ -436,7 +473,8 @@ class Tool(abc.ABC):
         with, for the model's ``arguments``: the preset argument values, then
         the PreToolUse plugin hooks' result, with the preset values kept. This
         runs before the user's approval, so the approval shows these
-        arguments. `run_id` is None for a call that no approval step follows.
+        arguments. `run_id` is None for a call that no run's step prepared
+        (`_prepared`).
         Raises ToolCallException when a preset value is not available or a
         hook refuses the call."""
         arguments = self._with_argument_overrides(arguments)
@@ -554,15 +592,35 @@ class Tool(abc.ABC):
             observation.tool_failed(kind)
         return result
 
-    def bind(
-        self, get_context: Callable[[], ToolContext], *, summary_only: bool = False
-    ) -> AgentTool:
+    @final
+    def resume(
+        self,
+        invocation: ToolInvocation,
+        context: ToolContext,
+        answers: list[NestedInputAnswer],
+    ) -> ToolOutcome:
+        """Continue a call that waited for input with `resume_with_input`,
+        with tracing and error results as `run` has."""
+        continue_with_input = self.resume_with_input
+        if continue_with_input is None:
+            raise ValueError(f"{self.name} does not continue after input")
+        # A call that waited for nested input, such as an approval, completes
+        # here, so its post hooks run here too.
+        return _invoke_tool(
+            self.name,
+            invocation,
+            lambda: _after_call(
+                self,
+                invocation,
+                invocation.arguments,
+                continue_with_input(invocation, context, answers),
+            ),
+        )
+
+    def bind(self, get_context: Callable[[], ToolContext]) -> AgentTool:
         """Bind runtime callbacks; resolve application context only when they
-        execute. With `summary_only`, the definition describes the tool by its
-        `summary`."""
+        execute."""
         definition = self.model_tool_definition()
-        if summary_only:
-            definition = definition.model_copy(update={"description": self.summary})
         convert_child_results = self.result_from_children
         result_from_children = None
         if convert_child_results is not None:
@@ -577,26 +635,13 @@ class Tool(abc.ABC):
                     lambda: convert_child_results(invocation, context, children),
                 )
 
-        continue_with_input = self.resume_with_input
         resume_with_input = None
-        if continue_with_input is not None:
+        if self.resume_with_input is not None:
 
             def resume_with_input(
                 invocation: ToolInvocation, answers: list[NestedInputAnswer]
             ) -> ToolOutcome:
-                context = get_context()
-                # A call that waited for nested input, such as an approval,
-                # completes here, so its post hooks run here too.
-                return _invoke_tool(
-                    self.name,
-                    invocation,
-                    lambda: _after_call(
-                        self,
-                        invocation,
-                        invocation.arguments,
-                        continue_with_input(invocation, context, answers),
-                    ),
-                )
+                return self.resume(invocation, get_context(), answers)
 
         take_open_input = self.continue_open_input
         continue_open_input = None
@@ -642,11 +687,12 @@ class Tool(abc.ABC):
             continue_open_input=continue_open_input,
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,
-            approval_required=[
-                tool.name
-                for tool in (self, *self.inner_tools)
-                if tool.approval is not None
-            ],
+            approval_tool=self.approval_tool,
+            binding=(
+                f"integration_action:{self.integration_action.action_id}"
+                if self.integration_action is not None
+                else None
+            ),
         )
 
 

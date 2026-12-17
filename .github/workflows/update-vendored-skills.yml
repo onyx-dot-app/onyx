@@ -48,6 +48,8 @@ jobs:
 
       - name: Sync vendored skills from upstream
         id: sync
+        env:
+          CO_AUTHOR: "roshan <38771624+rohoswagger@users.noreply.github.com>"
         run: |
           before="$(git rev-parse HEAD)"
           ./.agents/skills/sync-vendored-skills.sh

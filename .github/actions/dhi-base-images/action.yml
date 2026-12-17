@@ -81,11 +81,11 @@ runs:
       run: |
         {
           echo "DHI_NODE_BUILD_ARGS<<EOF"
-          echo "NODE_BUILDER_IMAGE=dhi.io/node:24-debian13-dev@sha256:c39ce62bfa031e2af95b2d14f8b45ad3dad5f7e18b3f19445fc989fdb35c8cf3"
-          echo "NODE_RUNTIME_IMAGE=dhi.io/node:24-debian13@sha256:39abd6f77768d1ff7de438c9eaee1304be3e359ce9f5a8598e4f43023e5546e5"
+          echo "NODE_BUILDER_IMAGE=dhi.io/node:24-debian13-dev@sha256:1a5f81800f2cc6751a245bf3815d65bc075e39a3f119cc29672d2106e2dcfa4a"
+          echo "NODE_RUNTIME_IMAGE=dhi.io/node:24-debian13@sha256:0b4f7d07a01fafd48c90550ca69ca62917349d7c295b4a88c087e71aea11cb6f"
           echo "EOF"
           echo "DHI_PYTHON_BUILD_ARGS<<EOF"
-          echo "PYTHON_BUILDER_IMAGE=dhi.io/python:3.13-debian13-dev@sha256:733a93eee7efc58099b14e6e8dfdc4db70e6bb9742e1144ce0d0ab437f7cc934"
-          echo "PYTHON_RUNTIME_IMAGE=dhi.io/python:3.13-debian13@sha256:4d31c13cafd4fba538e61bec426c2458313e532555e9f5758c1e084cfd8a6328"
+          echo "PYTHON_BUILDER_IMAGE=dhi.io/python:3.13-debian13-dev@sha256:57642efa3e91a379f6b1e5f40ea901fef8c021d48e007581139844d364668463"
+          echo "PYTHON_RUNTIME_IMAGE=dhi.io/python:3.13-debian13@sha256:c869d1b2264ffa5002748b20d0ed3e8280fe57dfdd99cc80cdd6a276911066ee"
           echo "EOF"
         } >> "$GITHUB_ENV"

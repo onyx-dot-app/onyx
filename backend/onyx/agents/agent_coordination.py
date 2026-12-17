@@ -113,7 +113,11 @@ class ToolApprovals(Protocol):
     """
 
     def request_approval(
-        self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
         """A request to wait for, a result for a call that cannot wait, or None
         when a standing grant approves the call or the call needs no approval.
@@ -121,13 +125,27 @@ class ToolApprovals(Protocol):
         first, such as an approval that no person gave. The call is
         `nested_call`
         when `tool_call`, a call of the run's step, makes it for the model, and
-        `tool_call` otherwise."""
+        `tool_call` otherwise. `tool` is what the run's tools gave for the
+        call (AgentTool.approval_tool)."""
         ...
 
-    def withdraw_approval(self, request_id: str) -> None:
+    def request_input(
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        request: BaseModel,
+    ) -> PendingToolInput | ToolResult:
+        """Open a request that a call makes while it runs (`InputRequests`),
+        or give a result for a run that cannot wait. The request's kind is
+        `InputKind.FORM`."""
+        raise NotImplementedError
+
+    def withdraw_input(self, request: PendingToolInput) -> None:
         """A call that a tool made for the model stopped waiting for this
-        request while its run goes on, for example because its program ended.
-        Ends the request."""
+        request, an approval or a form, while its run goes on, for example
+        because its program ended. Ends the request; an answer already saved
+        stays."""
         ...
 
 

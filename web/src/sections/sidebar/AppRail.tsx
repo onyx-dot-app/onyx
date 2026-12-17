@@ -45,7 +45,9 @@ function ScheduledUnseenIcon(props: IconProps) {
 export default function AppRail() {
   const t = useTranslations("sidebar");
   const activeWindow = useSidebarWindow();
-  const { hasAdminAccess } = useUser();
+  const { hasAdminAccess, user } = useUser();
+  // Customize holds the user's own settings; an anonymous user has none.
+  const anonymous = !!user?.is_anonymous_user;
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
@@ -121,18 +123,20 @@ export default function AppRail() {
           {t("appRail.scheduled.label")}
         </SidebarTab>
       </SidebarLayouts.RailPeek>
-      <SidebarLayouts.RailPeek
-        peekKey="customize"
-        data-testid="AppRail/customize"
-      >
-        <SidebarTab
-          icon={SvgSliders}
-          {...tab("customize")}
-          selected={activeWindow === "customize"}
+      {!anonymous && (
+        <SidebarLayouts.RailPeek
+          peekKey="customize"
+          data-testid="AppRail/customize"
         >
-          {t("appSidebar.customize.label")}
-        </SidebarTab>
-      </SidebarLayouts.RailPeek>
+          <SidebarTab
+            icon={SvgSliders}
+            {...tab("customize")}
+            selected={activeWindow === "customize"}
+          >
+            {t("appSidebar.customize.label")}
+          </SidebarTab>
+        </SidebarLayouts.RailPeek>
+      )}
     </SidebarLayouts.Rail>
   );
 }

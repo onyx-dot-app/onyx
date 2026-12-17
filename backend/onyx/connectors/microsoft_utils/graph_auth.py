@@ -27,6 +27,7 @@ from office365.runtime.auth.token_response import TokenResponse
 from pydantic import BaseModel, ConfigDict, SkipValidation
 from pydantic import ValidationError as PydanticValidationError
 
+from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.microsoft_utils.graph_errors import (
     INVALID_AUTH_METHOD_CODE,
@@ -203,6 +204,7 @@ def build_msal_app(
                 authority=authority_url,
                 client_id=client_id,
                 client_credential=certificate_data.model_dump(),
+                timeout=REQUEST_TIMEOUT_SECONDS,
             ),
             method=MicrosoftAuthMethod.CERTIFICATE,
             certificate_not_after=certificate_not_after(pfx_data, certificate_password),
@@ -215,6 +217,7 @@ def build_msal_app(
                 authority=authority_url,
                 client_id=client_id,
                 client_credential=client_secret,
+                timeout=REQUEST_TIMEOUT_SECONDS,
             ),
             method=MicrosoftAuthMethod.CLIENT_SECRET,
         )

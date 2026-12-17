@@ -9,7 +9,6 @@ const messages: PendingChatMessage[] = [
     message: "Queued",
     delivery: "queue",
     target_response_id: 2,
-    deep_research: false,
     llm_override: null,
     mentions: [],
   },

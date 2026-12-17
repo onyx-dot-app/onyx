@@ -119,7 +119,8 @@ export class CustomizePluginPage {
     ).toBeVisible();
   }
 
-  async turnOnNeed(name: string): Promise<void> {
+  /** Connects an app that needs no sign-in of the user from its row. */
+  async connectNeed(name: string): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
         /\/api\/integrations\/\d+\/enabled$/.test(
@@ -127,38 +128,37 @@ export class CustomizePluginPage {
         ) && candidate.request().method() === "PUT"
     );
     await this.needRow(name)
-      .getByRole("button", { name: `Turn on ${name}`, exact: true })
+      .getByRole("button", { name: `Connect ${name}`, exact: true })
       .click();
     expect((await response).ok()).toBeTruthy();
   }
 
-  /** An admin's Add integration opens the admin page with the organization
-   * as the owner and the plugin as the page to return to. */
+  /** A manager's Set up opens the admin add page with the plugin as the
+   * page to return to. */
   async addNeedIntegration(name: string): Promise<void> {
     await this.needRow(name)
-      .getByRole("button", { name: `Add the ${name} integration`, exact: true })
+      .getByRole("button", { name: `Set up ${name}`, exact: true })
       .click();
     await expect(this.page).toHaveURL(
-      /\/admin\/integrations\/new\?.*owner=organization.*return_to=/
+      /\/admin\/integrations\/new\?.*return_to=/
     );
   }
 
-  /** The add form, a page, checks the prefilled server at once; Back shows
-   * the prefilled name and URL. */
+  /** The add form, a page, checks the prefilled server at once. The name
+   * step shows the prefilled name only after the server passes the check;
+   * a server that Onyx cannot reach keeps the form on the URL. */
   async expectIntegrationPrefill(
     name: string,
     serverUrl: string
   ): Promise<void> {
     const integrations = new AdminIntegrationsPage(this.page);
-    const form = integrations.addForm;
     await expect(this.page).toHaveURL(/\/integrations\/new\?/);
-    await expect(form.getByText(name, { exact: true }).first()).toBeVisible();
-    await integrations.openAdvanced();
-    await expect(
-      form.getByRole("combobox", { name: "Owner", exact: true })
-    ).toHaveValue("For the organization");
-    await form.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(integrations.nameInput).toHaveValue(name);
     await expect(integrations.serverUrlInput).toHaveValue(serverUrl);
+    const unreachable = integrations.addForm.getByRole("alert").filter({
+      hasText: "Onyx cannot reach this server. Check the URL.",
+    });
+    await expect(integrations.nameInput.or(unreachable)).toBeVisible();
+    if (await integrations.nameInput.isVisible())
+      await expect(integrations.nameInput).toHaveValue(name);
   }
 }

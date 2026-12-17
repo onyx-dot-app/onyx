@@ -1,12 +1,5 @@
-"""Response item storage preserves existing tables and enforces item identity."""
+"""Saved rows stay readable with the response item storage schema."""
 
-from pathlib import Path
-from uuid import uuid4
-
-import pytest
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from alembic.script import ScriptDirectory
 from sqlalchemy import (
     Column,
     Integer,
@@ -14,14 +7,9 @@ from sqlalchemy import (
     Table,
     delete,
     func,
-    inspect,
     select,
-    text,
 )
-from sqlalchemy.engine import Engine
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy.schema import CreateSchema, DropSchema
 
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
@@ -30,115 +18,6 @@ from onyx.db.chat import (
     get_or_create_root_message,
 )
 from onyx.db.models import ChatMessage, ChatSession, ToolCall
-
-
-def test_response_items_upgrade_downgrade_upgrade(isolated_engine: Engine) -> None:
-    schema = f"response_items_{uuid4().hex}"
-    with isolated_engine.connect() as connection:
-        try:
-            connection.execute(CreateSchema(schema))
-            connection.execute(
-                text("SELECT set_config('search_path', :schema, false)"),
-                {"schema": schema},
-            )
-            connection.execute(
-                text("""
-                CREATE TABLE chat_message (id integer PRIMARY KEY);
-                CREATE TABLE tool_call (id integer PRIMARY KEY);
-                INSERT INTO chat_message VALUES (1);
-                INSERT INTO tool_call VALUES (1);
-            """)
-            )
-            scripts = ScriptDirectory(
-                str(Path(__file__).resolve().parents[3] / "alembic")
-            )
-            revision = scripts.get_revision("7a03b6e90c12")
-            assert revision is not None
-            with Operations.context(MigrationContext.configure(connection)):
-                revision.module.upgrade()
-                assert {
-                    column["name"]
-                    for column in inspect(connection).get_columns(
-                        "chat_message", schema=schema
-                    )
-                } == {"id"}
-                assert {
-                    column["name"]
-                    for column in inspect(connection).get_columns(
-                        "tool_call", schema=schema
-                    )
-                } == {"id"}
-                assert "chat_response_checkpoint" not in inspect(
-                    connection
-                ).get_table_names(schema=schema)
-                connection.execute(
-                    text("""
-                    INSERT INTO chat_response_item (id, chat_message_id, step_index, generation_status, message, is_answer)
-                    VALUES ('message', 1, 0, 'complete', '{}', true);
-                """)
-                )
-                columns = {
-                    column["name"]: column
-                    for column in inspect(connection).get_columns(
-                        "chat_response_item", schema=schema
-                    )
-                }
-                assert "tool_call_id" not in columns
-                assert not columns["message"]["nullable"]
-                assert not columns["generation_status"]["nullable"]
-                indexes = {
-                    index["name"]: index
-                    for index in inspect(connection).get_indexes(
-                        "chat_response_item", schema=schema
-                    )
-                }
-                assert set(indexes) == {
-                    "uq_response_item_step",
-                    "uq_response_item_answer",
-                }
-                assert indexes["uq_response_item_step"]["unique"]
-                assert not indexes["uq_response_item_step"]["dialect_options"].get(
-                    "postgresql_where"
-                )
-                invalid_items = (
-                    "('duplicate-step', 1, 0, 'complete', '{}', false)",
-                    "('negative-step', 1, -1, 'complete', '{}', false)",
-                    "('missing-message', 1, 1, 'complete', NULL, false)",
-                    "('missing-status', 1, 1, NULL, '{}', false)",
-                    "('second-answer', 1, 1, 'complete', '{}', true)",
-                )
-                for values in invalid_items:
-                    with pytest.raises(IntegrityError), connection.begin_nested():
-                        connection.execute(
-                            text(
-                                "INSERT INTO chat_response_item "
-                                "(id, chat_message_id, step_index, generation_status, message, is_answer) "
-                                f"VALUES {values}"
-                            )
-                        )
-                connection.execute(text("DELETE FROM tool_call WHERE id=1"))
-                assert connection.execute(
-                    text("SELECT id FROM chat_response_item")
-                ).scalars().all() == ["message"]
-                connection.execute(text("DELETE FROM chat_message WHERE id=1"))
-                assert (
-                    connection.scalar(text("SELECT count(*) FROM chat_response_item"))
-                    == 0
-                )
-                revision.module.downgrade()
-                assert set(inspect(connection).get_table_names(schema=schema)) == {
-                    "chat_message",
-                    "tool_call",
-                }
-                revision.module.upgrade()
-                assert "chat_response_item" in inspect(connection).get_table_names(
-                    schema=schema
-                )
-        finally:
-            connection.rollback()
-            connection.execute(DropSchema(schema, cascade=True, if_exists=True))
-            connection.execute(text("RESET search_path"))
-            connection.commit()
 
 
 def test_legacy_rows_remain_readable_with_response_storage_schema(

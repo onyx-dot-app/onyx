@@ -13,6 +13,7 @@ from onyx.agents.models import (
     AgentState,
     AgentStep,
     ExecutionCheckpoint,
+    RunFailureKind,
     RunProgress,
     RunState,
     RunStatus,
@@ -31,12 +32,12 @@ from onyx.agents.tools import (
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.models import PersonaPromptConfig
+from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent
+from onyx.chat.run_store import RESUME_UPDATED_MESSAGE, resume_failure
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.db.models import User
-from onyx.deep_research.agent import DeepResearchFeature
-from onyx.deep_research.research_agent import ResearchFeature
-from onyx.file_store.models import ChatFileType, ChatLoadedFile, ExtractedContextFiles
+from onyx.file_store.models import ExtractedContextFiles
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM
 from onyx.llm.model_capabilities import ToolFamily
@@ -44,7 +45,6 @@ from onyx.llm.model_response import Delta
 from onyx.llm.models import (
     AssistantMessage,
     GenerationRequest,
-    ImageContentPart,
     ReasoningEffort,
     TextContent,
     ToolCall,
@@ -56,13 +56,17 @@ from onyx.llm.models import (
 from onyx.skills.models import ChatSkill
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
-from onyx.tools.models import CapabilityEntry, ToolContext
+from onyx.tools.models import CapabilityEntry, CodeModeExposure, ToolContext
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES,
     QuestionShape,
 )
+from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
+    scheduled_task_tools,
+)
+from onyx.tools.tool_implementations.scheduled_tasks.shapes import SCHEDULE_TOOL_NAMES
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -76,111 +80,55 @@ from tests.unit.onyx.agents.fakes import (
 )
 from tests.unit.onyx.tools.code_mode.fakes import FakeTool
 
-PROJECT_IMAGE_BYTES = b"\x89PNG\r\n\x1a\n"
 
-
-def feature(
-    name: str, llm: LLM, context: AgentState
-) -> tuple[ChatFeature | ResearchFeature | DeepResearchFeature, Agent]:
-    if name == "chat":
-        chat = ChatFeature(
-            messages=context.messages,
-            tools=[EchoTool()],
-            preferred_tool=CapabilityEntry(tool_id=1),
-            custom_agent_prompt="Hello {{user.name}}",
-            additional_context="Use the current request context.",
-            base_system_prompt="Base instructions",
-            context_files=ExtractedContextFiles(
-                file_texts=[],
-                image_files=[],
-                use_as_search_filter=False,
-                total_token_count=0,
-                file_metadata=[],
-                uncapped_token_count=None,
+def feature(llm: LLM, context: AgentState) -> tuple[ChatFeature, Agent]:
+    chat = ChatFeature(
+        messages=context.messages,
+        tools=[EchoTool()],
+        preferred_tool=CapabilityEntry(tool_id=1),
+        custom_agent_prompt="Hello {{user.name}}",
+        additional_context="Use the current request context.",
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=PersonaPromptConfig(
+            system_prompt="Help {{user.name}}",
+            task_prompt="Task instructions",
+            datetime_aware=False,
+            replace_base_system_prompt=True,
+        ),
+        user_memory_context=UserMemoryContext(
+            user_info=UserInfo(
+                placeholder_values={
+                    "name": "{{user.role}}",
+                    "role": "Engineer",
+                }
             ),
-            persona=PersonaPromptConfig(
-                system_prompt="Help {{user.name}}",
-                task_prompt="Task instructions",
-                datetime_aware=False,
-                replace_base_system_prompt=True,
-            ),
-            user_memory_context=UserMemoryContext(
-                user_info=UserInfo(
-                    placeholder_values={
-                        "name": "{{user.role}}",
-                        "role": "Engineer",
-                    }
-                ),
-            ),
-            llm=llm,
-            reasoning_effort=ReasoningEffort.LOW,
-            include_citations=False,
-            inject_memories_in_prompt=False,
-            reminders_enabled=False,
-        )
-        chat.has_called_search_tool = True
-        return chat, chat.agent(context, agent_id="retained-agent")
-    if name == "research":
-        research = ResearchFeature(
-            tools=[],
-            llm=llm,
-            token_counter=len,
-            user_identity=None,
-            language_section="Write in French",
-            reasoning_effort=ReasoningEffort.LOW,
-        )
-        research.citation_mapping = {7: "retained-source"}
-        return research, research.agent(context, agent_id="retained-agent")
-    if name == "deep_research":
-        deep_research = DeepResearchFeature(
-            allowed_tools=[],
-            llm=llm,
-            token_counter=len,
-            user_identity=None,
-            language_section="Write in French",
-            reasoning_effort=ReasoningEffort.LOW,
-            all_injected_file_metadata={},
-            skip_clarification=True,
-            additional_context="Use the current research context.",
-            context_files=ExtractedContextFiles(
-                file_texts=[],
-                image_files=[
-                    ChatLoadedFile(
-                        file_id="project-image",
-                        filename="project.png",
-                        content=PROJECT_IMAGE_BYTES,
-                        file_type=ChatFileType.IMAGE,
-                        content_text=None,
-                        token_count=100,
-                    )
-                ],
-                use_as_search_filter=False,
-                total_token_count=100,
-                file_metadata=[],
-                uncapped_token_count=None,
-            ),
-        )
-        return deep_research, deep_research.agent(context, agent_id="retained-agent")
-    raise ValueError(f"Unknown feature: {name}")
-
-
-@pytest.mark.parametrize("name", ["chat", "research", "deep_research"])
-def test_factory_rebuilds_feature_and_preserves_saved_context(
-    name: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def read_image(file_id: str) -> bytes:
-        assert file_id == "project-image"
-        return PROJECT_IMAGE_BYTES
-
-    monkeypatch.setattr("onyx.tools.file_snapshot.read_checkpoint_file", read_image)
-    monkeypatch.setattr(
-        "onyx.chat.prompt_formatting.model_supports_image_input", lambda *_args: True
+        ),
+        llm=llm,
+        reasoning_effort=ReasoningEffort.LOW,
+        include_citations=False,
+        inject_memories_in_prompt=False,
+        reminders_enabled=False,
     )
+    chat.has_called_search_tool = True
+    return chat, chat.agent(context, agent_id="retained-agent")
+
+
+def test_factory_rebuilds_feature_and_preserves_saved_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     llm = FakeModelClient(
         lambda _request, _signal: AssistantMessage(content=[TextContent(text="done")])
     )
     context = AgentState(messages=[UserMessage(content="Retained conversation")])
-    original, original_agent = feature(name, llm, context)
+    original, original_agent = feature(llm, context)
     context = original_agent.state
     state = original.capture_state()
     checkpoint = ExecutionCheckpoint(
@@ -198,18 +146,15 @@ def test_factory_rebuilds_feature_and_preserves_saved_context(
     )
     checkpoint = ExecutionCheckpoint.model_validate_json(checkpoint.model_dump_json())
     saved = checkpoint.model_copy(deep=True)
-    if name == "chat":
-        monkeypatch.setattr(
-            "onyx.llm.factory.get_llm_tokenizer_encode_func",
-            lambda _model: pytest.fail(
-                "Restored chat loaded a tokenizer for telemetry"
-            ),
-        )
+    monkeypatch.setattr(
+        "onyx.llm.factory.get_llm_tokenizer_encode_func",
+        lambda _model: pytest.fail("Restored chat loaded a tokenizer for telemetry"),
+    )
     rebuilt_agent = restore_chat_agent(
         checkpoint,
         0,
         llm=llm,
-        tools=[EchoTool()] if name == "chat" else [],
+        tools=[EchoTool()],
         user_identity=None,
         subagent_factory=lambda _depth: pytest.fail("No agent tools"),
     )
@@ -217,54 +162,34 @@ def test_factory_rebuilds_feature_and_preserves_saved_context(
     assert rebuilt_agent.id == original_agent.id
     assert rebuilt_agent.state == context
     rebuilt = rebuilt_agent.feature
-    assert isinstance(rebuilt, (ChatFeature, ResearchFeature, DeepResearchFeature))
+    assert isinstance(rebuilt, ChatFeature)
     assert rebuilt is not original
-    assert type(rebuilt) is type(original)
     rebuilt.restore_state(state.model_dump(mode="json"))
     restored = rebuilt.capture_state()
     assert restored.model_dump(exclude={"elapsed_seconds"}) == state.model_dump(
         exclude={"elapsed_seconds"}
     )
-    if isinstance(original, ChatFeature):
-        assert isinstance(rebuilt, ChatFeature)
-        assert rebuilt.custom_agent_prompt == original.custom_agent_prompt
-        assert rebuilt.persona == original.persona
-        prepared = rebuilt._prepare_step(
-            StepInput(
-                history=context.messages,
-                input_messages=[],
-                messages=[],
-                step=AgentStep(index=0, limit=2),
-            )
+    assert rebuilt.custom_agent_prompt == original.custom_agent_prompt
+    assert rebuilt.persona == original.persona
+    prepared = rebuilt._prepare_step(
+        StepInput(
+            history=context.messages,
+            input_messages=[],
+            messages=[],
+            step=AgentStep(index=0, limit=2),
         )
-        request = prepared.generation_request(context.messages)
-        retained = next(
-            msg for msg in request.messages if msg.text == "Retained conversation"
-        )
-        assert retained.estimated_tokens == 6
-        assert request.messages[0].text.startswith("Help {{user.role}}")
-        assert (
-            "The user selected these operations for this request: echo."
-            in request.messages[-1].text
-        )
-        assert not request.messages[-1].cacheable
-    elif isinstance(rebuilt, DeepResearchFeature):
-        prepared = rebuilt._prepare_step(
-            StepInput(
-                history=context.messages,
-                input_messages=[],
-                messages=[],
-                step=AgentStep(index=0, limit=2),
-            )
-        )
-        request = prepared.generation_request(context.messages)
-        project = request.messages[1]
-        assert isinstance(project, UserMessage) and isinstance(project.content, list)
-        assert any(isinstance(part, ImageContentPart) for part in project.content)
-        assert project.cacheable
-        request_context = request.messages[-2]
-        assert "Use the current research context." in request_context.text
-        assert not request_context.cacheable
+    )
+    request = prepared.generation_request(context.messages)
+    retained = next(
+        msg for msg in request.messages if msg.text == "Retained conversation"
+    )
+    assert retained.estimated_tokens == 6
+    assert request.messages[0].text.startswith("Help {{user.role}}")
+    assert (
+        "The user selected these operations for this request: echo."
+        in request.messages[-1].text
+    )
+    assert not request.messages[-1].cacheable
     assert checkpoint == saved
     message = checkpoint.agent_state.messages[0]
     assert isinstance(message, UserMessage)
@@ -276,7 +201,7 @@ def test_restore_drops_an_old_preferred_tool_id_that_no_tool_offers() -> None:
     llm = FakeModelClient(
         lambda _request, _signal: AssistantMessage(content=[TextContent(text="done")])
     )
-    original, original_agent = feature("chat", llm, AgentState())
+    original, original_agent = feature(llm, AgentState())
     state = original.capture_state().model_dump(mode="json")
     del state["preferred_tool"]
     # An MCP tool id from a run saved before tool options; MCP tools have no id now.
@@ -312,6 +237,52 @@ def test_restore_drops_an_old_preferred_tool_id_that_no_tool_offers() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "state",
+    [
+        {
+            "kind": "deep_research.state.v1",
+            "language_section": "",
+            "reasoning_effort": "low",
+            "file_metadata": None,
+            "skip_clarification": True,
+            "request_context": None,
+            "context_files": None,
+            "elapsed_seconds": 12.5,
+            "citation_mapping": {},
+        },
+        {
+            "kind": "research.state.v1",
+            "elapsed_seconds": 3.0,
+            "configuration": {"language_section": "", "reasoning_effort": "low"},
+            "citation_sources": {},
+            "citation_mapping": {},
+            "search_context": {},
+        },
+    ],
+    ids=["deep-research-root", "research-child"],
+)
+def test_a_parked_run_of_the_retired_research_agents_ends_as_updated(
+    state: dict[str, JsonValue],
+) -> None:
+    llm = ScriptedLLM([])
+    parked = _suspended(_chat_feature(llm).agent(AgentState()), state)
+    with pytest.raises(CheckpointVersionError, match="changed shape") as refusal:
+        restore_chat_agent(
+            parked,
+            0,
+            llm=llm,
+            tools=[EchoTool()],
+            user_identity=None,
+            subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        )
+    # The callers of a failed resume save this failure on the response.
+    failure = resume_failure(refusal.value)
+    assert failure.kind is RunFailureKind.EXECUTION
+    assert failure.message == RESUME_UPDATED_MESSAGE
+    assert "Onyx was updated" in failure.message
+
+
 def test_factory_reports_feature_state_of_another_shape_as_a_version_error() -> None:
     llm = ScriptedLLM([])
     original = _chat_feature(llm)
@@ -325,6 +296,22 @@ def test_factory_reports_feature_state_of_another_shape_as_a_version_error() -> 
             tools=[EchoTool()],
             user_identity=None,
             subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        )
+
+
+def test_a_parked_agent_whose_type_is_gone_ends_as_updated() -> None:
+    llm = ScriptedLLM([])
+    original = _chat_feature(llm)
+    state = original.capture_state().model_dump(mode="json")
+    state["agent_type"] = "onyx:gone:agent"
+    with pytest.raises(CheckpointVersionError, match="type is no longer available"):
+        restore_chat_agent(
+            _suspended(original.agent(AgentState()), state),
+            1,
+            llm=llm,
+            tools=[EchoTool()],
+            user_identity=None,
+            subagent_factory=lambda _depth: pytest.fail("Not built"),
         )
 
 
@@ -368,9 +355,11 @@ def _chat_feature(
     code_mode: bool = False,
     tools: list[Tool] | None = None,
     create_subagent: Callable[[], Agent] | None = None,
+    chat_skills: list[ChatSkill] | None = None,
 ) -> ChatFeature:
     return ChatFeature(
         create_subagent=create_subagent,
+        chat_skills=chat_skills or [],
         messages=[],
         tools=tools or [EchoTool()],
         code_mode=code_mode,
@@ -576,6 +565,11 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     assert results == [STOPPED_CALL_MESSAGE]
 
 
+_TRIAGE = ChatSkill(
+    name="triage", folder="triage", description="Sort.", version_id=uuid4()
+)
+
+
 @pytest.fixture
 def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
     """A user whose current skills are one skill, as the skill tools and
@@ -586,11 +580,7 @@ def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
     )
     monkeypatch.setattr(
         "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
-        lambda _session, _user, **_kwargs: [
-            ChatSkill(
-                name="triage", folder="triage", description="Sort.", version_id=uuid4()
-            )
-        ],
+        lambda _session, _user, **_kwargs: [_TRIAGE],
     )
     return User(id=uuid4())
 
@@ -602,7 +592,9 @@ def test_restored_chat_offers_the_skill_tools_once(_user_skills: User) -> None:
         tools=[
             EchoTool(),
             SkillsListTool(
-                _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+                _user_skills,
+                SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                with_sandbox=False,
             ),
             SkillsReadTool(
                 _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
@@ -635,9 +627,12 @@ def test_code_mode_offers_the_skill_tools_as_program_functions(
     agent = _chat_feature(
         llm,
         code_mode=True,
+        chat_skills=[_TRIAGE],
         tools=[
             SkillsListTool(
-                _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+                _user_skills,
+                SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                with_sandbox=False,
             ),
             SkillsReadTool(
                 _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
@@ -651,50 +646,6 @@ def test_code_mode_offers_the_skill_tools_as_program_functions(
     assert "- triage: Sort." in request
     assert "`tools.skills_read`" in request
     assert "`tools.skills_list`" in request
-
-
-def test_restored_deep_research_offers_the_skill_tools_like_the_original(
-    _user_skills: User,
-) -> None:
-    llm = ScriptedLLM([])
-    original = DeepResearchFeature(
-        allowed_tools=[
-            SkillsListTool(
-                _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
-            ),
-            SkillsReadTool(
-                _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
-            ),
-        ],
-        llm=llm,
-        token_counter=len,
-        user_identity=None,
-        language_section="",
-        reasoning_effort=ReasoningEffort.LOW,
-        all_injected_file_metadata={},
-        skip_clarification=True,
-    )
-
-    original_agent = original.agent(AgentState())
-    rebuilt = restore_chat_agent(
-        _suspended(original_agent, original.capture_state().model_dump(mode="json")),
-        0,
-        llm=llm,
-        tools=original.application_tools,
-        user_identity=None,
-        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
-    )
-
-    names = [tool.definition.name for tool in original_agent.tools]
-    assert {"skills_list", "skills_read"} <= set(names)
-    assert [tool.definition for tool in rebuilt.tools] == [
-        tool.definition for tool in original_agent.tools
-    ]
-    rebuilt_feature = rebuilt.feature
-    assert isinstance(rebuilt_feature, DeepResearchFeature)
-    for research in (original, rebuilt_feature):
-        assert research.skills_catalog_message is not None
-        assert "- triage: Sort." in research.skills_catalog_message.text
 
 
 @pytest.mark.parametrize(
@@ -732,6 +683,67 @@ def test_restored_chat_keeps_its_agent_tools_at_its_depth(
     assert ("list_agents" in names) == agent_tools
     assert ("spawn_agent" in names) == (agent_tools and depth < MAX_CHILD_DEPTH)
     assert child_depths == ([depth + 1] if agent_tools else [])
+
+
+@pytest.mark.parametrize("had_them", [True, False])
+@pytest.mark.parametrize("code_mode", [True, False])
+def test_a_restored_root_keeps_its_scheduled_task_tools(
+    code_mode: bool, had_them: bool
+) -> None:
+    """In code mode the scheduled task tools are deferred program functions,
+    so the saved step does not name them; the saved state says that the root
+    had them."""
+    llm = ScriptedLLM([Delta(content="done")])
+    schedule_tools = partial(scheduled_task_tools, user_id=uuid4(), can_ask=True)
+    original = ChatFeature(
+        messages=[],
+        tools=[EchoTool()],
+        code_mode=code_mode,
+        custom_agent_prompt=None,
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=None,
+        llm=llm,
+        schedule_tools=schedule_tools if had_them else None,
+    )
+    offered = {tool.name for tool in original.application_tools}
+    scheduled = {
+        tool.name: tool
+        for tool in callable_tools(original.application_tools)
+        if tool.name in SCHEDULE_TOOL_NAMES
+    }
+    assert bool(scheduled) == had_them
+    if code_mode:
+        assert not offered & SCHEDULE_TOOL_NAMES
+        assert {tool.code_mode_exposure for tool in scheduled.values()} <= {
+            CodeModeExposure.DEFERRED
+        }
+    state = original.capture_state().model_dump(mode="json")
+
+    rebuilt = restore_chat_agent(
+        _suspended(original.agent(AgentState()), state),
+        0,
+        llm=llm,
+        tools=[EchoTool()],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        schedule_tools=schedule_tools,
+    )
+    rebuilt_feature = rebuilt.feature
+    assert isinstance(rebuilt_feature, ChatFeature)
+    assert {
+        tool.name
+        for tool in callable_tools(rebuilt_feature.application_tools)
+        if tool.name in SCHEDULE_TOOL_NAMES
+    } == scheduled.keys()
 
 
 @pytest.mark.parametrize("use_memories", [True, False])

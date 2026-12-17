@@ -3,6 +3,7 @@ import inspect
 import json
 from collections.abc import Iterator
 from typing import cast
+from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel, Field, JsonValue, create_model
@@ -12,12 +13,14 @@ from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.prompts.tool_prompts import WEB_SEARCH_DESCRIPTION
 from onyx.tools.constants import (
+    CHAT_FILES_NAMESPACE,
+    LIST_FILES_TOOL_NAME,
     SEND_MESSAGE_TOOL_NAME,
     SKILLS_LIST_TOOL_NAME,
     WEB_SEARCH_TOOL_NAME,
     WRITE_STDIN_TOOL_NAME,
 )
-from onyx.tools.interface import tool_definition_from_arguments
+from onyx.tools.interface import Tool, tool_definition_from_arguments
 from onyx.tools.models import (
     CodeModeExposure,
     CodeModeResultKind,
@@ -46,6 +49,8 @@ from onyx.tools.tool_implementations.code_mode.stubs import (
     tool_arguments,
 )
 from onyx.tools.tool_implementations.code_mode.tool_search import MAX_TOOL_SEARCH_LIMIT
+from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
+from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OPEN_URL_TOOL_NAMES,
@@ -117,16 +122,16 @@ def _with_deferred(count: int) -> ToolStubs:
 
 
 def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
-    code = "print(await mcp__1__acme__remote_3(value='x'))\n"
+    code = "print(await mcp__acme__remote_3(value='x'))\n"
     stubs = _with_deferred(300)
     text = stubs.program_text(code)
     assert text == _with_deferred(10).program_text(code)
-    assert "async def listed(" in text and "async def mcp__1__acme__remote_3(" in text
+    assert "async def listed(" in text and "async def mcp__acme__remote_3(" in text
     assert "field_3: NotRequired[str]" in text
     assert "remote_4" not in text and "field_4" not in text
     assert PRELUDE_STUBS in text and PRELUDE_STUBS not in stubs.listed_text
-    assert "def mcp__1__acme__remote_5(" in stubs.program_text(
-        "await mcp__1__\uff41cme__remote_5()"
+    assert "def mcp__acme__remote_5(" in stubs.program_text(
+        "await mcp__\uff41cme__remote_5()"
     )
 
 
@@ -497,7 +502,7 @@ def test_required_entries_that_are_not_names_are_ignored() -> None:
         },
     )
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_tickets"
+        "mcp__acme__list_tickets"
     ]
     assert function.required_arguments == {"filter"}
     assert "tickets: NotRequired[list[Any]]" in "\n".join(function.declarations)
@@ -537,13 +542,10 @@ def test_result_declarations_count_toward_the_stub_limit() -> None:
             },
         },
     )
-    function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__report"
-    ]
+    function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions["mcp__acme__report"]
     assert function.declarations == ()
     assert (
-        "async def mcp__1__acme__report(*, id: str | None = None) -> Any:"
-        in function.stub
+        "async def mcp__acme__report(*, id: str | None = None) -> Any:" in function.stub
     )
     assert len(function.stub) <= MAX_STUB_CHARS
 
@@ -1104,10 +1106,12 @@ def test_tool_search_matches_openapi_query_parameter_descriptions() -> None:
     )
     tool = RestTool(
         integration_id=1,
+        integration_name="Shop",
         method_spec=method,
         base_url="http://x",
         headers={},
         approval=None,
+        action_id=1,
         action_key=method.raw_name,
         credentials=NO_CREDENTIALS,
     )
@@ -1135,12 +1139,12 @@ def test_mcp_output_schema_types_the_result() -> None:
         },
     )
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_tickets"
+        "mcp__acme__list_tickets"
     ]
     declarations = "\n".join(function.declarations)
-    assert "class Mcp1AcmeListTicketsResult(TypedDict):" in declarations
+    assert "class McpAcmeListTicketsResult(TypedDict):" in declarations
     assert "next_page: NotRequired[str]" in declarations
-    assert "-> Mcp1AcmeListTicketsResult:" in function.stub
+    assert "-> McpAcmeListTicketsResult:" in function.stub
 
 
 def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
@@ -1160,7 +1164,7 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     stubs = build_tool_stubs(OPENAI_CODE_MODE, [tool(items)])
     [function] = stubs.functions.values()
     assert (
-        "class Mcp13dListItemsStructuredContent(TypedDict):" in function.declarations[0]
+        "class Mcp3dListItemsStructuredContent(TypedDict):" in function.declarations[0]
     )
     ast.parse(_full_text(stubs))
 
@@ -1175,7 +1179,7 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     # wrapper is declared.
     [declaration] = function.declarations
     assert "structuredContent: NotRequired[dict[str, Any]]" in declaration
-    assert ") -> Mcp13dListItemsResult:" in function.stub
+    assert ") -> Mcp3dListItemsResult:" in function.stub
 
 
 def _titled_item() -> type[BaseModel]:
@@ -1220,14 +1224,14 @@ def test_soft_keywords_keep_their_names_as_arguments_and_fields() -> None:
     }
     tool = FakeMCPTool("list_items", _unused, schema, output_schema=schema)
     function = build_tool_stubs(OPENAI_CODE_MODE, [tool]).functions[
-        "mcp__1__acme__list_items"
+        "mcp__acme__list_items"
     ]
     assert (
-        "async def mcp__1__acme__list_items(*, type: str) -> Mcp1AcmeListItemsResult:"
+        "async def mcp__acme__list_items(*, type: str) -> McpAcmeListItemsResult:"
         in (function.stub)
     )
     assert (
-        "class Mcp1AcmeListItemsStructuredContent(TypedDict):\n    type: str"
+        "class McpAcmeListItemsStructuredContent(TypedDict):\n    type: str"
         in (function.declarations[0])
     )
     assert function.argument_names == {"type": "type"}
@@ -1319,3 +1323,26 @@ def test_every_line_of_a_multi_line_description_is_indented() -> None:
     assert docstring.startswith(
         'First line.\n- a "quoted" item\n\nLast line ends with "\n'
     )
+
+
+@pytest.mark.parametrize("family", list(ToolFamily))
+def test_the_file_tools_are_deferred_functions_of_the_chat_files_group(
+    family: ToolFamily,
+) -> None:
+    """A chat can get files after it starts, so the file tools are not in the
+    run tool's list of functions; programs call them by their tool names."""
+    tools: list[Tool] = [
+        FileReaderTool(tool_id=1, user_file_ids=[], chat_file_ids=[]),
+        ListFilesTool(uuid4(), []),
+    ]
+    stubs = build_tool_stubs(CODE_MODE_SHAPES[family], tools)
+
+    assert {
+        name: (function.deferred, function.tool.code_mode_function_name.namespace)
+        for name, function in stubs.functions.items()
+    } == {
+        FileReaderTool.NAME: (True, CHAT_FILES_NAMESPACE),
+        LIST_FILES_TOOL_NAME: (True, CHAT_FILES_NAMESPACE),
+    }
+    assert FileReaderTool.NAME not in stubs.listed_text
+    assert LIST_FILES_TOOL_NAME not in stubs.listed_text

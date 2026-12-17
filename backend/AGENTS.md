@@ -19,6 +19,34 @@ and queues, migrations). This file holds what they cannot check.
 - OpenSearch is the only document index. Celery names that say "vespa" (the `vespa_metadata_sync`
   queue, `check_for_vespa_sync_task`, `onyx.background.celery.tasks.vespa`) sync the document index
   and keep their names for running deployments.
+- Every `User` row load computes the user's permissions. Bulk loads use `SKIP_USER_PERMISSIONS`
+  from `onyx/db/permissions.py` or select only the columns they need.
+
+## Tool exposure and the prompt cache
+
+The provider caches the prompt from its start, and tool definitions come first. When the DIRECT
+tools change between two steps or turns of a chat (a tool added or removed, or a changed name,
+description or schema), the provider reads the whole prompt again. A change to the
+`execute_code` description, which lists the IMMEDIATE functions, has the same cost.
+
+- Only these tools are DIRECT: the code mode operations (run and wait), and tools that suspend
+  the turn for the user, control child agents, or render their arguments to the user as the
+  model writes them (the visualizer tools). `DIRECT_TOOLS` in
+  `tests/unit/onyx/tools/test_tool_classes.py` gives each one with its reason. Every other tool
+  is an IMMEDIATE or DEFERRED code mode function (`CodeModeExposure`).
+- The DIRECT tools and the IMMEDIATE set depend only on what is fixed for a chat: the agent
+  and its tool configuration, the model family, the chat's user and whether that user is
+  signed in, and the deployment's settings. Each tool's `code_mode_exposure` is a class
+  attribute.
+- These exceptions are accepted, because the user changes them on purpose: the chat's tool
+  toggles (web search, open_url and the internal search options), whether the sandbox is
+  available, the number of selected models, and the user's memory-tool setting.
+- Every other tool that can appear or disappear during a chat is DEFERRED: tools that depend
+  on files, connections, integration tool lists, the browser extension or the user's skills.
+  The model learns about the change from a message that the chat appends, never from a
+  changed tool definition or description.
+- Tool descriptions and schemas contain no per-turn data, such as dates, counts, user data or
+  file lists.
 
 ## Celery
 
@@ -36,6 +64,11 @@ and queues, migrations). This file holds what they cannot check.
 Run `uv run alembic ...` from `backend/`. Add `-n schema_private` for the multi-tenant chain.
 `uv run alembic revision -m "<description>"` creates the file; write the migration by hand.
 
+While you write a migration, use a test for that one migration to check its upgrade, downgrade
+and data changes. Delete that test before the PR merges. The suite in
+`tests/integration/tests/migrations/` checks the migrations as a whole, so it stays fast as the
+number of revisions increases.
+
 - A deploy runs all pending revisions in one transaction. Run DDL that locks an existing table in
   `with_bounded_lock_wait` from `onyx/db/engine/migration_lock_wait.py`. The change inside it must
   not commit, because a retry rolls back to its savepoint.
@@ -45,8 +78,6 @@ Run `uv run alembic ...` from `backend/`. Add `-n schema_private` for the multi-
   and its writers in the allow marker.
 - Add a CHECK constraint only when a race or another writer can break the rule that application
   code keeps. Name that case in a comment.
-- Test a backfill with seeded rows and one upgrade to `head`, as
-  `tests/integration/tests/migrations/test_plugin_backfill_single_run_upgrade.py` does.
 - Use a concurrent index build when blocked writes would affect users on a large table. Commit
   the deploy transaction first and use a separate AUTOCOMMIT connection, as in `9d8f310ac672`.
   The commit makes the earlier revisions permanent, so the revision must be safe to retry. A
@@ -67,11 +98,12 @@ Run pytest from the repo root with `uv run`:
 - External dependency unit (`backend/tests/external_dependency_unit`, with
   `--env-file .vscode/.env`): real Postgres, Redis, S3, OpenSearch and LLMs; call the function
   directly; mock only what is flaky or must be observed.
-- Integration (`backend/tests/integration`, with `--env-file .vscode/.env`): a real deployment, no
-  mocks. Prefer these. Use the fixtures in `conftest.py` (for example `admin_user`) and the Manager
-  classes in `common_utils/` instead of raw `requests`.
+- Integration (`backend/tests/integration`, with `--env-file .vscode/.env`): a real deployment; do
+  not mock Onyx code. Prefer these. Use the fixtures in `conftest.py` (for example `admin_user`) and
+  the Manager classes in `common_utils/` instead of raw `requests`. They use the mock LLM server;
+  see `backend/tests/integration/README.md`.
 - Playwright: see `web/AGENTS.md`.
-- A real LLM call in a test uses `gpt-6-luna` (OpenAI) or `claude-haiku-4-5` (Anthropic).
+- A real LLM call in a test takes its model from `backend/tests/common/models.py`: `CI_OPENAI_MODEL` or `CI_ANTHROPIC_MODEL`.
 
 More detail: `backend/tests/README.md`.
 

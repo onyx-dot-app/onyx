@@ -154,6 +154,12 @@ export default function useSkillVersionActions({
             number: currentVersion.version_number,
           })
         );
+      } else {
+        toast.warning(
+          t("publishUpdate.notPublishedToast", {
+            number: currentVersion.version_number,
+          })
+        );
       }
       await Promise.all([onChanged(), refreshVersions()]);
     } catch (err) {

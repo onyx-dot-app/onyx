@@ -1,7 +1,7 @@
+import type { CustomToolStart } from "@onyx-ai/shared/api";
 import { useMemo } from "react";
 import {
   CustomToolDelta,
-  CustomToolStart,
   Packet,
   PacketType,
   Placement,

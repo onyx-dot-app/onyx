@@ -3,6 +3,11 @@
  * `backend/onyx/server/features/skill/models.py`.
  */
 
+import type {
+  GitHubSkillNotImported,
+  SkillBundleFile,
+  SkillDeniedReview,
+} from "@onyx-ai/shared/api";
 import type { SkillMarketplace } from "@/lib/marketplaces/types";
 import type { PluginDetail } from "@/lib/plugins/types";
 
@@ -159,7 +164,7 @@ export interface SkillPreview {
   description: string;
   author_email: string | null;
   instructions_markdown: string;
-  /** The supporting files of the version the user runs; empty for a built-in. */
+  /** The supporting files of the skill the user runs, without SKILL.md. */
   files: SkillBundleFile[];
 }
 
@@ -169,11 +174,6 @@ export type SkillEditableDetail = CustomSkill & {
 };
 
 export type PublishAction = "publish" | "review" | "off";
-
-export interface SkillDeniedReview {
-  version_number: number;
-  reason: string | null;
-}
 
 export type SkillVersionReviewStatus =
   | "draft"
@@ -200,21 +200,6 @@ export interface SkillVersionPreview {
   plugin: PluginDetail | null;
 }
 
-export interface SkillFileChange {
-  path: string;
-  status: "added" | "removed" | "modified";
-  /** The newer size, or the older one for a removed file. */
-  size: number;
-}
-
-/** One file of a version. */
-export interface SkillVersionFile {
-  /** Null for a binary or very large file. */
-  text: string | null;
-  /** The published version's text at the same path, when it differs. */
-  published_text: string | null;
-}
-
 export interface SkillReviewRequest {
   skill_id: string;
   name: string | null;
@@ -227,11 +212,6 @@ export interface SkillReviewRequest {
   version_created_at: string;
 }
 
-export interface SkillBundleFile {
-  path: string;
-  size: number;
-}
-
 export interface SkillBundleContents {
   name: string;
   description: string;
@@ -241,12 +221,6 @@ export interface SkillBundleContents {
 
 export interface GitHubImportedSkill {
   skill: CustomSkill;
-}
-
-export interface GitHubSkillNotImported {
-  path: string;
-  name: string;
-  reason: string;
 }
 
 export interface GitHubSkillsImportResult {

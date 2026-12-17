@@ -64,7 +64,7 @@ What you remember about the user from earlier chats (their MEMORY.md). It can be
 """.lstrip()
 
 USER_MEMORY_FILES_PROMPT = """
-Other memory files, read with the memory tool when a task needs them: {memory_files}
+Other memory files, with more detail; {memory_read} reads them when a task needs them: {memory_files}
 """.lstrip()
 
 # ruff: noqa: E501, W605 end

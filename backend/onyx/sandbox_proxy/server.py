@@ -15,6 +15,7 @@ from mitmproxy.tools.dump import DumpMaster
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
+from onyx.configs.app_configs import WEB_DOMAIN, WEBHOOK_PUBLIC_URL
 from onyx.configs.sandbox_configs import (
     ONYX_SERVER_URL,
     SANDBOX_FIRECRACKER_ENABLED,
@@ -275,7 +276,9 @@ def _build_destination_policy() -> DestinationPolicyConfig:
         raise ValueError(
             "SANDBOX_PROXY_INTERNAL_CIDRS is required for IPv6 sandbox networking"
         )
-    return parse_destination_policy(ONYX_SERVER_URL, cidrs)
+    return parse_destination_policy(
+        ONYX_SERVER_URL, cidrs, (WEB_DOMAIN, WEBHOOK_PUBLIC_URL)
+    )
 
 
 def _relay_tls_config() -> RelayTLSConfig | None:

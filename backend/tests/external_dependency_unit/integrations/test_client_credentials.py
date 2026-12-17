@@ -2,6 +2,7 @@
 token itself, replaces it before it expires, and gets a new one when the
 settings change or the server rejects it."""
 
+import base64
 import threading
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -22,6 +23,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration import get_integration_by_id, list_integration_actions
 from onyx.db.integration_connection import get_connection
@@ -104,7 +106,6 @@ def _client_input(secret: str | None = "secret-1") -> OAuthClientInput:
 def _create_request(**overrides: Any) -> IntegrationCreate:
     values: dict[str, Any] = {
         "name": f"cc-{uuid4().hex[:8]}",
-        "for_organization": True,
         "auth_mode": IntegrationAuthMode.SHARED,
         "auth_method": IntegrationAuthMethod.CLIENT_CREDENTIALS,
         "config": McpServerConfigInput(server_url=SERVER_URL),
@@ -169,6 +170,51 @@ def test_create_gets_a_token_and_loads_the_actions(
     assert integration_status(integration, None, db_session).state is (
         ConnectionState.CONNECTED
     )
+
+
+def test_client_authentication_round_trips_and_sends_http_basic(
+    db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
+) -> None:
+    client = _client_input().model_copy(
+        update={
+            "token_endpoint_auth_method": (
+                OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
+            )
+        }
+    )
+    with patch(_DISCOVER, return_value=_listing()):
+        detail = admin_api.create_integration(
+            _create_request(oauth_client=client), admin, db_session
+        )
+
+    assert detail.oauth_client is not None
+    assert (
+        detail.oauth_client.token_endpoint_auth_method
+        is OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC
+    )
+    request = cc_token_endpoint.requests[-1]
+    assert request.headers["Authorization"] == (
+        "Basic " + base64.b64encode(b"client-1:secret-1").decode()
+    )
+    assert _form(cc_token_endpoint) == {
+        "grant_type": ["client_credentials"],
+        "client_id": ["client-1"],
+        "scope": ["mcp:tools mcp:resources"],
+    }
+
+    with patch(_DISCOVER, return_value=_listing()):
+        updated = admin_api.update_integration(
+            detail.id,
+            IntegrationUpdate(
+                oauth_client=client.model_copy(
+                    update={"token_endpoint_auth_method": None, "client_secret": None}
+                )
+            ),
+            admin,
+            db_session,
+        )
+    assert updated.oauth_client is not None
+    assert updated.oauth_client.token_endpoint_auth_method is None
 
 
 def test_create_saves_nothing_when_the_client_is_refused(
@@ -346,6 +392,55 @@ def test_a_new_secret_gets_a_new_token(
 
     assert _form(cc_token_endpoint)["client_secret"] == ["secret-2"]
     assert _organization_secret(db_session, detail.id).access_token == "minted-2"
+
+
+def test_a_save_that_sends_a_null_oauth_client_changes_nothing(
+    db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
+) -> None:
+    with patch(_DISCOVER, return_value=_listing()):
+        detail = admin_api.create_integration(_create_request(), admin, db_session)
+    requests = len(cc_token_endpoint.requests)
+
+    with (
+        patch(
+            "onyx.integrations.service.connect_client_credentials__no_commit"
+        ) as connect,
+        patch("onyx.integrations.service._apply_config") as apply_config,
+    ):
+        admin_api.update_integration(
+            detail.id, IntegrationUpdate(oauth_client=None), admin, db_session
+        )
+
+    connect.assert_not_called()
+    apply_config.assert_not_called()
+    assert len(cc_token_endpoint.requests) == requests
+
+
+def test_a_new_client_id_needs_its_secret(
+    db_session: Session, admin: User, cc_token_endpoint: FakeTokenEndpoint
+) -> None:
+    with patch(_DISCOVER, return_value=_listing()):
+        detail = admin_api.create_integration(_create_request(), admin, db_session)
+    requests_before = len(cc_token_endpoint.requests)
+
+    with pytest.raises(OnyxError) as error:
+        admin_api.update_integration(
+            detail.id,
+            IntegrationUpdate(
+                oauth_client=_client_input(secret=None).model_copy(
+                    update={"client_id": "client-2"}
+                )
+            ),
+            admin,
+            db_session,
+        )
+    db_session.rollback()
+
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert (
+        error.value.detail == "Add the token URL, the client ID and the client secret."
+    )
+    assert len(cc_token_endpoint.requests) == requests_before
 
 
 def test_a_refused_new_secret_fails_the_save(

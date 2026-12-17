@@ -1,7 +1,7 @@
+import type { DiscordGuildConfigCreateResponse } from "@onyx-ai/shared/api";
 import {
   DiscordBotConfig,
   DiscordGuildConfig,
-  DiscordGuildConfigCreateResponse,
   DiscordGuildConfigUpdate,
   DiscordChannelConfig,
   DiscordChannelConfigUpdate,

@@ -1,5 +1,7 @@
 export const SEARCH_PARAM_NAMES = {
   CHAT_ID: "chatId",
+  // A chat someone shared, opened read-only
+  SHARED_CHAT_ID: "sharedChatId",
   SEARCH_ID: "searchId",
   // An artifact link opened from outside the chat: the chat opens the file's
   // version in its panel, then drops them
@@ -24,10 +26,6 @@ export const SEARCH_PARAM_NAMES = {
   FILES: "files",
   SEEDED: "seeded",
   SEND_ON_LOAD: "send-on-load",
-
-  // when sending a message for the first time, we don't want to reload the page
-  // and cause a re-render
-  SKIP_RELOAD: "skip-reload",
 } as const;
 
 export type SearchParamName =

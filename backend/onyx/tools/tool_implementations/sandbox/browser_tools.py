@@ -75,9 +75,7 @@ BROWSER_RESULT_MAX_CHARS = 80_000
 # The user's Chrome asks once per site; the call's details name the site's
 # action (ChromeBrowser.site_approval). A turn that runs without asking builds
 # the tools without it (chat/execution.py).
-CHROME_SITE_APPROVAL = ToolApprovalScope(
-    integration_id=None, action_id="onyx:chrome.site"
-)
+CHROME_SITE_APPROVAL = ToolApprovalScope(builtin_action="onyx:chrome.site")
 
 _INTERRUPTED_BROWSER_MESSAGE = (
     "The call was interrupted before it returned and was not run again. "
@@ -160,6 +158,11 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
     id = None
     rank = ToolRank.BROWSER
     sequence_group = "sandbox_browser"
+    # The Chrome switch and the extension's connection can change during a
+    # chat, and with them the browser tools.
+    code_mode_exposure = CodeModeExposure.DEFERRED
+    code_mode_namespace = "browser"
+    code_mode_namespace_description = "Open, read and use web pages in a browser."
     NAME: str
     DESCRIPTION: str
     # The description for the user's Chrome, when it differs.
@@ -199,10 +202,6 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
     @property
     def display_name(self) -> str:
         return self.DISPLAY_NAME
-
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
 
     @property
     def execution_mode(self) -> ToolExecutionMode:

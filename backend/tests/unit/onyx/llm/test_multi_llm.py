@@ -513,7 +513,7 @@ def test_claude_only_in_deployment_name_omits_temperature_and_reasons() -> None:
 
         kwargs = mock_completion.call_args.kwargs
         assert "temperature" not in kwargs
-        assert kwargs["thinking"] == {"type": "adaptive"}
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": "high"}
 
 
@@ -549,6 +549,7 @@ def test_openai_only_in_deployment_name_uses_responses_bridge() -> None:
     "model_name",
     [
         "claude-opus-4-7",
+        "claude-opus-5-5",
         "claude-opus-4-8",
         "claude-fable-5",
         "claude-5-fable",
@@ -594,7 +595,7 @@ def test_claude_adaptive_thinking_uses_output_config(
         list(llm.stream_raw(messages, reasoning_effort=reasoning_effort))
 
         kwargs = mock_completion.call_args.kwargs
-        assert kwargs["thinking"] == {"type": "adaptive"}
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": expected_effort}
         assert "budget_tokens" not in kwargs["thinking"]
 
@@ -619,7 +620,7 @@ def test_claude_adaptive_thinking_stays_on_after_tool_call() -> None:
         list(llm.stream_raw(_tool_cycle_prompt(), reasoning_effort=ReasoningEffort.LOW))
 
         kwargs = mock_completion.call_args.kwargs
-        assert kwargs["thinking"] == {"type": "adaptive"}
+        assert kwargs["thinking"] == {"type": "adaptive", "display": "summarized"}
         assert kwargs["output_config"] == {"effort": "low"}
 
 
@@ -652,8 +653,38 @@ def test_reasoning_off_floors_always_thinking_models_at_low(model_name: str) -> 
     # These reject disabled thinking, so off lands on the least they accept
     # instead of silence, which the API would fill with its own default.
     kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.OFF)
-    assert kwargs["thinking"] == {"type": "adaptive"}
+    assert kwargs["thinking"]["type"] == "adaptive"
     assert kwargs["output_config"] == {"effort": "low"}
+
+
+@pytest.mark.parametrize(
+    "model_name, drops_mismatched_thinking",
+    [
+        ("claude-fable-5-2", True),
+        ("claude-mythos-5-1", True),
+        ("claude-opus-5-5", True),
+        ("claude-sonnet-5-5", True),
+        ("claude-fable-5", False),
+        ("claude-opus-5", False),
+        ("claude-sonnet-5", False),
+    ],
+)
+def test_thinking_bound_to_the_conversation_drops_mismatched_blocks(
+    model_name: str, drops_mismatched_thinking: bool
+) -> None:
+    # A replayed block after a changed message fails these models' requests.
+    kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.MEDIUM)
+    beta = (kwargs.get("extra_headers") or {}).get("anthropic-beta", "")
+    if drops_mismatched_thinking:
+        assert kwargs["thinking"] == {
+            "type": "adaptive",
+            "display": "summarized",
+            "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+        }
+        assert "thinking-binding-controls-2026-08-01" in beta.split(",")
+    else:
+        assert "block_binding" not in kwargs["thinking"]
+        assert "thinking-binding-controls" not in beta
 
 
 @pytest.mark.parametrize(
@@ -729,6 +760,38 @@ def test_reasoning_off_for_gemini_uses_lowest_accepted_level(
         kwargs = mock_completion.call_args.kwargs
         assert kwargs.get("reasoning_effort") == expected_effort
         assert "reasoning" not in kwargs
+
+
+@pytest.mark.parametrize(
+    "model_name, expected_effort",
+    [
+        ("z-ai/glm-5.3-flash", "low"),
+        ("z-ai/glm-5.4", "low"),
+        ("z-ai/glm-5.2", None),
+    ],
+)
+def test_reasoning_off_for_openrouter_glm_uses_lowest_accepted_level(
+    model_name: str, expected_effort: str | None
+) -> None:
+    llm = LitellmLLM(
+        api_key="test_key",
+        model_provider=LlmProviderNames.OPENROUTER,
+        model_name=model_name,
+        max_input_tokens=get_max_input_tokens(
+            model_provider=LlmProviderNames.OPENROUTER,
+            model_name=model_name,
+        ),
+    )
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm.model_is_reasoning_model", return_value=True),
+    ):
+        mock_completion.return_value = []
+        messages: list[ChatCompletionMessage] = [UserMessage(content="Hi")]
+        list(llm.stream_raw(messages, reasoning_effort=ReasoningEffort.OFF))
+        assert mock_completion.call_args.kwargs.get("reasoning_effort") == (
+            expected_effort
+        )
 
 
 def test_keeps_temperature_for_other_models(
@@ -1679,15 +1742,15 @@ def test_openai_only_in_deployment_name_gets_isolated_client() -> None:
 
 def test_temporary_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
     EXPECTED_ENV_VARS = {
-        "TEST_ENV_VAR": "test_value",
-        "ANOTHER_ONE": "1",
-        "THIRD_ONE": "2",
+        "ONYX_TEST_API_KEY": "test_value",
+        "ONYX_TEST_TOKEN": "1",
+        "ONYX_TEST_THIRD_KEY": "2",
     }
 
     CUSTOM_CONFIG = {
-        "TEST_ENV_VAR": "fdsfsdf",
-        "ANOTHER_ONE": "3",
-        "THIS_IS_RANDOM": "123213",
+        "ONYX_TEST_API_KEY": "fdsfsdf",
+        "ONYX_TEST_TOKEN": "3",
+        "ONYX_TEST_RANDOM_SECRET": "123213",
     }
 
     for env_var, value in EXPECTED_ENV_VARS.items():
@@ -1754,21 +1817,21 @@ def test_temporary_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
             assert env_var in os.environ
             assert os.environ[env_var] == value
 
-        assert "THIS_IS_RANDOM" not in os.environ
+        assert "ONYX_TEST_RANDOM_SECRET" not in os.environ
 
 
 def test_temporary_env_cleanup_on_exception(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify env vars are restored even when an exception occurs during LLM invocation."""
     EXPECTED_ENV_VARS = {
-        "TEST_ENV_VAR": "test_value",
-        "ANOTHER_ONE": "1",
-        "THIRD_ONE": "2",
+        "ONYX_TEST_API_KEY": "test_value",
+        "ONYX_TEST_TOKEN": "1",
+        "ONYX_TEST_THIRD_KEY": "2",
     }
 
     CUSTOM_CONFIG = {
-        "TEST_ENV_VAR": "fdsfsdf",
-        "ANOTHER_ONE": "3",
-        "THIS_IS_RANDOM": "123213",
+        "ONYX_TEST_API_KEY": "fdsfsdf",
+        "ONYX_TEST_TOKEN": "3",
+        "ONYX_TEST_RANDOM_SECRET": "123213",
     }
 
     for env_var, value in EXPECTED_ENV_VARS.items():
@@ -1816,7 +1879,7 @@ def test_temporary_env_cleanup_on_exception(monkeypatch: pytest.MonkeyPatch) -> 
             assert env_var in os.environ
             assert os.environ[env_var] == value
 
-        assert "THIS_IS_RANDOM" not in os.environ
+        assert "ONYX_TEST_RANDOM_SECRET" not in os.environ
 
 
 @pytest.mark.parametrize("use_stream", [False, True], ids=["invoke", "stream"])
@@ -1833,16 +1896,16 @@ def test_multithreaded_custom_config_isolation(
     """
     # Ensure these keys start unset
     monkeypatch.delenv("SHARED_KEY", raising=False)
-    monkeypatch.delenv("LLM_A_ONLY", raising=False)
-    monkeypatch.delenv("LLM_B_ONLY", raising=False)
+    monkeypatch.delenv("LLM_A_ONLY_TOKEN", raising=False)
+    monkeypatch.delenv("LLM_B_ONLY_TOKEN", raising=False)
 
     CONFIG_A = {
         "SHARED_KEY": "value_from_A",
-        "LLM_A_ONLY": "a_secret",
+        "LLM_A_ONLY_TOKEN": "a_secret",
     }
     CONFIG_B = {
         "SHARED_KEY": "value_from_B",
-        "LLM_B_ONLY": "b_secret",
+        "LLM_B_ONLY_TOKEN": "b_secret",
     }
 
     all_env_keys = list(set(list(CONFIG_A.keys()) + list(CONFIG_B.keys())))
@@ -1929,20 +1992,20 @@ def test_multithreaded_custom_config_isolation(
 
     # Thread A must have seen its own config for SHARED_KEY, not B's
     assert observed_envs["A"]["SHARED_KEY"] == "value_from_A"
-    assert observed_envs["A"]["LLM_A_ONLY"] == "a_secret"
+    assert observed_envs["A"]["LLM_A_ONLY_TOKEN"] == "a_secret"
     # A must NOT see B's exclusive key
-    assert observed_envs["A"]["LLM_B_ONLY"] is None
+    assert observed_envs["A"]["LLM_B_ONLY_TOKEN"] is None
 
     # Thread B must have seen its own config for SHARED_KEY, not A's
     assert observed_envs["B"]["SHARED_KEY"] == "value_from_B"
-    assert observed_envs["B"]["LLM_B_ONLY"] == "b_secret"
+    assert observed_envs["B"]["LLM_B_ONLY_TOKEN"] == "b_secret"
     # B must NOT see A's exclusive key
-    assert observed_envs["B"]["LLM_A_ONLY"] is None
+    assert observed_envs["B"]["LLM_A_ONLY_TOKEN"] is None
 
     # After both calls, env should be clean
     assert os.environ.get("SHARED_KEY") is None
-    assert os.environ.get("LLM_A_ONLY") is None
-    assert os.environ.get("LLM_B_ONLY") is None
+    assert os.environ.get("LLM_A_ONLY_TOKEN") is None
+    assert os.environ.get("LLM_B_ONLY_TOKEN") is None
 
 
 def test_multithreaded_invoke_without_custom_config_does_not_inject_env() -> None:
@@ -4333,7 +4396,7 @@ def test_invoke_raw_stream_reassembly_keeps_served_model() -> None:
         generation_span(model="openrouter/auto") as span,
     ):
         llm = _router_llm()
-        llm._env_only_custom_config = {"ONYX_TEST_ENV": "value"}
+        llm._env_only_custom_config = {"ONYX_TEST_ENV_TOKEN": "value"}
         result = llm.invoke_raw([UserMessage(content="Hi")])
 
     assert result.model == "deepseek/deepseek-v4-flash"
@@ -4346,7 +4409,7 @@ def test_invoke_raw_stream_reassembly_keeps_served_model() -> None:
     [
         ({}, False),
         ({"OPENAI_API_KEY": "mapped-key"}, False),
-        ({"ONYX_TEST_ENV": "value"}, True),
+        ({"ONYX_TEST_ENV_TOKEN": "value"}, True),
     ],
 )
 def test_invoke_transport_depends_on_actual_injection(
@@ -4366,7 +4429,7 @@ def test_invoke_transport_depends_on_actual_injection(
     assert response.choice.message.content == "Hi"
 
 
-@pytest.mark.parametrize("env_variables", [{}, {"ONYX_TEST_ENV": "waiting"}])
+@pytest.mark.parametrize("env_variables", [{}, {"ONYX_TEST_ENV_TOKEN": "waiting"}])
 def test_env_lock_deadline_and_recovery(env_variables: dict[str, str]) -> None:
     from onyx.llm import multi_llm as module
 

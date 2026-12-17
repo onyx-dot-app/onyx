@@ -19,6 +19,7 @@ from ee.onyx.db.external_perm import (
     remove_stale_external_groups,
     upsert_external_groups,
 )
+from ee.onyx.db.scim import fetch_scim_email_aliases
 from ee.onyx.db.sync_attempt_error import create_sync_attempt_error
 from ee.onyx.external_permissions.models import SyncEntityFailure
 from ee.onyx.external_permissions.sync_params import (
@@ -53,6 +54,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ConnectorCredentialPair
 from onyx.db.permission_sync_attempt import (
     ExternalGroupSyncProgress,
+    SyncNotQueued,
     complete_external_group_sync_attempt,
     fail_expired_external_group_sync_attempts,
     fail_not_started_external_group_sync_attempts,
@@ -275,7 +277,7 @@ def check_for_external_group_sync(self: Task, *, tenant_id: str) -> bool | None:
             attempt_id = try_creating_external_group_sync_task(
                 self.app, cc_pair_id, tenant_id
             )
-            if attempt_id is None:
+            if isinstance(attempt_id, SyncNotQueued):
                 continue
 
             task_logger.info(
@@ -303,17 +305,16 @@ def try_creating_external_group_sync_task(
     app: Celery,
     cc_pair_id: int,
     tenant_id: str,
-) -> int | None:
+) -> int | SyncNotQueued:
     """Creates a NOT_STARTED attempt and dispatches the task that runs it.
-    Returns the attempt ID, or None when nothing was dispatched because the
-    cc_pair already has an open attempt."""
+    Returns the attempt ID, or why nothing was dispatched."""
     celery_task_id = f"{EXTERNAL_GROUP_SYNC_TASK_ID_PREFIX}_{cc_pair_id}_{uuid4()}"
     with get_session_with_current_tenant() as db_session:
         attempt_id = try_create_external_group_sync_attempt(
             cc_pair_id, celery_task_id, db_session
         )
     if attempt_id is None:
-        return None
+        return SyncNotQueued.ALREADY_RUNNING
 
     try:
         app.send_task(
@@ -337,7 +338,7 @@ def try_creating_external_group_sync_task(
             f"Failed to dispatch the external group sync task: {format_error_for_logging(e)}",
             full_exception_trace=traceback.format_exc(),
         )
-        return None
+        return SyncNotQueued.DISPATCH_FAILED
 
     return attempt_id
 
@@ -451,6 +452,7 @@ def _timed_perform_external_group_sync(
             raise ValueError(msg)
 
         ext_group_sync_func = sync_config.group_sync_config.group_sync_func
+        email_aliases = fetch_scim_email_aliases(db_session)
 
         # Clean up stale rows from previous cycle BEFORE marking new ones.
         # This ensures cleanup always runs regardless of whether the current
@@ -515,7 +517,7 @@ def _timed_perform_external_group_sync(
                     total_entity_failures += 1
                     continue
 
-                external_user_group = synced_item
+                external_user_group = synced_item.with_email_aliases(email_aliases)
                 external_user_group_batch.append(external_user_group)
 
                 total_groups_processed += 1

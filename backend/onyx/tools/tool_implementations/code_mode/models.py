@@ -82,6 +82,9 @@ class CodeModeCall(BaseModel):
     tool_name: str
     # Tool row of the called tool; the UI uses it to reconnect custom and MCP tools.
     tool_id: int | None = None
+    # The integration action of the called tool. A parked call resumes only
+    # on a tool of the same action.
+    integration_action_id: int | None = None
     # The called tool's display name. Calls saved without one show `tool_name`.
     display_name: str | None = None
     # Name of the Python function the program called; differs when the tool name is not
@@ -92,6 +95,10 @@ class CodeModeCall(BaseModel):
     # call asked for approval. Replay places the request's packets on the call
     # by it.
     approval_id: str | None = None
+    # The IDs of the call's question requests (`question_request.id`), such
+    # as the forms of its MCP server, which replay places on the call the same
+    # way.
+    question_request_ids: list[str] = Field(default_factory=list)
     # Saved calls keep a bounded copy of the text; the program received all of it.
     content: str = ""
     state: CodeModeCallState
@@ -214,6 +221,37 @@ class DiscardedWrites(BaseModel):
         return f"Store writes discarded because {self.reason}: {', '.join(self.keys)}."
 
 
+class ShownImage(BaseModel):
+    """An image that a program showed to the model with image()."""
+
+    model_config = ConfigDict(frozen=True)
+
+    file_id: str
+    # image() saved the file from the VM, so the chat's delete deletes it.
+    saved: bool = False
+
+
+# The images that one program can show with image().
+MAX_SHOWN_IMAGES = 10
+
+
+class ProgramImage(BaseModel):
+    """An image that a program showed, as its cell keeps it, with the
+    reference that the program gave."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reference: str
+    # The window whose observation shows it.
+    window: int
+    image: ShownImage
+
+
+def shown_in(images: Iterable[ProgramImage], window: int) -> list[ShownImage]:
+    """The images that `window` shows, in order."""
+    return [image.image for image in images if image.window == window]
+
+
 class CellWindow(BaseModel):
     """What a cell did in one time window."""
 
@@ -229,6 +267,9 @@ class CellWindow(BaseModel):
     # that is not JSON data or is too large gives `error` instead.
     result: str | None = None
     error: str | None = None
+    # The images that the program showed with image() in the window, in
+    # order. The model gets them with the observation (chat/tool_images.py).
+    images: list[ShownImage] = Field(default_factory=list)
 
 
 # `suspended`: the run paused, for example to wait for a subagent.
@@ -365,10 +406,14 @@ class ExternalCall(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # Order of the call within one execution, from 0.
+    # Order of the call within one execution, from 0; HOST_CALL_INDEX for a
+    # call of a blocking host function, which is no tool call.
     index: int
     function_name: str
     kwargs: dict[str, object]
+
+
+HOST_CALL_INDEX = -1
 
 
 class SandboxResult(BaseModel):
@@ -411,6 +456,9 @@ class PendingCall(BaseModel):
     # The handler returned AWAITS_INPUT: the call waits for the user's input,
     # without a thread, until the caller runs it again (`_Run.requeue_waiting`).
     awaits_input: bool = False
+    # A call of a blocking host function: its thread runs this, not the
+    # handler.
+    host: Callable[[], object] | None = None
 
 
 class ProgramWaiting(BaseModel):
@@ -569,6 +617,28 @@ class SearchableFunction(BaseModel):
     parameter_text: str
 
 
+# Characters of a namespace description that the model reads.
+MAX_NAMESPACE_DESCRIPTION_CHARS = 250
+
+
+class DeferredNamespace(BaseModel):
+    """One namespace of deferred functions, as the deferred namespace
+    messages tell the model about it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # None groups the deferred functions that are in no namespace.
+    name: str | None
+    # The first line of the namespace owner's description, cut to
+    # MAX_NAMESPACE_DESCRIPTION_CHARS.
+    description: str | None
+    # The names that programs call the functions by, in tool order.
+    functions: tuple[str, ...]
+    # The connector id of the namespace's integration
+    # (CodeModeFunctionName.namespace_server_id).
+    server_id: str | None = None
+
+
 class CellCallRecord(BaseModel):
     """A nested call of a cell."""
 
@@ -638,6 +708,7 @@ class SavedCodeCell(BaseModel):
     requests: dict[int, NestedInputRequest]
     saved_chars: int
     stdout: str
+    images: list[ProgramImage] = Field(default_factory=list)
     lost_store_writes: LostStoreWrites | None
     # The store that the program started with, and its writes since.
     store: StoreSnapshot

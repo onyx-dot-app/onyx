@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
 import { LONG_CHAT_TURNS, serveLongChat } from "@tests/e2e/utils/longChat";
@@ -10,6 +10,10 @@ const PAST_AUTO_DISMISS_MS = 10_000;
 // Each test uses a fresh random user: these preferences apply to every page
 // the user opens, so changing them on a shared user would leak into other specs.
 test.describe("Accessibility preferences", () => {
+  // The config asks the browser for reduced motion, which would turn the
+  // animations off before the app setting does.
+  test.use({ reducedMotion: "no-preference" });
+
   test("Reduced motion applies at once and renders from the server", async ({
     page,
   }) => {

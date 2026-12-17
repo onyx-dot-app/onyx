@@ -36,16 +36,17 @@ _B = 0.75
 PARAMETER_WEIGHT = 0.5
 
 
-def _tokens(text: str) -> list[str]:
+def tokens(text: str) -> list[str]:
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
     return _TOKEN.findall(spaced.lower())
 
 
-class _Bm25:
-    """BM25 scores of one text field across the deferred functions."""
+class Bm25:
+    """BM25 scores of one text field across a set of texts, such as the
+    deferred functions or the entries of the connector directory."""
 
     def __init__(self, texts: Sequence[str]) -> None:
-        self._terms = [Counter(_tokens(text)) for text in texts]
+        self._terms = [Counter(tokens(text)) for text in texts]
         self._lengths = [sum(terms.values()) for terms in self._terms]
         self._average_length = (
             sum(self._lengths) / len(self._lengths) if self._lengths else 0.0
@@ -75,17 +76,21 @@ class _Bm25:
             )
         return result
 
+    def matched_terms(self, query_terms: set[str]) -> list[int]:
+        """How many of the query terms each text has."""
+        return [len(query_terms & terms.keys()) for terms in self._terms]
+
 
 class ToolIndex:
     """BM25 ranking over the deferred functions of one program."""
 
     def __init__(self, functions: Sequence[SearchableFunction]) -> None:
         self._functions = list(functions)
-        self._main = _Bm25([function.text for function in functions])
-        self._parameters = _Bm25([function.parameter_text for function in functions])
+        self._main = Bm25([function.text for function in functions])
+        self._parameters = Bm25([function.parameter_text for function in functions])
 
     def search(self, query: str, limit: int) -> list[SearchableFunction]:
-        query_terms = set(_tokens(query))
+        query_terms = set(tokens(query))
         scored = [
             (main + PARAMETER_WEIGHT * parameters, function)
             for main, parameters, function in zip(

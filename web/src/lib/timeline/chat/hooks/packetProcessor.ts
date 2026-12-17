@@ -1,9 +1,9 @@
+import type { CitationInfo } from "@onyx-ai/shared/api";
 import {
   Packet,
   PacketType,
   StreamingCitation,
   StopReason,
-  CitationInfo,
   SearchToolDocumentsDelta,
   FetchToolDocuments,
   PostgresToolDocuments,
@@ -13,6 +13,7 @@ import {
   ToolCallArgumentDelta,
   isCodeInterpreterToolType,
   IMAGE_GENERATION_TOOL_TYPE,
+  SHOW_WIDGET_TOOL_TYPE,
 } from "@/app/app/services/streamingModels";
 import { CitationMap } from "@/app/app/types";
 import { OnyxDocument } from "@/lib/search/types";
@@ -37,13 +38,36 @@ import {
 
 export { parseToolKey };
 
-export interface PlacedImage extends GeneratedImage {
+/** The call that made an output. */
+export interface OutputPlacement {
   turnIndex: number;
   /** The parallel call (tab) of the turn that made it. */
   tabIndex: number;
   /** The call of a code mode program that made it; null for a direct call. */
   subTurnIndex: number | null;
 }
+
+export interface PlacedImage extends GeneratedImage, OutputPlacement {
+  kind: "image";
+}
+
+/**
+ * `streaming` while the model writes the code; `complete` once the call's
+ * arguments are complete; `stopped` when the run stopped during the call;
+ * `failed` when the call ended with an error.
+ */
+export type WidgetState = "streaming" | "complete" | "stopped" | "failed";
+
+export interface PlacedWidget extends OutputPlacement {
+  kind: "widget";
+  title: string;
+  /** The code so far while it streams; the whole code once complete. */
+  code: string;
+  state: WidgetState;
+}
+
+/** What a call shows in the answer, right after its step. */
+export type PlacedOutput = PlacedImage | PlacedWidget;
 
 export interface PlacedPublishedFile extends PublishedFile {
   turnIndex: number;
@@ -73,9 +97,12 @@ export interface ProcessorState {
   toolGroupKeys: Set<string>;
   displayGroupKeys: Set<string>;
 
-  // Images from every image generation call, nested calls included, in
-  // arrival order and unique by file_id
-  generatedImages: PlacedImage[];
+  // Images from every image generation call, nested calls included, unique
+  // by file_id, and one visual per show_widget call, in arrival order
+  placedOutputs: PlacedOutput[];
+  // The groups that show no timeline step: direct show_widget calls, whose
+  // visual shows in the answer, and the visuals guide, a silent setup call.
+  steplessGroupKeys: Set<string>;
 
   // Files from every publishing call, nested calls included, in arrival
   // order and unique by file_id
@@ -127,7 +154,8 @@ export function createInitialState(nodeId: number): ProcessorState {
     codeModePrograms: new Map(),
     toolGroupKeys: new Set(),
     displayGroupKeys: new Set(),
-    generatedImages: [],
+    placedOutputs: [],
+    steplessGroupKeys: new Set(),
     publishedFiles: [],
     savedSkillIds: [],
     finalAnswerComing: false,
@@ -182,6 +210,10 @@ const CONTENT_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.FILE_TOOL_PROGRESS,
   PacketType.APPLY_PATCH_START,
   PacketType.PUBLISH_FILES_START,
+  PacketType.TOOL_QUESTION_REQUEST,
+  PacketType.WIDGET_GUIDE_START,
+  PacketType.SHOW_WIDGET_START,
+  PacketType.INTEGRATION_CONNECTED,
 ]);
 
 // Packets that open a call before its start packet: the pre-start rule in
@@ -199,7 +231,8 @@ function hasContentPackets(packets: Packet[]): boolean {
       const toolType = (packet.obj as ToolCallArgumentDelta).tool_type;
       return (
         isCodeInterpreterToolType(toolType) ||
-        toolType === IMAGE_GENERATION_TOOL_TYPE
+        toolType === IMAGE_GENERATION_TOOL_TYPE ||
+        toolType === SHOW_WIDGET_TOOL_TYPE
       );
     }
     return CONTENT_PACKET_TYPES_SET.has(type);
@@ -295,27 +328,120 @@ function handleDocumentPacket(state: ProcessorState, packet: Packet): void {
   }
 }
 
-function handleImagePacket(state: ProcessorState, packet: Packet): void {
-  if (packet.obj.type !== PacketType.IMAGE_GENERATION_TOOL_DELTA) {
+function handleOutputPacket(state: ProcessorState, packet: Packet): void {
+  const { obj, placement } = packet;
+  const isWidgetDelta =
+    obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
+    obj.tool_type === SHOW_WIDGET_TOOL_TYPE;
+  if (
+    obj.type !== PacketType.IMAGE_GENERATION_TOOL_DELTA &&
+    obj.type !== PacketType.STOP &&
+    obj.type !== PacketType.SHOW_WIDGET_START &&
+    obj.type !== PacketType.CUSTOM_TOOL_START &&
+    obj.type !== PacketType.ERROR &&
+    obj.type !== PacketType.SECTION_END &&
+    !isWidgetDelta
+  )
+    return;
+  const at: OutputPlacement = {
+    turnIndex: placement.turn_index,
+    tabIndex: placement.tab_index ?? 0,
+    subTurnIndex: placement.sub_turn_index ?? null,
+  };
+  if (obj.type === PacketType.IMAGE_GENERATION_TOOL_DELTA) {
+    const seenFileIds = new Set(
+      state.placedOutputs.flatMap((output) =>
+        output.kind === "image" ? [output.file_id] : []
+      )
+    );
+    const newImages: PlacedImage[] = [];
+    for (const image of obj.images) {
+      if (seenFileIds.has(image.file_id)) continue;
+      seenFileIds.add(image.file_id);
+      newImages.push({ ...image, ...at, kind: "image" });
+    }
+    if (newImages.length > 0) {
+      // A new array, so memoized consumers see the change
+      state.placedOutputs = [...state.placedOutputs, ...newImages];
+    }
     return;
   }
-  const delta = packet.obj;
-  const seenFileIds = new Set(state.generatedImages.map((i) => i.file_id));
-  const newImages: PlacedImage[] = [];
-  for (const image of delta.images) {
-    if (seenFileIds.has(image.file_id)) continue;
-    seenFileIds.add(image.file_id);
-    newImages.push({
-      ...image,
-      turnIndex: packet.placement.turn_index,
-      tabIndex: packet.placement.tab_index ?? 0,
-      subTurnIndex: packet.placement.sub_turn_index ?? null,
-    });
+
+  // A run that stops ends every visual that is still being written.
+  if (obj.type === PacketType.STOP) {
+    if (obj.stop_reason === StopReason.AWAITING_USER) return;
+    if (
+      state.placedOutputs.some(
+        (output) => output.kind === "widget" && output.state === "streaming"
+      )
+    ) {
+      state.placedOutputs = state.placedOutputs.map((output) =>
+        output.kind === "widget" && output.state === "streaming"
+          ? { ...output, state: "stopped" }
+          : output
+      );
+    }
+    return;
   }
-  if (newImages.length > 0) {
-    // A new array, so memoized consumers see the change
-    state.generatedImages = [...state.generatedImages, ...newImages];
+
+  const index = state.placedOutputs.findIndex(
+    (output) =>
+      output.kind === "widget" &&
+      output.turnIndex === at.turnIndex &&
+      output.tabIndex === at.tabIndex &&
+      output.subTurnIndex === at.subTurnIndex
+  );
+  const current = state.placedOutputs[index];
+  // The server refused the call and shows it as a generic tool step, as on
+  // replay: the step returns and the visual goes.
+  if (obj.type === PacketType.CUSTOM_TOOL_START) {
+    if (current?.kind !== "widget") return;
+    state.placedOutputs = state.placedOutputs.filter((_, i) => i !== index);
+    const groupKeys = new Set(state.steplessGroupKeys);
+    groupKeys.delete(getToolKey(at.turnIndex, at.tabIndex));
+    state.steplessGroupKeys = groupKeys;
+    return;
   }
+  const widget: PlacedWidget =
+    current?.kind === "widget"
+      ? current
+      : { ...at, kind: "widget", title: "", code: "", state: "streaming" };
+  let next: PlacedWidget;
+  if (isWidgetDelta) {
+    next = {
+      ...widget,
+      title: widget.title + String(obj.argument_deltas.title ?? ""),
+      code: widget.code + String(obj.argument_deltas.widget_code ?? ""),
+    };
+  } else if (obj.type === PacketType.SHOW_WIDGET_START) {
+    next = {
+      ...widget,
+      title: obj.title,
+      code: obj.widget_code,
+      state: obj.complete ? "complete" : "stopped",
+    };
+  } else if (current && obj.type === PacketType.ERROR) {
+    next = { ...widget, state: "failed" };
+  } else if (
+    current &&
+    obj.type === PacketType.SECTION_END &&
+    widget.state === "streaming"
+  ) {
+    // The call ended before its arguments were complete.
+    next = { ...widget, state: "stopped" };
+  } else {
+    return;
+  }
+  if (index === -1 && at.subTurnIndex === null) {
+    state.steplessGroupKeys = new Set(state.steplessGroupKeys).add(
+      getToolKey(at.turnIndex, at.tabIndex)
+    );
+  }
+  // A new array, so memoized consumers see the change
+  state.placedOutputs =
+    index === -1
+      ? [...state.placedOutputs, next]
+      : state.placedOutputs.map((output, i) => (i === index ? next : output));
 }
 
 function handlePublishedFilesPacket(
@@ -487,7 +613,6 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     const program = state.codeModePrograms.get(groupKey) ?? {
       cellId: null,
       running: false,
-      failed: false,
     };
     state.codeModePrograms.set(groupKey, nextCodeModeProgram(program, packet));
     if (
@@ -512,7 +637,10 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     }
   }
 
-  handleImagePacket(state, packet);
+  if (packet.obj.type === PacketType.WIDGET_GUIDE_START) {
+    state.steplessGroupKeys = new Set(state.steplessGroupKeys).add(groupKey);
+  }
+  handleOutputPacket(state, packet);
   handlePublishedFilesPacket(state, packet);
   handleSavedSkillsPacket(state, packet);
   handleCitationPacket(state, packet);

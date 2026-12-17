@@ -10,12 +10,3 @@ export interface CurrentUser {
   // than silently treating malformed data as "no pinned assistants".
   preferences: UserPreferences;
 }
-
-export interface AuthTypeMetadata {
-  multi_tenant: boolean;
-  requires_verification: boolean;
-  anonymous_user_enabled?: boolean | null;
-  password_min_length: number;
-  has_users: boolean;
-  oauth_enabled: boolean;
-}

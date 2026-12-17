@@ -13,6 +13,8 @@ from onyx.prompts.chat_prompts import (
     COMPANY_DESCRIPTION_BLOCK,
     COMPANY_NAME_BLOCK,
     DATETIME_REPLACEMENT_PAT,
+    DIAGRAM_GUIDANCE,
+    DIAGRAM_GUIDANCE_REPLACEMENT_PAT,
     REMINDER_TAG_REPLACEMENT_PAT,
     REQUIRE_CITATION_GUIDANCE,
 )
@@ -129,20 +131,28 @@ def apply_prompt_placeholders(
     should_cite_documents: bool = False,
     include_all_guidance: bool = False,
     append_citation_if_missing: bool = False,
+    renders_diagrams: bool = False,
     timezone: str = "UTC",
 ) -> tuple[str, bool]:
     """Apply standard Onyx prompt placeholders to any prompt string. The date
-    is on the clock of `timezone`.
+    is on the clock of `timezone`. `renders_diagrams`: the turn's client
+    renders Mermaid code blocks; `include_all_guidance` (a token estimate)
+    also counts that guidance.
 
     Supported placeholders:
     - {{CURRENT_DATETIME}}
     - {{CITATION_GUIDANCE}}
     - {{REMINDER_TAG_DESCRIPTION}}
+    - {{DIAGRAM_GUIDANCE}}
 
     Returns:
         tuple[str, bool]: (processed prompt, whether citation guidance should be appended)
     """
     prompt_str = replace_reminder_tag(prompt_str)
+    prompt_str = prompt_str.replace(
+        DIAGRAM_GUIDANCE_REPLACEMENT_PAT,
+        DIAGRAM_GUIDANCE if renders_diagrams or include_all_guidance else "",
+    )
 
     original_prompt = prompt_str
     prompt_str = replace_current_datetime_tag(

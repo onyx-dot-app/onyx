@@ -82,6 +82,8 @@ interface TableDataColumnOptions<TData, TValue> {
   sortIcon?: (sorted: SortDirection) => IconFunctionComponent;
   /** Share of the free width. @default 20 */
   weight?: number;
+  /** Narrowest width in pixels, also while resizing. @default fits the title */
+  minWidth?: number;
   alignment?: ColumnAlignment;
   /** Content never widens the column; long content is cut off instead. */
   truncate?: boolean;
@@ -127,6 +129,8 @@ export interface TableDisplayColumn<TData> {
   /** @default true */
   hideable?: boolean;
   alignment?: ColumnAlignment;
+  /** Content never widens the column. Long content is cut off. */
+  truncate?: boolean;
 }
 
 /** The trailing column: per-row actions, and the header's popovers. */
@@ -195,6 +199,7 @@ export interface OnyxDataColumn<TData> extends OnyxColumnBase<TData> {
 export interface OnyxDisplayColumn<TData> extends OnyxColumnBase<TData> {
   kind: "display";
   alignment?: ColumnAlignment;
+  truncate?: boolean;
 }
 
 /** Actions column — fixed column with visibility/sorting popovers. */

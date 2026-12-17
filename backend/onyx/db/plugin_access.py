@@ -51,7 +51,7 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 from sqlalchemy.sql.elements import KeyedColumnElement
 from sqlalchemy.sql.selectable import LateralFromClause, Select, Subquery
 
-from onyx.auth.permissions import has_permission
+from onyx.auth.permissions import has_global_permission, has_permission
 from onyx.db.enums import (
     AccountType,
     MarketplaceKind,
@@ -166,10 +166,11 @@ def _granted(plugin: type[Plugin], user_id: UserIdExpr) -> ColumnElement[bool]:
     )
 
 
-def with_share_floor(
+def at_least_available(
     rank: ColumnElement[int], granted: ColumnElement[bool]
 ) -> ColumnElement[int]:
-    """The owner and a share (``granted``) get at least AVAILABLE."""
+    """A direct grant (``granted``: a plugin's author or share, an
+    integration's user grant) gives at least AVAILABLE."""
     return case(
         (granted, func.greatest(rank, policy_rank(PluginInstallationPolicy.AVAILABLE))),
         else_=rank,
@@ -212,6 +213,15 @@ def not_others_personal_marketplace(user: User) -> ColumnElement[bool]:
             Marketplace.owner_user_id != user.id,
         )
     )
+
+
+def plugin_listed_for_user(user: User) -> ColumnElement[bool]:
+    """The plugins of the user's plugin list. An organization-wide
+    MANAGE_PLUGINS holder gets every plugin but those of another user's
+    personal GitHub marketplace. Others get the plugins that they can see."""
+    if has_global_permission(user, Permission.MANAGE_PLUGINS):
+        return not_others_personal_marketplace(user)
+    return Plugin.id.in_(visible_plugin_ids(user.id))
 
 
 def plugin_editable_by_user(user: User) -> ColumnElement[bool]:
@@ -473,11 +483,14 @@ def group_rows_of_users(
     group_row: type[Plugin__UserGroup] | type[Integration__UserGroup],
     resource_id: InstrumentedAttribute[UUID] | InstrumentedAttribute[int],
     filtered_users: Select[tuple[UUID]],
+    *,
+    permission: InstrumentedAttribute[SkillSharePermission | None] | None = None,
 ) -> Subquery:
     """The group rows of a plugin or an integration, for each user and each
-    resource (``resource_id``) that a group of the user has a row for:
-    whether a row shares it, and the most open setting of the non-default
-    groups that give their own.
+    resource (``resource_id``) that a group of the user has a row for: the
+    most open setting of the non-default groups that give their own, and,
+    with the ``permission`` column of a plugin's rows, whether a row shares
+    it.
 
     The rows are aggregated once for the filtered users and joined to each
     pair by hash, so a call for many users stays under ``jit_above_cost`` on
@@ -495,10 +508,14 @@ def group_rows_of_users(
         select(
             User__UserGroup.user_id.label("user_id"),
             resource_id.label("resource_id"),
-            func.bool_or(group_row.permission.is_not(None)).label("shared"),
             func.max(group_policy_rank).label("max_rank"),
             func.count(group_policy_rank).label("setting_groups"),
             func.max(group_row.created_at).label("shared_at"),
+            *(
+                [func.bool_or(permission.is_not(None)).label("shared")]
+                if permission is not None
+                else []
+            ),
         )
         .join(
             User__UserGroup,
@@ -579,7 +596,10 @@ def _user_plugin_pairs(
     company = company_installation_policy(Plugin, Marketplace)
     filtered_users = select(user_id).where(user_filter).correlate(None)
     group_rows = group_rows_of_users(
-        Plugin__UserGroup, Plugin__UserGroup.plugin_id, filtered_users
+        Plugin__UserGroup,
+        Plugin__UserGroup.plugin_id,
+        filtered_users,
+        permission=Plugin__UserGroup.permission,
     )
     user_groups = non_default_group_counts(filtered_users)
     setting_rank = setting_rank_for_user(rank_of(company), group_rows, user_groups)
@@ -628,7 +648,7 @@ def _user_plugin_pairs(
             g.c.created_at,
             g.c.published,
             g.c.is_author,
-            with_share_floor(g.c.setting_rank, granted).label("rank"),
+            at_least_available(g.c.setting_rank, granted).label("rank"),
             _version_for(
                 granted, g.c.current_version_id, g.c.published_version_id
             ).label("version_id"),

@@ -482,9 +482,7 @@ class OpenURLTool(Tool):
     def id(self) -> int:
         return self._id
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
     @property
     def name(self) -> str:
@@ -495,12 +493,6 @@ class OpenURLTool(Tool):
         if self._web_fetch_disabled:
             return self.DESCRIPTION_NO_WEB_FETCH
         return self.DESCRIPTION
-
-    @property
-    def summary(self) -> str:
-        if self._web_fetch_disabled:
-            return self.SUMMARY_NO_WEB_FETCH
-        return self.SUMMARY
 
     @property
     def display_name(self) -> str:

@@ -59,7 +59,10 @@ from onyx.tools.tool_implementations.code_mode.models import (
     SandboxLimits,
     json_text,
 )
-from onyx.tools.tool_implementations.code_mode.prompt import format_content
+from onyx.tools.tool_implementations.code_mode.prompt import (
+    deferred_namespaces_text,
+    format_content,
+)
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CLAUDE_CODE_MODE,
     OPENAI_CODE_MODE,
@@ -322,6 +325,29 @@ def test_only_sequential_tools_do_not_overlap(
     )
     assert details.status == "completed"
     assert overlap is overlaps
+
+
+def test_a_sequential_call_with_bad_arguments_leaves_the_sequence() -> None:
+    """A call whose arguments are not JSON data never takes its turn, so the
+    program's next call of the tool runs."""
+
+    def remember(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        return ToolResult(content=str(invocation.arguments["value"]))
+
+    tool = CodeModeTool(
+        [FakeTool("add_memory", remember, execution_mode=ToolExecutionMode.SEQUENTIAL)],
+        cells=CodeCells(OPENAI_CODE_MODE),
+        limits=LIMITS,
+    )
+    _, details, _ = _run(
+        tool,
+        "from typing import Any\nbad: Any = {1}\n"
+        "try:\n    await tools.add_memory(value=bad)\n"
+        "except Exception:\n    print('refused')\n"
+        "print(await tools.add_memory(value='saved'))\n",
+    )
+    assert details.status == "completed"
+    assert details.stdout.split() == ["refused", "saved"]
 
 
 def test_cancellation_stops_calls_and_raises() -> None:
@@ -695,22 +721,20 @@ def test_preferences_name_a_tool_as_its_program_function() -> None:
     assert tool.operation_names(CapabilityEntry(tool_id=8)) == []
 
 
-_DEFERRED_HEADING = (
-    "  Deferred tool namespaces (`tool_search` with a namespace finds its "
-    "functions; call each by the name in its stub):"
-)
+_DEFERRED_HEADING = "Deferred tool namespaces:"
 
 
 def _deferred_lines(*tools: FakeTool | FakeMCPTool) -> list[str]:
-    """The deferred namespace block of the description, heading first."""
-    description = _make_tool(*tools).tool_definition().description
-    note = description[description.index("- More functions are available") :]
-    note = note[: note.index("\n\nFunctions (")]
-    return note.splitlines()[1:]
+    """The deferred namespace message of the OpenAI shape, heading first."""
+    text = deferred_namespaces_text(
+        _make_tool(*tools).functions.stubs.deferred_namespaces, OPENAI_CODE_MODE
+    )
+    assert text is not None
+    return text.splitlines()
 
 
-def _block_bytes(lines: list[str]) -> int:
-    return sum(len(f"{line}\n".encode()) for line in lines) + 1
+def _message_bytes(lines: list[str]) -> int:
+    return len("\n".join(lines).encode())
 
 
 class _PublishedFilesTool(FakeTool):
@@ -735,7 +759,9 @@ def _deferred(
     )
 
 
-def test_description_lists_each_deferred_namespace_with_its_description() -> None:
+def test_the_namespace_message_lists_each_deferred_namespace_with_its_description() -> (
+    None
+):
     lines = _deferred_lines(
         _deferred("refund", "billing", "Refund and bill customers.\nMore text."),
         _deferred("invoice", "billing", "Refund and bill customers.\nMore text."),
@@ -747,14 +773,27 @@ def test_description_lists_each_deferred_namespace_with_its_description() -> Non
     )
     assert lines == [
         _DEFERRED_HEADING,
-        "  - alerts",
-        "  - billing: Refund and bill customers.",
-        "  - chat: Ask a person.",
-        f"  - docs: {'x' * 247}...",
-        "  - events: Read events.",
+        "- alerts",
+        "- billing: Refund and bill customers.",
+        "- chat: Ask a person.",
+        f"- docs: {'x' * 247}...",
+        "- events: Read events.",
         # The OpenAPI-style function without a namespace.
-        "  Other deferred functions are in no namespace.",
+        "Other deferred functions are in no namespace.",
     ]
+
+
+def test_the_run_description_does_not_change_with_deferred_functions() -> None:
+    def description(*tools: FakeTool | FakeMCPTool) -> str:
+        return _make_tool(*tools).tool_definition().description
+
+    without = description()
+    assert without == description(_deferred("refund", "billing", "Bill customers."))
+    assert without == description(
+        FakeMCPTool("hello", echo, {"type": "object"}, server_description="Acme.")
+    )
+    assert "billing" not in without
+    assert "mcp__acme" not in without
 
 
 def test_deferred_namespace_names_take_the_budget_before_descriptions() -> None:
@@ -763,58 +802,60 @@ def test_deferred_namespace_names_take_the_budget_before_descriptions() -> None:
         *(_deferred("f", f"group_{n:02}", "\u00e9" * 250) for n in range(40))
     )
     assert len(lines) == 41
-    assert _block_bytes(lines) <= 4 * 1024
-    assert lines[1] == f"  - group_00: {'\u00e9' * 250}"
+    assert _message_bytes(lines) <= 4 * 1024
+    assert lines[1] == f"- group_00: {'\u00e9' * 250}"
     # Descriptions fill the rest in order: one is cut at a character
     # boundary, and the later ones are bare.
     [cut] = [line for line in lines[1:] if line.endswith("...")]
     assert set(cut.split(": ", 1)[1][:-3]) == {"\u00e9"}
-    assert lines[-1] == "  - group_39"
-    assert 4 * 1024 - 8 < _block_bytes(lines)
+    assert lines[-1] == "- group_39"
+    assert 4 * 1024 - 8 < _message_bytes(lines)
 
 
 def test_built_in_namespaces_come_first_and_keep_their_descriptions() -> None:
     lines = _deferred_lines(
         FakeMCPTool("hello", echo, {"type": "object"}, server_description="m" * 200),
         _deferred("f", "zeta", "z" * 200, built_in=True),
-        *(_deferred("f", f"group_{n:03}_{'n' * 4}", built_in=True) for n in range(197)),
+        *(_deferred("f", f"group_{n:03}_{'n' * 4}", built_in=True) for n in range(225)),
     )
-    assert lines[1] == "  - group_000_nnnn"
+    assert lines[1] == "- group_000_nnnn"
     # The built-in namespace keeps its description; the MCP one loses it.
-    assert lines[198] == f"  - zeta: {'z' * 200}"
-    assert lines[199].startswith("  - mcp__1__acme")
-    assert len(lines[199]) < len("  - mcp__1__acme: ") + 50
-    assert len(lines) == 200
-    assert _block_bytes(lines) <= 4 * 1024
+    assert lines[226] == f"- zeta: {'z' * 200}"
+    assert lines[227].startswith("- mcp__acme")
+    assert len(lines[227]) < len("- mcp__acme: ") + 50
+    assert len(lines) == 228
+    assert _message_bytes(lines) <= 4 * 1024
 
 
 def test_deferred_namespaces_beyond_the_budget_are_counted() -> None:
     lines = _deferred_lines(
         *(_deferred("f", f"group_{n:03}_{'n' * 40}", "Unused.") for n in range(100))
     )
-    listed = [line for line in lines[1:] if line.startswith("  - ")]
-    assert listed == [f"  - group_{n:03}_{'n' * 40}" for n in range(len(listed))]
-    assert lines[-1] == (f"  ... {100 - len(listed)} additional namespaces omitted.")
-    assert _block_bytes(lines) <= 4 * 1024
+    listed = [line for line in lines[1:] if line.startswith("- ")]
+    assert listed == [f"- group_{n:03}_{'n' * 40}" for n in range(len(listed))]
+    assert lines[-1] == (f"... {100 - len(listed)} additional namespaces omitted.")
+    assert _message_bytes(lines) <= 4 * 1024
 
 
 def test_names_past_the_first_that_does_not_fit_are_omitted() -> None:
     long_name = "a" * 5_000
     assert _deferred_lines(_deferred("f", long_name)) == [
         _DEFERRED_HEADING,
-        "  ... 1 additional namespace omitted.",
+        "... 1 additional namespace omitted.",
     ]
     # The list is the first namespaces in order, so built-in ones stay.
     assert _deferred_lines(
         _deferred("f", long_name), _deferred("f", "b"), _deferred("f", "c")
-    ) == [_DEFERRED_HEADING, "  ... 3 additional namespaces omitted."]
+    ) == [_DEFERRED_HEADING, "... 3 additional namespaces omitted."]
 
 
-def test_without_deferred_functions_there_is_no_tool_search() -> None:
+def test_without_deferred_functions_programs_still_have_tool_search() -> None:
     tool = _make_tool()
-    assert "tool_search" not in tool.tool_definition().description
-    result, _, _ = _run(tool, "await tool_search('x')\n")
-    assert result.is_error
+    assert tool.functions.stubs.deferred_namespaces == ()
+    assert deferred_namespaces_text((), OPENAI_CODE_MODE) is None
+    result, details, _ = _run(tool, "print(await tool_search('x'))\n")
+    assert not result.is_error, details.error
+    assert details.stdout == "{'tools': []}\n"
 
 
 def test_a_deferred_function_found_with_tool_search_is_type_checked() -> None:
@@ -822,14 +863,14 @@ def test_a_deferred_function_found_with_tool_search_is_type_checked() -> None:
     _, found, _ = _run(
         tool, "print((await tool_search('tickets'))['tools'][0]['name'])\n"
     )
-    assert found.stdout == "mcp__1__acme__list_tickets\n", found
-    _, wrong, _ = _run(tool, "await tools.mcp__1__acme__list_tickets(servise='a')\n")
+    assert found.stdout == "mcp__acme__list_tickets\n", found
+    _, wrong, _ = _run(tool, "await tools.mcp__acme__list_tickets(servise='a')\n")
     assert wrong.status == "failed"
     assert "Type check failed" in (wrong.error or ""), wrong.error
     assert wrong.calls == []
     _, right, _ = _run(
         tool,
-        "result = await tools.mcp__1__acme__list_tickets(service='a')\n"
+        "result = await tools.mcp__acme__list_tickets(service='a')\n"
         "print(result['structuredContent']['tickets'][0])\n",
     )
     assert right.stdout == "{'id': 1, 'service': 'a'}\n", right
@@ -862,13 +903,13 @@ def test_an_mcp_tool_error_returns_its_call_result_and_other_failures_raise() ->
     tool = _make_tool(FakeMCPTool("get-ticket", failing, parameters))
     _, server, _ = _run(
         tool,
-        "r = await tools.mcp__1__acme__get_ticket(id='server')\n"
+        "r = await tools.mcp__acme__get_ticket(id='server')\n"
         "print(r['isError'], r['content'][0]['text'])\n",
     )
     assert server.status == "completed", server
     assert server.stdout == "True No such ticket.\n"
 
-    _, auth, _ = _run(tool, "await tools.mcp__1__acme__get_ticket(id='auth')\n")
+    _, auth, _ = _run(tool, "await tools.mcp__acme__get_ticket(id='auth')\n")
     assert auth.status == "failed"
     assert "No such ticket." in (auth.error or "")
 
@@ -879,11 +920,11 @@ def test_a_program_filters_all_tools_to_find_a_deferred_function() -> None:
         tool,
         "[match] = [t for t in ALL_TOOLS if 'tickets' in t['name']]\n"
         "print(match['name'], match['description'])\n"
-        "result = await tools.mcp__1__acme__list_tickets(service='a')\n"
+        "result = await tools.mcp__acme__list_tickets(service='a')\n"
         "print(result['structuredContent']['tickets'][0]['id'])\n",
     )
     assert found.status == "completed", found
-    assert found.stdout == ("mcp__1__acme__list_tickets MCP tool list-tickets.\n1\n")
+    assert found.stdout == ("mcp__acme__list_tickets MCP tool list-tickets.\n1\n")
 
 
 def test_non_citing_calls_do_not_reserve_citation_numbers() -> None:
@@ -891,7 +932,7 @@ def test_non_citing_calls_do_not_reserve_citation_numbers() -> None:
     _, details, _ = _run(
         tool,
         "import asyncio\n"
-        "t, s = await asyncio.gather(tools.mcp__1__acme__list_tickets(service='a'), "
+        "t, s = await asyncio.gather(tools.mcp__acme__list_tickets(service='a'), "
         "tools.web_search(queries=['x']))\n",
         ToolContext(next_citation_num=1),
     )

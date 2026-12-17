@@ -1,6 +1,5 @@
-"""Editing or rotating a key recomputes its permissions: group-less keys with
-a blank grant are repaired, and healthy keys keep the permissions they
-already had."""
+"""A key's permissions follow its groups: a group-less key holds the
+service-account chat scope, and a key in a group holds that group's grants."""
 
 from uuid import UUID
 
@@ -30,44 +29,9 @@ def _basic_group_id(db_session: Session) -> int:
 
 
 def _get_key_user(db_session: Session, user_id: UUID) -> User:
-    user = db_session.scalar(
-        select(User).where(User.id == user_id)  # ty: ignore[invalid-argument-type]
-    )
+    user = db_session.get(User, user_id)
     assert user is not None
     return user
-
-
-def _blank_permissions(db_session: Session, user_id: UUID) -> User:
-    user = _get_key_user(db_session, user_id)
-    user.effective_permissions = []
-    db_session.commit()
-    return user
-
-
-def test_update_repairs_legacy_limited_key(db_session: Session) -> None:
-    args = APIKeyArgs(name="legacy-limited-update")
-    descriptor = insert_api_key(db_session, args, user_id=None)
-    user = _blank_permissions(db_session, descriptor.user_id)
-
-    update_api_key(db_session, descriptor.api_key_id, args)
-
-    db_session.refresh(user)
-    assert user.effective_permissions == ["write:chat"]
-
-    remove_api_key(db_session, descriptor.api_key_id)
-
-
-def test_regenerate_repairs_legacy_limited_key(db_session: Session) -> None:
-    args = APIKeyArgs(name="legacy-limited-regen")
-    descriptor = insert_api_key(db_session, args, user_id=None)
-    user = _blank_permissions(db_session, descriptor.user_id)
-
-    regenerate_api_key(db_session, descriptor.api_key_id)
-
-    db_session.refresh(user)
-    assert user.effective_permissions == ["write:chat"]
-
-    remove_api_key(db_session, descriptor.api_key_id)
 
 
 def test_update_preserves_limited_key_permissions(db_session: Session) -> None:
@@ -99,7 +63,8 @@ def test_update_preserves_basic_key_permissions(db_session: Session) -> None:
     )
     user = _get_key_user(db_session, descriptor.user_id)
     perms_before = list(user.effective_permissions)
-    assert perms_before
+    assert "basic" in perms_before
+    assert "write:chat" not in perms_before
 
     update_api_key(
         db_session,

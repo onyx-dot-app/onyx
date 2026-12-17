@@ -1,5 +1,4 @@
-import type { ClusterNodeStatus } from "@/lib/service-status/types";
-
+import type { ClusterNodeStatus } from "@onyx-ai/shared/api";
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 

@@ -1,5 +1,4 @@
 import re
-from uuid import uuid4
 
 import httpx2
 import pytest
@@ -12,20 +11,10 @@ from tenacity import (
 )
 
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
-from onyx.llm.constants import LlmProviderNames
-from onyx.server.manage.llm.models import (
-    DefaultModel,
-    LLMProviderUpsertRequest,
-    ModelConfigurationUpsertRequest,
-)
 from onyx.tools.tool_implementations.code_mode.shapes import (
     OPENAI_CODE_MODE,
     CodeModeShape,
 )
-from tests.integration.common_utils.constants import API_SERVER_URL
-from tests.integration.common_utils.http_client import client
-from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
-from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
     Conversation,
     RecordedRequest,
@@ -38,8 +27,29 @@ from tests.integration.mock_services.mock_llm_server.models import (
 
 MOCK_LLM_MODEL_NAME = "mock-model"
 CLAUDE_MOCK_LLM_MODEL_NAME = "claude-sonnet-4-5-mock"
+MOCK_IMAGE_MODEL_NAME = "mock-image-model"
+MOCK_LLM_API_KEY = "sk-mock-llm-server"
 # Deep Research needs at least 50000.
 MOCK_LLM_MAX_INPUT_TOKENS = 200000
+
+_mock_llm_api_base: str | None = None
+
+
+def set_mock_llm_api_base(api_base: str | None) -> None:
+    """Register the script that an OpenAI-compatible provider with no
+    `api_base` uses. The integration conftest registers one that answers every
+    turn."""
+    global _mock_llm_api_base
+    _mock_llm_api_base = api_base
+
+
+def mock_llm_api_base() -> str:
+    if _mock_llm_api_base is None:
+        raise RuntimeError(
+            "The mock LLM server is not running. The integration conftest "
+            "starts it for each session."
+        )
+    return _mock_llm_api_base
 
 
 def requires_code_mode(enabled: bool) -> pytest.MarkDecorator:
@@ -51,12 +61,32 @@ def requires_code_mode(enabled: bool) -> pytest.MarkDecorator:
     )
 
 
+def program_call_result(request: RecordedRequest, call_id: str) -> str | None:
+    """The result of the call `call_id` in `request`: the tool result of that
+    id, or with code mode on, what a `tool_call_reply(print_results=True)`
+    program printed for it."""
+    if not CODE_MODE_ENABLED:
+        return request.tool_result(call_id)
+    prefix = f"{call_id} "
+    return next(
+        (
+            line.removeprefix(prefix)
+            for message in request.messages
+            if message.role == "tool"
+            for line in message.content.splitlines()
+            if line.startswith(prefix)
+        ),
+        None,
+    )
+
+
 def tool_call_reply(
     *calls: ToolCall,
     tool_choice: str | None = None,
     required: bool = True,
     conditions: RequestConditions | None = None,
     shape: CodeModeShape = OPENAI_CODE_MODE,
+    print_results: bool = False,
 ) -> Reply:
     """A reply that calls tools the way the server offers them: native tool
     calls, or with code mode on, one program of `shape`'s run tool that awaits
@@ -66,7 +96,9 @@ def tool_call_reply(
     program call takes the first call's id, so a later reply can wait for
     `has_results_for=[calls[0].id]` in both modes. `conditions` holds more
     checks; its offered tools add to the called ones, and `tool_choice`, when
-    set, replaces its tool choice."""
+    set, replaces its tool choice. With `print_results`, the program prints
+    one line per call: its id, then the result as JSON or the error, which
+    `program_call_result` reads; one failed call does not stop the others."""
     base = conditions or RequestConditions()
     if not CODE_MODE_ENABLED:
         return Reply(
@@ -79,11 +111,18 @@ def tool_call_reply(
             ),
             required=required,
         )
-    program = "\n".join(
+    awaited = [
         f"await tools.{re.sub(r'[^0-9A-Za-z_]', '_', call.name)}("
         + ", ".join(f"{name}={value!r}" for name, value in call.arguments.items())
         + ")"
         for call in calls
+    ]
+    program = "\n".join(
+        f"try:\n    print({call.id!r}, json.dumps({line}))\n"
+        f"except Exception as error:\n    print({call.id!r}, error)"
+        if print_results
+        else line
+        for call, line in zip(calls, awaited, strict=True)
     )
     return Reply(
         tool_calls=[
@@ -185,99 +224,3 @@ class MockLLMScript:
             self._client.delete(self._url)
         finally:
             self._client.close()
-
-
-class MockLLMManager:
-    """LLM providers that point at the mock LLM server."""
-
-    @staticmethod
-    def create(
-        api_base: str,
-        user_performing_action: DATestUser,
-        model_name: str = MOCK_LLM_MODEL_NAME,
-        make_default: bool = True,
-    ) -> DATestLLMProvider:
-        upsert_request = LLMProviderUpsertRequest(
-            name=f"mock-llm-{uuid4()}",
-            provider=LlmProviderNames.OPENAI_COMPATIBLE,
-            api_key="sk-mock-llm-server",
-            api_base=api_base,
-            api_version=None,
-            custom_config=None,
-            is_public=True,
-            groups=[],
-            personas=[],
-            model_configurations=[
-                ModelConfigurationUpsertRequest(
-                    name=model_name,
-                    is_enabled=True,
-                    max_input_tokens=MOCK_LLM_MAX_INPUT_TOKENS,
-                    display_name=model_name,
-                    supports_image_input=False,
-                )
-            ],
-            api_key_changed=True,
-        )
-        response = client.put(
-            f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
-            json=upsert_request.model_dump(),
-            headers=user_performing_action.headers,
-        )
-        response.raise_for_status()
-        data = response.json()
-        provider = DATestLLMProvider(
-            id=data["id"],
-            name=data["name"],
-            provider=data["provider"],
-            api_key=data["api_key"],
-            default_model_name=model_name,
-            is_public=data["is_public"],
-            is_auto_mode=data.get("is_auto_mode", False),
-            groups=data["groups"],
-            personas=data.get("personas", []),
-            api_base=data["api_base"],
-            api_version=data["api_version"],
-            model_configuration_ids=[
-                mc["id"]
-                for mc in data.get("model_configurations", [])
-                if mc.get("id") is not None
-            ],
-        )
-        if not make_default:
-            return provider
-        try:
-            _set_default(
-                DefaultModel(provider_id=provider.id, model_name=model_name),
-                user_performing_action,
-            )
-        except Exception:
-            LLMProviderManager.delete(
-                provider, user_performing_action=user_performing_action
-            )
-            raise
-        return provider
-
-    @staticmethod
-    def delete(
-        provider: DATestLLMProvider,
-        previous_default: DefaultModel | None,
-        user_performing_action: DATestUser,
-    ) -> None:
-        """Restore `previous_default`, then delete the provider. With no previous
-        default, the mock provider is the default, so the delete is forced."""
-        if previous_default is not None:
-            _set_default(previous_default, user_performing_action)
-        LLMProviderManager.delete(
-            provider,
-            user_performing_action=user_performing_action,
-            force=previous_default is None,
-        )
-
-
-def _set_default(default: DefaultModel, user_performing_action: DATestUser) -> None:
-    response = client.post(
-        f"{API_SERVER_URL}/admin/llm/default",
-        json=default.model_dump(),
-        headers=user_performing_action.headers,
-    )
-    response.raise_for_status()

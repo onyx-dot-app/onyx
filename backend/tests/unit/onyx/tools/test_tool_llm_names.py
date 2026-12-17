@@ -54,7 +54,7 @@ def test_openai_family_tool_names_avoid_openai_reserved_names() -> None:
         SEND_MESSAGE_TOOL_NAME,
         ListAgentsTool.name,
         InterruptAgentTool.name,
-        *([agents.wait_name] if agents.wait_name is not None else []),
+        agents.wait_name,
     }
     assert not names & OPENAI_RESERVED_FUNCTION_NAMES, (
         "An OpenAI-family tool name collides with an OpenAI-reserved function "

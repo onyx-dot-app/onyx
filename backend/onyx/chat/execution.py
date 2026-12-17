@@ -27,6 +27,7 @@ from onyx.cache.interface import CacheLockLostError
 from onyx.chat.agent import (
     ChatFeature,
     build_chat_agent,
+    chat_agent_types,
     chat_subagent_factory,
 )
 from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S
@@ -35,6 +36,7 @@ from onyx.chat.chat_processing_checker import (
     PROCESSING_REFRESH_INTERVAL_S,
     ChatTurnAdmission,
 )
+from onyx.chat.connections import ChatConnections
 from onyx.chat.emitter import Emitter
 from onyx.chat.errors import chat_error
 from onyx.chat.files import session_files_fit_in_prompt
@@ -50,7 +52,7 @@ from onyx.chat.models import (
 from onyx.chat.persistence import ChatResponsePersistence
 from onyx.chat.plugin_hook_events import run_turn_start_hooks
 from onyx.chat.presentation import ResponsePresenter, overall_stop
-from onyx.chat.prompt_utils import build_language_section
+from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent, restore_subagent
 from onyx.chat.run_store import (
     RETRYABLE_START_ERRORS,
@@ -64,27 +66,26 @@ from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
 from onyx.chat.tool_approvals import StorelessAutoApprovals
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
+    CODE_MODE_ENABLED,
     MAX_LLM_CYCLES,
-    SKIP_DEEP_RESEARCH_CLARIFICATION,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
 from onyx.db.chat_checkpoint import chat_has_checkpoint, resumable_parked_runs
-from onyx.db.chat_inputs import pause_chat_queue__no_commit
+from onyx.db.chat_inputs import has_unread_agent_result, pause_chat_queue__no_commit
 from onyx.db.chat_response import read_suspended_response_replay
 from onyx.db.chat_subagents import load_chat_branch
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    get_session_with_tenant,
+)
 from onyx.db.enums import record_mode_persists_content
 from onyx.db.models import User
-from onyx.deep_research.agent import DeepResearchFeature
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.models import ExtractedContextFiles
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
 from onyx.llm.factory import (
     get_auto_approval_client,
-    get_llm_token_counter,
     get_search_selection_llm,
 )
 from onyx.llm.interfaces import LLM
@@ -102,6 +103,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.server.settings.store import load_settings
+from onyx.skills.built_in import skills_for_tools
 from onyx.skills.hook_runtime import (
     active_plugin_hooks,
     plugin_servers,
@@ -126,9 +128,14 @@ from onyx.tools.tool_constructor import (
     FileReaderToolConfig,
     SearchToolConfig,
     construct_tools,
+    integration_chat_request,
+)
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    CONNECTOR_SHAPES,
+    ConnectorTurn,
 )
 from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
-from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserBackend,
@@ -153,7 +160,13 @@ from onyx.tools.tool_implementations.skills.skill_tools import (
     SkillsListTool,
     SkillsReadTool,
 )
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
+from onyx.tools.tool_implementations.widgets.widget_tools import (
+    ShowWidgetTool,
+    WidgetGuideTool,
+)
 from onyx.tracing.framework.create import ChatTraceMetadata, trace
+from onyx.tracing.framework.traces import Trace
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -340,6 +353,19 @@ def _name_new_chat_session(
         )
 
 
+def _chat_trace(setup: ChatTurnSetup) -> Trace:
+    return trace(
+        "chat",
+        trace_id=setup.trace_id,
+        root_trace_id=setup.root_trace_id,
+        group_id=str(setup.chat_session_id),
+        metadata=ChatTraceMetadata(
+            chat_session_id=str(setup.chat_session_id),
+            user_id=setup.user_identity.user_id,
+        ).model_dump(),
+    )
+
+
 class ChatTurnExecution:
     """Own chat response execution, Stop control, and delivery."""
 
@@ -429,15 +455,7 @@ class ChatTurnExecution:
                 self._stopped_models.add(packet.placement.model_index or 0)
 
     def run(self, *, startup_error: BaseException | None = None) -> None:
-        research = self.setup.is_deep_research
-        with trace(
-            "run_deep_research" if research else "chat",
-            group_id=str(self.setup.chat_session_id),
-            metadata=ChatTraceMetadata(
-                chat_session_id=str(self.setup.chat_session_id),
-                user_id=self.setup.user_identity.user_id,
-            ).model_dump(),
-        ):
+        with _chat_trace(self.setup):
             try:
                 self.delivery.events.start()
             except Exception as error:
@@ -752,23 +770,16 @@ class ChatTurnExecution:
                 and len(self.setup.responses) == 1
             )
 
-            def adopt_root(feature: ChatFeature | DeepResearchFeature) -> None:
+            def adopt_root(feature: ChatFeature) -> None:
                 """Adopt a new or restored root, once its run store is bound."""
                 if store is not None:
-                    store.add_gated_tools(feature.application_tools)
+                    store.add_tool_identities(callable_tools(feature.application_tools))
                 # Persistence saves only the calls of the tools the root offers.
                 persistence.tool_ids = {
                     tool.name: tool.id for tool in feature.application_tools
                 }
-                if isinstance(feature, DeepResearchFeature):
-                    if self.setup.research_tool_id is None:
-                        raise ValueError("Deep research tool configuration is missing")
-                    persistence.tool_ids[RESEARCH_AGENT_TOOL_NAME] = (
-                        self.setup.research_tool_id
-                    )
-                else:
-                    persistence.initial_citations = dict(feature.initial_citations)
-                    self._timezone = feature.timezone
+                persistence.initial_citations = dict(feature.initial_citations)
+                self._timezone = feature.timezone
 
             new_root = (
                 create_chat_agent(
@@ -784,16 +795,8 @@ class ChatTurnExecution:
             )
             if new_root is not None:
                 _, feature = new_root
-                tools = (
-                    feature.application_tools
-                    if isinstance(feature, DeepResearchFeature)
-                    else feature.configured_tools
-                )
-                attach_tool_hooks = (
-                    None
-                    if isinstance(feature, DeepResearchFeature)
-                    else feature.attach_tool_hooks
-                )
+                tools = feature.configured_tools
+                attach_tool_hooks = feature.attach_tool_hooks
                 on_root_drained = None
             else:
                 tools, sandbox, attach_tool_hooks = construct_chat_tools(
@@ -833,7 +836,6 @@ class ChatTurnExecution:
                         tenant_id=get_current_tenant_id(),
                         user_id=self.user.id,
                         chat_session_id=self.setup.chat_session_id,
-                        tools=tools,
                         auto_approval_llm=partial(
                             get_auto_approval_client,
                             additional_headers=self.setup.litellm_additional_headers,
@@ -1040,7 +1042,7 @@ def bind_run_store(
     root_response: RunStore | None,
     on_child_released: Callable[[], None] | None,
     on_root_drained: Callable[[], None] | None,
-    on_root_restored: Callable[[ChatFeature | DeepResearchFeature], None] | None = None,
+    on_root_restored: Callable[[ChatFeature], None] | None = None,
     on_root_parked: Callable[[Run], None] | None = None,
     attach_tool_hooks: ToolHookAttacher | None = None,
 ) -> tuple[ChatRunStore, AgentCoordinator]:
@@ -1049,6 +1051,7 @@ def bind_run_store(
     the question tool and the scheduled task tools when its saved step
     declared them; `on_root_restored` receives its feature."""
     tenant_id = get_current_tenant_id()
+    connections = _chat_connections(setup, user, response_id)
     branch = load_chat_branch(response_id)
     if branch.chat_session_id != setup.chat_session_id:
         raise ValueError("Response belongs to another chat session")
@@ -1068,6 +1071,7 @@ def bind_run_store(
             tools=tools,
             inject_memories=setup.use_memories,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         ),
         root_response=root_response,
         on_child_released=on_child_released,
@@ -1094,6 +1098,7 @@ def bind_run_store(
             restore_chat_agent,
             llm=llm,
             tools=tools,
+            chat_session_id=setup.chat_session_id,
             user_identity=setup.user_identity,
             use_memories=setup.use_memories,
             on_root_drained=on_root_drained,
@@ -1104,8 +1109,13 @@ def bind_run_store(
                 chat_session_id=setup.chat_session_id,
                 response_id=response_id,
             ),
+            has_unread_agent_result=partial(
+                _has_unread_agent_result, tenant_id, setup.chat_session_id
+            ),
             schedule_tools=_schedule_tools(setup, user),
+            chat_skills=setup.chat_skills,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
             subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
                 llm=llm,
@@ -1113,6 +1123,16 @@ def bind_run_store(
                 inject_memories=setup.use_memories,
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
+                connections=connections,
+            ),
+            agent_types=lambda depth: chat_agent_types(
+                setup=setup,
+                llm=llm,
+                tools=tools,
+                inject_memories=setup.use_memories,
+                depth=depth,
+                attach_tool_hooks=attach_tool_hooks,
+                connections=connections,
             ),
         ),
     )
@@ -1134,18 +1154,9 @@ def host_agent_work(
     thread until the agents it started release their leases.
     """
     # The trace makes hosted model calls count toward usage records and limits.
-    with trace(
-        "chat",
-        group_id=str(setup.chat_session_id),
-        metadata=ChatTraceMetadata(
-            chat_session_id=str(setup.chat_session_id),
-            user_id=setup.user_identity.user_id,
-        ).model_dump(),
-    ):
+    with _chat_trace(setup):
         try:
             response = setup.responses[0]
-            if setup.is_deep_research:
-                raise ValueError("Agent work requires a chat agent")
             # The host restores only child agents, so no root ends the
             # sandbox turn.
             tools, _, attach_tool_hooks = construct_chat_tools(
@@ -1189,6 +1200,38 @@ def host_agent_work(
                 logger.exception("Agent host control failed; will retry")
 
 
+def _custom_tool_config(setup: ChatTurnSetup) -> CustomToolConfig:
+    return CustomToolConfig(
+        chat_session_id=setup.chat_session_id,
+        message_id=setup.user_message_id,
+        session_files=setup.session_files,
+        additional_headers=setup.custom_tool_additional_headers,
+        mcp_headers=setup.mcp_headers,
+        argument_headers=setup.argument_headers,
+    )
+
+
+def _chat_connections(
+    setup: ChatTurnSetup, user: User, response_id: int
+) -> ChatConnections | None:
+    """What the turn's agents read the chat's Connect answers and load the
+    connected integrations with; None for a turn with no connect cards."""
+    if not setup.connector_tools:
+        return None
+    return ChatConnections(
+        setup.chat_session_id,
+        response_id,
+        user,
+        partial(
+            integration_chat_request,
+            configuration=setup.tool_configuration,
+            custom_tool_config=_custom_tool_config(setup),
+            tool_options=setup.new_msg_req.tool_options,
+            approval_mode=setup.approval_mode,
+        ),
+    )
+
+
 def construct_chat_tools(
     setup: ChatTurnSetup,
     user: User,
@@ -1212,6 +1255,7 @@ def construct_chat_tools(
             user=user,
             llm=llm,
             enable_memory_tool=setup.enable_memory_tool,
+            read_memories=setup.use_memories,
             selection_llm_factory=partial(
                 get_search_selection_llm,
                 fallback=llm,
@@ -1231,14 +1275,7 @@ def construct_chat_tools(
                 or (setup.persona_id == DEFAULT_PERSONA_ID and source_types is None),
                 auto_detect_filters=auto_detect_search_filters,
             ),
-            custom_tool_config=CustomToolConfig(
-                chat_session_id=setup.chat_session_id,
-                message_id=setup.user_message_id,
-                session_files=setup.session_files,
-                additional_headers=setup.custom_tool_additional_headers,
-                mcp_headers=setup.mcp_headers,
-                argument_headers=setup.argument_headers,
-            ),
+            custom_tool_config=_custom_tool_config(setup),
             file_reader_tool_config=FileReaderToolConfig(
                 user_file_ids=setup.available_files.user_file_ids,
                 chat_file_ids=setup.available_files.chat_file_ids,
@@ -1248,30 +1285,56 @@ def construct_chat_tools(
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
         )
-        # A user's own setting offers chat search, whatever the agent's tool
-        # selection and the memory settings.
+        # The agent searches the apps that this chat does not load, and
+        # offers them on a connect card.
+        if setup.connector_tools:
+            turn_directory = ConnectorTurn(user, setup.chat_session_id)
+            tools += [
+                connector_tool(turn_directory)
+                for connector_tool in CONNECTOR_SHAPES[llm.config.tool_family].tools
+            ]
+        # A user's own setting offers the past-chat tools, whatever the
+        # agent's tool selection and the memory settings.
         if setup.search_past_chats and not user.is_anonymous:
-            tools.append(
-                SearchChatsTool(user.id, setup.chat_session_id, llm.config.tool_family)
-            )
+            tools += [
+                tool(
+                    user.id,
+                    setup.chat_session_id,
+                    setup.responses[response_index].message_id,
+                    setup.new_msg_req.timezone,
+                )
+                for tool in PAST_CHAT_TOOLS[llm.config.tool_family]
+            ]
         # The prompt lists the chat's files inside its budget; above it, this
         # tool does.
         if not session_files_fit_in_prompt(setup.session_files):
             tools.append(ListFilesTool(setup.chat_session_id, setup.session_files))
+        # An Onyx chat session shows visuals, whatever the agent's tool
+        # selection.
+        if setup.renders_rich_answers:
+            widget_shape = WIDGET_SHAPES[llm.config.tool_family]
+            tools += [WidgetGuideTool(widget_shape), ShowWidgetTool(widget_shape)]
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
-        # user's current skills.
-        if setup.has_chat_skills:
+        # user's current skills. In code mode every signed-in user's chat has
+        # them, so a first skill does not change the functions that the run
+        # tool lists. An anonymous user never has skills. A built-in that
+        # requires a tool, such as plugin-management, comes with that tool.
+        tool_names = frozenset(tool.name for tool in tools)
+        run_has_skills = bool(skills_for_tools(setup.chat_skills, tool_names))
+        if run_has_skills or (CODE_MODE_ENABLED and not user.is_anonymous):
             tools += [
                 SkillsListTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
+                    tool_names=tool_names,
                 ),
                 SkillsReadTool(
                     user,
                     SKILL_READ_SHAPES[llm.config.tool_family],
                     with_sandbox=setup.sandbox_tools,
+                    tool_names=tool_names,
                 ),
             ]
         # The user's own turn can create and change the user's skills, in the
@@ -1313,7 +1376,7 @@ def construct_chat_tools(
             for tool in sandbox_tools:
                 tool.approval = None
         tools += sandbox_tools
-        if setup.has_chat_skills and turn is not None:
+        if run_has_skills and turn is not None:
             tools.append(LoadSkillTool(turn))
         attach = _plugin_hook_attacher(user, turn, setup.argument_headers)
         if attach is not None:
@@ -1322,7 +1385,7 @@ def construct_chat_tools(
 
 
 def _check_before_root_start(
-    feature: ChatFeature | DeepResearchFeature, cancellation: CancellationSignal
+    feature: ChatFeature, cancellation: CancellationSignal
 ) -> None:
     """Raise when the turn was stopped before its new root starts. That agent
     does not start, so its drain does not end the sandbox turn that the
@@ -1330,7 +1393,7 @@ def _check_before_root_start(
     try:
         cancellation.check()
     except BaseException:
-        if isinstance(feature, ChatFeature) and feature.sandbox_turn is not None:
+        if feature.sandbox_turn is not None:
             feature.sandbox_turn.end()
         raise
 
@@ -1371,8 +1434,13 @@ def _attach_plugin_hooks(
             continue
         tool.plugin_hooks_attached = True
         action = tool.integration_action
-        integration_action = (action.integration_id, action.action) if action else None
-        names = claude_tool_names(tool.name, integration_action, servers.names)
+        # A hook names an MCP tool by its server and its name there.
+        integration_action = (
+            (action.integration_id, action.mcp_server_id, action.key)
+            if action
+            else None
+        )
+        names = claude_tool_names(tool.name, integration_action, servers)
         tool.argument_overrides = preset_argument_overrides(
             tool_presets(turn_hooks.hooks, names, integration_action, servers),
             argument_headers,
@@ -1393,7 +1461,7 @@ def _attach_plugin_hooks(
 
 def _schedule_tools(
     setup: ChatTurnSetup, user: User
-) -> Callable[[int, ScheduleShape, str], list[Tool]]:
+) -> Callable[[ScheduleShape, str], list[Tool]]:
     """Builds the scheduled task tools of the user's root agent in a root
     response. The tools whose calls can ask always ask, so only a turn with a
     person to ask gets them."""
@@ -1404,6 +1472,13 @@ def _schedule_tools(
     )
 
 
+def _has_unread_agent_result(
+    tenant_id: str, chat_session_id: UUID, response_id: int
+) -> bool:
+    with get_session_with_tenant(tenant_id=tenant_id) as session:
+        return has_unread_agent_result(session, chat_session_id, response_id)
+
+
 def create_chat_agent(
     setup: ChatTurnSetup,
     user: User,
@@ -1412,7 +1487,7 @@ def create_chat_agent(
     auto_detect_search_filters: bool,
     *,
     with_subagents: bool,
-) -> tuple[Agent, ChatFeature | DeepResearchFeature]:
+) -> tuple[Agent, ChatFeature]:
     """The root agent of a new response, and its feature."""
     tools, turn, attach_tool_hooks = construct_chat_tools(
         setup, user, response_index, cancellation, auto_detect_search_filters
@@ -1431,40 +1506,6 @@ def create_chat_agent(
 
     agent_id = str(setup.chat_session_id)
 
-    if setup.is_deep_research:
-        feature = DeepResearchFeature(
-            allowed_tools=tools,
-            additional_context=setup.additional_context,
-            context_files=ExtractedContextFiles(
-                file_texts=[],
-                image_files=setup.extracted_context_files.image_files,
-                use_as_search_filter=False,
-                total_token_count=sum(
-                    image.token_count
-                    for image in setup.extracted_context_files.image_files
-                ),
-                file_metadata=[],
-                uncapped_token_count=None,
-            ),
-            llm=llm,
-            token_counter=get_llm_token_counter(llm),
-            user_identity=setup.user_identity,
-            language_section=build_language_section(
-                setup.user_memory_context.user_info.language
-            ),
-            reasoning_effort=setup.reasoning_effort,
-            all_injected_file_metadata=setup.all_injected_file_metadata,
-            skip_clarification=SKIP_DEEP_RESEARCH_CLARIFICATION
-            or setup.skip_clarification,
-        )
-        return (
-            feature.agent(
-                AgentState(messages=list(setup.messages), checkpoint=setup.checkpoint),
-                agent_id=agent_id,
-                previous_run_id=setup.previous_run_id,
-            ),
-            feature,
-        )
     return build_chat_agent(
         AgentState(messages=list(setup.messages), checkpoint=setup.checkpoint),
         agent_id,
@@ -1484,11 +1525,16 @@ def create_chat_agent(
         )
         if setup.question_tool
         else None,
-        schedule_tools=partial(
-            _schedule_tools(setup, user), setup.responses[response_index].message_id
-        )
-        if setup.schedule_tools
-        else None,
+        schedule_tools=_schedule_tools(setup, user) if setup.schedule_tools else None,
         preferred_tool=preferred_tool,
         attach_tool_hooks=attach_tool_hooks,
+        connections=_chat_connections(
+            setup, user, setup.responses[response_index].message_id
+        ),
+        has_unread_agent_result=partial(
+            _has_unread_agent_result,
+            get_current_tenant_id(),
+            setup.chat_session_id,
+            setup.responses[response_index].message_id,
+        ),
     )

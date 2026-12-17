@@ -64,14 +64,14 @@ func Deadline(req models.ToolApprovalRequestEvent) string {
 	return ""
 }
 
-// AgentRequest names the background agent that asks to run the tool, as the
-// web card does. It is empty for the chat's own agent.
-func AgentRequest(req models.ToolApprovalRequestEvent) string {
-	agent := truncate(sanitize.Line(req.AgentName), maxKeyRunes)
+// AgentRequest names the background agent that asks, and what it wants, as
+// the web card does. It is empty for the chat's own agent.
+func AgentRequest(agentName, wants string) string {
+	agent := truncate(sanitize.Line(agentName), maxKeyRunes)
 	if agent == "" {
 		return ""
 	}
-	return agent + " wants to run " + Title(req)
+	return agent + " wants " + wants
 }
 
 // Arguments returns one "key: value" line per argument, sorted by key.

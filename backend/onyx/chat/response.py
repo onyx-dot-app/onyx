@@ -14,9 +14,9 @@ from onyx.agents.models import (
     ToolExecutionRecord,
 )
 from onyx.chat.models import ChatMessageMetadata, MessageRendering, ResponseRecord
+from onyx.chat.research_models import ResearchConfiguration
 from onyx.chat.tool_results import restored_result_details, saved_result_details
 from onyx.context.search.models import SearchDoc
-from onyx.deep_research.models import ResearchConfiguration
 from onyx.llm.models import (
     AssistantMessage,
     Message,
@@ -114,19 +114,23 @@ def restore_response_sources(
     documents: Mapping[str, SearchDoc],
     presentation: Mapping[str, MessageRendering],
 ) -> None:
-    """Attach sources to an owned history list without changing its borrowed messages."""
+    """Attach sources and chat context changes (chat/context_snapshot.py) to
+    an owned history list without changing its borrowed messages."""
     for index, message in enumerate(messages):
         if isinstance(message, AssistantMessage):
-            rendering = presentation.get(message.id) if message.id is not None else None
-            if rendering is not None and rendering.citation_documents:
+            rendering = (
+                presentation.get(message.id) if message.id is not None else None
+            ) or MessageRendering()
+            sources = {
+                number: documents[document_id]
+                for number, document_id in rendering.citation_documents.items()
+                if document_id in documents
+            }
+            if sources or rendering.context is not None:
                 messages[index] = message.model_copy(
                     update={
                         "metadata": ChatMessageMetadata(
-                            sources={
-                                number: documents[document_id]
-                                for number, document_id in rendering.citation_documents.items()
-                                if document_id in documents
-                            }
+                            sources=sources, context=rendering.context
                         )
                     }
                 )

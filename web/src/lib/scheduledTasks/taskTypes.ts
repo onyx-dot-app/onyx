@@ -1,9 +1,13 @@
-import type { ExternalAppType } from "@/lib/integrations/registry";
+import type {
+  AdvancedPayload,
+  ActionSettings,
+  TaskActionView,
+} from "@onyx-ai/shared/api";
 import type {
   ConnectionState,
   IntegrationKind,
   LinkValue,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 /**
  * Shared types for the Scheduled Tasks feature.
@@ -38,10 +42,6 @@ export interface IntervalPayload {
 export interface DailyWeeklyPayload {
   time_of_day: string; // "HH:MM"
   weekdays: number[];
-}
-
-export interface AdvancedPayload {
-  cron: string;
 }
 
 export type EditorPayload =
@@ -104,7 +104,6 @@ export interface ScheduledTaskListItem {
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   last_run: ScheduledRunSummary | null;
-  integration_problems: TaskIntegrationProblem[];
   unviewed_run_count: number;
   created_at: string;
   updated_at: string;
@@ -161,14 +160,7 @@ export interface ScheduledTaskListResponse {
   items: ScheduledTaskListItem[];
 }
 
-export interface UnviewedTaskCountResponse {
-  count: number;
-}
-
-export interface TaskActionSettings {
-  default: LinkValue;
-  actions: Record<string, LinkValue>;
-}
+export type TaskActionSettings = Pick<ActionSettings, "default" | "actions">;
 
 /** An integration the task uses, with its action settings. */
 export interface TaskIntegrationLink {
@@ -176,16 +168,7 @@ export interface TaskIntegrationLink {
   action_settings: TaskActionSettings;
 }
 
-export interface TaskActionView {
-  key: string;
-  display_name: string;
-  description: string | null;
-  /** Null: the integration does not say. */
-  read_only: boolean | null;
-  integration_policy: PolicyValue;
-  /** A task Allow keeps the integration policy. */
-  locked: boolean;
-}
+export type { TaskActionView };
 
 /** An integration a task can use; mirrors ``TaskIntegrationView`` in the
  * backend. */
@@ -193,7 +176,6 @@ export interface TaskIntegrationView {
   id: number;
   name: string;
   kind: IntegrationKind;
-  app_type: ExternalAppType | null;
   status: {
     state: ConnectionState;
     reason: string | null;

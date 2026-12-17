@@ -58,18 +58,19 @@ spec:
               {{{{ printf "--loglevel=%s" . | quote }}}},
               {{{{- end }}}}
               "--hostname={worker}@%n",
-{queue_args}            ]
+{queue_args}              "--without-gossip",
+            ]
 """
 
 
 _SUPERVISORD = """\
 [program:celery_worker_primary]
-command=celery -A onyx.background.celery.versioned_apps.primary worker
+command=celery -A onyx.background.celery.versioned_apps.primary worker --without-gossip
     --hostname=primary@%%n
 stdout_logfile=/var/log/celery_worker_primary.log
 
 [program:celery_worker_light]
-command=celery -A onyx.background.celery.versioned_apps.light worker
+command=celery -A onyx.background.celery.versioned_apps.light worker --without-gossip
     --hostname=light@%%n
 stdout_logfile=/var/log/celery_worker_light.log
 
@@ -294,7 +295,7 @@ spec:
     spec:
       containers:
         - name: celery-worker-light
-          command: ["celery", "-A", "onyx.background.celery.versioned_apps.light", "worker", "-Q", "vespa_metadata_sync,connector_deletion"]
+          command: ["celery", "-A", "onyx.background.celery.versioned_apps.light", "worker", "--without-gossip", "-Q", "vespa_metadata_sync,connector_deletion"]
         - name: sidecar
           command: ["tool", "-Q", "other"]
 """
@@ -315,6 +316,7 @@ cmd_worker_docprocessing = [
     "onyx.background.celery.versioned_apps.docprocessing",
     "worker",
     "--queues=docprocessing,port",
+    "--without-gossip",
 ]
 """
     files = _files() | {
@@ -328,6 +330,31 @@ cmd_worker_docprocessing = [
         "backend/scripts/dev_run_background_jobs.py:6: the docprocessing worker "
         "command passes --queues. Remove it; the worker reads its queues from "
         "CELERY_WORKER_QUEUES.",
+    ]
+
+
+def test_a_worker_command_with_gossip_on_fails() -> None:
+    template = _template("light", "vespa_metadata_sync,connector_deletion").replace(
+        '              "--without-gossip",\n', ""
+    )
+    supervisord = _SUPERVISORD.replace(
+        "versioned_apps.primary worker --without-gossip",
+        "versioned_apps.primary worker",
+    )
+    files = _files() | {
+        f"{HELM_TEMPLATES_DIR}/celery-worker-light.yaml": template,
+        "backend/supervisord.conf": supervisord,
+    }
+
+    assert _messages(check(files)) == [
+        f"{HELM_TEMPLATES_DIR}/celery-worker-light.yaml:10: the light worker command "
+        "does not pass --without-gossip. With gossip on, a busy worker's event loop "
+        "can stop reading other workers' heartbeats and fail its liveness probe. "
+        "Add --without-gossip.",
+        "backend/supervisord.conf:2: the primary worker command does not pass "
+        "--without-gossip. With gossip on, a busy worker's event loop can stop "
+        "reading other workers' heartbeats and fail its liveness probe. Add "
+        "--without-gossip.",
     ]
 
 

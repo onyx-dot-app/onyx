@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import Select, and_, delete, desc, false, func, or_, select, update
-from sqlalchemy.orm import Session, aliased, joinedload, selectinload
+from sqlalchemy.orm import Session, aliased, contains_eager, joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.auth.permissions import get_effective_permissions, has_permission
@@ -42,6 +42,7 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.scoped_permissions import scoped_group_ids_subquery
 from onyx.db.usage import (
     UsageLimitExceededError,
@@ -478,7 +479,7 @@ def get_cc_pairs_using_credential(
     stmt = (
         select(ConnectorCredentialPair)
         .join(Connector, Connector.id == ConnectorCredentialPair.connector_id)
-        .options(selectinload(ConnectorCredentialPair.connector))
+        .options(contains_eager(ConnectorCredentialPair.connector))
         .where(
             ConnectorCredentialPair.credential_id == credential_id,
             ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
@@ -499,7 +500,7 @@ def get_manageable_cc_pairs_for_credentials(
     stmt = (
         select(ConnectorCredentialPair)
         .distinct()
-        .options(selectinload(ConnectorCredentialPair.connector))
+        .options(joinedload(ConnectorCredentialPair.connector, innerjoin=True))
         .where(ConnectorCredentialPair.credential_id.in_(credential_ids))
     )
     stmt = _add_user_filters(stmt, user, CCPairAccessLevel.OPERATE)
@@ -535,18 +536,24 @@ def get_connector_credential_pairs_for_user(
         )
     stmt = select(ConnectorCredentialPair).distinct()
     if eager_load_creator:
-        stmt = stmt.options(selectinload(ConnectorCredentialPair.creator))
+        stmt = stmt.options(
+            selectinload(ConnectorCredentialPair.creator).options(
+                *SKIP_USER_PERMISSIONS
+            )
+        )
 
     if eager_load_connector:
-        connector_load = selectinload(ConnectorCredentialPair.connector)
+        connector_load = joinedload(ConnectorCredentialPair.connector, innerjoin=True)
         if defer_connector_config:
             connector_load = connector_load.defer(Connector.connector_specific_config)
         stmt = stmt.options(connector_load)
 
     if eager_load_credential:
-        load_opts = selectinload(ConnectorCredentialPair.credential)
+        load_opts = joinedload(ConnectorCredentialPair.credential, innerjoin=True)
         if eager_load_user:
-            load_opts = load_opts.joinedload(Credential.user)
+            load_opts = load_opts.joinedload(Credential.user).options(
+                *SKIP_USER_PERMISSIONS
+            )
         stmt = stmt.options(load_opts)
 
     stmt = _add_user_filters(stmt, user, access_level)
@@ -609,7 +616,9 @@ def get_connector_credential_pairs(
     if ids:
         stmt = stmt.where(ConnectorCredentialPair.id.in_(ids))
     if eager_load_connector:
-        stmt = stmt.options(selectinload(ConnectorCredentialPair.connector))
+        stmt = stmt.options(
+            joinedload(ConnectorCredentialPair.connector, innerjoin=True)
+        )
 
     return list(db_session.scalars(stmt).all())
 
@@ -863,7 +872,7 @@ def get_cc_pairs_in_repeated_error_state(
         db_session.scalars(
             select(ConnectorCredentialPair)
             .where(ConnectorCredentialPair.in_repeated_error_state.is_(True))
-            .options(selectinload(ConnectorCredentialPair.connector))
+            .options(joinedload(ConnectorCredentialPair.connector, innerjoin=True))
         ).all()
     )
 

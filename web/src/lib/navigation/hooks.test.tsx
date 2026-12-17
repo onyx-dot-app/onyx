@@ -33,13 +33,13 @@ test.each(["/app/customize", "/app/customize/skills/7"])(
   }
 );
 
-test.each(["/app/scheduled-tasks", "/app/scheduled-tasks/task-1/edit"])(
+test.each(["/app/automations", "/app/automations/task-1/edit"])(
   "recognizes %s as Scheduled Tasks",
   (pathname) => {
     mockPathname = pathname;
     const { result } = renderHook(() => useAppPosition());
     expect(result.current.isNewSession()).toBe(false);
-    expect(result.current.href()).toBe("/app/scheduled-tasks");
+    expect(result.current.href()).toBe("/app/automations");
   }
 );
 
@@ -49,6 +49,14 @@ test("keeps conversation routing separate from Customize", () => {
   expect(result.current.isCustomize()).toBe(false);
   expect(result.current.chat()).toBe("existing-chat");
   expect(result.current.href()).toBe("/app?chatId=existing-chat");
+});
+
+test("a shared chat is its own position, not the user's chat", () => {
+  mockParams = new URLSearchParams("sharedChatId=someone-elses");
+  const { result } = renderHook(() => useAppPosition());
+  expect(result.current.isSharedChat()).toBe(true);
+  expect(result.current.chat()).toBeNull();
+  expect(result.current.href()).toBe("/app?sharedChatId=someone-elses");
 });
 
 describe("going to a new session while a sent chat's URL is not rendered yet", () => {

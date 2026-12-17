@@ -69,6 +69,14 @@ interface MessageCardBaseProps {
    */
   contentPadding?: 0 | 0.5 | 1 | 2;
 
+  /**
+   * Centers the title and `rightChildren` on the row, as `ContentAction`'s
+   * `center` does, e.g. for a one-line card with a button at its end.
+   *
+   * @default false
+   */
+  center?: boolean;
+
   rounding?: Rounding;
 
   /**
@@ -189,6 +197,7 @@ function MessageCard({
   outerPadding = 2,
   innerPadding = 2,
   contentPadding = 0,
+  center = false,
   shadow = "none",
   bottomChildren,
   rightChildren,
@@ -246,6 +255,7 @@ function MessageCard({
               titleMaxLines={titleMaxLines}
               rightChildren={right}
               padding={contentPadding}
+              center={center}
             />
           </div>
 

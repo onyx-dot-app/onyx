@@ -1,11 +1,9 @@
-import { approvalStoppedCall } from "@/lib/chat/toolApprovals";
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { isSpawnPacket } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/fetchStateUtils";
 import {
   CodeModeProgram,
   NestedCall,
-  failedProgramDelta,
   isGroupEndPacket,
   packetsByCall,
 } from "@/lib/timeline/chat/packetHelpers";
@@ -99,8 +97,6 @@ function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
       return true;
     case PacketType.PYTHON_TOOL_DELTA:
       return !!obj.stderr || isFailedExitCode(obj.exit_code);
-    case PacketType.CODE_MODE_DELTA:
-      return failedProgramDelta(packet) !== null;
     case PacketType.EXEC_END:
       return didExecFail(obj, interrupted);
     case PacketType.APPLY_PATCH_END:
@@ -157,27 +153,13 @@ function sendsInterrupt(packets: Packet[]): boolean {
   );
 }
 
-/** The error that a call whose approval stopped it ends with. The call did
- *  not run, so it did not fail; its title says how its approval ended. */
-function isNotRunError(packet: Packet): boolean {
-  return (
-    packet.obj.type === PacketType.ERROR ||
-    packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
-  );
-}
-
 function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
   const interrupted = sendsInterrupt(packets);
   const calls = packetsByCall(packets);
   if (calls.length === 0) return "streaming";
-  const failed = calls.every((call) => {
-    const notRun = approvalStoppedCall(call);
-    return call.some(
-      (packet) =>
-        isFailurePacket(packet, interrupted) &&
-        !(notRun && isNotRunError(packet))
-    );
-  });
+  const failed = calls.every((call) =>
+    call.some((packet) => isFailurePacket(packet, interrupted))
+  );
   // A page fetch that ended without opening any of its URLs failed too.
   if (failed || constructCurrentFetchState(packets).failed) return "error";
   return calls.every((call) => call.some(isGroupEndPacket))
@@ -272,11 +254,41 @@ function callStep(
   return step;
 }
 
+function requestKey(packet: Packet): string | null {
+  switch (packet.obj.type) {
+    case PacketType.TOOL_APPROVAL_REQUEST:
+    case PacketType.TOOL_APPROVAL_RESOLVED:
+      return `${packet.obj.type}:${packet.obj.approval_id}`;
+    case PacketType.TOOL_QUESTION_REQUEST:
+    case PacketType.TOOL_QUESTION_RESOLVED:
+      return `${packet.obj.type}:${packet.obj.question_request_id}`;
+    default:
+      return null;
+  }
+}
+
+/** `call`, with the approval and question packets of `earlier` that it
+ *  lacks first. They take the placement of `call`'s report, so the step
+ *  reads them as packets of the same call. */
+function withRequestPackets(call: NestedCall, earlier: NestedCall): NestedCall {
+  const [first] = call.packets;
+  if (first === undefined) return call;
+  const has = new Set(call.packets.map(requestKey));
+  const missing = earlier.packets
+    .filter((packet) => {
+      const key = requestKey(packet);
+      return key !== null && !has.has(key);
+    })
+    .map((packet) => ({ ...packet, placement: first.placement }));
+  return missing.length === 0
+    ? call
+    : { ...call, packets: [...missing, ...call.packets] };
+}
+
 /**
  * Shows code mode as the tool calls it makes. Each nested call of a program
- * becomes its own step, as a direct call would; the program itself has no
- * step, except one that failed before its cell made a call. A call is its
- * cell and sub_turn_index, as CodeModeRenderer in
+ * becomes its own step, as a direct call would. The program itself has no
+ * step. A call is its cell and sub_turn_index, as CodeModeRenderer in
  * backend/onyx/chat/renderer.py states: a later report replaces an earlier one
  * in place. A report of a running call
  * can hold only its start, so it replaces only a report with no more packets;
@@ -284,40 +296,6 @@ function callStep(
  * stream order; direct steps of one turn keep a shared index, so parallel
  * calls stay grouped.
  */
-function isApprovalPacket(packet: Packet): boolean {
-  return (
-    packet.obj.type === PacketType.TOOL_APPROVAL_REQUEST ||
-    packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
-  );
-}
-
-/** `call`, with the approval packets of `earlier` that it lacks first. They
- *  take the placement of `call`'s report, so the step reads them as packets
- *  of the same call. */
-function withApprovalPackets(
-  call: NestedCall,
-  earlier: NestedCall
-): NestedCall {
-  const [first] = call.packets;
-  if (first === undefined) return call;
-  const has = new Set(
-    call.packets.filter(isApprovalPacket).map((packet) => packetKey(packet))
-  );
-  const missing = earlier.packets
-    .filter((packet) => isApprovalPacket(packet) && !has.has(packetKey(packet)))
-    .map((packet) => ({ ...packet, placement: first.placement }));
-  return missing.length === 0
-    ? call
-    : { ...call, packets: [...missing, ...call.packets] };
-}
-
-function packetKey(packet: Packet): string {
-  return packet.obj.type === PacketType.TOOL_APPROVAL_REQUEST ||
-    packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
-    ? `${packet.obj.type}:${packet.obj.approval_id}`
-    : packet.obj.type;
-}
-
 export function expandCodeModeSteps(
   steps: TransformedStep[]
 ): CodeModeTimeline {
@@ -332,7 +310,6 @@ export function expandCodeModeSteps(
   // The key of each cell's first step; the keys of its calls derive from it.
   const cellKeys = new Map<number, string>();
   const runningCells = new Set<string>();
-  const cellsWithCalls = new Set<string>();
   let nextTurn = 0;
 
   for (const step of steps) {
@@ -357,13 +334,6 @@ export function expandCodeModeSteps(
       runningCells.delete(cellKey);
     }
 
-    if (step.nestedCalls.length > 0) cellsWithCalls.add(cellKey);
-    // Without a call, nothing else shows that the program failed.
-    if (program.failed && !cellsWithCalls.has(cellKey)) {
-      const turn = nextTurn++;
-      out.push(turn === step.turnIndex ? step : { ...step, turnIndex: turn });
-    }
-
     for (const call of step.nestedCalls) {
       const key = `${cellKey}-${call.subTurnIndex}`;
       const slot = slotByKey.get(key);
@@ -382,7 +352,7 @@ export function expandCodeModeSteps(
       ) {
         // A later report of the call keeps the call's approval packets,
         // which can arrive on the card of an earlier report.
-        const reported = withApprovalPackets(call, slot.call);
+        const reported = withRequestPackets(call, slot.call);
         slot.call = reported;
         out[slot.index] = callStep(
           reported,

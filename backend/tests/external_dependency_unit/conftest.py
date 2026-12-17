@@ -2,6 +2,7 @@ import hashlib
 import logging
 import math
 import re
+import time
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from typing import Protocol
@@ -10,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import create_engine, delete, event, or_, select, update
+from sqlalchemy import create_engine, delete, event, or_, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
@@ -33,6 +34,7 @@ from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
     ChatSession,
+    Integration,
     MCPServer,
     MCPServer__UserGroup,
     Persona,
@@ -294,6 +296,24 @@ def create_test_user(
     return user
 
 
+def wait_for_lock_waiter(
+    observer: Session, holder_pid: int | None = None, timeout: float = 10.0
+) -> None:
+    """Returns once another backend waits on a lock that the backend `holder_pid`
+    holds; by default the observer's own backend. pg_locks is readable without
+    privileges, unlike other sessions' pg_stat_activity rows."""
+    deadline = time.monotonic() + timeout
+    while not observer.scalar(
+        text(
+            "SELECT count(*) FROM pg_locks WHERE NOT granted "
+            "AND COALESCE(:holder, pg_backend_pid()) = ANY(pg_blocking_pids(pid))"
+        ),
+        {"holder": holder_pid},
+    ):
+        assert time.monotonic() < deadline, "no session waited on the held lock"
+        time.sleep(0.05)  # test-flakes: allow Postgres has no lock-wait notification
+
+
 def create_processing_user_file(db_session: Session, user_id: UUID) -> UserFile:
     """Insert a UserFile in PROCESSING status and return it."""
     uf = UserFile(
@@ -379,7 +399,15 @@ def delete_test_users_and_owned_rows(
             MCPServer__UserGroup.mcp_server_id.in_(server_ids)
         )
     )
+    server_integration_ids = list(
+        db_session.scalars(
+            select(MCPServer.integration_id).where(MCPServer.owner.in_(emails))
+        )
+    )
     db_session.execute(delete(MCPServer).where(MCPServer.owner.in_(emails)))
+    db_session.execute(
+        delete(Integration).where(Integration.id.in_(server_integration_ids))
+    )
     db_session.execute(delete(Tool).where(Tool.user_id.in_(user_ids)))
     project_ids = select(UserProject.id).where(UserProject.user_id.in_(user_ids))
     file_ids = select(UserFile.id).where(UserFile.user_id.in_(user_ids))

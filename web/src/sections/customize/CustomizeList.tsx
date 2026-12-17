@@ -41,6 +41,7 @@ import {
 } from "@/sections/customize/useListCrumb";
 import { usePanel } from "@/lib/customize/hooks";
 import {
+  CATALOG_PAGE_SIZE,
   SECTION_PREVIEW,
   isInstalled,
   type CatalogFilter,
@@ -50,6 +51,7 @@ import {
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import PagedList from "@/sections/customize/PagedList";
 
 /** The search of a tab's list, kept in `?q=` so a link opens it and the
  * list crumb returns to it. It also records the list's query for the crumb
@@ -107,20 +109,18 @@ export function useCatalogQuery(
 }
 
 /** The Required badge of a card or a detail page's header. */
-export function useRequiredBadge(
-  state: InstallState | undefined
-): BadgeProps | undefined {
+export function useRequiredBadge(required: boolean): BadgeProps | undefined {
   const t = useTranslations("customize.catalog.state");
-  return state === "required" || state === "requiredSignIn"
-    ? { title: t("required"), color: "info" }
-    : undefined;
+  return required ? { title: t("required"), color: "info" } : undefined;
 }
 
 interface InstallControlProps {
   state: InstallState;
+  /** The status beside the control, from `useSkillStatusBadge`: Required,
+   * or Has errors. */
+  status?: BadgeProps;
   /** The item's name, for the controls' accessible names. */
   name: string;
-  /** Install, sign in or set up, as the state asks. */
   onInstall?: () => void;
   /** Uninstall, in the menu of an item the user can uninstall. */
   onUninstall?: () => void;
@@ -130,11 +130,11 @@ interface InstallControlProps {
 }
 
 /** A card's control at its end, for every install state: + to install;
- * Set up; the Required badge, then Sign in when it needs one; "Always on"
- * or "Needs setup"; and the "…" menu of an item the user has, with Try in
- * chat and Uninstall. An unavailable item has none; its page says why. */
+ * the status badge (Required, or Has errors); "Always on"; and the "…" menu
+ * of an item the user has, with Try in chat and Uninstall. */
 export function InstallControl({
   state,
+  status,
   name,
   onInstall,
   onUninstall,
@@ -143,7 +143,6 @@ export function InstallControl({
 }: InstallControlProps) {
   const t = useTranslations("customize.catalog.state");
   const navigation = useNavigation();
-  const requiredBadge = useRequiredBadge(state);
   if (state === "install")
     return (
       <Button
@@ -156,22 +155,9 @@ export function InstallControl({
         onClick={onInstall}
       />
     );
-  if (state === "setUp")
-    return (
-      <Button
-        size="sm"
-        prominence="secondary"
-        aria-label={t("setUpLabel", { name })}
-        disabled={disabled}
-        onClick={onInstall}
-      >
-        {t("setUp")}
-      </Button>
-    );
   const uninstall = state === "installed" ? onUninstall : undefined;
   const chat = isInstalled(state) ? chatHref : undefined;
-  const label =
-    state === "alwaysOn" || state === "needsSetup" ? t(state) : null;
+  const label = state === "alwaysOn" ? t(state) : null;
   return (
     <Section
       flexDirection="row"
@@ -181,18 +167,7 @@ export function InstallControl({
       height="auto"
       gap={0.5}
     >
-      {requiredBadge && <Badge {...requiredBadge} />}
-      {state === "requiredSignIn" && (
-        <Button
-          size="sm"
-          prominence="secondary"
-          aria-label={t("signInLabel", { name })}
-          disabled={disabled}
-          onClick={onInstall}
-        >
-          {t("signIn")}
-        </Button>
-      )}
+      {status && <Badge {...status} />}
       {label && (
         <Text
           font="secondary-action"
@@ -244,12 +219,13 @@ export interface CatalogCard {
   description?: string | RichNodes;
   /** A muted line under the name: the plugin of a plugin's skill. */
   note?: string;
-  /** A short status after the name, such as "Partly supported". */
-  badge?: string;
-  /** The item's page, or the admin page of an integration that waits for
-   * setup: the name links to it, and a click anywhere on the card opens
-   * it. */
-  href:
+  /** A short status after the name: a gray tag such as "Partly supported",
+   * or a coloured badge such as a green "Connected". */
+  badge?: string | BadgeProps;
+  /** The item's page, the setup page of a catalog entry, or the admin page
+   * of an integration that waits for setup: the name links to it, and a click anywhere on the card opens
+   * it. An app that the user has not added has no page. */
+  href?:
     | `/app/customize/${CustomizeTab}/${string}`
     | `/admin/${"integrations" | "plugins"}/${string}`;
   /** The control at the card's end, such as `InstallControl`. */
@@ -276,7 +252,7 @@ function CatalogItem({
       padding={4}
       state="empty"
       pointerOnly
-      onClick={() => navigation.go(href)}
+      onClick={href ? () => navigation.go(href) : undefined}
     >
       <Section
         gap={2}
@@ -304,11 +280,23 @@ function CatalogItem({
               height="auto"
               gap={0.5}
             >
-              <NavLink
-                href={href}
-                className="min-w-0"
-                onClick={(event) => event.stopPropagation()}
-              >
+              {href ? (
+                <NavLink
+                  href={href}
+                  className="min-w-0"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <Text
+                    as="p"
+                    font="main-ui-action"
+                    color="text-05"
+                    maxLines={1}
+                    overflowTooltip
+                  >
+                    {title}
+                  </Text>
+                </NavLink>
+              ) : (
                 <Text
                   as="p"
                   font="main-ui-action"
@@ -318,11 +306,21 @@ function CatalogItem({
                 >
                   {title}
                 </Text>
-              </NavLink>
-              {badge && <Tag title={badge} />}
+              )}
+              {typeof badge === "string" ? (
+                <Tag title={badge} />
+              ) : (
+                badge && <Badge {...badge} />
+              )}
             </Section>
             {note && (
-              <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                maxLines={1}
+                overflowTooltip
+              >
                 {note}
               </Text>
             )}
@@ -349,7 +347,7 @@ function CatalogItem({
           </Text>
         ) : (
           description && (
-            <Text as="p" font="secondary-body" color="text-03" maxLines={2}>
+            <Text as="div" font="secondary-body" color="text-03" maxLines={2}>
               {description}
             </Text>
           )
@@ -363,7 +361,7 @@ interface CatalogCardsProps {
   items: readonly CatalogCard[];
 }
 
-function CatalogCards({ items }: CatalogCardsProps) {
+export function CatalogCards({ items }: CatalogCardsProps) {
   return (
     <CardGrid columns="one-to-two" gap={3} equalRows>
       {items.map((item) => (
@@ -381,8 +379,10 @@ export interface CatalogSectionData extends CatalogSection<CatalogCard> {
 
 interface CatalogSectionBlockProps {
   section: CatalogSectionData;
-  /** Shows every card, as during a search. */
+  /** Shows the cards in pages with no Show all, as during a search. */
   full: boolean;
+  /** The search text. A new search starts at the first page. */
+  query: string;
   /** Show all opened the section. */
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
@@ -393,6 +393,7 @@ interface CatalogSectionBlockProps {
 function CatalogSectionBlock({
   section,
   full,
+  query,
   expanded,
   onExpandedChange,
 }: CatalogSectionBlockProps) {
@@ -432,7 +433,12 @@ function CatalogSectionBlock({
             {title}
           </Text>
           {"marketplace" in key && (
-            <Text font="secondary-body" color="text-03" maxLines={1}>
+            <Text
+              font="secondary-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+            >
               {key.marketplace.repository
                 ? t("marketplaceFrom", {
                     repository: key.marketplace.repository,
@@ -451,9 +457,17 @@ function CatalogSectionBlock({
           </Button>
         )}
       </Section>
-      <CatalogCards
-        items={capped ? section.items.slice(0, SECTION_PREVIEW) : section.items}
-      />
+      {capped ? (
+        <CatalogCards items={section.items.slice(0, SECTION_PREVIEW)} />
+      ) : (
+        <PagedList
+          items={section.items}
+          pageSize={CATALOG_PAGE_SIZE}
+          resetKey={query}
+        >
+          {(shown) => <CatalogCards items={shown} />}
+        </PagedList>
+      )}
       {count > SECTION_PREVIEW && !full && (
         <Button
           prominence="secondary"
@@ -482,8 +496,8 @@ interface CustomizeCatalogProps {
   onQueryChange: (query: string) => void;
   /** Every section with items, in `groupBySection` order, after the search. */
   sections: CatalogSectionData[];
-  /** The user can create items on this tab, so the "Created by you" filter
-   * shows. */
+  /** The user can create items on this tab. The "Created by you" filter
+   * shows for them, and for a user who already has items of their own. */
   canCreate: boolean;
   /** The tab has no items at all, whatever the search. */
   empty: boolean;
@@ -523,9 +537,14 @@ export function CustomizeCatalog({
   const searchParams = useSearchParams();
   const chosen: CatalogFilter =
     searchParams.get("filter") === "mine" ? "mine" : "discover";
-  const filter = canCreate ? chosen : "discover";
+  const searching = query.trim() !== "";
+  const mine = sections.find((section) => section.id === "mine");
+  // A user who lost the create permission keeps the items they created.
+  const filters = canCreate || mine !== undefined || chosen === "mine";
+  const filter = filters ? chosen : "discover";
   // The sections that Show all opened (`?expanded=`), with the filter in the
-  // URL, so a subpage's list crumb returns to the list as the user left it.
+  // URL, so a subpage's list crumb returns to the list with them, at its
+  // first page.
   const expanded = new Set(
     searchParams.get("expanded")?.split(",").filter(Boolean) ?? []
   );
@@ -543,8 +562,6 @@ export function CustomizeCatalog({
       { replace: true, scroll: false, shallow: true }
     );
   }
-  const searching = query.trim() !== "";
-  const mine = sections.find((section) => section.id === "mine");
   // The filters are exclusive: the user's own items are only under Created
   // by you. Without the filter row, Discover holds everything.
   const shown =
@@ -552,7 +569,7 @@ export function CustomizeCatalog({
       ? mine
         ? [mine]
         : []
-      : canCreate
+      : filters
         ? sections.filter((section) => section.id !== "mine")
         : sections;
   return (
@@ -564,7 +581,7 @@ export function CustomizeCatalog({
       loading={loading}
       error={error}
       headerChildren={
-        canCreate && (
+        filters && (
           <Section
             flexDirection="row"
             justifyContent="start"
@@ -639,7 +656,13 @@ export function CustomizeCatalog({
           </Text>
         )
       ) : filter === "mine" ? (
-        <CatalogCards items={shown[0]?.items ?? []} />
+        <PagedList
+          items={shown[0]?.items ?? []}
+          pageSize={CATALOG_PAGE_SIZE}
+          resetKey={query}
+        >
+          {(cards) => <CatalogCards items={cards} />}
+        </PagedList>
       ) : (
         // A filter link drops `?expanded=`, so Show all starts closed.
         shown.map((section) => (
@@ -647,6 +670,7 @@ export function CustomizeCatalog({
             key={section.id}
             section={section}
             full={searching}
+            query={query}
             expanded={expanded.has(section.id)}
             onExpandedChange={(open) => setExpanded(section.id, open)}
           />

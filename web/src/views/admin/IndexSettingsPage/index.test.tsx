@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import type { ReindexProgress } from "@onyx-ai/shared/api";
 import {
   render,
   screen,
@@ -22,7 +23,6 @@ import {
   EmbeddingProviderName,
   type ConfiguredEmbeddingProvider,
   type EmbeddingModelResponse,
-  type ReindexProgress,
   type SavedSearchSettings,
   VectorQuantization,
 } from "@/lib/searchSettings/types";

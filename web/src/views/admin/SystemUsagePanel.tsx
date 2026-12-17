@@ -1,5 +1,6 @@
 "use client";
 
+import type { UsageExportTotals } from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
@@ -18,7 +19,7 @@ import { PageLoader } from "@opal/loaders";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { useSystemUsage } from "@/lib/usage/hooks";
 import type { SystemUsageCategory } from "@/lib/usage/systemUsage";
-import type { UsageExportTotals } from "@/lib/usage/userUsage";
+
 import { formatCost, formatTokens } from "@/lib/utils";
 
 const ALL_FILTER = "__all__";
@@ -295,6 +296,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
         {models.length > 0 && (
           <Section width={12} height="fit">
             <InputSingleComboBox
+              readingAid
               value={model}
               onValueChange={setModel}
               placeholder={t("filters.allModels.label")}
@@ -311,6 +313,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
         {providers.length > 0 && (
           <Section width={12} height="fit">
             <InputSingleComboBox
+              readingAid
               value={provider}
               onValueChange={setProvider}
               placeholder={t("filters.allProviders.label")}

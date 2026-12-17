@@ -1,5 +1,6 @@
 "use client";
 
+import type { UserFileDeleteResult } from "@onyx-ai/shared/api";
 import { useSearchParams } from "@opal/navigation";
 import {
   createContext,
@@ -23,7 +24,6 @@ import {
   type Project,
   type ProjectDetails,
   type ProjectFile,
-  type UserFileDeleteResult,
 } from "@/lib/projects/types";
 import {
   fetchProjects as svcFetchProjects,

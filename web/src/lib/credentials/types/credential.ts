@@ -1,3 +1,4 @@
+import type { OAuthAdditionalKwargDescription } from "@onyx-ai/shared/api";
 import type { SWRResponse } from "swr";
 import type {
   CapabilityCheckResult,
@@ -11,12 +12,6 @@ import type { TypedFile } from "@/lib/connectors/fileTypes";
 export enum CredentialCreationMethod {
   OAuth = "oauth",
   Manual = "manual",
-}
-
-export interface OAuthAdditionalKwargDescription {
-  name: string;
-  display_name: string;
-  description: string;
 }
 
 export interface OAuthDetails {

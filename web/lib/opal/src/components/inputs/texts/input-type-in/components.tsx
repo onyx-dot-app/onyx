@@ -59,6 +59,12 @@ export type InputTypeInProps = WithoutStyles<
    */
   loading?: boolean;
   /**
+   * Keeps the field on in a readable read-only region, for a field that only
+   * finds or filters what is shown. A search field (`icon="search"`) is one.
+   */
+  readingAid?: boolean;
+
+  /**
    * Read-only regardless of `variant`, for a field that is only a trigger
    * (a select's button trigger). `variant="readOnly"` implies it.
    */
@@ -68,6 +74,9 @@ export type InputTypeInProps = WithoutStyles<
    * even when focus moves into the list.
    */
   open?: boolean;
+  /** The value is code or a value to copy, such as a URL or a command: it
+   * shows in the monospace font, as `Code` does. */
+  monospace?: boolean;
 };
 
 /**
@@ -109,11 +118,13 @@ export default function InputTypeIn({
   tooltip,
   leftChildren,
   icon: Icon,
+  readingAid,
   rightChildren,
   clearButton = false,
   loading = false,
   readOnly = false,
   open = false,
+  monospace = false,
   value,
   onChange,
   name,
@@ -121,7 +132,10 @@ export default function InputTypeIn({
   ...props
 }: InputTypeInProps) {
   const strings = useOpalStrings();
-  const variant: InputVariants = useInputDisabled(false)
+  const variant: InputVariants = useInputDisabled(
+    false,
+    readingAid || Icon === "search"
+  )
     ? "disabled"
     : variantProp;
   const disabled = variant === "disabled";
@@ -165,6 +179,7 @@ export default function InputTypeIn({
             value={value}
             onChange={onChange}
             className="opal-input-field"
+            data-font={monospace ? "mono" : undefined}
             {...props}
           />
         </InputTitleLine>
