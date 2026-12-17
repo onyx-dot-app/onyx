@@ -9,6 +9,7 @@ import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { cn } from "@opal/utils";
+import "@opal/components/inputs/input-choice/styles.css";
 
 export interface InputChoiceOption<T extends string> {
   value: T;
@@ -44,7 +45,7 @@ type InputChoiceStripProps = Omit<
 export function InputChoiceStrip(props: InputChoiceStripProps) {
   return (
     <div
-      className="inline-flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-12 bg-background-tint-02 p-0.5"
+      className="opal-input-choice inline-flex max-w-full shrink-0 items-center overflow-x-auto bg-background-tint-02"
       role="group"
       {...props}
     />
@@ -53,7 +54,7 @@ export function InputChoiceStrip(props: InputChoiceStripProps) {
 
 function choiceSurface(selected: boolean) {
   return cn(
-    "shrink-0 rounded-08 border",
+    "opal-input-choice-option shrink-0 border",
     selected
       ? "bg-background-neutral-00 border-border-01 shadow-box-00"
       : "border-transparent"
