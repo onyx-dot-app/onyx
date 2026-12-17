@@ -13,8 +13,8 @@ import { useProjectsContext } from "@/lib/projects/providers";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
 import { UserFileStatus, type ProjectFile } from "@/lib/projects/types";
 import { MinimalOnyxDocument } from "@/lib/search/types";
-import { Button, Divider, LineItemButton, Text } from "@opal/components";
-import { Content, ContentAction } from "@opal/layouts";
+import { Button, LineItemButton, Text } from "@opal/components";
+import { ContentAction, SettingsLayouts } from "@opal/layouts";
 import AddInstructionModal from "@/sections/modals/AddInstructionModal";
 import UserFilesModal from "@/sections/modals/UserFilesModal";
 import { useCreateModal } from "@opal/components";
@@ -159,20 +159,21 @@ export default function ProjectContextPanel({
       </projectFilesModal.Provider>
 
       <div className="w-(--app-page-main-content-width) mx-auto flex flex-col gap-6 pb-6">
-        <Content
-          font="heading-headline"
-          orientation="stacked"
-          icon={SvgFolderOpen}
-          title={projectName}
-          editable
-          onTitleChange={async (newName) => {
-            if (currentProjectId && newName) {
-              await renameProject(currentProjectId, newName);
-            }
-          }}
-        />
-
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
+        {/* The header has side padding of its own: the margin puts its
+            title and its divider on the column's edges. */}
+        <div className="-mx-2 sm:-mx-4">
+          <SettingsLayouts.Header
+            icon={SvgFolderOpen}
+            title={projectName}
+            editable
+            onTitleChange={async (newName) => {
+              if (currentProjectId && newName) {
+                await renameProject(currentProjectId, newName);
+              }
+            }}
+            divider
+          />
+        </div>
 
         <ContentAction
           font="main-ui-action"
