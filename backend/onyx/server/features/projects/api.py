@@ -176,8 +176,16 @@ def set_project_order(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[UserProjectSnapshot]:
-    """Puts the user's projects in the given order. Only the user changes the
-    order: no activity in a project moves it."""
+    """Replace the order of your projects, and get them back in the new order.
+
+    Send the ids of all your projects, first to last. A project that the list
+    leaves out loses its place: it comes after the listed ones, oldest first.
+    An empty list clears the order. Onyx never changes the order by itself, and
+    a new project comes last.
+
+    A repeated id, or the id of a project that is not yours, returns 400 and
+    changes nothing.
+    """
     try:
         projects = set_user_project_order__no_commit(
             body.project_ids, user.id, db_session

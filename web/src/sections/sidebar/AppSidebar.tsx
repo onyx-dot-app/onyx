@@ -344,8 +344,13 @@ export default function AppSidebar() {
     [projects]
   );
 
+  // Each save sends the whole order, so the saves go one at a time, in drop
+  // order: an earlier one that arrived late would put its older order back.
+  const orderSaves = useRef<Promise<void>>(Promise.resolve());
+
   // The drop of a project gives it the place of the project it was let go
-  // over. The list shows the new order at once; a failed save puts it back.
+  // over. The list shows the new order at once; a failed save shows the
+  // server's order again.
   const handleProjectDrop = useCallback(
     async (event: DragEndEvent) => {
       setProjectDragged(false);
@@ -356,15 +361,18 @@ export default function AppSidebar() {
       const to = projects.findIndex((project) => project.id === target);
       if (from === -1 || to === -1) return;
       const ordered = arrayMove(projects, from, to);
-      try {
-        await refreshProjects(
-          () => setProjectOrder(ordered.map((project) => project.id)),
-          { optimisticData: ordered, rollbackOnError: true, revalidate: false }
-        );
-      } catch (error) {
-        console.error("Failed to reorder projects:", error);
-        showErrorNotification(reorderProjectsErrorMessage);
-      }
+      void refreshProjects(ordered, { revalidate: false });
+      const save = orderSaves.current.then(async () => {
+        try {
+          await setProjectOrder(ordered.map((project) => project.id));
+        } catch (error) {
+          console.error("Failed to reorder projects:", error);
+          showErrorNotification(reorderProjectsErrorMessage);
+          await refreshProjects();
+        }
+      });
+      orderSaves.current = save;
+      await save;
     },
     [projects, refreshProjects, reorderProjectsErrorMessage]
   );

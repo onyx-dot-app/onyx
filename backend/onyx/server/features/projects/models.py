@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from onyx.db.enums import UserFileStatus
 from onyx.db.models import UserFile, UserProject
@@ -108,8 +108,13 @@ class UserProjectSnapshot(BaseModel):
 
 
 class ProjectOrderRequest(BaseModel):
-    # Every project of the user, first to last.
-    project_ids: list[int]
+    project_ids: list[int] = Field(
+        description=(
+            "The ids of all your projects, first to last. The list replaces the "
+            "whole order: a project that it leaves out loses its place and comes "
+            "after the listed ones, oldest first. An empty list clears the order."
+        )
+    )
 
 
 class ChatSessionRequest(BaseModel):

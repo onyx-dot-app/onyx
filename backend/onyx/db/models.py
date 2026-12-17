@@ -7847,7 +7847,9 @@ class UserProject(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     # The project's place in its owner's list, lowest first. Null until the
-    # user orders the list: those projects come last, by id.
+    # user orders the list: those projects come last, by id. The column is as
+    # old as the table (`9aadf32dfeb4`, when it was `user_folder`), so it
+    # needs no migration; rows from then can hold 0.
     display_priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
     user: Mapped["User"] = relationship(back_populates="projects")
     user_files: Mapped[list["UserFile"]] = relationship(
