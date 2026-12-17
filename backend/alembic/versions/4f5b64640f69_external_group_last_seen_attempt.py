@@ -140,15 +140,24 @@ def _add_columns_and_public_index(bind: sa.engine.Connection, schema: str) -> No
         )  # migration-design: allow blocking-index - one row per public group, some thousands at most; written only by group sync
 
 
-def _swap_user_indexes_in_transaction(bind: sa.engine.Connection, schema: str) -> None:
+def _build_user_index_in_transaction(
+    bind: sa.engine.Connection, schema: str, name: str, columns: tuple[str, ...]
+) -> None:
+    """Builds the index unless a valid one exists. Rebuilds an invalid index
+    that an interrupted concurrent build left."""
     quoted_schema = bind.dialect.identifier_preparer.quote_identifier(schema)
-    state = _index_state(bind, f'{quoted_schema}."{_USER_INDEX}"')
+    state = _index_state(bind, f'{quoted_schema}."{name}"')
+    if state is True:
+        return
     if state is False:
-        op.drop_index(_USER_INDEX, table_name=_USER_TABLE)
-    if state is not True:
-        op.create_index(
-            _USER_INDEX, _USER_TABLE, ["cc_pair_id", _COLUMN]
-        )  # migration-design: allow blocking-index - runs only when user__external_user_group_id has no rows
+        op.drop_index(name, table_name=_USER_TABLE)
+    op.create_index(
+        name, _USER_TABLE, list(columns)
+    )  # migration-design: allow blocking-index - runs only when user__external_user_group_id has no rows
+
+
+def _swap_user_indexes_in_transaction(bind: sa.engine.Connection, schema: str) -> None:
+    _build_user_index_in_transaction(bind, schema, _USER_INDEX, ("cc_pair_id", _COLUMN))
     user_indexes = index_names(bind, _USER_TABLE, schema)
     for name, _ in _OLD_USER_INDEXES:
         if name in user_indexes:
@@ -198,12 +207,8 @@ def _restore_public_table(bind: sa.engine.Connection, schema: str) -> None:
 
 
 def _restore_user_table_in_transaction(bind: sa.engine.Connection, schema: str) -> None:
-    user_indexes = index_names(bind, _USER_TABLE, schema)
     for name, columns in _OLD_USER_INDEXES:
-        if name not in user_indexes:
-            op.create_index(
-                name, _USER_TABLE, list(columns)
-            )  # migration-design: allow blocking-index - runs only when user__external_user_group_id has no rows
+        _build_user_index_in_transaction(bind, schema, name, columns)
     if _COLUMN in column_names(bind, _USER_TABLE, schema):
         # Drops _USER_INDEX with it.
         op.drop_column(_USER_TABLE, _COLUMN)
