@@ -235,14 +235,9 @@ and compacted history drops it with the summarized prefix. No cut falls just
 before one (`agents/compaction.py:history_boundaries`), so a kept message
 keeps its skills. Message text never mentions a skill; an agent message
 mentions none.
-An answer that another agent than the turn's wrote gets a user-role
-`<agent>` label with that agent's name right before it (id
-`chat:<message id>:agent`, `prompts/chat_prompts.py:OTHER_AGENT_ANSWER_LABEL`),
-so that a handed-off agent knows who said what. The label is
-`is_input_context`, so a cut never separates it from the answer. Which answers
-get one depends on the turn's agent ([[core-chat-loop]] `turn-agent`), so a
-switch of agent changes the history prefix and misses the prompt cache, as
-the changed system prompt does. Temporary (incognito) history gets no labels.
+The `<agent>` label (`OTHER_AGENT_ANSWER_LABEL`) is `is_input_context`, so a
+cut keeps it with its answer. It depends on the turn's agent, so a switch of
+agent misses the prompt cache. Incognito history gets no labels.
 `backend/onyx/chat/README.md` has worked examples of the fixed
 preamble and growing history.
 

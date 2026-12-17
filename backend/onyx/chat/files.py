@@ -19,10 +19,7 @@ from onyx.configs.chat_configs import (
     SESSION_FILE_LIST_MAX_FILES,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.chat import (
-    get_chat_session_agent_ids,
-    get_chat_session_file_descriptors,
-)
+from onyx.db.chat import get_chat_session_agent_ids, get_chat_session_file_descriptors
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
@@ -182,10 +179,9 @@ def chat_session_stored_file_ids(
     chat_session: ChatSession, db_session: Session, *, attachments_only: bool
 ) -> set[str]:
     """The stored file IDs of the files of a chat that its agents can use, on
-    every branch: the same sources as `list_session_files`. The agents are the
-    chat's agent and each agent that answered in it. An agent's files count
-    only while the chat's owner can use the agent, as for a new turn, whoever
-    asks. `attachments_only` leaves out the project's and the
+    every branch: the same sources as `list_session_files`. The agent's files
+    count only while the chat's owner can use the agent, as for a new turn,
+    whoever asks. `attachments_only` leaves out the project's and the
     agent's files."""
     attachment_ids = {
         descriptor["id"]

@@ -194,10 +194,7 @@ class SendMessageRequest(BaseModel):
             "accepted, goes to the model after the question in this turn and "
             "later ones. Skills the user cannot use are ignored, and the "
             "message text never tags anything. An `agent` mention names the "
-            "agent that answers this turn in place of the chat's agent; a "
-            "message names at most one. Send it again on each message that "
-            "the agent must answer. An agent the user cannot use returns 403, "
-            "and a project chat refuses it."
+            "agent that answers this message in place of the chat's agent."
         ),
     )
 
@@ -536,9 +533,7 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
-    # The agent that answered an assistant message, with its name and avatar,
-    # so a client shows it also when the user can no longer use it. None on
-    # user messages.
+    # The agent that answered an assistant message, kept after a delete.
     persona_id: int | None = None
     persona_name: str | None = None
     persona_icon_name: str | None = None

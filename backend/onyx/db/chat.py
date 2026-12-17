@@ -2519,17 +2519,10 @@ def get_chat_session_agent_ids(
     """The chat's agent and each agent that answered in it, on every branch."""
     answered = db_session.scalars(
         select(ChatMessage.persona_id)
-        .where(
-            ChatMessage.chat_session_id == chat_session.id,
-            ChatMessage.persona_id.is_not(None),
-        )
+        .where(ChatMessage.chat_session_id == chat_session.id)
         .distinct()
     )
-    return {
-        persona_id
-        for persona_id in [chat_session.persona_id, *answered]
-        if persona_id is not None
-    }
+    return {id for id in [chat_session.persona_id, *answered] if id is not None}
 
 
 def reserve_chat_response_ids(
@@ -2543,8 +2536,7 @@ def reserve_chat_response_ids(
     """Reserve assistant responses and select the last response as the active branch.
 
     Pending sends without a target were submitted while this turn prepared.
-    ``deep_research`` marks the answers of a deep research turn, and
-    ``persona_id`` is the agent that answers it.
+    ``deep_research`` marks the answers of a deep research turn.
     """
     if not model_display_names:
         raise ValueError("At least one response model is required")
@@ -3044,13 +3036,13 @@ def translate_db_message_to_chat_message_detail(
         if latest_feedback.is_positive is not None:
             current_feedback = "like" if latest_feedback.is_positive else "dislike"
 
-    agent = (
-        chat_message.persona
-        if chat_message.persona_id is not None
-        or chat_message.message_type != MessageType.ASSISTANT
-        # An answer saved before agent handoff has no agent: the session's
-        else chat_message.chat_session.persona
-    )
+    agent = chat_message.persona
+    if (
+        chat_message.persona_id is None
+        and chat_message.message_type == MessageType.ASSISTANT
+    ):
+        # An answer saved before agent handoff: the session's agent wrote it.
+        agent = chat_message.chat_session.persona
 
     converted_citations = None
     if chat_message.citations and chat_message.search_docs:
@@ -3126,12 +3118,10 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
-        persona_id=agent.id if agent is not None else None,
-        persona_name=agent.name if agent is not None else None,
-        persona_icon_name=agent.icon_name if agent is not None else None,
-        persona_uploaded_image_id=(
-            agent.uploaded_image_id if agent is not None else None
-        ),
+        persona_id=agent.id if agent else None,
+        persona_name=agent.name if agent else None,
+        persona_icon_name=agent.icon_name if agent else None,
+        persona_uploaded_image_id=agent.uploaded_image_id if agent else None,
         is_multi_model_response=chat_message.is_multi_model_response,
     )
 

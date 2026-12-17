@@ -134,11 +134,7 @@ from onyx.db.enums import (
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
 from onyx.db.models import ChatMessage, ChatSession, Persona, User
-from onyx.db.persona import (
-    get_persona_for_chat_turn,
-    get_persona_names,
-    user_can_access_persona,
-)
+from onyx.db.persona import get_persona_for_chat_turn, user_can_access_persona
 from onyx.db.question_request import accepted_browser_switch
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
@@ -273,37 +269,19 @@ def _load_session(
 def require_handoff_access(
     db_session: Session,
     user: User,
-    persona_id: int,
-    session_persona_id: int | None,
-    project_id: int | None,
+    persona_id: int | None,
+    chat_session: ChatSession,
 ) -> None:
-    """Refuse a turn of another agent than the session's that the user cannot
+    """Refuse a turn of another agent than the chat's that the user cannot
     use, or in a project chat."""
-    if persona_id == session_persona_id:
+    if persona_id is None or persona_id == chat_session.persona_id:
         return
-    if project_id is not None:
-        raise OnyxError(
-            OnyxErrorCode.AGENT_IN_PROJECT_CHAT,
-            "A project chat cannot hand a message to an agent",
-        )
+    if chat_session.project_id is not None:
+        raise OnyxError(OnyxErrorCode.AGENT_IN_PROJECT_CHAT, "No agents in projects")
     if persona_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
         db_session, persona_id, user
     ):
-        raise OnyxError(
-            OnyxErrorCode.AGENT_ACCESS_DENIED,
-            "You do not have access to this agent",
-        )
-
-
-def _turn_agent(
-    db_session: Session, chat_session: ChatSession, user: User, persona_id: int | None
-) -> Persona:
-    if persona_id is None or persona_id == chat_session.persona_id:
-        return chat_session.persona
-    require_handoff_access(
-        db_session, user, persona_id, chat_session.persona_id, chat_session.project_id
-    )
-    return get_persona_for_chat_turn(db_session, persona_id)
+        raise OnyxError(OnyxErrorCode.AGENT_ACCESS_DENIED, "No access to this agent")
 
 
 def _select_models(
@@ -663,22 +641,17 @@ def prepare_chat_turn(
                 # The route checked before the response parked and released
                 # admission; a send does not attach under a parked response.
                 raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
-            # The agent that answers: a question's agent mention, the one
-            # that a regenerated question named, or the one that wrote the
-            # response that the turn continues. Otherwise the session's agent.
-            if request_rebuild:
-                turn_agent_id = None
-            elif parent_is_history or resumed_response_id is not None or results_turn:
-                turn_agent_id = parent_message.persona_id
-            elif (
-                queued_turn is None and parent_message.message_type == MessageType.USER
-            ):
-                turn_agent_id = mentioned_agent_id(parent_message.mentions)
+            # The agent of the response that the turn continues, or of the
+            # question's mention (saved, on a regeneration); None: the session's.
+            if parent_is_history or resumed_response_id is not None or results_turn:
+                agent_id = None if request_rebuild else parent_message.persona_id
             else:
-                turn_agent_id = mentioned_agent_id(new_msg_req.mentions)
-            answering_agent_id = (
-                chat_session.persona_id if turn_agent_id is None else turn_agent_id
-            )
+                agent_id = mentioned_agent_id(
+                    parent_message.mentions
+                    if queued_turn is None
+                    and parent_message.message_type == MessageType.USER
+                    else new_msg_req.mentions
+                )
             stream_id: int | None = None
             if resumed_response_id is not None:
                 if parent_message.id != resumed_response_id or len(chat_history) < 2:
@@ -722,7 +695,7 @@ def prepare_chat_turn(
                     # The picks are accepted later. A refused pick fails the
                     # answer, which takes the mark off.
                     deep_research=picks_deep_research(new_msg_req.mentions),
-                    persona_id=answering_agent_id,
+                    persona_id=agent_id,
                 )
                 # Write access can end while a message waits; the error response
                 # pauses the queue instead of retrying the turn.
@@ -739,9 +712,11 @@ def prepare_chat_turn(
             elif parent_is_history:
                 check_token_rate_limits(user)
                 response_ids = [parent_message.id]
-            # Checked before a send saves its question; a queued question is
-            # saved already, so the error answers it.
-            persona = _turn_agent(db_session, chat_session, user, answering_agent_id)
+            # After a queued question is saved, so the error answers it.
+            persona = chat_session.persona
+            if agent_id is not None and agent_id != chat_session.persona_id:
+                require_handoff_access(db_session, user, agent_id, chat_session)
+                persona = get_persona_for_chat_turn(db_session, agent_id)
             if (
                 not results_turn
                 and not parent_is_history
@@ -1443,29 +1418,12 @@ def prepare_chat_turn(
                 if record_mode_persists_content(incognito_record_mode)
                 else None
             )
-            answer_agents = {
-                message.id: message.persona_id
-                if message.persona_id is not None
-                else chat_session.persona_id
-                for message in chat_history
-                if message.message_type == MessageType.ASSISTANT
-            }
-            other_agent_ids = {
-                message_id: agent_id
-                for message_id, agent_id in answer_agents.items()
-                if agent_id is not None and agent_id != persona.id
-            }
-            agent_names = get_persona_names(db_session, set(other_agent_ids.values()))
             captured_history = capture_chat_history(
                 chat_history,
                 tool_names,
                 token_counter,
                 checkpoint,
-                other_agent_names={
-                    message_id: agent_names[agent_id]
-                    for message_id, agent_id in other_agent_ids.items()
-                    if agent_id in agent_names
-                },
+                turn_agent_id=persona.id,
             )
             if regenerates and picks.skill_messages:
                 # The added pick belongs to this response, not to the saved

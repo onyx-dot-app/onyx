@@ -221,7 +221,6 @@ def accept_picks(
         message = AcceptedPicks()
         seen: set[str | int] = set()
         for mention in mentions:
-            # The turn resolves the agent that answers it, not a pick.
             if isinstance(mention, AgentMention):
                 continue
             # An integration is the same pick whatever name the client sent.

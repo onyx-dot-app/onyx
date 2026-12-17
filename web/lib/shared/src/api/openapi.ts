@@ -12877,8 +12877,8 @@ export interface components {
         };
         /**
          * AgentMention
-         * @description The agent that answers a message's turn, by its id. Extra fields are
-         *     ignored, so a resend can pass back a recorded mention.
+         * @description The agent that answers a message's turn. Extra fields are ignored, so a
+         *     resend can pass back a recorded mention.
          */
         AgentMention: {
             /**
@@ -23016,11 +23016,7 @@ export interface components {
          * @enum {string}
          */
         ReconciliationOption: "prune" | "full_reindex" | "both" | "nothing";
-        /**
-         * RecordedAgentMention
-         * @description The agent that answered a message's turn, with its name when the
-         *     message was accepted. Clients see this record.
-         */
+        /** RecordedAgentMention */
         RecordedAgentMention: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -24661,7 +24657,7 @@ export interface components {
             file_descriptors: components["schemas"]["FileDescriptor"][];
             /**
              * Mentions
-             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything. An `agent` mention names the agent that answers this turn in place of the chat's agent; a message names at most one. Send it again on each message that the agent must answer. An agent the user cannot use returns 403, and a project chat refuses it.
+             * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything. An `agent` mention names the agent that answers this message in place of the chat's agent.
              */
             mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["AgentMention"])[];
             /**

@@ -290,14 +290,13 @@ def capture_chat_history(
     tool_names: dict[int, str],
     token_counter: Callable[[str], int],
     checkpoint: CompactionCheckpoint | None = None,
-    other_agent_names: Mapping[int, str] | None = None,
+    turn_agent_id: int | None = None,
 ) -> list[ChatHistoryMessage]:
     """Copy replay data while ORM relationships are available; the caller owns the session.
 
     A question's saved skill messages are read here; `load_message_branch`
-    loads them with the branch. `other_agent_names` names, by message id, the
-    agent of each answer that another agent than the turn's wrote; a label
-    with that name comes before the answer."""
+    loads them with the branch. An answer that another agent than
+    `turn_agent_id` wrote gets a label with that agent's name before it."""
     history: list[ChatHistoryMessage] = []
     for message in messages:
         response_messages: list[Message] = []
@@ -333,16 +332,16 @@ def capture_chat_history(
                         metadata=PromptMetadata(token_count=message.token_count),
                     )
                 )
-            agent_name = (other_agent_names or {}).get(message.id)
-            if agent_name is not None:
-                label = OTHER_AGENT_ANSWER_LABEL.format(name=agent_name)
+            agent = message.persona or message.chat_session.persona
+            if turn_agent_id is not None and agent.id != turn_agent_id:
+                label = OTHER_AGENT_ANSWER_LABEL.format(name=agent.name)
                 response_messages.insert(
                     0,
                     UserMessage(
                         id=f"chat:{message.id}:agent",
                         content=label,
                         metadata=PromptMetadata(
-                            token_count=max(1, len(label) // APPROX_CHARS_PER_TOKEN),
+                            token_count=token_counter(label),
                             is_input_context=True,
                         ),
                     ),

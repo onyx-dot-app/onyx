@@ -4153,8 +4153,7 @@ class ChatMessage(Base):
 
     # The display name of the model that generated this assistant message
     model_display_name: Mapped[str | None] = mapped_column(String, nullable=True)
-    # The agent that answered, on an assistant message. NULL on rows written
-    # before turns recorded it: the session's agent answered them.
+    # The agent that answered. NULL on older answers: the session's agent.
     persona_id: Mapped[int | None] = mapped_column(
         ForeignKey("persona.id"), nullable=True
     )

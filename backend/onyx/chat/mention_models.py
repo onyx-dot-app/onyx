@@ -1,17 +1,15 @@
-"""What a user tags in a chat message with `/`, or the agent it names.
+"""What a user tags in a chat message with `/`.
 
 The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
 apart from the record. Each kind is one member of the union on `type`: a
-skill, an integration, whose `<integration>` message is built from its
-record each time history loads, or an agent, which answers the message's turn
-and gives the model no message.
+skill, or an integration, whose `<integration>` message is built from its
+record each time history loads. An agent mention names the agent that answers.
 
 These models are used by requests, chat logic and DB columns, so they live in
 a separate file to avoid circular imports.
 """
 
-from collections.abc import Sequence
 from typing import Annotated, Final, Literal
 from uuid import UUID
 
@@ -77,8 +75,8 @@ class RecordedIntegrationMention(BaseModel):
 
 
 class AgentMention(BaseModel):
-    """The agent that answers a message's turn, by its id. Extra fields are
-    ignored, so a resend can pass back a recorded mention."""
+    """The agent that answers a message's turn. Extra fields are ignored, so a
+    resend can pass back a recorded mention."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -87,14 +85,7 @@ class AgentMention(BaseModel):
     name: str | None = None
 
 
-class RecordedAgentMention(BaseModel):
-    """The agent that answered a message's turn, with its name when the
-    message was accepted. Clients see this record."""
-
-    model_config = ConfigDict(frozen=True)
-
-    type: Literal["agent"] = "agent"
-    persona_id: int
+class RecordedAgentMention(AgentMention):
     name: str
 
 
@@ -115,8 +106,6 @@ class PickedSkillMessage(BaseModel):
 Mention = Annotated[
     SkillMention | IntegrationMention | AgentMention, Field(discriminator="type")
 ]
-
-
 Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
 RecordedMention = Annotated[
     RecordedSkillMention | RecordedIntegrationMention | RecordedAgentMention,
@@ -124,20 +113,10 @@ RecordedMention = Annotated[
 ]
 
 
-def mentioned_agent_id(
-    mentions: Sequence[Mention] | Sequence[RecordedMention],
-) -> int | None:
-    """The id of the agent that a message names, if it names one."""
-    agent_ids = [
-        mention.persona_id
-        for mention in mentions
-        if isinstance(mention, (AgentMention, RecordedAgentMention))
-    ]
+def mentioned_agent_id(mentions: list[Mention] | list[RecordedMention]) -> int | None:
+    agent_ids = [m.persona_id for m in mentions if isinstance(m, AgentMention)]
     if len(agent_ids) > 1:
-        raise OnyxError(
-            OnyxErrorCode.MULTIPLE_AGENT_MENTIONS,
-            "A message can name at most one agent",
-        )
+        raise OnyxError(OnyxErrorCode.MULTIPLE_AGENT_MENTIONS, "Name one agent at most")
     return agent_ids[0] if agent_ids else None
 
 
