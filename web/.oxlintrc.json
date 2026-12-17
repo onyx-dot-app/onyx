@@ -472,7 +472,6 @@
         "src/refresh-components/tiles/FileTile.tsx",
         "src/sections/Suggestions.tsx",
         "src/sections/actions/PolicyEditor.tsx",
-        "src/sections/actions/PolicyToggle.tsx",
         "src/sections/admin/AdminListHeader.tsx",
         "src/sections/cards/FileCard.tsx",
         "src/lib/chatScroll/components/ChatScrollContainer.tsx",

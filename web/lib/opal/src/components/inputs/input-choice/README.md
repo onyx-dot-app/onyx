@@ -2,20 +2,22 @@
 
 **Import:** `import { InputChoice, type InputChoiceOption } from "@opal/components";`
 
-Picks one of a few options that show side by side in a bordered strip. Use it for two to five
-short options. `InputSingleSelect` holds a longer set. Built on `SelectButton`.
+Picks one of a few options that show side by side in a tinted strip. Use it for two to five
+short options. `InputSingleSelect` holds a longer set.
 
 ## Props
 
-| Prop            | Type                           | Default | Description                                             |
-| --------------- | ------------------------------ | ------- | ------------------------------------------------------- |
-| `options`       | `InputChoiceOption<T>[]`       | —       | `value`, `label`, and optional `icon` and `disabled`    |
-| `value`         | `T \| null`                    | —       | The selected value. `null` selects no option            |
-| `onValueChange` | `(value: T) => void`           | —       | Fires on each click, also on the selected option        |
-| `label`         | `string`                       | —       | The accessible name of the group                        |
-| `size`          | `"md" \| "sm"`                 | `"md"`  | Button size                                             |
-| `disabled`      | `boolean`                      | `false` | Disables every option                                   |
-| `iconOnly`      | `boolean`                      | `false` | An option with an icon shows the icon alone; its label becomes the tooltip and accessible name |
+| Prop            | Type                     | Default | Description                                                                                            |
+| --------------- | ------------------------ | ------- | ------------------------------------------------------------------------------------------------------ |
+| `options`       | `InputChoiceOption<T>[]` | —       | `value`, `label`, and optional `icon`, `description` (tooltip), and `disabled`                         |
+| `value`         | `T \| null`              | —       | The selected value. `null` selects no option                                                           |
+| `onValueChange` | `(value: T) => void`     | —       | Fires on each click, also on the selected option                                                       |
+| `label`         | `string`                 | —       | The accessible name of the group                                                                       |
+| `size`          | `"md" \| "sm"`           | `"md"`  | Button size                                                                                            |
+| `disabled`      | `boolean`                | `false` | Disables every option                                                                                  |
+| `iconOnly`      | `boolean`                | `false` | An option with an icon shows the icon alone; its label becomes the accessible name and default tooltip |
+| `readOnly`      | `boolean`                | `false` | Shows only the selected icon and label. Omit `onValueChange`.                                          |
+| `readingAid`    | `boolean`                | `false` | Keeps a view control usable inside a read-only region.                                                 |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables the choice.
 
