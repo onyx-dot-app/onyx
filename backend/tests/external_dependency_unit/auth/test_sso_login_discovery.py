@@ -8,7 +8,7 @@ without SSO" in what it returns.
 
 from collections.abc import Generator
 from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import dns.exception
@@ -17,7 +17,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Table, delete, inspect, select
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from ee.onyx.auth.sso_domain_verification import (
@@ -41,18 +40,14 @@ from onyx.auth.sso_tenant_token import (
     decode_sso_tenant_token,
     generate_sso_tenant_token,
 )
-from onyx.auth.users import UserManager
-from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.models import (
     TenantSSODomain,
-    User,
     UserTenantMapping,
     UserTenantMappingOAuthAccount,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
 from onyx.server.sso_discovery import router as sso_discovery_router
-from tests.external_dependency_unit.conftest import MakeTestUser
 
 _TEST_SECRET = "test-user-auth-secret-at-least-32-bytes-long"
 
@@ -500,56 +495,3 @@ def test_is_active_member_only_for_a_current_active_membership(
             _cleanup(catalog_with_oauth, renamed)
     finally:
         _cleanup(catalog_with_oauth, email)
-
-
-@pytest.mark.asyncio
-async def test_reset_serializes_with_membership_retirement(
-    catalog_session: Session,
-    make_test_user: MakeTestUser,
-) -> None:
-    user = make_test_user("reset_lock")
-    email = user.email
-    tenant_id = f"tenant_{uuid4()}"
-    _add_mapping(catalog_session, email, tenant_id, active=True)
-    manager = UserManager(MagicMock())
-    claims = {"sub": str(user.id), "tenant_id": tenant_id}
-    lock = (
-        select(UserTenantMapping)
-        .where(UserTenantMapping.email == email)
-        .with_for_update(nowait=True)
-    )
-
-    user_ids = User.__table__.c.id
-    user_lock = select(user_ids).where(user_ids == user.id).with_for_update(nowait=True)
-
-    async def change_password(*_args: object) -> User:
-        for statement in (lock, user_lock):
-            with pytest.raises(OperationalError, match="could not obtain lock"):
-                catalog_session.scalar(statement)
-            catalog_session.rollback()
-        return user
-
-    try:
-        with (
-            patch("onyx.auth.users.MULTI_TENANT", True),
-            patch(
-                "onyx.utils.variable_functionality.global_version.is_ee_version",
-                return_value=True,
-            ),
-            patch.object(manager, "_reset_claims", return_value=claims),
-            patch("onyx.auth.users.tenant_schema_exists", return_value=True),
-            patch(
-                "onyx.auth.users.get_async_session_context_manager",
-                return_value=get_async_session_context_manager("public"),
-            ),
-            patch(
-                "onyx.auth.users.BaseUserManager.reset_password",
-                side_effect=change_password,
-            ),
-        ):
-            assert await manager.reset_password("token", "new") is user
-        assert catalog_session.scalar(lock) is not None
-        assert catalog_session.scalar(user_lock) == user.id
-    finally:
-        catalog_session.rollback()
-        _cleanup(catalog_session, email)

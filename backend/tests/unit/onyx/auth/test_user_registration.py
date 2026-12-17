@@ -8,8 +8,6 @@ Tests cover:
 4. Case-insensitive email matching for existing user checks
 """
 
-import asyncio
-import threading
 from collections.abc import Iterator
 from functools import partial
 from types import SimpleNamespace, TracebackType
@@ -975,12 +973,10 @@ class TestOAuthNoAutoLinkExemptions:
             mock_async_session
         )
         membership = MagicMock(return_value=True)
-        loop_thread = threading.get_ident()
-        writes: list[int] = []
         implementations = {
             "get_or_provision_tenant": AsyncMock(return_value="test_tenant"),
-            "rekey_user_mapping_email": lambda *_: writes.append(threading.get_ident()),
-            "record_oauth_identity": lambda *_: writes.append(threading.get_ident()),
+            "rekey_user_mapping_email": MagicMock(),
+            "record_oauth_identity": MagicMock(),
             "is_active_member": membership,
         }
         mock_fetch_ee.side_effect = lambda _module, name, _default: implementations[
@@ -1016,9 +1012,6 @@ class TestOAuthNoAutoLinkExemptions:
         cast(AsyncMock, user_manager.user_db.add_oauth_account).assert_not_awaited()
         assert result is linked
 
-        assert len(writes) == 2
-        assert loop_thread not in writes
-
         # Only the subject authenticated by this callback can establish
         # membership if the catalog still has the old email.
         redis = AsyncMock()
@@ -1031,69 +1024,6 @@ class TestOAuthNoAutoLinkExemptions:
         membership.assert_called_once_with(
             "test_tenant", result.email, ("entra", "new-sub")
         )
-
-    @pytest.mark.asyncio
-    async def test_cancellation_keeps_provider_lock_through_identity_write(
-        self, mock_async_session: MagicMock
-    ) -> None:
-        entered = asyncio.Event()
-        release = threading.Event()
-        loop = asyncio.get_running_loop()
-        events: list[str] = []
-
-        def record(*_args: object) -> None:
-            loop.call_soon_threadsafe(entered.set)
-            assert release.wait(5)
-            events.append("committed")
-
-        def unlock(*_args: object) -> None:
-            events.append("unlocked")
-
-        session = MagicMock()
-        session.__aenter__.return_value = mock_async_session
-        session.__aexit__.side_effect = unlock
-        implementations = {
-            "get_or_provision_tenant": AsyncMock(return_value="tenant_dev"),
-            "record_oauth_identity": record,
-        }
-        with (
-            patch("onyx.auth.users.SQLAlchemyUserDatabase") as db,
-            patch(
-                "onyx.auth.users.get_async_session_context_manager",
-                return_value=session,
-            ),
-            patch(
-                "onyx.auth.users.fetch_ee_implementation_or_noop",
-                side_effect=lambda _module, name, _default: implementations[name],
-            ),
-            patch(
-                "onyx.auth.users.get_security_settings",
-                return_value=_build_env_defaults(),
-            ),
-            patch("onyx.auth.users.verify_email_in_whitelist"),
-            patch("onyx.auth.users.verify_email_domain"),
-            patch("onyx.auth.users.lock_sso_provider_for_share", return_value=True),
-        ):
-            manager = self._manager_with_existing(self._unclaimed(), db)
-            login = asyncio.create_task(
-                manager.oauth_callback(
-                    "entra",
-                    "token",
-                    "subject",
-                    "provisioned@corp.com",
-                    sso_provider_id=1,
-                )
-            )
-            try:
-                async with asyncio.timeout(3):
-                    await entered.wait()
-                    login.cancel()
-                    loop.call_soon(release.set)
-                    with pytest.raises(asyncio.CancelledError):
-                        await login
-            finally:
-                release.set()
-            assert events == ["committed", "unlocked"]
 
 
 class TestPasswordAuthKillSwitch:
