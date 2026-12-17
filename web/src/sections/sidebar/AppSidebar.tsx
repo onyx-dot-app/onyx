@@ -94,6 +94,7 @@ import ChatShortcuts, {
 import { JUMP_TO_CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
 import { formatHotkey } from "@/lib/shortcuts/utils";
 import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
+import AdminSidebarContent from "@/sections/sidebar/AdminSidebarContent";
 import AppRail from "@/sections/sidebar/AppRail";
 import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
@@ -445,9 +446,13 @@ export default function AppSidebar() {
   const activeWindow = useSidebarWindow();
   const [peekWindow, setPeekWindow] = useState<string | null>(null);
   const shownWindow = peekWindow ?? activeWindow;
-  const chatShown = !["agents", "scheduled", "customize", "settings"].includes(
-    shownWindow
-  );
+  const chatShown = ![
+    "agents",
+    "scheduled",
+    "customize",
+    "settings",
+    "admin",
+  ].includes(shownWindow);
   const activeSidebarTab = useShownAppPosition();
   const createProjectModal = useCreateModal();
 
@@ -528,6 +533,8 @@ export default function AppSidebar() {
               <BrandedSidebarHeader railWindow="settings" />
               <SettingsSidebarContent />
             </>
+          ) : shownWindow === "admin" ? (
+            <AdminSidebarContent />
           ) : null}
           <KeptPage shown={chatShown}>
             <BrandedSidebarHeader railWindow="chat">
