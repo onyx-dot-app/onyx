@@ -14098,6 +14098,14 @@
       },
       "answerError": "No se pudo responder a la página. Inténtalo de nuevo."
     },
+    "browserSwitch": {
+      "chromeTitle": "{requester} quiere usar tu Chrome",
+      "sandboxTitle": "{requester} quiere usar el navegador aislado",
+      "chromeDescription": "Usa tus sesiones solo en los sitios que apruebes.",
+      "sandboxDescription": "Finaliza el acceso a Chrome. Tus pestañas y sesiones se quedan allí.",
+      "switchButton": "Cambiar y continuar",
+      "notNow": "Ahora no"
+    },
     "chromeBrowser": {
       "switch": {
         "title": "Tu Chrome",

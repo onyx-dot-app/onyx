@@ -263,6 +263,10 @@ class BrowserStatusTool(BrowserTool[BrowserStatusArguments]):
     METHOD = "status"
     RUNS_AGAIN = True
 
+    def _content(self, result: dict[str, JsonValue]) -> str:
+        """The result with the browser that this chat uses."""
+        return super()._content({"browser": self.target.value, **result})
+
 
 class BrowserOpenTool(BrowserTool[BrowserOpenArguments]):
     NAME = "browser_open"

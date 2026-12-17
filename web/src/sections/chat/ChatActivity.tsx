@@ -243,12 +243,10 @@ export default function ChatActivity({
   const format = useFormatter();
   const [open, setOpen] = useState(false);
   const ownWaiting = useWaitingToolRequests();
-  // An app that the agent offers to connect waits only in the dock.
+  // An app or browser that the agent offers waits only in the dock.
   const waiting = useMemo(
     () =>
-      shared
-        ? NO_WAITING
-        : ownWaiting.filter((item) => item.kind !== "connect"),
+      shared ? NO_WAITING : ownWaiting.filter((item) => item.kind !== "offer"),
     [shared, ownWaiting]
   );
   const { agents, loaded, stopAgent } = useChatSubagents(sessionId);

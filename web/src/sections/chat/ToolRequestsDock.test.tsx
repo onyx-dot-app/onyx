@@ -84,6 +84,31 @@ function connectOffer(id: string): Packet {
   };
 }
 
+function browserSwitchOffer(id: string): Packet {
+  return {
+    placement: { turn_index: 2, tab_index: 0 },
+    obj: {
+      type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: null,
+      question_request_id: id,
+      tool_call_id: `call-${id}`,
+      questions: [
+        {
+          id: "browser_switch",
+          header: "Browser",
+          question: "The page needs your signed-in session.",
+          options: [
+            { label: "Switch", description: "" },
+            { label: "Not now", description: "" },
+          ],
+          multi_select: false,
+          browser_switch: "chrome",
+        },
+      ],
+    },
+  };
+}
+
 function resolved(
   tool: string,
   outcome: ToolApprovalResolved["outcome"] = "approved"
@@ -468,6 +493,33 @@ test("waiting approvals and questions show before newer app offers", async () =>
     useToolRequestUi.getState().recordStatus("create_issue", "approved")
   );
   expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  jest.restoreAllMocks();
+});
+
+test("a browser switch offer shows in the dock after the approvals and pauses nothing", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [request("create_issue"), browserSwitchOffer("b")]),
+  ]);
+  renderDock();
+
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(
+    screen.queryByTestId("tool-browser-switch-card")
+  ).not.toBeInTheDocument();
+  act(() =>
+    useToolRequestUi.getState().recordStatus("create_issue", "approved")
+  );
+  expect(await screen.findByTestId("tool-browser-switch-card")).toBeVisible();
+  expect(screen.queryByTestId("tool-question-card")).not.toBeInTheDocument();
+  expect(
+    screen.getByText("The page needs your signed-in session.")
+  ).toBeVisible();
   jest.restoreAllMocks();
 });
 

@@ -22,7 +22,8 @@ import type { Message } from "@/app/app/types";
 import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 import {
-  connectTarget,
+  browserSwitchTarget,
+  isOffer,
   readToolQuestions,
   type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
@@ -117,9 +118,10 @@ export type ToolRequestEntry = {
       outcome: ToolApprovalResolved["outcome"] | null;
     }
   | {
-      /** "connect": a card that offers an app to connect. It does not pause
-       * its response: only the requests dock shows it. */
-      kind: "question" | "connect";
+      /** "offer": a card that offers an app to connect or a browser to
+       * switch to. It does not pause its response: only the requests dock
+       * shows it. */
+      kind: "question" | "offer";
       request: ToolQuestionRequest;
       outcome: ToolQuestionResolved["outcome"] | null;
     }
@@ -148,7 +150,7 @@ export function readToolRequests(packets: Packet[]): ToolRequestEntry[] {
     ),
     ...readToolQuestions(packets).entries.map(
       (entry): ToolRequestEntry => ({
-        kind: connectTarget(entry.request) === null ? "question" : "connect",
+        kind: isOffer(entry.request) ? "offer" : "question",
         id: entry.request.question_request_id,
         turnIndex: entry.turnIndex,
         agentName: entry.request.agent_name,
@@ -265,7 +267,7 @@ export function stepRequestState(
   // The step's latest decided approval request, if none waits.
   let decided: StepRequestState = null;
   for (const entry of entries) {
-    if (entry.agentName !== null || entry.kind === "connect") continue;
+    if (entry.agentName !== null || entry.kind === "offer") continue;
     const state = states.get(entry.id);
     if (state?.kind === "waiting") {
       if (entry.kind !== "approval")
@@ -352,6 +354,9 @@ export function readWaitingToolRequests(
         resolvedQuestions.add(obj.question_request_id);
     const found = readToolRequests(response.packets).filter(
       (entry) =>
+        (entry.kind !== "offer" ||
+          !browserSwitchTarget(entry.request) ||
+          response.nodeId === chain.at(-1)?.nodeId) &&
         toolRequestState(entry, localDecision(local, entry)).kind === "waiting"
     );
     // A stable sort keeps packet order within a turn.

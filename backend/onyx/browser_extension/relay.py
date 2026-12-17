@@ -487,7 +487,8 @@ NOT_CONNECTED_MESSAGE = (
     'installed, is turned off, or is not signed in to Onyx. "Your Chrome" is '
     "on for this chat. Do not retry the browser in this response. Tell the user "
     "to turn on the Onyx extension in Chrome and sign in to Onyx there, then "
-    "send the message again. To use the sandbox browser instead, the user can "
+    "send the message again. If the user wants the sandbox browser, call "
+    "browser_switch when available. Otherwise the user can "
     'turn off "Your Chrome" in the chat\'s Actions menu.'
 )
 LOST_MESSAGE = (

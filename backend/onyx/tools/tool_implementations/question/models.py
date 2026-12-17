@@ -7,7 +7,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 
+SWITCH_LABEL = "Switch"
 MAX_QUESTIONS_BYTES = 8 * 1024
 # The id of the one question of a connect request, and the labels of its
 # two answers.
@@ -84,6 +86,7 @@ class ToolQuestion(BaseModel):
     # (`question`).
     description: str | None = None
     connect: ConnectTarget | None = None
+    browser_switch: BrowserTarget | None = None
 
     @model_validator(mode="after")
     def _options_or_input(self) -> "ToolQuestion":

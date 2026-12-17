@@ -185,8 +185,14 @@
   input bar and its model selector row (`sections/chat/ToolRequestsDock.tsx`,
   rendered by `views/AppPage.tsx`, also above `SubagentBar` in the subagent
   view, and by the extension page `app/nrf/NRFPage.tsx`): the requests of every reply of the chat, of their background
-  subagents and of multi-model answers, newest first. App offers (connect
-  cards, which pause nothing; the server keeps one open card per app and the
+  subagents and of multi-model answers, newest first. Offers (`kind: "offer"`
+  in `readToolRequests`, which pause nothing: connect cards, and browser
+  switch cards, whose question has `browser_switch` set, whose `question` is
+  the reason, and whose "Switch" answer makes the server change the chat's
+  Chrome switch, after which the card rereads the chat's Chrome state and
+  drops a saved choice for the other browser —
+  `lib/timeline/chat/message/messageComponents/ToolBrowserSwitchCard.tsx`;
+  the server keeps one open connect card per app and the
   stream ends the one that a new offer supersedes, also when an earlier
   response holds it, since a question's resolution on any response of the
   branch counts) show only while
@@ -502,6 +508,11 @@
   sandbox browser. A sandbox browser that was open before the access began
   stays until the next send starts a turn (`turnCount`, from the chat leaving
   `input`); then `ChatRightPanel` closes it.
+  The agent can offer a browser change with `browser_switch` in a web chat.
+  The dock shows `ToolBrowserSwitchCard` with the same priority as an app offer.
+  The offer belongs to the latest reply and does not pause it. A card answer
+  of Switch changes only this chat and starts a follow-up after the reply ends.
+  Not now dismisses the offer. Site approval still applies.
   The Actions menu's "Your Chrome" switch (`ChromeSwitchLineItem`) is the
   chat's `ChatSession.use_chrome`, set with `PUT /browser/chrome`; off also
   ends access, and every stop (the activity menu, the popup, the debugging bar)

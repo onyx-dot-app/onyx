@@ -721,9 +721,9 @@ export function useChatSessionStatus(sessionId: string | null) {
     return {
       awaitingContinuation:
         suspended ||
-        // A connect card does not pause its response.
+        // An offer does not pause its response.
         readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).some(
-          (item) => item.kind !== "connect"
+          (item) => item.kind !== "offer"
         ),
       suspendedResponseId: suspended ? latest.messageId : undefined,
     };

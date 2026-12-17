@@ -830,6 +830,10 @@ export interface paths {
          *     its `value`, and a question that is not required can stay empty. `decline`
          *     declines the form.
          *
+         *     A browser switch card only accepts a card answer. Switch changes the
+         *     browser for this chat and starts a follow-up after the response ends.
+         *     Not now dismisses the card.
+         *
          *     A connect card's request (`connect` on its question) does not hold up its
          *     response, and only its card answers it. "Connect" says that the user
          *     connected the app: the chat then uses it, and the agent learns of it, a
@@ -26430,6 +26434,7 @@ export interface components {
             /** Description */
             description?: string | null;
             connect?: components["schemas"]["ConnectTarget"] | null;
+            browser_switch?: components["schemas"]["BrowserTarget"] | null;
         };
         /**
          * ToolQuestionAnswer

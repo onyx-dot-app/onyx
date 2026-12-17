@@ -5,12 +5,13 @@ import { useTranslations } from "next-intl";
 import { Button, Presence } from "@opal/components";
 import { SvgChevronLeft, SvgChevronRight } from "@opal/icons";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
+import ToolBrowserSwitchCard from "@/lib/timeline/chat/message/messageComponents/ToolBrowserSwitchCard";
 import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useWaitingToolRequests } from "@/lib/chat/hooks";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import { connectTarget } from "@/lib/chat/toolQuestions";
+import { browserSwitchTarget, connectTarget } from "@/lib/chat/toolQuestions";
 import {
   useChatSessionStore,
   useIsFetchingChatMessages,
@@ -64,14 +65,13 @@ function ChatRequestsDock({
   const t = useTranslations("chat.requestsDock");
   const waiting = useWaitingToolRequests();
   // The requests the dock steps through. A request that pauses the turn
-  // (an approval or a question) always comes before a connect card, which
-  // does not: while one waits, the dock shows only those, so it takes the
-  // card's place whenever it arrives, and stepping stays among them.
+  // (an approval or a question) always comes before an offer (an app to
+  // connect or a browser to switch to), which does not: while one waits, the
+  // dock shows only those, so it takes the card's place whenever it arrives,
+  // and stepping stays among them.
   const requests = useMemo(() => {
     const newestFirst = [...waiting].reverse();
-    const blocking = newestFirst.filter(
-      (request) => request.kind !== "connect"
-    );
+    const blocking = newestFirst.filter((request) => request.kind !== "offer");
     return blocking.length > 0 ? blocking : newestFirst;
   }, [waiting]);
   const ids = requests.map((request) => request.id);
@@ -264,7 +264,9 @@ function ChatRequestsDock({
     ? getMultiModelLabel(lastShown.response, modelProviderLookup)
     : undefined;
   const connectShown =
-    lastShown.kind === "connect" ? connectTarget(lastShown.request) : null;
+    lastShown.kind === "offer" ? connectTarget(lastShown.request) : null;
+  const browserShown =
+    lastShown.kind === "offer" ? browserSwitchTarget(lastShown.request) : null;
   return (
     <div
       ref={dockRef}
@@ -308,6 +310,12 @@ function ChatRequestsDock({
                 <ToolConnectCard
                   request={lastShown.request}
                   target={connectShown}
+                  requester={lastShown.agentName ?? model?.displayName}
+                />
+              ) : browserShown ? (
+                <ToolBrowserSwitchCard
+                  request={lastShown.request}
+                  target={browserShown}
                   requester={lastShown.agentName ?? model?.displayName}
                 />
               ) : (

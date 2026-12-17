@@ -65,7 +65,7 @@ export function readToolQuestions(packets: Packet[]): ToolQuestionRead {
 }
 
 // The labels of a connect request's two answers. Mirrors
-// `backend/onyx/chat/tool_questions.py`.
+// `backend/onyx/tools/tool_implementations/question/models.py`.
 export const CONNECT_QUESTION_ID = "connect";
 export const CONNECTED_LABEL = "Connect";
 export const NOT_CONNECTED_LABEL = "Not now";
@@ -78,6 +78,30 @@ export function connectTarget(
   return request.questions.length === 1
     ? (request.questions[0]?.connect ?? null)
     : null;
+}
+
+// The labels of a browser switch request's two answers. Mirrors
+// `backend/onyx/db/question_request.py`.
+export const BROWSER_SWITCH_QUESTION_ID = "browser_switch";
+export const SWITCH_LABEL = "Switch";
+export const NOT_SWITCHED_LABEL = "Not now";
+
+/** The browser that a browser switch request offers, or null for any other
+ * question. */
+export function browserSwitchTarget(
+  request: ToolQuestionRequest
+): "chrome" | "sandbox" | null {
+  return request.questions.length === 1
+    ? (request.questions[0]?.browser_switch ?? null)
+    : null;
+}
+
+/** Whether a request is an offer: it does not pause its response, and only
+ * the requests dock shows it. */
+export function isOffer(request: ToolQuestionRequest): boolean {
+  return (
+    connectTarget(request) !== null || browserSwitchTarget(request) !== null
+  );
 }
 
 /** A timestamp as a local date-time control shows it: local time to the

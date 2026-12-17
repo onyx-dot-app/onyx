@@ -126,6 +126,7 @@ from onyx.db.enums import (
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
 from onyx.db.models import ChatMessage, ChatSession, User
+from onyx.db.question_request import accepted_browser_switch
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
 from onyx.db.tools import capture_persona_tool_configuration, get_tools
@@ -568,6 +569,12 @@ def prepare_chat_turn(
                 stream_id = reserve_stream_id(db_session)
             accepted_text = None
             auto_name = False
+            if results_turn and accepted_browser_switch(db_session, parent_message.id):
+                additional_context = (
+                    "The user accepted the browser switch. Check browser_status and "
+                    "continue their task in the selected browser. Tabs and sign-ins "
+                    "do not transfer between browsers."
+                )
             if queued_turn is not None:
                 # Submitted input already passed the hook before entering the queue.
                 accepted_text = new_msg_req.message
@@ -883,6 +890,23 @@ def prepare_chat_turn(
                 and not agent_host
                 and len(selected_models) == 1
                 and not scheduled_run_chat
+            )
+            browser_switch = (
+                question_tool
+                and not scheduled_run_chat
+                and new_msg_req.origin in (MessageOrigin.WEBAPP, MessageOrigin.UNSET)
+                and chrome_ok
+                and sandbox_tools
+                and (
+                    (browser_target is BrowserTarget.SANDBOX and bool(installations))
+                    or (
+                        browser_target is BrowserTarget.CHROME
+                        and browser_tools_available(
+                            resumed=parked_response_id is not None
+                        )
+                        and load_browser_enabled()
+                    )
+                )
             )
             # The connector directory functions show cards for a person to
             # act on: a signed-in user's interactive chat gets them, and so
@@ -1418,6 +1442,7 @@ def prepare_chat_turn(
             tool_configuration=tool_configuration,
             sandbox_tools=sandbox_tools,
             browser_target=browser_target,
+            browser_switch=browser_switch,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
