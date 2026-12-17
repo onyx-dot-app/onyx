@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { SvgBrain } from "@opal/icons";
+import { SvgBook } from "@opal/icons";
 import { Tooltip, useCreateModal } from "@opal/components";
 import Tag from "@/refresh-components/buttons/Tag";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
@@ -32,7 +32,7 @@ export function MemoryTagWithTooltip({ changes }: MemoryTagWithTooltipProps) {
       </memoriesModal.Provider>
       <Tooltip side="bottom" tooltip={t("view.tooltip")}>
         <Tag
-          icon={SvgBrain}
+          icon={SvgBook}
           label={t("updated.label", { count: changes.length })}
           onClick={(event) => {
             // The card header folds on click; the tag must not.
