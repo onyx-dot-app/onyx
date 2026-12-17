@@ -1746,9 +1746,9 @@ const AppInputBar = React.memo(function AppInputBar({
                   {t("appInputBar.setUpProvider.label")}
                 </Button>
               ) : (
-                <Disabled disabled tooltip={noModelsTooltip("chat")}>
-                  <Button>{t("appInputBar.setUpProvider.label")}</Button>
-                </Disabled>
+                <Button disabled tooltip={noModelsTooltip("chat")}>
+                  {t("appInputBar.setUpProvider.label")}
+                </Button>
               )}
             </div>
           </div>
