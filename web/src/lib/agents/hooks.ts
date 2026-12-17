@@ -1,4 +1,5 @@
 "use client";
+import { useSeedRows, useSeeds } from "@/sections/dev/seedData";
 
 import { useSearchParams } from "@opal/navigation";
 import useSWR, { useSWRConfig } from "swr";
@@ -44,7 +45,7 @@ export function useAgents() {
   );
 
   return {
-    agents: data ?? [],
+    agents: useSeedRows(data, useSeeds().agents) ?? [],
     isLoading,
     error,
     refresh: mutate,

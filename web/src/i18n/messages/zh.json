@@ -7,16 +7,24 @@
     "curator": "策展人",
     "admin": "管理员",
     "notice": "仅预览界面。请求仍使用 {email}。",
-    "requires": "所需权限：{permission}",
     "replay": "回放数据流",
     "restart": "重新开始",
     "play": "播放",
     "pause": "暂停",
     "step": "下一个数据包",
     "latest": "回放上次回答",
-    "sample": "试播示例",
-    "seed": "创建 3 个本地示例项目",
-    "clear": "清除本地示例项目"
+    "seed": "添加 {count} 个示例{name}",
+    "clear": "清除示例{name}",
+    "stop": "退出回放",
+    "chats": "对话",
+    "projects": "项目",
+    "agents": "智能体",
+    "automations": "自动化",
+    "skills": "技能",
+    "integrations": "集成",
+    "plugins": "插件",
+    "all": "添加所有示例",
+    "reset": "清除所有示例"
   },
   "mcpOAuth": {
     "consent": {

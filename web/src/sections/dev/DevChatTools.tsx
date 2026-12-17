@@ -4,58 +4,26 @@ import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Section } from "@opal/layouts";
-import { Button, Modal, ProgressBar, Text } from "@opal/components";
-import { SvgPause, SvgPlay, SvgRefreshCw, SvgChevronRight } from "@opal/icons";
-import type { MinimalAgent } from "@/lib/agents/types";
+import { Button, ProgressBar, Text } from "@opal/components";
+import {
+  SvgPause,
+  SvgPlay,
+  SvgRefreshCw,
+  SvgChevronRight,
+  SvgX,
+} from "@opal/icons";
 import type { Message } from "@/app/app/types";
 import type { Packet } from "@/app/app/services/streamingModels";
 import { SharedChatContext } from "@/lib/chat/sharedChat";
-import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
+import ChatUI, {
+  type ChatUIProps,
+  type ChatViewSource,
+  useStoreChatViewSource,
+} from "@/sections/chat/ChatUI";
+import { useCurrentIsStreamDraining } from "@/app/app/stores/useChatSessionStore";
+import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
+import { WidgetSendContext } from "@/sections/chat/WidgetCard";
 import { ChatToolsSlot } from "./DevMode";
-import { SampleProjects, useSampleProjects } from "./SampleProjects";
-
-const placement = { turn_index: 0 };
-const sample = `## Launch readiness
-
-Two tasks remain before **Friday's release**.
-
-| Task | Owner | Status |
-| --- | --- | --- |
-| Browser checks | Design | Complete |
-| Update examples | Docs | In review |
-| Publish build | Engineering | Pending |
-
-Run the final checks locally:
-
-\`\`\`sh
-bun run types:check
-\`\`\`
-
-Once both tasks are complete, share the release notes with the team.`;
-function samplePackets(content: string): Packet[] {
-  const packets: Packet[] = [
-    {
-      placement,
-      obj: {
-        type: "message_start",
-        id: "sample",
-        content: "",
-        final_documents: null,
-      },
-    },
-    {
-      placement,
-      obj: {
-        type: "message_delta",
-        content,
-      },
-    },
-    { placement, obj: { type: "message_end" } },
-    { placement, obj: { type: "stop" } },
-  ];
-
-  return replayPackets(packets, packets.length);
-}
 
 // session_loading.py restores the entire answer as one delta. Keep real
 // stream boundaries when available, and subdivide only a saved answer.
@@ -75,173 +43,177 @@ export function replayPackets(
   });
 }
 
-interface PlaybackProps {
-  agent: MinimalAgent;
+interface Replay {
+  answer: Message;
   packets: Packet[];
-  onClose: () => void;
+  count: number;
+  paused: boolean;
+  speed: number;
+  run: number;
 }
 
-function Playback({ agent, packets, onClose }: PlaybackProps) {
+// Replace only the answer in the displayed branch. Multi-model panels
+// read the tree, while single answers read the ordered message list.
+export function replaySource(
+  source: ChatViewSource,
+  replay: Replay
+): ChatViewSource {
+  const { answer, packets, count, run } = replay;
+  const frame: Message = {
+    ...answer,
+    packets: packets.slice(0, count),
+    packetCount: count,
+    restoredPacketCount: 0,
+    is_generating: count < packets.length,
+  };
+  const messageTree = new Map(source.messageTree);
+  messageTree.set(answer.nodeId, frame);
+  return {
+    ...source,
+    chatState: "streaming",
+    messages: source.messages.map((m) => (m === answer ? frame : m)),
+    messageTree,
+    replay: { nodeId: answer.nodeId, run },
+  };
+}
+
+export function DevChatTools({
+  example,
+  scrollToTurn,
+  ...props
+}: ChatUIProps & { example: boolean; scrollToTurn: () => void }) {
   const t = useTranslations("devMode");
-  const [count, setCount] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [run, setRun] = useState(0);
-  const done = count === packets.length;
+  const slot = useContext(ChatToolsSlot);
+  const files = useContext(PublishedFilesPanelContext);
+  const send = useContext(WidgetSendContext);
+  const source = useStoreChatViewSource();
+  const draining = useCurrentIsStreamDraining();
+  const last = source.messages.findLast(
+    (m) => m.type === "assistant" || m.type === "error"
+  );
+  const [replay, setReplay] = useState<Replay | null>(null);
+  const idle = source.chatState === "input" && !draining;
+  const active = replay && replay.answer === last && idle ? replay : null;
+  const done = active !== null && active.count === active.packets.length;
+  const readOnly = example || !!active;
   useEffect(() => {
-    if (paused || done) return;
-    const timer = window.setInterval(
-      () => setCount((n) => Math.min(n + speed, packets.length)),
+    if (!active || done || !slot) {
+      setReplay(null);
+      return;
+    }
+    if (active.paused) return;
+    const timer = window.setTimeout(
+      () =>
+        setReplay({
+          ...active,
+          count: Math.min(active.count + active.speed, active.packets.length),
+        }),
       65
     );
-    return () => window.clearInterval(timer);
-  }, [paused, done, speed, packets.length]);
-
-  return (
-    <Modal
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <Modal.Content width="lg" height="fit">
-        <Modal.Header title={t("replay")} onClose={onClose} />
-        <Modal.Body>
-          <div className="h-[45dvh] w-full overflow-auto">
-            <SharedChatContext.Provider value={true}>
-              <AgentMessage
-                key={run}
-                rawPackets={packets.slice(0, count)}
-                packetCount={count}
-                nodeId={-1}
-                llmManager={null}
-                chatState={{ agent, isReplay: true }}
-                hideFooter
-                disableTTS
-              />
-            </SharedChatContext.Provider>
-          </div>
-        </Modal.Body>
-        <Modal.Footer>
-          <Section height="fit" alignItems="stretch" gap={2}>
-            <ProgressBar
-              value={count}
-              max={packets.length}
-              aria-label={t("replay")}
-            />
-            <Section height="fit" flexDirection="row" wrap gap={1}>
-              <Button
-                icon={SvgRefreshCw}
-                prominence="secondary"
-                aria-label={t("restart")}
-                onClick={() => {
-                  setRun(run + 1);
-                  setCount(0);
-                  setPaused(false);
-                }}
-              />
-              <Button
-                icon={paused ? SvgPlay : SvgPause}
-                disabled={done}
-                aria-label={paused ? t("play") : t("pause")}
-                onClick={() => setPaused(!paused)}
-              />
-              <Button
-                icon={SvgChevronRight}
-                prominence="secondary"
-                disabled={done}
-                aria-label={t("step")}
-                onClick={() => {
-                  setPaused(true);
-                  setCount(count + 1);
-                }}
-              />
-              <Button
-                prominence="tertiary"
-                onClick={() => setSpeed(speed === 4 ? 1 : speed * 2)}
-              >{`${speed}×`}</Button>
-              <div className="ms-auto">
-                <Text
-                  font="secondary-body"
-                  color="text-03"
-                >{`${packets[count - 1]?.obj.type ?? ""} · ${count}/${packets.length}`}</Text>
-              </div>
-            </Section>
-          </Section>
-        </Modal.Footer>
-      </Modal.Content>
-    </Modal>
-  );
-}
-
-interface DevChatToolsProps {
-  agent: MinimalAgent;
-  messages: Message[];
-  idle: boolean;
-}
-
-export function DevChatTools({ agent, messages, idle }: DevChatToolsProps) {
-  const slot = useContext(ChatToolsSlot);
-  const { selected, select } = useSampleProjects();
-  if (selected)
-    return (
-      <Playback
-        agent={agent}
-        packets={samplePackets(selected)}
-        onClose={() => select("")}
+    return () => window.clearTimeout(timer);
+  }, [active, done, slot]);
+  function start() {
+    if (!last?.packets.length) return;
+    setReplay({
+      answer: last,
+      packets: replayPackets(last.packets, last.restoredPacketCount),
+      count: 0,
+      paused: false,
+      speed: active?.speed ?? 1,
+      run: (active?.run ?? 0) + 1,
+    });
+    scrollToTurn();
+  }
+  const controls = active ? (
+    <Section height="fit" alignItems="stretch" gap={2}>
+      <ProgressBar
+        value={active.count}
+        max={active.packets.length}
+        aria-label={t("replay")}
       />
-    );
-  return slot
-    ? createPortal(
-        <ChatTools agent={agent} messages={messages} idle={idle} />,
-        slot
-      )
-    : null;
-}
-
-function ChatTools({ agent, messages, idle }: DevChatToolsProps) {
-  const t = useTranslations("devMode");
-  const [packets, setPackets] = useState<Packet[]>();
-  const last = messages.findLast(
-    (m) => m.type === "assistant" && m.packets.length > 0
+      <Section height="fit" flexDirection="row" gap={1} wrap>
+        <Button
+          size="md"
+          icon={SvgRefreshCw}
+          prominence="secondary"
+          aria-label={t("restart")}
+          onClick={start}
+        />
+        <Button
+          size="md"
+          icon={active.paused ? SvgPlay : SvgPause}
+          disabled={done}
+          aria-label={active.paused ? t("play") : t("pause")}
+          onClick={() => setReplay({ ...active, paused: !active.paused })}
+        />
+        <Button
+          size="md"
+          icon={SvgChevronRight}
+          prominence="secondary"
+          disabled={done}
+          aria-label={t("step")}
+          onClick={() =>
+            setReplay({ ...active, paused: true, count: active.count + 1 })
+          }
+        />
+        <Button
+          size="md"
+          prominence="tertiary"
+          onClick={() =>
+            setReplay({
+              ...active,
+              speed: active.speed === 4 ? 1 : active.speed * 2,
+            })
+          }
+        >{`${active.speed}×`}</Button>
+        <Text
+          font="secondary-body"
+          color="text-03"
+        >{`${active.count}/${active.packets.length}`}</Text>
+        <Button
+          size="md"
+          icon={SvgX}
+          prominence="tertiary"
+          aria-label={t("stop")}
+          tooltip={t("stop")}
+          onClick={() => setReplay(null)}
+        />
+      </Section>
+    </Section>
+  ) : (
+    <Button
+      width="full"
+      size="md"
+      variant="action"
+      icon={SvgPlay}
+      disabled={!last?.packets.length || !idle}
+      onClick={start}
+    >
+      {t("latest")}
+    </Button>
   );
   return (
-    <Section height="fit" alignItems="stretch" gap={3}>
-      <Section
-        height="fit"
-        flexDirection="row"
-        wrap
-        justifyContent="between"
-        gap={2}
-      >
-        <Button
-          size="md"
-          variant="action"
-          disabled={!idle || !last}
-          icon={SvgPlay}
-          onClick={() =>
-            last &&
-            setPackets(replayPackets(last.packets, last.restoredPacketCount))
-          }
-        >
-          {t("latest")}
-        </Button>
-        <Button
-          size="md"
-          prominence="secondary"
-          onClick={() => setPackets(samplePackets(sample))}
-        >
-          {t("sample")}
-        </Button>
-      </Section>
-      <SampleProjects />
-      {packets && (
-        <Playback
-          agent={agent}
-          packets={packets}
-          onClose={() => setPackets(undefined)}
-        />
-      )}
-    </Section>
+    <>
+      {slot && createPortal(controls, slot)}
+      <SharedChatContext.Provider value={readOnly}>
+        <PublishedFilesPanelContext.Provider value={readOnly ? null : files}>
+          <WidgetSendContext.Provider value={readOnly ? null : send}>
+            <ChatUI
+              {...props}
+              {...(readOnly
+                ? {
+                    onSubmit: undefined,
+                    onResubmit: undefined,
+                    onEditMessage: undefined,
+                    stopGenerating: undefined,
+                    onMessageSelection: undefined,
+                  }
+                : {})}
+              source={active ? replaySource(source, active) : source}
+            />
+          </WidgetSendContext.Provider>
+        </PublishedFilesPanelContext.Provider>
+      </SharedChatContext.Provider>
+    </>
   );
 }

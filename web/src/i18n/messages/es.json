@@ -7,16 +7,24 @@
     "curator": "Curador",
     "admin": "Admin",
     "notice": "Solo vista previa. Las solicitudes siguen usando {email}.",
-    "requires": "Permiso necesario: {permission}",
     "replay": "Reproducción del flujo",
     "restart": "Reiniciar",
     "play": "Reproducir",
     "pause": "Pausar",
     "step": "Siguiente paquete",
     "latest": "Repetir última respuesta",
-    "sample": "Ejemplo",
-    "seed": "Crear 3 proyectos de prueba locales",
-    "clear": "Borrar proyectos de prueba locales"
+    "seed": "Crear {count} ejemplos de {name}",
+    "clear": "Borrar ejemplos de {name}",
+    "stop": "Salir de la reproducción",
+    "chats": "chats",
+    "projects": "proyectos",
+    "agents": "agentes",
+    "automations": "automatizaciones",
+    "skills": "habilidades",
+    "integrations": "integraciones",
+    "plugins": "plugins",
+    "all": "Crear todo",
+    "reset": "Borrar ejemplos"
   },
   "mcpOAuth": {
     "consent": {

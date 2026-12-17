@@ -1,5 +1,6 @@
 "use client";
 
+import { isFixtureId } from "@/sections/dev/fixtureIds";
 import {
   redirect,
   useNavigation,
@@ -898,25 +899,28 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   if (!isReady) return <PageLoader />;
 
+  const example =
+    process.env.NODE_ENV === "development" &&
+    [currentChatSessionId, currentProjectId, activeAgent?.id].some(isFixtureId);
+  const transcriptProps = {
+    activeAgent: activeAgent!,
+    llmManager,
+    setPresentingDocument: presentInPanel,
+    onSubmit,
+    onMessageSelection,
+    stopGenerating,
+    onResubmit: handleResubmitLastMessage,
+    anchorNodeId,
+    wideChat: wideChatActive,
+    onEditMessage: editMessage,
+  };
+
   return (
     <PublishedFilesPanelContext.Provider value={filesPanel}>
       {/* These render outside the page's box, which is hidden while another
           window shows. */}
       <ShownOnly>
         <AppPopup />
-        {process.env.NODE_ENV === "development" && activeAgent && (
-          <DevChatTools
-            key={currentChatSessionId}
-            agent={activeAgent}
-            messages={messageHistory}
-            idle={
-              currentChatState === "input" &&
-              !isStreamDraining &&
-              storeSessionId === currentChatSessionId
-            }
-          />
-        )}
-
         {presentingDocument && (
           <PreviewModal
             presentingDocument={presentingDocument}
@@ -968,7 +972,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       : "chat"
                     : undefined
                 }
-                composerHidden={sessionFetchError !== null}
+                composerHidden={sessionFetchError !== null || example}
                 composerTopSpace={isSearch}
                 jumpToLatest={{
                   show:
@@ -1036,18 +1040,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             <WidgetSendContext.Provider
                               value={sendWidgetPrompt}
                             >
-                              <ChatUI
-                                activeAgent={activeAgent!}
-                                llmManager={llmManager}
-                                setPresentingDocument={presentInPanel}
-                                onSubmit={onSubmit}
-                                onMessageSelection={onMessageSelection}
-                                stopGenerating={stopGenerating}
-                                onResubmit={handleResubmitLastMessage}
-                                anchorNodeId={anchorNodeId}
-                                wideChat={wideChatActive}
-                                onEditMessage={editMessage}
-                              />
+                              {process.env.NODE_ENV === "development" ? (
+                                <DevChatTools
+                                  key={storeSessionId}
+                                  example={example}
+                                  scrollToTurn={() =>
+                                    scrollContainerRef.current?.scrollToNewTurn()
+                                  }
+                                  {...transcriptProps}
+                                />
+                              ) : (
+                                <ChatUI {...transcriptProps} />
+                              )}
                             </WidgetSendContext.Provider>
                           </ChatScrollContainer>
                         )}

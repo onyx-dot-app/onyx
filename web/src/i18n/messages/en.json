@@ -7,16 +7,24 @@
     "curator": "Curator",
     "admin": "Admin",
     "notice": "UI preview only. Requests still use {email}.",
-    "requires": "Required permission: {permission}",
     "replay": "Stream replay",
     "restart": "Restart",
     "play": "Play",
     "pause": "Pause",
     "step": "Next packet",
     "latest": "Replay last answer",
-    "sample": "Try sample",
-    "seed": "Seed 3 local demo projects",
-    "clear": "Clear local demo projects"
+    "seed": "Seed {count} {name}",
+    "clear": "Clear demo {name}",
+    "stop": "Exit replay",
+    "chats": "chats",
+    "projects": "projects",
+    "agents": "agents",
+    "automations": "automations",
+    "skills": "skills",
+    "integrations": "integrations",
+    "plugins": "plugins",
+    "all": "Seed all",
+    "reset": "Clear all demos"
   },
   "mcpOAuth": {
     "consent": {

@@ -1,5 +1,8 @@
 import type { Packet } from "@/app/app/services/streamingModels";
-import { replayPackets } from "./DevChatTools";
+import { chatExamples } from "./chatExamples";
+import { processRawChatHistory } from "@/app/app/services/lib";
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
+import { replayPackets, replaySource } from "./DevChatTools";
 
 const placement = { turn_index: 2 };
 const end: Packet = { placement, obj: { type: "stop" } };
@@ -35,4 +38,31 @@ it("keeps a live single delta intact even after a restored prefix", () => {
   const packets = [delta("a single long live delta"), end];
   expect(replayPackets(packets)).toEqual(packets);
   expect(replayPackets(packets, 1)).toEqual(packets);
+});
+
+it("streams only the last answer without changing saved messages or earlier turns", () => {
+  const chat = chatExamples(0, "member").chats.find(
+    (c) => c.description === "Long conversation"
+  )!;
+  const messageTree = processRawChatHistory(chat.messages, chat.packets);
+  const messages = getLatestMessageChain(messageTree);
+  const answer = messages.at(-1)!;
+  const packets = replayPackets(answer.packets, answer.restoredPacketCount);
+  const frame = replaySource(
+    {
+      messages,
+      messageTree,
+      chatState: "input",
+      loadError: null,
+      error: null,
+      hasOlderMessages: false,
+    },
+    { answer, packets, count: 2, speed: 1, run: 1, paused: true }
+  );
+  expect(frame.chatState).toBe("streaming");
+  expect(frame.messages.slice(0, -1)).toEqual(messages.slice(0, -1));
+  expect(frame.messages.at(-1)?.packets).toEqual(packets.slice(0, 2));
+  expect(frame.messageTree?.get(answer.nodeId)).toBe(frame.messages.at(-1));
+  expect(messageTree.get(answer.nodeId)).toBe(answer);
+  expect(answer.packets.length).toBeGreaterThan(2);
 });

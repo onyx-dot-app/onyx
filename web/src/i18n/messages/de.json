@@ -7,16 +7,24 @@
     "curator": "Kurator",
     "admin": "Admin",
     "notice": "Nur UI-Vorschau. Anfragen verwenden weiterhin {email}.",
-    "requires": "Erforderliche Berechtigung: {permission}",
     "replay": "Stream-Wiedergabe",
     "restart": "Neu starten",
     "play": "Abspielen",
     "pause": "Pause",
     "step": "Nächstes Paket",
     "latest": "Letzte Antwort abspielen",
-    "sample": "Beispiel",
-    "seed": "3 lokale Demoprojekte anlegen",
-    "clear": "Lokale Demoprojekte entfernen"
+    "seed": "{count} {name} hinzufügen",
+    "clear": "Demo-Daten löschen ({name})",
+    "stop": "Wiedergabe beenden",
+    "chats": "Chats",
+    "projects": "Projekte",
+    "agents": "Agenten",
+    "automations": "Automatisierungen",
+    "skills": "Skills",
+    "integrations": "Integrationen",
+    "plugins": "Plugins",
+    "all": "Alle hinzufügen",
+    "reset": "Alle Demos löschen"
   },
   "mcpOAuth": {
     "consent": {

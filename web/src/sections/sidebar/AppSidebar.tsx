@@ -76,7 +76,6 @@ import {
   showErrorNotification,
 } from "@/lib/sidebar/utils";
 import { handleMoveOperation } from "@/lib/sidebar/svc";
-import { SampleProjectRows } from "@/sections/dev/SampleProjects";
 import { SidebarTab } from "@opal/components";
 import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -603,9 +602,6 @@ export default function AppSidebar() {
                             />
                           ))}
                         </SortableContext>
-                        {process.env.NODE_ENV === "development" && (
-                          <SampleProjectRows />
-                        )}
                         {projects.length === 0 && newProjectButton}
                       </>
                     )}

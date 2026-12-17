@@ -5,10 +5,11 @@ import { useTranslations } from "next-intl";
 import { Section } from "@opal/layouts";
 import { Button, Text } from "@opal/components";
 import { SvgTerminal, SvgDevKit, SvgX } from "@opal/icons";
-import { usePathname } from "@opal/navigation";
-import { matchAdminRoute } from "@/lib/admin-routes";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { usePathname, useSearchParams } from "@opal/navigation";
+import { SeedContext } from "./seedData";
 import { Permission } from "@/lib/types";
-import { SampleProjectsProvider } from "./SampleProjects";
+import { useExamples, SeedControls } from "./Seeds";
 import { UserContext, useUser } from "@/providers/UserProvider";
 
 export const ChatToolsSlot = createContext<HTMLDivElement | null>(null);
@@ -71,6 +72,11 @@ function previewUser(actual: ReturnType<typeof useUser>, view: View) {
 export function DevMode({ children }: { children: ReactNode }) {
   const actual = useUser();
   const path = usePathname();
+  const params = useSearchParams();
+  const showReplay =
+    path === "/app" &&
+    !params.has(SEARCH_PARAM_NAMES.SHARED_CHAT_ID) &&
+    !params.has(SEARCH_PARAM_NAMES.SUBAGENT_ID);
   const t = useTranslations("devMode");
   const [open, setOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -78,10 +84,7 @@ export function DevMode({ children }: { children: ReactNode }) {
   const id = actual.user?.id;
   const view = preview && preview.id === id ? preview.view : "actual";
   const context = previewUser(actual, view);
-  const route = matchAdminRoute(
-    path.startsWith("/ee/admin/") ? path.slice(3) : path
-  );
-
+  const examples = useExamples(id);
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
       if (
@@ -100,9 +103,9 @@ export function DevMode({ children }: { children: ReactNode }) {
 
   return (
     <UserContext.Provider value={context}>
-      <SampleProjectsProvider>
+      <SeedContext.Provider value={examples.rows}>
         <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
-      </SampleProjectsProvider>
+      </SeedContext.Provider>
       {id && (
         <Section
           height="fit"
@@ -177,13 +180,9 @@ export function DevMode({ children }: { children: ReactNode }) {
                 <Text as="p" font="secondary-body" color="text-03">
                   {t("notice", { email: actual.user?.email ?? "" })}
                 </Text>
-                {route && (
-                  <Text as="p" font="secondary-body">
-                    {t("requires", { permission: route.requiredPermission })}
-                  </Text>
-                )}
               </Section>
-              <div ref={setSlot} className="empty:hidden" />
+              {showReplay && <div ref={setSlot} className="empty:hidden" />}
+              <SeedControls {...examples} />
             </Section>
           )}
           <Button

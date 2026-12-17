@@ -1,5 +1,7 @@
 "use client";
+import { useSeedRows, useSeeds } from "@/sections/dev/seedData";
 
+import { useMemo } from "react";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
@@ -11,5 +13,16 @@ export default function useUserSkills(enabled = true) {
     Error
   >(enabled ? SWR_KEYS.userSkills : null, errorHandlingFetcher);
 
-  return { data, error, isLoading, isValidating, refresh: mutate };
+  const seeds = useSeeds();
+  const standalone = useSeedRows(
+    data?.customs,
+    enabled ? seeds.skills : undefined
+  );
+  const customs = useSeedRows(standalone, enabled ? seeds.plugins : undefined);
+  const merged = useMemo(
+    () =>
+      data && customs && customs !== data.customs ? { ...data, customs } : data,
+    [data, customs]
+  );
+  return { data: merged, error, isLoading, isValidating, refresh: mutate };
 }
