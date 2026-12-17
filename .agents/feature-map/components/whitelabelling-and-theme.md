@@ -90,7 +90,7 @@ in the default application name. Lifecycle emails take their branding from
 (`backend/static/images/email-logo-light.png` and `-dark.png`, rendered from the
 Opal logo components by `web/tools/email-logos.tsx`) unless the workspace set
 its own name or `use_custom_logo`, in which case the email shows the uploaded
-logo, or the Onyx mark, at 40px with the name beside it. Multi-tenant emails
+logo, or the Onyx mark, fitted to a 200 by 40 box with the name beside it. Multi-tenant emails
 always carry the wordmark, because a signed-out request cannot read a
 workspace.
 
