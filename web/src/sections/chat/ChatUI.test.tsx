@@ -1,4 +1,6 @@
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
+import { DevChatTools } from "@/sections/dev/DevChatTools";
+import { ChatToolsSlot } from "@/sections/dev/DevMode";
 import ChatUI, {
   type ChatUIProps,
   type ChatViewSource,
@@ -13,6 +15,9 @@ import type { Packet } from "@/app/app/services/streamingModels";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 
+let mockSpeech: Partial<
+  ReturnType<typeof import("@/providers/VoiceModeProvider").useVoiceMode>
+> = {};
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
     resetTTS: jest.fn(),
@@ -23,6 +28,7 @@ jest.mock("@/providers/VoiceModeProvider", () => ({
     isAudioSyncActive: false,
     activeMessageNodeId: null,
     isAwaitingAutoPlaybackStart: false,
+    ...mockSpeech,
   }),
 }));
 
@@ -892,4 +898,41 @@ test("a shared chat shows its own chat without the owner's controls", async () =
     expect(within(answer).queryByTestId(control)).toBeNull();
   }
   expect(screen.queryByTestId("HumanMessage/edit-button")).toBeNull();
+});
+
+test("replay waits for speech but accepts a stopped read-aloud with a retained node", () => {
+  const slot = document.createElement("div");
+  function chat() {
+    return (
+      <ChatToolsSlot.Provider value={slot}>
+        <DevChatTools
+          {...props}
+          example={false}
+          previewDocument={jest.fn()}
+          scrollToTurn={jest.fn()}
+        />
+      </ChatToolsSlot.Provider>
+    );
+  }
+  mockSpeech.activeMessageNodeId = 2;
+  try {
+    const view = render(chat());
+    const replay = () =>
+      within(slot).getByRole("button", { name: "Replay last answer" });
+    for (const flag of [
+      "isTTSPlaying",
+      "isManualTTSPlaying",
+      "isTTSLoading",
+      "isAwaitingAutoPlaybackStart",
+    ] as const) {
+      mockSpeech = { activeMessageNodeId: 2, [flag]: true };
+      view.rerender(chat());
+      expect(replay()).toBeDisabled();
+      mockSpeech = { activeMessageNodeId: 2 };
+      view.rerender(chat());
+      expect(replay()).toBeEnabled();
+    }
+  } finally {
+    mockSpeech = {};
+  }
 });

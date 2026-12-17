@@ -93,18 +93,24 @@ export function DevChatTools({
   const files = useContext(PublishedFilesPanelContext);
   const send = useContext(WidgetSendContext);
   const source = useStoreChatViewSource();
-  const { activeMessageNodeId, isTTSPlaying, isAwaitingAutoPlaybackStart } =
-    useVoiceMode();
+  const {
+    isManualTTSPlaying,
+    isTTSLoading,
+    isTTSPlaying,
+    isAwaitingAutoPlaybackStart,
+  } = useVoiceMode();
   const draining = useCurrentIsStreamDraining();
   const last = source.messages.findLast(
     (m) => m.type === "assistant" || m.type === "error"
   );
   const [replay, setReplay] = useState<Replay | null>(null);
-  // Replacing a live answer unmounts the renderer that owns its audio.
+  // Stopping playback can leave the last node ID set. Only active or
+  // pending speech needs its renderer to stay mounted.
   const idle =
     source.chatState === "input" &&
     !draining &&
-    activeMessageNodeId == null &&
+    !isManualTTSPlaying &&
+    !isTTSLoading &&
     !isTTSPlaying &&
     !isAwaitingAutoPlaybackStart;
   const active = replay && replay.answer === last && idle ? replay : null;
