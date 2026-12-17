@@ -6,6 +6,7 @@ import {
   waitForHighlightedCode,
 } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
+import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 import { MAX_HIGHLIGHTED_CHARACTERS } from "@/lib/codeHighlight/hooks";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { RunStepOpenContext } from "@/lib/timeline/components/RunStep";
@@ -155,8 +156,8 @@ test.each([false, true])(
 test("long finished code shows its first lines until Show all", async () => {
   const code = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
   const { container } = render(<CodeBlockBody code={code} />);
-  expect(container).toHaveTextContent("line 16");
-  expect(container).not.toHaveTextContent("line 17");
+  expect(lines(container)).toHaveTextContent("line 16");
+  expect(lines(container)).not.toHaveTextContent("line 17");
   expect(screen.getByRole("button", { name: "Show all" })).toBeVisible();
 
   await userEvent.click(screen.getByRole("button", { name: "Show all" }));
@@ -164,8 +165,22 @@ test("long finished code shows its first lines until Show all", async () => {
   expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
 
   await userEvent.click(screen.getByRole("button", { name: "Show less" }));
-  expect(container).not.toHaveTextContent("line 17");
+  expect(lines(container)).not.toHaveTextContent("line 17");
   expect(screen.getByRole("button", { name: "Show all" })).toBeVisible();
+});
+
+test("find in chat opens folded code at a match below the fold", () => {
+  const code = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+  const { container } = render(<CodeBlockBody code={code} />);
+  const folded = container.querySelector('[data-chat-find-fold="closed"]');
+  expect(folded).toHaveTextContent("line 17");
+  expect(folded).toHaveTextContent("line 30");
+
+  act(() => {
+    folded?.dispatchEvent(new Event(CHAT_FIND_UNFOLD_EVENT));
+  });
+  expect(lines(container)).toHaveTextContent("line 30");
+  expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
 });
 
 test("streaming code never folds", () => {

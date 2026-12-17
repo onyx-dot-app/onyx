@@ -1,11 +1,12 @@
 "use client";
 
 import { cn } from "@opal/utils";
-import { Fragment, useContext, useMemo, useState } from "react";
+import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, CodePanel } from "@opal/components";
 import { SvgCode, SvgTextWrap } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 import { useHighlightedLines } from "@/lib/codeHighlight/hooks";
 import { RunStepOpenContext } from "@/lib/timeline/components/RunStep";
 
@@ -64,6 +65,16 @@ export function CodeBlockBody({
     () => (folded ? code.split("\n", PREVIEW_LINE_COUNT).join("\n") : code),
     [code, folded]
   );
+  // Find in chat counts the whole code, so the folded lines stay in the
+  // document, at no height; a match in them opens the fold.
+  const [foldedLines, setFoldedLines] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!foldedLines) return;
+    const unfold = () => setExpanded(true);
+    foldedLines.addEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+    return () =>
+      foldedLines.removeEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+  }, [foldedLines]);
   const highlight = useHighlightedLines(
     shownCode,
     view ? undefined : language,
@@ -90,7 +101,7 @@ export function CodeBlockBody({
       codeFont={inRunStep ? "secondary-mono" : "main-ui-mono"}
     >
       {/* In a step, the code has no title row: the step says what it is. */}
-      {!inRunStep && (
+      {(!inRunStep || controls) && (
         <CodePanel.Header
           title={fileName ?? language ?? UNTAGGED_LANGUAGE}
           icon={SvgCode}
@@ -131,6 +142,16 @@ export function CodeBlockBody({
             </code>
           </pre>
           {inRunStep && <CodePanel.Copy copyText={code} />}
+          {folded && (
+            <pre
+              ref={setFoldedLines}
+              aria-hidden
+              data-chat-find-fold="closed"
+              className="m-0 h-0 overflow-hidden p-0"
+            >
+              {code.slice(shownCode.length + 1)}
+            </pre>
+          )}
           {folded && (
             <div className="absolute inset-x-0 bottom-0 h-24 rounded-b-08 bg-linear-to-b from-transparent to-background-tint-01">
               <Section justifyContent="end" alignItems="stretch">
