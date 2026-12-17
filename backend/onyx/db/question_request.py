@@ -11,6 +11,11 @@ from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 from onyx.db.models import ChatSession, QuestionRequest
 from onyx.utils.postgres_sanitization import sanitize_json_like, sanitize_string
 
+# A request that its response waits for: not a connect card's request
+# (`ToolQuestion.connect`), which stays open after its turn until the user
+# answers it on the card.
+HOLDS_RESPONSE = QuestionRequest.questions[0]["connect"].astext.is_(None)
+
 
 def create_question_request__no_commit(
     db_session: Session,
@@ -62,8 +67,9 @@ def resolve_question_requests__no_commit(
 ) -> list[UUID]:
     """End the given requests, or the responses' requests, that still wait:
     answered from the card or by a typed message, DECLINED on the card of an
-    MCP server's form, or CANCELLED when nothing waits for them anymore.
-    Returns the IDs that ended here."""
+    MCP server's form, or CANCELLED when nothing waits for them anymore. The
+    responses' requests leave out connect cards' requests, which only their
+    own card answers. Returns the IDs that ended here."""
     return list(
         db_session.scalars(
             update(QuestionRequest)
@@ -71,7 +77,8 @@ def resolve_question_requests__no_commit(
                 QuestionRequest.outcome.is_(None),
                 QuestionRequest.id.in_(question_request_ids)
                 if question_request_ids is not None
-                else QuestionRequest.chat_message_id.in_(chat_message_ids or []),
+                else QuestionRequest.chat_message_id.in_(chat_message_ids or [])
+                & HOLDS_RESPONSE,
             )
             .values(
                 outcome=outcome,
@@ -113,26 +120,3 @@ def get_response_question_requests(
             .execution_options(populate_existing=True)
         )
     )
-
-
-def answered_connect_integration_ids(
-    db_session: Session, chat_session_id: UUID
-) -> set[int]:
-    """The integrations that a connect request of the chat asked for and the
-    user answered, either way. A request that a cancel closed is not an
-    answer."""
-    ids: set[int] = set()
-    for questions in db_session.scalars(
-        select(QuestionRequest.questions).where(
-            QuestionRequest.chat_session_id == chat_session_id,
-            QuestionRequest.outcome == QuestionOutcome.ANSWERED,
-            QuestionRequest.questions.contains([{"connect": {}}]),
-        )
-    ):
-        for question in questions:
-            connect = question.get("connect")
-            if isinstance(connect, dict) and isinstance(
-                integration_id := connect.get("integration_id"), int
-            ):
-                ids.add(integration_id)
-    return ids

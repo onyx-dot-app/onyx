@@ -288,8 +288,11 @@ found keep the inherited access until the next run.
    its own.
 10. `sdk-client-prepared` **Build an office365 client through
    `prepare_sdk_client`.** A `GraphClient` or `ClientContext` built without it
-   sends requests that take no cost from the limiter and carry no User-Agent.
-   The pacer is read for each request, because the factory gives a connector
+   sends requests that take no cost from the limiter, carry no User-Agent and
+   have no timeout: office365 2.6.2 sends with none, so a connection that
+   stops answering holds a worker thread until its process exits.
+   `prepare_sdk_client` sends with `REQUEST_TIMEOUT_SECONDS`, and the MSAL app
+   of `build_msal_app` uses the same timeout. The pacer is read for each request, because the factory gives a connector
    its limiter after its credentials.
 11. `call-cost-from-url` **A new Graph call gets its cost from its URL.** Add a
    pattern to `graph_call_type` when a new endpoint has a cost above 1 RU.

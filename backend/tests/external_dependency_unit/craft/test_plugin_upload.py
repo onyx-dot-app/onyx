@@ -67,7 +67,7 @@ from onyx.skills.skill_files import build_chat_skill_files
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
-    skills_catalog_message,
+    skills_catalog,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import (
@@ -602,17 +602,21 @@ def test_chat_names_the_integrations_a_loaded_plugin_cannot_use(
         db_session,
     )
 
-    message = skills_catalog_message(
+    catalog = skills_catalog(
         [
             SkillsListTool(
-                author, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+                author,
+                SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                with_sandbox=False,
             )
         ],
+        list_chat_skills(db_session, author, with_sandbox=False),
         200_000,
     )
 
-    assert message is not None
-    assert message.content.endswith(
+    assert catalog is not None
+    assert catalog.unavailable_integrations == ("tracker",)
+    assert catalog.text.endswith(
         "\nSome skills come from plugins that need integrations the user cannot "
         "use now: tracker. If a step needs one, tell the user to add it, turn it "
         "on or sign in under Customize > Integrations."

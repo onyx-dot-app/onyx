@@ -376,7 +376,7 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
     if isinstance(details, (MemoryResult, LegacyMemoryResult)):
         return MemoryToolDelta.from_details(details)
     if isinstance(args.get("memory"), str):
-        return MemoryToolDelta(command="append", path="MEMORY.md")
+        return MemoryToolDelta(command="append", path="MEMORY.md", changed=True)
     step = memory_step(args)
     return None if step is None else MemoryToolDelta(command=step[0], path=step[1])
 

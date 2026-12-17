@@ -520,11 +520,12 @@ function Footer() {
           // give the shadow breathing room. However, that extra space adds visible gap
           // between the input and the Footer. To compensate, we remove the Footer's top
           // padding on a chat page, the user's own or a shared one: both
-          // render `ChatShell`.
+          // render `ChatShell`. The bottom padding equals that 14px spacer, so
+          // the text sits midway between the input and the window's edge.
           //
           // There is a corresponding note inside `AppInputBar.tsx` and `AppPage.tsx`
           // explaining this. Please refer to those notes as well.
-          appPosition.isChattable() ? "pb-2" : "py-2"
+          appPosition.isChattable() ? "pb-3.5" : "py-2"
         )}
       >
         <Text
@@ -606,7 +607,6 @@ export default function AppChrome({ children }: AppChromeProps) {
   const [panelToggleSlot, setPanelToggleSlot] = useState<HTMLElement | null>(
     null
   );
-  const [activitySlot, setActivitySlot] = useState<HTMLElement | null>(null);
   const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLElement | null>(
     null
   );
@@ -615,10 +615,9 @@ export default function AppChrome({ children }: AppChromeProps) {
       workspace: workspaceRef,
       page: pageRef,
       panelToggleSlot,
-      activitySlot,
       headerTitleSlot,
     }),
-    [panelToggleSlot, activitySlot, headerTitleSlot]
+    [panelToggleSlot, headerTitleSlot]
   );
 
   const appPosition = useAppPosition();
@@ -687,21 +686,6 @@ export default function AppChrome({ children }: AppChromeProps) {
               data-app-page
               className={cn(
                 "@container relative isolate flex-1 flex flex-col min-h-0",
-                // A docked activity card covers the workspace's end below the
-                // header: the chat's scrolled content and its input row (both
-                // `data-activity-room`) and the footer make room. Each target
-                // is named: with `*` as the target, each change to the page
-                // computes the style of all its elements again. The header
-                // and the scroller keep their width, so the buttons and the
-                // scrollbar stay at the end. Each keeps its 1rem end gutter
-                // (`CHAT_GUTTER`) as the least, so docking never moves the
-                // column on a wide screen; it adds only what the card
-                // (21.5rem) needs beyond the centered column's room
-                // (`--app-chat-column-width`, reading or wide): 2 * 21.5rem +
-                // 1rem start gutter + column - 100%, and never more than the
-                // card itself.
-                "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&_[data-activity-room]]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
-                "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&>footer]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 showBackground && "bg-cover bg-center bg-fixed"
               )}
               style={
@@ -763,7 +747,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                 </RoutedPages>
               </RootLayout.MainContent>
               <Footer />
-              <div ref={setActivitySlot} />
             </div>
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>

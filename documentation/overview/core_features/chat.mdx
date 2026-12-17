@@ -200,13 +200,13 @@ Visuals show in the web app, the desktop app, and the Chrome extension. The mobi
 
 ## Activity
 
-The **Activity** button in the chat header shows what the chat is doing. Select it to open the activity card:
+The **Activity** button in the chat header shows what the chat is doing. Select it to open the activity menu:
 
 - **Needs You**: tool approvals and questions that wait for your answer. Select one to go to it in the chat.
 - **Agents**: the background agents that the chat started. A running agent shows how long it has worked. Point to a running agent and select **Stop** to stop it and the agents that it started. The other agents keep working. Finished agents are under **Previous agents**. Select an agent to open its conversation.
 - **Files**: the files that the chat made. Select a file to open it in the Files panel.
 
-The card opens when a chat starts background agents. It stays open until you select **Activity** again.
+The menu opens when a chat starts background agents. To close it, select **Activity** again, press Esc, or click outside the menu.
 
 An agent's conversation opens in place of the chat. It shows the instructions that the agent received and its work. While the agent works, its output appears as it is written. The bar in place of the message box shows the agent's model and its state, such as **Running 12s** or **Completed in 1m 53s**. While the agent works, select **Stop** in the bar to stop it. To return to the chat, select its title in the header, **Subagent of**, or **Open parent**. In the chat, each agent shows as a card with its state and what it does now. Agents that one step starts together show under one header that counts them by state. Select a card to open that agent.
 
@@ -222,6 +222,8 @@ A **Project** groups chats with a shared set of **Files** and **Instructions**. 
 
 Chats started in the Project use its files and instructions. To move an existing chat, open its menu in the sidebar and select **Move to Project**.
 
+To change the order of your Projects, drag a Project to a new place in the sidebar. Onyx keeps the order you set. A new Project goes to the end of the list.
+
 When the Project files do not fit in the model's context window, Onyx searches them and uses the relevant parts.
 
 ## Incognito Chat
@@ -230,7 +232,7 @@ Start an **Incognito Chat** from the chat header before you send the first messa
 
 ## Memory
 
-Onyx can store facts from your chats and use them in later answers. It keeps them as files: `MEMORY.md` holds the main facts, and topic files hold details. Each change shows in the chat as an **Updated memory** step. Select **View memory** on the step to open your memory. Onyx asks before it removes an entry.
+Onyx can store facts from your chats and use them in later answers. It keeps them as files: `MEMORY.md` holds the main facts, and topic files hold details. Each change shows in the chat as an **Updated memory** step. Select **View memory** on the step to open your memory.
 
 To change your memory, ask in a chat, for example "Forget that I live in Berlin". In **Settings → Chat Preferences → Memory**, select a file to read it. To change it, type the change in the box below the memory window and press Enter. Onyx starts a new chat that makes the change.
 
@@ -238,7 +240,7 @@ Each file shows when it was last updated. Select the number next to an entry to 
 
 In **Settings → Chat Preferences → Memory**, turn these on or off:
 
-- **Search Past Chats**: Onyx searches your earlier chats when you ask about them.
+- **Search Past Chats**: Onyx searches your earlier chats when you ask about them. With Claude models, Onyx can also list and open your earlier chats, and read earlier parts of the current chat again.
 - **Reference Stored Memories**: Onyx reads your memory in each chat.
 - **Update Memories**: Onyx saves new facts. With this off, you cannot change your memory.
 

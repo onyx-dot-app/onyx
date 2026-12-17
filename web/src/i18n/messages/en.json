@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "Chat Header Text"
       },
+      "colors": {
+        "accent": {
+          "description": "Fills buttons and the logo, and colors links and selected items. Onyx makes it lighter or darker where needed so it stays readable.",
+          "label": "Accent Color"
+        },
+        "base": {
+          "description": "The page background. Every surface, border and text shade is built from it. Light mode shows a light base as picked and dark mode shows a dark one. The other mode keeps its hue.",
+          "label": "Base Color"
+        },
+        "contrast": {
+          "description": "How far the text sits from the background. The lowest setting still keeps text readable.",
+          "label": "Contrast"
+        },
+        "enterpriseTooltip": "Theme colors are an Enterprise Plan feature.",
+        "picker": {
+          "tooltip": "Pick a color"
+        },
+        "previewMode": {
+          "dark": "Dark",
+          "description": "Shows this page in light or dark mode. Your own mode setting does not change.",
+          "label": "Preview Mode",
+          "light": "Light"
+        }
+      },
       "consent": {
         "description": "Require the user to read and agree to the notice before accessing the application.",
         "label": "Require Consent to Notice"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "Notice Consent Prompt is required",
+          "invalidHexColor": "Enter a hex color such as #990000",
           "invalidUrl": "Must be a valid URL",
           "maxChars": "Maximum {count} characters",
           "noticeContentRequired": "Notice Content is required",
@@ -11958,6 +11983,9 @@
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
         "readOnly": {
           "tooltip": "The playground is read-only: its trial has ended."
+        },
+        "setUpProvider": {
+          "label": "Set Up AI Provider"
         }
       },
       "baseInputBar": {
@@ -12456,11 +12484,6 @@
         "collapseButton": {
           "ariaLabel": "Collapse timeline"
         },
-        "codeMode": {
-          "failed": {
-            "status": "The program failed"
-          }
-        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Research Plan"
@@ -12572,6 +12595,15 @@
           },
           "searchingChats": {
             "label": "Searching past chats..."
+          },
+          "searchingContext": {
+            "label": "Searching memory and past chats..."
+          },
+          "listingChats": {
+            "label": "Checking recent chats..."
+          },
+          "readingChat": {
+            "label": "Reading a past chat..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12662,33 @@
           },
           "searchFailed": {
             "status": "Could not search past chats"
+          },
+          "searchingContext": {
+            "status": "Searching memory and past chats for “{query}”"
+          },
+          "searchedContext": {
+            "status": "Searched memory and past chats for “{query}”"
+          },
+          "searchContextFailed": {
+            "status": "Could not search memory and past chats"
+          },
+          "listingChats": {
+            "status": "Checking recent chats"
+          },
+          "listedChats": {
+            "status": "Checked recent chats"
+          },
+          "listChatsFailed": {
+            "status": "Could not check recent chats"
+          },
+          "readingChat": {
+            "status": "Reading a past chat"
+          },
+          "readChat": {
+            "status": "Read a past chat"
+          },
+          "readChatFailed": {
+            "status": "Could not read the past chat"
           },
           "view": {
             "tooltip": "View memory"
@@ -12769,7 +12828,9 @@
           "skill": "{count, plural, one {used a skill} other {used # skills}}",
           "tool": "{count, plural, one {used a tool} other {used # tools}}",
           "image": "made images",
-          "memory": "updated memory"
+          "memory": "updated memory",
+          "memoryRead": "checked memory",
+          "pastChats": "searched past chats"
         },
         "stepFailed": {
           "label": "Failed"
@@ -13046,20 +13107,25 @@
             "disabled": "Not run: blocked by policy",
             "cancelled": "Not run: cancelled"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "Searching apps",
+            "doneUnnamed": "Searched apps",
+            "failed": "Could not search apps"
+          },
+          "noApps": "No apps match.",
+          "state": {
+            "connected": "Connected",
+            "not_connected": "Not connected",
+            "not_available": "Not available"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "Could not check the connection.",
           "retry": "Try again"
-        },
-        "continue": {
-          "label": "Continue"
-        },
-        "card": {
-          "title": "{requester} wants to connect {name}",
-          "description": "The response continues when you connect.",
-          "adminDescription": "An admin must set it up, turn it on, or give you access. Then continue here, or select Not now."
         },
         "notNow": {
           "label": "Not now"
@@ -13069,7 +13135,19 @@
           "connected": "Connected {name}",
           "notConnected": "{name} was not connected",
           "adminWaiting": "Waiting for an admin to fix {name}",
-          "adminConnected": "{name} works now"
+          "adminConnected": "{name} works now",
+          "dismissed": "Didn't connect {name}"
+        },
+        "offer": {
+          "title": "{requester} suggests connecting {name}",
+          "description": "Connect {name} to use it in this chat. The response goes on while you decide.",
+          "reconnectDescription": "Reconnect {name} to use it in this chat. The response goes on while you decide.",
+          "adminDescription": "Ask your admin to make {name} available to you.",
+          "manageDescription": "You manage {name}. Make it available in its settings.",
+          "manage": {
+            "label": "Manage"
+          },
+          "scopesDescription": "Reconnect {name} so that it can also use: {scopes}. The response goes on while you decide."
         }
       },
       "toolQuestion": {
@@ -15705,6 +15783,26 @@
       "dynamicConversations": {
         "title": "Dynamic Conversations",
         "description": "Load and unload messages as you scroll long conversations. This improves performance, but screen readers can't reach unloaded messages. Turn this off to keep every message loaded."
+      },
+      "colors": {
+        "accent": {
+          "description": "Fills buttons and the logo, and colors links and selected items. Onyx makes it lighter or darker where needed so it stays readable.",
+          "title": "Accent Color"
+        },
+        "base": {
+          "description": "The page background. Every surface, border and text shade is built from it. Light mode shows a light base as picked and dark mode shows a dark one. The other mode keeps its hue.",
+          "title": "Base Color"
+        },
+        "contrast": {
+          "description": "How far the text sits from the background. The lowest setting still keeps text readable.",
+          "title": "Contrast"
+        },
+        "description": "Your own colors. An empty field follows the workspace colors.",
+        "picker": {
+          "tooltip": "Pick a color"
+        },
+        "reset": "Reset",
+        "title": "Colors"
       }
     },
     "chats": {
@@ -16277,6 +16375,9 @@
           "text": "Try sending a message! Your chat history will appear here."
         },
         "title": "Recents"
+      },
+      "reorderProjectsError": {
+        "message": "Failed to reorder projects. Please try again."
       },
       "searchChats": {
         "label": "Search Chats"
@@ -17084,6 +17185,10 @@
         "connect": {
           "label": "Connect",
           "ariaLabel": "Connect {name}"
+        },
+        "reconnect": {
+          "label": "Reconnect",
+          "ariaLabel": "Reconnect {name}"
         },
         "disconnect": {
           "label": "Disconnect",

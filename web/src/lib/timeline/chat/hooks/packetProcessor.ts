@@ -1,9 +1,9 @@
+import type { CitationInfo } from "@onyx-ai/shared/api";
 import {
   Packet,
   PacketType,
   StreamingCitation,
   StopReason,
-  CitationInfo,
   SearchToolDocumentsDelta,
   FetchToolDocuments,
   PostgresToolDocuments,
@@ -213,6 +213,7 @@ const CONTENT_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.TOOL_QUESTION_REQUEST,
   PacketType.WIDGET_GUIDE_START,
   PacketType.SHOW_WIDGET_START,
+  PacketType.INTEGRATION_CONNECTED,
 ]);
 
 // Packets that open a call before its start packet: the pre-start rule in
@@ -612,7 +613,6 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     const program = state.codeModePrograms.get(groupKey) ?? {
       cellId: null,
       running: false,
-      failed: false,
     };
     state.codeModePrograms.set(groupKey, nextCodeModeProgram(program, packet));
     if (

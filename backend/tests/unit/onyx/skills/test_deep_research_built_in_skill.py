@@ -17,7 +17,12 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill.response_helpers import skill_preview_response
 from onyx.server.settings.models import Settings
-from onyx.skills.built_in import BUILT_IN_SKILLS, builtin_skill_files
+from onyx.skills.built_in import (
+    BUILT_IN_SKILLS,
+    PLUGIN_MANAGEMENT_SKILL_ID,
+    builtin_skill_files,
+    skills_for_tools,
+)
 from onyx.skills.bundle import SKILL_MD_NAME
 from onyx.skills.chat import (
     DEEP_RESEARCH_SKILL_NAME,
@@ -30,9 +35,13 @@ from onyx.skills.metadata import parse_skill_document
 from onyx.tools.constants import (
     INTERNAL_SEARCH_TOOL_NAME,
     OPEN_URL_TOOL_NAME,
+    SEARCH_PLUGINS_TOOL_NAME,
     SKILLS_READ_TOOL_NAME,
     SPAWN_AGENT_TOOL_NAME,
     WEB_SEARCH_TOOL_NAME,
+)
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    SEARCH_MCP_REGISTRY_TOOL_NAME,
 )
 
 _SKILL_ID = "deep-research"
@@ -233,3 +242,40 @@ def test_it_ships_a_researcher_that_only_searches_and_reads() -> None:
     assert f"`{_RESEARCHER}`" in read_builtin_skill_instructions(
         _DEFINITION, _SKILL_PATH
     )
+
+
+@pytest.mark.usefixtures("load_settings")
+@pytest.mark.parametrize(
+    ("tool_names", "kept"),
+    [
+        ((), False),
+        ((SEARCH_MCP_REGISTRY_TOOL_NAME,), False),
+        ((SEARCH_MCP_REGISTRY_TOOL_NAME, SEARCH_PLUGINS_TOOL_NAME), True),
+    ],
+)
+def test_one_listing_gives_each_agent_the_built_ins_its_tools_can_use(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tool_names: tuple[str, ...],
+    kept: bool,
+) -> None:
+    """A turn lists its skills once, with each built-in; an agent keeps a
+    built-in that requires a tool only when it has that tool."""
+    monkeypatch.setattr(
+        "onyx.db.skill.BUILT_IN_SKILLS",
+        {
+            name: BUILT_IN_SKILLS[name]
+            for name in (_SKILL_ID, PLUGIN_MANAGEMENT_SKILL_ID)
+        },
+    )
+
+    skills = list_chat_skills(db_session, User(id=uuid4()), with_sandbox=False)
+
+    assert {skill.built_in_skill_id for skill in skills} == {
+        _SKILL_ID,
+        PLUGIN_MANAGEMENT_SKILL_ID,
+    }
+    assert [skill.name for skill in skills] == sorted(skill.name for skill in skills)
+    assert {
+        skill.built_in_skill_id for skill in skills_for_tools(skills, tool_names)
+    } == {_SKILL_ID, *([PLUGIN_MANAGEMENT_SKILL_ID] if kept else [])}

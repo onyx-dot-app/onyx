@@ -5,8 +5,7 @@
   due tasks with ``FOR UPDATE SKIP LOCKED``, advances ``next_run_at``, and
   writes a QUEUED run (enqueued after commit) or a SKIPPED run. A fire
   cancels a prior run that still waits for approval, and is skipped while a
-  prior run is QUEUED or RUNNING, or waits for the owner to connect an
-  integration.
+  prior run is QUEUED or RUNNING.
 - ``run_scheduled_task(run_id)`` (``scheduled_tasks`` queue): runs the task
   as a chat turn.
 - ``cleanup_stuck_scheduled_runs`` (primary queue, hourly): fails runs that
@@ -46,7 +45,6 @@ from onyx.db.models import ScheduledTask, ScheduledTaskRun
 from onyx.db.scheduled_task import (
     advance_next_run_at,
     claim_due_scheduled_tasks,
-    connect_wait_names,
     fail_queued_run__no_commit,
     find_stuck_runs,
     get_run_response,
@@ -144,15 +142,9 @@ def _cancel_parked_runs(
 ) -> None:
     """Cancel runs that wait for approval. An answer
     can resume a response before its run status follows; such a run is synced
-    instead, so it counts as in flight. So is a run whose response moved on
-    to a connect card: the sync fails it and its card stays live."""
+    instead, so it counts as in flight."""
     cache = get_cache_backend()
     for run in runs:
-        if run.chat_session_id is not None and connect_wait_names(
-            db_session, run.chat_session_id
-        ):
-            sync_chat_run__no_commit(db_session, run)
-            continue
         response = (
             get_run_response(db_session, run.chat_session_id)
             if run.chat_session_id is not None

@@ -166,6 +166,8 @@ A finished agent, its runs and its feature are therefore freed by reference coun
 
 `prepare_step(StepInput)` returns a `PreparedStep` for an allowed model call.
 It receives conversation history, this run's input and output, the step budget, and the previous completed step.
+It also receives the compaction checkpoint that the history has before the step (`StepInput.checkpoint`).
+The runtime records when it sent each step's request, and to which provider, model and tool family, on the step's assistant message (`AssistantMessage.request`).
 `StepInput.received_inputs` contains submitted instructions and unread background results.
 The runtime accepts them before the next model call, including when no preparation callback exists.
 A feature can return `PreparedStep.input_messages` to transform their content, for example to remap citations.
@@ -295,10 +297,11 @@ A hook that raises fails the run, as for a direct call: `decide` raises `BeforeT
 A code mode program stops at the failure; the observation that reports its end raises it.
 When no observation reports that end, the cells' finish or suspend hook raises `ReleaseFailed`.
 
-Approval is separate from the callbacks. An `AgentTool` lists the call names that need the user's approval in `approval_required`: its own name, or the names of calls it makes for the model.
+Approval is separate from the callbacks. An `AgentTool` can have an `approval_tool` lookup. For the name of a call, its own call or a call that it makes for the model, the lookup gives the value that `ToolApprovals` asks the user's approval with, or `None` for a call that runs without approval.
+The runtime reads the lookup for each call, so a call of a function that joins the run during a turn is gated too.
 The runtime gates those calls through the coordinator's `ToolApprovals` (`AgentCoordinator(approvals=...)`).
 A call whose `before_tool_call` request the user approves runs without asking `ToolApprovals`.
-`ToolApprovals.request_approval(run, tool_call, nested_call)` returns a `PendingToolInput` to wait for, a `ToolResult` for a call that cannot wait, or `None` when a standing grant approves the call or the call needs no approval. `tool_call` is the call of the run's step; `nested_call` is the call that its tool makes for the model, or `None` for a direct call.
+`ToolApprovals.request_approval(run, tool_call, nested_call, tool)` returns a `PendingToolInput` to wait for, a `ToolResult` for a call that cannot wait, or `None` when a standing grant approves the call or the call needs no approval. `tool_call` is the call of the run's step; `nested_call` is the call that its tool makes for the model, or `None` for a direct call. `tool` is the value that the `approval_tool` lookup gave for the call.
 `ToolApprovals.withdraw_input(request)` ends the request of a call that a tool made for the model when that call stops waiting while the run goes on: its program ended or its park was refused. An approval ends as expired, and a question or form ends as cancelled unless it already has an answer.
 The runtime logs a `withdraw_input` that raises, so the waiting call still ends.
 The requests of a run that ends are the application's to close; the run store does it when it releases the run.
@@ -456,7 +459,7 @@ A subagent waits for those results before finishing, or before its last step, an
 this releases its execution thread until it can incorporate the results.
 The root can finish its response while background children continue.
 
-Chat's root can also end its turn with its wait tool (`wait_agent`; the Claude tool shape has none, so its root answers each result as its agent finishes) and get one follow-up for those children. Each result names the agents that still run.
+Chat's root can also end its turn with its wait tool (`wait_agent`, or `wait_agents` in the Claude tool shape) and get one follow-up for those children. A root that ends its turn without it answers each result as its agent finishes. Each result names the agents that still run.
 `.agents/feature-map/components/chat-persistence.md` describes the wait rule.
 Foreground tools retain their `ChildRunWait` result path.
 
@@ -772,7 +775,7 @@ streamed. Instructions that cannot fit after compaction fail the run. Public wai
 
 The SDK owns synchronous execution, typed events, safe suspension, and resumption.
 Tools return a result or a pending request. They do not manage checkpoint storage or ownership.
-Chat applies the MCP action policy through `approval_required` and `ChatRunStore.request_approval` (`onyx/chat/tool_approvals.py`). The root chat agent's question tool returns a `RESULT` request that parks the run the same way (`onyx/chat/tool_questions.py`).
+Chat applies the MCP action policy through `Tool.approval_tool` and `ChatRunStore.request_approval` (`onyx/chat/tool_approvals.py`). The root chat agent's question tool returns a `RESULT` request that parks the run the same way (`onyx/chat/tool_questions.py`).
 The SDK accepts new user messages between model steps through `RunOwnership.receive_inputs`; the feature decides how each step uses them.
 
 A chat request follows this path:

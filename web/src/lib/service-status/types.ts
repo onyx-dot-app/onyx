@@ -1,3 +1,4 @@
+import type { ClusterNodeStatus, UsageThresholds } from "@onyx-ai/shared/api";
 /** Mirrors `ClusterStatus` in backend/onyx/document_index/opensearch/models.py. */
 
 export type ClusterHealth = "green" | "yellow" | "red";
@@ -22,23 +23,6 @@ export interface ClusterIssue {
   value: number;
 }
 
-export interface ClusterNodeStatus {
-  node_id: string;
-  name: string;
-  shard_count: number;
-  memory_bytes: number;
-  file_cache_bytes: number;
-  vector_bytes: number;
-  heap_max_bytes: number;
-  heap_used_bytes: number;
-  disk_total_bytes: number;
-  disk_used_bytes: number;
-  cpu_percent: number;
-  load_average_1m: number | null;
-  search_queue: number;
-  search_rejected: number;
-}
-
 export interface ClusterIndexStatus {
   index_name: string;
   is_current: boolean;
@@ -51,14 +35,6 @@ export interface ClusterIndexStatus {
   store_size_bytes: number;
   primary_shards: number;
   replicas: number;
-}
-
-/** The usage percents at which a data node gets a warning or critical issue. */
-export interface UsageThresholds {
-  disk_warning_percent: number;
-  disk_critical_percent: number;
-  vector_warning_percent: number;
-  vector_critical_percent: number;
 }
 
 export interface ClusterStatus {

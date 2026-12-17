@@ -12,7 +12,7 @@ two providers share a ``skill_id``. Adding a built-in skill is a single
 ``_REGISTRY`` entry plus its on-disk ``builtin/<skill_id>/`` directory.
 """
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
@@ -29,9 +29,12 @@ from onyx.skills.metadata import (
     parse_agent_definition,
     parse_skill_document,
 )
-from onyx.skills.models import AgentDefinition, SkillName, SkillUsage
+from onyx.skills.models import AgentDefinition, ChatSkill, SkillName, SkillUsage
 from onyx.skills.naming import built_in_agent_address
-from onyx.tools.constants import AGENT_DEFINITION_TOOL_NAMES
+from onyx.tools.constants import (
+    AGENT_DEFINITION_TOOL_NAMES,
+    SEARCH_PLUGINS_TOOL_NAME,
+)
 
 # On-disk root for built-in skill content (one ``<skill_id>/`` dir each). Pushed
 # to sandboxes at session setup; not baked into the sandbox image.
@@ -57,6 +60,7 @@ def _always_available(_: Session) -> bool:
 
 
 DEEP_RESEARCH_SKILL_ID: Final = "deep-research"
+PLUGIN_MANAGEMENT_SKILL_ID: Final = "plugin-management"
 # A built-in's id is derived from its skill id, so it is the same on every
 # tenant and deploy. Never change the namespace: saved chats hold the ids.
 _BUILT_IN_ID_NAMESPACE: Final = UUID("b7e46d04-7541-4c60-b638-49b09c59e70c")
@@ -150,6 +154,9 @@ class BuiltInSkillDefinition(BaseModel):
     # False for a skill of instructions alone, which a chat gets with or
     # without the sandbox tools.
     needs_sandbox: bool = True
+    # The tool that an agent needs to use it, for a skill about that tool;
+    # None: every agent can use it (skills_for_tools).
+    requires_tool: str | None = None
 
     @property
     def id(self) -> UUID:
@@ -193,6 +200,7 @@ class BuiltInProvider(BaseModel):
     is_available: Callable[[Session], bool] = _always_available
     unavailable_reason: str | None = None
     needs_sandbox: bool = True
+    requires_tool: str | None = None
 
     def to_definition(self) -> BuiltInSkillDefinition:
         # source_dir is derived by the definition from built_in_skill_id; the
@@ -202,6 +210,7 @@ class BuiltInProvider(BaseModel):
             is_available=self.is_available,
             unavailable_reason=self.unavailable_reason,
             needs_sandbox=self.needs_sandbox,
+            requires_tool=self.requires_tool,
         )
 
 
@@ -264,6 +273,11 @@ _REGISTRY: Final = BuiltInSkillRegistry(
             ),
             needs_sandbox=False,
         ),
+        PlainBuiltInProvider(
+            skill_id=PLUGIN_MANAGEMENT_SKILL_ID,
+            needs_sandbox=False,
+            requires_tool=SEARCH_PLUGINS_TOOL_NAME,
+        ),
     )
 )
 
@@ -291,7 +305,7 @@ def built_in_skills_usage() -> SkillUsage:
 # Each must run in the chat VM without Onyx API access: every chat VM gets the
 # same files. One with `needs_sandbox` False is also in a chat that has no VM.
 CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset(
-    {"pptx", DEEP_RESEARCH_SKILL_ID}
+    {"pptx", DEEP_RESEARCH_SKILL_ID, PLUGIN_MANAGEMENT_SKILL_ID}
 )
 
 
@@ -317,3 +331,17 @@ def built_in_agent_definition(address: str) -> AgentDefinition | None:
         ),
         None,
     )
+
+
+def skills_for_tools(
+    skills: Iterable[ChatSkill], tool_names: Collection[str]
+) -> list[ChatSkill]:
+    """The `skills` that an agent with the tools `tool_names` can use: a
+    built-in that requires a tool comes only with that tool. With no tool
+    names, the skills that every agent can use, as the pickers list."""
+    return [
+        skill
+        for skill in skills
+        if skill.built_in_skill_id is None
+        or BUILT_IN_SKILLS[skill.built_in_skill_id].requires_tool in (None, *tool_names)
+    ]

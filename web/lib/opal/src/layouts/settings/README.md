@@ -10,7 +10,10 @@ structure with a sticky scroll-aware header, centered content container, and bod
 ### Root
 
 Scrollable wrapper that centers content at a configurable max-width. It also
-holds the page's state, which `Body` renders.
+holds the page's state, which `Body` renders. The scroll area is a
+[`ShadowDiv`](../../components/shadow-div/README.md): a shadow shows at the
+top when the page has scrolled, under a sticky header, and at the bottom
+while more content is below.
 
 | Prop            | Type                                     | Default | Description                                                                                                                                                                                              |
 | --------------- | ---------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -27,8 +30,9 @@ Width presets map to CSS variables defined by the app (`--app-container-*`):
 ### Header
 
 Sticky page header with icon, title, optional description, and action slots.
-Automatically shows a scroll shadow when the page has scrolled down.
-Headers are only sticky when `actions` is non-empty.
+Headers are only sticky when `actions` is non-empty or `cancel` is set. A
+sticky header reports its height to `Root`, so the page's top scroll shadow
+falls under it.
 
 | Prop                   | Type                      | Default   | Description                                                                                                                                               |
 | ---------------------- | ------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

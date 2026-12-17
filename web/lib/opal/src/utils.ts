@@ -233,6 +233,8 @@ export function subscribeReducedMotion(onChange: () => void): () => void {
 export type SmoothScrollTarget = { top: number } | { by: number };
 
 export interface SmoothScrollOptions {
+  /** Stop at the current position and resolve when interrupted. */
+  signal?: AbortSignal;
   /** How long the scroll takes, in ms. @default 300 */
   duration?: number;
 }
@@ -250,13 +252,13 @@ function easeOutCubic(progress: number): number {
 export function smoothScroll(
   container: Element | null,
   target: SmoothScrollTarget,
-  { duration = 300 }: SmoothScrollOptions = {}
+  { duration = 300, signal }: SmoothScrollOptions = {}
 ): Promise<void> {
   const scroller: Element =
     container ?? document.scrollingElement ?? document.documentElement;
   const from = scroller.scrollTop;
   const delta = "by" in target ? target.by : target.top - from;
-  if (Math.abs(delta) < 1) return Promise.resolve();
+  if (signal?.aborted || Math.abs(delta) < 1) return Promise.resolve();
   if (prefersReducedMotion() || duration <= 0) {
     scroller.scrollTop = from + delta;
     return Promise.resolve();
@@ -265,6 +267,7 @@ export function smoothScroll(
   return new Promise((resolve) => {
     const start = performance.now();
     function step(now: number) {
+      if (signal?.aborted) return resolve();
       const progress = Math.min((now - start) / duration, 1);
       scroller.scrollTop = from + delta * easeOutCubic(progress);
       if (progress < 1) requestAnimationFrame(step);

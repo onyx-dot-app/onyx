@@ -1,13 +1,8 @@
+import type { SkillMention } from "@onyx-ai/shared/api";
 import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
 import type { ProjectFile } from "@/lib/projects/types";
 import type { IntegrationKind } from "@/lib/integrations/types";
-
-/** A chat skill the user picked with `/`, by name. */
-export interface SkillMention {
-  type: "skill";
-  name: string;
-}
 
 /** An integration of the agent the user picked with `/`. The server reads
  * only `integration_id`; `name` is the `/name` text in the message. */

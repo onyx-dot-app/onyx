@@ -16,6 +16,12 @@ export type ModelKind =
   | "image"
   | "voice";
 
+/** Whether the user can set up models on the AI Providers page. */
+export function useManagesModels(): boolean {
+  const authority = usePermissionAuthority(Permission.MANAGE_LLMS);
+  return authority.isGlobalHolder || authority.isScopedManager;
+}
+
 /**
  * The tooltip of a feature that is off because no model of its kind is set
  * up. It says so, then what to do, which depends on the reader: someone who
@@ -24,8 +30,7 @@ export type ModelKind =
  */
 export function useNoModelsTooltip(): (kind: ModelKind) => string | RichStr {
   const t = useTranslations("common.noModels");
-  const authority = usePermissionAuthority(Permission.MANAGE_LLMS);
-  const manages = authority.isGlobalHolder || authority.isScopedManager;
+  const manages = useManagesModels();
   return (kind) =>
     manages
       ? markdown(t("admin", { kind, url: ADMIN_ROUTES.AI_PROVIDERS.path }))

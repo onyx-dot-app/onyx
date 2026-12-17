@@ -8,7 +8,7 @@ import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
 import { integrationDetailHref } from "@/lib/integrations/utils";
-import { canConnect } from "@/lib/integrations/connect";
+import { canConnect, signsInAgain } from "@/lib/integrations/connect";
 import {
   useIntegrationConnect,
   useIntegrationDisconnect,
@@ -177,11 +177,16 @@ export default function CustomizeIntegrationPage({
                 : { kind: "none" },
             connection.focusRef,
             {
-              connect: connectionCopy("connect.label"),
+              connect: connectionCopy(
+                signsInAgain(access) ? "reconnect.label" : "connect.label"
+              ),
               disconnect: connectionCopy("disconnect.label"),
-              connectAria: connectionCopy("connect.ariaLabel", {
-                name: integration.name,
-              }),
+              connectAria: connectionCopy(
+                signsInAgain(access)
+                  ? "reconnect.ariaLabel"
+                  : "connect.ariaLabel",
+                { name: integration.name }
+              ),
               disconnectAria: connectionCopy("disconnect.ariaLabel", {
                 name: integration.name,
               }),

@@ -35,6 +35,7 @@ def test_forced_search_requires_a_vector_database(
         user=user,
         llm=MagicMock(spec=LLM),
         enable_memory_tool=False,
+        read_memories=False,
         search_usage_forcing_setting=SearchToolUsage.ENABLED,
     )
 

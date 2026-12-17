@@ -92,7 +92,7 @@ from onyx.db.models import (
     ToolCall,
     UnavailableStoredToolResult,
 )
-from onyx.db.question_request import get_response_question_requests
+from onyx.db.question_request import HOLDS_RESPONSE, get_response_question_requests
 from onyx.file_processing.file_types import guess_mime_type
 from onyx.file_store.models import FileDescriptor
 from onyx.file_store.staging import delete_files_best_effort
@@ -1788,7 +1788,8 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
     """The chat's responses that have an approval request or a question
     waiting for the user, or that started a run, directly or through the runs
     it started, that has a request waiting; a chat without waiting requests
-    reads nothing else."""
+    reads nothing else. An open connect card does not hold its response, so
+    it does not count."""
     approvals_wait, questions_wait = db_session.execute(
         select(
             exists().where(
@@ -1798,6 +1799,7 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
             exists().where(
                 QuestionRequest.chat_session_id == chat_session_id,
                 QuestionRequest.outcome.is_(None),
+                HOLDS_RESPONSE,
             ),
         )
     ).one()
@@ -1820,7 +1822,10 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
     } | {
         response_id
         for response_id, questions in approvals.questions.items()
-        if any(question.outcome is None for question in questions)
+        if any(
+            question.outcome is None and question.questions[0].connect is None
+            for question in questions
+        )
     }
     return waiting | {
         root_id

@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -243,12 +244,27 @@ class UserMessage(BaseMessage):
         return content_text(self.content)
 
 
+class SentRequest(BaseModel):
+    """When the request that generated a message was sent, and to which
+    model."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sent_at: datetime
+    provider: str
+    model: str
+    # The model's tool family (`LLMConfig.tool_family`).
+    tool_family: str
+
+
 class AssistantMessage(BaseMessage):
     role: Literal[MessageRole.ASSISTANT] = MessageRole.ASSISTANT
     content: list[AssistantContent] = Field(default_factory=list)
     stop_reason: str | None = None
     error_message: str | None = None
     usage: Usage | None = None
+    # Set by the agent runtime when it sends the request.
+    request: SentRequest | None = None
 
     @property
     def text(self) -> str:
@@ -299,6 +315,12 @@ class ToolResult(ToolResultFields):
     # (sandbox/spill.py). A recorded ToolResultMessage has no such field, so
     # it is never saved.
     full_value: str | BaseModel | None = Field(default=None, exclude=True, repr=False)
+    # The structured content of the CallToolResult that a code mode program
+    # receives from a tool whose result kind is CALL_TOOL_RESULT
+    # (code_mode/stubs.py:program_value). Live only, like `full_value`.
+    structured_content: dict[str, JsonValue] | None = Field(
+        default=None, exclude=True, repr=False
+    )
 
 
 class ToolResultMessage(ToolResultFields):
@@ -443,6 +465,11 @@ class TextDeltaEvent(GenerationTextEvent):
     type: Literal["text_delta"] = "text_delta"
 
 
+class ThinkingStartEvent(_Event):
+    type: Literal["thinking_start"] = "thinking_start"
+    content_index: int = Field(ge=0)
+
+
 class ThinkingDeltaEvent(GenerationTextEvent):
     blocks: list[AnyThinkingBlock] | None = None
     type: Literal["thinking_delta"] = "thinking_delta"
@@ -470,6 +497,7 @@ class ToolCallEndEvent(GenerationToolCallEvent):
 
 GenerationContentEvent = Annotated[
     TextDeltaEvent
+    | ThinkingStartEvent
     | ThinkingDeltaEvent
     | ToolCallStartEvent
     | ToolCallDeltaEvent
@@ -483,6 +511,7 @@ GenerationEvent = Annotated[
     | GenerationDoneEvent
     | GenerationErrorEvent
     | TextDeltaEvent
+    | ThinkingStartEvent
     | ThinkingDeltaEvent
     | ToolCallStartEvent
     | ToolCallDeltaEvent
@@ -498,7 +527,7 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
     copied, so later message updates cannot alter the event. Copy the message
     before exposing it as a snapshot.
     """
-    if isinstance(event, GenerationStartEvent):
+    if isinstance(event, (GenerationStartEvent, ThinkingStartEvent)):
         return
     if isinstance(event, (GenerationDoneEvent, GenerationErrorEvent)):
         message.stop_reason = event.stop_reason

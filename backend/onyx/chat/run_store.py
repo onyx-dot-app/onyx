@@ -90,6 +90,7 @@ from onyx.chat.response import (
 )
 from onyx.chat.restoration import persist_checkpoint_files
 from onyx.chat.tool_approvals import (
+    gated_tool,
     open_tool_approval,
     record_auto_approval,
     tool_answer,
@@ -109,6 +110,7 @@ from onyx.db.chat import (
     agent_path_from_ancestors,
     foreground_tree_response_ids,
     get_selected_branch,
+    lock_agent,
     session_ancestors,
 )
 from onyx.db.chat_checkpoint import (
@@ -125,7 +127,6 @@ from onyx.db.chat_inputs import (
     enqueue_message,
     fail_inbox_start__no_commit,
     fail_response_start__no_commit,
-    lock_agent,
     read_chat_inbox,
     read_run_inputs,
     reserve_inbox_run__no_commit,
@@ -163,9 +164,10 @@ from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancelReason
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
+from onyx.skills.built_in import skills_for_tools
 from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
-from onyx.tools.models import ToolApprovalScope, ToolOptions
+from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import FormRequest
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
@@ -400,13 +402,6 @@ def _waits_on_user(request: PendingToolInput) -> bool:
     return request.approval or _is_question(request)
 
 
-def _is_connect_request(request: PendingToolInput) -> bool:
-    """A question that the server wrote to ask the user to connect an
-    integration (tool_questions.py:open_connect_request). Such a question
-    carries what it shows."""
-    return _is_question(request) and request.input_kind is InputKind.CONNECT
-
-
 def _approves_another_action(
     approval: ApprovalRequest, identities: Mapping[str, int]
 ) -> bool:
@@ -577,9 +572,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # first poll scans, which also finds inbox work left by earlier turns.
         self._has_running_children = True
         self._next_input_poll = 0.0
-        self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {}
         self._tool_identities: dict[str, int] = {}
-        self.add_gated_tools(tools)
+        self.add_tool_identities(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
         # one, releasing a run closes none.
@@ -793,8 +787,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             accepted = (
                 accept_picks(
                     picks,
-                    list_chat_skills(
-                        session, self._user, with_sandbox=self._sandbox_tools
+                    skills_for_tools(
+                        list_chat_skills(
+                            session, self._user, with_sandbox=self._sandbox_tools
+                        ),
+                        (),
                     ),
                     mentionable_integrations(
                         self._user, self._persona_id, picks, session
@@ -1619,13 +1616,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     def _submit_saved_answers(self, runs: Sequence[Run]) -> None:
         """Give live runs the answers saved for their waiting requests, so a
         decision applies without a park. A deleted row waits for the run to
-        park; its resume ends the call. So does a connect request: its answer
-        changes the run's tools, and only a resume builds them again."""
+        park; its resume ends the call."""
         waits = [
             (run, request)
             for run in runs
             for request in run.pending_inputs
-            if _waits_on_user(request) and not _is_connect_request(request)
+            if _waits_on_user(request)
         ]
         if not waits:
             return
@@ -1683,15 +1679,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             status == RunStatus.SUSPENDED or status.is_terminal for status in waited
         )
 
-    def add_gated_tools(self, tools: Sequence[Tool]) -> None:
-        """Gate the calls of `tools` that wait for approval: the configured
-        tools, and the tools that only a root agent offers. A saved approval
-        applies only to a tool of the action it names."""
-        self._gated_tools |= {
-            tool.name: (tool, scope)
-            for tool in tools
-            if (scope := tool.approval) is not None
-        }
+    def add_tool_identities(self, tools: Sequence[Tool]) -> None:
+        """Record the action of each integration tool of `tools`: the
+        configured tools, and the tools that only a root agent offers. A
+        saved approval applies only to a tool of the action it names."""
         self._tool_identities |= {
             tool.name: action.action_id
             for tool in tools
@@ -1699,10 +1690,17 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         }
 
     def request_approval(
-        self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
+        tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        tool, scope = self._gated_tools[call.name]
+        # A tool that joined the run after it started, such as a connected
+        # integration's, has an action that the store did not record yet.
+        self.add_tool_identities([tool])
         # Before any database work: a call that needs no approval runs.
         details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:

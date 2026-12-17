@@ -17,18 +17,11 @@ import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import { connectTarget, localDateTime } from "@/lib/chat/toolQuestions";
-import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
+import { localDateTime } from "@/lib/chat/toolQuestions";
 import RequestCard from "@/sections/approvals/RequestCard";
 
 interface ToolQuestionCardProps {
   request: ToolQuestionRequest;
-}
-
-interface ToolRequestCardProps extends ToolQuestionCardProps {
-  /** Who asks, when not the chat's own agent: the answer's model of a
-   * multi-model turn. A background subagent's request names its agent. */
-  requester?: string;
 }
 
 interface Choice {
@@ -575,20 +568,11 @@ function QuestionOptions({
   );
 }
 
-/** A question call's card: the connect card for a connect request, else the
- * agent's questions. A background subagent's card names the subagent. */
-function ToolRequestCard({ request, requester }: ToolRequestCardProps) {
+/** A question call's card: the agent's questions. A background subagent's
+ * card names the subagent. */
+function ToolRequestCard({ request }: ToolQuestionCardProps) {
   const t = useTranslations("chat.messages.toolQuestion");
-  const target = connectTarget(request);
   const agent = request.agent_name;
-  if (target)
-    return (
-      <ToolConnectCard
-        request={request}
-        target={target}
-        requester={agent ?? requester}
-      />
-    );
   if (!agent) return <ToolQuestionCard request={request} />;
   return (
     <Section gap={0.5} alignItems="stretch" height="auto">
@@ -606,6 +590,5 @@ function ToolRequestCard({ request, requester }: ToolRequestCardProps) {
 // the same until something changes.
 export default memo(
   ToolRequestCard,
-  (prev, next) =>
-    prev.request === next.request && prev.requester === next.requester
+  (prev, next) => prev.request === next.request
 );

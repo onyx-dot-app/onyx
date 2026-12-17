@@ -73,37 +73,35 @@ runs is recorded as skipped. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
 notifies the owner (`_pause_after_failures__no_commit`; no Celery task).
 
-A run starts without a check of its integrations. When it calls an
-integration of the task that it cannot use (the owner must sign in, only an
-admin can fix the sign-in, or an admin turned it off or made it not
-available), the call waits at a connect card in the run's chat. The run fails
+A run starts without a check of its integrations. Its chat has the connector
+directory functions, so when it needs an integration of the task that it
+cannot use (the owner must sign in, only an admin can fix the sign-in, or an
+admin turned it off or made it not available), the agent shows a connect card
+in the run's chat and finishes without it. A response that ends while a
+needed app (not a proactive one) is not connected (its latest card that no
+new offer superseded is open or answered Not now,
+`db/chat_connections.py:unmet_needs`, and its sign-in does not work for the
+owner, `integrations/call_credentials.py:signed_in`) fails the run
 (`ScheduledTaskErrorClass.NEEDS_INTEGRATION`, its `error_detail` is only the
-integration names; the run history and the chat tool build the sentence) and
-the owner gets one "needs an integration" notification; the next fires run as
-usual. The card stays live: `answer_questions` moves the run back to RUNNING
-(`resume_needs_integration_run__no_commit`) once no connect card of the
-response is open, and the sync follows the resumed response. A suspended
-response with no request that waits for the owner is resuming after an
-answer, so for `ANSWER_RESUME_GRACE` (2 minutes) after the last answer the
+app names; the run history and the chat tool build the sentence). The run
+records those integrations (`ScheduledTaskRun.missing_integration_ids`); later
+cards, Not now answers and the owner's messages do not change the record or
+the status. The owner gets one "needs an integration" notification; the next
+fires run as usual. The card stays open in the chat's requests dock after the
+run. A Connect answer in the chat moves the run back to RUNNING once each
+recorded integration works for the owner (`signed_in`,
+`resume_needs_integration_run__no_commit`, refused with a 400 while another
+run of the task is queued, running or awaiting approval, under the task row
+lock as run-now), clears the record, and starts the hidden follow-up turn of
+the chat. A run of an earlier version has no record and resumes on any
+Connect answer; the run's response is then that follow-up's
+(`db/scheduled_task.py:get_run_response`: the prompt's response, or a later
+response to a hidden `AGENT_RESULTS` question), and the sync follows it. A
+suspended response with no request that waits for the owner is resuming after
+an answer, so for `ANSWER_RESUME_GRACE` (2 minutes) after the last answer the
 sync keeps the run status; after that it parks the run, so a continuation that
-never started (over the usage limit) still ends at the next fire or expiry. The answer is refused with a 400
-while another run of the task is queued, running or awaiting approval, under
-the task row lock as run-now; a 409 would make the card show as closed.
-`_cancel_parked_runs` (fire and approval expiry) syncs a parked run whose
-response moved on to a connect card instead of cancelling it, and a fire
-queues nothing when that sync paused the task. In a scheduled run, `AppConnectTool` waits also for a fix that
-only an admin can make (`ConnectTarget.needs_admin`: the card has no sign-in,
-only **Not now**), and `integrations/chat_tools.py:_unavailable_task_integration_tools`
-gives a task integration that the owner lost a connect tool (none for a link
-that blocks each action). A run asks once per integration: after any answer
-the resumed turn gets no connect tool for it
-(`db/question_request.py:answered_connect_integration_ids`). The answer
-endpoint accepts **Connect** only when the integration is on, the user has
-access, the run's task still links it and its sign-in resolves. A sign-in
-continues the run; **Not now** continues it without the integration. An MCP call whose
-shared sign-in the server rejects during the call does not wait
-(`tools/tool_implementations/mcp/mcp_tool.py:_sign_in_failed` has no task-run flag): it fails, and the next
-run fails at the needs-admin card. Older rows can hold the retired
+never started (over the usage limit) still ends at the next fire or expiry.
+Older rows can hold the retired
 `INTEGRATION_WAIT_TIMEOUT` error class and `NEEDS_SIGN_IN` skip reason. A run never calls an integration it does not need, so an unused
 disconnected integration does not stop it. A deleted integration does not
 stop the run: the run goes on without it. Only the task form shows the
@@ -268,13 +266,15 @@ root chat agent one tool per operation in the shape of its tool family
 (`SCHEDULE_SHAPES`; [[tools-framework]] "Tool shapes"): `CronCreate`,
 `CronList`, `CronDelete` for Claude models, and `automations_create`,
 `automations_update`, `automations_peek`, `automations_run_now` for the
-others. Cron input converts with `schedule.cron_schedule_rrule` (not
+others. In code mode each is a DEFERRED function of the `scheduled_tasks`
+group, called by its tool name. Cron input converts with `schedule.cron_schedule_rrule` (not
 recurring: `COUNT=1` at the first match after the model's call); RRULE or
 VEVENT text with `schedule.calendar_schedule_rrule` (a `TZID` on `DTSTART`
 sets the zone, no `DTSTART` starts when the card is made). The approval card
 carries the compiled `rrule`; after the approval, the create saves the task
-of the card, with its rule and only its integrations (`db/approval_request.py:approved_call_request`: the approved
-request of the call in its root response, for the action). A one-time task
+of the card, with its rule and only its integrations (`db/approval_request.py:approved_request`: the request
+that `ToolInvocation.approval_id` names, approved for the action; the runtime
+and code mode cells set the ID for a direct call and a program's call). A one-time task
 whose time has passed then creates nothing, and `schedule.validate_rrule`
 asks for a new time. The zone is the call's, else the chat's
 (`SendMessageRequest.timezone`, kept in `ChatFeatureState.timezone` so a
@@ -299,9 +299,12 @@ A list result gives the newest `LIST_MAX_TASKS` tasks, each prompt shortened
 to `LIST_PROMPT_MAX_CHARS`. As for each action that always asks, only a turn with a person to
 ask (`ApprovalMode.INTERACTIVE`) gets the create and update tools; a turn
 with no approver or an eval run (`RUN_WITHOUT_ASKING`) gets only the tools
-that never ask. `ChatFeature` adds the tools to the root only; the turn's
-`adopt_root` (`chat/execution.py`) gates the root's own tools in its run
-store (`ChatRunStore.add_gated_tools`), new or restored. The chat of a
+that never ask. `ChatFeature` adds the tools to the root only, before code
+mode wraps its tools, and saves that it has them
+(`ChatFeatureState.schedule_tools`) so a restored root gets them again; the
+turn's `adopt_root` (`chat/execution.py`) records the actions of the root's
+own tools and the functions of its programs in its run store
+(`ChatRunStore.add_tool_identities`), new or restored. The chat of a
 scheduled run (`get_run_of_chat_session`, read in `prepare_chat_turn`) and an
 anonymous user get no tools, so a run makes no tasks. `operations.update_task`
 compiles a new schedule (an editor payload, or calendar text from a tool) in

@@ -44,6 +44,7 @@ from onyx.db.postgres_tool import (
     count_documents_for_tool,
     count_documents_grouped_for_tool,
     count_hierarchy_nodes_for_tool,
+    filter_document_ids_for_tool,
     query_documents_for_tool,
     query_hierarchy_nodes_for_tool,
     tool_transaction,
@@ -950,6 +951,105 @@ def test_scope_knowledge_elements(db_session: Session, scope_env: ScopeEnv) -> N
         f"Nested {tag}",
         f"Report Beta {tag}",
     }
+
+
+def test_scope_request_document_sets_narrow_the_knowledge(
+    db_session: Session, scope_env: ScopeEnv
+) -> None:
+    """A request's document sets are ANDed with the agent's knowledge, in
+    document listings and counts, folder listings and content matching."""
+    tag = scope_env.doc_env.tag
+    child_folder = scope_env.child_folder
+    shared_id = f"pgtool_shared_{tag}"
+    request_sets = [scope_env.document_set.name]
+    # The set holds "Drive PublicFlag" and "Shared Doc"; put "Shared Doc" in
+    # the child folder, so the folder listing has a node from the set.
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id == shared_id)
+        .values(parent_hierarchy_node_id=child_folder.id)
+    )
+    db_session.commit()
+    try:
+        in_set = {f"Drive PublicFlag {tag}", f"Shared Doc {tag}"}
+        request_only = DocumentScope(required_document_set_names=request_sets)
+        # The agent's knowledge only: "Report Beta" and "Shared Doc".
+        agent_only = DocumentScope(
+            attached_document_ids=[f"pgtool_pub_old_{tag}", shared_id]
+        )
+        both = agent_only.model_copy(
+            update={"required_document_set_names": request_sets}
+        )
+        # The knowledge's folder holds "Report Alpha", "Nested" and, below the
+        # child folder, "Shared Doc".
+        folder_and_set = DocumentScope(
+            hierarchy_node_ids=[scope_env.doc_env.node.id],
+            required_document_set_names=request_sets,
+        )
+
+        assert _scoped_titles(db_session, tag, request_only) == in_set
+        assert _scoped_titles(db_session, tag, agent_only) == {
+            f"Report Beta {tag}",
+            f"Shared Doc {tag}",
+        }
+        assert _scoped_titles(db_session, tag, both) == {f"Shared Doc {tag}"}
+        assert _scoped_titles(db_session, tag, folder_and_set) == {f"Shared Doc {tag}"}
+        assert (
+            _scoped_titles(
+                db_session,
+                tag,
+                DocumentScope(
+                    attached_document_ids=[f"pgtool_pub_old_{tag}"],
+                    required_document_set_names=request_sets,
+                ),
+            )
+            == set()
+        )
+
+        def folders(scope: DocumentScope) -> set[str]:
+            nodes = query_hierarchy_nodes_for_tool(
+                db_session, None, [], name_contains=[tag], limit=100, scope=scope
+            )
+            assert count_hierarchy_nodes_for_tool(
+                db_session, None, [], name_contains=[tag], scope=scope
+            ) == len(nodes)
+            return {n.display_name for n in nodes}
+
+        assert folders(request_only) == {f"Child Folder {tag}"}
+        assert folders(
+            DocumentScope(hierarchy_node_ids=[scope_env.doc_env.node.id])
+        ) == {f"Tool Folder {tag}", f"Child Folder {tag}"}
+        assert folders(folder_and_set) == {f"Child Folder {tag}"}
+
+        # Content matching checks its candidates with this filter.
+        def passing(scope: DocumentScope) -> set[str]:
+            return filter_document_ids_for_tool(
+                db_session,
+                None,
+                [],
+                [f"pgtool_pub_old_{tag}", shared_id, f"pgtool_sync_publicflag_{tag}"],
+                user_id=None,
+                prior_emails=None,
+                source_type=None,
+                title_contains=None,
+                updated_after=None,
+                updated_before=None,
+                owned_by=None,
+                parent_hierarchy_node_id=None,
+                scope=scope,
+            )
+
+        assert passing(request_only) == {shared_id, f"pgtool_sync_publicflag_{tag}"}
+        assert passing(agent_only) == {f"pgtool_pub_old_{tag}", shared_id}
+        assert passing(both) == {shared_id}
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            update(DbDocument)
+            .where(DbDocument.id == shared_id)
+            .values(parent_hierarchy_node_id=None)
+        )
+        db_session.commit()
 
 
 def test_scope_request_filters(db_session: Session, scope_env: ScopeEnv) -> None:

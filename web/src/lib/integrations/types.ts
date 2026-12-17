@@ -1,6 +1,6 @@
-import type { MinimalUserSnapshot } from "@/lib/types";
 import type { GroupSettingRow } from "@/lib/skills/sharing";
 import type {
+  MinimalUserSnapshot,
   EffectivePolicy,
   IntegrationAuthMethod,
   IntegrationAuthMode,

@@ -36,9 +36,9 @@ from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     agent_session_path,
-    configure_response_transaction__no_commit,
     get_owned_chat_session,
     get_selected_branch,
+    lock_agent,
     parent_session_id,
     response_invocation,
     root_response_id,
@@ -50,6 +50,7 @@ from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     resumable_parked_runs,
 )
+from onyx.db.chat_connections import follow_up_due
 from onyx.db.chat_response import reserve_child_response__no_commit
 from onyx.db.chat_subagents import (
     agent_metadata,
@@ -81,19 +82,6 @@ MAX_PENDING_MESSAGE_BYTES = 1024 * 1024
 START_FAILED_MESSAGE = "The response could not start"
 # A root response reserved for a turn has no status until its run starts.
 _ACCEPTING_STATUSES = (None, RunStatus.RUNNING, RunStatus.SUSPENDED)
-
-
-def lock_agent(session: Session, agent_id: str) -> ChatSession:
-    configure_response_transaction__no_commit(session)
-    # Serialize inbox changes without blocking response and tool foreign keys.
-    agent = session.scalar(
-        select(ChatSession)
-        .where(ChatSession.id == UUID(agent_id))
-        .with_for_update(key_share=True)
-    )
-    if agent is None:
-        raise ValueError("Agent is unavailable")
-    return agent
 
 
 def can_start_input(
@@ -455,6 +443,11 @@ def next_queued_turn(
         root_results,
         queue_paused=paused,
         waits=lambda: agent_waits(session, chat_session_id, branch),
+    ) or (
+        selected is not None
+        and status is not None
+        and status.is_terminal
+        and follow_up_due(session, selected.id)
     ):
         return QueuedChatTurn(parent_response_id=parent_response_id, message=None)
     return None
@@ -495,8 +488,18 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         )
     ):
         inbox.running_response_ids.append(selected.id)
-    # Only conversations with inbox rows have queued turns or child work.
+    # Only conversations with inbox rows have queued turns or child work,
+    # except the turn that a Connect answer starts.
     if not has_inputs:
+        if (
+            selected is not None
+            and selected.response_status is not None
+            and selected.response_status.is_terminal
+            and follow_up_due(session, selected.id)
+        ):
+            inbox.next_turn = QueuedChatTurn(
+                parent_response_id=selected.id, message=None
+            )
         return inbox
     inbox.results = agent_result_states(session, branch.message_ids)
     inbox.running_response_ids.extend(
@@ -658,6 +661,25 @@ def agent_result_states(
         AgentResultState.model_validate(row)
         for row in session.execute(query).mappings()
     ]
+
+
+def has_unread_agent_result(
+    session: Session, chat_session_id: UUID, root_response_id: int
+) -> bool:
+    """Whether an agent that the root response started has a result for the
+    root that no step has read: its run still runs, or ended after the last
+    read. An interrupted run withdraws its result."""
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    ChatInput.recipient_session_id == chat_session_id,
+                    ChatInput.source == InputSource.AGENT_RESULT,
+                    ChatInput.root_response_id == root_response_id,
+                )
+            )
+        )
+    )
 
 
 def agent_waits(
@@ -1027,10 +1049,13 @@ def consume_inputs__no_commit(
         raise ValueError("Response is unavailable")
     lock_agent(session, str(response.chat_session_id))
     check_checkpoint_owner__no_commit(session, run_id, ownership_version)
+    # The agent itself writes the notice of a connection; it has no row.
     pending_ids = {
         message.id
         for message in messages
-        if isinstance(message.metadata, InputMessageMetadata) and message.id is not None
+        if isinstance(message.metadata, InputMessageMetadata)
+        and message.metadata.source is not InputSource.CONNECTION
+        and message.id is not None
     }
     if not pending_ids:
         return True

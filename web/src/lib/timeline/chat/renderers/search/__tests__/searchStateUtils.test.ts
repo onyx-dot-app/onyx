@@ -1,3 +1,4 @@
+import type { SearchToolFilterDelta } from "@onyx-ai/shared/api";
 import { createTranslator } from "next-intl";
 import en from "@/i18n/messages/en.json";
 import ar from "@/i18n/messages/ar.json";
@@ -7,10 +8,7 @@ import {
   formatSearchHeader,
   formatTimeWindow,
 } from "../searchStateUtils";
-import {
-  SearchToolFilterDelta,
-  SearchToolPacket,
-} from "@/app/app/services/streamingModels";
+import { SearchToolPacket } from "@/app/app/services/streamingModels";
 
 function filterPacket(obj: Partial<SearchToolFilterDelta>): SearchToolPacket {
   return {

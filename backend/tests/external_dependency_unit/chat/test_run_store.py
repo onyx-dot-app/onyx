@@ -70,6 +70,7 @@ from onyx.context.search.models import SearchDoc
 from onyx.db.chat import (
     delete_messages_and_files_from_chat_session,
     get_selected_branch,
+    lock_agent,
     root_response_id,
 )
 from onyx.db.chat_checkpoint import (
@@ -79,7 +80,6 @@ from onyx.db.chat_checkpoint import (
 )
 from onyx.db.chat_inputs import (
     agent_result_states,
-    lock_agent,
     next_queued_turn,
     pending_inputs,
     submit_human_message__no_commit,

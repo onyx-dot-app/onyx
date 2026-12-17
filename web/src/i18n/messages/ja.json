@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "チャットヘッダーのテキスト"
       },
+      "colors": {
+        "accent": {
+          "description": "ボタンとロゴを塗りつぶし、リンクと選択中の項目に色を付けます。読みやすさを保つため、Onyx は必要に応じて明るさを調整します。",
+          "label": "アクセントカラー"
+        },
+        "base": {
+          "description": "ページの背景色です。すべての面、境界線、テキストの色はこの色から作られます。ライトモードでは明るいベースカラーを、ダークモードでは暗いベースカラーをそのまま表示します。もう一方のモードでは色相を保ちます。",
+          "label": "ベースカラー"
+        },
+        "contrast": {
+          "description": "テキストと背景の差の大きさです。最も低い設定でもテキストは読みやすさを保ちます。",
+          "label": "コントラスト"
+        },
+        "enterpriseTooltip": "テーマカラーは Enterprise プランの機能です。",
+        "picker": {
+          "tooltip": "色を選択"
+        },
+        "previewMode": {
+          "dark": "ダーク",
+          "description": "このページをライトモードまたはダークモードで表示します。ご自身のモード設定は変わりません。",
+          "label": "プレビューモード",
+          "light": "ライト"
+        }
+      },
       "consent": {
         "description": "アプリケーションにアクセスする前に、ユーザーに通知を読んで同意することを求めます。",
         "label": "通知への同意を必須にする"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "通知の同意プロンプトは必須です",
+          "invalidHexColor": "#990000 のような 16 進カラーを入力してください",
           "invalidUrl": "有効なURLである必要があります",
           "maxChars": "最大{count}文字",
           "noticeContentRequired": "通知の内容は必須です",
@@ -11958,6 +11983,9 @@
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
         "readOnly": {
           "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
+        },
+        "setUpProvider": {
+          "label": "AIプロバイダーを設定"
         }
       },
       "baseInputBar": {
@@ -12456,11 +12484,6 @@
         "collapseButton": {
           "ariaLabel": "タイムラインを折りたたむ"
         },
-        "codeMode": {
-          "failed": {
-            "status": "プログラムが失敗しました"
-          }
-        },
         "deepResearchPlan": {
           "expandable": {
             "title": "リサーチプラン"
@@ -12572,6 +12595,15 @@
           },
           "searchingChats": {
             "label": "過去のチャットを検索中..."
+          },
+          "searchingContext": {
+            "label": "メモリと過去のチャットを検索中..."
+          },
+          "listingChats": {
+            "label": "最近のチャットを確認中..."
+          },
+          "readingChat": {
+            "label": "過去のチャットを読み込み中..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12662,33 @@
           },
           "searchFailed": {
             "status": "過去のチャットを検索できませんでした"
+          },
+          "searchingContext": {
+            "status": "メモリと過去のチャットで「{query}」を検索中"
+          },
+          "searchedContext": {
+            "status": "メモリと過去のチャットで「{query}」を検索しました"
+          },
+          "searchContextFailed": {
+            "status": "メモリと過去のチャットを検索できませんでした"
+          },
+          "listingChats": {
+            "status": "最近のチャットを確認中"
+          },
+          "listedChats": {
+            "status": "最近のチャットを確認しました"
+          },
+          "listChatsFailed": {
+            "status": "最近のチャットを確認できませんでした"
+          },
+          "readingChat": {
+            "status": "過去のチャットを読み込み中"
+          },
+          "readChat": {
+            "status": "過去のチャットを読み込みました"
+          },
+          "readChatFailed": {
+            "status": "過去のチャットを読み込めませんでした"
           },
           "view": {
             "tooltip": "メモリを表示"
@@ -12769,7 +12828,9 @@
           "skill": "{count, plural, other {スキルを#件使用}}",
           "tool": "{count, plural, other {ツールを#件使用}}",
           "image": "画像を生成",
-          "memory": "メモリを更新"
+          "memory": "メモリを更新",
+          "memoryRead": "メモリを確認",
+          "pastChats": "過去のチャットを検索しました"
         },
         "stepFailed": {
           "label": "失敗"
@@ -13046,20 +13107,25 @@
             "disabled": "未実行: ポリシーによりブロック",
             "cancelled": "未実行: キャンセル"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "アプリを検索しています",
+            "doneUnnamed": "アプリを検索しました",
+            "failed": "アプリを検索できませんでした"
+          },
+          "noApps": "一致するアプリはありません。",
+          "state": {
+            "connected": "接続済み",
+            "not_connected": "未接続",
+            "not_available": "利用不可"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "接続を確認できませんでした。",
           "retry": "再試行"
-        },
-        "continue": {
-          "label": "続行"
-        },
-        "card": {
-          "title": "{requester} が {name} を接続しようとしています",
-          "description": "接続すると応答が続行されます。",
-          "adminDescription": "管理者が設定するか、有効にするか、アクセス権を付与する必要があります。その後ここで続行するか、「今はしない」を選択してください。"
         },
         "notNow": {
           "label": "今はしない"
@@ -13069,7 +13135,19 @@
           "connected": "{name} を接続しました",
           "notConnected": "{name} は接続されませんでした",
           "adminWaiting": "管理者が {name} を修正するのを待っています",
-          "adminConnected": "{name} が使えるようになりました"
+          "adminConnected": "{name} が使えるようになりました",
+          "dismissed": "{name} を接続しませんでした"
+        },
+        "offer": {
+          "title": "{requester} が {name} の接続を提案しています",
+          "description": "このチャットで使うには {name} を接続してください。決めている間も応答は続きます。",
+          "reconnectDescription": "このチャットで使うには {name} に再接続してください。決めている間も応答は続きます。",
+          "adminDescription": "{name} を利用できるように管理者に依頼してください。",
+          "manageDescription": "{name} はあなたが管理しています。設定で利用できるようにしてください。",
+          "manage": {
+            "label": "管理"
+          },
+          "scopesDescription": "{name} を再接続すると、次も使えるようになります: {scopes}。決めている間も応答は続きます。"
         }
       },
       "toolQuestion": {
@@ -15705,6 +15783,26 @@
       "dynamicConversations": {
         "title": "動的な会話",
         "description": "長い会話をスクロールすると、メッセージを読み込んだり解放したりします。パフォーマンスは向上しますが、解放されたメッセージにはスクリーンリーダーからアクセスできません。すべてのメッセージを読み込んだままにするには、オフにしてください。"
+      },
+      "colors": {
+        "accent": {
+          "description": "ボタンとロゴを塗りつぶし、リンクと選択中の項目に色を付けます。読みやすさを保つため、Onyx は必要に応じて明るさを調整します。",
+          "title": "アクセントカラー"
+        },
+        "base": {
+          "description": "ページの背景色です。すべての面、境界線、テキストの色はこの色から作られます。ライトモードでは明るいベースカラーを、ダークモードでは暗いベースカラーをそのまま表示します。もう一方のモードでは色相を保ちます。",
+          "title": "ベースカラー"
+        },
+        "contrast": {
+          "description": "テキストと背景の差の大きさです。最も低い設定でもテキストは読みやすさを保ちます。",
+          "title": "コントラスト"
+        },
+        "description": "自分専用のカラーです。空のフィールドはワークスペースのカラーに従います。",
+        "picker": {
+          "tooltip": "色を選択"
+        },
+        "reset": "リセット",
+        "title": "カラー"
       }
     },
     "chats": {
@@ -16277,6 +16375,9 @@
           "text": "メッセージを送信してみましょう。チャット履歴がここに表示されます。"
         },
         "title": "最近の項目"
+      },
+      "reorderProjectsError": {
+        "message": "プロジェクトを並べ替えられませんでした。もう一度お試しください。"
       },
       "searchChats": {
         "label": "チャットを検索"
@@ -17084,6 +17185,10 @@
         "connect": {
           "label": "接続",
           "ariaLabel": "{name} を接続"
+        },
+        "reconnect": {
+          "label": "再接続",
+          "ariaLabel": "{name} に再接続"
         },
         "disconnect": {
           "label": "接続を解除",

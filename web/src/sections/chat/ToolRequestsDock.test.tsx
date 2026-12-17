@@ -53,6 +53,37 @@ function askQuestion(id: string): Packet {
   };
 }
 
+function connectOffer(id: string): Packet {
+  return {
+    placement: { turn_index: 2, tab_index: 0 },
+    obj: {
+      type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: null,
+      question_request_id: id,
+      tool_call_id: `call-${id}`,
+      questions: [
+        {
+          id: "connect",
+          header: "Connect",
+          question: "Connect Linear?",
+          options: [
+            { label: "Connect", description: "" },
+            { label: "Not now", description: "" },
+          ],
+          multi_select: false,
+          connect: {
+            integration_id: 4,
+            proactive: false,
+            name: "Linear",
+            needs_admin: false,
+            scopes: [],
+          },
+        },
+      ],
+    },
+  };
+}
+
 function resolved(
   tool: string,
   outcome: ToolApprovalResolved["outcome"] = "approved"
@@ -373,6 +404,143 @@ test("shows a waiting question with its answers", () => {
     })
   ).toBeVisible();
   expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+});
+
+test("an offer to connect an app waits in the dock until its saved answer arrives", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  const offered = [connectOffer("c"), serverStop];
+  showChat([question(1, null, [2]), answer(2, 1, offered)]);
+  renderDock();
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  expect(
+    screen.getByText("Onyx suggests connecting Linear", {
+      ignore: '[role="status"] *, script, style',
+    })
+  ).toBeVisible();
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [
+        ...offered,
+        {
+          placement: { turn_index: 2, tab_index: 0 },
+          obj: {
+            type: PacketType.TOOL_QUESTION_RESOLVED,
+            question_request_id: "c",
+            outcome: "answered",
+            answered_via: "card",
+            answers: [{ question_id: "connect", option_labels: ["Not now"] }],
+          },
+        },
+      ]),
+    ])
+  );
+  expect(screen.queryByTestId("tool-requests-dock")).not.toBeInTheDocument();
+  jest.restoreAllMocks();
+});
+
+test("waiting approvals and questions show before newer app offers", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([
+    question(1, null, [2]),
+    // The offer is the newest request, and it still shows last.
+    answer(2, 1, [request("create_issue"), connectOffer("c")]),
+  ]);
+  renderDock();
+
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(shownTool()).toBe("create_issue");
+  // The offer is not one of the requests to step through while the
+  // approval waits; it shows once the approval is decided.
+  expect(
+    screen.queryByRole("button", { name: /Next/ })
+  ).not.toBeInTheDocument();
+  act(() =>
+    useToolRequestUi.getState().recordStatus("create_issue", "approved")
+  );
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  jest.restoreAllMocks();
+});
+
+test("a connect card that arrives keeps the request that pauses the turn on screen", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([question(1, null, [2]), answer(2, 1, [request("send_message")])]);
+  renderDock();
+  expect(shownTool()).toBe("send_message");
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [request("send_message"), connectOffer("c")]),
+    ])
+  );
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(shownTool()).toBe("send_message");
+  jest.restoreAllMocks();
+});
+
+test("a request that pauses the turn replaces a connect card on screen", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([question(1, null, [2]), answer(2, 1, [connectOffer("c")])]);
+  renderDock();
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [connectOffer("c"), request("send_message")]),
+    ])
+  );
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(shownTool()).toBe("send_message");
+  jest.restoreAllMocks();
+});
+
+test("a card that a new offer of its app supersedes leaves the dock", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [
+      connectOffer("older"),
+      {
+        placement: { turn_index: 2, tab_index: 0 },
+        obj: {
+          type: PacketType.TOOL_QUESTION_RESOLVED,
+          question_request_id: "older",
+          outcome: "cancelled",
+        },
+      },
+      connectOffer("newer"),
+    ]),
+  ]);
+  renderDock();
+
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Next/ })
+  ).not.toBeInTheDocument();
+  jest.restoreAllMocks();
 });
 
 test("names the model of each answer in a multi-model turn", () => {

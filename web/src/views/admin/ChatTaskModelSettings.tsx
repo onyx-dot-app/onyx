@@ -1,5 +1,6 @@
 "use client";
 
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
@@ -12,7 +13,7 @@ import { DefaultModelRow } from "@/lib/languageModels/components";
 import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
 import { useSettings } from "@/lib/settings/hooks";
-import type { DefaultModel } from "@/lib/languageModels/types";
+
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import {
   deleteDefaultAutoApprovalModel,

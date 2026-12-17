@@ -984,9 +984,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       <Section justifyContent="start" gap={0}>
                         {currentChatSessionId && (
                           <div
-                            data-activity-room
-                            // The composer row's inline padding, so the room
-                            // for a docked card matches
+                            // The composer row's inline padding
                             className="w-full sm:px-4 [&>*]:mx-auto"
                           >
                             <ScheduledRunBanner

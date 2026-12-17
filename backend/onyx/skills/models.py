@@ -476,6 +476,26 @@ class CustomSkillBundleContents(BaseModel):
     files: list[SkillBundleFile]
 
 
+class SkillsCatalogEntry(BaseModel):
+    """One skill as the catalog lists it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    description: str
+
+
+class SkillsCatalog(BaseModel):
+    """The skills catalog that a chat agent's prompt holds: its text, the
+    skills it lists, and the integrations that the user cannot use now."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: str
+    skills: tuple[SkillsCatalogEntry, ...]
+    unavailable_integrations: tuple[str, ...] = ()
+
+
 class ChatSkill(BaseModel):
     """A skill that chat offers the user: a custom skill at the version the
     user runs, or a built-in, whose ``version_id`` is its id. Each

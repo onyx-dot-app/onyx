@@ -48,6 +48,21 @@ interface ShadowDivProps extends React.HTMLAttributes<HTMLDivElement> {
    * Class for the outer wrapper (e.g. flex sizing within a parent column).
    */
   containerClassName?: string;
+
+  /**
+   * How far below the top edge the top shadow starts, as a CSS length: the
+   * height of a header pinned inside the scroll area, so the shadow falls
+   * under it. Applies to the `"shadow"` variant.
+   * Defaults to `"0px"`.
+   */
+  topInset?: string;
+
+  /**
+   * An element inside the scroll area whose size changes re-check the
+   * shadows. For content that overflows a child of fixed height: that child
+   * keeps its size while the scroll area gets longer.
+   */
+  contentRef?: React.RefObject<HTMLElement | null>;
 }
 
 // A translucent black in both themes, so the gradients read as a shadow on
@@ -81,6 +96,8 @@ function ShadowDiv({
   shadowDirection = "top-and-bottom",
   variant = "shadow",
   containerClassName,
+  topInset = "0px",
+  contentRef,
   className,
   children,
   style,
@@ -126,6 +143,7 @@ function ShadowDiv({
     Array.from(container.children).forEach((child) =>
       resizeObserver.observe(child)
     );
+    if (contentRef?.current) resizeObserver.observe(contentRef.current);
     const mutationObserver = new MutationObserver((records) => {
       records.forEach((record) =>
         record.addedNodes.forEach((node) => {
@@ -141,7 +159,7 @@ function ShadowDiv({
       resizeObserver.disconnect();
       mutationObserver.disconnect();
     };
-  }, [containerRef, checkScroll]);
+  }, [containerRef, contentRef, checkScroll]);
 
   const fadeHeight = spacingToRem(shadowHeight);
   // The mask fades only the edges that use it; a painted edge stays opaque.
@@ -169,10 +187,11 @@ function ShadowDiv({
       {topVariant === "shadow" && showTop && (
         <div
           className={cn(
-            "absolute top-0 start-0 end-0 pointer-events-none transition-opacity duration-150",
+            "absolute start-0 end-0 pointer-events-none transition-opacity duration-150",
             showTopShadow ? "opacity-100" : "opacity-0"
           )}
           style={{
+            top: topInset,
             height: fadeHeight,
             background: `linear-gradient(to bottom, ${SHADOW_COLOR}, transparent)`,
           }}

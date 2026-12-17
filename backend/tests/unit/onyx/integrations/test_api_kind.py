@@ -432,7 +432,7 @@ def test_openapi_build_chat_tools_keeps_names_placeholders_and_approval(
     assert isinstance(get_order, RestTool)
     assert get_order.headers == {"X-Key": "secret", "X-Trace": "1"}
     assert get_order.id is None
-    assert get_order.bind(MagicMock()).approval_required == frozenset({get_order.name})
+    assert get_order.approval_tool(get_order.name) is get_order
 
 
 def test_openapi_build_chat_tools_with_no_actions_is_empty(

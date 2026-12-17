@@ -60,6 +60,9 @@ class DocumentScope(BaseModel):
     # Persona or project files are knowledge too, but they are not rows in
     # `document`, so no document query can match them.
     includes_user_files: bool = False
+    # The request's document sets on an agent with its own knowledge: ANDed
+    # with the knowledge, as the search's `forced_document_set`.
+    required_document_set_names: list[str] = Field(default_factory=list)
 
     # An empty list matches nothing.
     source_types: list[DocumentSource] | None = None
@@ -82,7 +85,8 @@ class DocumentScope(BaseModel):
     @property
     def is_unrestricted(self) -> bool:
         return not self.restricts_knowledge and (
-            self.source_types is None
+            not self.required_document_set_names
+            and self.source_types is None
             and self.updated_at_range is None
             and self.created_at_range is None
             and not self.tags
