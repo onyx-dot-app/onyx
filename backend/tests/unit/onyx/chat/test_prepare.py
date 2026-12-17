@@ -30,6 +30,7 @@ from onyx.chat.models import (
     ContextUserFiles,
     IncognitoAgentResponse,
     IncognitoState,
+    ParkedRun,
     PendingChatMessage,
     QueuedChatTurn,
     mention_messages,
@@ -80,6 +81,7 @@ from onyx.tools.models import (
     PersonaToolConfiguration,
     ToolOptions,
 )
+from onyx.tracing.framework.util import derive_trace_id
 from tests.unit.fakes import FakeCache
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 
@@ -771,6 +773,71 @@ def test_an_agent_host_uses_the_saved_tool_options(
             agent_host=True,
         )
     assert setup.new_msg_req.tool_options == saved
+    setup.admission.release()
+
+
+@pytest.mark.parametrize(
+    ("root_response_ids", "continued_question"),
+    [
+        # The answer to the first question started the agent.
+        ([2], "1"),
+        # Agents of two questions: the host opens its own trace.
+        ([2, 4], None),
+    ],
+)
+def test_an_agent_host_continues_the_trace_of_its_agents_question(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    root_response_ids: list[int],
+    continued_question: str | None,
+) -> None:
+    history = [
+        ChatMessage(id=1, message_type=MessageType.USER, mentions=[]),
+        ChatMessage(
+            id=2,
+            message_type=MessageType.ASSISTANT,
+            is_clarification=False,
+            mentions=[],
+        ),
+        ChatMessage(id=3, message_type=MessageType.USER, mentions=[]),
+        ChatMessage(
+            id=4,
+            message_type=MessageType.ASSISTANT,
+            is_clarification=False,
+            mentions=[],
+        ),
+    ]
+    monkeypatch.setattr(
+        "onyx.chat.process_message.load_message_branch",
+        lambda *_args, **_kwargs: (history, history[-1]),
+    )
+    with (
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch(
+            "onyx.chat.process_message.parked_response_settings",
+            return_value=(None, None),
+        ),
+        patch("onyx.chat.process_message.parked_response_browser", return_value=None),
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            agent_host=True,
+            parked_agents=[
+                ParkedRun(
+                    agent_id=f"agent-{root}", response_id=9, root_response_id=root
+                )
+                for root in root_response_ids
+            ],
+        )
+    assert setup.trace_id is None
+    assert setup.root_trace_id == (
+        derive_trace_id(chat_session.id, continued_question)
+        if continued_question is not None
+        else None
+    )
     setup.admission.release()
 
 

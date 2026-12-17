@@ -5,7 +5,7 @@ An overview can be found in the README.md file in this directory.
 
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from functools import partial
 from uuid import UUID
@@ -65,6 +65,7 @@ from onyx.chat.models import (
     ChatResponseOutcome,
     ChatTurnSetup,
     CreateChatSessionID,
+    ParkedRun,
     PersonaPromptConfig,
     QueuedChatTurn,
     ReservedChatResponse,
@@ -124,7 +125,7 @@ from onyx.db.enums import (
 )
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
-from onyx.db.models import ChatSession, User
+from onyx.db.models import ChatMessage, ChatSession, User
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
 from onyx.db.tools import capture_persona_tool_configuration, get_tools
@@ -207,6 +208,7 @@ from onyx.tools.models import CapabilityEntry, SearchToolUsage
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.skills.skill_tools import SKILL_READ_SHAPES
 from onyx.tracing.framework.scope import Scope
+from onyx.tracing.framework.util import derive_trace_id
 from onyx.utils.fleet_query_telemetry import QueryObservation, telemetry_chat
 from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import mt_cloud_telemetry
@@ -345,6 +347,18 @@ def process_chat_query(
     return hook_result.query.strip()
 
 
+def _asked_message_id(
+    chat_history: list[ChatMessage], response_id: int | None = None
+) -> int | None:
+    asked_id = None
+    for message in chat_history:
+        if message.id == response_id:
+            break
+        if message.message_type == MessageType.USER:
+            asked_id = message.id
+    return asked_id
+
+
 def prepare_chat_turn(
     new_msg_req: SendMessageRequest,
     user: User,
@@ -361,7 +375,7 @@ def prepare_chat_turn(
     request_rebuild: bool = False,
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
     resumed_response_id: int | None = None,
-    parked_agent_response_id: int | None = None,
+    parked_agents: Sequence[ParkedRun] = (),
     handed_admission: ChatTurnAdmission | None = None,
     on_reserved: Callable[
         [CreateChatSessionID | MessageResponseIDInfo | MultiModelMessageResponseIDInfo],
@@ -389,8 +403,8 @@ def prepare_chat_turn(
     again, and streams under a new stream ID.
 
     A parked run continues with the model, tools and search filters that its
-    checkpoint saved: the resumed response, or `parked_agent_response_id`, an
-    agent run that the agent host resumes.
+    checkpoint saved: the resumed response, or the first of `parked_agents`,
+    the agent runs that the agent host resumes.
 
     `handed_admission` is the admission that the previous turn handed over
     when it ended (`ChatTurnAdmission.release`); the turn claims none.
@@ -481,7 +495,9 @@ def prepare_chat_turn(
             parked_response_id = (
                 resumed_response_id
                 if resumed_response_id is not None
-                else parked_agent_response_id
+                else parked_agents[0].response_id
+                if parked_agents
+                else None
             )
             parked_model, parked_options = (
                 parked_response_settings(db_session, parked_response_id)
@@ -1094,6 +1110,25 @@ def prepare_chat_turn(
                 if results_turn or parent_is_history or resumed_response_id is not None
                 else response_parent_id
             )
+            # A follow-up and its resume both take the message above them. A
+            # host runs agents' own work, so it takes their message if they share one.
+            host_asked_ids = {
+                _asked_message_id(chat_history, run.root_response_id)
+                for run in parked_agents
+            }
+            asked_message_id = (
+                (host_asked_ids.pop() if len(host_asked_ids) == 1 else None)
+                if agent_host
+                else _asked_message_id(chat_history)
+            )
+            message_trace_id = (
+                derive_trace_id(chat_session.id, str(asked_message_id))
+                if asked_message_id is not None
+                else None
+            )
+            # A regeneration continues the trace that the first answer opened:
+            # a second root row with the same span ID breaks Braintrust.
+            opens_message_trace = user_message_id is not None and not regenerates
             context_files = resolve_context_user_files(
                 persona, chat_session.project_id, user.id, db_session
             )
@@ -1391,6 +1426,8 @@ def prepare_chat_turn(
             connector_tools=connector_tools,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
+            trace_id=message_trace_id if opens_message_trace else None,
+            root_trace_id=None if opens_message_trace else message_trace_id,
             auto_name=auto_name,
             mentions=mentions,
             user_identity=LLMUserIdentity(
@@ -1680,9 +1717,7 @@ def dispatch_pending_chat_messages(
                             custom_tool_additional_headers=custom_tool_additional_headers,
                             mcp_headers=mcp_headers,
                             agent_host=True,
-                            parked_agent_response_id=host_run.response_id
-                            if host_run is not None
-                            else None,
+                            parked_agents=hosted_agents,
                             handed_admission=admission,
                         )
                     except Exception as error:

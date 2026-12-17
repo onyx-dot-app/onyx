@@ -16,6 +16,7 @@ from onyx.tracing.masking import MASKING_LENGTH
 def _make_trace(metadata: Mapping[str, Any]) -> MagicMock:
     trace = MagicMock()
     trace.trace_id = "trace-123"
+    trace.root_trace_id = None
     trace.name = "run_llm_loop"
     trace.export.return_value = {"metadata": metadata}
     return trace
@@ -262,3 +263,28 @@ def test_a_span_starts_under_its_parent_after_the_parent_ended() -> None:
     }
     processor.on_trace_end(trace)
     assert processor._langfuse_span_ids == {}
+
+
+def test_a_continuing_trace_joins_the_langfuse_trace_of_its_root() -> None:
+    client, _ = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    root = _make_trace({})
+    part = _make_trace({})
+    part.trace_id = "trace-456"
+    part.root_trace_id = root.trace_id
+    other = _make_trace({})
+    other.trace_id = "trace-789"
+
+    with patch(
+        "onyx.tracing.langfuse_tracing_processor.propagate_attributes"
+    ) as propagate:
+        propagate.return_value = nullcontext()
+        for trace in (root, part, other):
+            processor.on_trace_start(trace)
+
+    root_id, part_id, other_id = (
+        call.kwargs["trace_context"]["trace_id"]
+        for call in client.start_observation.call_args_list
+    )
+    assert part_id == root_id
+    assert other_id != root_id
