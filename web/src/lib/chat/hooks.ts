@@ -103,6 +103,8 @@ import {
   NO_LOCAL_DECISIONS,
   readToolRequests,
   readWaitingToolRequests,
+  readToolRequestLists,
+  isExampleRequest,
   stepRequestState,
   type ToolRequestEntry,
   type ToolRequestState,
@@ -207,14 +209,16 @@ export function useToolRequestStates(
 let lastWaiting: {
   tree: MessageTreeState;
   local: LocalDecisions;
-  requests: WaitingToolRequest[];
+  requests: ReturnType<typeof readToolRequestLists>;
 } | null = null;
 const NO_REQUESTS: WaitingToolRequest[] = [];
 
 /** Every request on the selected branch that waits for the user, oldest
  *  response first. The dock, the activity panel, the composer's answers and
  *  the jump-to-latest reason share one read. */
-export function useWaitingToolRequests(): WaitingToolRequest[] {
+export function useWaitingToolRequests(
+  view: "waiting" | "dock" = "waiting"
+): WaitingToolRequest[] {
   const tree = useCurrentMessageTree();
   const local = useToolRequestUi(
     useShallow((state) => ({
@@ -231,9 +235,9 @@ export function useWaitingToolRequests(): WaitingToolRequest[] {
     lastWaiting = {
       tree,
       local,
-      requests: readWaitingToolRequests(tree, local),
+      requests: readToolRequestLists(tree, local),
     };
-  return lastWaiting.requests;
+  return lastWaiting.requests[view];
 }
 
 /** How a step shows: its status, and what its request waits for or why its
@@ -518,6 +522,7 @@ export function useToolApprovalDecision(
   const follow = useFollowUserInput();
   return useCallback(
     async (decision: ApprovalSubmitDecision) => {
+      if (isExampleRequest(approvalId)) return;
       const { recordStatus } = useToolRequestUi.getState();
       const sessionId = useChatSessionStore.getState().currentSessionId;
       let continuation: ChatStream | null;
@@ -578,6 +583,7 @@ export function useToolQuestionAnswers(questionRequestId: string) {
   // The dock can unmount and restore the card while its answer is in flight.
   async function sendAnswers(answers: ToolQuestionAnswer[] | "decline") {
     const ui = useToolRequestUi.getState();
+    if (isExampleRequest(questionRequestId)) return;
     if (ui.submittingQuestions.has(questionRequestId)) return;
     ui.setQuestionSubmitting(questionRequestId, true);
     ui.setQuestionError(questionRequestId, null);

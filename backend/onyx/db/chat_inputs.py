@@ -267,7 +267,8 @@ def submit_human_message__no_commit(
     preparing: then it stays an untargeted send, and the turn's response
     reservation takes it.
     """
-    lock_agent(session, str(chat_session_id))
+    if lock_agent(session, str(chat_session_id)).deleted:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
     selected, branch = get_selected_branch(session, chat_session_id)
     target = selected
     if target_response_id is not None and (

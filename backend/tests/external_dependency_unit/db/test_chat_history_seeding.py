@@ -3,9 +3,10 @@ from unittest.mock import patch
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from onyx.agents.models import MessageDelivery
 from onyx.configs.constants import (
     MessageType,
 )
@@ -13,12 +14,18 @@ from onyx.db.chat import (
     create_chat_session,
     create_chat_session__no_commit,
     create_new_chat_message,
+    get_or_create_root_message,
+    set_as_latest_chat_message,
+    set_preferred_response,
     update_chat_session,
 )
+from onyx.db.chat_inputs import submit_human_message__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
+from onyx.db.feedback import create_chat_message_feedback
 from onyx.db.models import ChatMessageFeedback, ChatSession
 from onyx.db.seeding import chat_history_seeding as seeding
+from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.chat_backend import _session_messages_and_packets
 from onyx.server.query_and_chat.dev_examples import add_example_steps
 from onyx.server.query_and_chat.streaming_models import OverallStop
@@ -206,3 +213,89 @@ def test_clear_refreshes_a_cached_name(gallery: Session, owner_id: UUID) -> None
     cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
     assert cleared.ids == [cached.id]
     assert cached.description == "Keep me"
+
+
+def _queue_followup(db: Session, chat_id: UUID) -> None:
+    submit_human_message__no_commit(
+        db,
+        chat_id,
+        message="Check the figures",
+        delivery=MessageDelivery.QUEUE,
+        target_response_id=None,
+        turn_preparing=False,
+        mentions=[],
+    )
+
+
+def test_clear_preserves_queued_followup(gallery: Session, owner_id: UUID) -> None:
+    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    chat_id = seeded.ids[0]
+    _queue_followup(gallery, chat_id)
+    gallery.commit()
+    cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
+    assert cleared.ids == [chat_id]
+    assert cleared.kept == 1
+
+
+@pytest.mark.parametrize("prefer", [True, False])
+def test_clear_preserves_selected_answer(
+    gallery: Session, owner_id: UUID, prefer: bool
+) -> None:
+    seeding.dev_chat_history(gallery, owner_id, "seed")
+    chat_id = next(
+        key
+        for key, example in seeding.examples_by_id(owner_id).items()
+        if example.compare and example.alternative is not None
+    )
+    chat = gallery.get_one(ChatSession, chat_id)
+    _, question, first, second, *_ = sorted(chat.messages, key=lambda m: m.id)
+    # Choosing the default answer records a preference without moving the branch.
+    if prefer:
+        set_preferred_response(gallery, question.id, second.id)
+    else:
+        set_as_latest_chat_message(first, owner_id, gallery)
+    cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
+    assert cleared.ids == [chat_id]
+    assert cleared.kept == 1
+
+
+@pytest.mark.parametrize("edit", ["feedback", "queue", "selection"])
+def test_message_edits_recheck_deletion_after_clear(
+    db_session: Session, edit: str
+) -> None:
+    chat = create_chat_session(db_session, "Original", None, None)
+    chat_id = chat.id
+    root = get_or_create_root_message(chat_id, db_session)
+    question = create_new_chat_message(
+        chat_id, root, "Question", 1, MessageType.USER, db_session
+    )
+    answer_id = create_new_chat_message(
+        chat_id, question, "Answer", 1, MessageType.ASSISTANT, db_session
+    ).id
+    question_id = question.id
+
+    def write() -> None:
+        with get_session_with_current_tenant() as db:
+            # The endpoint can have loaded the session before Clear committed.
+            cached = db.get_one(ChatSession, chat_id)
+            assert not cached.deleted
+            if edit == "feedback":
+                create_chat_message_feedback(None, "Useful", answer_id, None, db)
+            elif edit == "queue":
+                _queue_followup(db, chat_id)
+            else:
+                set_preferred_response(db, question_id, answer_id)
+
+    try:
+        chat.deleted = True
+        db_session.flush()
+        pending = run_in_background(write)
+        try:
+            wait_for_lock_waiter(db_session)
+        finally:
+            db_session.commit()
+        with pytest.raises(OnyxError, match="Chat session not found"):
+            wait_on_background(pending)
+    finally:
+        db_session.execute(delete(ChatSession).where(ChatSession.id == chat_id))
+        db_session.commit()

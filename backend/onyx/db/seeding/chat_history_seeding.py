@@ -18,7 +18,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import create_chat_session__no_commit, create_new_chat_message
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
-from onyx.db.models import ChatMessage, ChatSession, User
+from onyx.db.models import ChatInput, ChatMessage, ChatSession, User
 from onyx.db.seeding.models import Example, SeedState, Turn
 from shared_configs.configs import MULTI_TENANT
 
@@ -212,12 +212,20 @@ def _unchanged(chat: ChatSession, example: Example) -> bool:
         expected.extend([turn.question, turn.answer])
         if turn.alternative is not None:
             expected.append(turn.alternative)
+    messages = sorted(chat.messages, key=lambda m: m.id)
+    # The seeder selects the last inserted child at each fork, with no preference.
+    latest = {message.parent_message_id: message.id for message in messages}
     return (
         chat.description == example.name
         and chat.project_id is None
         and chat.shared_status == ChatSessionSharedStatus.PRIVATE
-        and not any(m.chat_message_feedbacks for m in chat.messages)
-        and [m.message for m in sorted(chat.messages, key=lambda m: m.id)] == expected
+        and [m.message for m in messages] == expected
+        and all(
+            not m.chat_message_feedbacks
+            and m.preferred_response_id is None
+            and m.latest_child_message_id == latest.get(m.id)
+            for m in messages
+        )
     )
 
 
@@ -243,6 +251,15 @@ def dev_chat_history(
         )
     )
     existing = {c.id: c for c in db.scalars(query)}
+    # Read the inbox after taking the session locks so a concurrent submission
+    # that committed while we waited is visible here.
+    queued = set(
+        db.scalars(
+            select(ChatInput.recipient_session_id).where(
+                ChatInput.recipient_session_id.in_(existing.keys())
+            )
+        )
+    )
     now = datetime.now(timezone.utc)
     kept = 0
     for i, (key, example) in enumerate(examples.items()):
@@ -254,7 +271,7 @@ def dev_chat_history(
                 )
                 _write_chat(db, chat, example, now - timedelta(minutes=2 * i + 1))
                 existing[key] = chat
-        elif not _unchanged(chat, example):
+        elif key in queued or not _unchanged(chat, example):
             kept += int(not chat.deleted)
         elif action != "status":
             chat.deleted = action == "clear"

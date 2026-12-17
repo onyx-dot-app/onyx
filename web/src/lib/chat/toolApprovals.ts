@@ -344,7 +344,22 @@ export function readWaitingToolRequests(
   local: LocalDecisions,
   chain = getLatestMessageChain(tree)
 ): WaitingToolRequest[] {
+  return readToolRequestLists(tree, local, chain).waiting;
+}
+
+export function isExampleRequest(id: string): boolean {
+  return id.startsWith("dev-");
+}
+
+// A gallery preview can fill an empty dock. It must never block the
+// composer, count as a pending run, or hide a live request.
+export function readToolRequestLists(
+  tree: MessageTreeState,
+  local: LocalDecisions,
+  chain = getLatestMessageChain(tree)
+) {
   const waiting: WaitingToolRequest[] = [];
+  const examples: WaitingToolRequest[] = [];
   // A new offer of an app ends the app's open card, which an earlier
   // response can hold, so a question's resolution counts on any response.
   const resolvedQuestions = new Set<string>();
@@ -357,15 +372,14 @@ export function readWaitingToolRequests(
         (entry.kind !== "offer" ||
           !browserSwitchTarget(entry.request) ||
           response.nodeId === chain.at(-1)?.nodeId) &&
-        !entry.id.startsWith("dev-") &&
         toolRequestState(entry, localDecision(local, entry)).kind === "waiting"
     );
     // A stable sort keeps packet order within a turn.
-    waiting.push(
-      ...found
-        .sort((a, b) => a.turnIndex - b.turnIndex)
-        .map((entry) => ({ ...entry, response, multiModel }))
-    );
+    for (const entry of found.sort((a, b) => a.turnIndex - b.turnIndex)) {
+      const item = { ...entry, response, multiModel };
+      if (!isExampleRequest(entry.id)) waiting.push(item);
+      else if (entry.kind !== "offer") examples.push(item);
+    }
   }
   let multiModelQuestion: number | null = null;
   for (const message of chain) {
@@ -380,10 +394,13 @@ export function readWaitingToolRequests(
       collect(message, false);
     }
   }
-  return waiting.filter(
-    (request) =>
-      request.kind === "approval" || !resolvedQuestions.has(request.id)
-  );
+  const unresolved = (request: WaitingToolRequest) =>
+    request.kind === "approval" || !resolvedQuestions.has(request.id);
+  const live = waiting.filter(unresolved);
+  return {
+    waiting: live,
+    dock: live.length ? live : examples.filter(unresolved),
+  };
 }
 
 /**

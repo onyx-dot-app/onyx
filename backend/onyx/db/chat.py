@@ -2459,6 +2459,7 @@ def lock_agent(session: Session, agent_id: str) -> ChatSession:
         select(ChatSession)
         .where(ChatSession.id == UUID(agent_id))
         .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
     )
     if agent is None:
         raise ValueError("Agent is unavailable")
@@ -2634,6 +2635,17 @@ def set_chat_session_tool_options__no_commit(
     return chat_session.tool_options
 
 
+def lock_chat_for_message_edit(db_session: Session, chat_session_id: UUID) -> None:
+    """Serialize message edits with deletion, including a gallery clear."""
+    live = db_session.scalar(
+        select(ChatSession.id)
+        .where(ChatSession.id == chat_session_id, ChatSession.deleted.is_(False))
+        .with_for_update(key_share=True)
+    )
+    if live is None:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
+
+
 def set_preferred_response(
     db_session: Session,
     user_message_id: int,
@@ -2684,6 +2696,7 @@ def set_preferred_response(
             f"Assistant message {preferred_assistant_message_id} is not a child of user message {user_message_id}"
         )
 
+    lock_chat_for_message_edit(db_session, user_msg.chat_session_id)
     user_msg.preferred_response_id = preferred_assistant_message_id
     user_msg.latest_child_message_id = preferred_assistant_message_id
     db_session.commit()
@@ -2830,6 +2843,7 @@ def set_as_latest_chat_message(
         chat_message_id=parent_message_id, user_id=user_id, db_session=db_session
     )
 
+    lock_chat_for_message_edit(db_session, parent_message.chat_session_id)
     parent_message.latest_child_message_id = chat_message.id
 
     db_session.commit()
