@@ -18062,12 +18062,12 @@
       "loadMore": "Carregar mais",
       "markAllViewed": "Marcar tudo como visto",
       "markAllViewedFailed": "Não foi possível marcar as execuções como vistas. Tente novamente.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {Executar uma vez} other {Agendamento}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Descartada: nenhum worker executou esta execução.} no_worker {Descartada: nenhum worker iniciou esta execução. Peça ao seu admin para verificar os workers de automação.} worker_stopped {Descartada: o worker parou antes de a execução começar. Use “Executar uma vez” para tentar novamente.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a automação foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} provider_unavailable {Falhou: o provedor do modelo de IA não estava disponível.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a automação foi pausada.} needs_integration {Falha: uma integração exige login.} step_limit {Interrompida antes do fim: a execução usou todas as etapas antes de terminar.} other {Falhou: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguarda uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento.} other {Ignorada.}}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {Manual} other {Agendada}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu enquanto ela aguardava aprovação.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas. Para pular a aprovação, defina a ação como Permitir em Configurações de aprovação.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação. Revise as configurações de aprovação e execute a automação novamente.} agent_exception {{hasChat, select, true {Falhou: a execução encontrou um erro. Abra o chat para ver o erro.} other {Falhou: a execução encontrou um erro. Use Executar uma vez para tentar novamente.}}} stuck {Descartada: nenhum worker executou esta execução. Use “Executar uma vez” para tentar novamente.} no_worker {Descartada: nenhum worker iniciou esta execução. Peça ao seu admin para verificar os workers de automação.} worker_stopped {Descartada: o worker parou antes de a execução começar. Use “Executar uma vez” para tentar novamente.} timeout {Falhou: a execução atingiu o limite de tempo de um turno de chat. Divida o prompt em automações menores.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a automação foi pausada. Peça acesso ao chat a um administrador e retome a automação.} rate_limited {Falhou: o limite de uso foi atingido. Use Executar uma vez depois que o limite for redefinido.} provider_unavailable {Falhou: o provedor do modelo de IA não estava disponível.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a automação foi pausada. Corrija a integração em Personalizar e retome a automação.} needs_integration {{hasChat, select, true {Falha: uma integração exige login. Abra o chat para conectá-la.} other {Falha: uma integração exige login. Conecte-a em Personalizar e use Executar uma vez.}}} step_limit {Interrompida antes do fim: a execução usou todas as etapas antes de terminar.} other {{hasChat, select, true {A execução não terminou. Abra o chat para ver o que aconteceu.} other {A execução não terminou. Use Executar uma vez para tentar novamente.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguardava o login de uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento. A próxima execução começa conforme o agendamento.} other {Ignorada: a execução não começou. A próxima execução começa conforme o agendamento.}}",
       "skippedCount": "{count, plural, one {# execução} other {# execuções}}",
-      "retiredDetail": "Não está mais disponível",
-      "errorDetail": "Falhou: {detail}",
+      "retiredDetail": "Esta execução é de antes de as automações irem para o chat, então não pode ser aberta.",
+      "errorDetail": "{hasChat, select, true {Falhou: {detail}. Abra o chat para ver o erro.} other {Falhou: {detail}. Use Executar uma vez para tentar novamente.}}",
       "needsIntegration": "Falhou: conecte {names} no chat da execução para concluir esta execução.",
       "columns": {
         "started": "Início",
@@ -18110,6 +18110,7 @@
       "notFound": "Esta automação foi excluída ou pertence a outro usuário."
     },
     "editor": {
+      "detailsTitle": "Detalhes",
       "newTitle": "Nova automação",
       "userLoadFailed": "Não foi possível carregar sua conta. Recarregue a página para tentar novamente.",
       "editTitle": "Editar automação",
@@ -18233,9 +18234,9 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "O intervalo deve ser um número inteiro de pelo menos 1.",
-        "dayIntervalTimeRequired": "Escolha um horário para intervalos em dias.",
+        "dayIntervalTimeRequired": "Escolha o horário em que a execução começa.",
         "timeRequired": "Escolha um horário.",
-        "weekdayOutOfRange": "Os dias da semana devem ser 0-6 (dom..sáb).",
+        "weekdayOutOfRange": "Escolha dias de domingo a sábado.",
         "cronRequired": "Insira uma expressão cron.",
         "cronFieldCount": "O cron deve ter exatamente 5 campos (minuto hora dia mês dia da semana)."
       },

@@ -145,7 +145,6 @@ interface TaskFormProps {
 function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
-  const tActions = useTranslations("scheduledTasks.actions");
   const tasksCrumb = useTasksCrumb();
   const navigation = useNavigation();
   const format = useFormatter();
@@ -335,7 +334,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
               ]
             : [tasksCrumb]
         }
-        title={task ? tActions("edit") : t("newTitle")}
+        title={task ? t("editTitle") : t("newTitle")}
         description={t("description")}
         divider
         stackActionsOnMobile
@@ -384,7 +383,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
           wrap
         >
           <Section height="auto" basis={26} grow={2}>
-            <DetailSection title={task ? t("editTitle") : t("newTitle")}>
+            <DetailSection title={t("detailsTitle")}>
               <InputVertical withLabel title={t("fields.name.label")}>
                 <InputTypeIn
                   value={name}

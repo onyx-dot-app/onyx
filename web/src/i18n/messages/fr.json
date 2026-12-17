@@ -18062,12 +18062,12 @@
       "loadMore": "Charger plus",
       "markAllViewed": "Tout marquer comme vu",
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {Exécuter une fois} other {Planification}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Abandonnée : aucun worker n’a exécuté cette exécution.} no_worker {Abandonnée : aucun worker n’a démarré cette exécution. Demandez à votre admin de vérifier les workers d’automatisation.} worker_stopped {Abandonnée : le worker s’est arrêté avant le début de l’exécution. Utilisez « Exécuter une fois » pour réessayer.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, l’automatisation est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} provider_unavailable {Échec : le fournisseur du modèle d’IA n’était pas disponible.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause.} needs_integration {Échec : une intégration nécessite une connexion.} step_limit {Arrêtée avant la fin : l’exécution a utilisé toutes ses étapes avant de terminer.} other {Échouée : {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attend une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours.} other {Ignorée.}}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {Manuel} other {Planifiée}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée pendant qu'elle attendait une approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures. Pour ignorer l'approbation, réglez l'action sur Autoriser dans Paramètres d’approbation.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation. Vérifiez les paramètres d'approbation, puis relancez l'automatisation.} agent_exception {{hasChat, select, true {Échec : l’exécution a rencontré une erreur. Ouvrez le chat pour voir l’erreur.} other {Échec : l’exécution a rencontré une erreur. Utilisez Exécuter une fois pour réessayer.}}} stuck {Abandonnée : aucun worker n’a exécuté cette exécution. Utilisez « Exécuter une fois » pour réessayer.} no_worker {Abandonnée : aucun worker n’a démarré cette exécution. Demandez à votre admin de vérifier les workers d’automatisation.} worker_stopped {Abandonnée : le worker s’est arrêté avant le début de l’exécution. Utilisez « Exécuter une fois » pour réessayer.} timeout {Échec : l’exécution a atteint la limite de durée d’un tour de chat. Divisez le prompt en automatisations plus petites.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, l’automatisation est donc en pause. Demandez l’accès au chat à un administrateur, puis reprenez l’automatisation.} rate_limited {Échec : la limite d’utilisation a été atteinte. Utilisez Exécuter une fois après la réinitialisation de la limite.} provider_unavailable {Échec : le fournisseur du modèle d’IA n’était pas disponible.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause. Corrigez l'intégration dans Personnaliser, puis reprenez l'automatisation.} needs_integration {{hasChat, select, true {Échec : une intégration nécessite une connexion. Ouvrez le chat pour la connecter.} other {Échec : une intégration nécessite une connexion. Connectez-la dans Personnaliser, puis utilisez Exécuter une fois.}}} step_limit {Arrêtée avant la fin : l’exécution a utilisé toutes ses étapes avant de terminer.} other {{hasChat, select, true {L’exécution ne s’est pas terminée. Ouvrez le chat pour voir ce qui s’est passé.} other {L’exécution ne s’est pas terminée. Utilisez Exécuter une fois pour réessayer.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attendait la connexion d'une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours. La prochaine exécution démarre comme prévu.} other {Ignorée : l'exécution n'a pas démarré. La prochaine exécution démarre comme prévu.}}",
       "skippedCount": "{count, plural, one {# exécution} other {# exécutions}}",
-      "retiredDetail": "N’est plus disponible",
-      "errorDetail": "Échec : {detail}",
+      "retiredDetail": "Cette exécution date d’avant le passage des automatisations au chat, elle ne peut donc pas s’ouvrir.",
+      "errorDetail": "{hasChat, select, true {Échec : {detail}. Ouvrez le chat pour voir l’erreur.} other {Échec : {detail}. Utilisez Exécuter une fois pour réessayer.}}",
       "needsIntegration": "Échec : connectez {names} dans le chat de l'exécution pour terminer cette exécution.",
       "columns": {
         "started": "Début",
@@ -18110,6 +18110,7 @@
       "notFound": "Cette automatisation a été supprimée ou appartient à un autre utilisateur."
     },
     "editor": {
+      "detailsTitle": "Détails",
       "newTitle": "Nouvelle automatisation",
       "userLoadFailed": "Impossible de charger votre compte. Rechargez la page pour réessayer.",
       "editTitle": "Modifier l'automatisation",
@@ -18233,9 +18234,9 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "L'intervalle doit être un nombre entier d'au moins 1.",
-        "dayIntervalTimeRequired": "Choisissez une heure pour les intervalles en jours.",
+        "dayIntervalTimeRequired": "Choisissez l’heure à laquelle l’exécution démarre.",
         "timeRequired": "Choisissez une heure.",
-        "weekdayOutOfRange": "Les jours de la semaine doivent être compris entre 0 et 6 (dim..sam).",
+        "weekdayOutOfRange": "Choisissez des jours du dimanche au samedi.",
         "cronRequired": "Saisissez une expression cron.",
         "cronFieldCount": "Cron doit comporter exactement 5 champs (minute heure jour mois jour de la semaine)."
       },

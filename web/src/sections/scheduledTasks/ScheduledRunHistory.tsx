@@ -84,9 +84,11 @@ function closedReason(run: ScheduledRunSummary): ClosedReason | null {
 interface ClosedCellProps {
   run: ScheduledRunSummary;
   children: ReactNode;
+  /** Replaces why the run does not open, such as a detail the cell cuts off. */
+  tooltip?: string;
 }
 
-function ClosedCell({ run, children }: ClosedCellProps) {
+function ClosedCell({ run, children, tooltip }: ClosedCellProps) {
   const t = useTranslations("scheduledTasks.runs.closed");
   const reason = closedReason(run);
   const cellRef = useRef<HTMLDivElement>(null);
@@ -110,10 +112,11 @@ function ClosedCell({ run, children }: ClosedCellProps) {
     // own hover, so the whole cell shows it, and a tap shows it on touch.
     <Tooltip
       tooltip={
+        tooltip ||
         // A sign-in skip names what to fix, which the cell can cut off.
-        run.skip_reason === "needs_sign_in" && run.error_detail
+        (run.skip_reason === "needs_sign_in" && run.error_detail
           ? run.error_detail
-          : t(reason)
+          : t(reason))
       }
       side="top"
       open={hovered || tapped}
@@ -253,12 +256,17 @@ export default function ScheduledRunHistory({
     const summary = run.summary ? answerPlainText(run.summary) : "";
     if (summary) return summary;
     if (closedReason(run) === "retired") return t("retiredDetail");
+    // Each sentence ends with the next step, which depends on a chat to open.
+    const hasChat = run.chat_session_id ? "true" : "false";
     if (run.error_class === "needs_integration" && run.error_detail)
       return t("needsIntegration", { names: run.error_detail });
     if (run.error_class === "agent_exception" && run.error_detail)
-      return t("errorDetail", { detail: run.error_detail });
+      return t("errorDetail", {
+        detail: run.error_detail.replace(/[.!\s]+$/, ""),
+        hasChat,
+      });
     if (run.error_class)
-      return t("errorClass", { errorClass: run.error_class });
+      return t("errorClass", { errorClass: run.error_class, hasChat });
     if (run.skip_reason === "needs_sign_in" && run.error_detail)
       return run.error_detail;
     if (run.skip_reason) return t("skipReason", { reason: run.skip_reason });
@@ -300,7 +308,7 @@ export default function ScheduledRunHistory({
       kind: "data",
       field: "started_at",
       title: t("columns.started"),
-      weight: 26,
+      weight: 20,
       cell: (startedAt, row) => (
         <ClosedCell run={row}>
           <Section
@@ -364,12 +372,13 @@ export default function ScheduledRunHistory({
       id: "detail",
       value: runDetail,
       title: t("columns.detail"),
-      weight: 30,
+      weight: 36,
       sortable: false,
       // Long failure text must not widen the table on a phone.
       truncate: true,
       cell: (_detail, row) => (
-        <ClosedCell run={row}>
+        // The next step is at the end of the detail, where the cell cuts it.
+        <ClosedCell run={row} tooltip={runDetail(row)}>
           <Section
             flexDirection="row"
             justifyContent="start"

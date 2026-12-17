@@ -94,7 +94,9 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
 
   expect(await screen.findByText("Cancelled")).toBeInTheDocument();
   expect(
-    screen.getByText("Cancelled: nobody answered the approval within 24 hours.")
+    screen.getByText(
+      "Cancelled: nobody answered the approval within 24 hours. To skip approval, set the action to Allow in Approval settings."
+    )
   ).toBeInTheDocument();
 
   const rows = screen.getAllByRole("row").slice(1);
@@ -119,6 +121,8 @@ const RETIRED =
 const NO_CHAT =
   "This run has no chat to open. It ended before its chat started, or it is from before automations moved to chat.";
 const DELETED = "This run's chat was deleted, so there is no chat to open.";
+const RETIRED_DETAIL =
+  "This run is from before automations moved to chat, so it cannot open.";
 
 it.each([
   [
@@ -129,7 +133,7 @@ it.each([
     "Old result",
     RETIRED,
   ],
-  ["retired", "SUCCEEDED", null, null, "No longer available", RETIRED],
+  ["retired", "SUCCEEDED", null, null, RETIRED_DETAIL, RETIRED],
   ["failed", "FAILED", null, "Old result", "Old result", NO_CHAT],
   ["deleted", "CANCELLED", "chat_deleted", "Old result", "Old result", DELETED],
 ] as const)(
@@ -156,12 +160,13 @@ it.each([
   }
 );
 
-it("shows why a run cannot open on a tap and over its detail text", async () => {
+it("shows why a run cannot open on a tap and over its cells", async () => {
   const user = setupUser();
   serverRuns = [run("closed", { status: "SUCCEEDED", chat_session_id: null })];
   render(<ScheduledRunHistory taskId="task" />);
 
-  const detail = await screen.findByText("No longer available");
+  await screen.findByText(RETIRED_DETAIL);
+  const detail = document.querySelector<HTMLElement>("[data-run-closed]")!;
   await user.hover(detail);
   expect((await screen.findAllByText(RETIRED)).length).toBeGreaterThan(0);
   await user.unhover(detail);
@@ -280,14 +285,18 @@ it("names why a run failed on, skipped for or waited for an integration", async 
   ).toBeInTheDocument();
   expect(
     screen.getByText(
-      "Cancelled: an integration did not work for 7 days, so the automation was paused."
+      "Cancelled: an integration did not work for 7 days, so the automation was paused. Fix the integration in Customize, then resume the automation."
     )
   ).toBeInTheDocument();
   expect(
-    screen.getByText("Skipped: an earlier run waits for an integration.")
+    screen.getByText(
+      "Skipped: an earlier run was waiting for an integration sign-in."
+    )
   ).toBeInTheDocument();
   expect(
-    screen.getByText("Skipped: the previous run was still running.")
+    screen.getByText(
+      "Skipped: the previous run was still running. The next run starts on schedule."
+    )
   ).toBeInTheDocument();
 });
 
@@ -361,4 +370,131 @@ it("folds consecutive skipped runs with the same reason into one row", async () 
   expect(screen.getAllByRole("row")).toHaveLength(4);
   expect(screen.getAllByText("Skipped")).toHaveLength(2);
   expect(screen.queryByText("1 run")).not.toBeInTheDocument();
+});
+
+it.each([
+  [
+    "stuck",
+    true,
+    "Dropped: no worker ran this run. Use Run once to try again.",
+  ],
+  [
+    "timeout",
+    true,
+    "Failed: the run reached the time limit of a chat turn. Split the prompt into smaller automations.",
+  ],
+  [
+    "owner_cannot_chat",
+    false,
+    "Failed: you can no longer chat, so the automation is paused. Ask an admin for chat access, then resume the automation.",
+  ],
+  [
+    "rate_limited",
+    false,
+    "Failed: the usage limit was reached. Use Run once after the limit resets.",
+  ],
+  [
+    "agent_exception",
+    true,
+    "Failed: the run hit an error. Open the chat to see the error.",
+  ],
+  [
+    "agent_exception",
+    false,
+    "Failed: the run hit an error. Use Run once to try again.",
+  ],
+  [
+    "needs_integration",
+    true,
+    "Failed: an integration needs sign-in. Open the chat to connect it.",
+  ],
+  [
+    "a_future_code",
+    true,
+    "The run did not finish. Open the chat to see what happened.",
+  ],
+  [
+    "a_future_code",
+    false,
+    "The run did not finish. Use Run once to try again.",
+  ],
+] as const)(
+  "explains a %s failure (chat: %s) with a next step and no raw code",
+  async (errorClass, hasChat, text) => {
+    serverRuns = [
+      run("failed", {
+        status: "FAILED",
+        error_class: errorClass,
+        chat_session_id: hasChat ? "chat-failed" : null,
+      }),
+    ];
+    render(<ScheduledRunHistory taskId="task" />);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(errorClass))).toBeNull();
+  }
+);
+
+it("gives the next step after the detail of a run error", async () => {
+  serverRuns = [
+    run("detail", {
+      status: "FAILED",
+      error_class: "agent_exception",
+      error_detail: "The model is not available.",
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(
+    await screen.findByText(
+      "Failed: The model is not available. Open the chat to see the error."
+    )
+  ).toBeInTheDocument();
+});
+
+it("explains a timed-out run with its next step, not the chat's own text", async () => {
+  serverRuns = [
+    run("limit", {
+      status: "FAILED",
+      error_class: "timeout",
+      error_detail: "The chat turn reached its time limit.",
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(
+    await screen.findByText(
+      "Failed: the run reached the time limit of a chat turn. Split the prompt into smaller automations."
+    )
+  ).toBeInTheDocument();
+});
+
+it("labels a Run once run as Manual", async () => {
+  serverRuns = [
+    run("manual", { trigger_source: "MANUAL_RUN_NOW", summary: "done" }),
+    run("timed", { summary: "done too" }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findByText("Manual")).toBeInTheDocument();
+  expect(screen.getByText("Scheduled")).toBeInTheDocument();
+});
+
+it("shows the whole detail of a run without a chat over its detail cell", async () => {
+  const user = setupUser();
+  const text =
+    "Failed: you can no longer chat, so the automation is paused. Ask an admin for chat access, then resume the automation.";
+  serverRuns = [
+    run("paused", {
+      status: "FAILED",
+      error_class: "owner_cannot_chat",
+      chat_session_id: null,
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  const detail = await screen.findByText(text);
+  await user.hover(detail);
+  expect((await screen.findAllByText(text)).length).toBeGreaterThan(1);
+  expect(screen.queryByText(NO_CHAT)).toBeNull();
 });

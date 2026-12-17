@@ -18062,12 +18062,12 @@
       "loadMore": "さらに読み込む",
       "markAllViewed": "すべて既読にする",
       "markAllViewedFailed": "実行を既読にできませんでした。もう一度お試しください。",
-      "trigger": "{source, select, MANUAL_RUN_NOW {1回実行} other {スケジュール}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {キャンセル済み: 次の予定実行に置き換えられました。} approval_timeout {キャンセル済み: 24 時間以内に誰も承認に応答しませんでした。} user_cancelled {あなたが停止しました。} agent_permission_required {操作に承認が必要でした。} agent_exception {失敗: 実行中にエラーが発生しました。} stuck {破棄: この実行を処理したワーカーはありません。} no_worker {破棄: この実行を開始したワーカーはありません。管理者に自動化ワーカーの確認を依頼してください。} worker_stopped {破棄: 実行が始まる前にワーカーが停止しました。「1回実行」で再試行してください。} timeout {失敗: 実行が 1 時間の上限に達しました。} chat_deleted {キャンセル: この実行のチャットは削除されました。} owner_cannot_chat {失敗: チャットできなくなったため、オートメーションは一時停止されました。} rate_limited {失敗: 利用上限に達しました。} provider_unavailable {失敗: AI モデルのプロバイダーを利用できませんでした。} integration_wait_timeout {キャンセル済み: 連携が 7 日間使えなかったため、オートメーションは一時停止されました。} needs_integration {失敗: 連携へのサインインが必要です。} step_limit {途中で停止: 実行は完了する前にすべてのステップを使い切りました。} other {失敗: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {スキップ: 前の実行が連携を待っています。} prior_in_flight {スキップ: 前の実行がまだ実行中でした。} other {スキップしました。}}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {手動} other {スケジュール}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {キャンセル済み: 承認を待つ間に、次の予定実行に置き換えられました。} approval_timeout {キャンセル済み: 24 時間以内に誰も承認に応答しませんでした。承認を省くには、承認設定で操作を許可にしてください。} user_cancelled {あなたが停止しました。} agent_permission_required {操作に承認が必要でした。承認設定を確認してから、オートメーションをもう一度実行してください。} agent_exception {{hasChat, select, true {失敗: 実行中にエラーが発生しました。チャットを開いてエラーを確認してください。} other {失敗: 実行中にエラーが発生しました。1回実行でもう一度試してください。}}} stuck {破棄: この実行を処理したワーカーはありません。「1回実行」で再試行してください。} no_worker {破棄: この実行を開始したワーカーはありません。管理者に自動化ワーカーの確認を依頼してください。} worker_stopped {破棄: 実行が始まる前にワーカーが停止しました。「1回実行」で再試行してください。} timeout {失敗: 実行がチャットのターンの制限時間に達しました。プロンプトを小さなオートメーションに分けてください。} chat_deleted {キャンセル: この実行のチャットは削除されました。} owner_cannot_chat {失敗: チャットできなくなったため、オートメーションは一時停止されました。管理者にチャットへのアクセスを依頼してから、オートメーションを再開してください。} rate_limited {失敗: 利用上限に達しました。上限がリセットされたら 1回実行を使ってください。} provider_unavailable {失敗: AI モデルのプロバイダーを利用できませんでした。} integration_wait_timeout {キャンセル済み: 連携が 7 日間使えなかったため、オートメーションは一時停止されました。カスタマイズで連携を修正してから、オートメーションを再開してください。} needs_integration {{hasChat, select, true {失敗: 連携へのサインインが必要です。チャットを開いて接続してください。} other {失敗: 連携へのサインインが必要です。カスタマイズで接続してから、1回実行を使ってください。}}} step_limit {途中で停止: 実行は完了する前にすべてのステップを使い切りました。} other {{hasChat, select, true {実行は完了しませんでした。チャットを開いて何が起きたか確認してください。} other {実行は完了しませんでした。1回実行でもう一度試してください。}}}}",
+      "skipReason": "{reason, select, needs_sign_in {スキップ: 前の実行が連携へのサインインを待っていました。} prior_in_flight {スキップ: 前の実行がまだ実行中でした。次の実行は予定どおり始まります。} other {スキップ: 実行は始まりませんでした。次の実行は予定どおり始まります。}}",
       "skippedCount": "{count, plural, other {#回}}",
-      "retiredDetail": "利用できなくなりました",
-      "errorDetail": "失敗: {detail}",
+      "retiredDetail": "この実行はオートメーションがチャットに移行する前のものなので、開けません。",
+      "errorDetail": "{hasChat, select, true {失敗: {detail}。チャットを開いてエラーを確認してください。} other {失敗: {detail}。1回実行でもう一度試してください。}}",
       "needsIntegration": "失敗: この実行を完了するには、実行のチャットで {names} を接続してください。",
       "columns": {
         "started": "開始",
@@ -18110,6 +18110,7 @@
       "notFound": "このオートメーションは削除されたか、別のユーザーのオートメーションです。"
     },
     "editor": {
+      "detailsTitle": "詳細",
       "newTitle": "新しいオートメーション",
       "userLoadFailed": "アカウントを読み込めませんでした。ページを再読み込みしてもう一度お試しください。",
       "editTitle": "オートメーションを編集",
@@ -18233,9 +18234,9 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "間隔は 1 以上の整数である必要があります。",
-        "dayIntervalTimeRequired": "日単位の間隔には時刻を選択してください。",
+        "dayIntervalTimeRequired": "実行を始める時刻を選んでください。",
         "timeRequired": "時刻を選択してください。",
-        "weekdayOutOfRange": "曜日の値は 0〜6（日〜土）である必要があります。",
+        "weekdayOutOfRange": "日曜日から土曜日までの曜日を選んでください。",
         "cronRequired": "cron 式を入力してください。",
         "cronFieldCount": "cron はちょうど 5 つのフィールド（分 時 日 月 曜日）が必要です。"
       },
