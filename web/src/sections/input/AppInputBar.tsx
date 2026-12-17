@@ -1738,19 +1738,33 @@ const AppInputBar = React.memo(function AppInputBar({
             />
           </div>
         </Disabled>
+        {/* The same as a shared chat's way to a new session
+          (`SharedAppPage`): only the button takes the pointer, so the bar's
+          tooltip shows around it. */}
         {offersSetUp && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div className="pointer-events-auto">
-              {managesModels ? (
-                <Button href={ADMIN_ROUTES.AI_PROVIDERS.path}>
-                  {t("appInputBar.setUpProvider.label")}
-                </Button>
-              ) : (
-                <Button disabled tooltip={noModelsTooltip("chat")}>
-                  {t("appInputBar.setUpProvider.label")}
-                </Button>
-              )}
-            </div>
+          <div className="absolute inset-0 pointer-events-none">
+            <Section flexDirection="row" gap={2} padding={2} wrap>
+              <Section width="fit" height="fit" className="pointer-events-auto">
+                {managesModels ? (
+                  <Button
+                    prominence="secondary"
+                    icon={ADMIN_ROUTES.AI_PROVIDERS.icon}
+                    href={ADMIN_ROUTES.AI_PROVIDERS.path}
+                  >
+                    {t("appInputBar.setUpProvider.label")}
+                  </Button>
+                ) : (
+                  <Button
+                    prominence="secondary"
+                    icon={ADMIN_ROUTES.AI_PROVIDERS.icon}
+                    disabled
+                    tooltip={noModelsTooltip("chat")}
+                  >
+                    {t("appInputBar.setUpProvider.label")}
+                  </Button>
+                )}
+              </Section>
+            </Section>
           </div>
         )}
       </div>
