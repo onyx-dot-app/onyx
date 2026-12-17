@@ -301,7 +301,7 @@ def test_surface_is_a_noop_without_ee(caplog: pytest.LogCaptureFixture) -> None:
 
 @pytest.mark.parametrize(
     ("tier", "expected_events"),
-    [(Tier.ENTERPRISE, 1), (Tier.BUSINESS, 0), (Tier.COMMUNITY, 0)],
+    [(Tier.ENTERPRISE, 1), (Tier.COMMUNITY, 0)],
 )
 def test_only_the_enterprise_tier_emits(
     monkeypatch: pytest.MonkeyPatch,
@@ -320,7 +320,7 @@ def test_only_the_enterprise_tier_emits(
 def test_a_dropped_event_claims_no_dedup_window(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(tier_module, "get_tier", lambda: Tier.BUSINESS)
+    monkeypatch.setattr(tier_module, "get_tier", lambda: Tier.COMMUNITY)
     should_emit = MagicMock(return_value=True)
     monkeypatch.setattr(audit, "should_emit", should_emit)
 

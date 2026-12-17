@@ -75,7 +75,7 @@ def test_omitted_llm_gateway_enabled_is_preserved(
     assert result.llm_gateway_enabled is False
 
 
-def test_llm_gateway_enabled_rejected_below_business_tier(
+def test_llm_gateway_enabled_rejected_below_enterprise_tier(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with pytest.raises(OnyxError) as exc_info:
@@ -83,7 +83,7 @@ def test_llm_gateway_enabled_rejected_below_business_tier(
     assert exc_info.value.error_code == OnyxErrorCode.FEATURE_NOT_AVAILABLE
 
 
-def test_llm_gateway_enabled_updates_on_business_tier(
+def test_llm_gateway_enabled_updates_on_enterprise_tier(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     result = _patch_settings(
@@ -91,7 +91,7 @@ def test_llm_gateway_enabled_updates_on_business_tier(
         Settings(),
         monkeypatch,
         ee=True,
-        tier=Tier.BUSINESS,
+        tier=Tier.ENTERPRISE,
     )
     assert result.llm_gateway_enabled is False
 

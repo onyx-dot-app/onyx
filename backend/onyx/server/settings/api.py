@@ -139,15 +139,14 @@ def admin_patch_settings(
                 + PLAYGROUND_RESTRICTED_MESSAGE,
             )
 
-        # Search Mode is Business+, Chat Retention is Enterprise-only. Same error
-        # code (FEATURE_NOT_AVAILABLE / 402) the tier_gate middleware uses, so the
-        # FE has one shape to handle for tier-rejected writes.
+        # Same error code (FEATURE_NOT_AVAILABLE / 402) the tier_gate middleware
+        # uses, so the FE has one shape to handle for tier-rejected writes.
         if merged.search_ui_enabled != existing.search_ui_enabled and not tier_at_least(
-            current_tier, Tier.BUSINESS
+            current_tier, Tier.ENTERPRISE
         ):
             raise OnyxError(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-                "Search Mode requires the Business or Enterprise plan.",
+                "Search Mode requires the Enterprise plan.",
             )
         if (
             merged.maximum_chat_retention_days != existing.maximum_chat_retention_days
@@ -157,14 +156,14 @@ def admin_patch_settings(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
                 "Chat history retention requires the Enterprise plan.",
             )
-        # The LLM gateway is Business+; keep the write gate aligned with the
-        # tier_gate middleware that rejects /api/gateway calls below it.
+        # Keep the write gate aligned with the tier_gate middleware that rejects
+        # /api/gateway calls below the tier.
         if merged.llm_gateway_enabled != existing.llm_gateway_enabled and (
-            not tier_at_least(current_tier, Tier.BUSINESS)
+            not tier_at_least(current_tier, Tier.ENTERPRISE)
         ):
             raise OnyxError(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-                "The LLM gateway requires the Business or Enterprise plan.",
+                "The LLM gateway requires the Enterprise plan.",
             )
 
         routing_id = merged.model_routing_model_configuration_id

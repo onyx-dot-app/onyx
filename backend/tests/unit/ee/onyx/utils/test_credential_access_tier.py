@@ -15,7 +15,7 @@ pytestmark = pytest.mark.usefixtures("enterprise_audit")
 
 @pytest.mark.parametrize(
     ("tier", "expected_lines"),
-    [(Tier.ENTERPRISE, 1), (Tier.BUSINESS, 0)],
+    [(Tier.ENTERPRISE, 1), (Tier.COMMUNITY, 0)],
 )
 def test_only_the_enterprise_tier_logs_credential_access(
     monkeypatch: pytest.MonkeyPatch,
