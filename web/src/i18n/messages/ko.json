@@ -3761,6 +3761,10 @@
               "label": "리전",
               "description": "Onyx가 요청에 서명할 때 사용하는 리전입니다. 스토어가 특정 리전을 요구하지 않는 한 비워 두세요. 기본값은 us-east-1입니다."
             },
+            "virtual_hosted_style": {
+              "label": "가상 호스팅 스타일",
+              "description": "버킷을 엔드포인트의 하위 도메인으로 지정합니다 (https://bucket.s3.example.com). 스토어가 경로 스타일 요청을 거부하는 경우에만 켜세요."
+            },
             "bucket_type": {
               "label": "버킷 유형"
             }

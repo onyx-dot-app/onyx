@@ -3761,6 +3761,10 @@
               "label": "区域",
               "description": "Onyx 用于签署请求的区域。除非该存储要求特定区域，否则请留空。默认值为 us-east-1。"
             },
+            "virtual_hosted_style": {
+              "label": "虚拟托管样式",
+              "description": "将存储桶作为端点的子域名进行寻址（https://bucket.s3.example.com）。仅当该存储拒绝路径样式请求时才开启。"
+            },
             "bucket_type": {
               "label": "存储桶类型"
             }

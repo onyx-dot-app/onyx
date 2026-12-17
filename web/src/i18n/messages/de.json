@@ -3761,6 +3761,10 @@
               "label": "Region",
               "description": "Die Region, mit der Onyx Anfragen signiert. Leer lassen, sofern der Speicher keine bestimmte Region erwartet. Standard ist us-east-1."
             },
+            "virtual_hosted_style": {
+              "label": "Virtual-Hosted-Style",
+              "description": "Den Bucket als Subdomain des Endpunkts ansprechen (https://bucket.s3.example.com). Nur aktivieren, wenn der Speicher Anfragen im Pfadstil ablehnt."
+            },
             "bucket_type": {
               "label": "Bucket-Typ"
             }

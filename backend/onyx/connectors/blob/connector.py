@@ -14,6 +14,7 @@ from botocore.compat import HTTPHeaders
 from botocore.credentials import RefreshableCredentials
 from botocore.exceptions import ClientError, NoCredentialsError, PartialCredentialsError
 from botocore.session import get_session
+from botocore.utils import check_dns_name
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -168,6 +169,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
         european_residency: bool = False,
         region_name: str | None = None,
         endpoint_url: str | None = None,
+        virtual_hosted_style: bool = False,
     ) -> None:
         self.bucket_type: BlobType = BlobType(bucket_type)
         self.bucket_name = bucket_name.strip()
@@ -187,6 +189,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
         self.endpoint_url: str | None = normalize_endpoint_url(endpoint_url)
         # Two stores can hold the same bucket name, so ids under a custom
         # endpoint carry its host, port and path.
+        self.virtual_hosted_style: bool = virtual_hosted_style
         self._bucket_scope: str = self.bucket_name
         if self.endpoint_url:
             endpoint = urlparse(self.endpoint_url)
@@ -245,10 +248,12 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             "Loading credentials for %s or type %s", self.bucket_name, self.bucket_type
         )
 
-        if self.endpoint_url and self.bucket_type != BlobType.S3_COMPATIBLE:
+        if (
+            self.endpoint_url or self.virtual_hosted_style
+        ) and self.bucket_type != BlobType.S3_COMPATIBLE:
             raise ConnectorValidationError(
-                "An endpoint URL can be set on the S3-compatible storage "
-                "connector only."
+                "An endpoint URL and virtual-hosted style can be set on the "
+                "S3-compatible storage connector only."
             )
 
         if self.bucket_type == BlobType.R2:
@@ -395,8 +400,12 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
                 config=Config(
                     signature_version="s3v4",
                     # A bucket subdomain needs wildcard DNS, which self-hosted
-                    # stores rarely have.
-                    s3={"addressing_style": "path"},
+                    # stores rarely have. Some hosted stores accept nothing else.
+                    s3={
+                        "addressing_style": "virtual"
+                        if self.virtual_hosted_style
+                        else "path"
+                    },
                     # Not every S3-compatible store implements the optional
                     # integrity checksums boto3 asks for by default.
                     request_checksum_calculation="when_required",
@@ -490,7 +499,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
 
         elif self.bucket_type == BlobType.S3_COMPATIBLE:
             # The store has no console Onyx knows, so the link is the object URL.
-            return f"{self.endpoint_url}/{self.bucket_name}/{encoded_key}"
+            return f"{self._bucket_url()}/{encoded_key}"
 
         else:
             # This should never happen!
@@ -541,6 +550,15 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
 
         return None
 
+    def _bucket_url(self) -> str:
+        # boto3 also keeps the path form for a name that cannot be a host label.
+        if not self.virtual_hosted_style or not check_dns_name(self.bucket_name):
+            return f"{self.endpoint_url}/{self.bucket_name}"
+        endpoint = urlparse(self.endpoint_url or "")
+        return (
+            f"{endpoint.scheme}://{self.bucket_name}.{endpoint.netloc}{endpoint.path}"
+        )
+
     def _document_id(self, key: str) -> str:
         return f"{self.bucket_type}:{self._bucket_scope}:{key}"
 
@@ -551,6 +569,30 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
 
         paginator = self.s3_client.get_paginator("list_objects_v2")
         for page in paginator.paginate(Bucket=self.bucket_name, Prefix=self.prefix):
+            objects = page.get("Contents", [])
+            yield [obj for obj in objects if not obj["Key"].endswith("/")]
+            if not page.get("IsTruncated") or page.get("NextContinuationToken"):
+                continue
+            # A store without ListObjectsV2 paging sends a truncated page with
+            # no token, and boto3 would end the listing as if nothing followed.
+            # The rest would go unindexed, and a prune would read it as deleted.
+            if not objects:
+                raise ConnectorValidationError(
+                    "The store cut the object listing short and gave no way to "
+                    "continue it."
+                )
+            yield from self._iter_object_pages_after(objects[-1]["Key"])
+
+    def _iter_object_pages_after(self, key: str) -> Iterator[list[Mapping[str, Any]]]:
+        """The listing after ``key`` through ListObjects, which every store
+        has and which pages by the last key instead of by a token."""
+        if self.s3_client is None:
+            raise ConnectorMissingCredentialError("Blob storage")
+
+        paginator = self.s3_client.get_paginator("list_objects")
+        for page in paginator.paginate(
+            Bucket=self.bucket_name, Prefix=self.prefix, Marker=key
+        ):
             yield [
                 obj for obj in page.get("Contents", []) if not obj["Key"].endswith("/")
             ]

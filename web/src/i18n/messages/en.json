@@ -3761,6 +3761,10 @@
               "label": "Region",
               "description": "The region Onyx signs requests with. Leave empty unless the store expects a specific region. The default is us-east-1."
             },
+            "virtual_hosted_style": {
+              "label": "Virtual-Hosted Style",
+              "description": "Address the bucket as a subdomain of the endpoint (https://bucket.s3.example.com). Turn it on only if the store refuses path-style requests."
+            },
             "bucket_type": {
               "label": "Bucket Type"
             }

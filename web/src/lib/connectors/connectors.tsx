@@ -2210,6 +2210,15 @@ export const connectorConfigs: Record<
         optional: true,
       },
       {
+        type: "checkbox",
+        label: "connectors.s3_compatible.fields.virtual_hosted_style.label",
+        name: "virtual_hosted_style",
+        description:
+          "connectors.s3_compatible.fields.virtual_hosted_style.description",
+        optional: true,
+        default: false,
+      },
+      {
         type: "text",
         label: "connectors.s3_compatible.fields.bucket_type.label",
         name: "bucket_type",

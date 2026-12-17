@@ -3761,6 +3761,10 @@
               "label": "Región",
               "description": "La región con la que Onyx firma las solicitudes. Déjelo vacío salvo que el almacén espere una región concreta. El valor predeterminado es us-east-1."
             },
+            "virtual_hosted_style": {
+              "label": "Estilo de host virtual",
+              "description": "Direccionar el bucket como subdominio del endpoint (https://bucket.s3.example.com). Actívelo solo si el almacén rechaza las solicitudes con estilo de ruta."
+            },
             "bucket_type": {
               "label": "Tipo de bucket"
             }

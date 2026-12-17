@@ -3761,6 +3761,10 @@
               "label": "リージョン",
               "description": "Onyx がリクエストの署名に使用するリージョン。ストアが特定のリージョンを必要としない限り、空のままにしてください。デフォルトは us-east-1 です。"
             },
+            "virtual_hosted_style": {
+              "label": "仮想ホスト形式",
+              "description": "バケットをエンドポイントのサブドメインとして指定します(https://bucket.s3.example.com)。ストアがパス形式のリクエストを拒否する場合にのみ有効にしてください。"
+            },
             "bucket_type": {
               "label": "バケットタイプ"
             }

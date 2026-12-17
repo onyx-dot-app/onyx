@@ -373,7 +373,15 @@ export const SOURCE_METADATA_MAP: SourceMap = {
   s3_compatible: {
     icon: SvgServer,
     displayName: "S3-Compatible Storage",
-    searchAliases: ["MinIO", "Ceph", "FlashBlade", "object store"],
+    searchAliases: [
+      "MinIO",
+      "Ceph",
+      "Wasabi",
+      "Backblaze",
+      "Spaces",
+      "FlashBlade",
+      "object store",
+    ],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/s3_compatible`,
     selfHostedOnly: true,

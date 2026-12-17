@@ -38,6 +38,18 @@ pytestmark = [
 SIZE_THRESHOLD = 1024
 PREFIX = "docs/"
 INDEXABLE_KEYS = ["docs/a.txt", "docs/sub/b.md", "docs/sub/deeper/c.txt"]
+# Stores differ most in how they encode keys in listings and request paths.
+AWKWARD_OBJECTS = {
+    "awkward/report with spaces.md": b"spaces",
+    "awkward/plus+sign.txt": b"plus",
+    "awkward/percent%25literal.txt": b"percent",
+    "awkward/\u00fcn\u00efc\u00f6d\u00e9-\u6587\u4ef6.md": b"unicode",
+    "awkward/a&b=c;d.txt": b"ampersand",
+    "awkward/hash#tag.txt": b"hash",
+    "awkward/question?mark.txt": b"question",
+    "awkward/(parens) [brackets].txt": b"brackets",
+    "awkward/deep/a/b/c/d.txt": b"deep",
+}
 SKIPPED_KEYS = [
     "docs/picture.png",  # image, images not allowed
     "docs/too-big.txt",  # over the size threshold
@@ -73,6 +85,10 @@ def bucket(s3_client: "S3Client") -> Generator[str, None, None]:
     s3_client.put_object(
         Bucket=name, Key="docs/too-big.txt", Body=b"x" * (SIZE_THRESHOLD + 1)
     )
+    for key, body in AWKWARD_OBJECTS.items():
+        s3_client.put_object(Bucket=name, Key=key, Body=body)
+    # Last: on SeaweedFS the PUT that follows this empty one on the same
+    # connection stalls for a minute.
     s3_client.put_object(Bucket=name, Key="docs/folder/", Body=b"")
     yield name
     for obj in s3_client.list_objects_v2(Bucket=name).get("Contents", []):
@@ -88,6 +104,32 @@ def connector(s3_client: "S3Client", bucket: str) -> BlobStorageConnector:
     connector.s3_client = s3_client
     connector.size_threshold = SIZE_THRESHOLD
     connector.set_allow_images(False)
+    return connector
+
+
+def _s3_compatible_connector(bucket: str, prefix: str) -> BlobStorageConnector:
+    assert S3_ENDPOINT_URL is not None
+    connector = BlobStorageConnector(
+        bucket_type="s3_compatible",
+        bucket_name=bucket,
+        prefix=prefix,
+        endpoint_url=S3_ENDPOINT_URL,
+    )
+    connector.size_threshold = SIZE_THRESHOLD
+    connector.set_allow_images(False)
+
+    # The test store is on a loopback or private address, which the default
+    # level refuses.
+    with patch(
+        "onyx.connectors.outbound_http.get_security_settings",
+        return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.VALIDATE_LLM),
+    ):
+        connector.load_credentials(
+            {
+                "access_key_id": S3_AWS_ACCESS_KEY_ID,
+                "secret_access_key": S3_AWS_SECRET_ACCESS_KEY,
+            }
+        )
     return connector
 
 
@@ -148,28 +190,7 @@ def test_stop_signal_aborts_the_listing(connector: BlobStorageConnector) -> None
 def test_s3_compatible_store_is_indexed_and_listed_by_its_endpoint(bucket: str) -> None:
     """The client comes from the endpoint URL and the credential alone, and
     pruning lists the ids that indexing produced."""
-    assert S3_ENDPOINT_URL is not None
-    connector = BlobStorageConnector(
-        bucket_type="s3_compatible",
-        bucket_name=bucket,
-        prefix=PREFIX,
-        endpoint_url=S3_ENDPOINT_URL,
-    )
-    connector.size_threshold = SIZE_THRESHOLD
-    connector.set_allow_images(False)
-
-    # The test store is on a loopback or private address, which the default
-    # level refuses.
-    with patch(
-        "onyx.connectors.outbound_http.get_security_settings",
-        return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.VALIDATE_LLM),
-    ):
-        connector.load_credentials(
-            {
-                "access_key_id": S3_AWS_ACCESS_KEY_ID,
-                "secret_access_key": S3_AWS_SECRET_ACCESS_KEY,
-            }
-        )
+    connector = _s3_compatible_connector(bucket, PREFIX)
     connector.validate_connector_settings()
 
     indexed = _indexed_ids(connector)
@@ -178,3 +199,30 @@ def test_s3_compatible_store_is_indexed_and_listed_by_its_endpoint(bucket: str) 
         assert any(doc_id.endswith(f"/{bucket}:{key}") for doc_id in indexed)
     result = extract_ids_from_runnable_connector(connector, callback=None)
     assert set(result.raw_id_to_parent) == indexed
+
+
+def test_s3_compatible_store_keeps_awkward_key_names(bucket: str) -> None:
+    """Each awkward key must list once and download as it was written."""
+    connector = _s3_compatible_connector(bucket, "awkward/")
+
+    listed = [
+        obj["Key"] for objects in connector._iter_object_pages() for obj in objects
+    ]
+    assert sorted(listed) == sorted(AWKWARD_OBJECTS)
+    for key, body in AWKWARD_OBJECTS.items():
+        assert connector._download_object(key) == body
+
+
+def test_list_objects_fallback_continues_the_listing(bucket: str) -> None:
+    """A store without ListObjectsV2 paging is listed through ListObjects after
+    its first page. Against a real store that call must return what follows."""
+    connector = _s3_compatible_connector(bucket, "")
+
+    keys = [obj["Key"] for objects in connector._iter_object_pages() for obj in objects]
+    assert len(keys) > 2
+    after_first = [
+        obj["Key"]
+        for objects in connector._iter_object_pages_after(keys[0])
+        for obj in objects
+    ]
+    assert after_first == keys[1:]

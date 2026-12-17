@@ -3761,6 +3761,10 @@
               "label": "Região",
               "description": "A região com a qual o Onyx assina as solicitações. Deixe em branco, a menos que o armazenamento espere uma região específica. O padrão é us-east-1."
             },
+            "virtual_hosted_style": {
+              "label": "Estilo de host virtual",
+              "description": "Endereçar o bucket como subdomínio do endpoint (https://bucket.s3.example.com). Ative apenas se o armazenamento recusar solicitações no estilo de caminho."
+            },
             "bucket_type": {
               "label": "Tipo de bucket"
             }
