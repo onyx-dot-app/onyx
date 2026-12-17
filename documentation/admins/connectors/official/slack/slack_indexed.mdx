@@ -121,10 +121,13 @@ Onyx then indexes the older messages of that channel in a separate run. You do n
 
 - The run reads the channel from **Index Documents After**, or from its first message.
 - The run starts when no other index attempt of the connector runs.
+- When the connector finds many channels at one time, Onyx indexes their older messages in several runs. One run reads at most 100 channels. The update runs of the connector continue between these runs, so new messages are not held back.
 - The connector page lists the run under **Pending backfills** until it succeeds. If the run fails, Onyx tries it again.
 
 <Note>
   Onyx does not do this for a channel that the connector started to read on an earlier Onyx version. To index the older messages of such a channel, run **Manage Index** → **Full Re-index**.
+
+  Onyx also does not do this for a channel that the Slack app leaves and joins again. Onyx can then miss the messages that were posted while the app was out of the channel. To index them, run **Full Re-index**.
 </Note>
 
 ## Enterprise Grid setup
@@ -236,10 +239,10 @@ How Onyx adds the bot:
 - Onyx adds the bot to a private channel when the index attempt gets to that channel. Slack shows the channel members that the bot was added.
 - Permission sync and pruning also list the private channels and add the bot. If someone removes the bot from a private channel, Onyx adds it again. This happens in the next permission sync, pruning run, or index attempt that starts a new channel list. When Onyx adds the bot again, pruning keeps the channel's messages in the index. If Slack refuses to add the bot again, or rejects the Org Admin token, pruning removes the channel's messages. If **Channels** names the channel exactly (not with a regex), pruning stops with an error and keeps the messages.
 - To stop indexing a channel, add it to **Channels to Exclude**. If **Channels** names the channel exactly, also remove it from **Channels**. Onyx checks the exact entries before it applies **Channels to Exclude**. If the channel is the only entry in **Channels**, pause or delete the connector instead. An empty **Channels** field indexes every channel, and Onyx then adds the bot to every private channel.
-- If Onyx adds the bot to a channel after the first index attempt, a separate run indexes that channel's older messages. This happens when you switch an existing connector to **Bot and Org Admin Tokens**, or when an earlier add failed. In an org with many private channels, this run can take a long time. See [Channels that the connector finds later](#channels-that-the-connector-finds-later).
+- If Onyx adds the bot to a channel after the first index attempt, a separate run indexes that channel's older messages. This happens when you switch an existing connector to **Bot and Org Admin Tokens**, or when an earlier add failed. In an org with many private channels, Onyx indexes them in runs of at most 100 channels, and all the runs together can take days. See [Channels that the connector finds later](#channels-that-the-connector-finds-later).
 - If Slack refuses to add the bot to a channel, Onyx skips that channel and indexes the other channels.
 - If Slack rejects the Org Admin token, Onyx stops adding the bot. It still indexes the channels that the bot is in. Slack rejects the token, for example, when the admin is deactivated. Install the app again as an active admin and paste the new user token into the credential.
-- Slack returns at most 20 private channels for each list request and limits how often Onyx can send these requests. In an org with thousands of private channels, the list adds minutes to each index attempt, permission sync, and pruning run.
+- Slack returns at most 20 private channels for each list request and limits how often Onyx can send these requests. In an org with 20,000 private channels, one list takes about 50 minutes. Onyx makes the list at most one time per hour. Index attempts, permission syncs, and pruning runs use the same list. Thus Onyx can find a new private channel up to one hour later. Onyx does not make the list when **Channels** has only channels that you picked from the channel list and the bot is in each of them.
 
 ### Permission scoping behavior
 
