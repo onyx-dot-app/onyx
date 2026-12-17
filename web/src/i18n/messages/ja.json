@@ -11983,6 +11983,9 @@
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
         "readOnly": {
           "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
+        },
+        "setUpProvider": {
+          "label": "AIプロバイダーを設定"
         }
       },
       "baseInputBar": {

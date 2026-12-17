@@ -11983,6 +11983,9 @@
         "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
         "readOnly": {
           "tooltip": "플레이그라운드는 읽기 전용입니다. 체험 기간이 끝났습니다."
+        },
+        "setUpProvider": {
+          "label": "AI 제공업체 설정"
         }
       },
       "baseInputBar": {

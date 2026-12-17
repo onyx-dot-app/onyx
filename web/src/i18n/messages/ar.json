@@ -11983,6 +11983,9 @@
         "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
         "readOnly": {
           "tooltip": "الـ playground للقراءة فقط: انتهت فترته التجريبية."
+        },
+        "setUpProvider": {
+          "label": "إعداد مزوّد الذكاء الاصطناعي"
         }
       },
       "baseInputBar": {
