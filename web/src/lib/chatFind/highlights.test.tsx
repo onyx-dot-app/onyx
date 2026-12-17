@@ -1,6 +1,7 @@
 import { render } from "@tests/setup/test-utils";
 import { AnswerMarkdown } from "@/lib/answerText/components";
 import {
+  scrollRangeIntoView,
   collectChatFindRanges,
   revealFoldedMatch,
 } from "@/lib/chatFind/highlights";
@@ -108,4 +109,35 @@ test("find skips the fold row of long code", () => {
   expect(collectChatFindRanges(root, "show all").get("answer:2") ?? []).toEqual(
     []
   );
+});
+
+test("a match below a table's own scroll view scrolls the table to it", () => {
+  const rect = (top: number, bottom: number) =>
+    ({
+      top,
+      bottom,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: bottom - top,
+    }) as DOMRect;
+  const container = document.createElement("div");
+  const table = document.createElement("div");
+  const cell = document.createElement("p");
+  cell.textContent = "match";
+  table.append(cell);
+  container.append(table);
+  document.body.append(container);
+  Object.defineProperty(table, "scrollHeight", { value: 900 });
+  Object.defineProperty(table, "clientHeight", { value: 384 });
+  table.getBoundingClientRect = () => rect(100, 484);
+  container.getBoundingClientRect = () => rect(0, 2000);
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  range.getBoundingClientRect = () => rect(700, 720);
+
+  scrollRangeIntoView(container, range, () => {});
+
+  expect(table.scrollTop).toBe(720 - 484 + 16);
+  container.remove();
 });

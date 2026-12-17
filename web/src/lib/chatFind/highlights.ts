@@ -277,12 +277,25 @@ export function scrollRangeIntoView(
     element && element !== container;
     element = element.parentElement
   ) {
-    if (element.scrollWidth <= element.clientWidth) continue;
-    const rect = range.getBoundingClientRect();
-    const box = element.getBoundingClientRect();
-    if (rect.left < box.left) element.scrollLeft += rect.left - box.left - 16;
-    else if (rect.right > box.right) {
-      element.scrollLeft += rect.right - box.right + 16;
+    if (element.scrollWidth > element.clientWidth) {
+      const rect = range.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      if (rect.left < box.left) element.scrollLeft += rect.left - box.left - 16;
+      else if (rect.right > box.right) {
+        element.scrollLeft += rect.right - box.right + 16;
+      }
+    }
+    // A long table scrolls inside itself, under its pinned header row.
+    if (element.scrollHeight > element.clientHeight) {
+      const rect = range.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      const top =
+        box.top +
+        (element.querySelector("thead")?.getBoundingClientRect().height ?? 0);
+      if (rect.top < top) element.scrollTop += rect.top - top - 16;
+      else if (rect.bottom > box.bottom) {
+        element.scrollTop += rect.bottom - box.bottom + 16;
+      }
     }
   }
   const rect = range.getBoundingClientRect();
