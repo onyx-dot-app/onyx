@@ -634,8 +634,6 @@ op.drop_column('persona_label', 'description')
 
 op.drop_index(op.f('idx_project__user_file_user_file_id'), table_name='project__user_file')
 
-op.drop_column('public_external_user_group', 'stale')
-
 op.alter_column('saml', 'expires_at',
            existing_type=postgresql.TIMESTAMP(timezone=True),
            nullable=False)
@@ -838,8 +836,6 @@ op.create_foreign_key(None, 'usage_reports', 'user', ['requestor_user_id'], ['id
 op.drop_column('user', 'effective_permissions')
 
 op.drop_column('user', 'is_group_manager')
-
-op.drop_column('user__external_user_group_id', 'stale')
 
 op.drop_constraint(op.f('fk_user__external_user_group_id_cc_pair_id'), 'user__external_user_group_id', type_='foreignkey')
 

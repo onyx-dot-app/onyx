@@ -7743,6 +7743,9 @@ class User__ExternalUserGroupId(Base):
     # deletes the rows of its cc-pair that it did not confirm. NULL for rows
     # from before this column existed.
     last_seen_attempt_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Unused. Workers of the previous release write it during a deploy; the
+    # next release drops it.
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     __table_args__ = (
         Index(
@@ -7767,8 +7770,9 @@ class PublicExternalUserGroup(Base):
         ForeignKey("connector_credential_pair.id", ondelete="CASCADE"), primary_key=True
     )
 
-    # See User__ExternalUserGroupId.last_seen_attempt_id.
+    # See User__ExternalUserGroupId.last_seen_attempt_id and .stale.
     last_seen_attempt_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     __table_args__ = (
         Index(

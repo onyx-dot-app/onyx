@@ -94,23 +94,6 @@ link here from **Known issues** and do not restate the entry.
   notes say that saved prompt shortcuts are deleted.
 - **Owner:** rohoswagger. **Added:** 2026-12-09.
 
-## External group `stale` columns are kept for one release
-
-- **What:** The `stale` columns of `user__external_user_group_id` and
-  `public_external_user_group` stay. No current code reads or writes them,
-  and the models do not map them; their server default fills them. The DDL
-  baseline (see **Where**) lists them as known drift. Group sync uses
-  `last_seen_attempt_id` instead.
-- **Why:** During the rolling deploy, old workers still run group sync, which
-  sets and filters `stale`. If the columns are gone, those syncs fail until
-  the new workers are ready.
-- **Where:** the two `stale` entries in
-  `backend/tests/integration/tests/migrations/alembic_ddl_baseline.txt`;
-  revision `4f5b64640f69`.
-- **Ends when:** The next release drops both columns in a migration and
-  removes the baseline entries.
-- **Owner:** evan-onyx. **Added:** 2026-12-16.
-
 ## Two copies of the async SSRF guard (httpx and httpx2)
 
 - **What:** `backend/onyx/utils/url_httpx2.py` copies the async SSRF guard of
