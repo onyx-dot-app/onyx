@@ -44,9 +44,8 @@ function humanControlError(tabId) {
   const seconds = Math.max(1, Math.ceil(((tabStates.get(tabId)?.humanUntil ?? 0) - Date.now()) / 1000));
   return new OperationError(
     "human_control",
-    `The user is using this tab. Control returns ${HUMAN_HOLD_MS / 1000} seconds after their last input, ` +
-      `in about ${seconds} seconds if they stop now. Wait at least that long before you try again, ` +
-      "or ask the user in chat to stop."
+    `A click or key press paused actions on this tab. Wait about ${seconds} seconds, then check the page before retrying. ` +
+      "The user can keep watching. Moving the pointer or scrolling does not pause actions."
   );
 }
 
@@ -62,7 +61,7 @@ const HUMAN_INPUT_SCRIPT = `(() => {
   for (const type of ["pointerdown", "keydown"]) {
     addEventListener(type, (event) => {
       if (!event.isTrusted) return;
-      try { ${HUMAN_BINDING}(type); } catch {}
+      try { ${HUMAN_BINDING}(String(performance.timeOrigin + event.timeStamp)); } catch {}
     }, true);
   }
 })()`;
@@ -241,7 +240,8 @@ export function handleEvent({ tabId }, method, params) {
   } else if (
     method === "Runtime.bindingCalled" &&
     params.name === HUMAN_BINDING &&
-    now > state.agentInputUntil + AGENT_INPUT_MARGIN_MS
+    // A busy page can deliver the agent's own input after the margin expires.
+    (Number(params.payload) || now) > state.agentInputUntil + AGENT_INPUT_MARGIN_MS
   ) {
     state.humanUntil = now + HUMAN_HOLD_MS;
     clearTabRefs(state);
