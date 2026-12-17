@@ -29,7 +29,7 @@ interface ScheduledTaskTemplate {
 
 const MONDAY = 1;
 const FRIDAY = 5;
-const WEEKDAYS = [1, 2, 3, 4, 5];
+export const WEEKDAYS = [1, 2, 3, 4, 5];
 
 /** The suggestions on the scheduled tasks page. The name, description and
  * prompt of each are in `scheduledTasks.templates.<id>`. */

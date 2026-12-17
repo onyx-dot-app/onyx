@@ -125,7 +125,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/app/automations/new");
 });
 
-it("creates a task in the browser time zone and runs it", async () => {
+it("creates a task on weekdays at 09:00 in the browser time zone and runs it", async () => {
   const user = setupUser();
   jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
   render(<ScheduledTaskEditor />);
@@ -138,8 +138,8 @@ it("creates a task in the browser time zone and runs it", async () => {
     expect(createScheduledTask).toHaveBeenCalledWith({
       name: "Digest",
       prompt: "Summarize",
-      editor_mode: "interval",
-      editor_payload: { unit: "hours", every: 1 },
+      editor_mode: "daily_weekly",
+      editor_payload: { time_of_day: "09:00", weekdays: [1, 2, 3, 4, 5] },
       timezone: mockBrowserZone,
       integrations: [],
       run_immediately: true,

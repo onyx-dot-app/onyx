@@ -14,6 +14,7 @@ import { SvgAlertTriangle, SvgClock } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import { scheduleError } from "@/lib/scheduledTasks/schedule";
 import { useScheduledTaskFormat } from "@/lib/scheduledTasks/hooks";
+import { WEEKDAYS } from "@/lib/scheduledTasks/templates";
 import type {
   DailyWeeklyPayload,
   EditorMode,
@@ -33,7 +34,6 @@ const WEEKDAY_LABELS = [
 ] as const;
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
-const WEEKDAYS = [1, 2, 3, 4, 5];
 const DEFAULT_TIME = "09:00";
 const HOURLY: IntervalPayload = { unit: "hours", every: 1 };
 const DEFAULT_INTERVAL: IntervalPayload = { unit: "hours", every: 2 };

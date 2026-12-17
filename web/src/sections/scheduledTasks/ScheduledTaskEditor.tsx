@@ -39,6 +39,7 @@ import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 import {
   isScheduledTaskTemplateId,
   SCHEDULED_TASK_TEMPLATES,
+  WEEKDAYS,
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
@@ -60,9 +61,10 @@ function charCount(text: string): number {
   return Array.from(text.trim()).length;
 }
 
+// A user who keeps the default schedule gets five runs a week, not one an hour.
 const DEFAULT_SCHEDULE: { mode: EditorMode; payload: EditorPayload } = {
-  mode: "interval",
-  payload: { unit: "hours", every: 1 },
+  mode: "daily_weekly",
+  payload: { time_of_day: "09:00", weekdays: WEEKDAYS },
 };
 
 /** The form as a sign-in redirect left it, kept in session storage until
