@@ -4,7 +4,8 @@ import { useId, useRef, useState } from "react";
 import useSWR, { mutate as swrMutate } from "swr";
 import { useTranslations } from "next-intl";
 import { Text, TextButton, useCreateModal, Button } from "@opal/components";
-import { Content, Section, toast } from "@opal/layouts";
+import { SvgUnPlugged } from "@opal/illustrations";
+import { IllustrationContent, Section, toast } from "@opal/layouts";
 import { SvgPlug } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
@@ -303,10 +304,9 @@ function IntegrationList({
     );
   if (integrations.length === 0 && unavailable.length === 0)
     return (
-      <Content
-        font="secondary-body"
-        titleColor="text-03"
-        icon={SvgPlug}
+      <IllustrationContent
+        size="sm"
+        illustration={SvgUnPlugged}
         title={t("emptyIntegrations")}
       />
     );
