@@ -25,6 +25,9 @@ from onyx.db.seeding.local_integrations import (
 from onyx.db.seeding.local_providers import PROVIDERS, build_provider_app, provider_url
 from onyx.db.seeding.models import Listener, LocalEndpoint, LocalServices
 from onyx.db.users import fetch_user_by_id
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 _listeners: dict[UUID, Listener] = {}
 _lock = Lock()
@@ -69,19 +72,27 @@ def _teardown(user_id: UUID, db: Session) -> None:
     listener = _listeners.get(user_id)
     if listener is None:
         return
+    _stop(listener)
+    # Keep the IDs until cleanup succeeds so the next action can retry.
     if listener.ids:
         user = fetch_user_by_id(db, user_id)
         if user is not None:
             remove_local_integrations(db, user, listener.port, listener.ids)
-    _stop(listener)
     del _listeners[user_id]
 
 
 def _shutdown() -> None:
     with _lock:
-        for user_id in list(_listeners):
-            with get_session_with_current_tenant() as db:
-                _teardown(user_id, db)
+        for user_id, listener in list(_listeners.items()):
+            try:
+                with get_session_with_current_tenant() as db:
+                    _teardown(user_id, db)
+            except Exception:
+                logger.exception(
+                    "Failed to clean up local integrations during shutdown"
+                )
+                if listener.thread.is_alive():
+                    listener.server.should_exit = True
 
 
 @asynccontextmanager

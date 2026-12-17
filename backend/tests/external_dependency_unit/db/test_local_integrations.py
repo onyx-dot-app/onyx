@@ -1,12 +1,10 @@
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
-from uuid import UUID
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import ANONYMOUS_USER_UUID, NO_AUTH_PLACEHOLDER_USER_UUID
 from onyx.db.enums import Permission
 from onyx.db.integration import list_integration_actions
 from onyx.db.models import Integration, User
@@ -15,6 +13,7 @@ from onyx.db.seeding.local_providers import PROVIDERS, build_provider_app
 from onyx.integrations.service import list_member_integrations
 from onyx.server.features.integrations.models import MemberIntegrationState
 from onyx.server.security.models import SSRFProtectionLevel
+from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.mcp_test_servers import serve_asgi
 from tests.external_dependency_unit.permission_grants import grant_through_group
 
@@ -43,13 +42,13 @@ def db(db_session: Session) -> Generator[Session]:
 
 @pytest.fixture
 def owner(db: Session) -> User:
-    user = db.get_one(User, UUID(NO_AUTH_PLACEHOLDER_USER_UUID))
+    user = create_test_user(db, "local-provider", assign_default_group=False)
     grant_through_group(db, user, [Permission.CREATE_INTEGRATIONS])
     return user
 
 
 def test_private_providers_and_teardown(db: Session, owner: User) -> None:
-    other = db.get_one(User, UUID(ANONYMOUS_USER_UUID))
+    other = create_test_user(db, "other-provider", assign_default_group=False)
     with serve_asgi(build_provider_app()) as base:
         port = int(base.rsplit(":", 1)[1])
         ids = local.register_local_integrations(db, owner, port)

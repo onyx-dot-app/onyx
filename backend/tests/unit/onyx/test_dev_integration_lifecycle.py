@@ -46,3 +46,28 @@ def test_failed_registration_releases_the_listener() -> None:
             services.change_services("launch", user, Mock(spec=Session))
         assert not stop.call_args.args[0].thread.is_alive()
         assert not services.status(user).running
+
+
+def test_database_failure_stops_provider_and_retains_cleanup_ids() -> None:
+    user = User(id=uuid4())
+    db = Mock(spec=Session)
+    with (
+        patch.object(services, "can_register_local_integrations", return_value=True),
+        patch.object(services, "register_local_integrations", return_value=[42]),
+        patch.object(services, "fetch_user_by_id", return_value=user),
+        patch.object(
+            services,
+            "remove_local_integrations",
+            side_effect=[RuntimeError("offline"), 1],
+        ) as remove,
+    ):
+        services.change_services("launch", user, db)
+        try:
+            with pytest.raises(RuntimeError, match="offline"):
+                services.change_services("teardown", user, db)
+            assert not services.status(user).running
+        finally:
+            services.change_services("teardown", user, db)
+        assert remove.call_count == 2
+        assert remove.call_args.args[-1] == [42]
+        assert user.id not in services._listeners
