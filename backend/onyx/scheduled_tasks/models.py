@@ -159,6 +159,21 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     integrations: list[IntegrationLinkConfiguration]
 
 
+class AdminScheduledTaskItem(_ScheduledTaskBase):
+    """Row in ``GET /admin/scheduled-tasks``: a task of any owner."""
+
+    owner_id: str
+    owner_email: str
+    owner_is_active: bool
+
+
+class AdminScheduledTaskTransfer(AdminScheduledTaskItem):
+    """A transferred task, with the integrations that the new owner cannot
+    use now."""
+
+    integration_problems: list[TaskIntegrationProblem]
+
+
 class RunNowResponse(BaseModel):
     run_id: str
     status: ScheduledTaskRunStatus

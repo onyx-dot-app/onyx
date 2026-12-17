@@ -21,7 +21,7 @@ Use automations for work that has a predictable cadence and a clear definition o
 
 ## What each run can access
 
-An automation runs as the person who created it. Each run is one chat turn of the default agent, with the model of the default agent. The run uses the current Onyx permissions and company knowledge access of the automation owner.
+An automation runs as its owner: the person who created it, or the user that an admin transferred it to. Each run is one chat turn of the default agent, with the model of the default agent. The run uses the current Onyx permissions and company knowledge access of the automation owner.
 
 The run can use only the [integrations](/overview/core_features/plugins) that you turn on for the automation. Automations can use MCP servers, OpenAPI and GraphQL integrations, and [apps](/admins/plugins/apps) from the Onyx catalog. A command in a run can send a request to a custom API. If its action uses **Ask**, Onyx refuses the request, because a run shows no approval card for a command. The agent can call the tool of the action instead, which waits for your approval.
 
@@ -188,6 +188,25 @@ An automation whose schedule has no more runs becomes **Completed** after its la
 
 The header of an automation page has the gear icon, which edits the automation, the trash icon, which deletes it after you confirm, and **Run once**. The **More actions** menu has **Pause** or **Resume**.
 
+## Manage the automations of all users
+
+<Note>
+  You must be an admin to manage the automations of other users.
+</Note>
+
+Go to **Admin Panel → Agents & Plugins → Automations**. The page lists the automation of each user, with its owner, its status, and its last run. An owner that an admin deactivated shows **Inactive**. Open the actions menu of an automation to use these actions:
+
+| Action | What it does |
+| --- | --- |
+| **Pause** | Stops future scheduled runs. Only the owner can resume the automation. |
+| **Transfer** | Makes another active user the owner. The new owner must have chat access. |
+
+After a transfer, the automation keeps its status, prompt, schedule, and integrations, and the new owner gets a notification. Runs use the permissions and integration access of the new owner, not of the earlier owner. If the new owner cannot use an integration of the automation, Onyx says so after the transfer, and the automation form of the new owner shows the integration as a problem. A run does not get access to that integration. The chats of earlier runs stay with the earlier owner, so the new owner cannot open them.
+
+When an owner is deactivated or loses chat access, the next run fails and Onyx pauses the automation. Each admin gets a notification that links to the **Automations** page.
+
+When you delete a user, you become the owner of each automation of that user. Onyx pauses each one and sends you a notification. Transfer each automation to another user, or delete it from your own **Automations** page. The run chats of the deleted user are deleted with the user. To keep automations working without a pause, transfer them before you delete the user.
+
 ## Troubleshooting
 
 <AccordionGroup>
@@ -211,7 +230,7 @@ The header of an automation page has the gear icon, which edits the automation, 
     Onyx pauses an automation for one of these causes. The run history shows which one:
 
     - **The last 5 runs failed.** Read the error of each failed run in the run history, and open its chat if it has one. A run that stopped before it started, for example at a usage limit, has no chat. Correct the cause, then select **Resume**.
-    - **You can no longer chat.** Ask your admin to restore your chat access, then select **Resume**.
+    - **The owner can no longer chat.** The owner was deactivated or lost chat access. Each admin gets a notification. Ask your admin to restore your chat access, then select **Resume**, or ask the admin to transfer the automation to another user.
   </Accordion>
 
   <Accordion title="A run failed">

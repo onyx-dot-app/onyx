@@ -783,6 +783,70 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "すべてのユーザーのオートメーションです。オートメーションを一時停止するか、別のユーザーに移管できます。編集、実行、再開ができるのは所有者だけです。",
+        "error": {
+          "description": "オートメーションを読み込めませんでした。"
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "オートメーションまたは所有者を検索"
+        },
+        "empty": {
+          "description": "オートメーションを作成したユーザーはいません。"
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "名前"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "status": {
+            "header": "ステータス"
+          },
+          "lastRun": {
+            "header": "最終実行"
+          }
+        },
+        "owner": {
+          "inactive": "無効"
+        },
+        "lastRun": {
+          "none": "なし"
+        },
+        "moreButton": {
+          "tooltip": "その他"
+        },
+        "actions": {
+          "pause": {
+            "label": "一時停止"
+          },
+          "transfer": {
+            "label": "移管"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "オートメーションを移管",
+        "description": "**{name}** の所有者を別のユーザーに変更します。現在の所有者: {owner}。オートメーションのステータスと連携はそのまま残ります。実行には新しい所有者のアクセス権が使われます。",
+        "submit": {
+          "label": "移管"
+        },
+        "ownersLoadFailed": "ユーザーを読み込めませんでした。"
+      },
+      "toasts": {
+        "paused": "オートメーションを一時停止しました",
+        "pauseFailed": "オートメーションを一時停止できませんでした",
+        "transferred": "オートメーションを移管しました",
+        "transferredWithProblems": "オートメーションを移管しました。新しい所有者はまだ次の連携を使用できません:",
+        "transferFailed": "オートメーションを移管できませんでした"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "選択したエージェントの 1 日あたりのメッセージ数とユニークユーザー数",
@@ -16364,6 +16428,9 @@
         },
         "plugins": {
           "label": "プラグイン"
+        },
+        "automations": {
+          "label": "オートメーション"
         },
         "slackBot": {
           "label": "Slack ボット"

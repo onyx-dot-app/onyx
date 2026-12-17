@@ -783,6 +783,70 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "Les automatisations de tous les utilisateurs. Mettez une automatisation en pause ou transférez-la à un autre utilisateur. Seul le propriétaire peut modifier, exécuter ou reprendre une automatisation.",
+        "error": {
+          "description": "Impossible de charger les automatisations."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Rechercher des automatisations ou des propriétaires"
+        },
+        "empty": {
+          "description": "Aucun utilisateur n’a créé d’automatisation."
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "Nom"
+          },
+          "owner": {
+            "header": "Propriétaire"
+          },
+          "status": {
+            "header": "Statut"
+          },
+          "lastRun": {
+            "header": "Dernière exécution"
+          }
+        },
+        "owner": {
+          "inactive": "Inactif"
+        },
+        "lastRun": {
+          "none": "Jamais"
+        },
+        "moreButton": {
+          "tooltip": "Plus"
+        },
+        "actions": {
+          "pause": {
+            "label": "Mettre en pause"
+          },
+          "transfer": {
+            "label": "Transférer"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "Transférer l’automatisation",
+        "description": "Faites d’un autre utilisateur le propriétaire de **{name}**. Propriétaire actuel : {owner}. L’automatisation garde son statut et ses intégrations. Les exécutions utilisent les accès du nouveau propriétaire.",
+        "submit": {
+          "label": "Transférer"
+        },
+        "ownersLoadFailed": "Impossible de charger les utilisateurs."
+      },
+      "toasts": {
+        "paused": "Automatisation mise en pause",
+        "pauseFailed": "Impossible de mettre l’automatisation en pause",
+        "transferred": "Automatisation transférée",
+        "transferredWithProblems": "Automatisation transférée. Le nouveau propriétaire ne peut pas encore utiliser ces intégrations :",
+        "transferFailed": "Impossible de transférer l’automatisation"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "Messages et utilisateurs uniques par jour pour l'agent sélectionné",
@@ -16364,6 +16428,9 @@
         },
         "plugins": {
           "label": "Plugins"
+        },
+        "automations": {
+          "label": "Automatisations"
         },
         "slackBot": {
           "label": "Bot Slack"

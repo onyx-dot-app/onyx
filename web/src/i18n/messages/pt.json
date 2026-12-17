@@ -783,6 +783,70 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "As automações de todos os usuários. Pause uma automação ou transfira-a para outro usuário. Somente o proprietário pode editar, executar ou retomar uma automação.",
+        "error": {
+          "description": "Não foi possível carregar as automações."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Pesquisar automações ou proprietários"
+        },
+        "empty": {
+          "description": "Nenhum usuário criou uma automação."
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "Nome"
+          },
+          "owner": {
+            "header": "Proprietário"
+          },
+          "status": {
+            "header": "Status"
+          },
+          "lastRun": {
+            "header": "Última execução"
+          }
+        },
+        "owner": {
+          "inactive": "Inativo"
+        },
+        "lastRun": {
+          "none": "Nunca"
+        },
+        "moreButton": {
+          "tooltip": "Mais"
+        },
+        "actions": {
+          "pause": {
+            "label": "Pausar"
+          },
+          "transfer": {
+            "label": "Transferir"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "Transferir automação",
+        "description": "Torne outro usuário o proprietário de **{name}**. Proprietário atual: {owner}. A automação mantém o status e as integrações. As execuções usam o acesso do novo proprietário.",
+        "submit": {
+          "label": "Transferir"
+        },
+        "ownersLoadFailed": "Não foi possível carregar os usuários."
+      },
+      "toasts": {
+        "paused": "Automação pausada",
+        "pauseFailed": "Não foi possível pausar a automação",
+        "transferred": "Automação transferida",
+        "transferredWithProblems": "Automação transferida. O novo proprietário ainda não pode usar estas integrações:",
+        "transferFailed": "Não foi possível transferir a automação"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "Mensagens e usuários únicos por dia para o agente selecionado",
@@ -16364,6 +16428,9 @@
         },
         "plugins": {
           "label": "Plugins"
+        },
+        "automations": {
+          "label": "Automações"
         },
         "slackBot": {
           "label": "Bot do Slack"

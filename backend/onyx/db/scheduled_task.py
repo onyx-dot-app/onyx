@@ -18,6 +18,7 @@ from typing import Any, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    Select,
     and_,
     case,
     delete,
@@ -60,6 +61,7 @@ from onyx.db.notification import (
     create_notification,
     dismiss_notifications_by_data_value,
 )
+from onyx.db.users import get_active_admin_users
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.call_credentials import signed_in
@@ -143,11 +145,34 @@ def get_scheduled_task(
     or belongs to a different user. Callers should never need to inspect
     ``deleted`` themselves.
     """
-    query = select(ScheduledTask).where(
-        ScheduledTask.id == task_id,
-        ScheduledTask.user_id == user_id,
-        ScheduledTask.deleted.is_(False),
+    return _get_live_task(
+        db_session,
+        select(ScheduledTask).where(
+            ScheduledTask.id == task_id,
+            ScheduledTask.user_id == user_id,
+            ScheduledTask.deleted.is_(False),
+        ),
+        lock,
     )
+
+
+def get_scheduled_task_of_any_owner(
+    db_session: Session, task_id: UUID, lock: bool = False
+) -> ScheduledTask:
+    """Fetch a non-deleted task of any owner, for an admin. Raises
+    ``OnyxError(NOT_FOUND)`` as ``get_scheduled_task`` does."""
+    return _get_live_task(
+        db_session,
+        select(ScheduledTask).where(
+            ScheduledTask.id == task_id, ScheduledTask.deleted.is_(False)
+        ),
+        lock,
+    )
+
+
+def _get_live_task(
+    db_session: Session, query: Select[tuple[ScheduledTask]], lock: bool
+) -> ScheduledTask:
     if lock:
         # Refresh a task that the session already holds, so the caller reads
         # the row that it locked.
@@ -174,6 +199,40 @@ def list_scheduled_tasks_for_user(
             .order_by(desc(ScheduledTask.created_at))
         ).scalars()
     )
+
+
+def list_scheduled_tasks_of_all_owners(db_session: Session) -> list[ScheduledTask]:
+    """Return the non-deleted tasks of every owner, newest first, each with
+    its owner loaded."""
+    return list(
+        db_session.scalars(
+            select(ScheduledTask)
+            .where(ScheduledTask.deleted.is_(False))
+            .options(selectinload(ScheduledTask.user))
+            .order_by(desc(ScheduledTask.created_at))
+        )
+    )
+
+
+def transfer_scheduled_task__no_commit(
+    db_session: Session, task: ScheduledTask, new_owner: User
+) -> None:
+    """Make ``new_owner`` the owner of a task that the caller locked. Runs use
+    the integrations and the access of the owner of the task, so the task
+    gets no access that the new owner does not have.
+
+    The chats of the earlier runs stay with the earlier owner, so the new
+    owner cannot open them. Those runs count as viewed, so they show no
+    unviewed mark to the new owner."""
+    task.user_id = new_owner.id
+    task.user = new_owner
+    db_session.execute(
+        update(ScheduledTaskRun)
+        .where(ScheduledTaskRun.task_id == task.id)
+        .values(viewed_revision=ScheduledTaskRun.version)
+        .execution_options(synchronize_session=False)
+    )
+    db_session.flush()
 
 
 def update_scheduled_task(
@@ -1024,6 +1083,93 @@ def provider_unavailable(failure: RunFailure | None) -> bool:
         and failure.llm_error is not None
         and failure.llm_error.error_code in _PASSING_LLM_ERROR_CODES
     )
+
+
+ADMIN_AUTOMATIONS_LINK = "/admin/automations"
+
+
+def notify_admins_of_owner_cannot_chat__no_commit(
+    db_session: Session, task: ScheduledTask
+) -> None:
+    """Tell each admin that a task paused because its owner can no longer
+    chat, so an admin can transfer it. Best effort, as
+    ``notify_run_owner__no_commit``."""
+    try:
+        with db_session.begin_nested():
+            for admin in get_active_admin_users(db_session):
+                create_notification(
+                    user_id=admin.id,
+                    notif_type=NotificationType.SCHEDULED_TASK_OWNER_CANNOT_CHAT,
+                    db_session=db_session,
+                    title=(
+                        f'Automation "{task.name}" is paused: its owner '
+                        f"{task.user.email} can no longer chat"
+                    ),
+                    additional_data={
+                        "task_id": str(task.id),
+                        "link": ADMIN_AUTOMATIONS_LINK,
+                    },
+                    autocommit=False,
+                )
+    except Exception:
+        logger.exception(
+            "Failed to create scheduled-task notification (task=%s)", task.id
+        )
+
+
+def hand_over_tasks_of_deleted_user__no_commit(
+    db_session: Session, user_to_delete: User, new_owner_id: UUID
+) -> None:
+    """Before a user is deleted, pause each live task of the user and make
+    ``new_owner_id`` (the admin who deletes the user) its owner, with a
+    notification. The task row cascades with its owner otherwise."""
+    new_owner = db_session.get(User, new_owner_id)
+    if new_owner is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "User not found")
+    tasks = db_session.scalars(
+        select(ScheduledTask)
+        .where(
+            ScheduledTask.user_id == user_to_delete.id,
+            ScheduledTask.deleted.is_(False),
+        )
+        .order_by(ScheduledTask.id)
+        .with_for_update()
+    ).all()
+    for task in tasks:
+        pause_scheduled_task__no_commit(db_session, task.id)
+        transfer_scheduled_task__no_commit(db_session, task, new_owner)
+        notify_new_owner__no_commit(
+            db_session,
+            task,
+            f'Automation "{task.name}" of deleted user {user_to_delete.email} '
+            "is now yours. It is paused.",
+        )
+
+
+def notify_new_owner__no_commit(
+    db_session: Session, task: ScheduledTask, title: str | None = None
+) -> None:
+    """Tell the new owner of a transferred task about it. Best effort."""
+    try:
+        with db_session.begin_nested():
+            notification = create_notification(
+                user_id=task.user_id,
+                notif_type=NotificationType.SCHEDULED_TASK_TRANSFERRED,
+                db_session=db_session,
+                title=title or f'Automation "{task.name}" is now yours',
+                additional_data={
+                    "task_id": str(task.id),
+                    "link": f"/app/automations/{task.id}",
+                },
+                autocommit=False,
+            )
+            if notification.dismissed:
+                notification.dismissed = False
+                notification.last_shown = func.now()
+    except Exception:
+        logger.exception(
+            "Failed to create scheduled-task notification (task=%s)", task.id
+        )
 
 
 def sync_chat_run__no_commit(

@@ -128,6 +128,26 @@ signs in to an integration and adds it to the task without leaving the form.
 
 Runs from before the move to chat have no chat and do not open.
 
+**Admins.** Admin → Automations (`/admin/automations`,
+`web/src/views/admin/AutomationsPage/`, gated on `FULL_ADMIN_PANEL_ACCESS`)
+lists the tasks of every owner (`GET /admin/scheduled-tasks`,
+`server/features/scheduled_tasks/admin_api.py`) with the owner, the status
+and the last run, and offers Pause and Transfer. Only the owner edits, runs or
+resumes a task. A transfer (`operations.transfer_task`) needs an active
+standard user who holds WRITE_CHAT (`db/users.py:fetch_new_owner`). It keeps
+the status, the prompt, the schedule and the integration links; a run reads
+the links through the owner's access (`integrations/policy.py:linked_integrations`),
+so a link that the new owner cannot use gives no access and is in the
+response's `integration_problems`. The earlier runs count as viewed, because
+their chats stay with the earlier owner. The new owner gets
+`SCHEDULED_TASK_TRANSFERRED`. When an owner cannot chat, the executor pauses
+an active task and each active admin gets
+`SCHEDULED_TASK_OWNER_CANNOT_CHAT`. The admin delete of a user
+(`/manage/admin/delete-user`) gives the user's live tasks, paused, to the
+deleting admin (`hand_over_tasks_of_deleted_user__no_commit`) before the row
+goes; other user deletes (leave the organization, an API key user) delete the
+tasks with the user (`scheduled_task.user_id` cascades).
+
 The chat agent can also manage the user's tasks with tools, when the user asks
 in a chat; the operations depend on the model's tool family (Claude models
 create, list and delete; other models create, find, change and run). Creating a task and turning a
@@ -182,7 +202,7 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
     owner must be active, hold WRITE_CHAT and be in budget, as a chat send;
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
-    one notification
+    one notification to the owner, one to each admin when it paused
   2 create the chat (default agent), link run.chat_session_id, RUNNING:
     one commit, under the run's row lock
   3 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
@@ -447,7 +467,8 @@ desktop launcher's Ask send none (UTC).
 - [[mcp-and-custom-tools]]: durable approvals and `stop_response`.
 - [[sandbox-egress-proxy]]: policy precedence.
 - [[background-jobs]]: Beat entries, queues and the worker set.
-- [[notifications]]: `SCHEDULED_TASK_FAILED`, `SCHEDULED_TASK_AWAITING_APPROVAL`.
+- [[notifications]]: `SCHEDULED_TASK_FAILED`, `SCHEDULED_TASK_AWAITING_APPROVAL`,
+  `SCHEDULED_TASK_OWNER_CANNOT_CHAT` (to admins), `SCHEDULED_TASK_TRANSFERRED`.
 - [[multi-tenancy]]: per-tenant Beat fan-out and the `tenant_id` kwarg.
 
 ---
@@ -484,6 +505,8 @@ desktop launcher's Ask send none (UTC).
 - Dispatch, run sync, next-fire cancel, approval timeout, task authority and
   the hidden history: `backend/tests/external_dependency_unit/scheduled_tasks/`.
 - The API: `backend/tests/integration/tests/scheduled_tasks/test_scheduled_tasks_api.py`.
+- Admin list, pause, transfer and the hand-over at user delete:
+  `backend/tests/external_dependency_unit/scheduled_tasks/test_owner_lifecycle.py`.
 - The agent tools of both families, the approval and the root-only rule:
   `backend/tests/integration/tests/scheduled_tasks/test_scheduled_task_tools.py`;
   each shape's `request()`: `backend/tests/unit/onyx/tools/tool_implementations/scheduled_tasks/test_shapes.py`.

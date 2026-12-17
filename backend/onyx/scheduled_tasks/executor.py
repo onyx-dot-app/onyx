@@ -27,6 +27,7 @@ from onyx.db.scheduled_task import (
     get_run,
     lock_task_of_run,
     mark_run_status,
+    notify_admins_of_owner_cannot_chat__no_commit,
     notify_run_owner__no_commit,
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
@@ -107,9 +108,11 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
         # The checks of a chat send: an owner who can no longer chat, or who
         # is over budget, fails the run before its chat exists.
         if not user.is_active or not has_global_permission(user, Permission.WRITE_CHAT):
-            # Every later fire would fail the same way, so the task pauses
-            # and the owner gets one notification.
-            pause_scheduled_task__no_commit(db_session, task.id)
+            # Every later fire would fail the same way, so the task pauses,
+            # the owner gets one notification, and the admins, who can
+            # transfer the task, get one too.
+            if pause_scheduled_task__no_commit(db_session, task.id):
+                notify_admins_of_owner_cannot_chat__no_commit(db_session, task)
             mark_run_status(
                 db_session=db_session,
                 run_id=run_id,

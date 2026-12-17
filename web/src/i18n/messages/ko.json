@@ -783,6 +783,70 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "모든 사용자의 자동화입니다. 자동화를 일시 중지하거나 다른 사용자에게 이전할 수 있습니다. 자동화의 편집, 실행, 재개는 소유자만 할 수 있습니다.",
+        "error": {
+          "description": "자동화를 불러올 수 없습니다."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "자동화 또는 소유자 검색"
+        },
+        "empty": {
+          "description": "자동화를 만든 사용자가 없습니다."
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "이름"
+          },
+          "owner": {
+            "header": "소유자"
+          },
+          "status": {
+            "header": "상태"
+          },
+          "lastRun": {
+            "header": "마지막 실행"
+          }
+        },
+        "owner": {
+          "inactive": "비활성"
+        },
+        "lastRun": {
+          "none": "없음"
+        },
+        "moreButton": {
+          "tooltip": "더 보기"
+        },
+        "actions": {
+          "pause": {
+            "label": "일시 중지"
+          },
+          "transfer": {
+            "label": "이전"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "자동화 이전",
+        "description": "**{name}**의 소유자를 다른 사용자로 변경합니다. 현재 소유자: {owner}. 자동화의 상태와 통합은 그대로 유지됩니다. 실행에는 새 소유자의 액세스 권한이 사용됩니다.",
+        "submit": {
+          "label": "이전"
+        },
+        "ownersLoadFailed": "사용자를 불러올 수 없습니다."
+      },
+      "toasts": {
+        "paused": "자동화가 일시 중지되었습니다",
+        "pauseFailed": "자동화를 일시 중지할 수 없습니다",
+        "transferred": "자동화가 이전되었습니다",
+        "transferredWithProblems": "자동화가 이전되었습니다. 새 소유자는 아직 다음 통합을 사용할 수 없습니다:",
+        "transferFailed": "자동화를 이전할 수 없습니다"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "선택한 에이전트의 일별 메시지 수와 순 사용자 수",
@@ -16364,6 +16428,9 @@
         },
         "plugins": {
           "label": "플러그인"
+        },
+        "automations": {
+          "label": "자동화"
         },
         "slackBot": {
           "label": "Slack 봇"

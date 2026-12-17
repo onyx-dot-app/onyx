@@ -51,7 +51,6 @@ from onyx.auth.permissions import has_global_permission
 from onyx.configs.constants import NotificationType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
-    AccountType,
     MarketplaceKind,
     Permission,
     PluginInstallationPolicy,
@@ -108,7 +107,7 @@ from onyx.db.skill_models import (
     PrivatePluginsTransfer,
     SkillReviewDeniedNotificationData,
 )
-from onyx.db.users import fetch_user_by_id
+from onyx.db.users import fetch_new_owner
 from onyx.db.utils import UNSET, UnsetType, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -967,24 +966,6 @@ def replace_skill_shares(
     ).raise_first_failure()
 
 
-def fetch_new_skill_owner(new_owner_user_id: UUID, db_session: Session) -> User:
-    """The user that can receive skill ownership, or an OnyxError."""
-    target = fetch_user_by_id(db_session, new_owner_user_id)
-    if target is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "New owner not found.")
-    if not target.is_active:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "Ownership can only be transferred to an active user.",
-        )
-    if target.account_type is not None and target.account_type != AccountType.STANDARD:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            "Ownership cannot be transferred to bots or service accounts.",
-        )
-    return target
-
-
 def transfer_skill_ownership(
     *,
     skill: Plugin,
@@ -1048,7 +1029,7 @@ def transfer_private_plugins__no_commit(
             OnyxErrorCode.INVALID_INPUT,
             "The new owner must be a different user.",
         )
-    fetch_new_skill_owner(new_owner_user_id, db_session)
+    fetch_new_owner(new_owner_user_id, db_session)
     # Lock in id order, as the other plugin writers do, then rename in name
     # order.
     locked = db_session.scalars(

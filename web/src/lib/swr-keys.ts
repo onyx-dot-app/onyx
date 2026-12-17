@@ -265,6 +265,7 @@ export const SWR_KEYS = {
   userCounts: "/api/manage/users/counts",
 
   adminApiKeys: "/api/admin/api-key",
+  adminScheduledTasks: "/api/admin/scheduled-tasks",
 
   adminUserGroups: "/api/manage/admin/user-group",
   adminUserGroupsWithDefault:

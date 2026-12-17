@@ -29,6 +29,7 @@ export type AdminNavItemId =
   | "agents"
   | "integrations"
   | "plugins"
+  | "automations"
   | "indexingStatus"
   | "connectors"
   | "documentSets"
@@ -84,6 +85,7 @@ export const NAV_ITEM_IDS: Record<
   AGENTS: "agents",
   INTEGRATIONS: "integrations",
   PLUGINS: "plugins",
+  AUTOMATIONS: "automations",
   INDEXING_STATUS: "indexingStatus",
   CONNECTORS: "connectors",
   DOCUMENT_SETS: "documentSets",

@@ -783,6 +783,70 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "Las automatizaciones de todos los usuarios. Pausa una automatización o transfiérela a otro usuario. Solo el propietario puede editar, ejecutar o reanudar una automatización.",
+        "error": {
+          "description": "No se pudieron cargar las automatizaciones."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Buscar automatizaciones o propietarios"
+        },
+        "empty": {
+          "description": "Ningún usuario ha creado una automatización."
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "Nombre"
+          },
+          "owner": {
+            "header": "Propietario"
+          },
+          "status": {
+            "header": "Estado"
+          },
+          "lastRun": {
+            "header": "Última ejecución"
+          }
+        },
+        "owner": {
+          "inactive": "Inactivo"
+        },
+        "lastRun": {
+          "none": "Nunca"
+        },
+        "moreButton": {
+          "tooltip": "Más"
+        },
+        "actions": {
+          "pause": {
+            "label": "Pausar"
+          },
+          "transfer": {
+            "label": "Transferir"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "Transferir automatización",
+        "description": "Haz que otro usuario sea el propietario de **{name}**. Propietario actual: {owner}. La automatización conserva su estado y sus integraciones. Las ejecuciones usan el acceso del nuevo propietario.",
+        "submit": {
+          "label": "Transferir"
+        },
+        "ownersLoadFailed": "No se pudieron cargar los usuarios."
+      },
+      "toasts": {
+        "paused": "Automatización pausada",
+        "pauseFailed": "No se pudo pausar la automatización",
+        "transferred": "Automatización transferida",
+        "transferredWithProblems": "Automatización transferida. El nuevo propietario aún no puede usar estas integraciones:",
+        "transferFailed": "No se pudo transferir la automatización"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "Mensajes y usuarios únicos por día para el agente seleccionado",
@@ -16364,6 +16428,9 @@
         },
         "plugins": {
           "label": "Plugins"
+        },
+        "automations": {
+          "label": "Automatizaciones"
         },
         "slackBot": {
           "label": "Bot de Slack"

@@ -1,7 +1,7 @@
-"""Scheduled task operations of a task owner. The HTTP API
-(server/features/scheduled_tasks/api.py) and the agent tools
-(tools/tool_implementations/scheduled_tasks) call them. Each operation
-commits its own change and raises OnyxError."""
+"""Scheduled task operations of a task owner, and the operations of an admin
+on the tasks of all owners. The HTTP API (server/features/scheduled_tasks/)
+and the agent tools (tools/tool_implementations/scheduled_tasks) call them.
+Each operation commits its own change and raises OnyxError."""
 
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import RunFailure, RunFailureKind
+from onyx.auth.permissions import has_global_permission
 from onyx.background.celery.versioned_apps.client import app as celery_app
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
+    Permission,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
@@ -29,17 +31,21 @@ from onyx.db.scheduled_task import (
     clip_summary,
     create_scheduled_task,
     get_scheduled_task,
+    get_scheduled_task_of_any_owner,
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
     list_chat_runs_in_flight,
     list_scheduled_tasks_for_user,
+    list_scheduled_tasks_of_all_owners,
+    notify_new_owner__no_commit,
     soft_delete_scheduled_task,
+    transfer_scheduled_task__no_commit,
     unread_run_counts_for_user,
     update_scheduled_task,
 )
 from onyx.db.skill import list_chat_skills
-from onyx.db.users import fetch_user_by_id
+from onyx.db.users import fetch_new_owner, fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionState
@@ -56,6 +62,8 @@ from onyx.scheduled_tasks.cancel import (
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.models import (
     TASK_PROMPT_MAX_CHARS,
+    AdminScheduledTaskItem,
+    AdminScheduledTaskTransfer,
     ApprovalIntegration,
     ApprovalSkill,
     CalendarSchedule,
@@ -488,3 +496,69 @@ def resume_approval(
             integrations=integrations,
             skills=skills,
         )
+
+
+def _admin_fields(
+    task: ScheduledTask, last_run: ScheduledTaskRun | None
+) -> dict[str, Any]:
+    return {
+        **_base_fields(task, last_run),
+        "owner_id": str(task.user_id),
+        "owner_email": task.user.email,
+        "owner_is_active": task.user.is_active,
+    }
+
+
+def list_tasks_of_all_owners(db_session: Session) -> list[AdminScheduledTaskItem]:
+    """The tasks of every owner, newest first, each with its latest run."""
+    tasks = list_scheduled_tasks_of_all_owners(db_session)
+    last_runs = latest_runs_for_tasks(db_session, [task.id for task in tasks])
+    return [
+        AdminScheduledTaskItem(**_admin_fields(task, last_runs.get(task.id)))
+        for task in tasks
+    ]
+
+
+def pause_task_as_admin(db_session: Session, task_id: UUID) -> AdminScheduledTaskItem:
+    """Pause a task of any owner. Only its owner can resume it."""
+    task = get_scheduled_task_of_any_owner(db_session, task_id, lock=True)
+    update_scheduled_task(
+        db_session=db_session, task=task, status=ScheduledTaskStatus.PAUSED
+    )
+    db_session.commit()
+    db_session.refresh(task)
+    return AdminScheduledTaskItem(
+        **_admin_fields(task, latest_runs_for_tasks(db_session, [task.id]).get(task.id))
+    )
+
+
+def transfer_task(
+    db_session: Session, task_id: UUID, new_owner_user_id: UUID
+) -> AdminScheduledTaskTransfer:
+    """Make another user the owner of a task. The task keeps its status and
+    its integrations; the response names the integrations that the new owner
+    cannot use now, as the task form shows them to the new owner."""
+    task = get_scheduled_task_of_any_owner(db_session, task_id, lock=True)
+    if task.user_id == new_owner_user_id:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "The new owner must be a different user."
+        )
+    new_owner = fetch_new_owner(new_owner_user_id, db_session)
+    # A run starts only for an owner who can chat (executor.py).
+    if not has_global_permission(new_owner, Permission.WRITE_CHAT):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "The new owner must be able to chat to run the automation.",
+        )
+    transfer_scheduled_task__no_commit(db_session, task, new_owner)
+    notify_new_owner__no_commit(db_session, task)
+    db_session.commit()
+    db_session.refresh(task)
+    return AdminScheduledTaskTransfer(
+        **_admin_fields(
+            task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)
+        ),
+        integration_problems=task_integration_problems(
+            db_session, new_owner, [task.id]
+        )[task.id],
+    )

@@ -783,6 +783,70 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "The automations of every user. Pause an automation, or transfer it to another user. Only the owner can edit, run or resume an automation.",
+        "error": {
+          "description": "Could not load the automations."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Search automations or owners"
+        },
+        "empty": {
+          "description": "No user has made an automation."
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "Name"
+          },
+          "owner": {
+            "header": "Owner"
+          },
+          "status": {
+            "header": "Status"
+          },
+          "lastRun": {
+            "header": "Last Run"
+          }
+        },
+        "owner": {
+          "inactive": "Inactive"
+        },
+        "lastRun": {
+          "none": "Never"
+        },
+        "moreButton": {
+          "tooltip": "More"
+        },
+        "actions": {
+          "pause": {
+            "label": "Pause"
+          },
+          "transfer": {
+            "label": "Transfer"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "Transfer Automation",
+        "description": "Make another user the owner of **{name}**. It is now owned by {owner}. The automation keeps its status and integrations. Runs use the access of the new owner.",
+        "submit": {
+          "label": "Transfer"
+        },
+        "ownersLoadFailed": "Could not load the users."
+      },
+      "toasts": {
+        "paused": "Automation paused",
+        "pauseFailed": "Could not pause the automation",
+        "transferred": "Automation transferred",
+        "transferredWithProblems": "Automation transferred. The new owner cannot use these integrations yet:",
+        "transferFailed": "Could not transfer the automation"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "Messages and unique users per day for the selected agent",
@@ -16364,6 +16428,9 @@
         },
         "plugins": {
           "label": "Plugins"
+        },
+        "automations": {
+          "label": "Automations"
         },
         "slackBot": {
           "label": "Slack Bot"

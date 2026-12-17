@@ -852,7 +852,11 @@ async def delete_user(
         fetch_ee_implementation_or_noop(
             "onyx.db.user_tenant_mapping", "remove_users_from_tenant", None
         )([user_email.user_email], tenant_id)
-        delete_user_from_db(user_to_delete, db_session)
+        # The admin gets the user's automations, paused, to transfer or
+        # delete them.
+        delete_user_from_db(
+            user_to_delete, db_session, automations_to_user_id=current_user.id
+        )
         logger.info("Deleted user %s", user_to_delete.email)
 
         emit_audit_event(

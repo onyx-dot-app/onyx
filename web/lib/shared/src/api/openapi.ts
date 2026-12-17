@@ -1250,6 +1250,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/scheduled-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All Scheduled Tasks
+         * @description The tasks of every owner, newest first.
+         */
+        get: operations["list_all_scheduled_tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/scheduled-tasks/{task_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Scheduled Task
+         * @description Pause a task. A paused task stays paused; a completed task is a 400.
+         */
+        post: operations["pause_scheduled_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/scheduled-tasks/{task_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer Scheduled Task
+         * @description Make another active user, who can chat, the owner of a task.
+         */
+        post: operations["transfer_scheduled_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/query/valid-tags": {
         parameters: {
             query?: never;
@@ -12732,6 +12792,100 @@ export interface components {
             /** Extra Server Urls */
             extra_server_urls: string[];
         };
+        /**
+         * AdminScheduledTaskItem
+         * @description Row in ``GET /admin/scheduled-tasks``: a task of any owner.
+         */
+        AdminScheduledTaskItem: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
+            /** Human Readable Schedule */
+            human_readable_schedule: string;
+            /** Rrule */
+            rrule: string;
+            /** Timezone */
+            timezone: string;
+            /** Cron Expression */
+            cron_expression: string | null;
+            /** Editor Mode */
+            editor_mode: string;
+            editor_state: components["schemas"]["EditorState"] | null;
+            status: components["schemas"]["ScheduledTaskStatus"];
+            /** Next Run At */
+            next_run_at: string | null;
+            last_run: components["schemas"]["RunSummary"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Owner Id */
+            owner_id: string;
+            /** Owner Email */
+            owner_email: string;
+            /** Owner Is Active */
+            owner_is_active: boolean;
+        };
+        /** AdminScheduledTaskListResponse */
+        AdminScheduledTaskListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminScheduledTaskItem"][];
+        };
+        /**
+         * AdminScheduledTaskTransfer
+         * @description A transferred task, with the integrations that the new owner cannot
+         *     use now.
+         */
+        AdminScheduledTaskTransfer: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
+            /** Human Readable Schedule */
+            human_readable_schedule: string;
+            /** Rrule */
+            rrule: string;
+            /** Timezone */
+            timezone: string;
+            /** Cron Expression */
+            cron_expression: string | null;
+            /** Editor Mode */
+            editor_mode: string;
+            editor_state: components["schemas"]["EditorState"] | null;
+            status: components["schemas"]["ScheduledTaskStatus"];
+            /** Next Run At */
+            next_run_at: string | null;
+            last_run: components["schemas"]["RunSummary"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Owner Id */
+            owner_id: string;
+            /** Owner Email */
+            owner_email: string;
+            /** Owner Is Active */
+            owner_is_active: boolean;
+            /** Integration Problems */
+            integration_problems: components["schemas"]["TaskIntegrationProblem"][];
+        };
         /** AdminSearchRequest */
         AdminSearchRequest: {
             /** Query */
@@ -21006,7 +21160,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "scheduled_task_owner_cannot_chat" | "scheduled_task_transferred" | "opensearch_cluster_issue" | "skill_review_denied";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */
@@ -26726,6 +26880,14 @@ export interface components {
             /** Renames */
             renames: components["schemas"]["PluginRename"][];
         };
+        /** TransferScheduledTaskRequest */
+        TransferScheduledTaskRequest: {
+            /**
+             * New Owner User Id
+             * Format: uuid
+             */
+            new_owner_user_id: string;
+        };
         /** TransferSkillOwnershipRequest */
         TransferSkillOwnershipRequest: {
             /**
@@ -28414,6 +28576,9 @@ export type AdminBanner = components['schemas']['AdminBanner'];
 export type AdminBannerUpdateRequest = components['schemas']['AdminBannerUpdateRequest'];
 export type AdminIntegration = components['schemas']['AdminIntegration'];
 export type AdminIntegrationDetail = components['schemas']['AdminIntegrationDetail'];
+export type AdminScheduledTaskItem = components['schemas']['AdminScheduledTaskItem'];
+export type AdminScheduledTaskListResponse = components['schemas']['AdminScheduledTaskListResponse'];
+export type AdminScheduledTaskTransfer = components['schemas']['AdminScheduledTaskTransfer'];
 export type AdminSearchRequest = components['schemas']['AdminSearchRequest'];
 export type AdminSearchResponse = components['schemas']['AdminSearchResponse'];
 export type AdvancedPayload = components['schemas']['AdvancedPayload'];
@@ -29388,6 +29553,7 @@ export type TracingProviderView = components['schemas']['TracingProviderView'];
 export type TransferPersonaOwnershipRequest = components['schemas']['TransferPersonaOwnershipRequest'];
 export type TransferPrivatePluginsRequest = components['schemas']['TransferPrivatePluginsRequest'];
 export type TransferPrivatePluginsResponse = components['schemas']['TransferPrivatePluginsResponse'];
+export type TransferScheduledTaskRequest = components['schemas']['TransferScheduledTaskRequest'];
 export type TransferSkillOwnershipRequest = components['schemas']['TransferSkillOwnershipRequest'];
 export type TwoStepRow = components['schemas']['TwoStepRow'];
 export type TypeSafeModelsRequest = components['schemas']['TypeSafeModelsRequest'];
@@ -31473,6 +31639,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskIntegrationView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_all_scheduled_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminScheduledTaskListResponse"];
+                };
+            };
+        };
+    };
+    pause_scheduled_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminScheduledTaskItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_scheduled_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferScheduledTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminScheduledTaskTransfer"];
                 };
             };
             /** @description Validation Error */

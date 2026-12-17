@@ -822,3 +822,67 @@ def test_a_schedule_faster_than_the_minimum_interval_is_refused(
     )
     assert patch.status_code == 400
     assert "at most one time every 15 minutes" in patch.json()["detail"]
+
+
+def test_only_an_admin_lists_pauses_and_transfers_every_task(
+    admin_user: DATestUser, basic_user: DATestUser
+) -> None:
+    response = _create_task(basic_user)
+    response.raise_for_status()
+    task_id = response.json()["id"]
+    admin_url = f"{API_SERVER_URL}/admin/scheduled-tasks"
+
+    for method, url, body in (
+        ("GET", admin_url, None),
+        ("POST", f"{admin_url}/{task_id}/pause", None),
+        (
+            "POST",
+            f"{admin_url}/{task_id}/transfer",
+            {"new_owner_user_id": admin_user.id},
+        ),
+    ):
+        refused = client.request(
+            method,
+            url,
+            json=body,
+            headers=basic_user.headers,
+            cookies=basic_user.cookies,
+        )
+        assert refused.status_code == 403
+
+    listed = client.get(
+        admin_url, headers=admin_user.headers, cookies=admin_user.cookies
+    )
+    listed.raise_for_status()
+    item = {i["id"]: i for i in listed.json()["items"]}[task_id]
+    assert (item["owner_email"], item["owner_is_active"]) == (basic_user.email, True)
+
+    paused = client.post(
+        f"{admin_url}/{task_id}/pause",
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    )
+    paused.raise_for_status()
+    assert paused.json()["status"] == "PAUSED"
+
+    moved = client.post(
+        f"{admin_url}/{task_id}/transfer",
+        json={"new_owner_user_id": admin_user.id},
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    )
+    moved.raise_for_status()
+    assert moved.json()["owner_email"] == admin_user.email
+    # The earlier owner no longer has the task; the new owner has it.
+    assert (
+        client.get(
+            _url(task_id), headers=basic_user.headers, cookies=basic_user.cookies
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(
+            _url(task_id), headers=admin_user.headers, cookies=admin_user.cookies
+        ).status_code
+        == 200
+    )
