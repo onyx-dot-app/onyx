@@ -1,4 +1,24 @@
 {
+  "devMode": {
+    "title": "개발 모드",
+    "close": "닫기",
+    "actual": "현재",
+    "basic": "기본",
+    "curator": "큐레이터",
+    "admin": "관리자",
+    "notice": "화면 미리보기입니다. 요청에는 계속 {email} 계정을 사용합니다.",
+    "requires": "필요한 권한: {permission}",
+    "replay": "스트림 재생",
+    "restart": "다시 시작",
+    "play": "재생",
+    "pause": "일시 정지",
+    "step": "다음 패킷",
+    "latest": "마지막 답변 재생",
+    "sample": "예시 재생",
+    "seed": "데모 프로젝트 3개 만들기",
+    "clear": "빈 데모 프로젝트 삭제",
+    "failed": "일부 프로젝트가 변경되었거나 업데이트할 수 없습니다."
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Onyx에 연결",

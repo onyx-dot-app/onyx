@@ -1,4 +1,24 @@
 {
+  "devMode": {
+    "title": "开发模式",
+    "close": "关闭",
+    "actual": "当前",
+    "basic": "普通用户",
+    "curator": "策展人",
+    "admin": "管理员",
+    "notice": "仅预览界面。请求仍使用 {email}。",
+    "requires": "所需权限：{permission}",
+    "replay": "回放数据流",
+    "restart": "重新开始",
+    "play": "播放",
+    "pause": "暂停",
+    "step": "下一个数据包",
+    "latest": "回放上次回答",
+    "sample": "试播示例",
+    "seed": "创建 3 个示例项目",
+    "clear": "清除空的示例项目",
+    "failed": "部分项目已更改或无法更新。"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "连接到 Onyx",

@@ -1,4 +1,24 @@
 {
+  "devMode": {
+    "title": "Mode développeur",
+    "close": "Fermer",
+    "actual": "Réel",
+    "basic": "Basique",
+    "curator": "Curateur",
+    "admin": "Admin",
+    "notice": "Aperçu de l’interface. Les requêtes utilisent toujours {email}.",
+    "requires": "Autorisation requise : {permission}",
+    "replay": "Relecture du flux",
+    "restart": "Recommencer",
+    "play": "Lire",
+    "pause": "Pause",
+    "step": "Paquet suivant",
+    "latest": "Revoir la dernière réponse",
+    "sample": "Exemple",
+    "seed": "Créer 3 projets de test",
+    "clear": "Supprimer les projets de test vides",
+    "failed": "Certains projets ont changé ou la mise à jour a échoué."
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Se connecter à Onyx",

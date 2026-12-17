@@ -7,6 +7,7 @@ import {
   useSearchParams,
   ShownOnly,
 } from "@opal/navigation";
+import { DevChatTools } from "@/sections/dev/DevChatTools";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
 import { endIncognitoSession } from "@/app/app/services/lib";
@@ -903,6 +904,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
           window shows. */}
       <ShownOnly>
         <AppPopup />
+        {process.env.NODE_ENV === "development" && activeAgent && (
+          <DevChatTools
+            key={currentChatSessionId}
+            agent={activeAgent}
+            messages={messageHistory}
+            idle={
+              currentChatState === "input" &&
+              !isStreamDraining &&
+              storeSessionId === currentChatSessionId
+            }
+          />
+        )}
 
         {presentingDocument && (
           <PreviewModal

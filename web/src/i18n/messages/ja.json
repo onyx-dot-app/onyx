@@ -1,4 +1,24 @@
 {
+  "devMode": {
+    "title": "開発モード",
+    "close": "閉じる",
+    "actual": "現在",
+    "basic": "一般",
+    "curator": "キュレーター",
+    "admin": "管理者",
+    "notice": "画面のプレビューです。リクエストには引き続き {email} を使用します。",
+    "requires": "必要な権限：{permission}",
+    "replay": "ストリーム再生",
+    "restart": "最初から",
+    "play": "再生",
+    "pause": "一時停止",
+    "step": "次のパケット",
+    "latest": "前の回答を再生",
+    "sample": "サンプル",
+    "seed": "デモプロジェクトを3件作成",
+    "clear": "空のデモプロジェクトを削除",
+    "failed": "一部のプロジェクトが変更されたか、更新できませんでした。"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Onyx に接続",
