@@ -13,9 +13,8 @@ from sqlalchemy.orm import Session
 
 from onyx.db.models import User
 from onyx.server.features.email_layout.blocks import Block, Chip, Chips, Link, Paragraph
-from onyx.server.features.email_layout.branding import Branding
-from onyx.server.features.email_layout.footer import Footer
-from onyx.server.features.email_layout.layout import RenderedEmail, render_email
+from onyx.server.features.email_layout.layout import render_email
+from onyx.server.features.email_layout.models import Branding, Footer, RenderedEmail
 
 
 class Period(BaseModel):

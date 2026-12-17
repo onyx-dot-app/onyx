@@ -8,7 +8,8 @@ import pytest
 from markupsafe import Markup
 
 from onyx.server.features.email_layout import footer as footer_module
-from onyx.server.features.email_layout.footer import Footer, footer_lines, footer_text
+from onyx.server.features.email_layout.footer import footer_lines, footer_text
+from onyx.server.features.email_layout.models import Footer
 
 HELP = "https://example.com/help"
 PRIVACY = "https://example.com/privacy"

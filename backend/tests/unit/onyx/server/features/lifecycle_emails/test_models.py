@@ -2,7 +2,7 @@
 preheader, heading, blocks and footer reason."""
 
 from onyx.server.features.email_layout.blocks import Button, Paragraph
-from onyx.server.features.email_layout.branding import ONYX_BRANDING
+from onyx.server.features.email_layout.branding import onyx_branding
 from onyx.server.features.lifecycle_emails.models import EmailDefinition
 
 EMAIL = EmailDefinition(
@@ -16,7 +16,7 @@ EMAIL = EmailDefinition(
 
 
 def test_render_fills_the_fields_and_the_reason() -> None:
-    rendered = EMAIL.render({"name": "Ada"}, ONYX_BRANDING, "ada@example.com")
+    rendered = EMAIL.render({"name": "Ada"}, onyx_branding(), "ada@example.com")
 
     assert rendered.subject == "Hello Ada"
     assert rendered.text.startswith("Hi Ada\n\nFirst.\n\nOpen: ")

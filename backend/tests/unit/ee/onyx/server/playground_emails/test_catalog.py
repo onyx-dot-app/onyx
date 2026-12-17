@@ -11,7 +11,7 @@ from ee.onyx.server.playground_emails.catalog import (
     SIGNUP_FULL,
     SIGNUPS_OPEN,
 )
-from onyx.server.features.email_layout.branding import ONYX_BRANDING
+from onyx.server.features.email_layout.branding import onyx_branding
 from onyx.server.features.lifecycle_emails.models import EmailDefinition
 
 NOT_YOU = "If you did not sign up for the Onyx Playground, you can ignore this email."
@@ -23,7 +23,7 @@ NOT_YOU = "If you did not sign up for the Onyx Playground, you can ignore this e
 def test_links_to_sign_in_and_ends_with_the_not_you_line(
     email: EmailDefinition,
 ) -> None:
-    rendered = email.render({}, ONYX_BRANDING, "ada@example.com")
+    rendered = email.render({}, onyx_branding(), "ada@example.com")
 
     assert email.reason == ACCOUNT_REASON and email.preheader
     assert SIGN_IN_PATH in rendered.text

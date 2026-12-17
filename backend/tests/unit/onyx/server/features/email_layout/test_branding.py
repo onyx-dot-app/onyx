@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from onyx.server.features.email_layout import branding
-from onyx.server.features.email_layout.branding import ONYX_BRANDING, load_branding
+from onyx.server.features.email_layout.branding import load_branding, onyx_branding
 
 
 @pytest.fixture
@@ -31,11 +31,11 @@ def test_multi_tenant_always_has_the_wordmark(
     settings.application_name = "Acme"
     monkeypatch.setattr(branding, "MULTI_TENANT", True)
 
-    assert load_branding() is ONYX_BRANDING
+    assert load_branding() is onyx_branding()
 
 
 def test_the_default_name_and_logo_give_the_wordmark(settings: MagicMock) -> None:
-    assert load_branding() is ONYX_BRANDING
+    assert load_branding() is onyx_branding()
     assert settings.application_name == "Onyx"
 
 
@@ -58,6 +58,6 @@ def test_an_uploaded_logo_is_used(settings: MagicMock) -> None:
 
 
 def test_the_wordmark_has_a_dark_version() -> None:
-    assert ONYX_BRANDING.wordmark
-    assert ONYX_BRANDING.logo_dark is not None
-    assert ONYX_BRANDING.logo_size == (84, 24)
+    assert onyx_branding().wordmark
+    assert onyx_branding().logo_dark is not None
+    assert onyx_branding().logo_size == (84, 24)

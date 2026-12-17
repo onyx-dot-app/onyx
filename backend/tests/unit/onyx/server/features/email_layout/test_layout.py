@@ -12,9 +12,9 @@ from PIL import Image
 from onyx.server.features.email_layout import blocks
 from onyx.server.features.email_layout import footer as footer_module
 from onyx.server.features.email_layout.blocks import Button, Paragraph
-from onyx.server.features.email_layout.branding import ONYX_BRANDING, Branding
-from onyx.server.features.email_layout.footer import Footer
-from onyx.server.features.email_layout.layout import RenderedEmail, render_email
+from onyx.server.features.email_layout.branding import onyx_branding
+from onyx.server.features.email_layout.layout import render_email
+from onyx.server.features.email_layout.models import Branding, Footer, RenderedEmail
 
 DOMAIN = "https://app.example.com"
 FOOTER = Footer(recipient="ada@example.com", reason="Sent to {recipient}.")
@@ -31,9 +31,9 @@ def settings() -> Iterator[None]:
         yield
 
 
-def _render(branding: Branding = ONYX_BRANDING) -> RenderedEmail:
+def _render(branding: Branding | None = None) -> RenderedEmail:
     return render_email(
-        branding,
+        branding or onyx_branding(),
         subject="Hello {name}",
         heading="Hi {name}",
         blocks=[Paragraph(text="First."), Button(label="Open", path="/app")],
@@ -136,7 +136,7 @@ def test_the_text_part_has_the_heading_blocks_and_footer() -> None:
 def test_a_missing_placeholder_raises() -> None:
     with pytest.raises(KeyError):
         render_email(
-            ONYX_BRANDING,
+            onyx_branding(),
             subject="s",
             heading="Hi {name}",
             blocks=[],
