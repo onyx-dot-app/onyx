@@ -1479,7 +1479,10 @@ class SlackConnector(
         return team_id_to_url
 
     def _channels_in_scope(
-        self, slack_client: SlackSourceOperations, retry_later_raises: bool
+        self,
+        slack_client: SlackSourceOperations,
+        retry_later_raises: bool,
+        callback: IndexingHeartbeatInterface | None = None,
     ) -> _ChannelsInScope:
         """The channels that the config selects: the channels that the bot
         lists, and with an Org Admin token, the private channels that the bot
@@ -1499,7 +1502,7 @@ class SlackConnector(
         else:
             listed = get_channels(slack_client)
         to_join, search_complete = self._org_private_channels_to_join(
-            slack_client, listed, retry_later_raises
+            slack_client, listed, retry_later_raises, callback
         )
         channels = filter_channels(
             listed + to_join,
@@ -1527,6 +1530,7 @@ class SlackConnector(
         slack_client: SlackSourceOperations,
         listed: list[ChannelType],
         retry_later_raises: bool,
+        callback: IndexingHeartbeatInterface | None = None,
     ) -> tuple[list[ChannelType], bool]:
         """The unarchived private channels of the bot's workspaces that the bot
         is not in, read with the Org Admin token, and whether that list is
@@ -1588,6 +1592,14 @@ class SlackConnector(
         search_start = time.monotonic()
         try:
             for page in slack_client.search_org_private_channels(team_ids=team_ids):
+                # The search of a large org takes longer than the lock of a
+                # prune or a permission sync lasts, and progress renews it.
+                if callback is not None:
+                    if callback.should_stop():
+                        raise RuntimeError(
+                            "Slack private channel search: Stop signal detected"
+                        )
+                    callback.progress("slack_org_private_channels", 0)
                 org_channels.extend(
                     _org_channel_stub(conversation)
                     for conversation in page.conversations
@@ -1799,7 +1811,9 @@ class SlackConnector(
         adds the bot to each private channel that it is not in, so that a
         channel that someone removed the bot from is still listed and pruning
         keeps its documents."""
-        scope = self._channels_in_scope(slack_client, retry_later_raises=True)
+        scope = self._channels_in_scope(
+            slack_client, retry_later_raises=True, callback=callback
+        )
         # Every channel in scope is one that the config names.
         exact_selection = bool(self.channels) and not self.channel_regex_enabled
 

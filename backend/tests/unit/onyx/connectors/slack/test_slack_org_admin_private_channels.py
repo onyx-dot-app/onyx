@@ -494,12 +494,51 @@ def test_a_stop_request_stops_the_slim_listing_before_an_add() -> None:
         public=[], private=[], org_private=[{"id": "G2", "name": "secret"}]
     )
     callback = MagicMock()
+    # No stop request during the search, then one before the add.
+    callback.should_stop.side_effect = [False, True]
+    connector = _connector(gateway)
+
+    with pytest.raises(RuntimeError, match="slim listing: Stop signal"):
+        list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
+    gateway.add_user_to_org_channel.assert_not_called()
+
+
+def test_a_stop_request_stops_the_search_of_the_slim_listing() -> None:
+    gateway = _gateway(
+        public=[], private=[], org_private=[{"id": "G2", "name": "secret"}]
+    )
+    callback = MagicMock()
     callback.should_stop.return_value = True
     connector = _connector(gateway)
 
-    with pytest.raises(RuntimeError, match="Stop signal"):
+    with pytest.raises(RuntimeError, match="private channel search: Stop signal"):
         list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
     gateway.add_user_to_org_channel.assert_not_called()
+
+
+def test_a_long_search_keeps_the_lock_of_the_slim_listing() -> None:
+    """Pruning and the permission sync hold a lock for one hour, and each
+    progress call renews it. The search of a large org takes longer, so it
+    reports progress for each page."""
+    gateway = _gateway(public=[_channel("C1", "general")], private=[], org_private=[])
+    events: list[str] = []
+
+    def search(**_kwargs: Any) -> Iterator[SlackOrgChannelsPage]:
+        for number in (2, 3, 4):
+            events.append("page")
+            yield SlackOrgChannelsPage(
+                conversations=[{"id": f"G{number}", "name": f"team-{number}"}]
+            )
+
+    gateway.search_org_private_channels.side_effect = search
+    callback = MagicMock()
+    callback.should_stop.return_value = False
+    callback.progress.side_effect = lambda tag, _amount: events.append(tag)
+    connector = _connector(gateway, channels=["general"])
+
+    list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
+
+    assert events[:6] == ["page", "slack_org_private_channels"] * 3
 
 
 @pytest.mark.parametrize(
