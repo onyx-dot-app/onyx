@@ -8,3 +8,6 @@
     </td>
   </tr>
 </table>
+{% if show_url %}
+<p class="note">Or open this link: <a class="link" href="{{ href }}">{{ href }}</a></p>
+{% endif %}

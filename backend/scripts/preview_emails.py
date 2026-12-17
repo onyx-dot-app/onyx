@@ -1,5 +1,6 @@
-"""Renders every lifecycle email with sample values into a folder of HTML files,
-to check the layout in a browser in light and dark mode. Needs no database.
+"""Renders every lifecycle and account email with sample values into a folder
+of HTML files, to check the layout in a browser in light and dark mode. Needs
+no database.
 
 Usage, from the repo root:
     PYTHONPATH=backend uv run python backend/scripts/preview_emails.py [--out DIR]
@@ -21,8 +22,16 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.server.playground_emails.catalog import READY, SIGNUP_FULL, SIGNUPS_OPEN
 from ee.onyx.server.playground_emails.trial_emails import CRAFT_PROMPTS, TRIAL_EMAILS
+from onyx.auth.email_utils import (
+    build_forgot_password_email,
+    build_magic_link_email,
+    build_subscription_cancellation_email,
+    build_user_email_invite,
+    build_user_verification_email,
+)
 from onyx.db.models import User
 from onyx.server.features.email_layout.branding import onyx_branding
+from onyx.server.features.email_layout.models import RenderedEmail
 from onyx.server.features.lifecycle_emails.models import EmailDefinition, PromptLinks
 from onyx.server.features.suggested_questions.models import UseCase
 
@@ -52,6 +61,31 @@ def _with_sample_data(email: EmailDefinition) -> EmailDefinition:
     return email.model_copy(update={"body": body}).resolve(cast(Session, None), person)
 
 
+def _all_emails() -> dict[str, RenderedEmail]:
+    lifecycle = [READY, SIGNUP_FULL, SIGNUPS_OPEN, *TRIAL_EMAILS.emails]
+    emails = {
+        email.key: _with_sample_data(email).render(
+            SAMPLE_FIELDS, onyx_branding(), RECIPIENT
+        )
+        for email in lifecycle
+    }
+    link = "https://cloud.onyx.app/auth/magic-link?token=sample"
+    emails |= {
+        "invite": build_user_email_invite(onyx_branding(), RECIPIENT, "sam@acme.com"),
+        "reset_password": build_forgot_password_email(
+            onyx_branding(), RECIPIENT, "sample-token", "tenant_sample"
+        ),
+        "verify_email": build_user_verification_email(
+            onyx_branding(), RECIPIENT, "sample-token", new_organization=True
+        ),
+        "magic_link": build_magic_link_email(onyx_branding(), RECIPIENT, link, 15),
+        "subscription_canceled": build_subscription_cancellation_email(
+            onyx_branding(), RECIPIENT
+        ),
+    }
+    return emails
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path)
@@ -62,19 +96,14 @@ def main() -> None:
     for cid, data in onyx_branding().images():
         (out / cid).write_bytes(data)
 
-    emails = [READY, SIGNUP_FULL, SIGNUPS_OPEN, *TRIAL_EMAILS.emails]
+    emails = _all_emails()
     links = []
-    for email in emails:
-        rendered = _with_sample_data(email).render(
-            SAMPLE_FIELDS, onyx_branding(), RECIPIENT
-        )
-        (out / f"{email.key}.html").write_text(
-            rendered.html.replace('src="cid:', 'src="')
-        )
-        (out / f"{email.key}.txt").write_text(rendered.text)
+    for key, rendered in emails.items():
+        (out / f"{key}.html").write_text(rendered.html.replace('src="cid:', 'src="'))
+        (out / f"{key}.txt").write_text(rendered.text)
         links.append(
-            f'<li><a href="{email.key}.html">{escape(rendered.subject)}</a> '
-            f'(<a href="{email.key}.txt">text</a>)</li>'
+            f'<li><a href="{key}.html">{escape(rendered.subject)}</a> '
+            f'(<a href="{key}.txt">text</a>)</li>'
         )
     (out / "index.html").write_text(f"<ul>{''.join(links)}</ul>")
     print(f"Wrote {len(emails)} emails to {out}/index.html")

@@ -23,7 +23,7 @@ def onyx_branding() -> Branding:
     )
 
 
-def workspace_name_and_custom_logo() -> tuple[str, bool]:
+def _workspace_name_and_custom_logo() -> tuple[str, bool]:
     """The name an admin gave the deployment, or the default, and whether it
     uses an uploaded logo."""
     try:
@@ -38,13 +38,13 @@ def workspace_name_and_custom_logo() -> tuple[str, bool]:
     )
 
 
-def load_branding() -> Branding:
+def load_branding(*, signed_out: bool = False) -> Branding:
     """The Onyx wordmark, or the workspace's own name and logo when an admin set
-    them. On multi-tenant a signed-out request cannot read a workspace, so every
-    email there carries the Onyx wordmark."""
-    if MULTI_TENANT:
+    them. ``signed_out`` is for an email that may go where no workspace can be
+    read: on multi-tenant it always carries the Onyx wordmark."""
+    if signed_out and MULTI_TENANT:
         return onyx_branding()
-    name, custom_logo = workspace_name_and_custom_logo()
+    name, custom_logo = _workspace_name_and_custom_logo()
     if name == ONYX_DEFAULT_APPLICATION_NAME and not custom_logo:
         return onyx_branding()
     logo = OnyxRuntime.get_emailable_logo(workspace_branding=custom_logo).data
