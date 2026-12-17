@@ -1,7 +1,7 @@
 "use client";
 
 import { isFixtureId } from "@/lib/dev/fixtureIds";
-import { IconLoader } from "@opal/loaders";
+import { LineLoader } from "@opal/loaders";
 import React, { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useDropzone } from "react-dropzone";
@@ -177,11 +177,11 @@ export default function ProjectContextPanel({
         <ContentAction
           font="main-ui-action"
           title={t("projects.contextPanel.instructions.title")}
+          // The project list holds the instructions too, so the line shows
+          // while the details load and the section keeps its height.
           description={
-            isLoadingProjectDetails && !currentProjectDetails
-              ? undefined
-              : currentProjectDetails?.project?.instructions ||
-                t("projects.contextPanel.instructions.emptyDescription")
+            (currentProjectDetails?.project ?? currentProject)?.instructions ||
+            t("projects.contextPanel.instructions.emptyDescription")
           }
           descriptionMaxLines={2}
           padding={0}
@@ -247,7 +247,8 @@ export default function ProjectContextPanel({
           <input {...getInputProps()} />
 
           {isLoadingProjectDetails && !currentProjectDetails ? (
-            <IconLoader />
+            // As tall as the empty box and a row of file cards
+            <LineLoader height={12} />
           ) : allCurrentProjectFiles.length > 0 ? (
             <>
               <div className="sm:hidden">
