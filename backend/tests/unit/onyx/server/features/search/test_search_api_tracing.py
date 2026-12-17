@@ -176,11 +176,19 @@ def test_search_provider_auth_error(
 
     with (
         patch("onyx.server.usage_limits._ONYX_MANAGED_API_KEYS", {"managed"}),
+        patch("onyx.utils.fleet_query_telemetry.emit_telemetry") as emit,
         pytest.raises(OnyxError) as exc,
     ):
         _run_search(user)
 
     assert exc.value.error_code == expected_code
+    emit.assert_called_once()
+    event, data = emit.call_args.args
+    assert event == "query"
+    assert data["outcome"] == "failure"
+    assert data["error_source"] == "llm"
+    if not managed:
+        assert data["error_code"] == "auth"
     assert "sensitive provider response" not in exc.value.detail
     assert ("API key" in exc.value.detail) == (not managed)
     (tool_span,) = processor.ended_spans
