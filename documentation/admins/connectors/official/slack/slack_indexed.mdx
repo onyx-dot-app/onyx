@@ -9,6 +9,8 @@ The Slack connector indexes messages and threads from the channels you select in
 
 To index a private channel, invite the Slack app to that channel. On a Slack Enterprise Grid org only, Onyx can add the bot to every private channel for you. See [Index every private channel (Grid)](#index-every-private-channel-grid).
 
+When the connector finds a channel after the first index attempt, Onyx also indexes the older messages of that channel. See [Channels that the connector finds later](#channels-that-the-connector-finds-later).
+
 For Slack Enterprise Grid orgs, a single install covers every workspace in the org. See [Enterprise Grid setup](#enterprise-grid-setup) below.
 
 The connector is available in all editions.
@@ -104,6 +106,26 @@ The connector is available in all editions.
 - **Everyone in Your Organization**: All Onyx users can search the indexed channels.
 - **Specific Groups**: Only members of the selected Onyx user groups can search the indexed channels. This is a paid feature: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted.
 - **Sync with Slack**: Onyx mirrors Slack channel membership. Messages from public channels stay visible to all users. Messages from private channels are visible only to Onyx users whose email matches a channel member. This needs the `users:read.email` scope. This is a paid feature: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted.
+
+## Channels that the connector finds later
+
+The first index attempt reads each channel from **Index Documents After**, or from its first message. A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap.
+
+The connector can find a channel after the first index attempt. For example:
+
+- Someone invites the Slack app to a private channel.
+- On a Grid org, Onyx adds the bot to a private channel.
+- A channel gets a new name that **Channels** matches.
+
+Onyx then indexes the older messages of that channel in a separate run. You do not need **Full Re-index**.
+
+- The run reads the channel from **Index Documents After**, or from its first message.
+- The run starts when no other index attempt of the connector runs.
+- The connector page lists the run under **Pending backfills** until it succeeds. If the run fails, Onyx tries it again.
+
+<Note>
+  Onyx does not do this for a channel that the connector started to read on an earlier Onyx version. To index the older messages of such a channel, run **Manage Index** → **Full Re-index**.
+</Note>
 
 ## Enterprise Grid setup
 
@@ -214,7 +236,7 @@ How Onyx adds the bot:
 - Onyx adds the bot to a private channel when the index attempt gets to that channel. Slack shows the channel members that the bot was added.
 - Permission sync and pruning also list the private channels and add the bot. If someone removes the bot from a private channel, Onyx adds it again. This happens in the next permission sync, pruning run, or index attempt that starts a new channel list. When Onyx adds the bot again, pruning keeps the channel's messages in the index. If Slack refuses to add the bot again, or rejects the Org Admin token, pruning removes the channel's messages. If **Channels** names the channel exactly (not with a regex), pruning stops with an error and keeps the messages.
 - To stop indexing a channel, add it to **Channels to Exclude**. If **Channels** names the channel exactly, also remove it from **Channels**. Onyx checks the exact entries before it applies **Channels to Exclude**. If the channel is the only entry in **Channels**, pause or delete the connector instead. An empty **Channels** field indexes every channel, and Onyx then adds the bot to every private channel.
-- The first index attempt reads each private channel from **Index Documents After**, or from its first message. A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap. If Onyx adds the bot to a channel later, it does not read that channel's older messages. This happens when you switch an existing connector to **Bot and Org Admin Tokens**, or when an earlier add failed. To read the older messages, run **Manage Index** → **Full Re-index**.
+- If Onyx adds the bot to a channel after the first index attempt, a separate run indexes that channel's older messages. This happens when you switch an existing connector to **Bot and Org Admin Tokens**, or when an earlier add failed. In an org with many private channels, this run can take a long time. See [Channels that the connector finds later](#channels-that-the-connector-finds-later).
 - If Slack refuses to add the bot to a channel, Onyx skips that channel and indexes the other channels.
 - If Slack rejects the Org Admin token, Onyx stops adding the bot. It still indexes the channels that the bot is in. Slack rejects the token, for example, when the admin is deactivated. Install the app again as an active admin and paste the new user token into the credential.
 - Slack returns at most 20 private channels for each list request and limits how often Onyx can send these requests. In an org with thousands of private channels, the list adds minutes to each index attempt, permission sync, and pruning run.
