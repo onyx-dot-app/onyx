@@ -861,9 +861,15 @@ describe("useChatController", () => {
     });
   });
 
-  it.each(["error packet", "HTTP 400"] as const)(
-    "drops a send the server rejects before saving (%s)",
-    async (kind) => {
+  it.each([
+    { kind: "HTTP 400", delivery: "refused" },
+    { kind: "QUERY_REJECTED", delivery: "refused" },
+    { kind: "APPROVAL_PENDING", delivery: "refused" },
+    { kind: "INTERNAL_ERROR", delivery: "uncertain" },
+    { kind: undefined, delivery: "uncertain" },
+  ])(
+    "restores the previous tree after a pre-ID error ($kind) and reports $delivery",
+    async ({ kind, delivery }) => {
       let now = Date.now();
       const clock = jest
         .spyOn(Date, "now")
@@ -874,8 +880,8 @@ describe("useChatController", () => {
           scripted([idInfo, startPacket("Hi"), endPacket(), stopPacket()]),
         )
         .mockReturnValueOnce(
-          kind === "error packet"
-            ? scripted([streamError("Rejected.")])
+          kind !== "HTTP 400"
+            ? scripted([streamError("Rejected.", kind)])
             : (async function* (): AsyncGenerator<StreamEvent> {
                 throw new StreamHttpError("Rejected.", 400);
               })(),
@@ -902,7 +908,7 @@ describe("useChatController", () => {
       await act(async () => {
         expect(
           await result.current.submit("Rejected question", [], onAccepted),
-        ).toBe("refused");
+        ).toBe(delivery);
       });
       await waitFor(() => expect(result.current.chatState).toBe("input"));
 

@@ -2,6 +2,24 @@ import { parseCodeFence } from "./codeFence";
 
 type Segment = { kind: "markdown" | "mermaid"; content: string };
 
+function columnAfter(prefix: string, column = 0): number {
+  for (const char of prefix) column += char === "\t" ? 4 - (column % 4) : 1;
+  return column;
+}
+
+function listContentIndent(line: string): number {
+  // CommonMark gives thematic breaks precedence over list markers.
+  if (/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line)) return 0;
+  const item = /^( {0,3}(?:[-+*]|\d{1,9}[.)]))([ \t]+|$)/.exec(line);
+  if (!item) return 0;
+  const marker = item[1]!.length;
+  const content = columnAfter(item[2]!, marker);
+  // Blank items and items starting with indented code use one space of padding.
+  return item[0].length === line.length || content > marker + 4
+    ? marker + 1
+    : content;
+}
+
 /** Split only complete top-level diagrams. Preserve other fences and incomplete input verbatim. */
 export function splitMermaid(text: string): Segment[] {
   if (!/mermaid|\.mmd/i.test(text))
@@ -13,22 +31,18 @@ export function splitMermaid(text: string): Segment[] {
     | undefined;
   let listIndent = 0;
   for (const match of text.matchAll(/^([^\r\n]*)(?:\r?\n|$)/gm)) {
-    let line = match[1]!;
+    const line = match[1]!;
     const start = match.index!;
-    // A nested item still belongs to the outer list. Its marker must not
-    // change where a following top-level fence can start.
-    if (listIndent) {
-      const indent = line.search(/\S/);
-      if (indent !== -1 && indent < listIndent) {
-        listIndent = 0;
-        fence = undefined;
+    if (!fence) {
+      // Only the outer list determines when a top-level fence can resume.
+      if (listIndent) {
+        const prefix = /^[ \t]*/.exec(line)![0];
+        if (prefix.length === line.length || columnAfter(prefix) >= listIndent)
+          continue;
       }
+      listIndent = listContentIndent(line);
+      if (listIndent) continue;
     }
-    if (!fence && !listIndent) {
-      const item = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+/.exec(line);
-      if (item) listIndent = item[0].length;
-    }
-    if (listIndent) line = line.slice(listIndent);
     const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (!delimiter) continue;
     const marker = delimiter[1]!;
@@ -38,7 +52,6 @@ export function splitMermaid(text: string): Segment[] {
       fence = {
         marker,
         diagram:
-          !listIndent &&
           parseCodeFence(
             info.split(/\s+/, 1)[0],
             undefined

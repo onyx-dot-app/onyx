@@ -128,7 +128,8 @@ language with the same `parseCodeFence` as web, including file names.
 `components/chat/widgets/WidgetFrame.tsx` loads each document in a WebView.
 Web and mobile use the same `@onyx-ai/shared/widgets` document and message
 contract, and load the runtime from the instance's `/widget-libs/`.
-Expo web and servers without the frame runtime point readers to the web app.
+Expo web points readers to the web app. If the server lacks the frame runtime,
+the native app links to the web app for visuals and shows the source for Mermaid diagrams.
 On a missing runtime, the native prologue signals `unavailable` before any visual code runs.
 
 The WebView gets no bearer token or server base URL. The host validates the

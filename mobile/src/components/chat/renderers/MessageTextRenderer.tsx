@@ -78,7 +78,7 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
           {segments.map(({ kind, content }, index) =>
             kind === "mermaid" ? (
               <MermaidCard
-                key={index}
+                key={`${index}:${content}`}
                 cacheKey={`${messageNodeId}-mermaid-${placement?.turn_index}-${placement?.tab_index ?? 0}-${index}`}
                 code={content}
               />

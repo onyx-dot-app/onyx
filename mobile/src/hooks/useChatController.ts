@@ -193,8 +193,10 @@ async function runChatStream(
   let sawStreaming = false;
   let hadError = false;
   let accepted = false;
-  // Set when the server answered without saving the turn.
-  let rejection: string | null = null;
+  let preIdError: {
+    message: string;
+    delivery: "refused" | "uncertain";
+  } | null = null;
   let approvalPending = false;
   let streamId: number | null = null;
   let sawStop = false;
@@ -276,7 +278,16 @@ async function runChatStream(
         }
         if (!accepted) {
           pending = [];
-          rejection = event.error;
+          // A server failure can hide the IDs of a saved turn. These two
+          // checks reject the question before the server reserves its IDs.
+          preIdError = {
+            message: event.error,
+            delivery:
+              event.error_code === APPROVAL_PENDING_ERROR_CODE ||
+              event.error_code === "QUERY_REJECTED"
+                ? "refused"
+                : "uncertain",
+          };
           break;
         }
         // Keep the partial answer that arrived before the error.
@@ -313,7 +324,7 @@ async function runChatStream(
         error.status < 500 &&
         error.status !== 408
       ) {
-        rejection = message;
+        preIdError = { message, delivery: "refused" };
         approvalPending = error.code === APPROVAL_PENDING_ERROR_CODE;
       } else {
         store.getState().patchNode(sessionId, agentNodeId, {
@@ -323,7 +334,7 @@ async function runChatStream(
       }
     }
   } finally {
-    if (!accepted) onDelivery(rejection === null ? "uncertain" : "refused");
+    if (!accepted) onDelivery(preIdError?.delivery ?? "uncertain");
     if (flushTimer) clearTimeout(flushTimer);
     flush();
     if (stillOurs() && signal.aborted && !hadError) {
@@ -346,14 +357,14 @@ async function runChatStream(
       .getState()
       .patchNode(sessionId, agentNodeId, { streamingStartedAt: undefined });
   }
-  if (rejection !== null) {
-    // The turn does not belong in the tree; the composer still holds its text.
+  if (preIdError !== null) {
+    // Restore the last confirmed tree until recovery can load any saved turn.
     store.getState().updateSessionTree(sessionId, treeBeforeSend);
     if (approvalPending)
       showPendingWait(
         "Answer the questions or decide the tool calls that wait first.",
       );
-    else toast.error(rejection);
+    else toast.error(preIdError.message);
   }
   store.getState().updateChatState(sessionId, "settling");
   try {
