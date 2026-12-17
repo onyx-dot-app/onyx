@@ -7,6 +7,7 @@ at that provider. It is the `(oauth_name, account_id)` pair.
 
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager, nullcontext
+from uuid import UUID
 
 from fastapi_users import exceptions
 from sqlalchemy import Select, delete, or_, select, tuple_
@@ -27,7 +28,7 @@ from onyx.db.engine.sql_engine import (
     get_catalog_session,
     get_session_with_tenant,
 )
-from onyx.db.models import UserTenantMapping, UserTenantMappingOAuthAccount
+from onyx.db.models import User, UserTenantMapping, UserTenantMappingOAuthAccount
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.models import TenantSnapshot
@@ -255,10 +256,20 @@ def is_active_member(
 
 
 @asynccontextmanager
-async def lock_active_email_membership(
-    workspace_session: AsyncSession, tenant_id: str, email: str
+async def lock_password_reset_account(
+    workspace_session: AsyncSession, tenant_id: str, user_id: UUID
 ) -> AsyncIterator[bool]:
-    """Keep membership retirement from racing the password write."""
+    """Serialize password changes and keep the membership active through commit."""
+    # Read only the address. FastAPI Users must load the current password
+    # fingerprint after both locks, without a cached ORM instance.
+    users = User.__table__.c
+    email = await workspace_session.scalar(
+        select(users.email).where(users.id == user_id).with_for_update()
+    )
+    if email is None:
+        yield False
+        return
+
     catalog = get_async_engine_for_shard(get_catalog_shard_name())
     # Reuse the existing transaction when the catalog and workspace share a pool.
     async with (

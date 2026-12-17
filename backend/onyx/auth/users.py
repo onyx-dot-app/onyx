@@ -23,6 +23,7 @@ from typing import (
 from urllib.parse import unquote, urlparse
 
 import jwt
+from anyio import CancelScope
 from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
 from fastapi import (
     APIRouter,
@@ -550,6 +551,24 @@ def remove_user_from_invited_users_after_login(
             tenant_id,
             exc_info=True,
         )
+
+
+async def _run_oauth_catalog_write[**P](
+    write: Callable[P, None], *args: P.args, **kwargs: P.kwargs
+) -> None:
+    # The provider lock belongs to the calling transaction. Deletion must
+    # wait for this write even if the browser abandons the callback.
+    worker = asyncio.create_task(asyncio.to_thread(write, *args, **kwargs))
+    cancelled = None
+    with CancelScope(shield=True):
+        while not worker.done():
+            try:
+                await asyncio.shield(worker)
+            except asyncio.CancelledError as exc:
+                cancelled = exc
+    worker.result()
+    if cancelled is not None:
+        raise cancelled
 
 
 def rekey_tenant_mapping_after_login(
@@ -1516,20 +1535,25 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             if user is None:
                 raise RuntimeError("OAuth callback has no user after account lookup.")
 
+            await self._hold_sso_provider(sso_provider_id)
             if override is not None:
                 # A pinned login skipped the provisioning that records
                 # membership. Record it here, before the link below needs the row.
-                fetch_ee_implementation_or_noop(
+                ensure_membership = fetch_ee_implementation_or_noop(
                     "onyx.db.user_tenant_mapping", "ensure_tenant_membership", None
-                )(user.email, tenant_id, oauth_name, account_id)
+                )
+                await _run_oauth_catalog_write(
+                    ensure_membership, user.email, tenant_id, oauth_name, account_id
+                )
 
             # Keyed on the stored email rather than the one the IdP just sent.
             # The membership row moves onto the new address at the rekey below.
-            # Held so a delete forgets this copy after it lands, not before.
-            await self._hold_sso_provider(sso_provider_id)
-            fetch_ee_implementation_or_noop(
+            record_identity = fetch_ee_implementation_or_noop(
                 "onyx.db.user_tenant_mapping", "record_oauth_identity", None
-            )(user.email, tenant_id, oauth_name, account_id)
+            )
+            await _run_oauth_catalog_write(
+                record_identity, user.email, tenant_id, oauth_name, account_id
+            )
 
             # The provider is authoritative for the address, so adopt it when it
             # moves. Not gated on multi-tenant: single-tenant reaches the same
@@ -1553,8 +1577,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 for oauth_account in user.oauth_accounts
             ]
 
-            rekey_tenant_mapping_after_login(
-                user.email, tenant_id, oauth_identities, replaced_email
+            await _run_oauth_catalog_write(
+                rekey_tenant_mapping_after_login,
+                user.email,
+                tenant_id,
+                oauth_identities,
+                replaced_email,
             )
 
             # NOTE: Most IdPs have very short expiry times, and we don't want to force the user to
@@ -1653,7 +1681,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     is_registration=True,
                 )
                 try:
-                    new_user = await self._insert_web_user(email, is_verified=True)
+                    user = await self._insert_web_user(email, is_verified=True)
                 except IntegrityError as error:
                     # Another request inserted a row for this address after the
                     # lookup above, as in ``create``: a second link, a password
@@ -1669,15 +1697,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                         raise error
                 else:
                     await seed_pinned_personas_from_featured(
-                        db_session=db_session, user=new_user
+                        db_session=db_session, user=user
                     )
-                    await self.on_after_register(new_user, request)
-                    remove_user_from_invited_users_after_login(
-                        new_user.email, new_user.id, tenant_id
-                    )
-                    return new_user
+                    await self.on_after_register(user, request)
 
-            # An existing account: found above, or inserted by another request.
             if user.oidc_expiry and user.oidc_expiry < datetime.now(timezone.utc):
                 # The account's session follows its SSO provider, and that
                 # session has ended. A session from the link would be refused
@@ -1923,22 +1946,23 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         ):
             raise exceptions.InvalidResetPasswordToken()
 
-        async with self._tenant_session_with_bound_user_db(tenant_id) as session:
-            try:
-                user = await self.get(self.parse_id(claims["sub"]))
-            except (KeyError, exceptions.InvalidID, exceptions.UserNotExists) as exc:
-                raise exceptions.InvalidResetPasswordToken() from exc
+        try:
+            user_id = self.parse_id(claims["sub"])
+        except (KeyError, exceptions.InvalidID) as exc:
+            raise exceptions.InvalidResetPasswordToken() from exc
 
-            # A workspace move can leave the old user and password intact.
-            lock_membership = fetch_ee_implementation_or_noop(
-                "onyx.db.user_tenant_mapping",
-                "lock_active_email_membership",
-                nullcontext(False),
-            )
-            async with lock_membership(session, tenant_id, user.email) as active:
-                if not active:
-                    raise exceptions.InvalidResetPasswordToken()
-                return await super().reset_password(token, password, request)
+        lock_account = fetch_ee_implementation_or_noop(
+            "onyx.db.user_tenant_mapping",
+            "lock_password_reset_account",
+            nullcontext(False),
+        )
+        async with (
+            self._tenant_session_with_bound_user_db(tenant_id) as session,
+            lock_account(session, tenant_id, user_id) as active,
+        ):
+            if not active:
+                raise exceptions.InvalidResetPasswordToken()
+            return await super().reset_password(token, password, request)
 
     async def on_after_reset_password(
         self,
