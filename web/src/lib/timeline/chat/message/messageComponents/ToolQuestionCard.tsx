@@ -14,7 +14,6 @@ import type {
   ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
 import type { ToolQuestionAnswer } from "@onyx-ai/shared/api";
-import { fetchErrorDetail } from "@/lib/fetcher";
 import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { localDateTime } from "@/lib/chat/toolQuestions";
@@ -126,7 +125,9 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     shaking,
     onAnimationEnd,
   } = useNudgedCard(request.question_request_id);
-  const sendAnswers = useToolQuestionAnswers(request.question_request_id);
+  const { sendAnswers, submitting, error } = useToolQuestionAnswers(
+    request.question_request_id
+  );
   // The answers the user left when the dock showed another request.
   const [draft] = useState(() =>
     useToolRequestUi.getState().questionDrafts.get(request.question_request_id)
@@ -154,22 +155,6 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const pageTurned = useRef(false);
   const hintId = useId();
   const descriptionId = useId();
-  // In the store, not the card: the dock swaps the card out and back, and a
-  // send that is still running must keep Submit off and show its error.
-  const submitting = useToolRequestUi((state) =>
-    state.submittingQuestions.has(request.question_request_id)
-  );
-  const setSubmitting = (value: boolean) =>
-    useToolRequestUi
-      .getState()
-      .setQuestionSubmitting(request.question_request_id, value);
-  const error = useToolRequestUi(
-    (state) => state.questionErrors.get(request.question_request_id) ?? null
-  );
-  const setError = (value: string | null) =>
-    useToolRequestUi
-      .getState()
-      .setQuestionError(request.question_request_id, value);
   // A failed submit and a turned page open a folded card: its error and
   // its new page show only in the details.
   const [open, setOpen] = useState(true);
@@ -189,21 +174,12 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const complete = unanswered.length === 0;
 
   async function submit(decline = false) {
-    setSubmitting(true);
-    setError(null);
-    try {
-      await sendAnswers(
-        decline
-          ? "decline"
-          : request.questions.map((item) => answerOf(item, choiceOf(item)))
-      );
-    } catch (cause) {
-      console.error("Failed to submit answers:", cause);
-      setError(fetchErrorDetail(cause) ?? t("submitError"));
-      setOpen(true);
-    } finally {
-      setSubmitting(false);
-    }
+    const result = await sendAnswers(
+      decline
+        ? "decline"
+        : request.questions.map((item) => answerOf(item, choiceOf(item)))
+    );
+    if (result === "failed") setOpen(true);
   }
 
   const item = request.questions[page];

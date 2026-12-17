@@ -37,6 +37,7 @@ import {
 } from "@/lib/timeline/chat/toolPayload";
 import {
   connectTarget,
+  isOffer,
   readToolQuestions,
   saysConnected,
   type ToolQuestionEntry,
@@ -321,12 +322,11 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 }) => {
   const t = useTranslations("chat.messages");
   const tApproval = useTranslations("common.approvalCard");
-  // The forms of an MCP server: every question request that is not a connect
-  // request.
+  // Only MCP forms belong in the tool details. Offers appear in the dock.
   const formEntries = useMemo(
     () =>
       readToolQuestions(packets).entries.filter(
-        (entry) => connectTarget(entry.request) === null
+        (entry) => !isOffer(entry.request)
       ),
     [packets]
   );

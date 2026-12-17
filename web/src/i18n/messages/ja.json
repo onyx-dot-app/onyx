@@ -14121,6 +14121,13 @@
       },
       "answerError": "ページに応答できませんでした。もう一度お試しください。"
     },
+    "browserSwitch": {
+      "chromeTitle": "{requester} があなたの Chrome の使用を求めています",
+      "sandboxTitle": "{requester} がサンドボックスブラウザの使用を求めています",
+      "chromeDescription": "許可したサイトでのみログイン状態を利用します。",
+      "sandboxDescription": "Chrome へのアクセスを終了します。タブとログイン状態は Chrome に残ります。",
+      "switchButton": "切り替えて続行"
+    },
     "chromeBrowser": {
       "switch": {
         "title": "あなたの Chrome",

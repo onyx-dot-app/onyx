@@ -290,7 +290,7 @@ describe("readWaitingToolRequests", () => {
     ).toEqual(["newer"]);
   });
 
-  it("lists an open offer to connect an app as a connect request", () => {
+  it("lists an open offer to connect an app as an offer", () => {
     const tree = new Map(
       [
         message(1, "user", [], null),
@@ -302,7 +302,7 @@ describe("readWaitingToolRequests", () => {
         item.id,
         item.kind,
       ])
-    ).toEqual([["c", "connect"]]);
+    ).toEqual([["c", "offer"]]);
     expect(
       readWaitingToolRequests(tree, {
         localStatuses: new Map(),

@@ -23,7 +23,12 @@ import {
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { PacketType } from "@/app/app/services/streamingModels";
+import {
+  PacketType,
+  type ToolQuestionRequest,
+} from "@/app/app/services/streamingModels";
+import { dropUnsavedChrome } from "@/lib/chat/browser/chromeChoice";
+import { SWITCH_LABEL } from "@/lib/chat/toolQuestions";
 import type {
   CurrentStreamInfo,
   SharedChatStatus,
@@ -534,37 +539,101 @@ export function useToolApprovalDecision(
 
 /** Sends a card's answers to a question request and follows the response
  * that they continue. A request that no longer waits shows as closed. */
-export function useToolQuestionAnswers(
-  questionRequestId: string
-): (answers: ToolQuestionAnswer[] | "decline") => Promise<void> {
+export function useToolQuestionAnswers(questionRequestId: string) {
   const follow = useFollowUserInput();
-  return useCallback(
-    async (answers: ToolQuestionAnswer[] | "decline") => {
-      const { recordAnswer } = useToolRequestUi.getState();
-      const sessionId = useChatSessionStore.getState().currentSessionId;
-      let continuation: CurrentStreamInfo | null | undefined;
-      try {
-        const response = await postQuestionAnswers(
-          questionRequestId,
-          answers === "decline" ? { decline: true } : { answers }
-        );
-        continuation = response.continuation;
-        recordAnswer(
-          questionRequestId,
-          answers === "decline"
-            ? { kind: "declined" }
-            : { kind: "answered", answers, message: null }
-        );
-      } catch (cause) {
-        if (!isClosedRequestError(cause)) throw cause;
-        recordAnswer(questionRequestId, { kind: "closed" });
-        if (sessionId !== null) await follow.refused(sessionId);
-        return;
-      }
-      if (sessionId !== null) await follow.continued(sessionId, continuation);
-    },
-    [questionRequestId, follow]
+  const t = useTranslations("chat.messages.toolQuestion");
+  const submitting = useToolRequestUi((state) =>
+    state.submittingQuestions.has(questionRequestId)
   );
+  const error = useToolRequestUi(
+    (state) => state.questionErrors.get(questionRequestId) ?? null
+  );
+
+  async function post(answers: ToolQuestionAnswer[] | "decline") {
+    const { recordAnswer } = useToolRequestUi.getState();
+    const sessionId = useChatSessionStore.getState().currentSessionId;
+    let continuation: CurrentStreamInfo | null | undefined;
+    try {
+      const response = await postQuestionAnswers(
+        questionRequestId,
+        answers === "decline" ? { decline: true } : { answers }
+      );
+      continuation = response.continuation;
+      recordAnswer(
+        questionRequestId,
+        answers === "decline"
+          ? { kind: "declined" }
+          : { kind: "answered", answers, message: null }
+      );
+    } catch (cause) {
+      if (!isClosedRequestError(cause)) throw cause;
+      recordAnswer(questionRequestId, { kind: "closed" });
+      if (sessionId !== null) await follow.refused(sessionId);
+      return "closed";
+    }
+    if (sessionId !== null) await follow.continued(sessionId, continuation);
+    return "answered";
+  }
+
+  // The dock can unmount and restore the card while its answer is in flight.
+  async function sendAnswers(answers: ToolQuestionAnswer[] | "decline") {
+    const ui = useToolRequestUi.getState();
+    if (ui.submittingQuestions.has(questionRequestId)) return;
+    ui.setQuestionSubmitting(questionRequestId, true);
+    ui.setQuestionError(questionRequestId, null);
+    try {
+      return await post(answers);
+    } catch (cause) {
+      console.error("Failed to submit answers:", cause);
+      ui.setQuestionError(
+        questionRequestId,
+        fetchErrorDetail(cause) ?? t("submitError")
+      );
+      return "failed";
+    } finally {
+      ui.setQuestionSubmitting(questionRequestId, false);
+    }
+  }
+  return { submitting, error, sendAnswers };
+}
+
+export function useOffer(request: ToolQuestionRequest, requester?: string) {
+  const tCard = useTranslations("common.approvalCard");
+  const { mutate } = useSWRConfig();
+  const { sendAnswers, submitting, error } = useToolQuestionAnswers(
+    request.question_request_id
+  );
+  async function answer(label: string) {
+    const question = request.questions[0];
+    if (!question) return;
+    const sessionId = useChatSessionStore.getState().currentSessionId;
+    const result = await sendAnswers([
+      {
+        question_id: question.id,
+        option_labels: [label],
+        user_note: null,
+      },
+    ]);
+    const target = question.browser_switch;
+    if (
+      result === "answered" &&
+      sessionId &&
+      target &&
+      label === SWITCH_LABEL
+    ) {
+      // A failed preference save must not undo the switch on the next send.
+      dropUnsavedChrome(sessionId, target === "chrome" ? "sandbox" : "chrome");
+      void mutate(SWR_KEYS.chatChromeBrowser(sessionId));
+    }
+  }
+
+  return {
+    request,
+    submitting,
+    error,
+    answer,
+    requester: stripBidiControls(requester ?? tCard("defaultRequester")),
+  };
 }
 
 /**
@@ -721,9 +790,9 @@ export function useChatSessionStatus(sessionId: string | null) {
     return {
       awaitingContinuation:
         suspended ||
-        // A connect card does not pause its response.
+        // An offer does not pause its response.
         readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).some(
-          (item) => item.kind !== "connect"
+          (item) => item.kind !== "offer"
         ),
       suspendedResponseId: suspended ? latest.messageId : undefined,
     };

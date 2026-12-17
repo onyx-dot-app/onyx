@@ -14121,6 +14121,13 @@
       },
       "answerError": "تعذّر الرد على الصفحة. حاول مرة أخرى."
     },
+    "browserSwitch": {
+      "chromeTitle": "يريد {requester} استخدام متصفح Chrome الخاص بك",
+      "sandboxTitle": "يريد {requester} استخدام المتصفح المعزول",
+      "chromeDescription": "يستخدم جلساتك فقط في المواقع التي توافق عليها.",
+      "sandboxDescription": "ينتهي الوصول إلى Chrome. تبقى علامات التبويب وجلساتك فيه.",
+      "switchButton": "التبديل والمتابعة"
+    },
     "chromeBrowser": {
       "switch": {
         "title": "Chrome الخاص بك",

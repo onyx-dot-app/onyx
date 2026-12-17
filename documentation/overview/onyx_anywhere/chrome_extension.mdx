@@ -68,6 +68,14 @@ Which chats use your Chrome:
 - **Side panel chats** use your Chrome. The agent works in the window of the side panel. It starts on the tab that is active when you send a message. Incognito chats and chats with more than one model get no browser.
 - **Chats in the Onyx web app** use the sandbox browser when your admin allows it, or your Chrome when **Your Chrome** is on. Turn **Your Chrome** on or off in the chat's **Actions** menu. The next message uses the change. Turning it off ends the chat's access to your Chrome at once. Each way to end access, listed below, also turns it off. New chats start from **Default Browser** in **Settings → Chat Preferences**. These settings show when your admin allows Chrome. If Chrome is not connected, **Your Chrome** is grayed out and shows a link to the extension in the Chrome Web Store instead of its switch. If it is already on, the switch stays so you can turn it off, and the agent asks you to connect Chrome.
 
+If both browsers are available, you can ask the agent to switch browsers in a web chat. The agent can also suggest a switch when it needs your sign-in. Select **Switch and continue** to use the other browser for this chat, or **Not now** to keep the current browser. Tabs, sign-ins, and page progress stay in the original browser. The switch does not change your default browser.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/onyx_anywhere/browser_switch.webp"
+  alt="Onyx asks to use Chrome to check an order. The card offers Not now and Switch and continue."
+/>
+
 Onyx asks you before the agent uses each site. When the agent first needs a site, the chat shows an approval card. Choose one of these:
 
 - **Approve once**: the agent can use the site for the rest of that response.

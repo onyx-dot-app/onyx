@@ -14121,6 +14121,13 @@
       },
       "answerError": "无法响应该页面。请重试。"
     },
+    "browserSwitch": {
+      "chromeTitle": "{requester} 想使用你的 Chrome",
+      "sandboxTitle": "{requester} 想使用沙盒浏览器",
+      "chromeDescription": "仅在你批准的网站上使用你的登录状态。",
+      "sandboxDescription": "将停止访问 Chrome。标签页和登录状态会保留在 Chrome 中。",
+      "switchButton": "切换并继续"
+    },
     "chromeBrowser": {
       "switch": {
         "title": "你的 Chrome",

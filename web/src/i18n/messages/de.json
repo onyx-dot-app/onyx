@@ -14121,6 +14121,13 @@
       },
       "answerError": "Die Antwort an die Seite ist fehlgeschlagen. Versuchen Sie es erneut."
     },
+    "browserSwitch": {
+      "chromeTitle": "{requester} möchte dein Chrome verwenden",
+      "sandboxTitle": "{requester} möchte den Sandbox-Browser verwenden",
+      "chromeDescription": "Nutzt deine Anmeldungen nur auf genehmigten Websites.",
+      "sandboxDescription": "Der Chrome-Zugriff endet. Tabs und Anmeldungen bleiben in Chrome.",
+      "switchButton": "Wechseln und fortfahren"
+    },
     "chromeBrowser": {
       "switch": {
         "title": "Ihr Chrome",

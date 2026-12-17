@@ -1823,7 +1823,9 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
         response_id
         for response_id, questions in approvals.questions.items()
         if any(
-            question.outcome is None and question.questions[0].connect is None
+            question.outcome is None
+            and question.questions[0].connect is None
+            and question.questions[0].browser_switch is None
             for question in questions
         )
     }

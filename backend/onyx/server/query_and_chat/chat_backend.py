@@ -30,6 +30,7 @@ from onyx.auth.permissions import (
     token_allows,
 )
 from onyx.background.task_utils import enqueue_user_file_deletes
+from onyx.browser_extension.relay import connected_installations, end_grant
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import read_agent_stream_pointer
@@ -216,6 +217,7 @@ from onyx.llm.models import (
     ReasoningEffort,
     parse_user_selectable_reasoning_effort,
 )
+from onyx.microvm.availability import browser_tools_available, sandbox_tools_available
 from onyx.oauth_provider.auth import get_oauth_provider_token_info
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
@@ -287,6 +289,7 @@ from onyx.server.query_and_chat.streaming_models import (
 from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
+from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
@@ -295,6 +298,7 @@ from onyx.server.usage_limits import (
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
+from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
@@ -2700,6 +2704,10 @@ def answer_questions(
     its `value`, and a question that is not required can stay empty. `decline`
     declines the form.
 
+    A browser switch card only accepts a card answer. Switch changes the
+    browser for this chat and starts a follow-up after the response ends.
+    Not now dismisses the card.
+
     A connect card's request (`connect` on its question) does not hold up its
     response, and only its card answers it. "Connect" says that the user
     connected the app: the chat then uses it, and the agent learns of it, a
@@ -2831,6 +2839,10 @@ def answer_questions(
             )
             for answer in answers
         ]
+        browser = saved.questions[0].browser_switch
+        switch = browser is not None and answers[0].option_labels == [SWITCH_LABEL]
+        if switch:
+            lock_agent(db_session, str(chat_session.id))
         target = connect_target(saved.questions)
         if target is not None:
             answered = (
@@ -2855,6 +2867,35 @@ def answer_questions(
                 answered_via=QuestionAnsweredVia.CARD,
                 answers=saved_answers,
             )
+        if switch and answered:
+            selected, _ = get_selected_branch(db_session, chat_session.id)
+            if selected is None or selected.id != response_id:
+                raise OnyxError(
+                    OnyxErrorCode.CONFLICT, "This browser offer has expired."
+                )
+            use_chrome = browser is BrowserTarget.CHROME
+            tenant_id = get_current_tenant_id()
+            if use_chrome:
+                available = load_browser_enabled(chrome=True) and bool(
+                    connected_installations(tenant_id, user.id)
+                )
+            else:
+                available = (
+                    load_browser_enabled()
+                    and sandbox_tools_available()
+                    and browser_tools_available(resumed=False)
+                )
+            if (
+                not available
+                or chat_session.incognito_record_mode is not None
+                or chat_session.spawned_by_message_id is not None
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT, "This browser is no longer available."
+                )
+            chat_session.use_chrome = use_chrome
+            if not use_chrome:
+                end_grant(tenant_id, user.id, chat_session.id, notify=True)
         if not answered:
             # A repeat, also of answers that a concurrent request saved,
             # returns them.

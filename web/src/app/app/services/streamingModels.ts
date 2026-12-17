@@ -753,6 +753,9 @@ export interface ToolQuestion {
   /** Set on the one question of a connect request: its card connects this
    * integration, and its two options are the outcomes. */
   connect?: ConnectTarget | null;
+  /** Set on the one question of a browser switch request: the browser that
+   * the chat would use after the user accepts. `question` is the reason. */
+  browser_switch?: "chrome" | "sandbox" | null;
   /** A typed field that the user fills in place of options (a field of an
    * MCP server's form); its text goes in `value`. */
   input?: ToolQuestionInput | null;

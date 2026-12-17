@@ -14121,6 +14121,13 @@
       },
       "answerError": "페이지에 응답하지 못했습니다. 다시 시도하세요."
     },
+    "browserSwitch": {
+      "chromeTitle": "{requester}에서 내 Chrome 사용을 요청합니다",
+      "sandboxTitle": "{requester}에서 샌드박스 브라우저 사용을 요청합니다",
+      "chromeDescription": "승인한 사이트에서만 로그인 상태를 사용합니다.",
+      "sandboxDescription": "Chrome 접근이 종료됩니다. 탭과 로그인 상태는 Chrome에 남습니다.",
+      "switchButton": "전환하고 계속"
+    },
     "chromeBrowser": {
       "switch": {
         "title": "내 Chrome",

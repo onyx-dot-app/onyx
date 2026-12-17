@@ -5,12 +5,14 @@ import { useTranslations } from "next-intl";
 import { Button, Presence } from "@opal/components";
 import { SvgChevronLeft, SvgChevronRight } from "@opal/icons";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
-import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
+import ToolConnectCard, {
+  ToolBrowserSwitchCard,
+} from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useWaitingToolRequests } from "@/lib/chat/hooks";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import { connectTarget } from "@/lib/chat/toolQuestions";
+import { browserSwitchTarget, connectTarget } from "@/lib/chat/toolQuestions";
 import {
   useChatSessionStore,
   useIsFetchingChatMessages,
@@ -44,13 +46,8 @@ interface ToolRequestsDockProps {
   onEmptied?: () => void;
 }
 
-/**
- * The chat's requests that wait for the user, above the input bar: tool
- * approvals, questions and the apps that the agent offers to connect, from
- * every reply, its background subagents and multi-model answers, newest
- * first; the app offers show once none of the others waits. It shows one request at a
- * time, each in its own card; a decision or an answer swaps in the next one.
- */
+/** Show one waiting request above the composer. Approvals and questions
+ * that pause a turn take priority over app and browser offers. */
 export default function ToolRequestsDock(props: ToolRequestsDockProps) {
   // Each chat has its own selection and its own known requests.
   const sessionId = useChatSessionStore((state) => state.currentSessionId);
@@ -63,15 +60,10 @@ function ChatRequestsDock({
 }: ToolRequestsDockProps) {
   const t = useTranslations("chat.requestsDock");
   const waiting = useWaitingToolRequests();
-  // The requests the dock steps through. A request that pauses the turn
-  // (an approval or a question) always comes before a connect card, which
-  // does not: while one waits, the dock shows only those, so it takes the
-  // card's place whenever it arrives, and stepping stays among them.
+  // Hide offers from the pager until all blocking requests are resolved.
   const requests = useMemo(() => {
     const newestFirst = [...waiting].reverse();
-    const blocking = newestFirst.filter(
-      (request) => request.kind !== "connect"
-    );
+    const blocking = newestFirst.filter((request) => request.kind !== "offer");
     return blocking.length > 0 ? blocking : newestFirst;
   }, [waiting]);
   const ids = requests.map((request) => request.id);
@@ -264,7 +256,9 @@ function ChatRequestsDock({
     ? getMultiModelLabel(lastShown.response, modelProviderLookup)
     : undefined;
   const connectShown =
-    lastShown.kind === "connect" ? connectTarget(lastShown.request) : null;
+    lastShown.kind === "offer" ? connectTarget(lastShown.request) : null;
+  const browserShown =
+    lastShown.kind === "offer" ? browserSwitchTarget(lastShown.request) : null;
   return (
     <div
       ref={dockRef}
@@ -308,6 +302,12 @@ function ChatRequestsDock({
                 <ToolConnectCard
                   request={lastShown.request}
                   target={connectShown}
+                  requester={lastShown.agentName ?? model?.displayName}
+                />
+              ) : browserShown ? (
+                <ToolBrowserSwitchCard
+                  request={lastShown.request}
+                  target={browserShown}
                   requester={lastShown.agentName ?? model?.displayName}
                 />
               ) : (

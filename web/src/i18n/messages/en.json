@@ -14121,6 +14121,13 @@
       },
       "answerError": "Could not answer the page. Try again."
     },
+    "browserSwitch": {
+      "chromeTitle": "{requester} wants to use your Chrome",
+      "sandboxTitle": "{requester} wants to use the sandbox browser",
+      "chromeDescription": "Uses your sign-ins only on sites you approve.",
+      "sandboxDescription": "Chrome access ends. Tabs and sign-ins stay in Chrome.",
+      "switchButton": "Switch and continue"
+    },
     "chromeBrowser": {
       "switch": {
         "title": "Your Chrome",

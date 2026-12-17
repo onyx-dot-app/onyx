@@ -140,6 +140,7 @@ from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOO
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserBackend,
+    BrowserSwitchTool,
     SandboxBrowser,
     build_browser_tools,
 )
@@ -1387,6 +1388,10 @@ def construct_chat_tools(
             browser = SandboxBrowser(turn)
         if browser is not None:
             sandbox_tools += build_browser_tools(browser)
+            if setup.browser_switch:
+                sandbox_tools.append(
+                    BrowserSwitchTool(setup.chat_session_id, browser.target)
+                )
         # A turn that runs without asking (evals) gates no built-in action,
         # as integration policies allow its Ask actions.
         if setup.approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
