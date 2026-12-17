@@ -33,6 +33,8 @@ from onyx.prompts.browser_tools import (
     BROWSER_STATUS_DESCRIPTION,
     BROWSER_SWITCH_ASKED_MESSAGE,
     BROWSER_SWITCH_DESCRIPTION,
+    BROWSER_SWITCH_NO_RUN_MESSAGE,
+    BROWSER_SWITCH_SAME_BROWSER_MESSAGE,
     BROWSER_WAIT_FOR_DESCRIPTION,
 )
 from onyx.server.features.sandbox.harness_base import (
@@ -194,13 +196,13 @@ class BrowserSwitchTool(_BrowserFunction[BrowserSwitchArguments]):
         if args.browser == self.active:
             return self._result(
                 {
-                    "error": f"This chat already uses the {args.browser} browser. Continue with it."
+                    "error": BROWSER_SWITCH_SAME_BROWSER_MESSAGE.format(
+                        browser=args.browser
+                    )
                 }
             )
         if invocation.run_id is None:
-            return self._result(
-                {"error": "Only a chat turn can ask to switch browsers."}
-            )
+            return self._result({"error": BROWSER_SWITCH_NO_RUN_MESSAGE})
         call_id = invocation.call_id
         if invocation.in_program:
             call_id = call_id.rpartition(":")[0]

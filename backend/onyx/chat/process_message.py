@@ -158,6 +158,7 @@ from onyx.microvm.availability import (
 )
 from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
+from onyx.prompts.browser_tools import BROWSER_SWITCH_ACCEPTED_MESSAGE
 from onyx.prompts.prompt_utils import substitute_user_placeholders
 from onyx.server.query_and_chat.models import (
     OTHER_SURFACE_ORIGINS,
@@ -570,11 +571,7 @@ def prepare_chat_turn(
             accepted_text = None
             auto_name = False
             if results_turn and accepted_browser_switch(db_session, parent_message.id):
-                additional_context = (
-                    "The user accepted the browser switch. Check browser_status and "
-                    "continue their task in the selected browser. Tabs and sign-ins "
-                    "do not transfer between browsers."
-                )
+                additional_context = BROWSER_SWITCH_ACCEPTED_MESSAGE
             if queued_turn is not None:
                 # Submitted input already passed the hook before entering the queue.
                 accepted_text = new_msg_req.message

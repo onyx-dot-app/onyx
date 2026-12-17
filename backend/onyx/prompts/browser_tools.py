@@ -17,6 +17,24 @@ BROWSER_SWITCH_TARGET_ARGUMENT = (
 BROWSER_SWITCH_REASON_ARGUMENT = (
     "Explain why in 10 words or fewer. Omit the browser name."
 )
+NOT_CONNECTED_MESSAGE = (
+    "The user's Chrome is not connected to Onyx: the Onyx extension is not "
+    'installed, is turned off, or is not signed in to Onyx. "Your Chrome" is '
+    "on for this chat. Do not retry the browser in this response. Tell the user "
+    "to turn on the Onyx extension in Chrome and sign in to Onyx there, then "
+    "send the message again. If the user wants the sandbox browser, call "
+    "browser_switch when available. Otherwise the user can "
+    'turn off "Your Chrome" in the chat\'s Actions menu.'
+)
+BROWSER_SWITCH_ACCEPTED_MESSAGE = (
+    "The user accepted the browser switch. Check browser_status and "
+    "continue their task in the selected browser. Tabs and sign-ins "
+    "do not transfer between browsers."
+)
+BROWSER_SWITCH_SAME_BROWSER_MESSAGE = (
+    "This chat already uses the {browser} browser. Continue with it."
+)
+BROWSER_SWITCH_NO_RUN_MESSAGE = "Only a chat turn can ask to switch browsers."
 BROWSER_SWITCH_ASKED_MESSAGE = (
     "Offered {browser}. End your turn now with one short sentence. Call no more "
     "tools. If the user accepts, continue in the new browser on the next turn."

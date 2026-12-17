@@ -18,10 +18,8 @@ import type {
   ConnectTarget,
   ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
-import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { dropUnsavedChrome } from "@/lib/chat/browser/chromeChoice";
 import { locationKey } from "@/lib/routes";
-import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
+import { useNudgedCard, useOffer } from "@/lib/chat/hooks";
 import {
   SWITCH_LABEL,
   CONNECTED_LABEL,
@@ -205,45 +203,6 @@ export default function ToolConnectCard({
       )}
     </OfferCard>
   );
-}
-
-function useOffer(request: ToolQuestionRequest, requester?: string) {
-  const tCard = useTranslations("common.approvalCard");
-  const { mutate } = useSWRConfig();
-  const { sendAnswers, submitting, error } = useToolQuestionAnswers(
-    request.question_request_id
-  );
-  async function answer(label: string) {
-    const question = request.questions[0];
-    if (!question) return;
-    const sessionId = useChatSessionStore.getState().currentSessionId;
-    const result = await sendAnswers([
-      {
-        question_id: question.id,
-        option_labels: [label],
-        user_note: null,
-      },
-    ]);
-    const target = question.browser_switch;
-    if (
-      result === "answered" &&
-      sessionId &&
-      target &&
-      label === SWITCH_LABEL
-    ) {
-      // A failed preference save must not undo the switch on the next send.
-      dropUnsavedChrome(sessionId, target === "chrome" ? "sandbox" : "chrome");
-      void mutate(SWR_KEYS.chatChromeBrowser(sessionId));
-    }
-  }
-
-  return {
-    request,
-    submitting,
-    error,
-    answer,
-    requester: stripBidiControls(requester ?? tCard("defaultRequester")),
-  };
 }
 
 interface OfferCardProps extends Pick<

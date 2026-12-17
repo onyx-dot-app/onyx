@@ -190,7 +190,7 @@
   switch cards, whose question has `browser_switch` set, whose `question` is
   the reason, and whose "Switch" answer makes the server change the chat's
   Chrome switch, after which the card rereads the chat's Chrome state and
-  drops a saved choice for the other browser —
+  drops a saved choice for the other browser via `useOffer` in `lib/chat/hooks.ts` —
   `lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`;
   the server keeps one open connect card per app and the
   stream ends the one that a new offer supersedes, also when an earlier

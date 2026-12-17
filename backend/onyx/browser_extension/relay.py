@@ -37,6 +37,7 @@ from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.integration_policy import get_session_granted_builtin_actions
 from onyx.llm.cancellation import current_cancellation
+from onyx.prompts.browser_tools import NOT_CONNECTED_MESSAGE
 from onyx.tools.models import ToolApprovalDetails
 from onyx.tools.tool_implementations.sandbox.browser_tools import BrowserBackend
 from onyx.tools.tool_implementations.sandbox.errors import tool_error
@@ -482,15 +483,6 @@ NO_GRANT_MESSAGE = (
     "Tell the user that Chrome access ended."
 )
 SITE_ACTION_PREFIX = "onyx:chrome.site:"
-NOT_CONNECTED_MESSAGE = (
-    "The user's Chrome is not connected to Onyx: the Onyx extension is not "
-    'installed, is turned off, or is not signed in to Onyx. "Your Chrome" is '
-    "on for this chat. Do not retry the browser in this response. Tell the user "
-    "to turn on the Onyx extension in Chrome and sign in to Onyx there, then "
-    "send the message again. If the user wants the sandbox browser, call "
-    "browser_switch when available. Otherwise the user can "
-    'turn off "Your Chrome" in the chat\'s Actions menu.'
-)
 LOST_MESSAGE = (
     "The user's Chrome did not answer, so the outcome is unknown. Check the "
     "page with browser_status or browser_snapshot before you retry."
