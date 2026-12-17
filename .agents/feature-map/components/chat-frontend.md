@@ -657,7 +657,9 @@
   session, the default system prompt's
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
   model that Mermaid blocks render; turns of another surface (`backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS`)
-  get nothing, and the mobile app shows the source as code.
+  omit this guidance. The [[mobile-app]] renders closed top-level Mermaid
+  fences in a WebView. Open and nested fences stay in Markdown. If a
+  diagram fails to render, the app shows its source.
 - **A user sees a visual that the model drew.** A `show_widget` call has
   no timeline step: `ProcessorState.steplessGroupKeys` keeps
   its group out of `toolTurnGroups`, and its visual is placed by its turn
