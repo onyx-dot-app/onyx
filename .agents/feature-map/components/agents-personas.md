@@ -69,8 +69,8 @@ and per-agent usage stats.
   matcher can split at more than one `__`. Otherwise the preset is
   ambiguous (`ResolvedArgumentOverrides.ambiguous_presets` fails each call,
   and the gate denies the action). `chat_session.tool_argument_headers` keeps the values of the headers
-  that the overrides and the user's preset hooks read
-  (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
+  that the overrides, the overrides of the agents that Onyx can call, and the
+  user's preset hooks read (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
   as a turn after an approval, reuse them. A chat whose incognito mode keeps
   no content saves none. A queued message keeps the header values of its own
   request in `chat_input.argument_headers` (`backend/onyx/db/chat_inputs.py`)

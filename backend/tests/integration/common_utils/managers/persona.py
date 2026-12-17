@@ -33,7 +33,7 @@ class PersonaManager:
         user_file_ids: list[str] | None = None,
         display_priority: int | None = None,
         installation_policy: PluginInstallationPolicy | None = None,
-        allow_delegation: bool = False,
+        allow_delegation: bool | None = None,
     ) -> DATestPersona:
         name = name or f"test-persona-{uuid4()}"
         description = description or f"Description for {name}"

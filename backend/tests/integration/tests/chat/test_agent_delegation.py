@@ -13,8 +13,10 @@ from httpx2 import HTTPStatusError
 
 from onyx.chat.mention_models import AgentMention
 from onyx.configs.constants import DocumentSource, MessageType
+from onyx.context.search.models import BaseFilters
 from onyx.db.enums import AccessType
 from onyx.tools.constants import SEARCH_TOOL_ID
+from onyx.tools.models import ToolOptions
 from tests.integration.common_utils.managers.api_key import APIKeyManager
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -42,7 +44,7 @@ from tests.integration.tests.chat.test_pending_messages_and_subagents import (
     _wait_until,
 )
 
-UNAVAILABLE = "is not available"
+UNAVAILABLE = "This agent is not available"
 
 
 def _agent(
@@ -67,17 +69,29 @@ def _spawn_description(request: RecordedRequest) -> str:
     )
 
 
-def _spawn(agent: DATestPersona, task: str) -> ToolCall:
-    arguments = {
-        "task_name": "helper",
-        "message": task,
-        "agent_type": f"agent:{agent.id}",
-    }
-    return ToolCall(id="spawn-helper", name="spawn_agent", arguments=arguments)
+def _spawn(agent: DATestPersona | None, task: str, name: str = "helper") -> ToolCall:
+    arguments = {"task_name": name, "message": task}
+    if agent is not None:
+        arguments["agent_type"] = f"agent:{agent.id}"
+    return ToolCall(id=f"spawn-{name}", name="spawn_agent", arguments=arguments)
+
+
+def _agent_provider(admin_user: DATestUser, mock_llm: MockLLMScript) -> int:
+    """A model configuration that only the agent uses."""
+    return LLMProviderManager.create(
+        admin_user,
+        api_base=mock_llm.api_base,
+        default_model_name=AGENT_MODEL_NAME,
+        set_as_default=False,
+    ).model_configuration_ids[0]
 
 
 def _send(
-    user: DATestUser, session_id: UUID, message: str, agent: DATestPersona | None = None
+    user: DATestUser,
+    session_id: UUID,
+    message: str,
+    agent: DATestPersona | None = None,
+    tool_options: ToolOptions | None = None,
 ) -> None:
     response = ChatSessionManager.send_message(
         session_id,
@@ -85,6 +99,7 @@ def _send(
         user,
         accepts_follow_ups=True,
         mentions=[AgentMention(persona_id=agent.id)] if agent else None,
+        tool_options=tool_options,
     )
     assert response.error is None, response.error
 
@@ -101,9 +116,16 @@ def test_onyx_is_offered_only_the_agents_that_turn_on_delegation(
     mock_llm: MockLLMScript,
 ) -> None:
     offered = _agent(admin_user)
+    deleted = _agent(admin_user)
+    assert PersonaManager.delete(deleted, admin_user)
+    # A create over the deleted agent's name reuses its row, not its opt-in.
+    recycled = PersonaManager.create(
+        admin_user, name=deleted.name, description=deleted.description
+    )
     hidden = [
         _agent(admin_user, allow_delegation=False),
         _agent(admin_user, is_public=False),
+        recycled,
     ]
     nonce = uuid4().hex
     mock_llm.conversation(
@@ -126,6 +148,7 @@ def test_onyx_is_offered_only_the_agents_that_turn_on_delegation(
     onyx, *others = (_spawn_description(r) for r in mock_llm.requests_in(nonce))
     expected = f"agent:{offered.id}: {offered.description} (The {offered.name} agent.)"
     assert expected in onyx
+    assert recycled.id == deleted.id
     assert all(f"agent:{agent.id}" not in onyx for agent in hidden)
     assert all("agent:" not in description for description in others)
 
@@ -166,7 +189,11 @@ def test_a_delegated_child_runs_with_its_agents_model_prompt_and_knowledge(
     document_set = DocumentSetManager.create(
         user_performing_action=admin_user, cc_pair_ids=[pairs[0].id, pairs[1].id]
     )
-    DocumentSetManager.wait_for_sync(admin_user, [document_set])
+    # The user's filter for Onyx selects only the third document.
+    selected = DocumentSetManager.create(
+        user_performing_action=admin_user, cc_pair_ids=[pairs[2].id]
+    )
+    DocumentSetManager.wait_for_sync(admin_user, [document_set, selected])
     search_tool_id = next(
         tool.id
         for tool in ToolManager.list_tools(user_performing_action=admin_user)
@@ -174,12 +201,7 @@ def test_a_delegated_child_runs_with_its_agents_model_prompt_and_knowledge(
     )
     agent = _agent(
         admin_user,
-        default_model_configuration_id=LLMProviderManager.create(
-            admin_user,
-            api_base=mock_llm.api_base,
-            default_model_name=AGENT_MODEL_NAME,
-            set_as_default=False,
-        ).model_configuration_ids[0],
+        default_model_configuration_id=_agent_provider(admin_user, mock_llm),
         tool_ids=[search_tool_id],
         document_set_ids=[document_set.id],
     )
@@ -206,7 +228,14 @@ def test_a_delegated_child_runs_with_its_agents_model_prompt_and_knowledge(
         conditions=RequestConditions(prompt_contains=[task]),
     )
     chat = ChatSessionManager.create(user_performing_action=basic_user)
-    _send(basic_user, chat.id, f"Ask the agent. {nonce}")
+    _send(
+        basic_user,
+        chat.id,
+        f"Ask the agent. {nonce}",
+        tool_options=ToolOptions(
+            internal_search_filters=BaseFilters(document_set=[selected.name])
+        ),
+    )
     _wait_until(lambda: _answered(chat.id, basic_user, "Done."), "Onyx answers")
 
     child_requests = mock_llm.requests_in(task)
@@ -218,13 +247,76 @@ def test_a_delegated_child_runs_with_its_agents_model_prompt_and_knowledge(
         for request in mock_llm.requests_in(nonce)
     )
     result = child_requests[-1].tool_result(search.id) or ""
-    # The agent's knowledge narrows search. It does not grant access.
+    # The agent's knowledge narrows search, not Onyx's filter. It does not
+    # grant access.
     assert [doc in result for doc in docs] == [True, False, False]
     (child,) = _agents(chat.id, basic_user)
     assert (child.persona_id, child.model) == (agent.id, AGENT_MODEL_NAME)
 
 
-@pytest.mark.parametrize("how", ["deleted", "access lost", "lost at start"])
+def test_a_delegated_agents_helper_continues_on_the_agents_model(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    basic_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    agent = _agent(
+        admin_user,
+        default_model_configuration_id=_agent_provider(admin_user, mock_llm),
+    )
+    nonce, task, chore = uuid4().hex, f"Plan. {uuid4().hex}", f"Do. {uuid4().hex}"
+    spawn, spawn_helper = _spawn(agent, task), _spawn(None, chore, "sub")
+    send = ToolCall(
+        id="send-sub",
+        name="send_message",
+        arguments={"target": "/root/helper/sub", "message": f"Again. {chore}"},
+    )
+    mock_llm.conversation(
+        nonce,
+        Reply(tool_calls=[spawn]),
+        Reply(text="Asked.", conditions=RequestConditions(has_results_for=[spawn.id])),
+        Reply(
+            text="Finished.", conditions=RequestConditions(prompt_contains=["Planned."])
+        ),
+        Reply(
+            tool_calls=[send], conditions=RequestConditions(prompt_contains=["Next"])
+        ),
+        Reply(text="Sent.", conditions=RequestConditions(has_results_for=[send.id])),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    mock_llm.conversation(
+        task,
+        Reply(tool_calls=[spawn_helper]),
+        Reply(
+            text="Waiting.",
+            conditions=RequestConditions(has_results_for=[spawn_helper.id]),
+        ),
+        Reply(text="Planned.", conditions=RequestConditions(prompt_contains=["Done."])),
+        Reply(text="Planned again.", required=False),
+        conditions=RequestConditions(prompt_contains=[task]),
+    )
+    mock_llm.conversation(
+        chore,
+        Reply(text="Done."),
+        Reply(text="Done again."),
+        conditions=RequestConditions(prompt_contains=[chore]),
+    )
+    chat = ChatSessionManager.create(user_performing_action=basic_user)
+    _send(basic_user, chat.id, f"Start. {nonce}")
+    _wait_until(lambda: _answered(chat.id, basic_user, "Finished."), "it finishes")
+    # A new turn restores the helper: it keeps the agent's model.
+    _send(basic_user, chat.id, f"Next. {nonce}")
+    mock_llm.wait_for_requests(
+        chore, 2, timeout=WAIT_TIMEOUT_S, failure_message="The helper did not resume"
+    )
+    assert [r.body["model"] for r in mock_llm.requests_in(chore)] == [
+        AGENT_MODEL_NAME
+    ] * 2
+
+
+@pytest.mark.parametrize(
+    "how", ["deleted", "access lost", "lost at start", "lost in the turn"]
+)
 def test_a_delegated_child_stops_once_the_user_cannot_use_its_agent(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
@@ -241,13 +333,35 @@ def test_a_delegated_child_stops_once_the_user_cannot_use_its_agent(
         arguments={"target": "/root/helper", "message": f"More work. {task}"},
     )
     at_start = how == "lost at start"
+    in_turn = how == "lost in the turn"
     replies = [
-        Reply(tool_calls=[spawn], pause_after_first_chunk=nonce if at_start else None),
-        Reply(
-            text="Started.", conditions=RequestConditions(has_results_for=[spawn.id])
-        ),
+        Reply(tool_calls=[spawn], pause_after_first_chunk=nonce if at_start else None)
     ]
-    if not at_start:
+    if in_turn:
+        # The child is loaded when the second message reaches it.
+        replies += [
+            Reply(
+                tool_calls=[follow_up],
+                conditions=RequestConditions(has_results_for=[spawn.id]),
+                pause_after_first_chunk=nonce,
+            ),
+            Reply(
+                text="Asked.",
+                conditions=RequestConditions(has_results_for=[follow_up.id]),
+            ),
+            Reply(
+                text="Gone.",
+                conditions=RequestConditions(prompt_contains=[UNAVAILABLE]),
+            ),
+        ]
+    else:
+        replies.append(
+            Reply(
+                text="Started.",
+                conditions=RequestConditions(has_results_for=[spawn.id]),
+            )
+        )
+    if not at_start and not in_turn:
         replies += [
             Reply(
                 text="Finished.",
@@ -269,9 +383,26 @@ def test_a_delegated_child_stops_once_the_user_cannot_use_its_agent(
     mock_llm.conversation(
         task,
         Reply(text="Result.", required=not at_start),
+        Reply(text="More result.", required=False),
         conditions=RequestConditions(prompt_contains=[task]),
     )
     chat = ChatSessionManager.create(user_performing_action=basic_user)
+
+    if in_turn:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            sent = pool.submit(_send, basic_user, chat.id, f"Start. {nonce}")
+            mock_llm.wait_for_requests(
+                nonce, 2, timeout=WAIT_TIMEOUT_S, failure_message="No second call"
+            )
+            mock_llm.wait_for_requests(
+                task, 1, timeout=WAIT_TIMEOUT_S, failure_message="No child call"
+            )
+            PersonaManager.edit(agent, admin_user, is_public=False)
+            mock_llm.release_gate(nonce)
+            sent.result()
+        _wait_until(lambda: _answered(chat.id, basic_user, "Gone."), "Onyx sees it")
+        assert len(mock_llm.requests_in(task)) == 1
+        return
 
     if at_start:
         # The turn listed the agent; the check runs again when the child starts.
@@ -284,7 +415,8 @@ def test_a_delegated_child_stops_once_the_user_cannot_use_its_agent(
             mock_llm.release_gate(nonce)
             sent.result()
         result = mock_llm.requests_in(nonce)[-1].tool_result(spawn.id) or ""
-        assert f"The agent {agent.name!r} {UNAVAILABLE}" in result
+        # The user may no longer see the agent's name.
+        assert UNAVAILABLE in result and agent.name not in result
         assert _agents(chat.id, basic_user) == []
         return
 
@@ -299,5 +431,5 @@ def test_a_delegated_child_stops_once_the_user_cannot_use_its_agent(
     _send(basic_user, chat.id, f"Again. {nonce}")
     _wait_until(lambda: _answered(chat.id, basic_user, "Gone."), "Onyx sees it")
     prompt = mock_llm.requests_in(nonce)[-1].prompt_text
-    assert f"The agent {agent.name!r} {UNAVAILABLE}" in prompt
+    assert UNAVAILABLE in prompt
     assert len(mock_llm.requests_in(task)) == 1

@@ -3,7 +3,11 @@ import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
 import type { ProjectFile } from "@/lib/projects/types";
 import type { IntegrationKind } from "@/lib/integrations/types";
-import type { AgentMention, RecordedAgentMention } from "@onyx-ai/shared/api";
+import type {
+  AgentMention,
+  ChatSubagent,
+  RecordedAgentMention,
+} from "@onyx-ai/shared/api";
 
 /** An integration of the agent the user picked with `/`. The server reads
  * only `integration_id`; `name` is the `/name` text in the message. */
@@ -123,28 +127,7 @@ export type RunStatus =
   | "error";
 
 /** A background agent that the chat's selected branch started. */
-export interface ChatSubagent {
-  id: string;
-  /** The agent tree path, such as `/root/researcher`. */
-  path: string;
-  /** Null before its first run starts. */
-  status: RunStatus | null;
-  stopped_by_user: boolean;
-  /** When its current or latest run started, as an ISO date. */
-  started_at: string | null;
-  /** Its current or latest run; another branch's run has another id. */
-  latest_run_id: number | null;
-  /** The live stream of its running response, while it runs. */
-  stream_id: number | null;
-  /** The tool that its running response last called. */
-  activity_tool: string | null;
-  /** The model of its current or latest run. */
-  model: string | null;
-  /** How long its latest run worked, once saved. */
-  duration_seconds: number | null;
-  /** The custom agent that it runs, when Onyx delegated to one. */
-  persona_id?: number | null;
-}
+export type { ChatSubagent };
 
 /** The chat's background agents, as `useChatSubagents` gives them. */
 export interface ChatSubagents {

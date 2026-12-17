@@ -64,10 +64,13 @@ document does not repeat it.
   type `agent:<persona id>`, the agents that turn on `allow_delegation` and
   that the user can use (`chat/delegation.py`). Only the root gets the
   `delegate` builder (`chat/execution.py:_delegate_builder`). It checks the
-  agent again on each start and restore, and builds the child's turn setup,
-  model and tools from that agent. A failed check raises
-  `DelegatedAgentUnavailableError`, whose message ends the queued or resumed
-  run, so Onyx receives it as the child's result.
+  agent again on each start, restore and inbox start, and builds the child's
+  turn setup, model and tools from that agent, on the root's sandbox turn.
+  The run store gates the child's tools too. The agent's own children use
+  its resources: `db/chat_subagents.py:delegated_owners` finds the owner of
+  a restored agent. A failed check raises `DelegatedAgentUnavailableError`,
+  whose message ends the queued or resumed run, so Onyx receives it as the
+  child's result.
   Later turns use the branch-scoped directory and run store to access children. Before a model
   call the runtime reads submitted messages and finished child results through
   `RunOwnership.receive_inputs`; chat reads both with one query and formats results with

@@ -42,7 +42,7 @@ import {
   SEARCH_TOOL_ID,
   OPEN_URL_TOOL_ID,
 } from "@/lib/tools/constants";
-import { Text } from "@opal/components";
+import { InputSwitch, Text } from "@opal/components";
 import { InputSwitchField } from "@opal/form";
 import { useDocumentSets } from "@/app/admin/documents/sets/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
@@ -1359,7 +1359,17 @@ export default function AgentEditorPage({
                           )}
                           disabled={values.description.trim() === ""}
                         >
-                          <InputSwitchField name="allow_delegation" />
+                          {/* Without a description, save turns it off. */}
+                          {values.description.trim() === "" ? (
+                            <InputSwitch
+                              id="allow_delegation"
+                              name="allow_delegation"
+                              checked={false}
+                              disabled
+                            />
+                          ) : (
+                            <InputSwitchField name="allow_delegation" />
+                          )}
                         </InputHorizontal>
                         <InputVertical
                           withLabel="reminders"

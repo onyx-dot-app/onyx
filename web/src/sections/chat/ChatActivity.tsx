@@ -286,7 +286,7 @@ export default function ChatActivity({
     loaded &&
     liveAgents.some(
       (agent) =>
-        agent.started_at !== null &&
+        typeof agent.started_at === "string" &&
         Date.parse(agent.started_at) > mountedAt - NEW_RUN_WINDOW_MS
     );
   const previousLiveCount = useRef<number | null>(null);

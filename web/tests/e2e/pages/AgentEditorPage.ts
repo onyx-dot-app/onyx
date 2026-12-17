@@ -85,6 +85,10 @@ export class AgentEditorPage {
     }
   }
 
+  async clearDescription(): Promise<void> {
+    await this.descriptionInput.fill("");
+  }
+
   async expectDefaultModelOptions(expected: {
     visible: Array<string | RegExp>;
     hidden?: Array<string | RegExp>;
