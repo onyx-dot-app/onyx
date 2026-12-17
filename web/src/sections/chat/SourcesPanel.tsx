@@ -106,7 +106,8 @@ const SourceRow = memo(function SourceRow({
 });
 
 interface SourcesSectionProps {
-  title: string | RichStr;
+  // Without it, the rows stand alone
+  title?: string | RichStr;
   children: ReactNode;
 }
 
@@ -114,11 +115,13 @@ function SourcesSection({ title, children }: SourcesSectionProps) {
   return (
     <Section gap={0.25} alignItems="stretch" height="auto">
       {/* A section title; it starts on the rows' icon edge. */}
-      <div className="px-2.5 pt-2">
-        <Text as="p" font="heading-section" color="text-03">
-          {title}
-        </Text>
-      </div>
+      {title !== undefined && (
+        <div className="px-2.5 pt-2">
+          <Text as="p" font="heading-section" color="text-03">
+            {title}
+          </Text>
+        </div>
+      )}
       {children}
     </Section>
   );
@@ -437,7 +440,14 @@ export const SourcesPanel = memo(function SourcesPanel({
         )}
         {shownOthers.length > 0 && (
           <SourcesSection
-            title={shownCited.length > 0 ? t("alsoFound") : t("found")}
+            // A panel with one group of documents needs no title
+            title={
+              shownCited.length > 0
+                ? t("alsoFound")
+                : attached.length > 0
+                  ? t("found")
+                  : undefined
+            }
           >
             {shownOthers.map(row)}
           </SourcesSection>
