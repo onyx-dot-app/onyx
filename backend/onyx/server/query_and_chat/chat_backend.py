@@ -191,6 +191,7 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
+from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -237,6 +238,8 @@ from onyx.server.query_and_chat.command_approvals import (
     decide_command_approval,
     saved_answer_or_conflict,
 )
+from onyx.server.query_and_chat.dev_examples import add_example_steps
+from onyx.server.query_and_chat.dev_examples import router as dev_router
 from onyx.server.query_and_chat.models import (
     ApprovalDecisionResponse,
     ChatApprovalDecisionRequest,
@@ -320,6 +323,8 @@ logger = setup_logger()
 MAX_CHAT_SESSION_PAGE_SIZE = 200
 
 router = APIRouter(prefix="/chat")
+if LOCAL_SEEDING:
+    router.include_router(dev_router)
 
 
 def _get_available_tokens_for_persona(
@@ -668,6 +673,15 @@ def get_chat_session(
     chat_message_details, replay_packet_lists = _session_messages_and_packets(
         db_session, session_id, user_id, page_message_ids
     )
+    if (
+        LOCAL_SEEDING
+        and session_id.version == 5
+        and user_id is not None
+        and not is_shared
+    ):
+        add_example_steps(
+            session_id, user_id, chat_message_details, replay_packet_lists
+        )
     # The client keeps the list from a latest-page load, and the shared view
     # from its full load; an older page does not need it. Read after the
     # replay, so the list holds every file that a replayed call published.

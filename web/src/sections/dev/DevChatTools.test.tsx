@@ -42,7 +42,7 @@ it("keeps a live single delta intact even after a restored prefix", () => {
 
 it("streams only the last answer without changing saved messages or earlier turns", () => {
   const chat = chatExamples(0, "member").chats.find(
-    (c) => c.description === "Long conversation"
+    (c) => c.description === "Project brief"
   )!;
   const messageTree = processRawChatHistory(chat.messages, chat.packets);
   const messages = getLatestMessageChain(messageTree);

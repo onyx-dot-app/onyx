@@ -1,5 +1,4 @@
 "use client";
-import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import {
   useCallback,
@@ -167,13 +166,11 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const activeProject = useActiveProject();
   const pendingSessions = usePendingSessions();
 
-  const fetchedSessions = useMemo(
+  const allFetchedSessions = useMemo(
     () => (data ? data.flatMap((page) => page.sessions) : []),
     [data]
   );
 
-  const allFetchedSessions =
-    useSeedRows(fetchedSessions, useSeeds().chats) ?? fetchedSessions;
   const hasMore = useMemo(() => {
     if (!data || data.length === 0) return false;
     const lastPage = data[data.length - 1];

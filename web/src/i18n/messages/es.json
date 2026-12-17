@@ -24,6 +24,9 @@
     "integrations": "integraciones",
     "plugins": "plugins",
     "all": "Crear todo",
+    "kept": "Chats editados conservados: {count}.",
+    "seedFailed": "No se pudieron actualizar los chats de prueba.",
+    "stored": "Los chats de prueba se guardan en la base de datos local hasta que los borres.",
     "reset": "Borrar ejemplos"
   },
   "mcpOAuth": {

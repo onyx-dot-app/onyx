@@ -24,6 +24,9 @@
     "integrations": "연동",
     "plugins": "플러그인",
     "all": "모두 추가",
+    "kept": "수정한 채팅 {count}개를 유지했습니다.",
+    "seedFailed": "데모 채팅을 업데이트할 수 없습니다.",
+    "stored": "데모 채팅은 지울 때까지 로컬 데이터베이스에 저장됩니다.",
     "reset": "모든 예시 삭제"
   },
   "mcpOAuth": {
