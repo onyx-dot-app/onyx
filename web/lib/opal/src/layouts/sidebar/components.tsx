@@ -995,6 +995,9 @@ interface SidebarSectionAction {
   /** Accessible name, also shown as the tooltip. */
   "aria-label": string;
   onClick: () => void;
+  /** `"hover"` while what the action opened, such as a modal, is open: the
+   * button then stays visible and shows its hover state. */
+  interaction?: "rest" | "hover";
   ref?: React.Ref<HTMLElement>;
 }
 
@@ -1027,7 +1030,10 @@ function SidebarSection({
       {header ? (
         <div className="opal-sidebar-section__header">{header}</div>
       ) : title ? (
-        <Hoverable.Root group="sidebar-section">
+        <Hoverable.Root
+          group="sidebar-section"
+          interaction={action?.interaction ?? "rest"}
+        >
           <Disabled disabled={disabled}>
             <div className="opal-sidebar-section__header">
               <div className="opal-sidebar-section__title">
