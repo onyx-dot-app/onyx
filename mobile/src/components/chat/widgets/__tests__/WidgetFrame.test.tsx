@@ -65,6 +65,11 @@ const card = (
   />
 );
 
+test("passes the native array shape for disabled data detectors", () => {
+  render(card());
+  expect(frame().props.dataDetectorTypes).toEqual(["none"]);
+});
+
 test("only the initial blank document can load and only authenticated messages size it", () => {
   render(card());
   const allow = frame().props.onShouldStartLoadWithRequest;

@@ -33,6 +33,8 @@ import { Text } from "@/components/ui/text";
 import { ShimmerText } from "@/components/chat/timeline/ShimmerText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
+// Android Fabric requires an array. The iOS wrapper checks its identity.
+const NO_DATA_DETECTORS: "none"[] = ["none"];
 const heights = new Map<string, number>();
 const TIMEOUT_MS = 5000;
 const systemTokens: Record<string, string> = {
@@ -306,7 +308,7 @@ function FrameDocument({
           setSupportMultipleWindows={false}
           javaScriptCanOpenWindowsAutomatically={false}
           allowsLinkPreview={false}
-          dataDetectorTypes="none"
+          dataDetectorTypes={NO_DATA_DETECTORS}
           allowsBackForwardNavigationGestures={false}
           allowFileAccess={false}
           allowFileAccessFromFileURLs={false}
