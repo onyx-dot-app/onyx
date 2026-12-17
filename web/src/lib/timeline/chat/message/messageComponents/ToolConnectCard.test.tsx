@@ -17,15 +17,23 @@ import type {
   ConnectTarget,
   ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
-import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
+import {
+  keepUnsavedChrome,
+  unsavedChrome,
+} from "@/lib/chat/browser/chromeChoice";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import ToolConnectCard, {
+  ToolBrowserSwitchCard,
+} from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   followChatStream: jest.fn(),
+  refreshChatSession: jest.fn(),
 }));
 jest.mock("@/lib/chat/sessionReadiness", () => ({
   fetchSettledChatSession: jest.fn(),
-  readChatSessionStatus: jest.fn(),
+  readChatSessionStatus: jest.fn().mockResolvedValue({ is_processing: false }),
   waitForChatResponseEnd: jest.fn(),
 }));
 
@@ -53,8 +61,10 @@ jest.mock("@/lib/fetcher", () => ({
 }));
 // One function, as SWR gives: a new one each render would rerun the read.
 // As in SWR, a call with no read gives the cached list, also after a failure.
-const mockMutate = async (_key: string, read?: () => Promise<unknown>) =>
-  read ? read() : mockIntegrations.current;
+const mockMutate = jest.fn(
+  async (_key: string, read?: () => Promise<unknown>) =>
+    read ? read() : mockIntegrations.current
+);
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   useSWRConfig: () => ({ mutate: mockMutate }),
@@ -102,7 +112,8 @@ const LINEAR: ConnectTarget = {
   scopes: [],
 };
 
-function renderCard(target: ConnectTarget = LINEAR) {
+function renderCard(target: ConnectTarget | "chrome" | "sandbox" = LINEAR) {
+  const browser = typeof target === "string";
   const request: ToolQuestionRequest = {
     type: "tool_question_request",
     question_request_id: "offer-1",
@@ -110,18 +121,20 @@ function renderCard(target: ConnectTarget = LINEAR) {
     agent_name: null,
     questions: [
       {
-        id: "connect",
-        header: "Connect",
-        question: `Connect ${target.name}?`,
+        id: browser ? "browser_switch" : "connect",
+        header: browser ? "Browser" : "Connect",
+        question: browser ? "Check the order." : `Connect ${target.name}?`,
         options: [
-          { label: "Connect", description: "" },
+          { label: browser ? "Switch" : "Connect", description: "" },
           { label: "Not now", description: "" },
         ],
         multi_select: false,
-        connect: target,
+        ...(browser ? { browser_switch: target } : { connect: target }),
       },
     ],
   };
+  if (browser)
+    return render(<ToolBrowserSwitchCard request={request} target={target} />);
   return render(<ToolConnectCard request={request} target={target} />);
 }
 
@@ -330,4 +343,72 @@ test("a failed status read offers a retry", async () => {
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
+});
+
+test.each([
+  ["chrome", "Switch and continue", "Switch", null],
+  ["sandbox", "Switch and continue", "Switch", "sandbox"],
+  ["chrome", "Not now", "Not now", "sandbox"],
+] as const)("%s offer sends %s once", async (target, name, label, saved) => {
+  const user = setupUser();
+  mockMutate.mockClear();
+  keepUnsavedChrome("session", "sandbox");
+  renderCard(target);
+  expect(
+    cardTitle(
+      target === "chrome"
+        ? "Onyx wants to use your Chrome"
+        : "Onyx wants to use the sandbox browser"
+    )
+  ).toBeVisible();
+  expect(screen.getByText("Check the order.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name }));
+  expect(sentAnswers()).toEqual([[label]]);
+  expect(
+    JSON.parse(fetchSpy.mock.calls[0][1].body).answers[0].question_id
+  ).toBe("browser_switch");
+  expect(unsavedChrome("session")).toBe(saved);
+  expect(
+    mockMutate.mock.calls.some(
+      ([key]) => key === SWR_KEYS.chatChromeBrowser("session")
+    )
+  ).toBe(label === "Switch");
+});
+
+test("a failed switch preserves the choice and allows a single retry", async () => {
+  const user = setupUser();
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  keepUnsavedChrome("session", "sandbox");
+  fetchSpy.mockResolvedValueOnce(
+    new Response(JSON.stringify({ detail: "Chrome disconnected" }), {
+      status: 400,
+    })
+  );
+  renderCard("chrome");
+  const button = screen.getByRole("button", { name: "Switch and continue" });
+  await user.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Chrome disconnected"
+  );
+  expect(unsavedChrome("session")).toBe("sandbox");
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  fetchSpy.mockReturnValueOnce(promise);
+  await user.click(button);
+  expect(button).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Not now" }));
+  resolve(new Response(JSON.stringify({ continuation: null })));
+  await waitFor(() => expect(unsavedChrome("session")).toBeNull());
+  expect(sentAnswers()).toEqual([["Switch"], ["Switch"]]);
+});
+
+test("an expired offer cannot discard a saved choice", async () => {
+  const user = setupUser();
+  keepUnsavedChrome("session", "sandbox");
+  fetchSpy.mockResolvedValueOnce(new Response("{}", { status: 409 }));
+  renderCard("chrome");
+  await user.click(screen.getByRole("button", { name: "Switch and continue" }));
+  expect(useToolRequestUi.getState().localAnswers.get("offer-1")?.kind).toBe(
+    "closed"
+  );
+  expect(unsavedChrome("session")).toBe("sandbox");
 });

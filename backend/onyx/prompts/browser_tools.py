@@ -9,32 +9,17 @@ BROWSER_STATUS_DESCRIPTION = (
     "access. It does not prove the user revoked access. If you know the URL "
     "and the user has not refused it, browser_open can request site access."
 )
-BROWSER_SWITCH_DESCRIPTION = """Ask the user to change the browser that the browser tools use: `chrome` is the user's own Chrome, signed in as the user; `sandbox` is a separate Chrome in this chat's VM. The user sees a card and chooses. The call does not wait for the answer.
-
-Usage:
-- Call it when the user asks to switch browsers or the other browser fits the task better. Examples: a page needs the user's own sign-in (chrome), or the work must stay out of the user's own Chrome (sandbox).
-- After the call, end your turn with one short sentence and wait. Call no other tool and do not retry the browser in this turn. If the user accepts, a new message tells you to continue, and the browser tools then use the new browser. Your tabs in the old browser stay there.
-- Never use it to get around a site that the user refused or an action that the user did not allow.
-- `reason` is a short reason. Skip details already on the card."""
+BROWSER_SWITCH_DESCRIPTION = """Offer to switch browsers when the user asks or the task needs another browser. Chrome uses the user's sign-ins. The sandbox keeps work separate. Tabs and sign-ins stay in the old browser.
+Never switch to bypass a refused site or action. After offering the card, end your turn. Acceptance starts a new turn."""
 BROWSER_SWITCH_TARGET_ARGUMENT = (
-    "The browser to switch to: `chrome` (the user's own Chrome) or `sandbox` "
-    "(the chat's VM browser). It must differ from the browser that "
-    "browser_status reports."
+    "Choose a browser other than the one browser_status reports."
 )
 BROWSER_SWITCH_REASON_ARGUMENT = (
-    "Explain why in 10 words or fewer. Do not repeat the browser name."
+    "Explain why in 10 words or fewer. Omit the browser name."
 )
 BROWSER_SWITCH_ASKED_MESSAGE = (
-    "The user sees a card that asks to switch the browser to {browser}. End "
-    "your turn now with one short sentence: do not call another tool and do "
-    "not retry the browser. If the user accepts, a new turn continues the task. "
-    "Dismissing the card keeps the current browser and starts no turn."
-)
-BROWSER_SWITCH_SAME_BROWSER_MESSAGE = (
-    "This chat already uses the {browser} browser. Continue with it."
-)
-BROWSER_SWITCH_NO_RUN_MESSAGE = (
-    "A call outside a chat turn cannot ask the user to switch the browser."
+    "Offered {browser}. End your turn now with one short sentence. Call no more "
+    "tools. If the user accepts, continue in the new browser on the next turn."
 )
 BROWSER_OPEN_DESCRIPTION = """Open a page in this chat's browser and make the tab your current tab. Reuses your current tab unless `new_tab` is true or there is none. Returns the tab.
 

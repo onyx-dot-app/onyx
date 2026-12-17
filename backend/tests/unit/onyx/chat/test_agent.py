@@ -90,7 +90,7 @@ from onyx.tools.models import CapabilityEntry, ToolContext
 from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
-from onyx.tools.tool_implementations.sandbox.browser_switch_tool import (
+from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserSwitchTool,
 )
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget

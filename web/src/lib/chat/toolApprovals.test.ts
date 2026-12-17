@@ -76,31 +76,6 @@ function question(questionRequestId: string, turnIndex = 1): Packet {
   };
 }
 
-function browserSwitchOffer(questionRequestId: string): Packet {
-  return {
-    placement: { turn_index: 1, tab_index: 0 },
-    obj: {
-      type: PacketType.TOOL_QUESTION_REQUEST,
-      agent_name: null,
-      question_request_id: questionRequestId,
-      tool_call_id: `call-${questionRequestId}`,
-      questions: [
-        {
-          id: "browser_switch",
-          header: "Browser",
-          question: "The page needs your signed-in session.",
-          options: [
-            { label: "Switch", description: "" },
-            { label: "Not now", description: "" },
-          ],
-          multi_select: false,
-          browser_switch: "chrome",
-        },
-      ],
-    },
-  };
-}
-
 function connectOffer(questionRequestId: string): Packet {
   return {
     placement: { turn_index: 1, tab_index: 0 },
@@ -336,33 +311,6 @@ describe("readWaitingToolRequests", () => {
         ]),
       })
     ).toEqual([]);
-  });
-
-  it("lists an open browser switch offer as an offer", () => {
-    const tree = new Map(
-      [
-        message(1, "user", [], null),
-        message(2, "assistant", [browserSwitchOffer("b")], 1, null),
-      ].map((item) => [item.nodeId, item])
-    );
-    expect(
-      readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((item) => [
-        item.id,
-        item.kind,
-      ])
-    ).toEqual([["b", "offer"]]);
-  });
-
-  it("retires a browser switch when the next turn starts", () => {
-    const tree = new Map(
-      [
-        message(1, "user", [], null),
-        message(2, "assistant", [browserSwitchOffer("b")], 1, 3),
-        message(3, "user", [], 2, 4),
-        message(4, "assistant", [], 3, null),
-      ].map((item) => [item.nodeId, item])
-    );
-    expect(readWaitingToolRequests(tree, NO_LOCAL_DECISIONS)).toEqual([]);
   });
 
   it("leaves out the requests that this client decided or answered", () => {

@@ -7,7 +7,7 @@ the card."""
 import threading
 from collections.abc import Generator
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -50,7 +50,6 @@ from onyx.db.models import (
 )
 from onyx.db.question_request import (
     create_question_request__no_commit,
-    offer_browser_switch__no_commit,
     resolve_question_requests__no_commit,
 )
 from onyx.db.skill import list_chat_skills
@@ -279,7 +278,7 @@ def _answer(
         ChatQuestionAnswersRequest(
             answers=[
                 ToolQuestionAnswer(
-                    question_id=CONNECT_QUESTION_ID, option_labels=[label]
+                    question_id=str(offer.questions[0]["id"]), option_labels=[label]
                 )
             ]
         ),
@@ -1022,74 +1021,11 @@ def test_picking_the_other_model_after_the_follow_up_starts_no_turn(
     assert not _starts_a_turn(db_session, session)
 
 
-@pytest.mark.parametrize("browser", list(BrowserTarget))
-@pytest.mark.parametrize("accept", [True, False])
-def test_browser_offer_changes_only_this_chat_on_accept(
-    db_session: Session,
-    chat: tuple[User, ChatSession],
-    browser: BrowserTarget,
-    accept: bool,
-) -> None:
-    user, session = chat
-    response = _answered(db_session, user, session, RunStatus.COMPLETE)
-    session.use_chrome = browser is BrowserTarget.SANDBOX
-    cards, _ = offer_browser_switch__no_commit(
-        db_session,
-        chat_session_id=session.id,
-        response_id=response.id,
-        tool_call_id="switch",
-        browser=browser,
-        reason="Continue on the requested site.",
-    )
-    db_session.commit()
-    [request_id] = cards
-    assert not _starts_a_turn(db_session, session)
-    assert not resolve_question_requests__no_commit(
-        db_session,
-        QuestionOutcome.ANSWERED,
-        chat_message_ids=[response.id],
-        answered_via=QuestionAnsweredVia.MESSAGE,
-        message="Switch",
-    )
-    decision = ChatQuestionAnswersRequest(
-        answers=[
-            ToolQuestionAnswer(
-                question_id="browser_switch",
-                option_labels=["Switch" if accept else "Not now"],
-            )
-        ]
-    )
-    with (
-        patch("onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages"),
-        patch(
-            "onyx.server.query_and_chat.chat_backend.load_browser_enabled",
-            return_value=True,
-        ),
-        patch(
-            "onyx.server.query_and_chat.chat_backend.connected_installations",
-            return_value=[object()],
-        ),
-        patch(
-            "onyx.server.query_and_chat.chat_backend.sandbox_tools_available",
-            return_value=True,
-        ),
-        patch(
-            "onyx.server.query_and_chat.chat_backend.browser_tools_available",
-            return_value=True,
-        ),
-        patch("onyx.server.query_and_chat.chat_backend.end_grant") as stop,
-    ):
-        for _ in range(2):
-            answer_questions(UUID(request_id), decision, _request(), user, db_session)
-        assert stop.call_count == int(accept and browser is BrowserTarget.SANDBOX)
-    db_session.refresh(session)
-    assert session.use_chrome is (accept == (browser is BrowserTarget.CHROME))
-    assert _starts_a_turn(db_session, session) is accept
-
-
 @pytest.mark.parametrize("family", [ToolFamily.CLAUDE, ToolFamily.OPENAI])
 @pytest.mark.parametrize("target", list(BrowserTarget))
+@pytest.mark.parametrize("accept", [True, False])
 def test_browser_switch_stream_replay_and_follow_up(
+    accept: bool,
     db_session: Session,
     chat: tuple[User, ChatSession],
     family: ToolFamily,
@@ -1116,14 +1052,23 @@ def test_browser_switch_stream_replay_and_follow_up(
         family=family,
     )
     with (
-        patch(
-            "onyx.chat.process_message.connected_installations", return_value=[object()]
+        patch.multiple(
+            "onyx.chat.process_message",
+            connected_installations=Mock(return_value=[object()]),
+            bind_chat=Mock(),
+            load_browser_enabled=Mock(return_value=True),
+            sandbox_tools_available=Mock(return_value=True),
+            browser_tools_available=Mock(return_value=True),
+            get_llm_for_persona=Mock(return_value=llm),
         ),
-        patch(
-            "onyx.server.query_and_chat.chat_backend.connected_installations",
-            return_value=[object()],
+        patch.multiple(
+            "onyx.server.query_and_chat.chat_backend",
+            connected_installations=Mock(return_value=[object()]),
+            load_browser_enabled=Mock(return_value=True),
+            sandbox_tools_available=Mock(return_value=True),
+            browser_tools_available=Mock(return_value=True),
         ),
-        patch("onyx.chat.process_message.bind_chat"),
+        patch("onyx.server.query_and_chat.chat_backend.end_grant") as stop,
         patch("onyx.chat.agent.CODE_MODE_ENABLED", True),
         patch.object(
             execution.SandboxBrowser, "call", return_value={"tabs": []}
@@ -1131,22 +1076,6 @@ def test_browser_switch_stream_replay_and_follow_up(
         patch.object(
             execution.ChromeBrowser, "call", return_value={"tabs": []}
         ) as chrome,
-        patch("onyx.chat.process_message.load_browser_enabled", return_value=True),
-        patch("onyx.chat.process_message.sandbox_tools_available", return_value=True),
-        patch("onyx.chat.process_message.browser_tools_available", return_value=True),
-        patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
-        patch(
-            "onyx.server.query_and_chat.chat_backend.load_browser_enabled",
-            return_value=True,
-        ),
-        patch(
-            "onyx.server.query_and_chat.chat_backend.sandbox_tools_available",
-            return_value=True,
-        ),
-        patch(
-            "onyx.server.query_and_chat.chat_backend.browser_tools_available",
-            return_value=True,
-        ),
     ):
         parts = send(session.id, user, llm, f"Use {target.value}")
         for packets in (parts, _replayed(db_session, user, session)):
@@ -1158,22 +1087,23 @@ def test_browser_switch_stream_replay_and_follow_up(
             assert len(offers) == 1
             assert offers[0].questions[0].browser_switch == target
         offer = _offer(db_session, session)
-        answer_questions(
-            offer.id,
-            ChatQuestionAnswersRequest(
-                answers=[
-                    ToolQuestionAnswer(
-                        question_id="browser_switch", option_labels=["Switch"]
-                    )
-                ]
-            ),
-            _request(),
-            user,
+        assert not _starts_a_turn(db_session, session)
+        assert not resolve_question_requests__no_commit(
             db_session,
+            QuestionOutcome.ANSWERED,
+            chat_message_ids=[offer.chat_message_id],
+            answered_via=QuestionAnsweredVia.MESSAGE,
+            message="Switch",
         )
+        for _ in range(2):
+            _answer(db_session, user, offer, "Switch" if accept else "Not now")
         assert chat_turn_work.wait_idle(timeout=60)
-    assert chrome.call_count == int(target is BrowserTarget.CHROME)
-    assert sandbox.call_count == int(target is BrowserTarget.SANDBOX)
-    assert len(llm.requests) == 4
-    assert "accepted the browser switch" in str(llm.requests[2]["prompt"])
+    db_session.refresh(session)
+    assert session.use_chrome is (accept == (target is BrowserTarget.CHROME))
+    assert stop.call_count == int(accept and target is BrowserTarget.SANDBOX)
+    assert chrome.call_count == int(accept and target is BrowserTarget.CHROME)
+    assert sandbox.call_count == int(accept and target is BrowserTarget.SANDBOX)
+    assert len(llm.requests) == (4 if accept else 2)
+    if accept:
+        assert "accepted the browser switch" in str(llm.requests[2]["prompt"])
     assert not _starts_a_turn(db_session, session)

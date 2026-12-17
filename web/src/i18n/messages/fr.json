@@ -14103,8 +14103,7 @@
       "sandboxTitle": "{requester} souhaite utiliser le navigateur isolé",
       "chromeDescription": "Utilise vos sessions uniquement sur les sites autorisés.",
       "sandboxDescription": "L’accès à Chrome prend fin. Vos onglets et sessions y restent.",
-      "switchButton": "Changer et continuer",
-      "notNow": "Pas maintenant"
+      "switchButton": "Changer et continuer"
     },
     "chromeBrowser": {
       "switch": {

@@ -13,10 +13,13 @@ packet of a `browser_open` call, so that name must stay.
 
 import abc
 import json
+from uuid import UUID
 
 from pydantic import JsonValue
 
-from onyx.agents.tools import ToolExecutionMode, ToolInvocation
+from onyx.agents.tools import ToolExecutionMode, ToolInvocation, ToolProgress
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.question_request import offer_browser_switch__no_commit
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.browser_tools import (
     BROWSER_ACT_DESCRIPTION,
@@ -28,6 +31,8 @@ from onyx.prompts.browser_tools import (
     BROWSER_SNAPSHOT_DESCRIPTION,
     BROWSER_SNAPSHOT_DESCRIPTION_CHROME,
     BROWSER_STATUS_DESCRIPTION,
+    BROWSER_SWITCH_ASKED_MESSAGE,
+    BROWSER_SWITCH_DESCRIPTION,
     BROWSER_WAIT_FOR_DESCRIPTION,
 )
 from onyx.server.features.sandbox.harness_base import (
@@ -42,12 +47,16 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
+    CodeModeResultKind,
+    CodeModeResultSpec,
+    CustomToolCallSummary,
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolCallException,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.connectors.models import OpenedConnectRequests
 from onyx.tools.tool_implementations.sandbox.errors import (
     sandbox_errors_as_tool_errors,
 )
@@ -61,6 +70,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     BrowserOpenArguments,
     BrowserSnapshotArguments,
     BrowserStatusArguments,
+    BrowserSwitchArguments,
     BrowserTarget,
     BrowserTimeoutArguments,
     BrowserWaitForArguments,
@@ -149,25 +159,94 @@ def _with_session_paths(
     return {**params, **update}
 
 
-class BrowserTool[ArgumentsT: BrowserArguments](Tool):
-    """What the browser tools share: one browser call per tool call, taken
-    in turns, since the calls of one step act on the same tabs. A read runs
-    again after a lost server (RUNS_AGAIN); a call that changes a tab does
-    not."""
-
+class _BrowserFunction[ArgumentsT: BrowserArguments](Tool):
     id = None
     rank = ToolRank.BROWSER
-    sequence_group = "sandbox_browser"
     # The Chrome switch and the extension's connection can change during a
     # chat, and with them the browser tools.
     code_mode_exposure = CodeModeExposure.DEFERRED
     code_mode_namespace = "browser"
     code_mode_namespace_description = "Open, read and use web pages in a browser."
+    ARGUMENTS: type[ArgumentsT]
+
+    def tool_definition(self) -> ToolDefinition:
+        return tool_definition_from_arguments(
+            self.name, self.description, self.ARGUMENTS, strict=True
+        )
+
+
+class BrowserSwitchTool(_BrowserFunction[BrowserSwitchArguments]):
+    """A card changes the next turn's browser only when the user accepts."""
+
+    root_agent_only = True
+    name = "browser_switch"
+    display_name = "Switch Browser"
+    description = BROWSER_SWITCH_DESCRIPTION
+    ARGUMENTS = BrowserSwitchArguments
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
+
+    def __init__(self, chat_session_id: UUID, active: BrowserTarget) -> None:
+        self.chat_session_id = chat_session_id
+        self.active = active
+
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
+        args = parse_tool_arguments(self.ARGUMENTS, invocation.arguments)
+        if args.browser == self.active:
+            return self._result(
+                {
+                    "error": f"This chat already uses the {args.browser} browser. Continue with it."
+                }
+            )
+        if invocation.run_id is None:
+            return self._result(
+                {"error": "Only a chat turn can ask to switch browsers."}
+            )
+        call_id = invocation.call_id
+        if invocation.in_program:
+            call_id = call_id.rpartition(":")[0]
+        with get_session_with_current_tenant() as db_session:
+            cards, superseded = offer_browser_switch__no_commit(
+                db_session,
+                chat_session_id=self.chat_session_id,
+                response_id=int(invocation.run_id),
+                tool_call_id=call_id,
+                browser=BrowserTarget(args.browser),
+                reason=args.reason,
+            )
+            db_session.commit()
+        opened = OpenedConnectRequests(
+            tool_call_id=call_id, requests=cards, superseded=superseded
+        )
+        invocation.update(ToolProgress(details=opened))
+        return self._result(
+            {
+                "status": "asked",
+                "browser": args.browser,
+                "message": BROWSER_SWITCH_ASKED_MESSAGE.format(browser=args.browser),
+            }
+        )
+
+    def _result(self, value: dict[str, JsonValue]) -> ToolResult:
+        return ToolResult(
+            content=json.dumps(value),
+            is_error="error" in value,
+            details=CustomToolCallSummary(
+                tool_name=self.name, response_type="json", tool_result=value
+            ),
+        )
+
+
+class BrowserTool[ArgumentsT: BrowserArguments](_BrowserFunction[ArgumentsT]):
+    """What the browser tools share: one browser call per tool call, taken
+    in turns, since the calls of one step act on the same tabs. A read runs
+    again after a lost server (RUNS_AGAIN); a call that changes a tab does
+    not."""
+
+    sequence_group = "sandbox_browser"
     NAME: str
     DESCRIPTION: str
     # The description for the user's Chrome, when it differs.
     CHROME_DESCRIPTION: str | None = None
-    ARGUMENTS: type[ArgumentsT]
     METHOD: str
     DISPLAY_NAME: str
     RUNS_AGAIN = False
@@ -206,11 +285,6 @@ class BrowserTool[ArgumentsT: BrowserArguments](Tool):
     @property
     def execution_mode(self) -> ToolExecutionMode:
         return ToolExecutionMode.SEQUENTIAL
-
-    def tool_definition(self) -> ToolDefinition:
-        return tool_definition_from_arguments(
-            self.name, self.description, self.ARGUMENTS, strict=True
-        )
 
     def _params(self, arguments: ArgumentsT) -> tuple[dict[str, JsonValue], int]:
         """The browser params of a call (the set arguments, in camelCase),

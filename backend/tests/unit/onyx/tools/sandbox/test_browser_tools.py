@@ -1,3 +1,4 @@
+import json
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ from pydantic import JsonValue
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import ToolResult
 from onyx.server.features.sandbox.harness_base import (
     HarnessSandbox,
     HarnessSandboxError,
@@ -15,7 +17,7 @@ from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )
-from onyx.tools.models import ToolCallException
+from onyx.tools.models import ToolCallException, ToolContext
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BROWSER_RESULT_MAX_CHARS,
     BROWSER_TOOLS,
@@ -24,6 +26,8 @@ from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserNavigateTool,
     BrowserOpenTool,
     BrowserSnapshotTool,
+    BrowserStatusTool,
+    BrowserSwitchTool,
     BrowserWaitForTool,
     SandboxBrowser,
     browser_tools_for,
@@ -204,3 +208,30 @@ def test_a_refused_call_and_bad_arguments_become_tool_errors() -> None:
             _invocation({"action": "upload", "paths": ["../escape.txt"]}), MagicMock()
         )
     sandbox.browser_call.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("browser", "reason", "error"),
+    [
+        ("sandbox", "Stay here", "already uses"),
+        ("chrome", "Login", "Only a chat turn"),
+        ("firefox", "Login", "Invalid tool arguments"),
+        ("chrome", "", "Invalid tool arguments"),
+    ],
+)
+def test_invalid_switch_opens_no_card(browser: str, reason: str, error: str) -> None:
+    tool = BrowserSwitchTool(uuid4(), BrowserTarget.SANDBOX)
+    result = tool.run(
+        _invocation({"browser": browser, "reason": reason}), ToolContext()
+    )
+    assert isinstance(result, ToolResult) and result.is_error
+    assert error in result.content
+
+
+@pytest.mark.parametrize("target", list(BrowserTarget))
+def test_status_names_the_active_browser(target: BrowserTarget) -> None:
+    turn, _ = _turn({"tabs": []})
+    backend = SandboxBrowser(turn)
+    backend.target = target
+    result = BrowserStatusTool(backend)._run(_invocation({}), ToolContext())
+    assert json.loads(result.content) == {"browser": target.value, "tabs": []}

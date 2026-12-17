@@ -14103,8 +14103,7 @@
       "sandboxTitle": "{requester} möchte den Sandbox-Browser verwenden",
       "chromeDescription": "Nutzt deine Anmeldungen nur auf genehmigten Websites.",
       "sandboxDescription": "Der Chrome-Zugriff endet. Tabs und Anmeldungen bleiben in Chrome.",
-      "switchButton": "Wechseln und fortfahren",
-      "notNow": "Nicht jetzt"
+      "switchButton": "Wechseln und fortfahren"
     },
     "chromeBrowser": {
       "switch": {

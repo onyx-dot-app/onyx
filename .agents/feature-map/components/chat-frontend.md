@@ -191,7 +191,7 @@
   the reason, and whose "Switch" answer makes the server change the chat's
   Chrome switch, after which the card rereads the chat's Chrome state and
   drops a saved choice for the other browser —
-  `lib/timeline/chat/message/messageComponents/ToolBrowserSwitchCard.tsx`;
+  `lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`;
   the server keeps one open connect card per app and the
   stream ends the one that a new offer supersedes, also when an earlier
   response holds it, since a question's resolution on any response of the

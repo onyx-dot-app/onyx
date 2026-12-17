@@ -858,13 +858,16 @@ def prepare_chat_turn(
                 and chat_session.user_id == user.id
             ):
                 end_grant(tenant_id, user.id, chat_session.id, notify=True)
-            if (
-                browser_target is None
-                and resumed_browser is not BrowserTarget.CHROME
-                and sandbox_tools
+            sandbox_browser = (
+                sandbox_tools
                 and not from_extension
                 and browser_tools_available(resumed=parked_response_id is not None)
                 and load_browser_enabled()
+            )
+            if (
+                browser_target is None
+                and resumed_browser is not BrowserTarget.CHROME
+                and sandbox_browser
             ):
                 browser_target = BrowserTarget.SANDBOX
             # The root agent can ask the user questions where approval
@@ -896,17 +899,8 @@ def prepare_chat_turn(
                 and not scheduled_run_chat
                 and new_msg_req.origin in (MessageOrigin.WEBAPP, MessageOrigin.UNSET)
                 and chrome_ok
-                and sandbox_tools
-                and (
-                    (browser_target is BrowserTarget.SANDBOX and bool(installations))
-                    or (
-                        browser_target is BrowserTarget.CHROME
-                        and browser_tools_available(
-                            resumed=parked_response_id is not None
-                        )
-                        and load_browser_enabled()
-                    )
-                )
+                and sandbox_browser
+                and (browser_target is BrowserTarget.CHROME or bool(installations))
             )
             # The connector directory functions show cards for a person to
             # act on: a signed-in user's interactive chat gets them, and so

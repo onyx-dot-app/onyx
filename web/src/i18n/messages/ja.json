@@ -14103,8 +14103,7 @@
       "sandboxTitle": "{requester} がサンドボックスブラウザの使用を求めています",
       "chromeDescription": "許可したサイトでのみログイン状態を利用します。",
       "sandboxDescription": "Chrome へのアクセスを終了します。タブとログイン状態は Chrome に残ります。",
-      "switchButton": "切り替えて続行",
-      "notNow": "今はしない"
+      "switchButton": "切り替えて続行"
     },
     "chromeBrowser": {
       "switch": {

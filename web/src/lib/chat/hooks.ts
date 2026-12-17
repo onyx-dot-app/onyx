@@ -536,7 +536,7 @@ export function useToolApprovalDecision(
  * that they continue. A request that no longer waits shows as closed. */
 export function useToolQuestionAnswers(
   questionRequestId: string
-): (answers: ToolQuestionAnswer[] | "decline") => Promise<void> {
+): (answers: ToolQuestionAnswer[] | "decline") => Promise<boolean> {
   const follow = useFollowUserInput();
   return useCallback(
     async (answers: ToolQuestionAnswer[] | "decline") => {
@@ -559,9 +559,10 @@ export function useToolQuestionAnswers(
         if (!isClosedRequestError(cause)) throw cause;
         recordAnswer(questionRequestId, { kind: "closed" });
         if (sessionId !== null) await follow.refused(sessionId);
-        return;
+        return false;
       }
       if (sessionId !== null) await follow.continued(sessionId, continuation);
+      return true;
     },
     [questionRequestId, follow]
   );

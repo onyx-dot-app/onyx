@@ -1291,10 +1291,6 @@ class BrowserSwitchArguments(BrowserArguments):
         description=BROWSER_SWITCH_REASON_ARGUMENT,
     )
 
-    @property
-    def target(self) -> BrowserTarget:
-        return BrowserTarget(self.browser)
-
 
 class BrowserOpenArguments(BrowserArguments):
     url: str | None = Field(
