@@ -1193,6 +1193,11 @@ class ChatTurnSetup(BaseModel):
     connector_tools: bool = False
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
+    # The turn that first answers a user message opens the message's trace
+    # (`trace_id`). Each later turn of the message's work continues it
+    # (`root_trace_id`), so the work shows as one trace.
+    trace_id: str | None
+    root_trace_id: str | None
     mentions: list[RecordedMention]
     user_identity: LLMUserIdentity
     responses: list[ReservedChatResponse]

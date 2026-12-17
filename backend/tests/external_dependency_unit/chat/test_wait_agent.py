@@ -1,7 +1,8 @@
 """The root reads its agents' results: with its wait tool (`wait_agent`, or
 `wait_agents` in the Claude tool shape) it answers them once, and without a
 wait it answers each result as its agent finishes. Each result says which
-agents the root started still run.
+agents the root started still run. The turns that answer one message record
+one trace.
 
 Each test runs real chat turns against Postgres with a scripted model. Child
 runs release through the run store, whose release event dispatches the root's
@@ -55,12 +56,18 @@ from onyx.llm.models import (
     ToolCall,
 )
 from onyx.server.query_and_chat import chat_backend
-from onyx.server.query_and_chat.models import SendMessageRequest
+from onyx.server.query_and_chat.models import (
+    AUTO_PLACE_AFTER_LATEST_MESSAGE,
+    SendMessageRequest,
+)
 from onyx.tools.constants import AGENT_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
 from onyx.tools.tool_implementations.subagents.shapes import AGENT_SHAPES
+from onyx.tracing.framework import set_trace_processors
+from onyx.tracing.framework.util import derive_trace_id
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import TEST_MODEL_NAMES, FakeModelClient
+from tests.unit.onyx.tracing.capture import CaptureProcessor
 
 WAIT_TIMEOUT_S = 30
 WAITING = "Waiting for the workers."
@@ -235,10 +242,18 @@ def _start(
         assert workers.started[name].wait(WAIT_TIMEOUT_S)
 
 
-def _send(chat: ChatSession, owner: User, message: str) -> None:
+def _send(
+    chat: ChatSession,
+    owner: User,
+    message: str,
+    parent_message_id: int | None = AUTO_PLACE_AFTER_LATEST_MESSAGE,
+) -> None:
     for _packet in handle_stream_message_objects(
         new_msg_req=SendMessageRequest(
-            message=message, chat_session_id=chat.id, accepts_follow_ups=True
+            message=message,
+            chat_session_id=chat.id,
+            parent_message_id=parent_message_id,
+            accepts_follow_ups=True,
         ),
         user=owner,
     ):
@@ -860,3 +875,62 @@ def test_an_agent_result_is_unread_until_a_step_reads_it_or_an_interrupt(
     _settled(db_session, chat.id, 2)
     db_session.expire_all()
     assert not has_unread_agent_result(db_session, chat.id, answer.id)
+
+
+def _questions(db_session: Session, chat_id: UUID) -> list[int]:
+    return list(
+        db_session.scalars(
+            select(ChatMessage.id)
+            .where(
+                ChatMessage.chat_session_id == chat_id,
+                ChatMessage.message_type == MessageType.USER,
+            )
+            .order_by(ChatMessage.id)
+        )
+    )
+
+
+@pytest.fixture
+def traces() -> Generator[CaptureProcessor, None, None]:
+    capture = CaptureProcessor()
+    set_trace_processors([capture])
+    yield capture
+    set_trace_processors([])
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_the_turns_of_one_message_record_one_trace(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    traces: CaptureProcessor,
+) -> None:
+    """Each message opens a trace that any pod derives from the message. The
+    follow-up for the message's agent and a regeneration of the message
+    continue that trace."""
+    workers = Workers(("alpha",), family=ToolFamily.CLAUDE)
+    _start(chat, owner, workers, monkeypatch)
+    _finish(db_session, chat, workers, "alpha")
+    _settled(db_session, chat.id, 2)
+    # The follow-up holds the chat until its turn work ends.
+    assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
+    [first_question] = _questions(db_session, chat.id)
+    _send(chat, owner, QUESTION, parent_message_id=first_question)
+    _settled(db_session, chat.id, 3)
+    _send(chat, owner, "A question")
+    _settled(db_session, chat.id, 4)
+    _, second_question = _questions(db_session, chat.id)
+
+    first_trace = derive_trace_id(chat.id, str(first_question))
+    opened, continued = [], []
+    for trace in traces.started_traces:
+        if trace.name != "chat":
+            continue
+        if trace.root_trace_id is None:
+            opened.append(trace.trace_id)
+        else:
+            continued.append(trace.root_trace_id)
+    assert opened == [first_trace, derive_trace_id(chat.id, str(second_question))]
+    # The follow-up, then the regeneration.
+    assert continued == [first_trace, first_trace]

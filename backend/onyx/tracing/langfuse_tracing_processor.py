@@ -168,10 +168,16 @@ class LangfuseTracingProcessor(TracingProcessor):
             trace_attributes = self._build_trace_attributes(trace.name, metadata)
 
             # Create a root span which implicitly creates a Langfuse trace.
-            # The span name becomes the trace name in Langfuse UI.
+            # The span name becomes the trace name in Langfuse UI. A trace
+            # that continues another joins its root's Langfuse trace.
             with self._propagated(trace_attributes):
                 langfuse_span = client.start_observation(
                     name=trace.name,
+                    trace_context={
+                        "trace_id": Langfuse.create_trace_id(
+                            seed=trace.root_trace_id or trace.trace_id
+                        )
+                    },
                 )
 
             with self._lock:

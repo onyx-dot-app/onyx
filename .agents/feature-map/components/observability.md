@@ -207,6 +207,12 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
    agent's spans start under the tool call that started the agent, which
    ends first, so each external processor keeps an ended span's handle until
    its trace ends (`_ended_spans` in Braintrust, `_trace_span_ids` in Langfuse).
+   The first turn that answers a user message opens the message's trace, with
+   an ID that each pod derives from the message
+   (`chat/process_message.py:prepare_chat_turn`). Each later turn of that work
+   (agent results, a resume, an agent host, a regeneration) opens a trace that
+   continues it (`Trace.root_trace_id`), and each external processor shows that
+   trace inside its root's trace.
 2. `tag-llm-flow` **Tag each new LLM, embedding, rerank, image or voice call
    with an `LLMFlow`.** Set `GenerationContext.flow` on `invoke` or `stream`,
    or use `tracing/llm_utils.py:llm_generation_span` or
@@ -338,7 +344,8 @@ and starts the Kubernetes collection in a thread. Each piece has 90 s.
   Add a builder to `tracing/dynamic_processor.py:build_delegates`, a row parser
   and a case in `env_tracing_configured` to `tracing/provider_config.py` (the
   admin page reads it to choose reconnect and delete), and the checks in
-  [[#external-processor-mask-and-drop-incognito]].
+  [[#external-processor-mask-and-drop-incognito]]. Show a trace that has a
+  `Trace.root_trace_id` inside its root's trace ([[#root-trace-required]]).
 - `add-audit-action` **Add an audit action.** Append to `backend/onyx/utils/audit.py:AuditAction`, map it to an
   OCSF class in `backend/ee/onyx/utils/audit.py:_OCSF_CLASS_BY_ACTION`, and document it in
   `audit_logs.mdx`. The EE module raises at import when an action has no class. Copy the

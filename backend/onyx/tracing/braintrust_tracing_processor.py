@@ -1,8 +1,9 @@
+import dataclasses
 import datetime
 from typing import Any, Dict, Optional
 
 import braintrust
-from braintrust import NOOP_SPAN
+from braintrust import NOOP_SPAN, SpanComponentsV4
 
 from onyx.llm.cost import compute_cost_cents
 from onyx.tracing.flows import IMAGE_FLOWS
@@ -57,6 +58,19 @@ def _maybe_timestamp_elapsed(
     ).total_seconds()
 
 
+def _root_span_slug(logger: braintrust.Logger, root_trace_id: str) -> str:
+    """The parent slug of a root trace's span, which another process may have
+    logged. A root trace's span and root span IDs are its trace ID."""
+    return dataclasses.replace(
+        SpanComponentsV4.from_str(logger.export()),
+        # The SDK reads the span IDs only from a slug with a row ID, which
+        # can be any value.
+        row_id=root_trace_id,
+        span_id=root_trace_id,
+        root_span_id=root_trace_id,
+    ).to_str()
+
+
 class BraintrustTracingProcessor(TracingProcessor):
     """
     `BraintrustTracingProcessor` is a `tracing.TracingProcessor` that logs traces to Braintrust.
@@ -96,6 +110,13 @@ class BraintrustTracingProcessor(TracingProcessor):
             self._spans[trace.trace_id] = current_context.start_span(
                 name=trace.name,
                 span_attributes={"type": "task", "name": trace.name},
+                metadata=metadata,
+            )
+        elif self._logger is not None and trace.root_trace_id is not None:
+            self._spans[trace.trace_id] = self._logger.start_span(
+                span_attributes={"type": "task", "name": trace.name},
+                span_id=trace.trace_id,
+                parent=_root_span_slug(self._logger, trace.root_trace_id),
                 metadata=metadata,
             )
         elif self._logger is not None:

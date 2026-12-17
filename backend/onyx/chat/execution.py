@@ -166,6 +166,7 @@ from onyx.tools.tool_implementations.widgets.widget_tools import (
     WidgetGuideTool,
 )
 from onyx.tracing.framework.create import ChatTraceMetadata, trace
+from onyx.tracing.framework.traces import Trace
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -352,6 +353,19 @@ def _name_new_chat_session(
         )
 
 
+def _chat_trace(setup: ChatTurnSetup) -> Trace:
+    return trace(
+        "chat",
+        trace_id=setup.trace_id,
+        root_trace_id=setup.root_trace_id,
+        group_id=str(setup.chat_session_id),
+        metadata=ChatTraceMetadata(
+            chat_session_id=str(setup.chat_session_id),
+            user_id=setup.user_identity.user_id,
+        ).model_dump(),
+    )
+
+
 class ChatTurnExecution:
     """Own chat response execution, Stop control, and delivery."""
 
@@ -441,14 +455,7 @@ class ChatTurnExecution:
                 self._stopped_models.add(packet.placement.model_index or 0)
 
     def run(self, *, startup_error: BaseException | None = None) -> None:
-        with trace(
-            "chat",
-            group_id=str(self.setup.chat_session_id),
-            metadata=ChatTraceMetadata(
-                chat_session_id=str(self.setup.chat_session_id),
-                user_id=self.setup.user_identity.user_id,
-            ).model_dump(),
-        ):
+        with _chat_trace(self.setup):
             try:
                 self.delivery.events.start()
             except Exception as error:
@@ -1147,14 +1154,7 @@ def host_agent_work(
     thread until the agents it started release their leases.
     """
     # The trace makes hosted model calls count toward usage records and limits.
-    with trace(
-        "chat",
-        group_id=str(setup.chat_session_id),
-        metadata=ChatTraceMetadata(
-            chat_session_id=str(setup.chat_session_id),
-            user_id=setup.user_identity.user_id,
-        ).model_dump(),
-    ):
+    with _chat_trace(setup):
         try:
             response = setup.responses[0]
             # The host restores only child agents, so no root ends the
