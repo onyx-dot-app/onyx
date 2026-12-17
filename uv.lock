@@ -1358,6 +1358,28 @@ wheels = [
 ]
 
 [[package]]
+name = "css-inline"
+version = "0.28.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/5b/71/aff2962dfaace8fa7560d72c64c547f64608f19fd0c625250a5e4127ef25/css_inline-0.28.0.tar.gz", hash = "sha256:2a314c51460c52e807947a44a7488e0ed2afac7cb1a1b7dfbf45c0639fe5ded5", size = 134683, upload-time = "2026-12-14T12:03:11.234Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/12/35/161d1f1524d3f05c169c39b4e23548dbf1c5f8e4470d58819c45cd1e61dc/css_inline-0.28.0-cp311-abi3-macosx_10_12_universal2.macosx_10_12_x86_64.macosx_11_0_arm64.whl", hash = "sha256:4b3e8dbcb5151a4f8303f461903989c6ea942effbbff89cbe08ff7cc7904c239", size = 3949887, upload-time = "2026-12-14T12:02:46.388Z" },
+    { url = "https://files.pythonhosted.org/packages/52/ba/f4d912ebdb9ff038d74128b024ab6fae7b396d5329f7f92170182af9583b/css_inline-0.28.0-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:a2f6eeb1fd2c64683654886fce715743fbf5b081731db71116d12a04c9dd1b7d", size = 2035686, upload-time = "2026-12-14T12:02:48.674Z" },
+    { url = "https://files.pythonhosted.org/packages/07/18/1ecebbf87e17aeb55e972d137f9e58a026dbb670ede7b5fdaab277c989be/css_inline-0.28.0-cp311-abi3-manylinux2010_i686.manylinux_2_12_i686.whl", hash = "sha256:a0e9ac5f543b0a8906978f739305b8405ef3fd5cdc727a77bddf824bdf7cd749", size = 2053885, upload-time = "2026-12-14T12:02:50.095Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/0f/add50570c38e0ac316a43a8e854d404e69af0afbf1ae33e6023a6f20b77e/css_inline-0.28.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:a7cd153903ec3aed1e9f338112303d8caaa56115bd949399bf264df7eb34cb0d", size = 2142882, upload-time = "2026-12-14T12:02:51.655Z" },
+    { url = "https://files.pythonhosted.org/packages/17/e2/9907b40c10c0d2a1d44496c6415765a83e4f7cba35f93b6d15f5ad6073a1/css_inline-0.28.0-cp311-abi3-manylinux_2_24_aarch64.whl", hash = "sha256:dbb86b42222e64701cda7d7655cf0134f03715915f826311db8534520794aaab", size = 2065971, upload-time = "2026-12-14T12:02:53.293Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/22/9c0efdb7e7233be15fcf346fa75c91d32fa0d5c390a28187c29e648cb6a4/css_inline-0.28.0-cp311-abi3-manylinux_2_24_armv7l.whl", hash = "sha256:19c65fc0848b56280c918e3cca0003627448379a2ef56fba95842e2579798aa0", size = 1928082, upload-time = "2026-12-14T12:02:54.933Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/ae/a03fc51c61f9cf6b1f5a3ff88324c716083133ed6dc64770d8ed54b4f651/css_inline-0.28.0-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:823c7d64e687db07f5f23b8524d48f9cdf42106d1090eab62ac495917e92dc1e", size = 2256354, upload-time = "2026-12-14T12:02:56.251Z" },
+    { url = "https://files.pythonhosted.org/packages/10/3d/05cac5b1b0834c586dc11e98174e3d66de969aa7a35c47e01fb970771cc6/css_inline-0.28.0-cp311-abi3-musllinux_1_2_armv7l.whl", hash = "sha256:4e9678cd9589f331bac9b9ecda17311d6885bf594361e98558d5411a4fe9ccbf", size = 2159529, upload-time = "2026-12-14T12:02:57.846Z" },
+    { url = "https://files.pythonhosted.org/packages/af/70/7a8771d0327833434768c74ae3ac9bf6fe26852227cc2ce202b969be3afd/css_inline-0.28.0-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:343daff29dc4bff3e0e1f18622e2d204cb0422971eafb11828749f1a24542da1", size = 2379562, upload-time = "2026-12-14T12:02:59.201Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/34/2f4afb74c2168000bb932af6fbbb0d8ed8a735b274bbd91ab81867c67481/css_inline-0.28.0-cp311-abi3-pyemscripten_2025_0_wasm32.whl", hash = "sha256:d83802f33f84572094308b1c51ab0eba23ff0f109725937a39c9c9ead03a4bdb", size = 597797, upload-time = "2026-12-14T12:03:00.336Z" },
+    { url = "https://files.pythonhosted.org/packages/05/06/a9c486b79738bc43e6b84be8a61fa7465ea12e17945acfe48acff77bbd11/css_inline-0.28.0-cp311-abi3-pyemscripten_2026_0_wasm32.whl", hash = "sha256:1bdfc81872429839cbbb80c6baf1e9723c9bd82cf08a46a3e506e542e207559d", size = 590130, upload-time = "2026-12-14T12:03:01.669Z" },
+    { url = "https://files.pythonhosted.org/packages/b0/d9/2e69d7bf96d262a8390438168f6f3dc570175edffa3dae538bbb92c63399/css_inline-0.28.0-cp311-abi3-win32.whl", hash = "sha256:2bc6bce9bc799915436eeec0e0084db2dcc55e7cf82a548d2d3947e576bb8441", size = 1775742, upload-time = "2026-12-14T12:03:02.896Z" },
+    { url = "https://files.pythonhosted.org/packages/21/fe/915f726dd7de4558d1a28bd4a33c5573dca7050f64c3f3bdeb1429639d56/css_inline-0.28.0-cp311-abi3-win_amd64.whl", hash = "sha256:023fc30059dca46483bf3a5dd5606ec197cb451ef468083f9bf9e857c7e2bbf8", size = 2116456, upload-time = "2026-12-14T12:03:04.065Z" },
+    { url = "https://files.pythonhosted.org/packages/88/f1/ae611b727ee0e86d68d8dec7d28488f88351e7677eea824231389d37c39f/css_inline-0.28.0-cp311-abi3-win_arm64.whl", hash = "sha256:0ca88baae1f8a772505cb921675fa7e13ff36cd01cfe3275664101265aa9e6dc", size = 2033654, upload-time = "2026-12-14T12:03:05.666Z" },
+]
+
+[[package]]
 name = "cycler"
 version = "0.12.1"
 source = { registry = "https://pypi.org/simple" }
@@ -4442,6 +4464,7 @@ backend = [
     { name = "chardet" },
     { name = "chonkie" },
     { name = "croniter" },
+    { name = "css-inline" },
     { name = "dask" },
     { name = "discord-py" },
     { name = "distributed" },
@@ -4462,6 +4485,7 @@ backend = [
     { name = "httpx-oauth" },
     { name = "httpx2" },
     { name = "hubspot-api-client" },
+    { name = "jinja2" },
     { name = "jira" },
     { name = "kubernetes" },
     { name = "langchain-core" },
@@ -4644,6 +4668,7 @@ backend = [
     { name = "chardet", specifier = "==5.2.0" },
     { name = "chonkie", specifier = "==1.0.10" },
     { name = "croniter", specifier = "==6.2.4" },
+    { name = "css-inline", specifier = "==0.28.0" },
     { name = "dask", specifier = "==2026.1.1" },
     { name = "discord-py", specifier = "==2.7.1" },
     { name = "distributed", specifier = "==2026.1.1" },
@@ -4664,6 +4689,7 @@ backend = [
     { name = "httpx-oauth", specifier = "==0.15.1" },
     { name = "httpx2", specifier = "==2.17.1" },
     { name = "hubspot-api-client", specifier = "==12.0.0" },
+    { name = "jinja2", specifier = "==3.1.6" },
     { name = "jira", specifier = "==3.10.5" },
     { name = "kubernetes", specifier = "==31.0.0" },
     { name = "langchain-core", specifier = "==1.3.3" },

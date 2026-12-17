@@ -33,6 +33,8 @@
 // PIPELINE:  read JSON  ->  name transform  ->  each format prints a file  ->  dist/
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import StyleDictionary from "style-dictionary";
 
 // Per-token accessors used by the formats below.
@@ -321,6 +323,159 @@ StyleDictionary.registerFormat({
   },
 });
 
+// FORMAT -> _tokens.py (backend email layout). Email clients read neither CSS
+// variables nor alpha colours, so each email role gets one flat hex per mode: a
+// colour with alpha is composited over the role it sits on. The backend has no
+// Node at runtime, so this file is committed; a pre-commit hook and a CI job
+// rebuild it and fail when it differs.
+// e.g.  heading = text-05 (#000000e5) over card (#ffffff)  ->  LIGHT["heading"] = "#1a1a1a"
+//
+// [role, light token, dark token, role it sits on]. A base comes before the
+// colours that sit on it.
+const EMAIL_ROLES = [
+  // The app's dark card is pure black, which email clients invert, so the
+  // email's dark page and card use stone-98 and background-tint-01.
+  ["page", "background-tint-01", "stone-98", null],
+  ["card", "background-tint-00", "background-tint-01", null],
+  ["chip", "background-tint-02", "background-tint-02", null],
+  ["border", "border-01", "border-01", null],
+  ["button", "theme-primary-05", "theme-primary-05", null],
+  ["link", "action-text-link-05", "action-text-link-05", null],
+  ["heading", "text-05", "text-05", "card"],
+  ["body", "text-04", "text-04", "card"],
+  ["muted", "text-03", "text-03", "card"],
+  ["button_text", "text-inverted-05", "text-inverted-05", "button"],
+];
+const EMAIL_PRESETS = [
+  "heading-headline",
+  "heading-section",
+  "main-content-body",
+  "main-ui-muted",
+  "main-ui-body",
+  "secondary-body",
+];
+// Gmail and Outlook never load the web font; these come before the generic
+// family so a client stops at a familiar sans-serif.
+const EMAIL_FALLBACK_FAMILIES = ["Helvetica", "Arial"];
+
+// #rrggbbaa over an opaque #rrggbb -> the opaque #rrggbb the eye sees.
+// e.g. over("#000000e5", "#ffffff") -> "#1a1a1a"
+function over(fg, bg) {
+  const hex = fg.replace("#", "").toLowerCase();
+  if (hex.length === 6) return `#${hex}`;
+  const alpha = parseInt(hex.slice(6, 8), 16) / 255;
+  const base = bg.replace("#", "");
+  let out = "#";
+  for (let i = 0; i < 6; i += 2) {
+    const front = parseInt(hex.slice(i, i + 2), 16);
+    const back = parseInt(base.slice(i, i + 2), 16);
+    const mixed = Math.round(alpha * front + (1 - alpha) * back);
+    out += mixed.toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+// '"Hanken Grotesk", -apple-system, …,\n sans-serif' ->
+// "'Hanken Grotesk', -apple-system, …, Helvetica, Arial, sans-serif". Single
+// quotes, because the stack ends up inside a double-quoted style attribute.
+function emailFontStack(stack) {
+  const families = String(stack)
+    .split(",")
+    .map((family) => family.trim().replace(/"/g, "'"));
+  const generic = families.at(-1) === "sans-serif" ? families.pop() : null;
+  return [
+    ...families,
+    ...EMAIL_FALLBACK_FAMILIES,
+    ...(generic ? [generic] : []),
+  ].join(", ");
+}
+
+StyleDictionary.registerFormat({
+  name: "py/email-tokens",
+  format: ({ dictionary }) => {
+    // Name -> token for one mode: primitives plus that mode's semantics.
+    const table = (mode) => {
+      const other = mode === "light" ? "dark" : "light";
+      const byName = {};
+      for (const t of dictionary.allTokens) {
+        if (t.path[0] !== other && t.path[0] !== "text") byName[leaf(t)] = t;
+      }
+      return byName;
+    };
+    const tables = { light: table("light"), dark: table("dark") };
+    const palette = {};
+    for (const [mode, column] of [
+      ["light", 1],
+      ["dark", 2],
+    ]) {
+      const byName = tables[mode];
+      palette[mode] = {};
+      for (const row of EMAIL_ROLES) {
+        const token = byName[row[column]];
+        if (!token)
+          throw new Error(`email role ${row[0]}: no token ${row[column]}`);
+        const base = row[3];
+        const hex = String(resolved(token));
+        palette[mode][row[0]] = over(hex, base ? palette[mode][base] : hex);
+      }
+    }
+    const presets = {};
+    for (const t of dictionary.allTokens) {
+      if (t.path[0] === "text" && EMAIL_PRESETS.includes(t.path[1])) {
+        (presets[t.path[1]] ??= {})[t.path[2]] = resolved(t);
+      }
+    }
+    const fontInterface = tables.light["font-interface"];
+    const dict = (values) =>
+      "{\n" +
+      Object.entries(values)
+        .map(([key, value]) => `    "${key}": "${value}",\n`)
+        .join("") +
+      "}\n";
+    const text =
+      "{\n" +
+      EMAIL_PRESETS.map((name) => {
+        const p = presets[name];
+        if (!p) throw new Error(`email preset ${name} is missing`);
+        return (
+          `    "${name}": TextPreset(size=${toPx(p.fontSize)}, ` +
+          `line=${toPx(p.lineHeight)}, weight=${Number(p.fontWeight)}, ` +
+          `spacing=${toPx(p.letterSpacing)}),\n`
+        );
+      }).join("") +
+      "}\n";
+    return (
+      "# Generated by web/lib/shared/style-dictionary.config.mjs (py/email-tokens).\n" +
+      "# Do not edit; run bun run --cwd web/lib/shared build:tokens.\n" +
+      "from typing import NamedTuple\n\n\n" +
+      "class TextPreset(NamedTuple):\n" +
+      "    size: int\n" +
+      "    line: int\n" +
+      "    weight: int\n" +
+      "    spacing: float\n\n\n" +
+      `LIGHT = ${dict(palette.light)}\n` +
+      `DARK = ${dict(palette.dark)}\n` +
+      `TEXT = ${text}\n` +
+      `FONT = "${emailFontStack(resolved(fontInterface))}"\n`
+    );
+  },
+});
+
+// The backend's email layout reads _tokens.py. A checkout without backend/ (the
+// web image, the Opal release) builds the other outputs only.
+const backendDir = new URL("../../../backend/", import.meta.url);
+const emailPlatform = existsSync(fileURLToPath(backendDir))
+  ? {
+      email: {
+        transforms: ["name/opal-literal"],
+        buildPath: fileURLToPath(
+          new URL("onyx/server/features/email_layout/", backendDir)
+        ),
+        files: [{ destination: "_tokens.py", format: "py/email-tokens" }],
+      },
+    }
+  : {};
+
 // Wire it together: load all token JSON, run the name transform on every token,
 // then run each format to write its file. One platform is enough — the formats,
 // not transforms, decide each file's shape.
@@ -346,6 +501,7 @@ const sd = new StyleDictionary({
         { destination: "native.d.ts", format: "dts/native-vars" },
       ],
     },
+    ...emailPlatform,
   },
 });
 

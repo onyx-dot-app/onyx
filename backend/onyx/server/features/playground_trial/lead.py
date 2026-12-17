@@ -135,6 +135,6 @@ def send_sales_lead(lead: SalesLead) -> None:
         subject,
         html,
         text,
-        inline_png=("logo.png", OnyxRuntime.get_emailable_logo().data),
+        inline_images=[("logo.png", OnyxRuntime.get_emailable_logo().data)],
         reply_to=lead.user_email,
     )

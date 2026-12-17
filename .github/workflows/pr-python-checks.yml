@@ -32,6 +32,7 @@ jobs:
     outputs:
       python: ${{ steps.filter.outputs.python || 'true' }}
       api_types: ${{ steps.filter.outputs.api_types || 'true' }}
+      email_tokens: ${{ steps.filter.outputs.email_tokens || 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -54,6 +55,12 @@ jobs:
               - 'uv.lock'
               - 'web/lib/shared/src/api/**'
               - 'web/tools/openapi-types/**'
+              - 'web/bun.lock'
+              - '.github/workflows/pr-python-checks.yml'
+            email_tokens:
+              - 'web/lib/shared/tokens/**'
+              - 'web/lib/shared/style-dictionary.config.mjs'
+              - 'backend/onyx/server/features/email_layout/_tokens.py'
               - 'web/bun.lock'
               - '.github/workflows/pr-python-checks.yml'
 
@@ -126,6 +133,31 @@ jobs:
         run: bun install --frozen-lockfile --filter ./tools/openapi-types
       - name: Check the generated API types
         run: web/tools/openapi-types/generate.sh --check
+
+  # backend/onyx/server/features/email_layout/_tokens.py is generated from the
+  # design tokens in web/lib/shared and committed, because the backend image has
+  # no Node. This job fails when a token change leaves the file stale.
+  email-tokens-check:
+    needs: changes
+    if: needs.changes.outputs.email_tokens == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning]
+        with:
+          bun-version: "1.3.14"
+      - name: Install web dependencies
+        working-directory: ./web
+        run: bun install --frozen-lockfile --filter ./lib/shared
+      - name: Check the generated email tokens
+        run: |
+          bun run --cwd web/lib/shared build:tokens
+          git diff --exit-code -- backend/onyx/server/features/email_layout/_tokens.py
 
   # Keeps the pull request in the merge queue while RunsOn reruns mypy-check
   # after an EC2 Spot interruption. The gate fails when mypy-check fails for any

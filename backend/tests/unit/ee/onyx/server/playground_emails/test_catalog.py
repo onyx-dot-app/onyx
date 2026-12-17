@@ -1,26 +1,32 @@
-"""The playground's sign-up emails: each one links to the sign-in page and
-ends with the playground footer."""
+"""The playground's sign-up emails: each one links to the sign-in page, says
+why it was sent, and ends by saying the person can ignore it, since the
+address may not be theirs."""
 
 import pytest
 
 from ee.onyx.server.playground_emails.catalog import (
+    ACCOUNT_REASON,
     READY,
     SIGN_IN_PATH,
     SIGNUP_FULL,
     SIGNUPS_OPEN,
 )
+from onyx.server.features.email_layout.branding import ONYX_BRANDING
 from onyx.server.features.lifecycle_emails.models import EmailDefinition
 
-FOOTER = "If you did not sign up for the Onyx Playground, you can ignore this email."
+NOT_YOU = "If you did not sign up for the Onyx Playground, you can ignore this email."
 
 
 @pytest.mark.parametrize(
     "email", [READY, SIGNUP_FULL, SIGNUPS_OPEN], ids=lambda email: email.key
 )
-def test_links_to_sign_in_and_ends_with_the_footer(email: EmailDefinition) -> None:
-    rendered = email.render()
+def test_links_to_sign_in_and_ends_with_the_not_you_line(
+    email: EmailDefinition,
+) -> None:
+    rendered = email.render({}, ONYX_BRANDING, "ada@example.com")
 
+    assert email.reason == ACCOUNT_REASON and email.preheader
     assert SIGN_IN_PATH in rendered.text
     assert SIGN_IN_PATH in rendered.html
-    assert rendered.text.rstrip().endswith(FOOTER)
-    assert f"<p>{FOOTER}</p>" in rendered.html
+    assert rendered.text.split("\n\n")[-2] == NOT_YOU
+    assert f">{NOT_YOU}</p>" in rendered.html
