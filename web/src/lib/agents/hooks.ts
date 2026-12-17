@@ -2,7 +2,7 @@
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
-import { useSearchParams } from "@opal/navigation";
+import { usePathname, useSearchParams } from "@opal/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -323,7 +323,9 @@ export function usePinChatAgent() {
  */
 export function useActiveAgent(): MinimalAgent | undefined {
   const { agents } = useAgents();
-  const examples = useSeeds().agents;
+  const path = usePathname();
+  const seeds = useSeeds();
+  const examples = path === "/app" ? seeds.agents : undefined;
   const { pinnedAgents } = usePinnedAgents();
   const settings = useSettings();
   const searchParams = useSearchParams();

@@ -494,15 +494,19 @@ export function useOwnsPrivateIntegration(
   return !!integration?.private_to_you && canCreate;
 }
 
-export function useMemberIntegrations(enabled = true) {
+export function useMemberIntegrations(
+  enabled = true,
+  { includeExamples = false } = {}
+) {
   const result = useSWR<MemberIntegration[], Error>(
     enabled ? SWR_KEYS.integrations : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-  const seeds = useSeeds().integrations;
-  const data = useSeedRows(seeds && enabled ? result.data : undefined, seeds);
-  return seeds && enabled ? { ...result, data } : result;
+  const examples = useSeeds().integrations;
+  const seeds = enabled && includeExamples ? examples : undefined;
+  const data = useSeedRows(seeds ? result.data : undefined, seeds);
+  return seeds ? { ...result, data } : result;
 }
 
 /** A tool call's integration: the one the call names, else the tool list's.

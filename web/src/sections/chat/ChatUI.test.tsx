@@ -922,6 +922,7 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
     for (const flag of [
       "isTTSPlaying",
       "isManualTTSPlaying",
+      "isManualTTSLoading",
       "isTTSLoading",
       "isAwaitingAutoPlaybackStart",
     ] as const) {

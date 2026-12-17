@@ -106,6 +106,9 @@ it.each(["skill", "plugin"])(
     expect(new Set(rows.map((item) => item.installation_policy))).toEqual(
       new Set([null, "AVAILABLE", "DEFAULT", "NOT_AVAILABLE", "REQUIRED"])
     );
+    expect(
+      rows.find((item) => item.installation_policy === "DEFAULT")
+    ).toMatchObject({ enabled: true, can_toggle: false });
     expect(rows.some((item) => item.pending_version_number)).toBe(true);
     expect(rows.some((item) => item.denied_review)).toBe(true);
     expect(rows.some((item) => item.published_version_number)).toBe(true);

@@ -769,7 +769,7 @@ export const skills: SkillEditableDetail[] = library.map(
         : null,
       is_valid: true,
       is_personal: personal,
-      enabled: required || personal,
+      enabled: required || personal || policy === "DEFAULT",
       can_toggle: false,
       installation_policy: policy,
       default_installation_policy: pending ? "AVAILABLE" : null,
@@ -826,7 +826,7 @@ export const skills: SkillEditableDetail[] = library.map(
         kind === "plugin"
           ? {
               manifest: {
-                name,
+                name: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
                 description,
                 version: "1.2.0",
                 author: { name: "Studio", email: null, url: null },

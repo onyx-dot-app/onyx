@@ -72,7 +72,7 @@ export default function ProjectContextPanel({
     [setPresentingDocument]
   );
   const {
-    currentProjectDetails,
+    currentProjectDetails: details,
     currentProjectId,
     unlinkFileFromProject,
     linkFileToProject,
@@ -82,6 +82,8 @@ export default function ProjectContextPanel({
     projects,
     renameProject,
   } = useProjectsContext();
+  const currentProjectDetails =
+    details?.project.id === currentProjectId ? details : null;
   const example = isFixtureId(currentProjectId);
   const handleUploadFiles = useCallback(
     async (files: File[]) => {
@@ -124,7 +126,7 @@ export default function ProjectContextPanel({
   const currentProject = projects.find((p) => p.id === currentProjectId);
   const projectName =
     currentProject?.name ||
-    currentProjectDetails?.project?.name ||
+    currentProjectDetails?.project.name ||
     t("projects.contextPanel.loadingProject.label");
 
   if (!currentProjectId) return null; // no selection yet
@@ -144,7 +146,7 @@ export default function ProjectContextPanel({
           description={t("projects.contextPanel.filesModal.description")}
           recentFiles={[...allCurrentProjectFiles]}
           onView={handleOnView}
-          handleUploadChange={handleUploadChange}
+          handleUploadChange={example ? undefined : handleUploadChange}
           onDelete={
             example
               ? undefined

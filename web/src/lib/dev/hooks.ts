@@ -1,6 +1,6 @@
 import { agents, integrations, automations, skills } from "./catalogExamples";
 import { chatExamples } from "./chatExamples";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Agent } from "@/lib/agents/types";
 import type { ChatSession } from "@/app/app/types";
 import type { Project } from "@/lib/projects/types";
@@ -33,21 +33,59 @@ export function useSeeds() {
   return useContext(SeedContext);
 }
 
+function useAutomationExamples(enabled: boolean, now: number) {
+  const [rows, setRows] = useState(() => automations(now));
+  useEffect(() => {
+    if (!enabled) return;
+    const next = Math.min(
+      ...rows.map((row) =>
+        row.next_run_at ? Date.parse(row.next_run_at) : Infinity
+      )
+    );
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(
+      () => {
+        const current = Date.now();
+        const upcoming = new Map(
+          automations(current).map(({ id, next_run_at, next_runs }) => [
+            id,
+            { next_run_at, next_runs },
+          ])
+        );
+        setRows(
+          rows.map((row) =>
+            row.next_run_at && Date.parse(row.next_run_at) <= current
+              ? { ...row, ...upcoming.get(row.id) }
+              : row
+          )
+        );
+      },
+      Math.max(0, next - Date.now())
+    );
+    return () => window.clearTimeout(timer);
+  }, [enabled, rows]);
+  return rows;
+}
+
 export function useExamples(id: string | undefined) {
   const [enabled, setEnabled] = useState<Collection[]>([]);
   const [now] = useState(Date.now);
-  const data = useMemo(() => {
+  const tasks = useAutomationExamples(enabled.includes("automations"), now);
+  const catalog = useMemo(() => {
     const { sessions, projects } = chatExamples(now, id ?? "");
     return {
       chats: sessions,
       projects,
       agents,
-      automations: automations(now),
       skills: skills.filter((s) => s.kind === "skill"),
       plugins: skills.filter((s) => s.kind === "plugin"),
       integrations,
     };
   }, [id, now]);
+  const data = useMemo(
+    () => ({ ...catalog, automations: tasks }),
+    [catalog, tasks]
+  );
   const rows = useMemo(
     () => Object.fromEntries(enabled.map((key) => [key, data[key]])),
     [enabled, data]

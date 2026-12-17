@@ -1,8 +1,10 @@
+import { SeedContext } from "@/lib/dev/hooks";
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import {
   useAgentChatIntegrations,
+  useMemberIntegrations,
   useToolIntegration,
 } from "@/lib/integrations/hooks";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
@@ -158,4 +160,20 @@ test("a tool call's integration comes from the call, then the tool list", async 
     integrationId: null,
     integration: null,
   });
+});
+
+test("integration examples do not mask account errors in connection dialogs", async () => {
+  mockFetch({ "/api/integrations": new Response(null, { status: 403 }) });
+  const { result } = renderHook(() => useMemberIntegrations(), {
+    wrapper: ({ children }) =>
+      wrapper({
+        children: (
+          <SeedContext.Provider value={{ integrations: [reports] }}>
+            {children}
+          </SeedContext.Provider>
+        ),
+      }),
+  });
+  await waitFor(() => expect(result.current.error).toBeDefined());
+  expect(result.current.data).toBeUndefined();
 });

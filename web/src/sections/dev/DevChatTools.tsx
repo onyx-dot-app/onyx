@@ -94,6 +94,7 @@ export function DevChatTools({
   const send = useContext(WidgetSendContext);
   const source = useStoreChatViewSource();
   const {
+    isManualTTSLoading,
     isManualTTSPlaying,
     isTTSLoading,
     isTTSPlaying,
@@ -109,6 +110,7 @@ export function DevChatTools({
   const idle =
     source.chatState === "input" &&
     !draining &&
+    !isManualTTSLoading &&
     !isManualTTSPlaying &&
     !isTTSLoading &&
     !isTTSPlaying &&

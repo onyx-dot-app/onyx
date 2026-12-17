@@ -94,22 +94,51 @@ it("loads Configuration for the member's private MCP server without accepting wr
   expect(fixtureResponse(url, "PUT").status).toBe(409);
 });
 
-it("downloads a bundle containing the files shown in the plugin tab", async () => {
-  const { ZipReader, Uint8ArrayReader } = await import("@zip.js/zip.js");
-  const plugin = skills.find((item) => item.name === "Research desk")!;
-  const url = SWR_KEYS.pluginVersion(plugin.id, plugin.current_version_id!);
-  const { files } = await fixtureResponse(url, "GET").json();
-  const response = fixtureResponse(url + "/bundle", "GET");
-  expect(response.headers.get("Content-Type")).toBe("application/zip");
-  const archive = new ZipReader(
-    new Uint8ArrayReader(new Uint8Array(await response.arrayBuffer()))
-  );
-  const entries = await archive.getEntries();
+it.each(skills.filter((item) => item.plugin))(
+  "downloads a valid manifest and the listed files for $name",
+  async (plugin) => {
+    const { ZipReader, Uint8ArrayReader, TextWriter } =
+      await import("@zip.js/zip.js");
+    const url = SWR_KEYS.pluginVersion(plugin.id, plugin.current_version_id!);
+    const { files } = await fixtureResponse(url, "GET").json();
+    const response = fixtureResponse(url + "/bundle", "GET");
+    expect(response.headers.get("Content-Type")).toBe("application/zip");
+    const archive = new ZipReader(
+      new Uint8ArrayReader(new Uint8Array(await response.arrayBuffer()))
+    );
+    const entries = await archive.getEntries();
+    expect(
+      entries.map((entry) => ({
+        path: entry.filename,
+        size: entry.uncompressedSize,
+      }))
+    ).toEqual(files);
+    const manifest = entries.find(
+      (entry) => entry.filename === ".claude-plugin/plugin.json"
+    );
+    if (!manifest || manifest.directory) throw new Error("Missing manifest");
+    const text = await manifest.getData(new TextWriter());
+    await archive.close();
+    const { name } = JSON.parse(text);
+    expect(name).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    expect(name).toBe(plugin.name.toLowerCase().replaceAll(" ", "-"));
+  }
+);
+
+it("omits comparison text when the requested version is already published", async () => {
+  const plugin = skills.find((item) => item.name === "Engineering toolkit")!;
+  const version = plugin.current_version_id!;
+  expect(plugin.published_version_number).toBe(plugin.current_version_number);
+  const file = await fixtureResponse(
+    SWR_KEYS.pluginVersionFile(plugin.id, version, "README.md"),
+    "GET"
+  ).json();
+  expect(file.text).toContain(plugin.name);
+  expect(file.published_text).toBeNull();
   expect(
-    entries.map((entry) => ({
-      path: entry.filename,
-      size: entry.uncompressedSize,
-    }))
-  ).toEqual(files);
-  await archive.close();
+    await fixtureResponse(
+      SWR_KEYS.pluginVersionChanges(plugin.id, version),
+      "GET"
+    ).json()
+  ).toEqual([]);
 });

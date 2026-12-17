@@ -597,7 +597,9 @@ const ChatButton = memo(
       </Dropdown.Trigger>
     );
 
-    const rightMenu = (
+    const rightMenu = example ? (
+      restingMarker
+    ) : (
       <>
         <div
           role="presentation"
@@ -673,7 +675,7 @@ const ChatButton = memo(
           group="ChatButton"
           data-testid="ChatButton"
           onContextMenu={example ? undefined : handleContextMenu}
-          onDoubleClick={handleDoubleClick}
+          onDoubleClick={example ? undefined : handleDoubleClick}
           onPointerEnter={() => {
             if (active || renaming) return;
             prefetchTimer.current = window.setTimeout(
@@ -697,9 +699,7 @@ const ChatButton = memo(
             interaction={renaming || dragPreview ? "hover" : undefined}
             loading={runStatus === "working" || regeneratingTitle}
             // While renaming, no menu: the title keeps its room on hover.
-            rightChildren={
-              renaming || example ? undefined : (jumpHint ?? rightMenu)
-            }
+            rightChildren={renaming ? undefined : (jumpHint ?? rightMenu)}
             rightChildrenAtRest={
               (jumpHint && jumpShortcut?.width) ||
               (!renaming &&

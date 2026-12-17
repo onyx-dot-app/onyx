@@ -1,7 +1,7 @@
 import { act, deferred, renderHook } from "@tests/setup/test-utils";
 import { SeedContext } from "@/lib/dev/hooks";
 import { agents as examples } from "@/lib/dev/catalogExamples";
-import { useAgents, usePinnedAgents } from "@/lib/agents/hooks";
+import { useActiveAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
 import { pinAgents } from "@/lib/agents/svc";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
@@ -190,4 +190,31 @@ it("limits example agents to preview lists and never saves example pins", async 
     await result.current.pins.togglePinnedAgent(examples[0]!, true);
   });
   expect(pinAgents).not.toHaveBeenCalled();
+});
+
+let mockAgentPath = "/app";
+jest.mock("@opal/navigation", () => ({
+  ...jest.requireActual("@opal/navigation"),
+  useSearchParams: () =>
+    new URLSearchParams({ agentId: String(examples[1]!.id) }),
+  usePathname: () => mockAgentPath,
+}));
+jest.mock("@/lib/settings/hooks", () => ({ useSettings: () => ({}) }));
+jest.mock("@/hooks/useChatSessions", () => () => ({
+  currentChatSession: null,
+}));
+
+it("resolves a preview URL only in the app chat", () => {
+  signedIn("resolved", []);
+  const { result, rerender } = renderHook(() => useActiveAgent(), {
+    wrapper: ({ children }) => (
+      <SeedContext.Provider value={{ agents: examples }}>
+        {children}
+      </SeedContext.Provider>
+    ),
+  });
+  expect(result.current).toBe(examples[1]);
+  mockAgentPath = "/nrf";
+  rerender();
+  expect(result.current).toBe(agents[0]);
 });

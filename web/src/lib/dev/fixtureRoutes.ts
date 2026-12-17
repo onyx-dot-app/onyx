@@ -135,13 +135,7 @@ function versionResponse(
     if (text === undefined)
       return json({ detail: "Unknown file" }, { status: 404 });
     return json(
-      path === base + "/file"
-        ? {
-            text,
-            published_text:
-              skill.published_version_number === number ? text : null,
-          }
-        : { text }
+      path === base + "/file" ? { text, published_text: null } : { text }
     );
   }
   const entries = Array.from(files, ([path, text]) => ({
