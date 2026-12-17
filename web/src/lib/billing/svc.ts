@@ -15,17 +15,19 @@
  * - /api/license/downgrade - Drop the deployment to the Community tier
  */
 
+import type {
+  CommunityDowngradeResponse,
+  EndTrialResponse,
+  SeatUpdateRequest,
+} from "@onyx-ai/shared/api";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import {
-  CommunityDowngradeResponse,
   CreateCheckoutSessionRequest,
   CreateCheckoutSessionResponse,
   CreateCustomerPortalSessionRequest,
   CreateCustomerPortalSessionResponse,
-  EndTrialResponse,
   PaymentMethodRequiredError,
-  SeatUpdateRequest,
   SeatUpdateResponse,
 } from "@/lib/billing/types";
 

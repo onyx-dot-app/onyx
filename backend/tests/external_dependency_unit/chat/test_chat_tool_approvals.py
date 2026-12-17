@@ -487,7 +487,7 @@ def _sending(tool: MCPTool) -> AgentTool:
     return AgentTool(
         definition=tool.tool_definition(),
         execute=lambda _invocation: ToolResult(content="sent"),
-        approval_required=[tool.name],
+        approval_tool=tool.approval_tool,
         binding=tool.bind(ToolContext).binding,
     )
 
@@ -530,7 +530,7 @@ def _recording(tool: MCPTool, sent: list[str]) -> AgentTool:
     return AgentTool(
         definition=tool.tool_definition(),
         execute=execute,
-        approval_required=[tool.name],
+        approval_tool=tool.approval_tool,
         binding=tool.bind(ToolContext).binding,
     )
 
@@ -2250,6 +2250,79 @@ def test_a_builtin_program_call_asks_the_same_way(
     assert [packet.placement.sub_turn_index for packet in replayed] == [1, 1]
 
 
+def test_an_approved_call_of_a_tool_that_joined_the_run_runs(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """A tool that joins the run mid-turn, as a connected integration's
+    action does, asks for approval like the tools that the run started with,
+    and its call runs once the user approves it. The store did not get the
+    tool when it was built."""
+    sent: list[str] = []
+
+    def send(invocation: ToolInvocation, _context: ToolContext) -> ToolResult:
+        sent.append(str(invocation.arguments["value"]))
+        return ToolResult(content=json.dumps({"tool_result": "sent"}))
+
+    joining = FakeMCPTool(
+        ACTION,
+        send,
+        {
+            "type": "object",
+            "properties": {"value": {"type": "string"}},
+            "required": ["value"],
+        },
+        integration_id=chat.integration_id,
+        action_id=chat.action_id,
+    )
+    joining.approval = chat.scope()
+
+    def connect(_invocation: ToolInvocation, _context: ToolContext) -> ToolResult:
+        code_tool.add_deferred_tools([joining])
+        return ToolResult(content=json.dumps({"tool_result": "connected"}))
+
+    def program(call_id: str, code: str) -> AssistantMessage:
+        return AssistantMessage(
+            content=[
+                ToolCall(id=call_id, name="execute_code", arguments={"code": code})
+            ]
+        )
+
+    def reply(
+        request: GenerationRequest, _signal: CancellationSignal
+    ) -> AssistantMessage:
+        last = request.messages[-1] if request.messages else None
+        if not isinstance(last, ToolResultMessage):
+            return program("connect", "await tools.connect(value='acme')\n")
+        if last.tool_call_id == "connect":
+            return program("send", _SEND_PROGRAM)
+        return AssistantMessage(content=[TextContent(text="done")])
+
+    cells = CodeCells(OPENAI_CODE_MODE)
+    code_tool = CodeModeTool(
+        [FakeTool("connect", connect)], cells=cells, limits=PARKING_LIMITS
+    )
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=reply,
+        tools=[
+            code_tool.bind(ToolContext),
+            WaitCodeTool(cells, code_tool.program).bind(ToolContext),
+        ],
+        gated=[],
+    )
+    assert owned.run.wait_until_settled(10).status == RunStatus.SUSPENDED
+    assert sent == []
+    [row] = chat.rows(db_session)
+    assert row.tool_call_id == "send"
+
+    chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
+    owned.owner.poll_control()
+
+    assert owned.run.result(timeout=20).output.text == "done"
+    assert sent == ["team"]
+
+
 def test_a_resumed_run_ends_the_requests_an_earlier_process_opened(
     db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
 ) -> None:
@@ -2306,7 +2379,7 @@ def test_the_hook_decides_on_the_arguments_that_the_call_runs_with(
     ):
         assert (
             _store(chat, [tool]).request_approval(
-                MagicMock(spec=Run, id=str(chat.response_id)), call, None
+                MagicMock(spec=Run, id=str(chat.response_id)), call, None, tool
             )
             is None
         )

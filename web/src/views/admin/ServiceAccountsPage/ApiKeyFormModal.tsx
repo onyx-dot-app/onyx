@@ -9,7 +9,7 @@ import {
   createApiKey,
   updateApiKey,
 } from "@/views/admin/ServiceAccountsPage/svc";
-import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
+import type { APIKey } from "@/views/admin/ServiceAccountsPage/types";
 import { Modal } from "@opal/components";
 import { Button } from "@opal/components";
 import { InputTypeIn } from "@opal/components";

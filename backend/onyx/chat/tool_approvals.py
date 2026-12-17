@@ -26,7 +26,6 @@ other call asks, or is refused in a run with no approver. A usage-only
 incognito run has no store and saves nothing (`StorelessAutoApprovals`).
 """
 
-from collections.abc import Sequence
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, JsonValue
@@ -226,6 +225,14 @@ def record_auto_approval(
     )
 
 
+def gated_tool(tool: object) -> tuple[Tool, ToolApprovalScope]:
+    """The tool that `ToolApprovals.request_approval` gets, which
+    `Tool.approval_tool` gave, and its approval scope."""
+    if not isinstance(tool, Tool) or tool.approval is None:
+        raise TypeError(f"Not a gated tool: {tool!r}")
+    return tool, tool.approval
+
+
 class StorelessAutoApprovals(ToolApprovals):
     """The approvals of a run with no run store (a usage-only incognito
     chat). Nothing can wait and nothing is saved, so the Auto Approve Model
@@ -238,7 +245,6 @@ class StorelessAutoApprovals(ToolApprovals):
         tenant_id: str,
         user_id: UUID,
         chat_session_id: UUID,
-        tools: Sequence[Tool],
         auto_approval_llm: AutoApprovalClientFactory,
         tool_options: ToolOptions | None,
     ) -> None:
@@ -247,11 +253,6 @@ class StorelessAutoApprovals(ToolApprovals):
         self._tool_options = tool_options
         self._user_id = user_id
         self._chat_session_id = chat_session_id
-        self._gated = {
-            tool.name: (tool, scope)
-            for tool in tools
-            if (scope := tool.approval) is not None
-        }
         self._auto_approval_llm = auto_approval_llm
 
     def request_approval(
@@ -259,12 +260,10 @@ class StorelessAutoApprovals(ToolApprovals):
         run: Run,  # noqa: ARG002
         tool_call: ToolCall,
         nested_call: ToolCall | None,
+        tool: object,
     ) -> ToolResult | ToolProgress | None:
+        tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        gated = self._gated.get(call.name)
-        if gated is None:
-            return cannot_ask_result(call.name)
-        tool, scope = gated
         details = tool.approval_details(call.arguments)
         if details is None:
             return None

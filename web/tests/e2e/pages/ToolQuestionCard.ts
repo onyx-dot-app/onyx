@@ -65,10 +65,10 @@ export class ToolQuestionCard {
     ).toBeVisible({ timeout: 30_000 });
   }
 
-  /** The activity card's row of the waiting question opens it in the dock. */
+  /** The activity menu's row of the waiting question opens it in the dock. */
   async openFromActivity(): Promise<void> {
     await this.page
-      .getByRole("region", { name: "Activity" })
+      .getByRole("menu", { name: "Activity" })
       .getByText("Answer a question", { exact: true })
       .click();
   }

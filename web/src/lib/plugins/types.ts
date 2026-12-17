@@ -1,4 +1,4 @@
-import type { PluginNeedView } from "@onyx-ai/shared/api";
+import type { PluginSkillSummary, PluginNeedView } from "@onyx-ai/shared/api";
 
 export type PluginUnusedPart =
   | "commands"
@@ -26,12 +26,6 @@ export interface PluginManifest {
   license: string | null;
   keywords: string[];
   unused_parts: PluginUnusedPart[];
-}
-
-export interface PluginSkillSummary {
-  path: string;
-  name: string;
-  description: string;
 }
 
 /** One entry of a plugin's hook config (Claude Code hook spec). */

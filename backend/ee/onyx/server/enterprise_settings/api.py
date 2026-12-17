@@ -44,7 +44,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import resolve_inline_disposition
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
-from onyx.server.settings.models import Tier
+from onyx.server.settings.models import THEME_FIELDS, Tier
 from onyx.server.settings.tier_order import tier_at_least
 from onyx.server.utils import BasicAuthenticationError
 from onyx.utils.file import FileWithMimeType
@@ -197,8 +197,8 @@ def admin_ee_put_settings(
     settings: EnterpriseSettings,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> None:
-    # Custom help link is Enterprise-only. Enforced here so a crafted request
-    # cannot bypass the disabled field in the UI.
+    # Enforced here so a crafted request cannot bypass the disabled fields in
+    # the UI.
     if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         existing = load_settings()
         if (
@@ -208,6 +208,13 @@ def admin_ee_put_settings(
             raise OnyxError(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
                 "Custom help link requires the Enterprise plan.",
+            )
+        if settings.model_dump(include=THEME_FIELDS) != existing.model_dump(
+            include=THEME_FIELDS
+        ):
+            raise OnyxError(
+                OnyxErrorCode.FEATURE_NOT_AVAILABLE,
+                "Theme settings require the Enterprise plan.",
             )
 
     store_settings(settings)

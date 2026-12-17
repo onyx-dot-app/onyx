@@ -1,21 +1,19 @@
+import type {
+  ReindexErrorRow,
+  TestEmbeddingResponse,
+} from "@onyx-ai/shared/api";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import type { Settings } from "@/lib/settings/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   EmbeddingModelSpec,
   EmbeddingProviderName,
-  ReindexErrorRow,
   SavedSearchSettings,
   SwitchoverType,
   VectorQuantization,
   type VertexEmbeddingConfig,
 } from "@/lib/searchSettings/types";
 import { isCloudBased } from "@/lib/searchSettings";
-
-/** Mirrors backend `TestEmbeddingResponse`. */
-interface TestEmbeddingResponse {
-  dimension: number;
-}
 
 interface TestEmbeddingArgs {
   provider_type: string;

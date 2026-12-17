@@ -298,6 +298,14 @@ class Tool(abc.ABC):
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
+    # The code mode namespace that groups the tool for the deferred functions'
+    # list, and the line that describes the namespace there
+    # (`code_mode_function_name`).
+    code_mode_namespace: ClassVar[str | None] = None
+    code_mode_namespace_description: ClassVar[str | None] = None
+    # The function's name in its namespace, for a tool that programs call as
+    # `<namespace>__<function>` instead of by its own name.
+    code_mode_function: ClassVar[str | None] = None
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -305,6 +313,15 @@ class Tool(abc.ABC):
     # counts toward the playground's action call limit
     # (onyx/tools/action_call_limit.py).
     counts_as_action_call: ClassVar[bool] = False
+    # True for tools that only the root agent of a chat gets; subagents drop
+    # them (chat/agent.py:ChatFeature).
+    root_agent_only: ClassVar[bool] = False
+
+    def credentials_changed(self) -> None:
+        """The user signed in to this tool's integration again while the run
+        holds the tool: its next call reads the new sign-in. A tool that reads
+        no sign-in ignores it."""
+        return None
 
     @property
     def execution_mode(self) -> ToolExecutionMode:
@@ -336,7 +353,18 @@ class Tool(abc.ABC):
 
     @property
     def code_mode_function_name(self) -> CodeModeFunctionName:
-        return CodeModeFunctionName(name=self.name)
+        """The tool's name; with `code_mode_namespace`, the namespace groups
+        it for the deferred functions' list, and programs still call it by
+        its own name, or as `<namespace>__<code_mode_function>` when that is
+        set. A tool whose namespace depends on the instance overrides this."""
+        if self.code_mode_namespace is None:
+            return CodeModeFunctionName(name=self.name)
+        return CodeModeFunctionName(
+            name=self.code_mode_function or self.name,
+            namespace=self.code_mode_namespace,
+            namespace_description=self.code_mode_namespace_description,
+            qualified_name=None if self.code_mode_function else self.name,
+        )
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -381,6 +409,12 @@ class Tool(abc.ABC):
     @classmethod
     def is_available(cls, db_session: Session) -> bool:  # noqa: ARG003
         return True
+
+    def approval_tool(self, name: str) -> "Tool | None":
+        """The gated tool of a call of `name`, this tool's own call or one
+        that it makes for the model; None for a call that runs without
+        approval."""
+        return self if name == self.name and self.approval is not None else None
 
     def approval_details(
         self,
@@ -439,7 +473,8 @@ class Tool(abc.ABC):
         with, for the model's ``arguments``: the preset argument values, then
         the PreToolUse plugin hooks' result, with the preset values kept. This
         runs before the user's approval, so the approval shows these
-        arguments. `run_id` is None for a call that no approval step follows.
+        arguments. `run_id` is None for a call that no run's step prepared
+        (`_prepared`).
         Raises ToolCallException when a preset value is not available or a
         hook refuses the call."""
         arguments = self._with_argument_overrides(arguments)
@@ -652,11 +687,7 @@ class Tool(abc.ABC):
             continue_open_input=continue_open_input,
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,
-            approval_required=[
-                tool.name
-                for tool in (self, *self.inner_tools)
-                if tool.approval is not None
-            ],
+            approval_tool=self.approval_tool,
             binding=(
                 f"integration_action:{self.integration_action.action_id}"
                 if self.integration_action is not None

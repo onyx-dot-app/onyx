@@ -115,7 +115,8 @@ async def discover_admin_oauth(
     server_url = await run_in_threadpool(
         lambda: _get_authorized_discovery_url(request.server_id, user)
     )
-    return await discover_oauth_capabilities(server_url)
+    discovery, _ = await discover_oauth_capabilities(server_url)
+    return discovery
 
 
 def _get_authorized_discovery_url(server_id: int, user: User) -> str:

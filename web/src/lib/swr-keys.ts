@@ -320,8 +320,18 @@ export const SWR_KEYS = {
   pluginVersions: (pluginId: string) => `/api/plugins/${pluginId}/versions`,
   pluginVersion: (pluginId: string, versionId: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}`,
-  pluginVersionChanges: (pluginId: string, versionId: string) =>
-    `/api/plugins/${pluginId}/versions/${versionId}/changes`,
+  /** The files a version changes from `baseVersionId`, or from the published
+   * version when that is null. */
+  pluginVersionChanges: (
+    pluginId: string,
+    versionId: string,
+    baseVersionId: string | null = null
+  ) =>
+    `/api/plugins/${pluginId}/versions/${versionId}/changes${
+      baseVersionId === null ? "" : `?base_version_id=${baseVersionId}`
+    }`,
+  pluginUsage: "/api/plugins/usage",
+  pluginActivity: (pluginId: string) => `/api/plugins/${pluginId}/activity`,
   pluginVersionFile: (pluginId: string, versionId: string, path: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}/file?path=${encodeURIComponent(path)}`,
   marketplaces: "/api/marketplaces",

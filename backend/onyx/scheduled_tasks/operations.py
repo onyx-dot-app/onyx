@@ -74,6 +74,7 @@ from onyx.scheduled_tasks.schedule import (
     validate_rrule,
 )
 from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
+from onyx.skills.built_in import skills_for_tools
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
@@ -365,8 +366,11 @@ def _approval_lists(
                 description=clip_summary(skill.short_description or skill.description)
                 or None,
             )
-            for skill in list_chat_skills(
-                db_session, user, with_sandbox=sandbox_tools_available()
+            for skill in skills_for_tools(
+                list_chat_skills(
+                    db_session, user, with_sandbox=sandbox_tools_available()
+                ),
+                (),
             )
         ]
     except Exception:

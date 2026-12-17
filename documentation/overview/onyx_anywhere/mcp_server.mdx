@@ -63,7 +63,7 @@ The client should call `search_indexed_documents` and return document titles and
 
 ## Permissions and data access
 
-A connected app gets the `read:search` and `read:chat` scopes. It can search documents that you can access, query their metadata, search the web, and open web pages. It cannot create API keys or use other Onyx APIs. Your document permissions still apply. All tools are read-only. They never change documents or settings.
+A connected app gets the `read:search`, `read:chat` and `write:chat` scopes. It can search documents that you can access, query their metadata, search the web, open web pages, read your custom skills, and run your skills in new chats. It cannot create API keys or use other Onyx APIs. Your document permissions still apply. All tools except `run_skill` are read-only. `run_skill` starts a chat, and the skill can use the agent's actions. An app that you connected before `write:chat` was added cannot run skills until you connect it again.
 
 Your AI client receives the content that Onyx returns. Use a client that your organization allows to receive it.
 
@@ -90,7 +90,7 @@ To change accounts, sign out of Onyx in your client and connect again with the o
 
 ## Use a personal access token instead
 
-If your client cannot use OAuth, create a [personal access token](/developers/overview#personal-access-tokens) under **Settings > 3rd Party Access > Access Tokens**. Select **Search > Read** (`read:search`) and **Chat > Read** (`read:chat`). A token with only `read:search` can use every tool except the chat-history tables of `query_metadata`. On Onyx Cloud, tokens need a paid subscription.
+If your client cannot use OAuth, create a [personal access token](/developers/overview#personal-access-tokens) under **Settings > 3rd Party Access > Access Tokens**. Select **Search > Read** (`read:search`) and **Chat > Write** (`write:chat`, which includes `read:chat`). A token with only `read:search` can use every tool except the chat-history tables of `query_metadata` and `run_skill`. A token without `write:chat` can read the skills list but cannot run a skill. On Onyx Cloud, tokens need a paid subscription.
 
 Export the token without saving it in your shell history:
 
@@ -254,6 +254,29 @@ Retrieve text from web pages. This tool does not provide a way to bypass a site'
 
 The response contains a `results` array with fetched page text and metadata.
 
+### run_skill
+
+Run one of your Onyx skills on a message. The skill runs as a new chat in Onyx, with the same skills that the `/` menu of a chat shows. The chat is in your chat history.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `skill` | string | Yes | A skill name from `resource://skills`. An unknown name returns an error. The error lists the available skills when there are 10 or fewer. |
+| `message` | string | Yes | What the skill works on, as you would write it in an Onyx chat. |
+| `agent` | string | No | The agent that runs the chat, resolved as for `search_indexed_documents`. Without it, the default agent runs the chat. |
+
+```json
+{
+  "skill": "weekly-status",
+  "message": "Write this week's status update for the platform team"
+}
+```
+
+The response contains `answer` (Markdown, with citations as `[[n]](url)` links), `citations` (`number`, `title`, `url`), `chat_session_id`, and `chat_url`. Open `chat_url` in Onyx to see the chat and the files that the skill made.
+
+A skill can use the actions of the agent, which can change data outside Onyx. In a chat that an app connected with OAuth starts, an action that needs your approval is refused, and the skill cannot ask you questions, edit your skills, or use your own Chrome. An app connected with OAuth can only start new chats. With a personal access token, a skill that stops for an approval or a question returns an error with `chat_url`. Open the chat to continue it in Onyx.
+
+A skill run can take several minutes. Onyx stops a run after 1 hour. The server sends progress notifications while the skill runs, if the client asks for them. Some clients stop a tool call at their own time limit, and progress does not extend that limit. In Claude Code, set `MCP_TOOL_TIMEOUT` (milliseconds) for long skills.
+
 ## Resource reference
 
 Clients that support MCP resources can read these JSON resources. The first three help you choose search filters:
@@ -263,11 +286,22 @@ Clients that support MCP resources can read these JSON resources. The first thre
 | `resource://indexed_sources` | Array of source identifiers. It includes `ingestion_api` after documents are sent through the Ingestion API. An ingested document that sets its own `source` is indexed under that source, and this list can leave that source out. | Use identifiers in `source_types`. |
 | `resource://document_sets` | Array of accessible document sets with `name` and `description`. | Use names in `document_set_names`. |
 | `resource://agents` | Array of accessible agents with `id`, `name`, and `description`. | Use names in `agent`. |
+| `resource://skills` | Array of the skills that `run_skill` can run, built-in skills included, with `name` and `description`. | Use names in `skill` of `run_skill`. |
 | `onyx://documents/{document_id}` | One document with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content`, and `truncated`. Text over 100,000 characters is cut, and `truncated` is `true`. | Read the whole document of a search result. Use the result's `uri`. |
 
 The document resource is a resource template. Clients do not list it with the other resources. It uses the same document permissions as search. A document that you cannot search returns a "resource not found" error, the same as an unknown document. Each read returns the current indexed text. The server does not send change notifications.
 
 Resource support varies by client. A resource lookup is not required before searching: named filters are resolved on the search call and return an error when they cannot be resolved.
+
+### Skills that your client runs
+
+The server also gives your custom skills to the client, so that the client's own model follows them. It uses the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview). A client that supports the extension lists the skills with `skills/list` and reads each file of a skill. Every client also sees each file as a `skill://` resource.
+
+- A skill is at `skill://<name>/SKILL.md`. A plugin skill `acme:plan` is at `skill://acme/plan/SKILL.md`, and the `name` in its `SKILL.md` is `plan`. The other files are as you wrote them.
+- You get the version of each skill that you run in Onyx. Each file has a SHA-256 digest, and the client can check that it read the correct file.
+- Built-in skills, such as Deep Research, run only in Onyx. Use `run_skill` for them.
+- A skill is not served when it is larger than 16 MiB, has more than 512 files, or does not follow the [Agent Skills format](https://agentskills.io/specification), for example a `description` longer than 1,024 characters. You can still run it with `run_skill`.
+- Reading skills needs the `read:chat` scope. The client runs the skill with its own model and tools. To search your company knowledge, it calls `search_indexed_documents`.
 
 ## Troubleshooting
 

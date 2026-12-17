@@ -19,6 +19,31 @@ export function skillOrigin(skill: Skill): SkillOrigin {
   return { kind: "upload" };
 }
 
+/** The origins that no one adds: every organization has them. */
+export type FixedOriginKind = Exclude<SkillOrigin["kind"], "marketplace">;
+
+/** The marketplace filter value of the rows that come from `origin`. Only
+ * the id of a GitHub marketplace is read. */
+export function originFilterValue(
+  origin:
+    | { kind: FixedOriginKind }
+    | { kind: "marketplace"; marketplace: Pick<SkillMarketplace, "id"> }
+): string {
+  return origin.kind === "marketplace"
+    ? `marketplace:${origin.marketplace.id}`
+    : origin.kind;
+}
+
+/** How many of the skills each marketplace filter value keeps. */
+export function originCounts(skills: readonly Skill[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const skill of skills) {
+    const value = originFilterValue(skillOrigin(skill));
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** Whose marketplace a row is in: the organization's, or Onyx's for a
  * built-in. */
 export type MarketplaceOwner = "organization" | "onyx";

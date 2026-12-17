@@ -4,6 +4,8 @@ export const DRAG_TYPES = {
   CHAT: "chat",
   /** A project folder acting as a drop target. */
   PROJECT: "project",
+  /** A project folder being dragged to a new place among the projects. */
+  PROJECT_ORDER: "reorder-project",
   /** The Recents section acting as a drop target (removes a chat from a project). */
   RECENTS: "recents",
 } as const;

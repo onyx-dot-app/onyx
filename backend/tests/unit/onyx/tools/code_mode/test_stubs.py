@@ -3,6 +3,7 @@ import inspect
 import json
 from collections.abc import Iterator
 from typing import cast
+from uuid import uuid4
 
 import pytest
 from pydantic import BaseModel, Field, JsonValue, create_model
@@ -12,12 +13,14 @@ from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.prompts.tool_prompts import WEB_SEARCH_DESCRIPTION
 from onyx.tools.constants import (
+    CHAT_FILES_NAMESPACE,
+    LIST_FILES_TOOL_NAME,
     SEND_MESSAGE_TOOL_NAME,
     SKILLS_LIST_TOOL_NAME,
     WEB_SEARCH_TOOL_NAME,
     WRITE_STDIN_TOOL_NAME,
 )
-from onyx.tools.interface import tool_definition_from_arguments
+from onyx.tools.interface import Tool, tool_definition_from_arguments
 from onyx.tools.models import (
     CodeModeExposure,
     CodeModeResultKind,
@@ -46,6 +49,8 @@ from onyx.tools.tool_implementations.code_mode.stubs import (
     tool_arguments,
 )
 from onyx.tools.tool_implementations.code_mode.tool_search import MAX_TOOL_SEARCH_LIMIT
+from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
+from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OPEN_URL_TOOL_NAMES,
@@ -1318,3 +1323,26 @@ def test_every_line_of_a_multi_line_description_is_indented() -> None:
     assert docstring.startswith(
         'First line.\n- a "quoted" item\n\nLast line ends with "\n'
     )
+
+
+@pytest.mark.parametrize("family", list(ToolFamily))
+def test_the_file_tools_are_deferred_functions_of_the_chat_files_group(
+    family: ToolFamily,
+) -> None:
+    """A chat can get files after it starts, so the file tools are not in the
+    run tool's list of functions; programs call them by their tool names."""
+    tools: list[Tool] = [
+        FileReaderTool(tool_id=1, user_file_ids=[], chat_file_ids=[]),
+        ListFilesTool(uuid4(), []),
+    ]
+    stubs = build_tool_stubs(CODE_MODE_SHAPES[family], tools)
+
+    assert {
+        name: (function.deferred, function.tool.code_mode_function_name.namespace)
+        for name, function in stubs.functions.items()
+    } == {
+        FileReaderTool.NAME: (True, CHAT_FILES_NAMESPACE),
+        LIST_FILES_TOOL_NAME: (True, CHAT_FILES_NAMESPACE),
+    }
+    assert FileReaderTool.NAME not in stubs.listed_text
+    assert LIST_FILES_TOOL_NAME not in stubs.listed_text

@@ -54,8 +54,3 @@ export interface NotificationsResponse {
   page_size: number;
   has_more: boolean;
 }
-
-export interface NotificationSummary {
-  total_items: number;
-  undismissed_count: number;
-}

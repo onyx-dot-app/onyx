@@ -1,9 +1,4 @@
-/** One playground cap as it applies to the tenant, with what is used. */
-export interface CapUsage {
-  used: number;
-  limit: number;
-}
-
+import type { CapUsage } from "@onyx-ai/shared/api";
 /** The playground's caps, shown on the admin pages before they are hit.
  * Every field is absent off the playground. */
 export interface PlaygroundCaps {

@@ -4,6 +4,7 @@ import {
   applyAppearance,
   DEFAULT_APPEARANCE_PREFERENCES,
   parseAppearanceCookie,
+  parseThemeColorsCookie,
 } from "@/lib/appearance/preferences";
 import { prefersReducedMotion } from "@opal/utils";
 
@@ -111,5 +112,28 @@ describe("motion", () => {
     mockOsReducedMotion(true);
     applyAppearance(DEFAULT_APPEARANCE_PREFERENCES);
     expect(prefersReducedMotion()).toBe(true);
+  });
+});
+
+describe("parseThemeColorsCookie", () => {
+  it("reads the colors the backend writes", () => {
+    expect(
+      parseThemeColorsCookie(
+        "interface_font=default&theme_base_color=%23fdf8ee&theme_contrast=40"
+      )
+    ).toEqual({ base: "#fdf8ee", accent: null, contrast: 40 });
+  });
+
+  it("drops values that are not colors or are out of range", () => {
+    expect(
+      parseThemeColorsCookie(
+        "theme_base_color=red&theme_accent_color=%23abc&theme_contrast=101"
+      )
+    ).toEqual({ base: null, accent: null, contrast: null });
+    expect(parseThemeColorsCookie(undefined)).toEqual({
+      base: null,
+      accent: null,
+      contrast: null,
+    });
   });
 });

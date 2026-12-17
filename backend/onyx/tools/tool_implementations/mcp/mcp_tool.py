@@ -13,12 +13,12 @@ from mcp.types import (
     InputResponses,
 )
 from pydantic import JsonValue
+from typing_extensions import override
 
 from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
     NestedInputAnswer,
     NestedInputWait,
-    PendingToolInput,
     ToolInvocation,
     ToolOutcome,
 )
@@ -33,9 +33,12 @@ from onyx.integrations.call_credentials import (
     resolve_fresh_call_credentials,
     scope_step_up,
 )
-from onyx.integrations.connection_models import ConnectionState
 from onyx.integrations.connections import ConnectionProblem
-from onyx.integrations.models import CallCredentials, McpToolFileFields
+from onyx.integrations.models import (
+    INTEGRATION_ENTRY_ID_PREFIX,
+    CallCredentials,
+    McpToolFileFields,
+)
 from onyx.llm.cancellation import AgentCancelled
 from onyx.llm.models import ToolCall, ToolDefinition, ToolResult
 from onyx.server.features.mcp.client import (
@@ -67,6 +70,7 @@ from onyx.tools.models import (
     CodeModeFunctionName,
     CodeModeResultKind,
     CodeModeResultSpec,
+    ConnectorAuthFailure,
     CustomToolCallSummary,
     CustomToolErrorInfo,
     IntegrationActionRef,
@@ -75,9 +79,8 @@ from onyx.tools.models import (
     ToolResultFile,
 )
 from onyx.tools.ordering import ToolRank
-from onyx.tools.tool_implementations.api_app.connect_tool import (
-    ask_to_connect_or,
-    card_can_connect,
+from onyx.tools.tool_implementations.connectors.connect_card import (
+    with_connector_auth_note,
 )
 from onyx.tools.tool_implementations.http_request import failed_tool_result
 from onyx.tools.tool_implementations.mcp.elicitation import (
@@ -271,9 +274,7 @@ class MCPTool(Tool):
     def id(self) -> int | None:
         return None
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DEFERRED
+    code_mode_exposure = CodeModeExposure.DEFERRED
 
     @property
     def name(self) -> str:
@@ -299,6 +300,7 @@ class MCPTool(Tool):
             namespace=model_tool_name(self._integration_name, "").removesuffix("__"),
             namespace_description=self._namespace_description,
             qualified_name=self._name,
+            namespace_server_id=f"{INTEGRATION_ENTRY_ID_PREFIX}{self._integration_id}",
         )
 
     @property
@@ -345,18 +347,18 @@ class MCPTool(Tool):
         self,
         credentials: CallCredentials,
         rejected_token_fingerprint: str | None,
-        invocation: ToolInvocation,
         context: ToolContext,
         refused: ToolResult | None = None,
-    ) -> ToolResult | PendingToolInput:
+    ) -> ToolResult:
         """The server refused the call for a missing scope. The user signs in
         again when that sign-in would grant more; otherwise the app's client
         or the admin does not allow the permission. ``refused``: the error
         result that the server sent, which the failure keeps, so a program
         receives its CallToolResult."""
-        step_up = scope_step_up(
+        missing_scopes = scope_step_up(
             credentials, rejected_token_fingerprint=rejected_token_fingerprint
         )
+        step_up = bool(missing_scopes)
         message = (
             f"{self._integration_name} needs more access for the {self._name} "
             f"tool. Reconnect {self._integration_name} to grant it."
@@ -389,27 +391,35 @@ class MCPTool(Tool):
                 }
             )
         if step_up:
-            return self._sign_in_failed(failure, invocation, context)
+            return self._sign_in_failed(failure, context, missing_scopes)
         return failure
 
+    @override
+    def credentials_changed(self) -> None:
+        self._awaits_reconnect = True
+
     def _sign_in_failed(
-        self, failure: ToolResult, invocation: ToolInvocation, context: ToolContext
-    ) -> ToolResult | PendingToolInput:
-        """A call that could not sign in waits for the user to connect again,
-        when the sign-in is the user's own."""
-        outcome = ask_to_connect_or(
-            failure,
-            context=context,
-            call_id=invocation.call_id,
-            integration_id=self._integration_id,
-            integration_name=self._integration_name,
-            user_can_connect=self._credentials.connection_user_id is not None
-            and card_can_connect(self._credentials.auth_method),
-        )
-        # A run that takes the answer without a park keeps this tool, so its
+        self,
+        failure: ToolResult,
+        context: ToolContext,
+        missing_scopes: list[str] | None = None,
+    ) -> ToolResult:
+        """A call that could not sign in gives the connector ids, which show
+        the user a connect card. `missing_scopes`: what a new sign-in asks for
+        beyond the connection's grant."""
+        # The user can connect again while the run keeps this tool, so its
         # next call reads the user's new sign-in.
-        self._awaits_reconnect = outcome is not failure
-        return outcome
+        self._awaits_reconnect = True
+        return with_connector_auth_note(
+            failure,
+            context,
+            ConnectorAuthFailure(
+                integration_id=self._integration_id,
+                integration_name=self._integration_name,
+                connection_id=self._credentials.connection_id,
+                missing_scopes=missing_scopes or [],
+            ),
+        )
 
     def _resume_with_input(
         self,
@@ -592,10 +602,7 @@ class MCPTool(Tool):
                         f"{self._integration_name} cannot run: {resolved.reason}",
                         is_auth_error=True,
                     )
-                    # A sign-in that is not set up needs an admin, not the user.
-                    if resolved.code is ConnectionState.NOT_SET_UP:
-                        return failure
-                    return self._sign_in_failed(failure, invocation, context)
+                    return self._sign_in_failed(failure, context)
                 self._credentials = resolved
                 self._awaits_reconnect = False
             credentials = self._credentials
@@ -683,9 +690,7 @@ class MCPTool(Tool):
                     indicator in error_text for indicator in _SCOPE_ERROR_INDICATORS
                 ):
                     outcome = MCPToolCallStatus.AUTH_ERROR
-                    return self._scope_refused(
-                        credentials, None, invocation, context, refused
-                    )
+                    return self._scope_refused(credentials, None, context, refused)
                 return refused
 
             logger.info("MCP tool '%s' executed successfully", self._name)
@@ -732,7 +737,6 @@ class MCPTool(Tool):
                     e.token_fingerprint
                     if isinstance(e, MCPInsufficientScope)
                     else None,
-                    invocation,
                     context,
                 )
             if credentials is not None and (
@@ -777,7 +781,7 @@ class MCPTool(Tool):
                 )
                 if not rejected:
                     return failure
-                return self._sign_in_failed(failure, invocation, context)
+                return self._sign_in_failed(failure, context)
             if is_unreachable_error(e):
                 return failed_tool_result(
                     tool_name=self._name,

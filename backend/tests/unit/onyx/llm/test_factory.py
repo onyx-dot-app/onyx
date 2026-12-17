@@ -681,7 +681,7 @@ def test_claude_deployment_named_for_its_model_keeps_its_request(
         "max_tokens": 128000,
         "output_config": {"effort": "low"},
         "stream": True,
-        "thinking": {"type": "adaptive"},
+        "thinking": {"type": "adaptive", "display": "summarized"},
     }
 
 
@@ -726,7 +726,7 @@ def test_aliased_adaptive_claude_deployment_keeps_adaptive_thinking_and_effort(
         monkeypatch, "prod-chat", "claude-opus-4-7", ReasoningEffort.HIGH
     )
 
-    assert body["thinking"] == {"type": "adaptive"}
+    assert body["thinking"] == {"type": "adaptive", "display": "summarized"}
     assert body["output_config"] == {"effort": "high"}
 
 

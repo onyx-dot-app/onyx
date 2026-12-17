@@ -1271,13 +1271,16 @@ def _not_offered(name: str, use: str) -> str:
             "poll",
             _not_offered("poll", "Wait on a running cell with `wait`."),
         ),
-        # The search exists only with deferred functions.
+        # Programs have the search also without deferred functions.
         (
             ToolFamily.OPENAI,
             True,
             [EchoTool()],
             "search_tools",
-            "Tool search_tools is unavailable for this step.",
+            _not_offered(
+                "search_tools",
+                "Call `await tool_search(...)` in `execute_code` programs.",
+            ),
         ),
         (
             ToolFamily.OPENAI,

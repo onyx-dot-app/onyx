@@ -1,7 +1,8 @@
+import re
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from onyx.configs.app_configs import (
     DEFAULT_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS,
@@ -47,6 +48,29 @@ class Tier(str, Enum):
     COMMUNITY = "community"
     BUSINESS = "business"
     ENTERPRISE = "enterprise"
+
+
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+class ThemeColors(BaseModel):
+    """None follows the workspace theme for a user, and the stock theme for the workspace."""
+
+    theme_base_color: str | None = None
+    theme_accent_color: str | None = None
+    theme_contrast: int | None = Field(default=None, ge=0, le=100)
+
+    @field_validator("theme_base_color", "theme_accent_color")
+    @classmethod
+    def _validate_theme_color(cls, v: str | None) -> str | None:
+        if not v:
+            return None
+        if not _HEX_COLOR.fullmatch(v):
+            raise ValueError("Theme colors must be hex colors such as #990000")
+        return v.lower()
+
+
+THEME_FIELDS: set[str] = set(ThemeColors.model_fields)
 
 
 class BuildInfo(BaseModel):

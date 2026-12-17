@@ -322,7 +322,12 @@ export default function MultiModelResponseView({
     if (!response) return;
 
     if (parentMessage?.messageId && response.messageId && currentSessionId) {
-      void setPreferredResponse(parentMessage.messageId, response.messageId)
+      const save = setPreferredResponse(
+        parentMessage.messageId,
+        response.messageId
+      );
+      useChatSessionStore.getState().trackBranchSave(currentSessionId, save);
+      void save
         .then((saved) => {
           if (!saved.ok) {
             throw new Error(

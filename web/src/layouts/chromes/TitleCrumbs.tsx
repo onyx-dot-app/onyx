@@ -52,8 +52,11 @@ export default function TitleCrumbs({ crumbs, trailing }: TitleCrumbsProps) {
                 alignItems="stretch"
                 height="fit"
                 grow={fills ? 1 : 0}
-                width={fills ? undefined : "auto"}
-                // A long name truncates when the row is too narrow.
+                // Each crumb starts at its own text's width, so the crumbs
+                // shrink only when the row is too narrow for them all. A
+                // full-width last crumb would overflow the row by itself and
+                // cut the crumbs before it, even with room to spare.
+                width="auto"
                 shrink
               >
                 {crumb.link ? (

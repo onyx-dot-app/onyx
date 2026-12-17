@@ -1,6 +1,7 @@
 import csv
 import os
-import shutil
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from onyx.connectors.salesforce.shelve_stuff.shelve_functions import (
     find_ids_by_type,
@@ -9,7 +10,7 @@ from onyx.connectors.salesforce.shelve_stuff.shelve_functions import (
     get_record,
     update_sf_db_with_csv,
 )
-from onyx.connectors.salesforce.utils import BASE_DATA_PATH, get_object_type_path
+from onyx.connectors.salesforce.utils import get_object_type_path
 
 _VALID_SALESFORCE_IDS = [
     "001bm00000fd9Z3AAI",
@@ -111,13 +112,6 @@ _VALID_SALESFORCE_IDS = [
     "005bm000009zy2AAAQ",
     "005bm000009zy2BAAQ",
 ]
-
-
-def clear_sf_db() -> None:
-    """
-    Clears the SF DB by deleting all files in the data directory.
-    """
-    shutil.rmtree(BASE_DATA_PATH)
 
 
 def create_csv_file(
@@ -657,46 +651,36 @@ def test_get_affected_parent_ids() -> None:
     for object_type, records in test_data.items():
         create_csv_file(object_type, records)
 
-    updated_ids = {_VALID_SALESFORCE_IDS[1]}  # Parent Account 2
-    parent_types = ["Account"]
-    affected_ids = get_affected_parent_ids_by_type(updated_ids, parent_types)
-    assert _VALID_SALESFORCE_IDS[1] in affected_ids, "Direct parent ID not included"
-
-    updated_ids = {_VALID_SALESFORCE_IDS[40]}  # Child Contact
-    parent_types = ["Account"]
-    affected_ids = get_affected_parent_ids_by_type(updated_ids, parent_types)
-    assert _VALID_SALESFORCE_IDS[0] in affected_ids, (
-        "Parent of updated child not included"
-    )
-
-    updated_ids = {_VALID_SALESFORCE_IDS[1], _VALID_SALESFORCE_IDS[40]}  # Both cases
-    parent_types = ["Account"]
-    affected_ids = get_affected_parent_ids_by_type(updated_ids, parent_types)
-    assert len(affected_ids) == 2, "Expected exactly two affected parent IDs"
-    assert _VALID_SALESFORCE_IDS[0] in affected_ids, "Parent of child not included"
-    assert _VALID_SALESFORCE_IDS[1] in affected_ids, "Direct parent ID not included"
-    assert _VALID_SALESFORCE_IDS[2] not in affected_ids, (
-        "Unaffected ID incorrectly included"
-    )
-
-    # Test Case 4: No matches
-    updated_ids = {_VALID_SALESFORCE_IDS[40]}  # Child Contact
-    parent_types = ["Opportunity"]  # Wrong type
-    affected_ids = get_affected_parent_ids_by_type(updated_ids, parent_types)
-    assert len(affected_ids) == 0, "Should return empty list when no matches"
-
-    print("All get_affected_parent_ids tests passed successfully!")
+    parent, other_parent = _VALID_SALESFORCE_IDS[:2]
+    child = _VALID_SALESFORCE_IDS[40]
+    assert get_affected_parent_ids_by_type({other_parent}, ["Account"]) == {
+        "Account": {other_parent}
+    }
+    assert get_affected_parent_ids_by_type({child}, ["Account"]) == {
+        "Account": {parent}
+    }
+    assert get_affected_parent_ids_by_type({child, other_parent}, ["Account"]) == {
+        "Account": {parent, other_parent}
+    }
+    assert get_affected_parent_ids_by_type({child}, ["Opportunity"]) == {}
 
 
 def main_build() -> None:
-    clear_sf_db()
-    create_csv_with_example_data()
-    test_query()
-    test_upsert()
-    test_relationships()
-    test_account_with_children()
-    test_relationship_updates()
-    test_get_affected_parent_ids()
+    with (
+        TemporaryDirectory() as directory,
+        patch("onyx.connectors.salesforce.utils.BASE_DATA_PATH", directory),
+        patch(
+            "onyx.connectors.salesforce.shelve_stuff.shelve_utils.BASE_DATA_PATH",
+            directory,
+        ),
+    ):
+        create_csv_with_example_data()
+        test_query()
+        test_upsert()
+        test_relationships()
+        test_account_with_children()
+        test_relationship_updates()
+        test_get_affected_parent_ids()
 
 
 if __name__ == "__main__":

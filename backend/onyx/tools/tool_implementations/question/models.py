@@ -9,8 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 
 MAX_QUESTIONS_BYTES = 8 * 1024
-# The id of the one question of a connect request.
+# The id of the one question of a connect request, and the labels of its
+# two answers.
 CONNECT_QUESTION_ID = "connect"
+CONNECTED_LABEL = "Connect"
+NOT_CONNECTED_LABEL = "Not now"
 MAX_QUESTION_HEADER_CHARS = 12
 MAX_QUESTION_OPTIONS = 6
 
@@ -33,6 +36,12 @@ class ConnectTarget(BaseModel):
     name: str
     # Only an admin can make the integration usable: the card has no sign-in.
     needs_admin: bool = False
+    # The scopes that a new sign-in asks for, which the card's Reconnect
+    # requests.
+    scopes: list[str] = Field(default_factory=list)
+    # The agent offered the app unprompted: a scheduled run that ends with
+    # the card unanswered does not need it.
+    proactive: bool = False
 
 
 class ToolQuestionInput(BaseModel):

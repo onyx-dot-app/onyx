@@ -32,7 +32,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
 ## Requirements
 
 - A user with the organization-wide **Manage Actions** permission sets up apps and gives each app to everyone, to groups, or to specific people.
-- A user with **Manage Actions** for some groups can set up an app for those groups. Onyx adds it with the access **Not available** and gives it to that user, who can give it to the groups that they manage and their members.
+- A user with **Manage Actions** for some groups can set up an app for those groups. Onyx adds it with the access **Restricted** and gives it to that user, who can give it to the groups that they manage and their members.
 - A user with the **Create Integrations** permission can set up an app for their own use. They go to **Customize → Integrations** and click the app card or its **\+** button, or click **Add**, then select **Browse the directory**. The app is private: only that user gets it, and each sign-in is the user's own.
 - **Customize → Integrations** always sets up a private app for the user who adds it, also for an admin. To share it later, an admin opens it in **Admin Panel → Integrations**. To set up an app for your organization, use **Admin Panel → Integrations**.
 - An app that needs an OAuth app of your organization, such as Slack, does not show in **Customize → Integrations** for any user. An admin sets it up in **Admin Panel → Integrations**.
@@ -42,12 +42,16 @@ To connect an application that is not in the catalog, add its MCP server (see [M
 
 <Steps>
   <Step title="Open the setup page">
-    Go to **Admin Panel → Integrations**, click **Add**, then select **Browse the directory**, and click **Set up**. Each app of the Onyx catalog that the organization has not set up also has a row with **Needs setup** in the **State** column. Click **Needs setup** to open the setup page of the app. After you set up the app, the row goes away. To set up the app again, use **Browse the directory**.
+    Go to **Admin Panel → Integrations**, click **Add**, then select **Browse the directory**, and click **Set up**. Each app of the Onyx catalog that the organization has not set up also has a row with **Needs setup** in the **Access** column. Click **Needs setup** to open the setup page of the app. After you set up the app, the row goes away. To set up the app again, use **Browse the directory**.
   </Step>
-  <Step title="Select the apps">
-    An app with more than one product, such as Google Workspace, has an **Apps** section with one entry for each product, such as Gmail and Drive. The section shows how many of them Onyx adds. Expand it and select the ones to add. All of them start selected. One that the selected OAuth app cannot use is unavailable and shows why. To make it available, turn on **Use Your Own OAuth App**.
+  <Step title="Name the app and select the apps">
+    Enter a **Name** for the integration. The default is the name of the app. The **Description** starts as the description of the app. Change it if necessary. Give each setup of an app a different name, so that users can tell the setups apart.
+
+    An app with more than one product, such as Google Workspace, has an **Apps** section with one entry for each product, such as Gmail and Drive. The section shows how many of them Onyx adds. Expand it and select the ones to add. All of them start selected. One that the selected OAuth app cannot use is unavailable and shows why. To make it available, select **Enter client ID and secret** under **OAuth Client** in the **Sign-in** section.
   </Step>
   <Step title="Create the OAuth app in the vendor's console">
+    In the **Sign-in** section, select **Connect As**. Under **OAuth Client**, select **Onyx's client**, or **Enter client ID and secret** to sign in with an OAuth app of your organization.
+
     For an app that needs an OAuth app of your own, the **Create the OAuth App** section lists the steps. Click **Open** next to a step to open that page of the vendor's console. See [Vendor console steps](#vendor-console-steps).
 
     The step that adds the redirect URI shows the **Redirect URI** with a copy button. Copy it into the OAuth app. It has this form:
@@ -59,7 +63,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
     Onyx builds the URI from `WEB_DOMAIN`. The scheme, host, and path must match exactly. Then enter the **Client ID** and the **Client Secret** of the OAuth app. Linear and Notion need no OAuth app. Their **Before Users Connect** section lists the approval that a workspace can require. Notion uses the same redirect URI for its approval. For Google Workspace, the step that adds the scopes shows the **Scopes Onyx Will Request** for the selected apps. Onyx does not ask for a user's access token. Each user signs in later.
   </Step>
   <Step title="Set the access">
-    Enter a **Name** for the integration. The default is the name of the app. Give each setup of an app a different name, so that users can tell the setups apart. Under **Access**, select **Available** or **Not available**. **Available** lets each member connect the app. **Not available** gives the app only to you. To make the app **Required**, change its access after the setup. Only a user with the organization-wide **Manage Actions** permission sees **Access**. See [Access](/admins/plugins/overview#access).
+    Under **Access**, select **Restricted**, **Available**, or **Required**. **Restricted** gives the app only to you and to the groups and users that you add. **Available** lets each member connect the app. **Required** turns it on for each member. If one organization account signs in after **Set up**, **Required** is off until you finish the setup. Under **Groups** and **Users**, add the groups and the users that get the app. Only a user with the organization-wide **Manage Actions** permission sets the organization access. A user with **Manage Actions** for some groups adds only those groups and their members. See [Access](/admins/plugins/overview#access).
   </Step>
   <Step title="Set up the app">
     Click **Set up**. Onyx opens the **Actions** tab of the app. If the setup is not complete, Onyx opens the **Configuration** tab instead.
@@ -72,7 +76,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
   </Step>
 </Steps>
 
-To change the OAuth client later, open the **Configuration** tab of the app and go to **Sign-in**. Turn on **Use Your Own OAuth App**, or enter a new **Client ID** and **Client Secret**. Then click **Save**. If you leave **Client Secret** empty, Onyx keeps the saved secret. If you change the OAuth client, each user must connect again.
+To change the OAuth client later, open the **Configuration** tab of the app and go to **Sign-in**. Under **OAuth Client**, select **Enter client ID and secret**, then enter the **Client ID** and **Client Secret**. Then click **Save**. **Client Secret** shows the start and end of the saved secret. To keep it, do not change the field. If you change the OAuth client, each user must connect again.
 
 ### Vendor console steps
 
@@ -95,6 +99,20 @@ To change the OAuth client later, open the **Configuration** tab of the app and 
       </Step>
       <Step title="Add the scopes (External apps)">
         If you selected **External**, add the scopes. The setup page lists the **Scopes Onyx Will Request** for the selected apps. Click its copy button. On the **Data Access** page, select **Add or remove scopes**, paste the scopes under **Manually add scopes**, and save. Without them, Google shows users an unverified-app warning. For an **Internal** app, this step is optional. If you change the selected apps, add the scopes again.
+
+        Onyx asks only for the scopes that the tools of each app need:
+
+        | App | Scopes |
+        | --- | --- |
+        | Gmail | `gmail.modify`, `gmail.settings.basic` |
+        | Drive | `drive` |
+        | Docs | `documents` |
+        | Sheets | `spreadsheets` |
+        | Slides | `presentations` |
+        | Calendar | `calendar.events`, `calendar.calendarlist.readonly`, `calendar.freebusy` |
+        | Tasks | `tasks` |
+
+        Each scope starts with `https://www.googleapis.com/auth/`.
       </Step>
       <Step title="Create the OAuth client">
         Create an OAuth client of the **Web application** type, and select **Use this client for an AI-powered agent**. Without this setting, each tool call fails. Add the Onyx redirect URI to the **Authorized redirect URIs** of the client.
@@ -194,12 +212,12 @@ On Onyx Cloud, admins set up each app in **Admin Panel → Integrations**, as on
 
 | App | Products | Sign-in |
 | --- | --- | --- |
-| **Google Workspace** | Calendar, Docs, Sheets, Slides, Tasks | The OAuth app of Onyx |
+| **Google Workspace** | Calendar, Docs, Sheets, Slides | The OAuth app of Onyx |
 | **GitHub** | GitHub | The OAuth app of Onyx |
 | **Linear** | Linear | The sign-in registers Onyx with Linear |
 | **Notion** | Notion | The sign-in registers Onyx with Notion |
 
-Gmail and Drive need the Google OAuth client of your organization. They show **Needs your own OAuth app.** To use them, go to the sign-in of the setup page of Google Workspace, turn on **Use Your Own OAuth App**, and do the [Google Workspace steps](#vendor-console-steps).
+Gmail, Drive and Tasks need the Google OAuth client of your organization. They show **Needs your own OAuth app.** To use them, go to the sign-in of the setup page of Google Workspace, select **Enter client ID and secret** under **OAuth Client**, and do the [Google Workspace steps](#vendor-console-steps).
 
 Slack and HubSpot also need the OAuth app of your organization on Onyx Cloud. Set them up as on self-hosted Onyx.
 
@@ -221,7 +239,6 @@ Onyx sets the default policy of each tool from what the vendor's MCP server says
 
 - A tool that the server marks as read-only starts at **Allow**.
 - Each other tool starts at **Ask**.
-- The Google Workspace servers ask the user to confirm sensitive actions with a form in Chat. So each Google Workspace tool starts at **Allow**, and the user does not approve the same call two times.
 
 Review the policies on the **Actions** tab of the app. To change how users approve tools, see [Approvals](/admins/plugins/overview#approvals) and [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat).
 
@@ -241,7 +258,7 @@ In the page header of the app, click **Delete**. Onyx removes the app from each 
   </Accordion>
 
   <Accordion title="An enabled app does not appear to users">
-    Confirm that the app's **Access** is not **Not available**, or that the user's group or the user gets the app. Then confirm that the user connected the app.
+    Confirm that the app's **Access** is not **Restricted**, or that the user's group or the user gets the app. Then confirm that the user connected the app.
   </Accordion>
 
   <Accordion title="Google Workspace tool calls fail after the sign-in">
@@ -261,7 +278,7 @@ In the page header of the app, click **Delete**. Onyx removes the app from each 
   </Accordion>
 
   <Accordion title="The setup shows Needs your own OAuth app">
-    The OAuth app of Onyx does not serve a product of the app. Turn on **Use Your Own OAuth App** in the sign-in. See [Onyx Cloud](#onyx-cloud).
+    The OAuth app of Onyx does not serve a product of the app. Select **Enter client ID and secret** under **OAuth Client** in the sign-in. See [Onyx Cloud](#onyx-cloud).
   </Accordion>
 
   <Accordion title="An app does not appear to users">

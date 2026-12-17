@@ -27,6 +27,8 @@ export function isToolPacket(
     PacketType.MEMORY_TOOL_NO_ACCESS,
     PacketType.POSTGRES_TOOL_START,
     PacketType.POSTGRES_TOOL_DOCUMENTS,
+    PacketType.WIDGET_GUIDE_START,
+    PacketType.SHOW_WIDGET_START,
     PacketType.DEEP_RESEARCH_PLAN_START,
     PacketType.DEEP_RESEARCH_PLAN_DELTA,
     PacketType.RESEARCH_AGENT_START,
@@ -48,6 +50,7 @@ export function isToolPacket(
     PacketType.IMAGE_GENERATION_TOOL_DELTA,
     PacketType.TOOL_QUESTION_REQUEST,
     PacketType.TOOL_QUESTION_RESOLVED,
+    PacketType.INTEGRATION_CONNECTED,
   ];
   if (includeSectionEnd) {
     toolPacketTypes.push(PacketType.SECTION_END);

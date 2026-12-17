@@ -6,7 +6,7 @@ import type { MinimalOnyxDocument } from "@/lib/search/types";
 import "katex/dist/katex.min.css";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { cn, richNodes } from "@opal/utils";
-import { Badge, Button, CopyButton, Text } from "@opal/components";
+import { Badge, Button, CopyButton, Fold, Text } from "@opal/components";
 import {
   SvgChevronDown,
   SvgChevronUp,
@@ -15,13 +15,17 @@ import {
   SvgSparkle,
 } from "@opal/icons";
 import { Section } from "@opal/layouts";
-import { useOverflow } from "@opal/hooks";
 import MessageNavigation from "./MessageNavigation";
 import FileDisplay from "./FileDisplay";
 import { Hoverable } from "@opal/core";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
-import { userMessageParts } from "@/lib/chat/userMessageParts";
+import {
+  quoteRanges,
+  userMessageParts,
+  type StyledText,
+} from "@/lib/chat/userMessageParts";
+import { SentTaskBoxes } from "@/lib/chat/components";
 import { useIsSharedChat } from "@/lib/chat/hooks";
 import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
@@ -43,22 +47,94 @@ interface HumanMessageBubbleProps {
   findKey?: string;
 }
 
+/** The height of a folded question, as a spacing step: 18rem. */
+const FOLD_PEEK = 72;
+
+/** A run of the question with its marks, styled as in the composer
+ * (`app/css/content-editable.css`). */
+function StyledRun({ run }: { run: StyledText }) {
+  if (run.href)
+    return (
+      <a
+        href={run.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-md={run.marks}
+      >
+        {run.text}
+      </a>
+    );
+  if (!run.marks) return run.text;
+  return <span data-md={run.marks}>{run.text}</span>;
+}
+
 export function HumanMessageBubble({
   content,
   mentions,
   findKey,
 }: HumanMessageBubbleProps) {
   const t = useTranslations("chat.messages.humanMessage");
+  const [foldElement, setFoldElement] = useState<HTMLDivElement | null>(null);
   const [textElement, setTextElement] = useState<HTMLDivElement | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const clipped = useOverflow(textElement);
+  // Whether the text is taller than a folded bubble. It reads the text and
+  // not the fold's box, so it holds while the fold opens and closes.
+  const [foldable, setFoldable] = useState(false);
   useEffect(() => {
     if (!textElement) return;
-    const unfold = () => setExpanded(true);
-    textElement.addEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
-    return () =>
-      textElement.removeEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+    const measure = () => {
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      setFoldable(textElement.offsetHeight > (FOLD_PEEK / 4) * rem + 1);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(textElement);
+    measure();
+    return () => observer.disconnect();
   }, [textElement]);
+  const clipped = foldable && !expanded;
+  // Find scrolls to its match when the fold stops being "closed". That must
+  // wait for the full height: a scroll during the opening animation stops
+  // at the end of a page that is still short. So each way to unfold sets
+  // `opening`, and the fold's height clears it.
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (!foldElement) return;
+    const unfold = () => {
+      setExpanded(true);
+      setOpening(true);
+    };
+    // Tab can focus a link below the fold's edge, where it cannot scroll
+    // into view.
+    const showFocused = (event: FocusEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.getBoundingClientRect().bottom >
+          foldElement.getBoundingClientRect().bottom
+      ) {
+        setExpanded(true);
+        setOpening(true);
+      }
+    };
+    foldElement.addEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+    foldElement.addEventListener("focusin", showFocused);
+    return () => {
+      foldElement.removeEventListener(CHAT_FIND_UNFOLD_EVENT, unfold);
+      foldElement.removeEventListener("focusin", showFocused);
+    };
+  }, [foldElement]);
+  useEffect(() => {
+    if (!opening || !foldElement || !textElement) return;
+    const check = () => {
+      if (foldElement.offsetHeight >= textElement.offsetHeight - 1)
+        setOpening(false);
+    };
+    const observer = new ResizeObserver(check);
+    observer.observe(foldElement);
+    check();
+    return () => observer.disconnect();
+  }, [opening, foldElement, textElement]);
   const parts = useMemo(
     () => userMessageParts(content, mentions),
     [content, mentions]
@@ -73,12 +149,12 @@ export function HumanMessageBubble({
           fileName={part.fileName}
         />
       );
-    const inline = part.inline.map((run) =>
-      typeof run === "string" ? (
-        run
+    const runs = part.inline.map((run, runIndex) =>
+      "marks" in run ? (
+        <StyledRun key={`text-${runIndex}`} run={run} />
       ) : (
         <span
-          key={run.index}
+          key={`mention-${run.index}`}
           data-testid="mention-chip"
           data-mention-type={run.type}
           data-rich-tile=""
@@ -94,6 +170,19 @@ export function HumanMessageBubble({
         </span>
       )
     );
+    // A quote is one inline box, so each of its lines gets the quote bar.
+    const inline: React.ReactNode[] = [];
+    let shown = 0;
+    for (const [start, end] of quoteRanges(part.inline)) {
+      inline.push(
+        ...runs.slice(shown, start),
+        <span key={`quote-${start}`} data-md-quote="">
+          {runs.slice(start, end)}
+        </span>
+      );
+      shown = end;
+    }
+    inline.push(...runs.slice(shown));
     return (
       <div key={index} className="whitespace-break-spaces">
         <Text
@@ -111,7 +200,10 @@ export function HumanMessageBubble({
   return (
     <div
       data-testid="human-message-bubble"
-      className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5"
+      // The marks show without their delimiters (`content-editable.css`).
+      data-md-view=""
+      // Inline code has the bubble's own fill, so it takes a lighter one here.
+      className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5 [&_[data-md~=code]]:bg-background-tint-00"
       onCopy={(e) => {
         const selection = window.getSelection();
         if (selection) {
@@ -125,37 +217,49 @@ export function HumanMessageBubble({
       }}
     >
       <div
-        ref={setTextElement}
-        data-chat-find-fold={clipped && !expanded ? "closed" : undefined}
+        ref={setFoldElement}
+        data-chat-find-fold={clipped || opening ? "closed" : undefined}
         className={cn(
-          !expanded && "max-h-72 overflow-hidden",
           clipped &&
-            "[mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
+            "[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]"
         )}
       >
-        <Section
-          alignItems="stretch"
-          justifyContent="start"
-          height="fit"
-          gap={2}
-          className="min-w-0"
-          data-chat-find-text={findKey}
-        >
-          {body}
-        </Section>
+        <Fold open={expanded} peek={FOLD_PEEK}>
+          <div ref={setTextElement} className="relative">
+            <Section
+              alignItems="stretch"
+              justifyContent="start"
+              height="fit"
+              gap={2}
+              className="min-w-0"
+              data-chat-find-text={findKey}
+            >
+              {body}
+            </Section>
+            <SentTaskBoxes root={textElement} text={content} />
+          </div>
+        </Fold>
       </div>
-      {(clipped || expanded) && (
-        <Button
-          prominence="tertiary"
-          size="sm"
-          rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded
-            ? t("foldButton.collapseLabel")
-            : t("foldButton.expandLabel")}
-        </Button>
+      {foldable && (
+        // The button's own padding would set its label in from the text.
+        <div className="-ms-2 mt-1">
+          <Button
+            prominence="tertiary"
+            size="sm"
+            rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
+            aria-expanded={expanded}
+            onClick={() => {
+              // Find can select a match while the fold opens, whatever
+              // opened it.
+              setOpening(!expanded);
+              setExpanded(!expanded);
+            }}
+          >
+            {expanded
+              ? t("foldButton.collapseLabel")
+              : t("foldButton.expandLabel")}
+          </Button>
+        </div>
       )}
     </div>
   );

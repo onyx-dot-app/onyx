@@ -1,5 +1,10 @@
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
-import CustomizePanel from "@/sections/customize/CustomizePanel";
+import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
+import CustomizePanel, {
+  CreatePage,
+  type DetailHeader,
+} from "@/sections/customize/CustomizePanel";
+import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 
 const mockReplace = jest.fn();
 jest.mock("next/navigation", () => {
@@ -111,4 +116,205 @@ test("a trail link opens its page once, at the same scroll, after canLeave", asy
   expect(mockReplace).toHaveBeenCalledWith("/app/customize/skills", {
     scroll: false,
   });
+});
+
+test("a back link in place of a trail sits above the title and asks canLeave first", async () => {
+  const page = "/app/customize/plugins?marketplaces=new";
+  window.history.replaceState(null, "", page);
+  let leave = false;
+  render(
+    <CustomizePanel
+      back={<BackLink to="/app/customize/plugins" label="Plugins" />}
+      title="Add Marketplace"
+      canLeave={() => leave}
+      loading={false}
+      error={false}
+    />
+  );
+  const user = setupUser();
+  const back = screen.getByRole("link", { name: "Plugins" });
+  const title = screen.getByLabelText("admin-page-title");
+  expect(title).not.toContainElement(back);
+  expect(back.compareDocumentPosition(title)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING
+  );
+
+  await user.click(back);
+  expect(window.location.pathname + window.location.search).toBe(page);
+
+  leave = true;
+  await user.click(back);
+  expect(window.location.pathname + window.location.search).toBe(
+    "/app/customize/plugins"
+  );
+});
+
+test("a create page shows its back link in place of a trail", () => {
+  render(
+    <CreatePage
+      back={<BackLink to="/app/customize/plugins" label="Plugins" />}
+      parts={{
+        title: "Upload Plugin",
+        body: <p>Fields</p>,
+        footer: <p>Buttons</p>,
+      }}
+    />
+  );
+
+  expect(screen.getByRole("link", { name: "Plugins" })).toHaveAttribute(
+    "href",
+    "/app/customize/plugins"
+  );
+  const title = screen.getByLabelText("admin-page-title");
+  expect(within(title).queryByRole("link")).not.toBeInTheDocument();
+  expect(
+    within(title).getByRole("heading", { level: 1, name: "Upload Plugin" })
+  ).toBeInTheDocument();
+});
+
+function renderHeader(header: DetailHeader) {
+  render(
+    <CustomizePanel
+      trail={[{ label: "Skills", href: "/app/customize/skills" }]}
+      title="code-to-oas"
+      badge={{ title: "Required" }}
+      header={header}
+      loading={false}
+      error={false}
+    />
+  );
+}
+
+const FULL_HEADER: DetailHeader = {
+  edit: { label: "Edit skill", onClick: jest.fn() },
+  remove: { label: "Delete skill", onClick: jest.fn() },
+  secondary: { label: "Share", onClick: jest.fn() },
+  primary: { on: false, onClick: jest.fn() },
+};
+
+test("the trash is a button, never a link", () => {
+  const remove: DetailHeader["remove"] = {
+    label: "Delete skill",
+    onClick: jest.fn(),
+    // @ts-expect-error The trash opens a confirmation; it takes no link.
+    href: "/elsewhere",
+  };
+  renderHeader({ remove });
+  expect(
+    screen.getByRole("button", { name: "Delete skill" })
+  ).not.toHaveAttribute("href");
+});
+
+test("the header slots keep one order, and the More menu is last when it has items", () => {
+  renderHeader({
+    ...FULL_HEADER,
+    overflow: {
+      label: "More actions",
+      items: [
+        { kind: "action", id: "pause", title: "Pause", onSelect: jest.fn() },
+      ],
+    },
+  });
+
+  expect(headerActionNames()).toEqual([
+    "Edit skill",
+    "Delete skill",
+    "Share",
+    "Install",
+    "More actions",
+  ]);
+  const [edit, remove, , toggle, more] = headerActions();
+  for (const icon of [edit, remove, more])
+    expect(icon).toHaveAttribute("data-interactive-prominence", "tertiary");
+  expect(toggle).toHaveAttribute("data-interactive-prominence", "primary");
+});
+
+test("an empty slot takes no place, and an empty More menu does not show", () => {
+  renderHeader({
+    remove: FULL_HEADER.remove,
+    primary: { on: true, onClick: jest.fn() },
+    overflow: { label: "More actions", items: [] },
+  });
+
+  expect(headerActionNames()).toEqual(["Delete skill", "Uninstall"]);
+  const toggle = headerActions()[1];
+  expect(toggle).toHaveAttribute("data-interactive-prominence", "secondary");
+  expect(toggle).toHaveAttribute("data-interactive-variant", "default");
+});
+
+test("a toggle that cannot change now shows its reason in its place", () => {
+  renderHeader({
+    edit: FULL_HEADER.edit,
+    primary: { reason: "Used by Review kit" },
+  });
+
+  expect(headerActionNames()).toEqual(["Edit skill"]);
+  expect(screen.getByText("Used by Review kit")).toBeVisible();
+});
+
+test("the badge sits beside the title, not among the actions", () => {
+  renderHeader(FULL_HEADER);
+
+  expect(
+    within(screen.getByLabelText("admin-page-title")).getByText("Required")
+  ).toBeInTheDocument();
+});
+
+test("a list page's primary action is the primary button at the end", () => {
+  renderHeader({
+    primary: { label: "Add marketplace", onClick: jest.fn() },
+  });
+
+  expect(headerActionNames()).toEqual(["Add marketplace"]);
+  expect(headerActions()[0]).toHaveAttribute(
+    "data-interactive-prominence",
+    "primary"
+  );
+});
+
+test("a pending primary action shows its loader, keeps its look and ignores a second click", async () => {
+  const onClick = jest.fn();
+  renderHeader({ primary: { on: false, onClick, pending: true } });
+
+  const button = screen.getByRole("button", { name: "Install" });
+  expect(within(button).getByRole("status")).toBeInTheDocument();
+  expect(button).toBeEnabled();
+  expect(button).not.toHaveAttribute("aria-disabled");
+  expect(button).toHaveAttribute("data-interactive-prominence", "primary");
+  await setupUser().click(button);
+  await setupUser().click(button);
+  expect(onClick).not.toHaveBeenCalled();
+});
+
+test("labeled header buttons have no icon; only the icon buttons do", () => {
+  renderHeader({
+    ...FULL_HEADER,
+    overflow: {
+      label: "More actions",
+      items: [
+        { kind: "action", id: "pause", title: "Pause", onSelect: jest.fn() },
+      ],
+    },
+  });
+
+  const [edit, remove, share, primary, more] = headerActions();
+  for (const labeled of [share, primary])
+    expect(labeled!.querySelector("svg")).toBeNull();
+  for (const icon of [edit, remove, more])
+    expect(icon!.querySelector("svg")).not.toBeNull();
+});
+
+test("the reason text is as tall as the header buttons", () => {
+  renderHeader({
+    edit: FULL_HEADER.edit,
+    primary: { reason: "Used by Review kit" },
+  });
+
+  const row = screen.getByLabelText("admin-page-title").nextElementSibling!;
+  const reason = row.lastElementChild!;
+  expect(reason).toHaveTextContent("Used by Review kit");
+  // The `lg` button's line height, 36px.
+  expect(headerActions()[0]).toHaveClass("h-(--height-line-h1-headline)");
+  expect(reason).toHaveStyle({ minHeight: "2.25rem" });
+  expect(reason).toHaveClass("justify-center");
 });

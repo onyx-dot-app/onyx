@@ -1,0 +1,15 @@
+<svg viewBox="0 0 680 320" role="img" font-family="var(--font-sans)">
+  <title>Web app architecture: browser calls API; API uses Postgres and Redis; worker reads jobs from Redis and writes to Postgres</title>
+  <g class="tone-2"><rect class="swatch" x="520" y="262" width="10" height="10"/><text x="538" y="271">Services</text></g>
+  <g class="tone-3"><rect class="swatch" x="520" y="284" width="10" height="10"/><text x="538" y="293">Data stores</text></g>
+  <g class="node" id="browser"><rect x="30" y="20" width="160" height="56"/><text>Browser</text><text>Client app</text></g>
+  <g class="node tone-2" id="api"><rect x="260" y="20" width="160" height="56"/><text>API</text><text>HTTP and auth</text></g>
+  <g class="node tone-3" id="redis"><rect x="490" y="20" width="160" height="56"/><text>Redis</text><text>Cache and queue</text></g>
+  <g class="node tone-3" id="db"><rect x="260" y="126" width="160" height="56"/><text>Postgres</text><text>Primary data</text></g>
+  <g class="node tone-2" id="worker"><rect x="490" y="126" width="160" height="56"/><text>Worker</text><text>Background jobs</text></g>
+  <path class="edge" data-from="browser" data-to="api" data-label="HTTPS"/>
+  <path class="edge" data-from="api" data-to="db" data-label="SQL"/>
+  <path class="edge" data-from="api" data-to="redis" data-label="cache, enqueue"/>
+  <path class="edge dashed" data-from="redis" data-to="worker" data-label="jobs"/>
+  <path class="edge" data-from="worker" data-to="db" data-label="SQL"/>
+</svg>

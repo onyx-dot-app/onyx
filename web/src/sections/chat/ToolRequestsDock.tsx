@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, Presence } from "@opal/components";
 import { SvgChevronLeft, SvgChevronRight } from "@opal/icons";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
+import ToolConnectCard from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useWaitingToolRequests } from "@/lib/chat/hooks";
@@ -45,9 +46,10 @@ interface ToolRequestsDockProps {
 
 /**
  * The chat's requests that wait for the user, above the input bar: tool
- * approvals and questions, from every reply, its background subagents and
- * multi-model answers, newest first. It shows one request at a time, each in
- * its own card; a decision or an answer swaps in the next one.
+ * approvals, questions and the apps that the agent offers to connect, from
+ * every reply, its background subagents and multi-model answers, newest
+ * first; the app offers show once none of the others waits. It shows one request at a
+ * time, each in its own card; a decision or an answer swaps in the next one.
  */
 export default function ToolRequestsDock(props: ToolRequestsDockProps) {
   // Each chat has its own selection and its own known requests.
@@ -61,7 +63,17 @@ function ChatRequestsDock({
 }: ToolRequestsDockProps) {
   const t = useTranslations("chat.requestsDock");
   const waiting = useWaitingToolRequests();
-  const requests = useMemo(() => [...waiting].reverse(), [waiting]);
+  // The requests the dock steps through. A request that pauses the turn
+  // (an approval or a question) always comes before a connect card, which
+  // does not: while one waits, the dock shows only those, so it takes the
+  // card's place whenever it arrives, and stepping stays among them.
+  const requests = useMemo(() => {
+    const newestFirst = [...waiting].reverse();
+    const blocking = newestFirst.filter(
+      (request) => request.kind !== "connect"
+    );
+    return blocking.length > 0 ? blocking : newestFirst;
+  }, [waiting]);
   const ids = requests.map((request) => request.id);
   const [selected, setSelected] = useState<DockSelection | null>(null);
   const index = dockIndex(ids, selected);
@@ -251,6 +263,8 @@ function ChatRequestsDock({
   const model = lastShown.multiModel
     ? getMultiModelLabel(lastShown.response, modelProviderLookup)
     : undefined;
+  const connectShown =
+    lastShown.kind === "connect" ? connectTarget(lastShown.request) : null;
   return (
     <div
       ref={dockRef}
@@ -290,11 +304,14 @@ function ChatRequestsDock({
             >
               {lastShown.kind === "approval" ? (
                 <ToolApprovalCard request={lastShown.request} model={model} />
-              ) : (
-                <ToolQuestionCard
+              ) : connectShown ? (
+                <ToolConnectCard
                   request={lastShown.request}
-                  requester={model?.displayName}
+                  target={connectShown}
+                  requester={lastShown.agentName ?? model?.displayName}
                 />
+              ) : (
+                <ToolQuestionCard request={lastShown.request} />
               )}
             </div>
           </Presence.Swap>

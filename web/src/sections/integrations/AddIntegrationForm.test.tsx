@@ -1,28 +1,31 @@
 import {
   act,
+  fireEvent,
   render,
   screen,
   setupUser,
   waitFor,
+  within,
 } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { SvgLink } from "@opal/icons";
 import AddIntegrationForm, {
+  type AddIntegrationStart,
+} from "@/sections/integrations/AddIntegrationForm";
+import {
   mcpDetected,
   mcpRegistrationUnavailable,
   mcpSignIn,
-  type AddIntegrationStart,
-} from "@/sections/integrations/AddIntegrationForm";
+} from "@/sections/integrations/signIn";
 import messages from "@/i18n/messages/en.json";
 import type { PlaygroundCaps } from "@/lib/playground/caps";
-import {
-  MCPTransportType,
-  type MCPOAuthDiscovery,
-  type MCPSetupProbeResult,
-} from "@/lib/mcp/types";
+import { MCPTransportType } from "@/lib/mcp/types";
 import {
   makeDetail,
+  makeProbe,
   mockFetch as mockFetchRoutes,
+  mockProbe,
+  optionStarting,
   requestBody,
 } from "@tests/setup/integrationTestUtils";
 import {
@@ -40,7 +43,6 @@ let mockManager = true;
 function mockFetch(routes: Parameters<typeof mockFetchRoutes>[0]) {
   return mockFetchRoutes({ "/api/integrations/catalog": [], ...routes });
 }
-const mockProbe = jest.fn();
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -57,24 +59,23 @@ jest.mock("@/lib/permissions/hooks", () => ({
 jest.mock("@/lib/mcp/svc", () => ({
   streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args),
 }));
+let mockGroups: { id: number; name: string }[] = [];
+jest.mock("@/hooks/useShareableGroups", () => ({
+  __esModule: true,
+  default: () => ({ data: mockGroups }),
+}));
+let mockUsers: { id: string; email: string }[] = [];
+jest.mock("@/hooks/useShareableUsers", () => ({
+  __esModule: true,
+  default: () => ({ data: mockUsers }),
+}));
 let mockCaps: PlaygroundCaps = {};
 jest.mock("@/lib/playground/hooks", () => ({
   ...jest.requireActual("@/lib/playground/hooks"),
   usePlaygroundCaps: () => ({ caps: mockCaps, isLoading: false }),
 }));
 
-const OAUTH_PROBE = {
-  kind: "oauth",
-  transport: "SSE",
-  discovery: {
-    status: "metadata_found",
-    supports_automatic_registration: true,
-    supports_client_metadata: null,
-    authorization_endpoint: "https://mcp.example.com/authorize",
-    token_endpoint: "https://mcp.example.com/token",
-    token_endpoint_auth_method: "client_secret_post",
-  },
-};
+const OAUTH_PROBE = makeProbe({}, { transport: MCPTransportType.SSE });
 
 function failure(status: number): Response {
   return new Response(JSON.stringify({ detail: "No" }), { status });
@@ -101,6 +102,8 @@ beforeEach(() => {
   mockProbe.mockReset();
   mockFetch({});
   mockCaps = {};
+  mockGroups = [];
+  mockUsers = [];
   mockGlobalHolder = true;
   mockManager = true;
 });
@@ -136,51 +139,124 @@ async function connect(
   await user.click(await screen.findByRole("textbox", { name: urlLabel }));
   await user.paste(url);
   await user.click(screen.getByRole("button", { name: add.continue }));
+  await continueWithName(user);
 }
 
-/** The name is in the second step, filled in from what Onyx found. A
- * check that stops on the first step leaves it locked and alone. */
+/** Continue under the name and description, once a check passed with a
+ * name: it shows the other sections. */
+async function continueWithName(
+  user: ReturnType<typeof setupUser>
+): Promise<void> {
+  await waitFor(() =>
+    expect(screen.queryByRole("status", { name: add.detecting })).toBeNull()
+  );
+  const name = screen.queryByRole("textbox", { name: add.name.title });
+  const next = screen.queryByRole("button", { name: add.continue });
+  if (name && next && (name as HTMLInputElement).value.trim())
+    await user.click(next);
+}
+
+/** The name shows after a check passes, filled in from what Onyx found. A
+ * check that stops at the URL leaves it hidden, or locked, and alone. */
 async function rename(
   user: ReturnType<typeof setupUser>,
   name: string
 ): Promise<void> {
-  await waitFor(() => expect(screen.queryByText(add.detecting)).toBeNull());
-  const field = screen.getByRole("textbox", { name: add.name.title });
-  if (field.closest("fieldset:disabled")) return;
+  await waitFor(() =>
+    expect(screen.queryByRole("status", { name: add.detecting })).toBeNull()
+  );
+  const field = screen.queryByRole("textbox", { name: add.name.title });
+  if (!field || field.closest("fieldset:disabled")) return;
   await user.clear(field);
   await user.click(field);
   await user.paste(name);
+  await continueWithName(user);
+}
+
+/** Checks the URL again after an edit, once the sections show, and waits
+ * for the check to end. */
+async function checkAgain(user: ReturnType<typeof setupUser>): Promise<void> {
+  await user.click(screen.getByRole("button", { name: add.checkAgain }));
+  await waitFor(() =>
+    expect(screen.queryByRole("status", { name: add.detecting })).toBeNull()
+  );
 }
 
 async function submit(user: ReturnType<typeof setupUser>): Promise<void> {
   await user.click(await screen.findByRole("button", { name: /^Add$/ }));
 }
 
-/** The second step is shown from the start but locked until a check of
- * the first step passes. */
+/** The sections after the URL show from the first check that passes,
+ * with Add; an edit of the URL after it locks them until a new check. */
 function expectLocked(locked: boolean): void {
-  const name = screen.getByRole("textbox", { name: add.name.title });
-  const addButton = screen.getByRole("button", { name: /^Add$/ });
+  const name = screen.queryByRole("textbox", { name: add.name.title });
+  const addButton = screen.queryByRole("button", { name: /^Add$/ });
   if (locked) {
-    expect(name).toBeDisabled();
-    expect(addButton).toBeDisabled();
+    if (name) expect(name).toBeDisabled();
+    if (addButton) expect(addButton).toBeDisabled();
   } else {
     expect(name).toBeEnabled();
     expect(addButton).toBeEnabled();
   }
 }
 
-/** Replaces the URL of the first step, which locks the second step until
- * Continue checks it. */
+/** Replaces the URL, after its pencil once a check passed, which locks the
+ * other sections until Check Again checks it. */
 async function editUrl(
   user: ReturnType<typeof setupUser>,
   label: string,
   url: string
 ): Promise<void> {
+  const edit = screen.queryByRole("button", { name: add.editUrl });
+  if (edit) await user.click(edit);
   const field = screen.getByRole("textbox", { name: label });
   await user.clear(field);
   await user.click(field);
   await user.paste(url);
+}
+
+/** Checks the checked URL again: its pencil, then Enter. */
+async function checkSameUrlAgain(
+  user: ReturnType<typeof setupUser>,
+  label: string
+): Promise<void> {
+  await user.click(screen.getByRole("button", { name: add.editUrl }));
+  await user.type(screen.getByRole("textbox", { name: label }), "{Enter}");
+  await waitFor(() =>
+    expect(screen.queryByRole("status", { name: add.detecting })).toBeNull()
+  );
+}
+
+/** The Advanced fold at the end of the form. */
+function advancedFold(): HTMLElement {
+  return screen.getByRole("button", { name: `Expand ${add.advanced}` });
+}
+
+/** Waits for the sign-in that the check found, marked Recommended. */
+async function findRecommended(): Promise<void> {
+  expect(
+    (await screen.findAllByText(copy.signIn.recommended)).length
+  ).toBeGreaterThan(0);
+}
+
+const METHOD = copy.signIn.method.title;
+
+/** The sign-in method select, which shows the chosen method. */
+function methodField(): HTMLElement {
+  return screen.getByRole("combobox", { name: METHOD });
+}
+
+/** Picks the sign-in method, then whose account Onyx uses when asked. */
+async function chooseSignIn(
+  user: ReturnType<typeof setupUser>,
+  method: string,
+  account?: string
+): Promise<void> {
+  if ((methodField() as HTMLInputElement).value !== method) {
+    await user.click(methodField());
+    await user.click(optionStarting(method));
+  }
+  if (account) await user.click(screen.getByRole("tab", { name: account }));
 }
 
 describe("MCP server", () => {
@@ -278,20 +354,23 @@ describe("MCP server", () => {
         add.mcp.url.title,
         "https://mcp.example.com/mcp"
       );
-      await screen.findByText(add.mcp.probe.oauth);
+      await findRecommended();
       // The page description says what to enter, then who can use it.
       expect(
         screen.getByText(`${add.modal.mcp_server.description} ${personal}`)
       ).toBeVisible();
       // Only the user's own sign-in: organization credentials are set up in
       // the Admin panel, also by an admin.
+      await user.click(methodField());
+      expect(screen.getAllByRole("option")).toHaveLength(3);
+      for (const method of ["No sign-in", "API key", "OAuth"])
+        expect(optionStarting(method)).toBeInTheDocument();
+      await user.keyboard("{Escape}");
       expect(
-        screen.getAllByRole("radio").map((radio) => radio.ariaLabel)
-      ).toEqual(["No sign-in", "Your API key", "Sign in with OAuth"]);
+        screen.queryByRole("tablist", { name: copy.signIn.account.title })
+      ).not.toBeInTheDocument();
       expect(screen.queryByText(copy.access.title)).not.toBeInTheDocument();
-      expect(
-        screen.getByRole("radio", { name: "Sign in with OAuth" })
-      ).toHaveAttribute("aria-checked", "true");
+      expect(methodField()).toHaveValue("OAuth");
       await submit(user);
       await waitFor(() =>
         expect(
@@ -335,8 +414,8 @@ describe("MCP server", () => {
       "https://mcp.example.com/mcp"
     );
     // A server that asks for a key: the user's own key.
-    const key = await screen.findByRole("radio", { name: "Your API key" });
-    expect(key).toHaveAttribute("aria-checked", "true");
+    await screen.findByText(add.mcp.probe.authUnknown);
+    expect(methodField()).toHaveValue("API key");
     await user.type(
       screen.getByLabelText(copy.signIn.personalKeyTitle),
       "my-key"
@@ -380,7 +459,7 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/mcp"
     );
-    await screen.findByRole("radio", { name: "Your API key" });
+    await screen.findByText(add.mcp.probe.authUnknown);
     await user.type(
       screen.getByLabelText(copy.signIn.personalKeyTitle),
       "wrong"
@@ -393,7 +472,7 @@ describe("MCP server", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("on Customize, the OAuth client details wait under Advanced", async () => {
+  test("on Customize, the OAuth client block is the admin's", async () => {
     mockGlobalHolder = mockManager = false;
     mockProbe.mockResolvedValue(OAUTH_PROBE);
     mockFetch({ "/api/integrations": [] });
@@ -404,13 +483,13 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/mcp"
     );
-    await screen.findByRole("radio", { name: "Sign in with OAuth" });
-    expect(screen.getByText(copy.signIn.advanced)).toBeVisible();
+    await findRecommended();
+    expect(methodField()).toHaveValue("OAuth");
     expect(
-      screen.queryByRole("combobox", {
+      screen.getByRole("combobox", {
         name: copy.signIn.oauth.providerMode.title,
       })
-    ).toBeNull();
+    ).toBeVisible();
   });
 
   test("checks the server on Continue and preselects the detected sign-in", async () => {
@@ -426,12 +505,25 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/mcp"
     );
-    expect(await screen.findByText(add.mcp.probe.oauth)).toBeInTheDocument();
-    const detected = screen.getByRole("radio", {
-      name: "OAuth, each user signs in",
-    });
-    expect(detected).toHaveAttribute("aria-checked", "true");
-    expect(detected).toHaveTextContent(copy.signIn.detected);
+    await findRecommended();
+    expect(methodField()).toHaveValue("OAuth");
+    expect(screen.getByRole("tab", { name: "Each User" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    await user.click(methodField());
+    expect(optionStarting("OAuth")).toHaveTextContent(copy.signIn.recommended);
+    await user.keyboard("{Escape}");
+    // The check found registration, so the client select recommends it.
+    await user.click(
+      screen.getByRole("combobox", {
+        name: copy.signIn.oauth.providerMode.title,
+      })
+    );
+    expect(optionStarting("Register automatically")).toHaveTextContent(
+      copy.signIn.recommended
+    );
+    await user.keyboard("{Escape}");
     await submit(user);
 
     await waitFor(() =>
@@ -453,6 +545,87 @@ describe("MCP server", () => {
     await waitFor(() =>
       expect(window.location.pathname).toBe("/admin/integrations/12")
     );
+    // The admin's own account is not connected yet, so no test runs.
+    expect(window.location.search).not.toContain("test=");
+  });
+
+  test("an add with no sign-in opens the page that tests the connection", async () => {
+    mockProbe.mockResolvedValue({
+      ...OAUTH_PROBE,
+      kind: "public",
+      server_name: "Docs",
+    });
+    mockFetch({
+      "POST /api/admin/integrations": makeDetail({
+        id: 12,
+        setup_reason: null,
+      }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(window.location.pathname + window.location.search).toBe(
+        "/admin/integrations/12?tab=actions&test=1"
+      )
+    );
+  });
+
+  test("names the server from the resource name when Onyx cannot tell its sign-in", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "auth_unknown",
+      transport: null,
+      resource_name: "Acme Tickets",
+    });
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.acme.com/mcp");
+
+    expect(
+      await screen.findByRole("textbox", { name: add.name.title })
+    ).toHaveValue("Acme Tickets");
+  });
+
+  test("a failed check of an edited URL keeps the setup, and Escape returns to the checked URL", async () => {
+    mockProbe.mockResolvedValueOnce(OAUTH_PROBE).mockResolvedValueOnce({
+      kind: "unreachable",
+      reason: "connection_failed",
+    });
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+
+    await editUrl(user, add.mcp.url.title, "https://down.example.com/mcp");
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByText(add.mcp.probe.unreachable)
+    ).toBeInTheDocument();
+    const url = screen.getByRole("textbox", { name: add.mcp.url.title });
+    expect(url).toHaveValue("https://down.example.com/mcp");
+    expectLocked(true);
+
+    await user.keyboard("{Escape}");
+    expect(url).toHaveValue("https://mcp.example.com/mcp");
+    expect(url).toHaveAttribute("readonly");
+    expect(screen.queryByText(add.mcp.probe.unreachable)).toBeNull();
+    expectLocked(false);
+  });
+
+  test("leaving an edited URL checks it", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+
+    await editUrl(user, add.mcp.url.title, "https://mcp.example.com/v2");
+    await user.click(
+      screen.getByRole("textbox", { name: add.description.title })
+    );
+
+    await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(2));
+    expect(mockProbe.mock.calls[1]?.[0]).toBe("https://mcp.example.com/v2");
+    await waitFor(() => expectLocked(false));
   });
 
   test("re-picking the preselected sign-in keeps it", async () => {
@@ -464,18 +637,19 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/mcp"
     );
-    await screen.findByText(add.mcp.probe.oauth);
+    await findRecommended();
 
-    const oauth = screen.getByRole("radio", {
-      name: "OAuth, each user signs in",
-    });
-    await user.click(oauth);
-    expect(oauth).toHaveAttribute("aria-checked", "true");
+    await user.click(methodField());
+    await user.click(optionStarting("OAuth"));
+    const eachUser = screen.getByRole("tab", { name: "Each User" });
+    await user.click(eachUser);
+    expect(methodField()).toHaveValue("OAuth");
+    expect(eachUser).toHaveAttribute("aria-selected", "true");
     expect(
       screen.getByRole("combobox", {
         name: copy.signIn.oauth.providerMode.title,
       })
-    ).toHaveValue(copy.signIn.oauth.providerMode.discovery);
+    ).toHaveValue("Register automatically");
   });
 
   test("a group-scoped manager cannot pick Onyx login", async () => {
@@ -488,14 +662,11 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/mcp"
     );
-    await screen.findByText(add.mcp.probe.oauth);
+    await findRecommended();
 
-    expect(
-      screen.getByRole("radio", { name: "OAuth, each user signs in" })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("radio", { name: "Onyx login" })
-    ).not.toBeInTheDocument();
+    await user.click(methodField());
+    expect(optionStarting("OAuth")).toBeInTheDocument();
+    expect(() => optionStarting("Pass-through")).toThrow();
   });
 
   test("client credentials send the client for one organization sign-in", async () => {
@@ -511,12 +682,10 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/mcp"
     );
-    await screen.findByText(add.mcp.probe.oauth);
+    await findRecommended();
 
     // Client credentials are one sign-in by Onyx for everyone.
-    await user.click(
-      screen.getByRole("radio", { name: "OAuth, machine to machine" })
-    );
+    await chooseSignIn(user, "OAuth", "Machine to Machine");
 
     expect(
       screen.queryByRole("textbox", {
@@ -537,6 +706,7 @@ describe("MCP server", () => {
       screen.getByLabelText(copy.signIn.oauth.clientSecret),
       "secret-1"
     );
+    await user.click(advancedFold());
     await user.type(
       screen.getByRole("textbox", { name: copy.signIn.oauth.scopes.title }),
       "mcp:tools mcp:resources"
@@ -599,12 +769,12 @@ describe("MCP server", () => {
     await screen.findByText(add.mcp.probe.unreachable);
 
     expectLocked(true);
-    expect(screen.queryByText(add.foundTitle)).not.toBeInTheDocument();
-    expect(screen.queryByText(copy.signIn.detected)).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.signIn.recommended)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: add.continue })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: add.continue }));
+    await continueWithName(user);
 
-    expect(await screen.findByText(add.mcp.probe.oauth)).toBeInTheDocument();
+    await findRecommended();
     expect(mockProbe).toHaveBeenCalledTimes(2);
   });
 
@@ -623,11 +793,11 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/sse"
     );
-    await screen.findByText(add.mcp.probe.oauth);
+    await findRecommended();
     await editUrl(user, add.mcp.url.title, "https://other.example.com/mcp");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkAgain(user);
     await screen.findByText(add.mcp.probe.authUnknown);
-    await user.click(screen.getByRole("radio", { name: "No sign-in" }));
+    await chooseSignIn(user, "No sign-in");
     await submit(user);
 
     await waitFor(() =>
@@ -658,8 +828,9 @@ describe("MCP server", () => {
         returnTo: "/app/customize/plugins/7?tab=integrations",
       },
     });
+    await continueWithName(user);
     await screen.findByText(add.mcp.probe.authUnknown);
-    await user.click(screen.getByRole("radio", { name: "No sign-in" }));
+    await chooseSignIn(user, "No sign-in");
     await submit(user);
 
     await waitFor(() =>
@@ -682,11 +853,9 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://mcp.example.com/sse"
     );
-    await screen.findByText(add.mcp.probe.oauth);
-    await user.click(screen.getByRole("radio", { name: "No sign-in" }));
-    await user.click(
-      screen.getByRole("button", { name: `Expand ${add.advanced}` })
-    );
+    await findRecommended();
+    await chooseSignIn(user, "No sign-in");
+    await user.click(advancedFold());
     await user.click(
       screen.getByRole("combobox", { name: add.mcp.transport.title })
     );
@@ -700,9 +869,7 @@ describe("MCP server", () => {
       screen.getByRole("textbox", { name: add.name.title }),
       " Server"
     );
-    await editUrl(user, add.mcp.url.title, "https://mcp.example.com/sse");
-    expectLocked(true);
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkSameUrlAgain(user, add.mcp.url.title);
     await submit(user);
 
     await waitFor(() =>
@@ -714,36 +881,399 @@ describe("MCP server", () => {
         config: { transport: "STREAMABLE_HTTP" },
       })
     );
-    expect(mockProbe).toHaveBeenCalledTimes(1);
+    // Enter checks the same URL again.
+    expect(mockProbe).toHaveBeenCalledTimes(2);
   });
 
-  test("shows the second step locked until Continue checks the URL", async () => {
-    mockProbe.mockResolvedValue(OAUTH_PROBE);
+  test("shows only the URL until a check passes, then the other sections with the URL read-only", async () => {
+    let answer: (probe: unknown) => void = () => {};
+    mockProbe.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
     const { user } = open({ kind: "mcp_server" });
-    expectLocked(true);
+    const url = await screen.findByRole("textbox", { name: add.mcp.url.title });
     expect(
-      screen.getByRole("radio", { name: "OAuth, each user signs in" })
-    ).toBeInTheDocument();
+      screen.queryByRole("textbox", { name: add.name.title })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: METHOD })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: new RegExp(`^Expand ${add.advanced}`),
+      })
+    ).not.toBeInTheDocument();
+    // The form opens on the URL, and Add waits for a setup to add.
+    expect(url).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /^Add$/ })).toBeNull();
+
     await user.click(screen.getByRole("button", { name: add.continue }));
     expect(screen.getByText(add.mcp.url.error)).toBeInTheDocument();
     expect(mockProbe).not.toHaveBeenCalled();
+
+    // Enter in the URL field checks it, with a spinner in the field.
+    await user.click(url);
+    await user.paste("https://mcp.example.com/mcp");
+    await user.keyboard("{Enter}");
+    expect(mockProbe).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("status", { name: add.detecting })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: add.continue })).toBeDisabled();
+
+    await act(async () => answer(OAUTH_PROBE));
+    // Step 2: the name and description, with Continue at the end of the card.
+    const name = await screen.findByRole("textbox", { name: add.name.title });
+    expect(name).toBeEnabled();
+    expect(
+      screen.getByRole("textbox", { name: add.description.title })
+    ).toBeEnabled();
+    expect(url).toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: add.editUrl })).toBeEnabled();
+    expect(screen.getByRole("button", { name: add.continue })).toBeEnabled();
+    expect(screen.queryByRole("combobox", { name: METHOD })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: copy.access.title })
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: new RegExp(`^Expand ${add.advanced}`),
+      })
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add$/ })).toBeNull();
+
+    // Step 3: Continue shows the rest and focuses the sign-in.
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    await findRecommended();
+    expectLocked(false);
+    expect(methodField()).toHaveFocus();
+    expect(methodField()).toHaveValue("OAuth");
+    expect(screen.getByRole("tab", { name: "Each User" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(
+      screen.getByRole("region", { name: copy.access.title })
+    ).toBeVisible();
+    expect(advancedFold()).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: add.continue })
+    ).not.toBeInTheDocument();
+  });
+
+  test("Continue under the name needs a name, and Enter in the name continues", async () => {
+    mockProbe.mockResolvedValue({ kind: "auth_unknown", transport: null });
+    const { user } = open({ kind: "mcp_server" });
+    // An IP address suggests no name.
+    await connect(user, add.mcp.url.title, "https://10.0.0.5/mcp");
+    const name = await screen.findByRole("textbox", { name: add.name.title });
+    expect(name).toHaveValue("");
+
+    await user.click(screen.getByRole("button", { name: add.continue }));
+    expect(screen.getByText(add.name.required)).toBeVisible();
+    expect(name).toHaveFocus();
+    expect(screen.queryByRole("combobox", { name: METHOD })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add$/ })).toBeNull();
+
+    await user.type(name, "Internal{Enter}");
+    expect(await screen.findByRole("combobox", { name: METHOD })).toHaveFocus();
+    expect(screen.getByRole("button", { name: /^Add$/ })).toBeEnabled();
+  });
+
+  test("Enter that picks an IME candidate in the name does not continue", async () => {
+    mockProbe.mockResolvedValue({ kind: "auth_unknown", transport: null });
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://10.0.0.5/mcp");
+    const name = await screen.findByRole("textbox", { name: add.name.title });
+    await user.type(name, "Internal");
+
+    fireEvent.keyDown(name, { key: "Enter", isComposing: true });
+
+    expect(screen.queryByRole("combobox", { name: METHOD })).toBeNull();
+  });
+
+  test("a URL check after Continue keeps the sections, and the name changes with no second Continue", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+
+    await editUrl(user, add.mcp.url.title, "https://mcp.example.com/v2");
+    expect(methodField()).toBeInTheDocument();
     expectLocked(true);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expectLocked(false));
+    expect(methodField()).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: add.continue })).toBeNull();
+
+    await rename(user, "Docs v2");
+    expect(screen.getByRole("button", { name: /^Add$/ })).toBeEnabled();
+  });
+
+  test("an edited URL locks the sections with their drafts until a check passes", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+    const description = screen.getByRole("textbox", {
+      name: add.description.title,
+    });
+    await user.click(description);
+    await user.paste("Team docs");
+
+    // The pencil alone locks nothing.
+    await user.click(screen.getByRole("button", { name: add.editUrl }));
+    const url = screen.getByRole("textbox", { name: add.mcp.url.title });
+    expect(url).not.toHaveAttribute("readonly");
+    expect(url).toHaveFocus();
+    expectLocked(false);
+
+    await user.type(url, "/v2");
+    expectLocked(true);
+    expect(screen.getByRole("textbox", { name: add.name.title })).toBeVisible();
+    expect(description).toHaveValue("Team docs");
+    expect(screen.queryByText(copy.signIn.recommended)).not.toBeInTheDocument();
+
+    // Escape drops the edit and unlocks the sections.
+    await user.keyboard("{Escape}");
+    expect(url).toHaveValue("https://mcp.example.com/mcp");
+    expectLocked(false);
+
+    await user.click(screen.getByRole("button", { name: add.editUrl }));
+    await user.type(url, "/v2");
+    await user.keyboard("{Enter}");
+    await findRecommended();
+    expect(mockProbe).toHaveBeenCalledTimes(2);
+    expectLocked(false);
+    expect(
+      screen.getByRole("textbox", { name: add.description.title })
+    ).toHaveValue("Team docs");
+  });
+
+  test("Check Again keeps a sign-in that the user typed, also when the new probe finds another method", async () => {
+    mockProbe.mockResolvedValueOnce(OAUTH_PROBE).mockResolvedValueOnce({
+      kind: "auth_unknown",
+      transport: null,
+    });
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+    await chooseSignIn(user, "OAuth", "Organization");
+
+    await editUrl(user, add.mcp.url.title, "https://other.example.com/mcp");
+    await checkAgain(user);
+
+    expect(mockProbe).toHaveBeenCalledTimes(2);
+    expect(methodField()).toHaveValue("OAuth");
+    expect(screen.getByRole("tab", { name: "Organization" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+  });
+
+  test("a different server clears the typed client secret and keeps the client ID", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+    await chooseSignIn(user, "OAuth", "Machine to Machine");
+    await user.type(
+      screen.getByRole("textbox", { name: copy.signIn.oauth.clientId }),
+      "client-1"
+    );
+    await user.type(
+      screen.getByLabelText(copy.signIn.oauth.clientSecret),
+      "secret-1"
+    );
+
+    await editUrl(user, add.mcp.url.title, "https://other.example.com/mcp");
+    await checkAgain(user);
+
+    expect(
+      screen.getByRole("textbox", { name: copy.signIn.oauth.clientId })
+    ).toHaveValue("client-1");
+    expect(screen.getByLabelText(copy.signIn.oauth.clientSecret)).toHaveValue(
+      ""
+    );
+  });
+
+  test("Check Again applies a new method that the probe finds when the user typed no sign-in", async () => {
+    mockProbe.mockResolvedValueOnce(OAUTH_PROBE).mockResolvedValueOnce({
+      kind: "auth_unknown",
+      transport: null,
+    });
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+    expect(methodField()).toHaveValue("OAuth");
+
+    await editUrl(user, add.mcp.url.title, "https://other.example.com/mcp");
+    await checkAgain(user);
+
+    expect(methodField()).toHaveValue("API key");
+  });
+
+  test("Check Again of the same URL checks it again and shows the spinner for a moment", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const { user } = open({ kind: "mcp_server" });
+    await connect(user, add.mcp.url.title, "https://mcp.example.com/mcp");
+    await findRecommended();
+
+    await user.click(screen.getByRole("button", { name: add.editUrl }));
+    // The URL did not change: Enter checks it again.
+    await user.keyboard("{Enter}");
+    expect(mockProbe).toHaveBeenCalledTimes(2);
+    // The probe answers at once; after its answer settles, the spinner
+    // still shows.
+    for (let tick = 0; tick < 5; tick++) await act(async () => {});
+    expect(
+      screen.getByRole("status", { name: add.detecting })
+    ).toBeInTheDocument();
+    await waitFor(() => expectLocked(false));
+  });
+
+  test("the page title stays the title of the type after the check and a typed name", async () => {
+    mockProbe.mockResolvedValue({
+      kind: "public",
+      transport: "STREAMABLE_HTTP",
+      tool_count: 2,
+      server_name: "Docs Server",
+    });
+    open({
+      kind: "prefill",
+      prefill: {
+        name: "Docs",
+        serverUrl: "https://docs.example.com/mcp",
+        transport: "STREAMABLE_HTTP",
+      },
+    });
+    const { user } = { user: setupUser() };
+    const title = add.modal.mcp_server.title;
+    expect(
+      await screen.findByRole("heading", { level: 1, name: title })
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: add.name.title })
+      ).toBeEnabled()
+    );
+    await rename(user, "Team Docs");
+    expect(
+      screen.getByRole("heading", { level: 1, name: title })
+    ).toBeInTheDocument();
+  });
+
+  test("Cancel asks first when the form has data, and leaves at once when it is empty", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const { user, onClose } = open({ kind: "mcp_server" });
+    await user.click(await screen.findByRole("button", { name: add.cancel }));
+    expect(onClose).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("textbox", { name: add.mcp.url.title }));
     await user.paste("https://mcp.example.com/mcp");
-    await user.click(screen.getByRole("button", { name: add.continue }));
-    await screen.findByText(add.mcp.probe.oauth);
-    expectLocked(false);
-    expect(screen.getByRole("button", { name: add.continue })).toBeDisabled();
-
-    // An edit of the URL locks the second step again.
-    await user.type(
-      screen.getByRole("textbox", { name: add.mcp.url.title }),
-      "/v2"
+    await user.click(screen.getByRole("button", { name: add.cancel }));
+    const unsaved = messages.chat.modals.unsavedChanges;
+    expect(await screen.findByText(unsaved.body.description)).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: unsaved.cancelButton.label })
     );
-    expectLocked(true);
-    expect(screen.queryByText(add.mcp.probe.oauth)).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: add.cancel }));
+    await user.click(
+      await screen.findByRole("button", { name: unsaved.discardButton.label })
+    );
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  test("the Advanced section is the last section, after Access, and holds the published endpoints of a registered client", async () => {
+    mockProbe.mockResolvedValue(OAUTH_PROBE);
+    const { user } = open({ kind: "mcp_server" });
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await findRecommended();
+    const access = screen.getByRole("combobox", { name: "Access of Docs" });
+    const advanced = screen.getByRole("region", { name: add.advanced });
+    expect(
+      access.compareDocumentPosition(advanced) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    const sections = screen
+      .getAllByRole("region")
+      .filter((region) => region.hasAttribute("data-detail-section"));
+    expect(sections.at(-1)).toBe(advanced);
+    // The sign-in has no fold of its own.
+    expect(
+      within(
+        screen.getByRole("region", { name: copy.signIn.title })
+      ).queryByRole("button", { name: /^Expand/ })
+    ).not.toBeInTheDocument();
+
+    await user.click(advancedFold());
+    expect(
+      within(advanced).getByRole("textbox", {
+        name: copy.signIn.oauth.authorizationUrl,
+      })
+    ).toHaveAttribute("readonly");
+    expect(
+      within(advanced).getByRole("combobox", {
+        name: add.mcp.transport.title,
+      })
+    ).toHaveValue(add.mcp.transport.sse);
+  });
+
+  test("an entered OAuth client gets its scopes in the Advanced section", async () => {
+    mockProbe.mockResolvedValue({ kind: "auth_unknown", transport: null });
+    const { user } = open({ kind: "mcp_server" });
+    await fillConnect(
+      user,
+      "Docs",
+      add.mcp.url.title,
+      "https://mcp.example.com/mcp"
+    );
+    await chooseSignIn(user, "OAuth", "Each User");
+    await user.click(
+      screen.getByRole("combobox", {
+        name: copy.signIn.oauth.providerMode.title,
+      })
+    );
+    await user.click(optionStarting("Enter all details"));
+    await user.click(advancedFold());
+    expect(
+      within(screen.getByRole("region", { name: add.advanced })).getByRole(
+        "textbox",
+        { name: copy.signIn.oauth.scopes.title }
+      )
+    ).toBeVisible();
+  });
+
+  test.each([
+    [
+      "a resource name",
+      { resource_name: "Acme Docs" },
+      "https://mcp.acme.io/mcp",
+      "Acme Docs",
+    ],
+    ["no resource name", {}, "https://mcp.acme.io/mcp", "acme.io"],
+    ["an IP address", {}, "http://10.0.0.5:8000/mcp", ""],
+    ["localhost", {}, "http://localhost:8000/mcp", ""],
+  ])(
+    "an OAuth server with %s suggests its name",
+    async (_case, extra, url, name) => {
+      mockProbe.mockResolvedValue({ ...OAUTH_PROBE, ...extra });
+      const { user } = open({ kind: "mcp_server" });
+      await connect(user, add.mcp.url.title, url);
+      expect(
+        await screen.findByRole("textbox", { name: add.name.title })
+      ).toHaveValue(name);
+    }
+  );
 
   test("has no owner choice under More options", async () => {
     mockGlobalHolder = true;
@@ -760,10 +1290,8 @@ describe("MCP server", () => {
       add.mcp.url.title,
       "https://docs.example.com/mcp"
     );
-    await screen.findByText("Found 2 tools. The server needs no sign-in.");
-    await user.click(
-      screen.getByRole("button", { name: `Expand ${add.advanced}` })
-    );
+    await findRecommended();
+    await user.click(advancedFold());
     expect(
       screen.getByRole("combobox", { name: add.mcp.transport.title })
     ).toBeInTheDocument();
@@ -845,7 +1373,8 @@ describe("MCP server", () => {
         returnTo: "/app/customize/plugins/7?tab=integrations",
       },
     });
-    expect(await screen.findByText(add.mcp.probe.oauth)).toBeInTheDocument();
+    await continueWithName(user);
+    await findRecommended();
     expect(mockProbe.mock.calls[0]?.[0]).toBe("https://mcp.linear.app/mcp");
     await submit(user);
     await waitFor(() =>
@@ -876,12 +1405,16 @@ describe("Custom API", () => {
       add.api.url.title,
       "https://pets.example.com/api/v3/openapi.json"
     );
+    // The endpoints show in their own card, with the fields of Configuration.
     expect(
-      await screen.findByText("REST API, 2 endpoints")
-    ).toBeInTheDocument();
+      await screen.findByRole("textbox", { name: add.rest.baseUrl.title })
+    ).toHaveValue("https://pets.example.com/api/v3");
     expect(
-      screen.queryByRole("textbox", { name: add.rest.endpoints.title })
-    ).not.toBeInTheDocument();
+      screen.getByRole("textbox", { name: "Path for endpoint 2" })
+    ).toHaveValue("/pets");
+    expect(
+      screen.getByRole("textbox", { name: "Name for endpoint 2" })
+    ).toHaveValue("Add a pet");
     await submit(user);
 
     await waitFor(() =>
@@ -937,8 +1470,8 @@ describe("Custom API", () => {
     ).toBeVisible();
   });
 
-  test("shows each endpoint as its summary over the method and path", async () => {
-    mockFetch({
+  test("shows each endpoint of a spec as a row to edit, and Add sends the edit", async () => {
+    const fetchMock = mockFetch({
       "POST /api/integrations/openapi": {
         shape: "openapi",
         openapi_document: "{}",
@@ -946,6 +1479,8 @@ describe("Custom API", () => {
         endpoints: ["GET /pets?limit&page List pets", "DELETE /pets/{petId} "],
         skipped: [],
       },
+      "POST /api/admin/integrations": makeDetail({ id: 13 }),
+      "/api/admin/integrations": [],
     });
     const { user } = open({ kind: "api" });
     await fillConnect(
@@ -954,20 +1489,34 @@ describe("Custom API", () => {
       add.api.url.title,
       "https://pets.example.com/openapi.json"
     );
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Expand REST API, 2 endpoints",
-      })
-    );
 
-    expect(await screen.findByText("List pets")).toBeVisible();
-    expect(screen.getByText("/pets")).toBeVisible();
-    expect(screen.queryByText(/limit/)).not.toBeInTheDocument();
-    // With no summary, the path is the title too.
-    expect(screen.getAllByText("/pets/{petId}")).toHaveLength(2);
+    const name = await screen.findByRole("textbox", {
+      name: "Name for endpoint 1",
+    });
+    expect(name).toHaveValue("List pets");
+    expect(
+      screen.getByRole("textbox", { name: "Path for endpoint 1" })
+    ).toHaveValue("/pets?limit&page");
     expect(
       screen.queryByText(add.detected.skippedTitle)
     ).not.toBeInTheDocument();
+    await user.clear(name);
+    await user.type(name, "Find pets");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        config: {
+          endpoints: [
+            "GET /pets?limit&page Find pets",
+            "DELETE /pets/{petId} ",
+          ],
+          operations: null,
+        },
+      })
+    );
   });
 
   test("a spec with no actions stops at the connect step", async () => {
@@ -1007,16 +1556,37 @@ describe("Custom API", () => {
   });
 
   test.each([
-    ["no server", "", "https://pets.example.com/api/v2/"],
-    ["a relative server", "/", "https://pets.example.com/api/v2"],
+    [
+      "no server",
+      "",
+      "https://pets.example.com/api/v2/",
+      "https://pets.example.com/api/v2",
+      true,
+    ],
+    [
+      "no server, under the spec file's URL",
+      "",
+      "https://pets.example.com/specs/openapi.json",
+      "https://pets.example.com",
+      true,
+    ],
+    [
+      "a relative server",
+      "/api/v3",
+      "https://pets.example.com/api/v3/openapi.json",
+      "https://pets.example.com/api/v3",
+      true,
+    ],
     [
       "an absolute server",
       "https://prod.example.com",
-      "https://pets.example.com/api/v2",
+      "https://pets.example.com/specs/openapi.json",
+      "https://prod.example.com",
+      false,
     ],
   ])(
-    "an uploaded spec with %s takes the URL as its base URL",
-    async (_case, specBaseUrl, url) => {
+    "an uploaded spec with %s takes the API's server URL as its base URL",
+    async (_case, specBaseUrl, url, base, guessed) => {
       const fetchMock = mockFetch({
         "POST /api/integrations/openapi": {
           shape: "openapi",
@@ -1029,29 +1599,31 @@ describe("Custom API", () => {
         "/api/admin/integrations": [],
       });
       const { user } = open({ kind: "api" });
+      await user.click(
+        await screen.findByRole("textbox", { name: add.api.url.title })
+      );
+      await user.paste(url);
       const spec = Object.assign(
         new File(["{}"], "openapi.json", { type: "application/json" }),
         { text: async () => "{}" }
       );
       await user.upload(screen.getByLabelText(add.api.upload.label), spec);
-      await screen.findByText(
-        add.api.upload.chosen.replace("{file}", "openapi.json")
-      );
-      await fillConnect(user, "Pets", add.api.url.title, url);
+      await continueWithName(user);
       const baseUrl = await screen.findByRole("textbox", {
         name: add.rest.baseUrl.title,
       });
-      expect(baseUrl).toHaveValue("https://pets.example.com/api/v2");
+      expect(baseUrl).toHaveValue(base);
+      if (guessed)
+        expect(screen.getByText(add.rest.baseUrl.guessed)).toBeVisible();
+      else expect(screen.queryByText(add.rest.baseUrl.guessed)).toBeNull();
+      await rename(user, "Pets");
       await submit(user);
 
       await waitFor(() =>
         expect(
           requestBody(fetchMock, "POST", "/api/admin/integrations")
         ).toMatchObject({
-          config: {
-            shape: "openapi",
-            base_url: "https://pets.example.com/api/v2",
-          },
+          config: { shape: "openapi", base_url: base },
         })
       );
     }
@@ -1084,20 +1656,16 @@ describe("Custom API", () => {
       screen.getByRole("textbox", { name: add.name.title }),
       " API"
     );
-    await editUrl(
-      user,
-      add.api.url.title,
-      "https://pets.example.com/specs/openapi.json"
-    );
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkSameUrlAgain(user, add.api.url.title);
 
     expect(
       await screen.findByRole("textbox", { name: add.rest.baseUrl.title })
     ).toHaveValue("https://staging.pets.example.com");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Enter checks the same URL again.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  test("a bad URL typed after an uploaded spec shows the URL error", async () => {
+  test("an uploaded spec is checked at once, and a bad URL typed after it shows the URL error", async () => {
     const fetchMock = mockFetch({
       "POST /api/integrations/openapi": {
         shape: "openapi",
@@ -1116,14 +1684,19 @@ describe("Custom API", () => {
     await screen.findByText(
       add.api.upload.chosen.replace("{file}", "openapi.json")
     );
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    // The spec goes on by itself: no Continue click on the URL.
+    await rename(user, "Prod API");
     await waitFor(() => expectLocked(false));
+    expect(
+      screen.getByRole("textbox", { name: add.rest.baseUrl.title })
+    ).toHaveValue("https://prod.example.com");
 
+    await user.click(screen.getByRole("button", { name: add.editUrl }));
     await user.type(
       screen.getByRole("textbox", { name: add.api.url.title }),
       "api.example.com/v2"
     );
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkAgain(user);
 
     expect(screen.getByText(add.api.url.error)).toBeInTheDocument();
     expectLocked(true);
@@ -1313,7 +1886,8 @@ describe("Custom API", () => {
           auth_method: null,
           header_template: null,
           oauth_client: null,
-          state: "available",
+          group_settings: [],
+          added_user_ids: [],
           organization_fields: null,
           user_fields: null,
           config: {
@@ -1324,6 +1898,7 @@ describe("Custom API", () => {
               "GET /invoices?status List invoices",
               "POST /invoices Create an invoice",
             ],
+            operations: null,
           },
         }
       )
@@ -1351,10 +1926,18 @@ describe("Custom API", () => {
     expect(
       screen.queryByRole("textbox", { name: "Path for endpoint 1" })
     ).not.toBeInTheDocument();
+    // The two ways on without the URL look alike.
+    expect(
+      screen.getByRole("button", { name: add.detected.addByHand })
+    ).toHaveAttribute("data-interactive-prominence", "tertiary");
+    expect(
+      screen.getByRole("button", { name: add.api.upload.label })
+    ).toHaveAttribute("data-interactive-prominence", "tertiary");
 
     await user.click(
       screen.getByRole("button", { name: add.detected.addByHand })
     );
+    await continueWithName(user);
     expect(
       await screen.findByText(add.detected.restUnreachable)
     ).toBeInTheDocument();
@@ -1442,6 +2025,7 @@ describe("Custom API", () => {
     await user.click(
       await screen.findByRole("button", { name: add.detected.addByHand })
     );
+    await continueWithName(user);
     await user.type(
       await screen.findByRole("textbox", { name: "Path for endpoint 1" }),
       "/invoices"
@@ -1455,13 +2039,13 @@ describe("Custom API", () => {
       screen.getByRole("textbox", { name: add.name.title }),
       " API"
     );
-    await editUrl(user, add.api.url.title, "https://billing.internal/");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkSameUrlAgain(user, add.api.url.title);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     await user.click(
       await screen.findByRole("button", { name: add.detected.addByHand })
     );
+    await continueWithName(user);
     expect(
       await screen.findByRole("textbox", { name: "Path for endpoint 1" })
     ).toHaveValue("/invoices");
@@ -1562,11 +2146,16 @@ describe("Custom API", () => {
     expect(
       await screen.findByRole("textbox", { name: add.name.title })
     ).toHaveValue("Onyx Cloud");
-    const detected = screen.getByRole("radio", {
-      name: "API key, one key for everyone",
-    });
-    expect(detected).toHaveAttribute("aria-checked", "true");
-    expect(detected).toHaveTextContent(copy.signIn.detected);
+    expect(methodField()).toHaveValue("API key");
+    expect(screen.getByRole("tab", { name: "Organization" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    await user.click(methodField());
+    expect(optionStarting("API key")).toHaveTextContent(
+      copy.signIn.recommended
+    );
+    await user.keyboard("{Escape}");
     expect(screen.getByText("16 items selected")).toBeInTheDocument();
     // Each row shows the summary over the method and the path.
     expect(screen.getByText("/items/1")).toBeInTheDocument();
@@ -1592,6 +2181,74 @@ describe("Custom API", () => {
         },
       })
     );
+  });
+
+  test("the same API checked again keeps the typed key and the chosen operations", async () => {
+    const keys = Array.from({ length: 31 }, (_, i) => `GET /items/${i}`);
+    const fetchMock = mockFetch({
+      "POST /api/integrations/openapi": {
+        ...largeSpec(keys),
+        detected_sign_in: {
+          auth_method: "api_key",
+          header_template: { "X-Key": "{api_key}" },
+          authorization_url: null,
+          token_url: null,
+          scopes: [],
+        },
+      },
+      "POST /api/admin/integrations": makeDetail({ id: 15 }),
+      "/api/admin/integrations": [],
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://x.example.com");
+    const rows = await screen.findAllByRole("checkbox", { name: "Select row" });
+    await user.click(rows[0]!);
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("secret");
+
+    await checkSameUrlAgain(user, add.api.url.title);
+
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("secret");
+    expect(screen.getByText("30 items selected")).toBeInTheDocument();
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        organization_fields: { api_key: "secret" },
+        config: { operations: keys.slice(1) },
+      })
+    );
+  });
+
+  test("a spec from the URL shows read-only in the endpoints card, with Replace", async () => {
+    mockFetch({
+      "POST /api/integrations/openapi": {
+        ...largeSpec(["GET /items"]),
+        spec_url: "https://x.example.com/openapi.json",
+      },
+    });
+    const { user } = open({ kind: "api" });
+    await connect(user, add.api.url.title, "https://x.example.com");
+
+    const spec = await screen.findByRole("textbox", {
+      name: add.rest.import.chosenTitle,
+    });
+    expect(spec).toHaveValue("https://x.example.com/openapi.json");
+    expect(spec).toHaveAttribute("readonly");
+    expect(
+      screen.queryByRole("textbox", { name: add.rest.import.url })
+    ).toBeNull();
+
+    await user.click(
+      screen.getByRole("button", { name: add.rest.import.replace })
+    );
+    expect(
+      screen.getByRole("textbox", { name: add.rest.import.url })
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("textbox", { name: add.rest.import.chosenTitle })
+    ).toBeNull();
   });
 
   test("a large spec with no endpoint selected asks for one on Add", async () => {
@@ -1645,7 +2302,7 @@ describe("Custom API", () => {
     expect(row).toHaveAttribute("aria-checked", "false");
   });
 
-  test("a new URL checks again and starts the setup over", async () => {
+  test("a new URL checks again and keeps the sign-in that the user chose", async () => {
     const fetchMock = mockFetch({
       "POST /api/integrations/openapi": {
         shape: "openapi",
@@ -1662,13 +2319,9 @@ describe("Custom API", () => {
       add.api.url.title,
       "https://pets.example.com/v1/openapi.json"
     );
-    await user.click(await screen.findByRole("radio", { name: "No sign-in" }));
-
-    await user.click(
-      await screen.findByRole("radio", {
-        name: "API key, one key for everyone",
-      })
-    );
+    await waitFor(() => expectLocked(false));
+    await chooseSignIn(user, "No sign-in");
+    await chooseSignIn(user, "API key", "Organization");
 
     // The new spec calls the same server, but it is a new detection.
     await editUrl(
@@ -1676,14 +2329,11 @@ describe("Custom API", () => {
       add.api.url.title,
       "https://pets.example.com/v2/openapi.json"
     );
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkAgain(user);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expectLocked(false));
-    expect(screen.getByRole("radio", { name: "No sign-in" })).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
+    expect(methodField()).toHaveValue("API key");
   });
 
   test("a failed check is an error, not a REST base URL", async () => {
@@ -1812,7 +2462,7 @@ describe("Custom API", () => {
     expect(screen.getByRole("button", { name: add.continue })).toBeEnabled();
   });
 
-  test("a GraphQL endpoint counts its queries and mutations", async () => {
+  test("a GraphQL endpoint shows its schema in the GraphQL fields", async () => {
     const schema = `"""Root"""
 type Query {
   # A brace in a comment, such as }, does not end the type.
@@ -1841,13 +2491,13 @@ extend type Query { closedTickets: [Ticket!]! }`;
       "https://api.example.com/graphql"
     );
     expect(
-      await screen.findByText("GraphQL API, 3 queries and 1 mutation")
-    ).toBeInTheDocument();
+      await screen.findByRole("textbox", { name: add.graphql.schema.title })
+    ).toHaveValue(schema);
+    expect(
+      screen.getByRole("textbox", { name: add.graphql.endpointUrl.title })
+    ).toHaveValue("https://api.example.com/graphql");
     // A public endpoint needs no key, so Add works at once.
-    expect(screen.getByRole("radio", { name: "No sign-in" })).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
+    expect(methodField()).toHaveValue("No sign-in");
     await submit(user);
     await waitFor(() =>
       expect(
@@ -1862,104 +2512,6 @@ extend type Query { closedTickets: [Ticket!]! }`;
         },
       })
     );
-  });
-
-  test("a GraphQL schema with deep argument nesting counts at once", async () => {
-    const depth = 500_000;
-    const schema = `type Query { a${"(".repeat(depth)}${")".repeat(depth)}: Int b: Int }`;
-    mockFetch({
-      "POST /api/integrations/openapi": () => failure(400),
-      "POST /api/integrations/graphql": {
-        shape: "graphql",
-        endpoint_url: "https://api.example.com/graphql",
-        graphql_schema: schema,
-      },
-    });
-    const { user } = open({ kind: "api" });
-    await fillConnect(
-      user,
-      "Tickets",
-      add.api.url.title,
-      "https://api.example.com/graphql"
-    );
-    expect(
-      await screen.findByText("GraphQL API, 2 queries and 0 mutations")
-    ).toBeInTheDocument();
-  });
-
-  test("a GraphQL schema with a long name and no colon counts at once", async () => {
-    const schema = `type Query { a: Int b: Int ${"x".repeat(100_000)} }`;
-    mockFetch({
-      "POST /api/integrations/openapi": () => failure(400),
-      "POST /api/integrations/graphql": {
-        shape: "graphql",
-        endpoint_url: "https://api.example.com/graphql",
-        graphql_schema: schema,
-      },
-    });
-    const { user } = open({ kind: "api" });
-    await fillConnect(
-      user,
-      "Tickets",
-      add.api.url.title,
-      "https://api.example.com/graphql"
-    );
-    expect(
-      await screen.findByText("GraphQL API, 2 queries and 0 mutations")
-    ).toBeInTheDocument();
-  });
-
-  test("a GraphQL schema with unclosed headers and quotes counts at once", async () => {
-    // Each line alone takes seconds with a regex that rescans after a failed
-    // match.
-    const schema = [
-      "type Query { a: Int b: Int }",
-      "type Query ".repeat(40_000),
-      "schema @".repeat(40_000),
-      `"${'\\"'.repeat(100_000)}`,
-    ].join("\n");
-    mockFetch({
-      "POST /api/integrations/openapi": () => failure(400),
-      "POST /api/integrations/graphql": {
-        shape: "graphql",
-        endpoint_url: "https://api.example.com/graphql",
-        graphql_schema: schema,
-      },
-    });
-    const { user } = open({ kind: "api" });
-    await fillConnect(
-      user,
-      "Tickets",
-      add.api.url.title,
-      "https://api.example.com/graphql"
-    );
-    expect(
-      await screen.findByText("GraphQL API, 2 queries and 0 mutations")
-    ).toBeInTheDocument();
-  });
-
-  test("a schema block without a mutation root counts no mutations", async () => {
-    mockFetch({
-      "POST /api/integrations/openapi": () => failure(400),
-      "POST /api/integrations/graphql": {
-        shape: "graphql",
-        endpoint_url: "https://api.example.com/graphql",
-        graphql_schema: `schema { query: Root }
-type Root { ticket: Ticket }
-type Mutation { ticketClose(id: ID!): Ticket }
-type Ticket { id: ID! }`,
-      },
-    });
-    const { user } = open({ kind: "api" });
-    await fillConnect(
-      user,
-      "Tickets",
-      add.api.url.title,
-      "https://api.example.com/graphql"
-    );
-    expect(
-      await screen.findByText("GraphQL API, 1 query and 0 mutations")
-    ).toBeInTheDocument();
   });
 
   test("a base URL that Onyx guessed is flagged until it is edited", async () => {
@@ -2068,10 +2620,18 @@ type Ticket { id: ID! }`,
     expect(
       screen.queryByRole("textbox", { name: "Path for endpoint 1" })
     ).not.toBeInTheDocument();
+    // The two ways on without the URL look alike.
+    expect(
+      screen.getByRole("button", { name: add.detected.addByHand })
+    ).toHaveAttribute("data-interactive-prominence", "tertiary");
+    expect(
+      screen.getByRole("button", { name: add.api.upload.label })
+    ).toHaveAttribute("data-interactive-prominence", "tertiary");
 
     await user.click(
       screen.getByRole("button", { name: add.detected.addByHand })
     );
+    await continueWithName(user);
     expect(
       await screen.findByRole("textbox", { name: "Path for endpoint 1" })
     ).toBeInTheDocument();
@@ -2096,6 +2656,7 @@ type Ticket { id: ID! }`,
     await user.click(
       await screen.findByRole("button", { name: add.detected.addByHand })
     );
+    await continueWithName(user);
 
     expect(
       await screen.findByText(
@@ -2135,14 +2696,18 @@ type Ticket { id: ID! }`,
     expect(
       screen.queryByRole("textbox", { name: "Path for endpoint 1" })
     ).not.toBeInTheDocument();
-    expect(screen.getByText(add.graphql.schema.title)).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: add.graphql.schema.title })
+    ).toHaveValue("");
 
     await user.click(
       screen.getByRole("button", { name: add.detected.tryAgain })
     );
-    expect(
-      await screen.findByText("GraphQL API, 1 query and 0 mutations")
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: add.graphql.schema.title })
+      ).toHaveValue("type Query { tickets: Int }")
+    );
     expect(screen.queryByText(detail)).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
@@ -2195,9 +2760,11 @@ type Ticket { id: ID! }`,
       screen.getByRole("button", { name: add.detected.tryAgain })
     );
 
-    expect(
-      await screen.findByText("GraphQL API, 1 query and 0 mutations")
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: add.graphql.schema.title })
+      ).toHaveValue("type Query { tickets: Int }")
+    );
     expect(introspections(fetchMock).at(-1)).toEqual({ endpoint_url: fixed });
     expect(
       screen.getByRole("textbox", { name: add.graphql.endpointUrl.title })
@@ -2210,9 +2777,7 @@ type Ticket { id: ID! }`,
     const { user } = open({ kind: "api" });
     await fillConnect(user, "Tickets", add.api.url.title, endpoint);
     await screen.findByText("The API answered with an error: Down.");
-    await user.click(
-      screen.getByRole("radio", { name: "API key, one key for everyone" })
-    );
+    await chooseSignIn(user, "API key", "Organization");
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("tk-1");
     await submit(user);
@@ -2246,13 +2811,21 @@ type Ticket { id: ID! }`,
       new File(["type Query { a: Int }"], "schema.graphql")
     );
 
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: add.graphql.schema.title })
+      ).toHaveValue("type Query { a: Int }")
+    );
+    // The upload stays, to replace the schema.
     expect(
-      await screen.findByText("GraphQL API, 1 query and 0 mutations")
+      document.querySelector('input[accept^=".graphql"]')
     ).toBeInTheDocument();
-    expect(screen.getByText(add.graphql.schema.title)).toBeInTheDocument();
+    expect(
+      screen.queryByText("The API answered with an error: Down.")
+    ).not.toBeInTheDocument();
   });
 
-  test("a cleared GraphQL schema upload is not sent on Add", async () => {
+  test("a cleared GraphQL schema is not sent on Add", async () => {
     const fetchMock = mockGraphqlError();
     const { user } = open({ kind: "api" });
     await fillConnect(
@@ -2266,9 +2839,14 @@ type Ticket { id: ID! }`,
       document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!,
       new File(["type Query { a: Int }"], "schema.graphql")
     );
-    await screen.findByText("GraphQL API, 1 query and 0 mutations");
+    const schemaField = await screen.findByRole("textbox", {
+      name: add.graphql.schema.title,
+    });
+    await waitFor(() =>
+      expect(schemaField).toHaveValue("type Query { a: Int }")
+    );
 
-    await user.click(screen.getByRole("button", { name: "Clear file" }));
+    await user.clear(schemaField);
     await submit(user);
 
     expect(
@@ -2282,7 +2860,7 @@ type Ticket { id: ID! }`,
     ).toBe(false);
   });
 
-  test("a cleared GraphQL schema upload with one key for everyone asks for a schema", async () => {
+  test("a cleared GraphQL schema with one key for everyone loads it with the key on Add", async () => {
     const fetchMock = mockGraphqlError();
     const { user } = open({ kind: "api" });
     await fillConnect(
@@ -2292,29 +2870,33 @@ type Ticket { id: ID! }`,
       "https://api.example.com/graphql"
     );
     await screen.findByText("The API answered with an error: Down.");
-    await user.click(
-      screen.getByRole("radio", { name: "API key, one key for everyone" })
-    );
+    await chooseSignIn(user, "API key", "Organization");
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("tk-1");
     await user.upload(
       document.querySelector<HTMLInputElement>('input[accept^=".graphql"]')!,
       new File(["type Query { a: Int }"], "schema.graphql")
     );
-    await screen.findByText("GraphQL API, 1 query and 0 mutations");
+    const schemaField = await screen.findByRole("textbox", {
+      name: add.graphql.schema.title,
+    });
+    await waitFor(() =>
+      expect(schemaField).toHaveValue("type Query { a: Int }")
+    );
 
-    await user.click(screen.getByRole("button", { name: "Clear file" }));
+    await user.clear(schemaField);
     await submit(user);
 
-    expect(
-      await screen.findByText(add.graphql.schema.required)
-    ).toBeInTheDocument();
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) =>
-          String(input) === "/api/admin/integrations" && init?.method === "POST"
-      )
-    ).toBe(false);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        config: { graphql_schema: "type Query { tickets: Int }" },
+      })
+    );
+    expect(introspections(fetchMock).at(-1)).toMatchObject({
+      fields: { api_key: "tk-1" },
+    });
   });
 
   test("Add waits while a replacement GraphQL schema file is read", async () => {
@@ -2333,7 +2915,11 @@ type Ticket { id: ID! }`,
       input(),
       new File(["type Query { a: Int }"], "schema.graphql")
     );
-    await screen.findByText("GraphQL API, 1 query and 0 mutations");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: add.graphql.schema.title })
+      ).toHaveValue("type Query { a: Int }")
+    );
     expect(screen.getByRole("button", { name: /^Add$/ })).toBeEnabled();
 
     // The read of the next file does not end.
@@ -2386,20 +2972,13 @@ type Ticket { id: ID! }`,
       "https://api.example.com/graphql"
     );
     await screen.findByText(add.detected.graphqlNeedsKey);
-    await user.click(
-      screen.getByRole("radio", {
-        name: "API key, each user adds their own key",
-      })
-    );
+    await chooseSignIn(user, "API key", "Each User");
     await submit(user);
 
     // That option has no key field, so the copy names the one that has.
     expect(
       await screen.findByText(
-        add.graphql.schema.needsSharedKey.replace(
-          "{option}",
-          "API key, one key for everyone"
-        )
+        add.graphql.schema.needsSharedKey.replace("{option}", "Organization")
       )
     ).toBeInTheDocument();
     expect(
@@ -2430,7 +3009,7 @@ type Ticket { id: ID! }`,
       "https://api.example.com/graphql"
     );
     await screen.findByText(add.detected.graphqlNeedsKey);
-    await user.click(screen.getByRole("radio", { name: "No sign-in" }));
+    await chooseSignIn(user, "No sign-in");
     await submit(user);
 
     expect(
@@ -2580,8 +3159,10 @@ describe("Use existing", () => {
     });
   }
 
-  async function expectNoOffer(heading: RegExp) {
-    await screen.findByRole("heading", { level: 1, name: heading });
+  async function expectNoOffer(name: string) {
+    expect(
+      await screen.findByRole("textbox", { name: add.name.title })
+    ).toHaveValue(name);
     expect(
       screen.queryByRole("button", { name: "Use GitHub" })
     ).not.toBeInTheDocument();
@@ -2611,10 +3192,11 @@ describe("Use existing", () => {
     expect(
       await screen.findByRole("button", { name: "Use GitHub" })
     ).toBeVisible();
+    await continueWithName(user);
 
     await editUrl(user, add.mcp.url.title, "https://other.example.com/mcp");
-    await user.click(screen.getByRole("button", { name: add.continue }));
-    await screen.findByText(add.mcp.probe.oauth);
+    await checkAgain(user);
+    await findRecommended();
 
     expect(
       screen.queryByRole("button", { name: "Use GitHub" })
@@ -2624,7 +3206,7 @@ describe("Use existing", () => {
   test("a server of an unknown brand offers nothing", async () => {
     mockGitHub();
     openPrefill("context7", "https://mcp.context7.com/mcp");
-    await expectNoOffer(/context7/);
+    await expectNoOffer("context7");
   });
 });
 
@@ -2658,15 +3240,29 @@ describe("Review screen", () => {
     );
     await user.paste(url);
     await user.click(screen.getByRole("button", { name: add.continue }));
+    await continueWithName(user);
     return { user, fetchMock };
   }
 
   async function pickSharedKey(user: ReturnType<typeof setupUser>) {
+    await continueWithName(user);
     await waitFor(() => expectLocked(false));
-    await user.click(
-      screen.getByRole("radio", { name: "API key, one key for everyone" })
-    );
+    await chooseSignIn(user, "API key", "Organization");
   }
+
+  test("Add with a missing field focuses the first one", async () => {
+    const { user } = await review("api", "https://pets.example.com/o.json");
+    await pickSharedKey(user);
+    await submit(user);
+    expect(await screen.findByText(copy.signIn.keyRequired)).toBeVisible();
+    expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveFocus();
+
+    const name = screen.getByRole("textbox", { name: add.name.title });
+    await user.clear(name);
+    await submit(user);
+    expect(await screen.findByText(add.name.required)).toBeVisible();
+    expect(name).toHaveFocus();
+  });
 
   test.each([
     ["api", "https://pets.example.com/o.json", true, "Pet Store"],
@@ -2698,7 +3294,10 @@ describe("Review screen", () => {
     );
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("sk-123");
-    await user.click(screen.getByRole("button", { name: "Not available" }));
+    await user.click(
+      screen.getByRole("combobox", { name: "Access of Pet Store" })
+    );
+    await user.click(screen.getByRole("option", { name: /^Restricted/ }));
     await submit(user);
     await waitFor(() =>
       expect(
@@ -2709,6 +3308,179 @@ describe("Review screen", () => {
         organization_fields: { api_key: "sk-123" },
       })
     );
+  });
+
+  test("Add offers Required, except for one OAuth account that signs in after Add", async () => {
+    const { user, fetchMock } = await review(
+      "mcp_server",
+      "https://docs.example.com/mcp"
+    );
+    await waitFor(() => expectLocked(false));
+    const access = () =>
+      screen.getByRole("combobox", { name: "Access of Docs Server" });
+    await user.click(access());
+    await user.click(screen.getByRole("option", { name: /^Required/ }));
+    expect(access()).toHaveValue("Required");
+
+    await chooseSignIn(user, "OAuth", "Organization");
+    // The organization account connects after Add, so Add refuses Required.
+    expect(access()).toHaveValue("Available");
+    await user.click(access());
+    const required = screen.getByRole("option", { name: /^Required/ });
+    expect(required).toHaveAttribute("aria-disabled", "true");
+    await user.hover(required);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      copy.access.requiredAfterSetup
+    );
+    await user.keyboard("{Escape}");
+
+    await pickSharedKey(user);
+    expect(access()).toHaveValue("Required");
+    await user.click(screen.getByLabelText(copy.signIn.keyTitle));
+    await user.paste("sk-123");
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({ state: "required" })
+    );
+  });
+
+  test("Access on Add has the Groups and Users of Configuration, with no Save, and Add sends them", async () => {
+    mockGroups = [{ id: 3, name: "Sales" }];
+    mockUsers = [{ id: "u2", email: "ana@example.com" }];
+    const { user, fetchMock } = await review(
+      "mcp_server",
+      "https://docs.example.com/mcp"
+    );
+    await waitFor(() => expectLocked(false));
+    const section = within(
+      screen.getByRole("region", { name: copy.access.title })
+    );
+    // As on Configuration, Users shows only when a grant changes access.
+    expect(section.getByText(copy.access.groups.title)).toBeVisible();
+    expect(section.queryByText(copy.access.users.title)).toBeNull();
+
+    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    await user.click(await screen.findByRole("option", { name: /^Sales/ }));
+    expect(
+      section.getByRole("button", { name: "Sales · Available" })
+    ).toBeVisible();
+    await user.click(
+      section.getByRole("combobox", { name: "Access of Docs Server" })
+    );
+    await user.click(screen.getByRole("option", { name: /^Restricted/ }));
+    await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+    await user.click(
+      await screen.findByRole("option", { name: /ana@example.com/ })
+    );
+    expect(section.getByText("ana@example.com")).toBeVisible();
+    // The values go with Add, so the section has no Save or Cancel.
+    expect(section.queryByRole("button", { name: /^Save/ })).toBeNull();
+    expect(section.queryByRole("button", { name: /^Cancel/ })).toBeNull();
+
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        state: "off",
+        group_settings: [{ group_id: 3, state: "available" }],
+        added_user_ids: ["u2"],
+      })
+    );
+  });
+
+  test("a group at Required on Add waits for the setup, as the organization access does", async () => {
+    mockGroups = [{ id: 3, name: "Sales" }];
+    const { user } = await review("mcp_server", "https://docs.example.com/mcp");
+    await waitFor(() => expectLocked(false));
+    const section = within(
+      screen.getByRole("region", { name: copy.access.title })
+    );
+    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    await user.click(await screen.findByRole("option", { name: /^Sales/ }));
+    await user.click(section.getByRole("button", { name: /^Sales · / }));
+    await user.click(screen.getByRole("option", { name: /^Required/ }));
+    expect(
+      section.getByRole("button", { name: "Sales · Required" })
+    ).toBeVisible();
+
+    await chooseSignIn(user, "OAuth", "Organization");
+    // The organization account connects after Add.
+    expect(
+      section.getByRole("button", { name: "Sales · Available" })
+    ).toBeVisible();
+    await user.click(section.getByRole("button", { name: /^Sales · / }));
+    expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+    await user.keyboard("{Escape}");
+
+    // Add goes on to the consent of the organization account.
+    jest.spyOn(window, "open").mockImplementation(
+      () =>
+        ({
+          closed: false,
+          close: jest.fn(),
+          location: { href: "" },
+          sessionStorage: { setItem: jest.fn() },
+        }) as never
+    );
+    const fetchMock = mockFetch({
+      "POST /api/admin/integrations": makeDetail({ id: 21 }),
+      "POST /api/integrations/21/oauth/start": {
+        authorization_url: "https://idp.example.com/authorize",
+      },
+      "/api/admin/integrations": [],
+      "/api/integrations": [],
+    });
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({ group_settings: [{ group_id: 3, state: "available" }] })
+    );
+  });
+
+  test("a scoped manager's Add shows its starting access read-only, with Groups and Users", async () => {
+    mockGlobalHolder = false;
+    mockGroups = [{ id: 3, name: "Sales" }];
+    mockUsers = [{ id: "u2", email: "ana@example.com" }];
+    const { user, fetchMock } = await review(
+      "mcp_server",
+      "https://docs.example.com/mcp"
+    );
+    await waitFor(() => expectLocked(false));
+    const section = within(
+      screen.getByRole("region", { name: copy.access.title })
+    );
+    const access = section.getByRole("combobox", {
+      name: "Access of Docs Server",
+    });
+    expect(access).toHaveValue("Restricted");
+    expect(access).toBeDisabled();
+    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    await user.click(await screen.findByRole("option", { name: /^Sales/ }));
+    // The integration starts Off, so a grant changes access.
+    await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+    await user.click(
+      await screen.findByRole("option", { name: /ana@example.com/ })
+    );
+
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        group_settings: [{ group_id: 3, state: "available" }],
+        added_user_ids: ["u2"],
+      })
+    );
+    expect(
+      requestBody(fetchMock, "POST", "/api/admin/integrations")
+    ).not.toHaveProperty("state");
   });
 
   test("a refused shared key shows under the key field", async () => {
@@ -2775,7 +3547,7 @@ describe("Review screen", () => {
     await editUrl(user, add.mcp.url.title, "https://other.example.com/mcp");
     expectLocked(true);
     mockProbe.mockResolvedValue({ ...OAUTH_PROBE, transport: null });
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkAgain(user);
 
     await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(2));
     expect(mockProbe.mock.calls[1]?.[0]).toBe("https://other.example.com/mcp");
@@ -2802,8 +3574,7 @@ describe("Review screen", () => {
     await pickSharedKey(user);
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("sk-123");
-    await editUrl(user, add.mcp.url.title, "https://mcp.example.com/mcp");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkSameUrlAgain(user, add.mcp.url.title);
 
     await waitFor(() => expectLocked(false));
     expect(screen.getByLabelText(copy.signIn.keyTitle)).toHaveValue("sk-123");
@@ -2822,7 +3593,7 @@ describe("Review screen", () => {
     await user.paste("sk-a");
 
     await editUrl(user, add.mcp.url.title, "https://b.example.com/mcp");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkAgain(user);
     await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(2));
     await pickSharedKey(user);
     expect(key()).toHaveValue("");
@@ -2830,7 +3601,7 @@ describe("Review screen", () => {
     await user.paste("sk-b");
 
     await editUrl(user, add.mcp.url.title, "https://a.example.com/mcp");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkAgain(user);
     await waitFor(() => expect(mockProbe).toHaveBeenCalledTimes(3));
     await pickSharedKey(user);
     expect(key()).toHaveValue("");
@@ -2866,12 +3637,12 @@ describe("Review screen", () => {
     await user.click(key());
     await user.paste("sk-123");
     await editUrl(user, add.api.url.title, "https://other.example.com/o.json");
-    await user.click(screen.getByRole("button", { name: add.continue }));
+    await checkAgain(user);
     await pickSharedKey(user);
     expect(key()).toHaveValue("");
   });
 
-  test("a new URL check resets the Send As choice with the headers", async () => {
+  test("a new URL check keeps the Send As choice that the user made", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
     await pickSharedKey(user);
     const sendAs = () =>
@@ -2883,9 +3654,8 @@ describe("Review screen", () => {
     expect(sendAs()).toHaveValue("Authorization (no prefix)");
 
     await editUrl(user, add.api.url.title, "https://other.example.com/o.json");
-    await user.click(screen.getByRole("button", { name: add.continue }));
-    await pickSharedKey(user);
-    expect(sendAs()).toHaveValue("Authorization: Bearer");
+    await checkAgain(user);
+    expect(sendAs()).toHaveValue("Authorization (no prefix)");
   });
 
   test("literal braces in a header are not a credential field", async () => {
@@ -2965,40 +3735,33 @@ describe("Review screen", () => {
       async () => new Response("{}", { status: 500 })
     );
     await submit(user);
-    expect(await screen.findByText(copy.add.createFailed)).toBeVisible();
+    const error = await screen.findByText(copy.add.createFailed);
+    expect(error).toBeVisible();
+    // The error shows in the Sign-in section, above Access.
+    expect(
+      error.compareDocumentPosition(
+        screen.getByRole("combobox", { name: "Access of Pet Store" })
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      methodField().compareDocumentPosition(error) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   test("OAuth on a custom API shows the redirect URI and every field of its app", async () => {
     const { user } = await review("api", "https://pets.example.com/o.json");
-    await user.click(
-      await screen.findByRole("radio", { name: "OAuth, each user signs in" })
-    );
+    await waitFor(() => expectLocked(false));
+    await chooseSignIn(user, "OAuth", "Each User");
     expect(
-      screen.getByLabelText<HTMLInputElement>(copy.catalog.steps.redirectUri)
-        .value
-    ).toContain("/oauth-config/callback");
+      screen.getByLabelText(copy.catalog.steps.redirectUri)
+    ).toHaveDisplayValue(/\/oauth-config\/callback$/);
     for (const label of ["authorizationUrl", "tokenUrl", "clientId"] as const)
       expect(screen.getByLabelText(copy.signIn.oauth[label])).toBeVisible();
   });
 });
 
 describe("MCP sign-in from the probe", () => {
-  const oauth = (
-    patch: Partial<MCPOAuthDiscovery>
-  ): Extract<MCPSetupProbeResult, { kind: "oauth" }> => ({
-    kind: "oauth",
-    transport: null,
-    discovery: {
-      status: "metadata_found",
-      supports_automatic_registration: true,
-      supports_client_metadata: null,
-      authorization_endpoint: "https://mcp.example.com/authorize",
-      token_endpoint: "https://mcp.example.com/token",
-      token_endpoint_auth_method: "client_secret_post",
-      ...patch,
-    },
-  });
-
   test.each([
     [
       "a public server",
@@ -3010,10 +3773,10 @@ describe("MCP sign-in from the probe", () => {
       },
       "none",
     ],
-    ["OAuth that Onyx found", oauth({}), "oauth_individual"],
+    ["OAuth that Onyx found", makeProbe({}), "oauth"],
     [
       "OAuth whose sign-in server does not answer",
-      oauth({
+      makeProbe({
         status: "unreachable",
         supports_automatic_registration: null,
         authorization_endpoint: null,
@@ -3028,17 +3791,20 @@ describe("MCP sign-in from the probe", () => {
     ],
     ["a server that only an admin can check", { kind: "forbidden" }, undefined],
   ] as const)(
-    "marks Detected only for what %s shows",
+    "recommends a method only for what %s shows",
     (_case, probe, option) => {
       expect(mcpDetected(probe)).toBe(option);
     }
   );
 
   test.each([
-    [oauth({}), undefined],
-    [oauth({ supports_automatic_registration: false }), "unsupported"],
+    [makeProbe({}), undefined],
+    [makeProbe({ supports_automatic_registration: false }), "unsupported"],
     [
-      oauth({ status: "unreachable", supports_automatic_registration: null }),
+      makeProbe({
+        status: "unreachable",
+        supports_automatic_registration: null,
+      }),
       "noAnswer",
     ],
     [{ kind: "auth_unknown", transport: null } as const, undefined],
@@ -3051,14 +3817,14 @@ describe("MCP sign-in from the probe", () => {
 
   test("fills in only https endpoints", () => {
     const draft = mcpSignIn(
-      oauth({
+      makeProbe({
         supports_automatic_registration: false,
         authorization_endpoint: "http://vendor.example.com/authorize",
         token_endpoint: "https://vendor.example.com/token",
       })
     );
     expect(draft).toMatchObject({
-      providerMode: "manual",
+      client: "own",
       authorizationUrl: "",
       tokenUrl: "https://vendor.example.com/token",
     });
@@ -3091,6 +3857,68 @@ describe("OAuth client of an MCP server", () => {
     },
   };
 
+  /** Picks "Enter all details", the client with every endpoint by hand. */
+  async function enterAllDetails(user: ReturnType<typeof setupUser>) {
+    await user.click(
+      screen.getByRole("combobox", {
+        name: copy.signIn.oauth.providerMode.title,
+      })
+    );
+    await user.click(
+      screen.getByRole("option", { name: /^Enter all details/ })
+    );
+  }
+
+  test("a server with metadata and no registration adds the own client at its endpoints", async () => {
+    const { user, fetchMock } = await check({
+      ...OAUTH_PROBE,
+      discovery: {
+        ...OAUTH_PROBE.discovery,
+        supports_automatic_registration: false,
+        token_endpoint_auth_method: "client_secret_basic",
+      },
+    });
+    expect(
+      screen.getByRole("combobox", {
+        name: copy.signIn.oauth.providerMode.title,
+      })
+    ).toHaveValue("Enter client ID and secret");
+    await user.click(
+      screen.getByRole("textbox", { name: copy.signIn.oauth.clientId })
+    );
+    await user.paste("client-1");
+    await submit(user);
+    await waitFor(() =>
+      expect(
+        requestBody(fetchMock, "POST", "/api/admin/integrations")
+      ).toMatchObject({
+        oauth_client: {
+          provider_mode: "discovery",
+          authorization_url: "",
+          token_url: "",
+          token_endpoint_auth_method: null,
+          client_id: "client-1",
+        },
+      })
+    );
+  });
+
+  test("a server with no metadata starts at every detail by hand", async () => {
+    await check({
+      ...OAUTH_PROBE,
+      discovery: {
+        ...OAUTH_PROBE.discovery,
+        status: "unreachable",
+        supports_automatic_registration: null,
+      },
+    });
+    expect(
+      screen.getByRole("combobox", {
+        name: copy.signIn.oauth.providerMode.title,
+      })
+    ).toHaveValue("Enter all details");
+  });
+
   async function check(probe: object) {
     mockProbe.mockResolvedValue(probe);
     const fetchMock = mockFetch({
@@ -3117,6 +3945,8 @@ describe("OAuth client of an MCP server", () => {
         token_endpoint_auth_method: "client_secret_basic",
       },
     });
+    await enterAllDetails(user);
+    await user.click(advancedFold());
     const clientAuthentication = screen.getByRole("combobox", {
       name: copy.signIn.oauth.clientAuthentication.title,
     });
@@ -3148,6 +3978,7 @@ describe("OAuth client of an MCP server", () => {
 
   test("an http endpoint is not filled in, and a typed one shows the https error", async () => {
     const { user, fetchMock } = await check(NO_REGISTRATION);
+    await enterAllDetails(user);
     const authorizationUrl = screen.getByRole("textbox", {
       name: copy.signIn.oauth.authorizationUrl,
     });
@@ -3191,22 +4022,21 @@ describe("OAuth client of an MCP server", () => {
 
   test("a sign-in server with no client registration turns off the automatic choice", async () => {
     const { user } = await check(NO_REGISTRATION);
-    expect(
-      screen.getByText(copy.signIn.oauth.providerMode.unsupported)
-    ).toBeInTheDocument();
     await user.click(
       screen.getByRole("combobox", {
         name: copy.signIn.oauth.providerMode.title,
       })
     );
-    expect(
-      await screen.findByRole("option", {
-        name: copy.signIn.oauth.providerMode.discovery,
-      })
-    ).toHaveAttribute("aria-disabled", "true");
+    const automatic = await screen.findByRole("option", {
+      name: /^Register automatically/,
+    });
+    expect(automatic).toHaveAttribute("aria-disabled", "true");
+    expect(automatic).toHaveTextContent(
+      copy.signIn.oauth.providerMode.unsupported
+    );
   });
 
-  test("a sign-in server that does not answer is said, with no Detected mark", async () => {
+  test("a sign-in server that does not answer recommends Enter all details, with no notice", async () => {
     await check({
       ...OAUTH_PROBE,
       discovery: {
@@ -3217,18 +4047,22 @@ describe("OAuth client of an MCP server", () => {
         token_endpoint: null,
       },
     });
-    expect(screen.getByText(add.mcp.probe.oauthNoAnswer)).toBeInTheDocument();
-    expect(
-      screen.getByText(copy.signIn.oauth.providerMode.noAnswer)
-    ).toBeInTheDocument();
-    expect(screen.queryByText(copy.signIn.detected)).not.toBeInTheDocument();
+    // No notice: the client select recommends Enter all details.
+    expect(screen.queryByText(/does not answer/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Check the URL/)).not.toBeInTheDocument();
+    const client = screen.getByRole("combobox", {
+      name: copy.signIn.oauth.providerMode.title,
+    });
+    expect(client).toHaveValue("Enter all details");
+    expect(client.closest(".opal-input")).toHaveTextContent(
+      copy.signIn.recommended
+    );
   });
 
-  test("an unknown sign-in marks no method as Detected", async () => {
+  test("an unknown sign-in marks no method as Recommended", async () => {
     await check({ kind: "auth_unknown", transport: null });
     expect(screen.getByText(add.mcp.probe.authUnknown)).toBeInTheDocument();
-    expect(screen.queryByText(copy.signIn.detected)).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.signIn.recommended)).not.toBeInTheDocument();
   });
 });
 
@@ -3301,6 +4135,7 @@ describe("description on creation", () => {
       await screen.findByRole("textbox", { name: add.description.title })
     );
     await user.paste("Connected from plugin requirements.");
+    await continueWithName(user);
     await submit(user);
 
     await waitFor(() =>

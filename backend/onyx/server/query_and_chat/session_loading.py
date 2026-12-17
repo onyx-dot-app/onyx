@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from onyx.chat.citation_utils import extract_citation_order_from_text
 from onyx.chat.models import ChatApprovals
 from onyx.chat.presentation import replay_response
+from onyx.chat.renderer import displayed_argument
 from onyx.configs.constants import MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc
 from onyx.db.chat import (
@@ -375,7 +376,7 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
     if isinstance(details, (MemoryResult, LegacyMemoryResult)):
         return MemoryToolDelta.from_details(details)
     if isinstance(args.get("memory"), str):
-        return MemoryToolDelta(command="append", path="MEMORY.md")
+        return MemoryToolDelta(command="append", path="MEMORY.md", changed=True)
     step = memory_step(args)
     return None if step is None else MemoryToolDelta(command=step[0], path=step[1])
 
@@ -704,7 +705,7 @@ def translate_assistant_message_to_packets(
                             custom_data = None
 
                         custom_args = {
-                            k: v
+                            k: displayed_argument(v)
                             for k, v in (tool_call.tool_call_arguments or {}).items()
                             if k != "requestBody"
                         }

@@ -27,18 +27,37 @@ import {
   type PickerSession,
 } from "@/lib/skills/pickerSession";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import type { PluginUsageResponse } from "@onyx-ai/shared/api";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useTranslations } from "next-intl";
 import {
   useCreateModal,
+  type DropdownMenuItem,
+  type DropdownView,
   type ModalCreationInterface,
   type SelectOption,
 } from "@opal/components";
-import { toast } from "@opal/layouts";
+import {
+  SvgArrowUpRight,
+  SvgCheck,
+  SvgChevronLeft,
+  SvgHistory,
+  SvgLink,
+  SvgShare,
+  SvgTrash,
+  SvgUploadCloud,
+  SvgUsers,
+} from "@opal/icons";
+import { toast, useErrorToast } from "@opal/layouts";
+import type { BadgeProps } from "@opal/components";
+import { copyText } from "@opal/utils";
+import { pluginHref, skillHref } from "@/lib/customize/paths";
+import { isCustomSkill } from "@/lib/plugins/directory";
 import {
   bulkUpdateSkills,
   deletePlugin,
   setSkillEnabled,
+  updatePluginShares,
   type PluginShareUpdatePayload,
 } from "@/lib/skills/api";
 import {
@@ -56,26 +75,54 @@ import {
   type InheritOption,
 } from "@/lib/skills/installationPolicy";
 import { skillLimitOf } from "@/lib/skills/limits";
-import { canShareSkill } from "@/lib/skills/sharing";
+import {
+  canManageSkill,
+  canShareSkill,
+  companyPolicyLevels,
+} from "@/lib/skills/sharing";
 import type { InstallState } from "@/lib/customize/catalog";
 import type {
   ChatSkill,
   CustomSkill,
+  OrganizationLibraryDefaultAccess,
   Skill,
   SkillInstallationPolicy,
   SkillReviewRequest,
   SkillsList,
 } from "@/lib/skills/types";
 
-/** How many publish requests wait for review, for a user who reviews them;
- * 0 for everyone else. Shares its cache with the review list. */
-export function useSkillReviewRequestCount(): number {
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const { data } = useSWR<SkillReviewRequest[]>(
-    isGlobalHolder ? SWR_KEYS.pluginReviewRequests : null,
+/** How many users used each plugin in chat in the server's usage period, by
+ * plugin id, with no entry for an unused plugin. Only a plugin manager can
+ * read it: `counts` is undefined when `enabled` is false or the load fails. */
+export function usePluginUserCounts(enabled: boolean): {
+  counts: ReadonlyMap<string, number> | undefined;
+  failed: boolean;
+} {
+  const { data, error } = useSWR<PluginUsageResponse[], Error>(
+    enabled ? SWR_KEYS.pluginUsage : null,
     errorHandlingFetcher
   );
-  return data?.length ?? 0;
+  const counts = useMemo(
+    () => data && new Map(data.map((row) => [row.plugin_id, row.users])),
+    [data]
+  );
+  return { counts, failed: Boolean(error) && !data };
+}
+
+/** The publish requests that wait for review. Only an organization-wide
+ * plugin manager can read them, so `enabled` is false for other users. */
+export function useReviewRequests(enabled = true) {
+  return useSWR<SkillReviewRequest[], Error>(
+    enabled ? SWR_KEYS.pluginReviewRequests : null,
+    errorHandlingFetcher
+  );
+}
+
+/** How many publish requests wait for review, for a user who reviews them.
+ * 0 for everyone else. */
+export function useSkillReviewRequestCount(): number {
+  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
+  return useReviewRequests(isGlobalHolder).data?.length ?? 0;
 }
 
 /** The composer takes focus again after each send, so a short interval would
@@ -503,6 +550,29 @@ export function usePolicyOptions({
   ];
 }
 
+/** The default access of the Organization library, which only an
+ * organization-wide plugin manager reads. */
+export function useOrganizationLibraryDefault(enabled: boolean) {
+  return useSWR<OrganizationLibraryDefaultAccess, Error>(
+    enabled ? SWR_KEYS.organizationLibraryDefaultAccess : null,
+    errorHandlingFetcher
+  );
+}
+
+/** The same, with a toast and a retry when the load fails, for a caller
+ * that shows no error of its own. */
+export function useAnnouncedOrganizationLibraryDefault(enabled: boolean) {
+  const t = useTranslations("admin.skillPublishing.defaultAccess");
+  const result = useOrganizationLibraryDefault(enabled);
+  const { error, mutate } = result;
+  useErrorToast(error, {
+    id: "skill-default-access-load-failed",
+    message: t("loadFailed"),
+    retry: { label: t("retry"), onRetry: () => void mutate() },
+  });
+  return result;
+}
+
 export interface SkillLimitCopy {
   /** The refusal of a 413 SKILL_LIMIT_EXCEEDED error, else the server's
    * detail, else `fallback`. */
@@ -529,25 +599,28 @@ export function useSkillLimitCopy(): SkillLimitCopy {
   return { describeError };
 }
 
-/** Why the user cannot use a skill or plugin: its current version has
- * errors, or the user cannot turn it on. The first fact on its page, and on
- * the pages of a plugin's skills. */
-export function useSkillProblemFact(): (
+/** The status beside a skill's or plugin's title: Has errors while its
+ * version that the user runs has errors, even when it is required; else
+ * Required. Without a `state`, only Has errors. */
+export function useSkillStatusBadge(): (
   skill: Pick<Skill, "kind" | "is_valid">,
-  state: InstallState
-) => { label: string; value: string } | null {
-  const t = useTranslations("customize.detail.problem");
+  state?: InstallState
+) => BadgeProps | undefined {
+  const t = useTranslations("customize.detail.status");
+  const stateCopy = useTranslations("customize.catalog.state");
   return useCallback(
     (skill, state) => {
-      const value =
-        skill.is_valid === false
-          ? t("invalid", { kind: skill.kind })
-          : state === "unavailable"
-            ? t("unavailable", { kind: skill.kind })
-            : null;
-      return value === null ? null : { label: t("title"), value };
+      if (skill.is_valid === false)
+        return {
+          title: t("invalid"),
+          color: "warning",
+          tooltip: t("invalidTooltip", { kind: skill.kind }),
+        };
+      if (state === "required")
+        return { title: stateCopy("required"), color: "info" };
+      return undefined;
     },
-    [t]
+    [t, stateCopy]
   );
 }
 
@@ -909,5 +982,190 @@ export function usePluginBulkSelection({
     deleteModal,
     confirmDelete,
     run,
+  };
+}
+
+interface AdminRowMenuOptions {
+  noun: PluginNoun;
+  /** The plugin of a row that is one skill of a plugin. That row only opens. */
+  pluginOf: (skill: Skill) => string | null;
+  onOpen: (skill: Skill) => void;
+  onShare: (skill: CustomSkill) => void;
+  onDelete: (skill: CustomSkill) => void;
+  /** Opens the upload of a new version. Left out, the menu has no such item. */
+  onUploadVersion?: (skill: CustomSkill) => void;
+  /** Opens the versions of the row. Left out, the menu has no such item. */
+  onOpenVersions?: (skill: CustomSkill) => void;
+}
+
+/** The "…" menu of a row of an admin table of skills or plugins. */
+export function useAdminRowMenu({
+  noun,
+  pluginOf,
+  onOpen,
+  onShare,
+  onDelete,
+  onUploadVersion,
+  onOpenVersions,
+}: AdminRowMenuOptions): (skill: Skill) => DropdownMenuItem[] {
+  const t = useTranslations("skills.adminTable");
+  const shareCopy = useTranslations("skills.modals.share");
+  const policyCopy = useInstallationPolicyCopy();
+  const listCopy = useTranslations("skills");
+  const { describeError } = useSkillLimitCopy();
+  const { mutate, cache } = useSWRConfig();
+  const { isGlobalHolder: isOrganizationManager } = usePermissionAuthority(
+    Permission.MANAGE_PLUGINS
+  );
+  // The rows whose install setting saves or loads again. A row shows its old
+  // level until the lists load, so its menu takes no other choice until then.
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
+
+  async function setInstallation(
+    skill: CustomSkill,
+    policy: SkillInstallationPolicy | null
+  ): Promise<void> {
+    if (policy === skill.installation_policy) return;
+    setSaving((current) => new Set([...current, skill.id]));
+    try {
+      await updatePluginShares(skill.id, { installation_policy: policy });
+      toast.success(t("installation.saved", { name: skill.name }));
+      if (!(await refreshSkillListsChecked(mutate, cache)))
+        toast.error(listCopy("page.toasts.listRefreshFailed"));
+    } catch (error) {
+      toast.error(
+        describeError(error, t("installation.failed", { name: skill.name }))
+      );
+    } finally {
+      setSaving((current) => {
+        const next = new Set(current);
+        next.delete(skill.id);
+        return next;
+      });
+    }
+  }
+
+  function installationView(skill: CustomSkill): DropdownView {
+    const inherit = {
+      scope: "skill" as const,
+      policy: skill.default_installation_policy,
+    };
+    const choices: (SkillInstallationPolicy | null)[] = [
+      null,
+      ...companyPolicyLevels(
+        skill.public_permission !== null,
+        skill.installation_policy
+      ),
+    ];
+    return {
+      items: [
+        {
+          kind: "action",
+          id: "back",
+          icon: SvgChevronLeft,
+          title: shareCopy("installation.title"),
+          onSelect: (views) => views.pop(),
+        },
+        ...choices.map(
+          (policy): DropdownMenuItem => ({
+            kind: "action",
+            id: `installation-${policy ?? "inherit"}`,
+            icon: policy === skill.installation_policy ? SvgCheck : undefined,
+            title: policyCopy.label(policy, inherit),
+            description: policyCopy.description(policy),
+            onSelect: () => void setInstallation(skill, policy),
+          })
+        ),
+      ],
+    };
+  }
+
+  async function copyLink(skill: Skill): Promise<void> {
+    const href = noun === "plugin" ? pluginHref(skill.id) : skillHref(skill.id);
+    try {
+      await copyText(new URL(href, window.location.origin).href);
+    } catch {
+      toast.error(t("copyLink.failed"));
+      return;
+    }
+    toast.success(t("copyLink.copied"));
+  }
+
+  return (skill) => {
+    const open: DropdownMenuItem = {
+      kind: "action",
+      id: "open",
+      icon: SvgArrowUpRight,
+      title: t("viewDetails"),
+      onSelect: () => onOpen(skill),
+    };
+    // A built-in cannot change, and a plugin's skill changes with its plugin.
+    if (!isCustomSkill(skill) || pluginOf(skill) !== null) return [open];
+    const manages = canManageSkill(skill);
+    const shares = canShareSkill(skill);
+    const effective =
+      skill.installation_policy ?? skill.default_installation_policy;
+    const items: DropdownMenuItem[] = [open];
+    // A synced plugin gets its versions from its repository.
+    if (onUploadVersion && manages && !skill.content_locked)
+      items.push({
+        kind: "action",
+        id: "upload-version",
+        icon: SvgUploadCloud,
+        title: t("uploadVersion"),
+        onSelect: () => onUploadVersion(skill),
+      });
+    if (onOpenVersions && manages)
+      items.push({
+        kind: "action",
+        id: "versions",
+        icon: SvgHistory,
+        title: t("versionHistory"),
+        onSelect: () => onOpenVersions(skill),
+      });
+    // The server takes no install setting for a personal marketplace's plugin.
+    if (isOrganizationManager && shares)
+      items.push({
+        kind: "action",
+        id: "installation",
+        icon: SvgUsers,
+        title: shareCopy("installation.title"),
+        description:
+          effective === null ? undefined : policyCopy.label(effective),
+        disabled: saving.has(skill.id),
+        onSelect: (views) => views.push(installationView(skill)),
+      });
+    if (shares)
+      items.push({
+        kind: "action",
+        id: "share",
+        icon: SvgShare,
+        title: t("share"),
+        onSelect: () => onShare(skill),
+      });
+    items.push(
+      {
+        kind: "action",
+        id: "copy-link",
+        icon: SvgLink,
+        title: t("copyLink.label"),
+        onSelect: () => void copyLink(skill),
+      },
+      {
+        kind: "group",
+        items: [
+          {
+            kind: "action",
+            id: "delete",
+            icon: SvgTrash,
+            title: t("delete"),
+            danger: true,
+            disabled: !skill.can_delete,
+            onSelect: () => onDelete(skill),
+          },
+        ],
+      }
+    );
+    return items;
   };
 }

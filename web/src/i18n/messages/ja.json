@@ -6,7 +6,7 @@
       "account": "ログイン中: {email}",
       "workspace": "ワークスペース: {workspaceName}",
       "appAddress": "アプリのアドレス: {origin}",
-      "access": "アクセス可能なドキュメントの検索結果を読み取ります。ウェブ検索を使用し、ウェブページを開きます。チャット履歴を読み取ります。",
+      "access": "アクセス可能なドキュメントの検索結果を読み取ります。ウェブ検索を使用し、ウェブページを開きます。チャット履歴を読み取ります。新しいチャットでスキルを実行します。",
       "allow": "アクセスを許可",
       "deny": "拒否",
       "pending": "選択を保存中...",
@@ -319,9 +319,6 @@
       "serverDetails": "サーバーの詳細",
       "authentication": "認証",
       "back": "戻る"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, other {#個のアクション}}"
     }
   },
   "admin": {
@@ -6206,7 +6203,7 @@
             "speechEndpoint": "これは Azure Speech のエンドポイントです。音声で Azure Speech プロバイダーとして追加してください。"
           },
           "models": {
-            "singleDeployment": "このターゲット URI は 1 つのデプロイを指定しているため、すべてのモデルがそれを使用します。複数のデプロイを使用するには、リソースのエンドポイントを貼り付けてください。",
+            "singleDeployment": "このターゲット URI で使用できるチャットモデルは 1 つです。複数のデプロイを使用するには、リソースのエンドポイントを貼り付けてください。",
             "emptyNeedsCredentials": "エンドポイントと API キーを入力するとデプロイが一覧表示されます。または、下にデプロイ名を入力して追加してください。"
           },
           "imageDeployment": {
@@ -8564,6 +8561,30 @@
       "chatHeader": {
         "label": "チャットヘッダーのテキスト"
       },
+      "colors": {
+        "accent": {
+          "description": "ボタンとロゴを塗りつぶし、リンクと選択中の項目に色を付けます。読みやすさを保つため、Onyx は必要に応じて明るさを調整します。",
+          "label": "アクセントカラー"
+        },
+        "base": {
+          "description": "ページの背景色です。すべての面、境界線、テキストの色はこの色から作られます。ライトモードでは明るいベースカラーを、ダークモードでは暗いベースカラーをそのまま表示します。もう一方のモードでは色相を保ちます。",
+          "label": "ベースカラー"
+        },
+        "contrast": {
+          "description": "テキストと背景の差の大きさです。最も低い設定でもテキストは読みやすさを保ちます。",
+          "label": "コントラスト"
+        },
+        "enterpriseTooltip": "テーマカラーは Enterprise プランの機能です。",
+        "picker": {
+          "tooltip": "色を選択"
+        },
+        "previewMode": {
+          "dark": "ダーク",
+          "description": "このページをライトモードまたはダークモードで表示します。ご自身のモード設定は変わりません。",
+          "label": "プレビューモード",
+          "light": "ライト"
+        }
+      },
       "consent": {
         "description": "アプリケーションにアクセスする前に、ユーザーに通知を読んで同意することを求めます。",
         "label": "通知への同意を必須にする"
@@ -8650,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "通知の同意プロンプトは必須です",
+          "invalidHexColor": "#990000 のような 16 進カラーを入力してください",
           "invalidUrl": "有効なURLである必要があります",
           "maxChars": "最大{count}文字",
           "noticeContentRequired": "通知の内容は必須です",
@@ -9952,16 +9974,13 @@
             "error": "有効なサーバー URL を入力してください。"
           },
           "probe": {
-            "public": "{count, plural, one {# 個のツール} other {# 個のツール}}が見つかりました。このサーバーはログイン不要です。",
-            "oauth": "このサーバーは OAuth ログインを使用します。",
-            "oauthNoAnswer": "このサーバーは OAuth サインインを使用しますが、サインインサーバーが応答しません。クライアントの詳細を入力するか、後でもう一度お試しください。",
             "authUnknown": "このサーバーにはログインが必要です。API キーのヘッダーまたは OAuth を追加してください。",
             "unreachable": "Onyx はこのサーバーに接続できません。URL を確認してください。",
             "forbidden": "追加する前にこのサーバーを確認できるのは管理者だけです。このまま追加することもできます。",
             "forbiddenCannotAdd": "このサーバーを確認できるのは管理者だけです。あなたはインテグレーションを追加できません。管理者に依頼してください。"
           },
           "transport": {
-            "title": "トランスポート",
+            "title": "MCP トランスポート",
             "streamableHttp": "Streamable HTTP",
             "sse": "Server-Sent Events (SSE)"
           }
@@ -9979,7 +9998,9 @@
             "submit": "インポート",
             "done": "{count, plural, other {# 件のエンドポイントをインポートしました。}}",
             "failed": "仕様をインポートできませんでした。",
-            "noActions": "Onyx は仕様のすべての操作をスキップしたため、現在のエンドポイントはそのままです。別の仕様を使用してください。"
+            "noActions": "Onyx は仕様のすべての操作をスキップしたため、現在のエンドポイントはそのままです。別の仕様を使用してください。",
+            "chosenTitle": "OpenAPI 仕様",
+            "replace": "置き換え"
           },
           "baseUrl": {
             "title": "ベース URL",
@@ -10044,8 +10065,7 @@
           "api": {
             "title": "カスタム API を追加",
             "description": "REST または GraphQL API に接続します。Onyx は URL または仕様からエンドポイントを見つけます。"
-          },
-          "namedTitle": "{name} を追加"
+          }
         },
         "api": {
           "url": {
@@ -10067,7 +10087,6 @@
           "noActions": "Onyx は仕様のすべての操作をスキップしたため、アクションがありません。別の仕様を使うか、仕様を削除して API のベース URL を入力し、エンドポイントを手動で追加してください。"
         },
         "detected": {
-          "openapi": "REST API、{count, plural, other {# 個のエンドポイント}}",
           "skippedTitle": "スキップしたエンドポイント",
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
           "restUnreachable": "Onyx はこの URL にアクセスできません。下にエンドポイントを追加してください。",
@@ -10078,14 +10097,13 @@
           "unreachable": "Onyx はこの URL にアクセスできません。URL を確認してください。",
           "restNotFound": "この URL に API 仕様が見つかりませんでした。以下にエンドポイントを追加してください。",
           "tryAgain": "再試行",
-          "graphql": "GraphQL API、{queries, plural, other {# 個のクエリ}}と{mutations, plural, other {# 個のミューテーション}}",
           "graphqlNeedsKey": "キーが必要な GraphQL API のようです。キーを追加するか、スキーマをアップロードしてください。",
           "skipped": "{count} 件スキップ"
         },
         "continue": "続行",
         "detecting": "URL を確認しています…",
-        "locked": "先に URL を入力して、[続行] を選択してください。",
-        "advanced": "その他のオプション",
+        "locked": "先に [再確認] を選択してください。",
+        "advanced": "詳細設定",
         "useExisting": {
           "title": "{name} はすでにあります",
           "description": "新しい連携を追加せずに、このサーバーに使用します。",
@@ -10093,19 +10111,23 @@
           "done": "プラグインはこのサーバーに {name} を使用するようになりました。",
           "failed": "{name} をリンクできませんでした。"
         },
-        "foundTitle": "Onyx が見つけたもの",
         "useCatalogTitle": "{name} はディレクトリにあります",
-        "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。"
+        "useCatalogDescription": "アプリのページから設定してください。そのページには、ベンダー側の手順、リダイレクト URI、正しいサインイン方法が表示されます。",
+        "details": {
+          "title": "詳細"
+        },
+        "checkAgain": "再確認",
+        "editUrl": "URL を編集"
       },
       "filters": {
         "mcp": "MCP サーバー",
         "api": "アプリ",
         "label": "種類で絞り込む",
-        "all": "すべての種類",
-        "onyx": "Onyx 提供"
+        "all": "すべての種類"
       },
       "columns": {
         "name": "名前",
+        "access": "アクセス",
         "state": "状態"
       },
       "empty": {
@@ -10116,13 +10138,23 @@
       },
       "shape": {
         "mcp_server": "MCP サーバー",
-        "openapi": "REST アプリ",
-        "graphql": "GraphQL アプリ"
+        "openapi": "カスタム API (REST)",
+        "graphql": "カスタム API (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {ログインなし} shared {{method, select, oauth2 {組織アカウント (OAuth)} api_key {組織の API キー} onyx_login {Onyx ログイン} managed {Onyx が管理} other {組織アカウント}}} individual {{method, select, oauth2 {各ユーザー (OAuth)} api_key {各ユーザー (API キー)} onyx_login {Onyx ログイン} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
+      "signInSummary": "{mode, select, none {サインインなし} shared {{method, select, oauth2 {OAuth · 組織で 1 つのアカウント} client_credentials {OAuth · マシン間} api_key {API キー · 全員で 1 つのキー} onyx_login {パススルー (Onyx ログイン)} managed {Onyx が管理} other {組織で 1 つのアカウント}}} individual {{method, select, oauth2 {OAuth · 各ユーザーがサインイン} api_key {API キー · 各ユーザーが自分のキーを追加} onyx_login {パススルー (Onyx ログイン)} managed {Onyx が管理} other {各ユーザー}}} other {不明}}",
       "signIn": {
+        "title": "サインイン",
         "method": {
-          "title": "ログイン方法"
+          "title": "ログイン方法",
+          "option": "{method, select, none {サインインなし} api_key {API キー} oauth {OAuth} onyx_login {パススルー (Onyx ログイン)} other {}}",
+          "description": "{method, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_key {Onyx はリクエストヘッダーで API キーを送信します。} oauth {Onyx はサービスのサインインサーバーからアクセストークンを取得します。} onyx_login {Onyx は各ユーザーの Onyx ログイントークンを転送します。Google または OIDC ログインが必要です。} other {}}",
+          "personalDescription": "{method, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_key {自分のキーを今貼り付けます。Onyx はあなたのためだけに使います。} oauth {追加した後、自分のアカウントでサインインします。} other {}}",
+          "personalSavedDescription": "{method, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_key {保存してから、あなたのキーで接続します。} oauth {保存してから、あなたのアカウントでサインインします。} other {}}"
+        },
+        "account": {
+          "title": "接続アカウント",
+          "option": "{account, select, api_shared {組織} api_individual {各ユーザー} individual {各ユーザー} shared {組織} machine {マシン間} other {}}",
+          "description": "{account, select, api_shared {今 1 つのキーを貼り付けます。全員がそれを使用します。} api_individual {各ユーザーは接続時にキーを入力します。} individual {各ユーザーが自分のアカウントを接続します。} shared {一度サインインします。全員がそのアカウントを使用します。} machine {Onyx はクライアント ID とシークレットで独自のトークンを取得します。} other {}}"
         },
         "header": {
           "name": {
@@ -10143,10 +10175,10 @@
         "oauth": {
           "providerMode": {
             "title": "OAuth クライアント",
-            "manual": "クライアント情報を入力",
-            "discovery": "クライアントを自動登録",
-            "unsupported": "サインインサーバーでは Onyx がクライアントを登録できません。クライアントの詳細を入力してください。",
-            "noAnswer": "サインインサーバーが応答しないため、Onyx はクライアントを登録できません。クライアントの詳細を入力してください。"
+            "option": "{mode, select, discovery {自動で登録} own {クライアント ID とシークレットを入力} manual {すべての詳細を入力} onyx {Onyx のクライアント} other {}}",
+            "optionDescription": "{mode, select, discovery {Onyx がサーバーに自身を登録します。入力は不要です。} own {プロバイダーのコンソールで作成したクライアントを使用します。Onyx はエンドポイントをサーバーから読み取ります。} manual {OAuth 設定を公開していないサーバー向けに、クライアントとエンドポイントを自分で入力します。} onyx {Onyx は独自の OAuth アプリでサインインします。} other {}}",
+            "unsupported": "このサーバーはクライアントの自動登録に対応していません。",
+            "noAnswer": "サインインサーバーが応答しないため、Onyx は OAuth 設定を読み取れません。すべての詳細を入力してください。"
           },
           "authorizationUrl": "認可 URL",
           "tokenUrl": "トークン URL",
@@ -10158,13 +10190,13 @@
           "clientIdError": "クライアント ID を入力してください。",
           "clientSecret": "クライアントシークレット",
           "clientSecretPlaceholder": "クライアントシークレットを入力",
-          "clientSecretSaved": "保存済みです。置き換えるには新しいシークレットを入力してください。",
           "clientSecretError": "クライアントシークレットを入力してください。",
           "clientAuthentication": {
             "title": "クライアント認証",
             "description": "サーバーがクライアント ID とシークレットを Authorization ヘッダーで求める場合は、HTTP Basic を選択してください。",
             "basic": "HTTP Basic",
-            "body": "リクエスト本文"
+            "body": "リクエスト本文",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic（サーバーから）} client_secret_post {リクエスト本文（サーバーから）} other {サーバーから}}"
           },
           "scopes": {
             "title": "スコープ",
@@ -10172,22 +10204,14 @@
             "placeholder": "例: read write"
           }
         },
-        "clientCredentials": {
-          "description": "Onyx はクライアント ID とシークレットを使ってトークン URL から自身のアクセストークンを取得し、期限切れの前に更新します。ユーザーのサインインは不要です。"
-        },
         "sendAsTitle": "送信形式",
         "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization（プレフィックスなし）} header {カスタムヘッダー} other {カスタムヘッダーテンプレート}}",
         "keyTitle": "API キー",
         "keyRequired": "キーを追加してください。",
-        "optionTitle": "{option, select, none {サインインなし} api_shared {API キー、全員で 1 つのキー} api_individual {API キー、各ユーザーが自分のキーを追加} oauth_individual {OAuth、各ユーザーがサインイン} oauth_shared {OAuth、組織で 1 つのアカウント} machine {OAuth、マシン間} onyx_login {Onyx ログイン} other {}}",
-        "optionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_shared {今 1 つのキーを貼り付けます。全員がそれを使用します。} api_individual {各ユーザーは接続時にキーを入力します。} oauth_individual {各ユーザーが自分のアカウントを接続します。} oauth_shared {一度サインインします。全員がそのアカウントを使用します。} machine {Onyx はクライアント ID とシークレットで独自のトークンを取得します。} onyx_login {Onyx は各ユーザーの Onyx ログインを送信します。} other {}}",
-        "detected": "検出済み",
+        "recommended": "推奨",
         "keyRefused": "サービスがこのキーを拒否しました。キーを確認して、もう一度お試しください。",
-        "personalOptionTitle": "{option, select, none {サインインなし} api_individual {自分の API キー} oauth_individual {OAuth でサインイン} other {}}",
-        "personalOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {自分のキーを今貼り付けます。Onyx はあなたのためだけに使います。} oauth_individual {追加した後、自分のアカウントでサインインします。} other {}}",
-        "personalSavedOptionDescription": "{option, select, none {Onyx は認証情報なしでサービスを呼び出します。} api_individual {保存してから、あなたのキーで接続します。} oauth_individual {保存してから、あなたのアカウントでサインインします。} other {}}",
         "personalKeyTitle": "API キー",
-        "advanced": "詳細設定"
+        "afterAdd": "追加した後にサインインします。"
       },
       "detail": {
         "title": "連携",
@@ -10210,28 +10234,31 @@
           },
           "deleted": "{name} を削除しました。",
           "deleteFailed": "連携を削除できませんでした。",
-          "saveFailed": "変更を保存できませんでした。",
-          "menu": "その他の操作",
           "linkedUrls": {
             "title": "リンクされたプラグインサーバー",
             "remove": "{url} を削除",
             "removeFailed": "リンクを削除できませんでした。"
           },
           "menuFor": "{name} のその他の操作",
-          "descriptionPlaceholder": "この連携の機能と使用場面を説明してください",
-          "descriptionSaved": "説明を保存しました。"
+          "type": "種類",
+          "url": "{shape, select, mcp_server {サーバー URL} graphql {エンドポイント URL} other {ベース URL}}",
+          "openConfiguration": "設定を開く",
+          "facts": "概要",
+          "editSignIn": "サインインを編集",
+          "editDescription": "説明を編集",
+          "endpoints": "{shape, select, graphql {スキーマ} other {エンドポイント}}",
+          "urlSaved": "サーバー URL を保存しました。",
+          "addDescription": "説明を追加",
+          "urlConfirm": {
+            "title": "{shape, select, mcp_server {サーバー URL} graphql {エンドポイント URL} other {ベース URL}}を変更しますか?",
+            "description": "{who, select, organization {{name} の組織アカウントをもう一度接続する必要があります。} other {各ユーザーは {name} を使用する前にもう一度接続する必要があります。}}",
+            "submit": "{shape, select, mcp_server {サーバー URL を変更} graphql {エンドポイント URL を変更} other {ベース URL を変更}}"
+          }
         },
         "configuration": {
           "readOnly": "この連携は表示できますが、変更はできません。",
           "connection": {
-            "title": "接続",
-            "serverUrl": "サーバー URL",
-            "serverUrlError": "有効なサーバー URL を入力してください。",
-            "confirm": {
-              "title": "アドレスを変更しますか?",
-              "description": "{who, select, organization {{name} の組織アカウントをもう一度接続する必要があります。} other {各ユーザーは {name} を使用する前にもう一度接続する必要があります。}}",
-              "submit": "アドレスを変更"
-            }
+            "transportNote": "変更後、Onyx はツールを再読み込みします。"
           },
           "signIn": {
             "description": "ログイン方法、クライアント、URL、スコープを変更すると、各ユーザーは再接続する必要があります。",
@@ -10240,23 +10267,19 @@
             "ownSavedConnect": "{method, select, api_key {保存しました。今すぐキーで接続してください。} other {保存しました。今すぐアカウントでサインインしてください。}}",
             "confirm": {
               "title": "サインインを変更しますか？",
-              "description": "各ユーザーは {name} を使う前にもう一度接続する必要があります。",
+              "description": "{target, select, shared {ユーザーは組織の 1 つのアカウントで操作します。保存後に接続してください。接続するまで誰も {name} を使用できません。} api_shared {ユーザーは組織の 1 つのキーで操作します。保存時に Onyx がキーを接続します。} machine {Onyx が自動で {name} にサインインします。接続は不要です。} none {Onyx はサインインなしで {name} を呼び出します。接続は不要です。} onyx_login {各ユーザーは自分の Onyx ログインで操作します。接続は不要です。} other {各ユーザーは {name} を使用する前に再接続する必要があります。}}",
               "submit": "サインインを変更",
               "ownDescription": "Onyx はあなたの {name} アカウントの接続を解除します。保存した後にもう一度接続してください。",
               "ownNoSignIn": "Onyx は保存されたキーまたはサインインを削除します。その後、サインインなしで {name} を呼び出します。"
             }
           },
-          "alwaysAllow": {
-            "title": "ユーザーによる「常に許可」の保存",
-            "description": "「確認」に設定されたアクションについて、各ユーザーが承認プロンプトを省略できるようにします。"
-          },
           "save": "保存",
           "saving": "保存しています…",
-          "saved": "{part, select, name {名前を保存しました。} other {設定を保存しました。}}",
+          "saved": "{part, select, details {詳細を保存しました。} other {設定を保存しました。}}",
           "saveFailed": "設定を保存できませんでした。",
           "organization": {
             "title": "組織の接続",
-            "description": "各ユーザーはこのアカウントで操作します。",
+            "description": "全員がこのアカウントを使用します。",
             "connect": "接続",
             "disconnect": "接続を解除",
             "connected": "組織アカウントを接続しました。",
@@ -10270,18 +10293,15 @@
             },
             "reconnect": "再接続"
           },
-          "saveLabel": "{card, select, name {名前を保存} connection {接続を保存} signIn {サインインを保存} apps {アプリを保存} other {保存}}"
+          "saveLabel": "{card, select, description {説明を保存} endpoints {エンドポイントを保存} signIn {サインインを保存} apps {アプリを保存} advanced {詳細設定を保存} access {アクセスを保存} other {保存}}"
         },
         "actions": {
           "loadFailed": "アクションを読み込めませんでした。",
           "retry": "再試行",
-          "search": "アクションを検索",
-          "refresh": "更新",
-          "refreshed": "アクションを更新しました。",
+          "search": "{count, plural, other {# 件のアクションを検索}}",
+          "refresh": "サーバーからアクションを再読み込み",
+          "refreshed": "{count, plural, other {# 件のアクションが見つかりました。}}",
           "refreshFailed": "アクションを更新できませんでした。",
-          "save": "保存",
-          "saving": "保存しています…",
-          "saved": "アクション設定を保存しました。",
           "saveFailed": "アクション設定を保存できませんでした。",
           "default": {
             "title": "新しいアクションのデフォルト",
@@ -10289,24 +10309,46 @@
             "unset": "未設定です。各アクションは独自のデフォルトを使用します。",
             "clear": "クリア"
           },
-          "usesDefault": "デフォルトを使用",
-          "setByAdmin": "管理者が設定",
           "alwaysAsks": "Onyx は、他のアクションに一致しない各リクエストの前に確認します。許可は設定できません。",
           "useDefaults": "デフォルトを使用",
-          "readOnly": "読み取りアクション",
-          "write": "書き込みアクション",
-          "other": "その他のアクション",
           "empty": "この連携にはアクションがありません。",
           "connectFirst": {
             "title": "まずサーバーに接続してください",
             "description": "Onyx は MCP サーバーの接続後にそのアクションを読み込みます。",
             "open": "設定を開く",
             "individualTitle": "アクションを表示するには、アカウントを接続してください。"
+          },
+          "alwaysAllow": {
+            "title": "ユーザーによる「常に許可」の保存",
+            "description": "「確認」に設定されたアクションについて、各ユーザーが承認プロンプトを省略できるようにします。",
+            "saveFailed": "設定を保存できませんでした。"
+          },
+          "settings": "アクションの設定",
+          "title": "アクション",
+          "select": "{name} を選択",
+          "columns": {
+            "action": "アクション",
+            "permission": "権限"
+          },
+          "badge": {
+            "readOnly": "読み取り専用",
+            "write": "書き込み"
+          },
+          "bulk": {
+            "set": "{count, plural, other {選択した # 件のアクションの権限を設定}}",
+            "placeholder": "権限を設定",
+            "clear": "選択を解除"
+          },
+          "filter": {
+            "label": "種類で絞り込む",
+            "all": "すべての種類",
+            "unknown": "不明"
           }
         },
         "testActionPassed": "テスト呼び出しに成功しました。",
         "testResult": "{outcome, select, passed {接続しました。{count, plural, other {# 件のアクション}}が使用できます。} failed {{status, select, none {テスト呼び出しに失敗しました。} other {テスト呼び出しは HTTP {status} で失敗しました。}}} not_connected {この連携をテストするには、アカウントを接続してください。} other {Onyx はテストできるアクションを見つけられませんでした。Onyx がテストできるのは、入力が不要な読み取り専用アクションだけです。}}",
         "testRun": "テスト",
+        "testConnection": "接続をテスト",
         "myAccount": {
           "connect": "自分のアカウントを接続",
           "disconnect": "自分のアカウントを切断"
@@ -10347,26 +10389,28 @@
         "select": "{name} のアクセス",
         "saved": "{name} のアクセスを保存しました。",
         "saveFailed": "アクセスを保存できませんでした。",
-        "off": "グループ設定またはユーザーへの付与でアクセスを得ない限り、メンバーは接続できません。",
+        "off": "追加したグループとユーザーだけが接続できます。",
         "available": "メンバーは接続できます。",
         "required": "各メンバーはチャットを使う前に接続する必要があります。",
-        "needsSetup": "セットアップの完了後に、より多くのアクセスを付与できます。",
-        "inherit": "組織と同じ",
-        "inheritDescription": "グループは組織の設定を使用します。",
-        "everyone": "組織",
+        "needsSetup": "先にセットアップを完了してください。",
+        "everyone": "アクセス",
+        "groups": {
+          "title": "グループ",
+          "description": "各グループは上のアクセス設定に従います。グループに独自の設定を指定すると、そのメンバーに対するインテグレーションの利用範囲を広げたり狭めたりできます。",
+          "empty": "グループの設定はありません。",
+          "add": "グループを追加",
+          "item": "{name} · {setting}",
+          "select": "{name} の設定"
+        },
         "users": {
           "title": "ユーザー",
-          "description": "組織の設定にかかわらず、これらのユーザーは接続できます。",
+          "description": "ここで追加したユーザーはいつでも接続できます。",
           "empty": "ユーザーはいません。",
-          "remove": "{name} を削除",
           "add": "ユーザーを追加"
         },
-        "save": "保存",
-        "saving": "保存中...",
-        "audience": {
-          "off": "接続できるのはあなただけです。後でグループやユーザーにアクセスを付与できます。",
-          "available": "すべてのメンバーが接続できます。"
-        }
+        "summary": "{state}{groups, plural, =0 {} other { · グループ設定 # 件}}{users, plural, =0 {} other { · ユーザー # 人}}",
+        "edit": "アクセスを編集",
+        "requiredAfterSetup": "セットアップの完了後に必須にできます。"
       },
       "catalog": {
         "setUp": "セットアップ",
@@ -10391,20 +10435,11 @@
           "scopes": "Onyx が要求するスコープ",
           "copyScopes": "スコープをコピー",
           "scopesLoading": "ベンダーからスコープを読み込んでいます...",
-          "scopesFailed": "ベンダーからスコープを読み込めませんでした。ページを再読み込みしてもう一度お試しください。"
-        },
-        "client": {
-          "id": "クライアント ID",
-          "secret": "クライアントシークレット",
-          "required": "クライアント ID を入力してください。"
-        },
-        "ownClient": {
-          "title": "独自の OAuth アプリを使用",
-          "description": "組織の OAuth アプリでサインインします。より多くのアクセスが必要なプロダクトが利用可能になります。"
+          "scopesFailed": "ベンダーからスコープを読み込めませんでした。ページを再読み込みしてもう一度お試しください。",
+          "redirectUriDescription": "このリダイレクト URI を OAuth アプリに追加してください。"
         },
         "submit": "セットアップ",
         "submitting": "セットアップ中...",
-        "created": "{name} のセットアップが完了しました。",
         "createFailed": "{name} をセットアップできませんでした。",
         "category": "{category, select, all {すべて} productivity {生産性} development {開発} communication {コミュニケーション} sales {営業} other {その他}}",
         "added": "追加済み",
@@ -10426,7 +10461,8 @@
     },
     "plugins": {
       "title": "プラグイン",
-      "description": "プラグインをアップロードするか、GitHub マーケットプレイスから同期します。プラグインはスキルを追加し、連携が必要な場合があります。"
+      "description": "プラグインをアップロードするか、GitHub マーケットプレイスから同期します。プラグインはスキルを追加し、連携が必要な場合があります。",
+      "usersLoadFailed": "各プラグインのユーザー数を読み込めませんでした。"
     },
     "serviceStatus": {
       "page": {
@@ -11935,23 +11971,21 @@
           "readingLabel": "タブを読み取り中..."
         },
         "pendingMessages": {
-          "keyboardHint": "Enterで送信 · CtrlまたはCommand + Enterでキューに追加",
           "multiModelHint": "モデルの比較中はキューに追加できません。キューを使うにはモデルを1つ選んでください。",
           "attachmentsHint": "この応答が終わってから添付ファイルを送信してください。",
           "chooseResponseHint": "メッセージをキューに追加する前に応答を選択してください。",
           "incognitoHint": "シークレットチャットでは応答が終わるまでお待ちください。",
           "sendHint": "この応答の次のステップで送信",
           "interruptHint": "現在の処理を中断してこのメッセージを送信",
-          "sendLabel": "送信",
-          "queueLabel": "キュー",
-          "interruptKeyboardHint": "Enterで中断 · CtrlまたはCommand + Enterでキューに追加",
           "interruptLabel": "中断",
-          "waitHint": "応答が終わるまでお待ちください。",
-          "ctrlKey": "Ctrl"
+          "waitHint": "応答が終わるまでお待ちください。"
         },
         "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
         "readOnly": {
           "tooltip": "プレイグラウンドは読み取り専用です。トライアルは終了しました。"
+        },
+        "setUpProvider": {
+          "label": "AIプロバイダーを設定"
         }
       },
       "baseInputBar": {
@@ -11961,9 +11995,6 @@
         },
         "pasteExpandHint": {
           "text": "もう一度貼り付けると展開します"
-        },
-        "queuedMessagesHint": {
-          "text": "でキュー内のメッセージを編集"
         },
         "sendButton": {
           "initializingTooltip": "サンドボックスを初期化中...",
@@ -12010,12 +12041,16 @@
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, other {# 行}}",
+          "characters": "{count, plural, other {# 文字}}"
+        },
         "dialog": {
           "ariaLabel": "貼り付けたテキストを編集"
         },
         "expandButton": {
-          "label": "入力バーに展開",
-          "tooltip": "このタイルを全文に置き換えて入力欄に表示します"
+          "label": "置き換え",
+          "tooltip": "このタイルを全文に置き換えて入力欄に表示します。"
         }
       },
       "richTile": {
@@ -12029,18 +12064,15 @@
           "removeButton": {
             "ariaLabel": "貼り付けたテキストを削除"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "タスク: {text}"
         }
       },
       "queuedMessageBar": {
         "discardButton": {
           "tooltip": "キュー内のメッセージを削除",
           "ariaLabel": "キュー内のメッセージを削除: {message}"
-        },
-        "editHint": {
-          "label": "編集"
-        },
-        "removeHint": {
-          "label": "削除"
         },
         "editButton": {
           "tooltip": "キュー内のメッセージを編集",
@@ -12050,9 +12082,6 @@
         "sendButton": {
           "tooltip": "現在の処理を中断してこのメッセージを送信",
           "ariaLabel": "今すぐ送信: {message}"
-        },
-        "sendHint": {
-          "label": "今すぐ送信"
         }
       },
       "pendingMessages": {
@@ -12276,8 +12305,8 @@
           "tooltip": "編集"
         },
         "foldButton": {
-          "collapseLabel": "表示を減らす",
-          "expandLabel": "メッセージ全体を表示"
+          "collapseLabel": "折りたたむ",
+          "expandLabel": "展開"
         }
       },
       "imageTool": {
@@ -12364,6 +12393,23 @@
           "label": "スクロールできる図"
         }
       },
+      "widget": {
+        "label": "ビジュアル",
+        "drawing": "描画中",
+        "notice": {
+          "stopped": "停止しました",
+          "failed": "このビジュアルを描画できませんでした",
+          "unavailable": "このビジュアルを表示できませんでした",
+          "runtimeError": "このビジュアルにエラーがあります"
+        },
+        "sendFailed": "ビジュアルのメッセージを送信できませんでした",
+        "retry": "再試行",
+        "link": {
+          "title": "このリンクを開きますか？",
+          "open": "リンクを開く",
+          "cancel": "キャンセル"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "エージェントのメッセージが完了するまでお待ちください"
@@ -12437,11 +12483,6 @@
       "timeline": {
         "collapseButton": {
           "ariaLabel": "タイムラインを折りたたむ"
-        },
-        "codeMode": {
-          "failed": {
-            "status": "プログラムが失敗しました"
-          }
         },
         "deepResearchPlan": {
           "expandable": {
@@ -12554,6 +12595,15 @@
           },
           "searchingChats": {
             "label": "過去のチャットを検索中..."
+          },
+          "searchingContext": {
+            "label": "メモリと過去のチャットを検索中..."
+          },
+          "listingChats": {
+            "label": "最近のチャットを確認中..."
+          },
+          "readingChat": {
+            "label": "過去のチャットを読み込み中..."
           }
         },
         "internalSearch": {
@@ -12612,6 +12662,33 @@
           },
           "searchFailed": {
             "status": "過去のチャットを検索できませんでした"
+          },
+          "searchingContext": {
+            "status": "メモリと過去のチャットで「{query}」を検索中"
+          },
+          "searchedContext": {
+            "status": "メモリと過去のチャットで「{query}」を検索しました"
+          },
+          "searchContextFailed": {
+            "status": "メモリと過去のチャットを検索できませんでした"
+          },
+          "listingChats": {
+            "status": "最近のチャットを確認中"
+          },
+          "listedChats": {
+            "status": "最近のチャットを確認しました"
+          },
+          "listChatsFailed": {
+            "status": "最近のチャットを確認できませんでした"
+          },
+          "readingChat": {
+            "status": "過去のチャットを読み込み中"
+          },
+          "readChat": {
+            "status": "過去のチャットを読み込みました"
+          },
+          "readChatFailed": {
+            "status": "過去のチャットを読み込めませんでした"
           },
           "view": {
             "tooltip": "メモリを表示"
@@ -12751,7 +12828,9 @@
           "skill": "{count, plural, other {スキルを#件使用}}",
           "tool": "{count, plural, other {ツールを#件使用}}",
           "image": "画像を生成",
-          "memory": "メモリを更新"
+          "memory": "メモリを更新",
+          "memoryRead": "メモリを確認",
+          "pastChats": "過去のチャットを検索しました"
         },
         "stepFailed": {
           "label": "失敗"
@@ -13028,20 +13107,25 @@
             "disabled": "未実行: ポリシーによりブロック",
             "cancelled": "未実行: キャンセル"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "アプリを検索しています",
+            "doneUnnamed": "アプリを検索しました",
+            "failed": "アプリを検索できませんでした"
+          },
+          "noApps": "一致するアプリはありません。",
+          "state": {
+            "connected": "接続済み",
+            "not_connected": "未接続",
+            "not_available": "利用不可"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "接続を確認できませんでした。",
           "retry": "再試行"
-        },
-        "continue": {
-          "label": "続行"
-        },
-        "card": {
-          "title": "{requester} が {name} を接続しようとしています",
-          "description": "接続すると応答が続行されます。",
-          "adminDescription": "管理者が設定するか、有効にするか、アクセス権を付与する必要があります。その後ここで続行するか、「今はしない」を選択してください。"
         },
         "notNow": {
           "label": "今はしない"
@@ -13051,7 +13135,19 @@
           "connected": "{name} を接続しました",
           "notConnected": "{name} は接続されませんでした",
           "adminWaiting": "管理者が {name} を修正するのを待っています",
-          "adminConnected": "{name} が使えるようになりました"
+          "adminConnected": "{name} が使えるようになりました",
+          "dismissed": "{name} を接続しませんでした"
+        },
+        "offer": {
+          "title": "{requester} が {name} の接続を提案しています",
+          "description": "このチャットで使うには {name} を接続してください。決めている間も応答は続きます。",
+          "reconnectDescription": "このチャットで使うには {name} に再接続してください。決めている間も応答は続きます。",
+          "adminDescription": "{name} を利用できるように管理者に依頼してください。",
+          "manageDescription": "{name} はあなたが管理しています。設定で利用できるようにしてください。",
+          "manage": {
+            "label": "管理"
+          },
+          "scopesDescription": "{name} を再接続すると、次も使えるようになります: {scopes}。決めている間も応答は続きます。"
         }
       },
       "toolQuestion": {
@@ -15376,6 +15472,10 @@
       "showFullMessage": "メッセージ全体を表示",
       "time": "時刻"
     },
+    "content": {
+      "save": "保存",
+      "cancel": "キャンセル"
+    },
     "dateRange": {
       "chooseCustom": "カスタム範囲を選択",
       "custom": "カスタム",
@@ -15483,6 +15583,7 @@
       "shownColumns": "表示中の列",
       "singleItemSelected": "項目を選択済み",
       "sort": "並べ替え",
+      "sortColumn": "{title}で並べ替え",
       "sortBy": "並べ替え基準",
       "sortingOrder": "並べ替え順",
       "viewSelected": "選択項目を表示",
@@ -15682,6 +15783,26 @@
       "dynamicConversations": {
         "title": "動的な会話",
         "description": "長い会話をスクロールすると、メッセージを読み込んだり解放したりします。パフォーマンスは向上しますが、解放されたメッセージにはスクリーンリーダーからアクセスできません。すべてのメッセージを読み込んだままにするには、オフにしてください。"
+      },
+      "colors": {
+        "accent": {
+          "description": "ボタンとロゴを塗りつぶし、リンクと選択中の項目に色を付けます。読みやすさを保つため、Onyx は必要に応じて明るさを調整します。",
+          "title": "アクセントカラー"
+        },
+        "base": {
+          "description": "ページの背景色です。すべての面、境界線、テキストの色はこの色から作られます。ライトモードでは明るいベースカラーを、ダークモードでは暗いベースカラーをそのまま表示します。もう一方のモードでは色相を保ちます。",
+          "title": "ベースカラー"
+        },
+        "contrast": {
+          "description": "テキストと背景の差の大きさです。最も低い設定でもテキストは読みやすさを保ちます。",
+          "title": "コントラスト"
+        },
+        "description": "自分専用のカラーです。空のフィールドはワークスペースのカラーに従います。",
+        "picker": {
+          "tooltip": "色を選択"
+        },
+        "reset": "リセット",
+        "title": "カラー"
       }
     },
     "chats": {
@@ -15850,11 +15971,12 @@
           "description": "後の変更で削除されました。",
           "title": "{path} はもう存在しません"
         },
-        "resize": "ファイル一覧のサイズを変更",
+        "resize": "ファイルツリーのサイズを変更",
         "loadFailed": {
           "title": "メモリを読み込めませんでした",
           "description": "このウィンドウを閉じて、もう一度お試しください。"
-        }
+        },
+        "files": "メモリファイル"
       },
       "referenceStoredMemories": {
         "description": "チャットで保存済みのメモリを {appName} が参照できるようにします。",
@@ -16254,6 +16376,9 @@
         },
         "title": "最近の項目"
       },
+      "reorderProjectsError": {
+        "message": "プロジェクトを並べ替えられませんでした。もう一度お試しください。"
+      },
       "searchChats": {
         "label": "チャットを検索"
       },
@@ -16627,12 +16752,8 @@
           "description": "管理者がユーザーやグループとの共有をオフにしました。このスキルの共有はスキル管理者に依頼してください。"
         },
         "groupAccess": {
-          "title": "グループアクセス",
-          "description": "デフォルトでは、各グループは組織の設定を使用します。グループの設定は、より厳しい場合でも、そのグループのメンバーに対して組織の設定を置き換えます。",
-          "add": "グループを追加",
           "select": "{name} の設定",
           "remove": "{name} を削除",
-          "shared": "このグループと共有済み",
           "settingOnly": "グループ設定のみ",
           "section": "{name} のインストール",
           "sameAsEveryone": "全員と同じ"
@@ -16700,7 +16821,8 @@
           "failedToast": "この更新を公開できませんでした。",
           "sentForReviewToast": "バージョン {number} を管理者のレビューに送信しました。",
           "offNotice": "公開はオフになっています。このアップデートの公開を管理者に依頼してください。",
-          "ownerOnly": "更新を公開できるのは所有者または管理者のみです。"
+          "ownerOnly": "更新を公開できるのは所有者または管理者のみです。",
+          "notPublishedToast": "バージョン {number} は公開されませんでした。バージョンの状態を確認してください。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "このプラグインは GitHub から同期されるため、変更は GitHub で行います。",
@@ -16713,6 +16835,16 @@
         "denied": {
           "notice": "バージョン {number} は承認されませんでした。",
           "noticeWithReason": "バージョン {number} は承認されませんでした: {reason}"
+        },
+        "menu": {
+          "label": "バージョン {number} のその他の操作",
+          "viewFiles": "ファイルを表示",
+          "compare": "現在のバージョンと比較"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} と v{current}（現在）の比較",
+          "compareDescription": "現在のバージョン v{current} に対して v{number} が追加、変更、削除する内容です。"
         }
       }
     },
@@ -16813,15 +16945,15 @@
     "bulk": {
       "selected": "{count, plural, one {# 件選択中} other {# 件選択中}}",
       "share": "共有",
-      "delete": "アンインストール",
+      "delete": "削除",
       "updated": "{count, plural, one {# 件のスキルを更新しました} other {# 件のスキルを更新しました}}",
       "failed": "スキルを更新できませんでした。もう一度お試しください。",
       "partialFailure": "{count, plural, one {# 件のスキルを更新できませんでした} other {# 件のスキルを更新できませんでした}}",
-      "deleted": "{count, plural, =1 {# 件のスキルをアンインストールしました} other {# 件のスキルをアンインストールしました}}",
-      "deleteFailure": "{count, plural, =1 {# 件のスキルをアンインストールできませんでした} other {# 件のスキルをアンインストールできませんでした}}",
-      "deleteTitle": "{count, plural, =1 {# 件のスキルをアンインストールしますか？} other {# 件のスキルをアンインストールしますか？}}",
+      "deleted": "{count, plural, =1 {# 件のスキルを削除しました} other {# 件のスキルを削除しました}}",
+      "deleteFailure": "{count, plural, =1 {# 件のスキルを削除できませんでした} other {# 件のスキルを削除できませんでした}}",
+      "deleteTitle": "{count, plural, =1 {# 件のスキルを削除しますか？} other {# 件のスキルを削除しますか？}}",
       "deleteDescription": "{count, plural, =1 {選択した # 件のスキルを、アクセスできるすべてのユーザーから削除します。元に戻せません。} other {選択した # 件のスキルを、アクセスできるすべてのユーザーから削除します。元に戻せません。}}",
-      "deleteOneTitle": "{name} をアンインストールしますか？",
+      "deleteOneTitle": "{name} を削除しますか？",
       "deleteOneDescription": "このスキルを、アクセスできるすべてのユーザーから削除します。元に戻せません。",
       "shareTitle": "{count, plural, one {# 件のスキルのアクセス権を更新} other {# 件のスキルのアクセス権を更新}}",
       "shareDescription": "選択したすべてのスキルに変更を適用します。変更しない設定は現在の値を維持します。",
@@ -16846,12 +16978,13 @@
       "title": "公開リクエスト",
       "description": "組織へのスキル公開リクエストを承認または却下します。",
       "columns": {
-        "skill": "スキル",
         "version": "バージョン",
         "author": "作成者",
         "saved": "保存日時"
       },
       "unnamedSkill": "名前のないスキル",
+      "search": "リクエストを検索",
+      "noMatches": "一致するリクエストがありません",
       "review": {
         "label": "確認",
         "ariaLabel": "{name} を確認"
@@ -16883,7 +17016,8 @@
       "files": {
         "loadError": "このファイルを読み込めませんでした。",
         "notText": "このファイルはテキストではないか、1 MB を超えています。表示するには ZIP をダウンロードしてください。",
-        "removedNote": "このバージョンでこのファイルは削除されます。",
+        "removedNote": "このファイルはこのバージョンにありません。",
+        "ariaLabel": "ファイル",
         "truncated": "最初の {count, number} 行を表示しています。ファイル全体を見るには ZIP をダウンロードしてください。"
       },
       "changes": {
@@ -16941,7 +17075,11 @@
         "name": "名前",
         "source": "ソース",
         "version": "バージョン",
-        "audience": "対象"
+        "audience": "対象",
+        "marketplace": "マーケットプレイス",
+        "capabilities": "機能",
+        "updated": "更新日",
+        "users": "ユーザー (30日)"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 公開中}}",
       "private": "所有者のみ",
@@ -16956,7 +17094,31 @@
         "pluginSkill": "{plugin} プラグインの一部です。プラグインページでプラグインを選択してください。",
         "noEditAccess": "{kind, select, plugin {変更できるのは、自分が所有しているか編集できるプラグインだけです。} other {変更できるのは、自分が所有しているか編集できるスキルだけです。}}"
       },
-      "viewDetails": "詳細を表示"
+      "viewDetails": "詳細を表示",
+      "capabilities": {
+        "skills": "{count, plural, other {# 件のスキル}}",
+        "integrations": "{count, plural, other {# 件の連携}}",
+        "hooks": "{count, plural, other {# 件のフック}}"
+      },
+      "uploadVersion": "新しいバージョンをアップロード",
+      "versionHistory": "バージョン履歴",
+      "copyLink": {
+        "label": "メンバー用のリンクをコピー",
+        "copied": "リンクをコピーしました。",
+        "failed": "リンクをコピーできませんでした。"
+      },
+      "audienceFilter": {
+        "label": "対象で絞り込む",
+        "all": "すべての対象者",
+        "everyone": "全員",
+        "specific": "ユーザーまたはグループ",
+        "creator": "所有者のみ",
+        "none": "利用不可"
+      },
+      "installation": {
+        "saved": "{name} のインストール設定を変更しました。",
+        "failed": "{name} のインストール設定を変更できませんでした。"
+      }
     },
     "takenName": {
       "title": "名前",
@@ -16973,7 +17135,9 @@
         "tabs": {
           "overview": "概要",
           "skills": "スキル",
-          "versions": "バージョン"
+          "versions": "バージョン",
+          "files": "ファイル",
+          "activity": "アクティビティ"
         },
         "overview": {
           "owner": "所有者",
@@ -16986,25 +17150,23 @@
           "remoteServers": "Onyx が使用できないリモート MCP サーバー ({count})",
           "skippedHooks": "Onyx がスキップするフック ({count})",
           "inChat": "チャットで使う",
-          "copyChatName": "{name} をコピー"
+          "copyChatName": "{name} をコピー",
+          "showAll": "すべて表示 ({count})"
         },
         "skills": {
           "readAriaLabel": "スキル {name} を読む",
           "readFailed": "このスキルを読み込めませんでした。",
-          "sourceUploaded": "{plugin} の一部 · アップロードしたプラグイン",
-          "sourceSynced": "{plugin} の一部 · GitHub から同期",
           "editUploaded": "{plugin} の一部です。変更するには、{plugin} の新しいバージョンをアップロードしてください。",
           "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。",
           "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。",
-          "sourceBuiltIn": "{plugin} の一部 · Onyx に組み込み",
           "editBuiltIn": "Onyx に組み込まれている {plugin} の一部です。変更できません。",
-          "inChat": "チャットでは: {name}"
+          "chatColumn": "チャットで使う",
+          "inChat": "チャットでは: {name}",
+          "partOf": "{plugin} の一部"
         },
         "actions": {
           "share": "共有",
-          "menu": "その他の操作",
-          "uploadVersion": "新しいバージョンをアップロード",
-          "remove": "プラグインを削除"
+          "uploadVersion": "新しいバージョンをアップロード"
         },
         "remove": {
           "entityType": "プラグイン",
@@ -17023,6 +17185,10 @@
         "connect": {
           "label": "接続",
           "ariaLabel": "{name} を接続"
+        },
+        "reconnect": {
+          "label": "再接続",
+          "ariaLabel": "{name} に再接続"
         },
         "disconnect": {
           "label": "接続を解除",
@@ -17049,20 +17215,19 @@
       "alwaysAllow": {
         "loadFailed": "アクションを読み込めませんでした。",
         "saveFailed": "保存できませんでした。もう一度お試しください。",
-        "alwaysAsks": "Onyx はこれらのリクエストごとに承認を求めます。",
         "retry": {
           "label": "再試行"
-        },
-        "title": "アクション",
-        "groups": {
-          "read": "読み取り",
-          "write": "書き込み"
         },
         "setAll": {
           "label": "一括設定"
         },
         "choice": "{name} の実行方法",
-        "blocked": "{count, plural, other {# 個のアクションは管理者によりブロックされています。}}"
+        "blocked": "{count, plural, other {# 個のアクションは管理者によりブロックされています。}}",
+        "columns": {
+          "admin": "管理者の設定",
+          "yours": "あなたの設定"
+        },
+        "adminChoice": "{name} の管理者の設定"
       },
       "oauthCallback": {
         "processing": "アカウントを接続中…",
@@ -17205,11 +17370,20 @@
         "empty": "このマーケットプレイスにはエントリがありません。",
         "failedTitle": "Onyx はこのマーケットプレイスを読み取れません",
         "version": "v{version}",
-        "willInstall": "インストールされるもの",
-        "skills": "{count, plural, one {スキル} other {スキル}}: {names}",
-        "showUnusable": "{count, plural, one {Onyx が使えない # 件のエントリを表示} other {Onyx が使えない # 件のエントリを表示}}",
-        "hideUnusable": "Onyx が使えないエントリを非表示",
-        "remoteSource": "{repository} から"
+        "willInstall": "インストール予定",
+        "remoteSource": "{repository} から",
+        "tableLabel": "プラグイン",
+        "search": "プラグインを検索",
+        "noMatches": "検索に一致するプラグインはありません。",
+        "pluginColumn": "プラグイン",
+        "installsColumn": "インストール内容",
+        "installs": "{skills, plural, =0 {} other {スキル # 件}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} other {連携 # 件}}",
+        "withSkippedParts": "スキップされた部分あり",
+        "cannotUse": "使用不可",
+        "checkedDuringSync": "同期時に確認",
+        "openDetails": "{name} の詳細を表示",
+        "skippedByOnyx": "Onyx がスキップしたもの",
+        "close": "閉じる"
       },
       "add": {
         "menuItem": "マーケットプレイスを追加",
@@ -17260,7 +17434,7 @@
       },
       "sync": {
         "now": "今すぐ同期",
-        "requested": "{name} の同期を開始しました。",
+        "requested": "{name} を同期しています。",
         "failed": "同期を開始できませんでした。",
         "lastSync": "最終同期 {date}",
         "never": "未同期",
@@ -17283,7 +17457,8 @@
       "loadFailed": "マーケットプレイスを読み込めませんでした。",
       "page": {
         "title": "マーケットプレイス",
-        "description": "プラグインを公開する GitHub リポジトリです。同期すると最新のプラグインを取得します。"
+        "description": "プラグインを公開する GitHub リポジトリです。同期すると最新のプラグインを取得します。",
+        "descriptionWithLibraries": "プラグインの入手元です。組織のライブラリ、メンバー、GitHub マーケットプレイス、Onyx があります。"
       },
       "attention": {
         "failedTitle": "{name} の前回の同期に失敗しました"
@@ -17294,27 +17469,31 @@
         "save": "保存",
         "cancel": "キャンセル",
         "saved": "デフォルトのアクセスを保存しました。",
-        "failed": "デフォルトのアクセスを保存できませんでした。"
+        "failed": "デフォルトのアクセスを保存できませんでした。",
+        "libraryDescription": "独自の設定がない公開済みのスキルとプラグインそれぞれのインストール設定です。"
       },
       "replaceLogin": {
         "label": "ログインを置き換え",
         "description": "あなたとしてリポジトリを同期します。GitHub 接続がある場合は、それを使います。",
         "done": "Onyx は {name} をあなたとして同期します。",
         "doneWithoutGithub": "Onyx は {name} をあなたとして同期するようになりましたが、GitHub が接続されていません。Onyx は公開リポジトリのみ読み取れます。連携で GitHub を接続してください。",
-        "failed": "ログインを置き換えられませんでした。"
+        "failed": "ログインを置き換えられませんでした。",
+        "confirmTitle": "{name} のログインを置き換えますか？",
+        "confirmDescription": "Onyx はこのマーケットプレイスを {email} として同期しています。続行すると、Onyx はあなたとして同期します。GitHub 接続があれば Onyx はそれを使います。",
+        "confirmDescriptionNoLogin": "続行すると、Onyx はこのマーケットプレイスをあなたとして同期します。GitHub 接続があれば Onyx はそれを使います。"
       },
       "remove": {
-        "label": "アンインストール",
-        "title": "{name} をアンインストールしますか？",
-        "description": "マーケットプレイスと{count, plural, =1 {そのプラグイン} other {その # 件のプラグイン}}をアンインストールします。メンバーはこれらのプラグインを使えなくなります。",
-        "listLabel": "アンインストールするプラグイン",
+        "label": "削除",
+        "title": "{name} を削除しますか？",
+        "description": "マーケットプレイスと{count, plural, =1 {そのプラグイン} other {その # 件のプラグイン}}を削除します。メンバーはこれらのプラグインを使えなくなります。",
+        "listLabel": "削除するプラグイン",
         "noPlugins": "このマーケットプレイスにはプラグインがありません。",
-        "confirm": "アンインストール",
-        "done": "{name} をアンインストールしました。",
-        "failed": "マーケットプレイスをアンインストールできませんでした。",
+        "confirm": "削除",
+        "done": "{name} を削除しました。",
+        "failed": "マーケットプレイスを削除できませんでした。",
         "loadFailed": "このマーケットプレイスのプラグインを読み込めませんでした。",
         "retry": "再試行",
-        "personalDescription": "マーケットプレイスと{count, plural, =1 {そのプラグイン} other {その # 件のプラグイン}}をアンインストールします。あなたはこれらのプラグインを使えなくなります。"
+        "personalDescription": "マーケットプレイスと{count, plural, =1 {そのプラグイン} other {その # 件のプラグイン}}を削除します。あなたはこれらのプラグインを使えなくなります。"
       },
       "detail": {
         "title": "マーケットプレイス",
@@ -17324,7 +17503,7 @@
         "login": "同期ユーザー",
         "noLogin": "なし。再度同期するにはログインを置き換えてください。",
         "lastSync": "最終同期",
-        "entries": "エントリ（{count}）",
+        "entries": "エントリ · {count}",
         "noEntries": "前回の同期ではエントリが見つかりませんでした。",
         "close": "閉じる"
       },
@@ -17350,17 +17529,25 @@
         "notAvailable": "利用できません"
       },
       "search": "マーケットプレイスを検索",
-      "copyLink": "GitHub のリンクをコピー"
+      "copyLink": "GitHub のリンクをコピー",
+      "library": {
+        "uploadOnly": "アップロードのみ",
+        "managedByOnyx": "Onyx が管理"
+      },
+      "viewPlugins": {
+        "label": "プラグインで表示",
+        "row": "{name} のプラグインを表示"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {# 件のプラグインを更新しました} other {# 件のプラグインを更新しました}}",
       "failed": "プラグインを更新できませんでした。もう一度お試しください。",
       "partialFailure": "{count, plural, one {# 件のプラグインを更新できませんでした} other {# 件のプラグインを更新できませんでした}}",
-      "deleted": "{count, plural, =1 {# 件のプラグインをアンインストールしました} other {# 件のプラグインをアンインストールしました}}",
-      "deleteFailure": "{count, plural, =1 {# 件のプラグインをアンインストールできませんでした} other {# 件のプラグインをアンインストールできませんでした}}",
-      "deleteTitle": "{count, plural, =1 {# 件のプラグインをアンインストールしますか？} other {# 件のプラグインをアンインストールしますか？}}",
+      "deleted": "{count, plural, =1 {# 件のプラグインを削除しました} other {# 件のプラグインを削除しました}}",
+      "deleteFailure": "{count, plural, =1 {# 件のプラグインを削除できませんでした} other {# 件のプラグインを削除できませんでした}}",
+      "deleteTitle": "{count, plural, =1 {# 件のプラグインを削除しますか？} other {# 件のプラグインを削除しますか？}}",
       "deleteDescription": "{count, plural, =1 {選択した # 件のプラグインを、アクセスできるすべてのユーザーから削除します。元に戻せません。} other {選択した # 件のプラグインを、アクセスできるすべてのユーザーから削除します。元に戻せません。}}",
-      "deleteOneTitle": "{name} をアンインストールしますか？",
+      "deleteOneTitle": "{name} を削除しますか？",
       "deleteOneDescription": "このプラグインを、アクセスできるすべてのユーザーから削除します。元に戻せません。",
       "shareTitle": "{count, plural, one {# 件のプラグインのアクセス権を更新} other {# 件のプラグインのアクセス権を更新}}",
       "shareDescription": "選択したすべてのプラグインに変更を適用します。変更しない設定は現在の値を維持します。",
@@ -17390,6 +17577,36 @@
       "state": {
         "runs": "実行",
         "skipped": "スキップ"
+      }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {リクエスト} other {リクエスト (#)}}",
+      "description": "組織へのスキルとプラグインの公開リクエストを承認または却下します。",
+      "loadFailed": "公開リクエストを読み込めませんでした。",
+      "empty": {
+        "title": "公開リクエストはありません",
+        "description": "メンバーによるスキルまたはプラグインの公開にレビューが必要な場合、ここにリクエストが表示されます。"
+      }
+    },
+    "policy": {
+      "button": "ポリシー",
+      "title": "ポリシー",
+      "description": "これらの設定はスキルとプラグインに適用されます。公開と共有ができるユーザー、既定のアクセス、実行するプラグインフックを設定します。"
+    },
+    "activity": {
+      "tableLabel": "アクティビティ",
+      "loadFailed": "このプラグインのアクティビティを読み込めませんでした。",
+      "anAdmin": "管理者",
+      "columns": {
+        "date": "日時",
+        "event": "イベント",
+        "by": "実行者"
+      },
+      "events": {
+        "version_saved": "バージョン {number} を追加",
+        "review_requested": "バージョン {number} の公開をリクエスト",
+        "approved": "バージョン {number} を承認",
+        "denied": "バージョン {number} を却下"
       }
     }
   },
@@ -17421,7 +17638,7 @@
     },
     "state": {
       "member": "{state, select, not_available {利用不可} not_connected {未接続} connected {接続済み} other {不明}}",
-      "admin": "{state, select, needs_setup {要セットアップ} needs_reconnect {再接続が必要} off {利用不可} available {利用可能} required {必須} other {不明}}",
+      "admin": "{state, select, needs_setup {要セットアップ} needs_reconnect {再接続が必要} off {制限あり} available {利用可能} required {必須} other {不明}}",
       "memberReason": "{reason, select, not_set_up {管理者にセットアップを依頼してください。} no_access {管理者にアクセスを依頼してください。} organization_not_connected {管理者に修正を依頼してください。} sign_in_expired {サインインの期限が切れました。} sign_in_revoked {サインインが取り消されました。} sign_in_settings_changed {サインイン設定が変更されました。} needs_more_access {もう一度接続して、より多くのアクセスを許可してください。} onyx_login_unavailable {この連携はシングルサインオンを使用します。使用するには、Onyx からサインアウトし、SSO でもう一度サインインしてください。} not_supported {Onyx はこのサーバーを使用できません。} product_off {このプラグインが使うプロダクトがオフです。} other {}}",
       "adminReason": "{reason, select, not_set_up {セットアップを完了してください。} missing_client {OAuth クライアント ID とシークレットを追加してください。} missing_header_template {ヘッダーテンプレートを追加してください。} organization_not_connected {組織のアカウントを接続してください。} needs_own_client {独自の OAuth アプリが必要です。} tools_not_loaded {ツールは最初のサインイン後に読み込まれます。} other {}}",
       "reconnectReason": "{method, select, api_key {サービスがキーを拒否しました。もう一度接続してください。} other {サービスがサインインを拒否しました。もう一度接続してください。}}"
@@ -17448,8 +17665,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "レビュー待ち",
-        "invalid": "無効な形式"
+        "pending": "レビュー待ち"
       },
       "menu": {
         "label": "{name} のその他の操作",
@@ -17509,7 +17725,8 @@
       "noMatches": {
         "title": "一致するプラグインはありません",
         "description": "別の検索をお試しください。",
-        "clear": "検索をクリア"
+        "clear": "検索をクリア",
+        "clearAll": "検索とフィルターをクリア"
       },
       "integrations": "{needed} 件中 {available} 件の連携が利用可能",
       "manageMarketplaces": "マーケットプレイスを管理",
@@ -17526,17 +17743,19 @@
         "label": "提供元",
         "status": "状態"
       },
-      "problem": {
-        "title": "問題",
-        "unavailable": "{kind, select, plugin {このプラグインのオンとオフを切り替えることはできません。} other {このスキルのオンとオフを切り替えることはできません。}}",
-        "invalid": "{kind, select, plugin {このプラグインの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。} other {このスキルの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。}}"
+      "header": {
+        "edit": "{kind, select, skill {スキル} integration {連携} automation {オートメーション} other {項目}}を編集",
+        "delete": "{kind, select, skill {スキル} plugin {プラグイン} integration {連携} marketplace {マーケットプレイス} automation {オートメーション} other {項目}}を削除",
+        "manageInAdmin": "管理画面で管理"
       },
-      "editDescription": "編集",
-      "addDescription": "説明を追加",
+      "status": {
+        "invalid": "エラーあり",
+        "invalidTooltip": "{kind, select, plugin {このプラグインの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。} other {このスキルの現在のバージョンにはエラーがあります。所有者が修正するまで実行されず、オンとオフを切り替えることもできません。}}"
+      },
+      "facts": "概要",
       "save": "保存",
-      "saving": "保存中…",
-      "cancel": "キャンセル",
-      "edit": "編集"
+      "saving": "保存しています…",
+      "cancel": "キャンセル"
     },
     "skillPage": {
       "title": "スキル",
@@ -17545,7 +17764,6 @@
       "ownerEmail": "{email} が作成",
       "ownerOrganization": "組織が作成",
       "share": "共有",
-      "menu": "その他",
       "loadFailed": "このスキルは利用できません。",
       "tabs": {
         "overview": "概要",
@@ -17577,17 +17795,14 @@
         "currentVersion": "v{number} · 現在",
         "download": "ZIP をダウンロード",
         "olderVersion": "バージョン {number} を表示中",
-        "backToCurrent": "現在のバージョンに戻る"
+        "backToCurrent": "現在のバージョンに戻る",
+        "files": "スキルのファイル",
+        "resize": "ファイルツリーのサイズを変更"
       }
     },
     "integrationPage": {
       "title": "インテグレーション",
       "loadFailed": "このインテグレーションは利用できません。",
-      "overview": {
-        "type": "種類",
-        "signIn": "サインイン",
-        "url": "サーバー URL"
-      },
       "usedBy": {
         "title": "{count, plural, other {# 個のプラグイン}}で使用中",
         "open": "{name} を開く"
@@ -18015,7 +18230,6 @@
     "actionPolicies": "承認設定",
     "taskModalDescription": "変更はオートメーションの保存時に適用されます。ワークスペースの制限は常に適用されます。",
     "searchActions": "アクションを検索",
-    "setPermissions": "権限を設定",
     "applyMatching": "一致する編集可能なアクション {count} 件",
     "close": "閉じる",
     "saveChanges": "変更を保存",

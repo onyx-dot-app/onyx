@@ -1,5 +1,4 @@
-import type { UsageExportTotals } from "@/lib/usage/userUsage";
-
+import type { UsageExportTotals } from "@onyx-ai/shared/api";
 export type SystemUsageAttribution = "ATTRIBUTED" | "UNATTRIBUTED";
 
 export interface SystemUsageRecord {

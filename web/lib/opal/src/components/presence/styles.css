@@ -67,6 +67,8 @@
 
 .opal-presence-motion[data-presence-phase="entering"] {
   animation: opal-presence-in 0.25s ease-out;
+  animation-delay: var(--opal-presence-delay, 0s);
+  animation-fill-mode: backwards;
 }
 .opal-presence-motion[data-presence-phase="leaving"],
 .opal-presence-motion[data-presence-phase="collapsing"] {
@@ -84,6 +86,9 @@
     grid-template-rows: 0fr;
   }
 }
+.opal-presence[data-presence-grow][data-presence-phase="entering"] {
+  transition-delay: var(--opal-presence-delay, 0s);
+}
 .opal-presence[data-presence-grow][data-presence-phase="collapsing"] {
   grid-template-rows: 0fr;
 }
@@ -93,8 +98,7 @@
 }
 .opal-presence[data-presence-grow]
   > .opal-presence-motion[data-presence-phase="entering"] {
-  animation-delay: 0.2s;
-  animation-fill-mode: backwards;
+  animation-delay: calc(0.2s + var(--opal-presence-delay, 0s));
 }
 
 .opal-presence-swap {

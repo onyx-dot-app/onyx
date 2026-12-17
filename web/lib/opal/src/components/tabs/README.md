@@ -60,7 +60,7 @@ Like pill, but 2.25rem tall with the indicator over the bottom of the tabs, and 
 
 ### Animation
 
-The active state slides from the old tab to the new one: in `contained` the white card, in `pill` both the filled background and the underline bar, in `underline` the bar. It moves with a `transform`, holds still on its first placement and while the tabs scroll, and turns off for reduced motion. Panels (`Tabs.Content`) swap without animation.
+The active state slides from the old tab to the new one: in `contained` the white card, in `pill` both the filled background and the underline bar, in `underline` the bar. It moves with a `transform`, and slides only when the selection changes. Any other move snaps into place: the first placement, the first placement after the tabs were hidden (for example in an inactive panel), a resize, a layout shift from an animating ancestor, and a scroll. The slide turns off for reduced motion. The indicators carry `data-animate` while a slide can run. Panels (`Tabs.Content`) swap without animation.
 
 Every label renders as an Opal `Content` with `color="interactive"`: each tab is an interactive surface whose state sets `--interactive-foreground` and `--interactive-foreground-icon`, so title and icon colours fade with the slide. Contained labels use the `main-ui` size (16px icon); pill and underline use `secondary` (12px icon).
 
@@ -150,6 +150,7 @@ Forwards all [Radix Tabs.Root](https://www.radix-ui.com/docs/primitives/componen
 | `value`         | `string`                               | —             | Controlled active tab                                                |
 | `onValueChange` | `(value: string) => void`              | —             | Called when active tab changes                                       |
 | `activationMode` | `"manual" \| "automatic"`             | `"manual"`    | Manual: arrows move focus, Enter or Space selects. Automatic: arrows select |
+| `fill`          | `boolean`                              | `false`       | In a column that gives it height (a `SettingsLayouts.Root` with `fill`), take the free height and give it to the active panel, a flex column, so a child with `grow` fits the window |
 
 ### `Tabs.List`
 

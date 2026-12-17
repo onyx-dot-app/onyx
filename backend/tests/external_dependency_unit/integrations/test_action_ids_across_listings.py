@@ -8,7 +8,9 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from mcp.types import Tool as MCPLibTool
+from mcp.types import ToolAnnotations
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import (
@@ -23,15 +25,24 @@ from onyx.db.integration import (
     list_mcp_servers,
 )
 from onyx.db.integration_policy import list_persona_link_settings
-from onyx.db.models import Integration, IntegrationActionPolicy, Persona, User
+from onyx.db.models import (
+    Integration,
+    IntegrationAction,
+    IntegrationActionPolicy,
+    Persona,
+    User,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations import integration_catalog
 from onyx.integrations.chat_tools import build_integration_chat_tools
+from onyx.integrations.kinds.mcp_server import mcp_action_specs
 from onyx.integrations.models import (
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
     IntegrationActionSpec,
+    McpEndpoint,
     McpServerActions,
     default_action_policy,
 )
@@ -62,6 +73,8 @@ from tests.external_dependency_unit.integration_helpers import (
 
 X = "search"
 Y = "delete_all"
+ALLOW = IntegrationActionPolicyValue.ALLOW
+ASK = IntegrationActionPolicyValue.ASK
 BLOCKED = IntegrationActionPolicyValue.BLOCKED
 FETCH = "onyx.integrations.service.fetch_mcp_actions"
 
@@ -362,3 +375,72 @@ def test_a_removed_tool_takes_its_agent_setting_with_it(
     settings = list_persona_link_settings(db_session, agent.id)[integration.id]
     assert set(settings.actions) == set(settings.argument_overrides) == {ids[Y]}
     assert agent_policy(new_x) is EffectivePolicy.ASK
+
+
+@pytest.mark.parametrize(
+    "auth_mode", [IntegrationAuthMode.INDIVIDUAL, IntegrationAuthMode.SHARED]
+)
+def test_a_refresh_makes_a_google_write_tool_stored_as_allow_ask(
+    db_session: Session,
+    admin: User,
+    created: list[int],
+    auth_mode: IntegrationAuthMode,
+) -> None:
+    """A Google write tool that an earlier rule stored as Allow asks after
+    the next listing. The admin's own policy of a tool stays."""
+    gmail = integration_catalog.CATALOG["google_workspace"].product("gmail")
+    assert gmail is not None
+    integration, server = make_mcp_integration(
+        db_session,
+        server_url=gmail.url,
+        name=f"gmail-{uuid4().hex[:8]}",
+        tools=("send_message", "draft_message", "list_messages"),
+        read_only={"list_messages": True},
+        auth_mode=auth_mode,
+    )
+    created.append(integration.id)
+    db_session.execute(
+        update(IntegrationAction)
+        .where(IntegrationAction.integration_id == integration.id)
+        .values(default_policy=ALLOW)
+    )
+    db_session.commit()
+    set_policy(db_session, integration.id, "draft_message", ALLOW)
+    draft_id = stored_action_id(db_session, integration.id, "draft_message")
+    tools = [
+        MCPLibTool(
+            name=name,
+            input_schema=DEFAULT_INPUT_SCHEMA,
+            annotations=ToolAnnotations(read_only_hint=read_only),
+        )
+        for name, read_only in (
+            ("send_message", False),
+            ("draft_message", False),
+            ("list_messages", True),
+        )
+    ]
+
+    def fetch(*_: object, **__: object) -> McpServerActions:
+        return McpServerActions(
+            actions=mcp_action_specs(
+                tools,
+                McpEndpoint(
+                    mcp_server_id=server.id,
+                    name=gmail.name,
+                    url=gmail.url,
+                    transport=None,
+                ),
+            ),
+            instructions=None,
+            listed_server_ids=[server.id],
+        )
+
+    with patch(FETCH, fetch):
+        _refresh(db_session, admin, integration.id)
+
+    db_session.expire_all()
+    assert {
+        action.key: action.default_policy
+        for action in list_integration_actions(integration.id, db_session)
+    } == {"send_message": ASK, "draft_message": ASK, "list_messages": ALLOW}
+    assert _admin_policies(db_session, integration.id) == {draft_id: ALLOW.value}

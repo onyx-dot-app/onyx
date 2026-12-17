@@ -28,12 +28,6 @@ test.describe("Core Text Input & Submission", () => {
     await mockChatEndpoint(chatPage.page, buildMockStream("Mock response"));
   });
 
-  test("typing and pressing Enter sends the message", async ({ chatPage }) => {
-    await chatPage.inputBar.fill("hello");
-    await chatPage.inputBar.send();
-    await chatPage.expectHumanMessage("hello");
-  });
-
   test("typing and clicking send button sends the message", async ({
     chatPage,
   }) => {
@@ -60,7 +54,7 @@ test.describe("Core Text Input & Submission", () => {
     await chatPage.expectNoHumanMessages();
   });
 
-  test("input is cleared after sending a message", async ({ chatPage }) => {
+  test("Enter sends the message and clears the input", async ({ chatPage }) => {
     await chatPage.inputBar.fill("hello");
     await chatPage.inputBar.send();
     await chatPage.expectHumanMessage("hello");
@@ -376,10 +370,9 @@ test.describe("Paste Tiles", () => {
 
   test("tile shows truncated preview and line count", async ({ chatPage }) => {
     await chatPage.inputBar.paste(LARGE_TEXT);
-    await expect(chatPage.inputBar.tilePreview).toBeVisible();
-    await expect(chatPage.inputBar.tileMeta).toContainText("lines");
-    const previewText = await chatPage.inputBar.tilePreview.textContent();
-    expect(previewText!.length).toBeLessThanOrEqual(25);
+    await chatPage.inputBar.expectTilePreview("line 1");
+    await chatPage.inputBar.clickTile();
+    await expect(chatPage.inputBar.tilePopoverSize).toContainText("lines");
   });
 
   test("small text (<200 chars, <=3 lines) does not create a tile", async ({
@@ -438,13 +431,6 @@ test.describe("Paste Tiles", () => {
     await chatPage.inputBar.expectFocused();
   });
 
-  test("ArrowLeft into tile highlights it", async ({ chatPage }) => {
-    await chatPage.inputBar.paste(LARGE_TEXT);
-    await chatPage.page.keyboard.press("End");
-    await chatPage.page.keyboard.press("ArrowLeft");
-    await chatPage.inputBar.expectTileSelected();
-  });
-
   test("ArrowRight into tile highlights it", async ({ chatPage }) => {
     await chatPage.inputBar.typeText("abc");
     await chatPage.inputBar.paste(LARGE_TEXT);
@@ -475,7 +461,9 @@ test.describe("Paste Tiles", () => {
     await chatPage.expectNoHumanMessages();
   });
 
-  test("typing deselects highlighted tile", async ({ chatPage }) => {
+  test("ArrowLeft selects a tile and typing deselects it", async ({
+    chatPage,
+  }) => {
     await chatPage.inputBar.paste(LARGE_TEXT);
     await chatPage.page.keyboard.press("End");
     await chatPage.page.keyboard.press("ArrowLeft");
@@ -587,11 +575,11 @@ test.describe("Paste Tiles", () => {
     await expect(msg).toContainText("after");
   });
 
-  test("clicking backdrop dismisses popover", async ({ chatPage }) => {
+  test("clicking outside dismisses popover", async ({ chatPage }) => {
     await chatPage.inputBar.paste(LARGE_TEXT);
     await chatPage.inputBar.clickTile();
     await chatPage.inputBar.expectPopoverVisible();
-    await chatPage.inputBar.dismissPopoverViaBackdrop();
+    await chatPage.inputBar.dismissPopoverViaOutsideClick();
   });
 
   test("popover Expand button replaces the tile with inline text", async ({

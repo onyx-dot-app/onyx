@@ -9,7 +9,7 @@ jest.mock("@opal/components", () => {
   return { ...actual, Button: jest.fn(actual.Button) };
 });
 
-test("a section action is an xs icon button named by its label", async () => {
+test("a section action is an sm icon button named by its label", async () => {
   const onClick = jest.fn();
   render(
     <SidebarLayouts.Section
@@ -19,7 +19,7 @@ test("a section action is an xs icon button named by its label", async () => {
   );
 
   expect(jest.mocked(Button).mock.lastCall?.[0]).toMatchObject({
-    size: "xs",
+    size: "sm",
     icon: SvgPlus,
   });
   await setupUser().click(screen.getByRole("button", { name: "New Project" }));

@@ -78,13 +78,13 @@ test("Share closes when a sync removes every selected plugin", async () => {
   expect(mockSharingOpen).toBe(false);
 });
 
-test("a single uninstall confirm names the plugin", async () => {
+test("a single delete confirm names the plugin", async () => {
   const user = setupUser();
   render(<Harness items={[toggling, target]} />);
   await user.click(screen.getByRole("button", { name: "delete target" }));
 
   const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent("Uninstall target?");
+  expect(dialog).toHaveTextContent("Delete target?");
   expect(dialog).toHaveTextContent(
     "This removes the plugin for everyone who has access. This cannot be undone."
   );
@@ -92,13 +92,13 @@ test("a single uninstall confirm names the plugin", async () => {
   expect(within(dialog).getByRole("list")).toHaveTextContent("target");
 });
 
-test("an uninstall confirm for many plugins counts them", async () => {
+test("a delete confirm for many plugins counts them", async () => {
   const user = setupUser();
   render(<Harness items={[toggling, target]} />);
   await user.click(screen.getByRole("button", { name: "delete both" }));
 
   const dialog = await screen.findByRole("dialog");
-  expect(dialog).toHaveTextContent("Uninstall 2 plugins?");
+  expect(dialog).toHaveTextContent("Delete 2 plugins?");
   expect(within(dialog).getByRole("list")).toHaveTextContent("toggling");
 });
 
@@ -129,16 +129,17 @@ test("the selection's actions are one menu that shows only with selected rows", 
   await user.click(screen.getByRole("button", { name: "select" }));
   expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "More actions" }));
-  expect(
-    screen.getByRole("menuitem", { name: "Uninstall" })
-  ).not.toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: "Delete" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
   unmount();
 
-  // One selected plugin the user cannot delete disables Uninstall.
+  // One selected plugin the user cannot delete disables Delete.
   render(<Selecting ids={[target.id, locked.id]} />);
   await user.click(screen.getByRole("button", { name: "select" }));
   await user.click(screen.getByRole("button", { name: "More actions" }));
-  expect(screen.getByRole("menuitem", { name: "Uninstall" })).toHaveAttribute(
+  expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
     "aria-disabled",
     "true"
   );

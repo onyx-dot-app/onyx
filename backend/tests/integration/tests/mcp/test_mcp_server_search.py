@@ -77,7 +77,19 @@ def _extract_tool_payload(result: CallToolResult) -> dict[str, Any]:
     return json.loads(text_blocks[-1])
 
 
-def _extract_error_payload(result: CallToolResult) -> dict[str, Any]:
+def call_tool(
+    headers: dict[str, str], tool: str, arguments: dict[str, Any]
+) -> CallToolResult:
+    """Call one MCP tool in a fresh session."""
+
+    async def _action(session: ClientSession) -> CallToolResult:
+        await session.initialize()
+        return await session.call_tool(tool, arguments)
+
+    return run_with_mcp_session(headers, _action)
+
+
+def extract_error_payload(result: CallToolResult) -> dict[str, Any]:
     """Extract the JSON error body of a failed MCP tool call."""
     assert result.is_error, result
     (block,) = result.content
@@ -304,7 +316,7 @@ def test_mcp_search_filters_by_document_set(
 
     # A name that does not resolve must fail with a usable hint rather than be
     # dropped, which would return a wider result set that looks scoped.
-    unknown_payload = _extract_error_payload(
+    unknown_payload = extract_error_payload(
         _call_search_tool(
             headers,
             shared_phrase,
@@ -405,7 +417,7 @@ def test_mcp_search_scopes_to_agent(
 
     # An unresolvable agent must fail loudly and name the valid options, rather
     # than silently falling back to an unscoped search.
-    unknown_payload = _extract_error_payload(
+    unknown_payload = extract_error_payload(
         _call_search_tool(headers, shared_phrase, agent="no-such-agent")
     )
     assert unknown_payload["results"] == []
@@ -496,5 +508,5 @@ def _query_metadata_counts_and_lists_documents(
     )
     assert f"Test Document {doc.id}" in _extract_tool_payload(listing_result)["result"]
     assert (
-        "only to document listings" in _extract_error_payload(rejected_result)["error"]
+        "only to document listings" in extract_error_payload(rejected_result)["error"]
     )

@@ -1,5 +1,6 @@
 "use client";
 
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
@@ -13,7 +14,6 @@ import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { useAdminLanguageModelsWithImageModels } from "@/lib/languageModels/hooks";
 import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { updateDefaults } from "@/lib/languageModels/svc";
-import type { DefaultModel } from "@/lib/languageModels/types";
 
 const IMAGE_CAPABILITIES: readonly ModelCapability[] = ["image"];
 

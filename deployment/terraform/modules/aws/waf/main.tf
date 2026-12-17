@@ -2,6 +2,7 @@ locals {
   name                      = var.name
   tags                      = var.tags
   ip_allowlist_enabled      = length(var.allowed_ip_cidrs) > 0
+  ip_blocklist_enabled      = length(var.blocked_ip_cidrs) > 0
   rate_limit_exempt_enabled = length(var.rate_limit_exempt_ip_cidrs) > 0
   managed_rule_priority     = local.ip_allowlist_enabled ? 1 : 0
 
@@ -25,6 +26,18 @@ resource "aws_wafv2_ip_set" "allowed_ips" {
   tags = local.tags
 }
 
+resource "aws_wafv2_ip_set" "blocked_ips" {
+  count = local.ip_blocklist_enabled ? 1 : 0
+
+  name               = "${local.name}-blocked-ips"
+  description        = "IP blocklist for ${local.name}"
+  scope              = "REGIONAL"
+  ip_address_version = "IPV4"
+  addresses          = var.blocked_ip_cidrs
+
+  tags = local.tags
+}
+
 resource "aws_wafv2_ip_set" "rate_limit_exempt_ips" {
   count = local.rate_limit_exempt_enabled ? 1 : 0
 
@@ -44,6 +57,32 @@ resource "aws_wafv2_web_acl" "main" {
 
   default_action {
     allow {}
+  }
+
+  # Priority 0 is free in every configuration, so the blocklist runs first,
+  # before the allowlist, and adding it does not renumber the other rules.
+  dynamic "rule" {
+    for_each = local.ip_blocklist_enabled ? [1] : []
+    content {
+      name     = "BlockRequestsFromBlockedIPs"
+      priority = 0
+
+      action {
+        block {}
+      }
+
+      statement {
+        ip_set_reference_statement {
+          arn = aws_wafv2_ip_set.blocked_ips[0].arn
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "BlockRequestsFromBlockedIPsMetric"
+        sampled_requests_enabled   = true
+      }
+    }
   }
 
   dynamic "rule" {

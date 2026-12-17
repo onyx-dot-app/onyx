@@ -19,6 +19,11 @@ interface ScrollContainerContextType {
     target: Element,
     onChange: (near: boolean) => void
   ) => () => void;
+  /** Track measured heights for placeholders and scroll anchoring. */
+  observeRowHeight: (
+    row: HTMLElement,
+    save: (height: number) => void
+  ) => (() => void) | undefined;
   /** Stops idle following before the fold expands. Returns the scroll to run after expansion. */
   prepareReveal: (row: Element) => ((cancelled?: boolean) => void) | undefined;
   /** Stops following and any glide, so a scroll the app makes stays put. */
@@ -92,14 +97,10 @@ export function ScrollContainerProvider({
   sessionId,
   prepareReveal,
   releaseFollowing,
+  observeRowHeight,
 }: {
   children: React.ReactNode;
-  scrollContainerRef: RefObject<HTMLDivElement | null>;
-  contentWrapperRef: RefObject<HTMLDivElement | null>;
-  sessionId?: string;
-  prepareReveal: (row: Element) => ((cancelled?: boolean) => void) | undefined;
-  releaseFollowing: () => void;
-}) {
+} & Omit<ScrollContainerContextType, "observeNearViewport">) {
   // One observer for every row of the container, rebuilt only when the
   // container's height changes the margin.
   const observeNearViewport = useMemo(
@@ -117,6 +118,7 @@ export function ScrollContainerProvider({
       observeNearViewport,
       prepareReveal,
       releaseFollowing,
+      observeRowHeight,
     }),
     [
       scrollContainerRef,
@@ -125,6 +127,7 @@ export function ScrollContainerProvider({
       observeNearViewport,
       prepareReveal,
       releaseFollowing,
+      observeRowHeight,
     ]
   );
 

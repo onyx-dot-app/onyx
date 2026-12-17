@@ -65,8 +65,10 @@ def test_stream_chat_message_objects_without_web_search(
         raw = list(response_generator)
     tools = llm.requests[0]["tools"]
     names = {tool["function"]["name"] for tool in tools}
-    # Memory is a direct tool; the skill authoring tools are program tools.
-    assert "memory" in names
+    # The OpenAI family's memory function is `bio`: a direct tool without code
+    # mode, a program function with it.
+    assert ("bio" in names) is not code_mode
+    assert "bio(" in json.dumps(tools) or not code_mode
     assert ("execute_code" in names) == code_mode
     assert "skill_files" in json.dumps(tools)
     assert "web_search" not in json.dumps(tools)

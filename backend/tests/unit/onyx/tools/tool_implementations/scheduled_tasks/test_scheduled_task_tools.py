@@ -33,7 +33,7 @@ def test_an_eval_run_gets_no_tool_that_asks() -> None:
     setup.approval_mode = ApprovalMode.RUN_WITHOUT_ASKING
     setup.chat_session_id = uuid4()
     for family, shape in SCHEDULE_SHAPES.items():
-        tools = _schedule_tools(setup, Mock(id=uuid4()))(1, shape, "UTC")
+        tools = _schedule_tools(setup, Mock(id=uuid4()))(shape, "UTC")
         names = {tool.name for tool in tools}
         assert shape.create.name not in names, family
         assert shape.update is None or shape.update.name not in names, family

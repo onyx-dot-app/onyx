@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import {
   createColumnHelper,
+  type Cell,
   type ColumnDef,
   type CellContext,
 } from "@tanstack/react-table";
@@ -57,6 +58,7 @@ function resolveData<TData>(
     hideable = true,
     sortIcon,
     weight = 20,
+    minWidth = Math.max(title.length * 8 + 40, 80),
     alignment,
     truncate,
   } = col;
@@ -75,7 +77,7 @@ function resolveData<TData>(
   const cell = col.cell as
     | ((value: CellValue, row: TData) => ReactNode)
     | undefined;
-  const renderCell = cell
+  const cellRenderer = cell
     ? (info: CellContext<TData, CellValue>) =>
         cell(info.getValue(), info.row.original)
     : undefined;
@@ -87,7 +89,7 @@ function resolveData<TData>(
     def = helper.accessor(col.value, {
       ...options,
       id,
-      ...(renderCell && { cell: renderCell }),
+      ...(cellRenderer && { cell: cellRenderer }),
     });
   } else {
     id = col.id ?? col.field;
@@ -96,7 +98,7 @@ function resolveData<TData>(
       id,
       // Left out, TanStack renders the value as text; an explicit
       // undefined would override that default and draw nothing.
-      ...(renderCell && { cell: renderCell }),
+      ...(cellRenderer && { cell: cellRenderer }),
     }) as ColumnDef<TData, any>;
   }
 
@@ -104,7 +106,7 @@ function resolveData<TData>(
     kind: "data",
     id,
     def,
-    width: { weight, minWidth: Math.max(title.length * 8 + 40, 80) },
+    width: { weight, minWidth },
     icon: sortIcon,
     alignment,
     truncate,
@@ -129,6 +131,7 @@ function resolveDisplay<TData>(
     def,
     width: col.width,
     alignment: col.alignment,
+    truncate: col.truncate,
   };
 }
 
@@ -185,4 +188,13 @@ export function resolveColumn<TData>(
     case "actions":
       return resolveActions(col);
   }
+}
+
+/** The content of a body cell. The cell functions of these columns are
+ * render functions that the table makes again on each render, so they are
+ * called, not mounted as components: as components, each render would
+ * remount every cell and lose its focus and state. */
+export function renderCell<TData>(cell: Cell<TData, unknown>): ReactNode {
+  const render = cell.column.columnDef.cell;
+  return typeof render === "function" ? render(cell.getContext()) : render;
 }

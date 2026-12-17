@@ -14,6 +14,10 @@ use url::Url;
 use crate::state::AppState;
 
 pub const LABEL: &str = "main";
+/// The path of the web app's handoff: a main-window navigation there with
+/// this launch's token opens its `url` in the browser. The hook cancels it,
+/// so it never reaches the server.
+const HANDOFF_PATH: &str = "/__desktop/open";
 static POPUP_COUNTER: AtomicUsize = AtomicUsize::new(0);
 /// The token last handed to the main window's cookie store.
 static WINDOW_TOKEN: Mutex<Option<String>> = Mutex::new(None);
@@ -200,8 +204,9 @@ pub fn server_url_join(server_url: &Url, path: &str) -> Result<Url, String> {
 fn popup_navigation_allowed(app: &AppHandle, label: &str, url: &Url, server_origin: &str) -> bool {
     match classify_popup(url, server_origin) {
         LinkAction::Allow => true,
+        // Only the main window's page has the handoff token; another page
+        // opens outside pages through a new window.
         LinkAction::External => {
-            open_external(app, url.as_str());
             close_if_blank(app, label);
             false
         }
@@ -675,7 +680,6 @@ pub async fn open_url(
 
     let origin = server_url.origin().ascii_serialization();
     let nav_app = app.clone();
-    let nav_origin = origin.clone();
     let nav_server_url = server_url.clone();
     let popup_app = app.clone();
     let popup_origin = origin.clone();
@@ -692,6 +696,7 @@ pub async fn open_url(
         .inner_size(size.0, size.1)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
         .center()
+        .initialization_script(handoff_script(handoff_token()))
         .initialization_script(LINK_SHIM_JS)
         .initialization_script(SIGN_IN_GUARD_JS)
         .on_page_load(|window, payload| match payload.event() {
@@ -705,13 +710,25 @@ pub async fn open_url(
         })
         // Let the web page receive dropped files (chat attachments).
         .disable_drag_drop_handler()
-        .on_navigation(move |url| {
-            if is_web_sign_in(url, &nav_server_url) {
-                recover_web_session(&nav_app, url);
-                return false;
-            }
-            navigation_allowed(&nav_app, url, &nav_origin)
-        })
+        .on_navigation(
+            move |url| match main_navigation(url, &nav_server_url, handoff_token()) {
+                MainNavigation::Load => {
+                    if matches!(url.scheme(), "http" | "https") {
+                        crate::offline::watch_load(&nav_app, url);
+                    }
+                    true
+                }
+                MainNavigation::Open(target) => {
+                    open_external(&nav_app, target.as_str());
+                    false
+                }
+                MainNavigation::SignIn(target) => {
+                    recover_web_session(&nav_app, &target);
+                    false
+                }
+                MainNavigation::Refuse => false,
+            },
+        )
         .on_new_window(move |url, features| {
             open_new_window(&popup_app, url, features, &popup_origin)
         })
@@ -774,20 +791,75 @@ pub async fn open_url(
     Ok(())
 }
 
-fn navigation_allowed(app: &AppHandle, url: &Url, origin: &str) -> bool {
-    match classify(url, origin) {
-        LinkAction::Allow => {
-            if matches!(url.scheme(), "http" | "https") {
-                crate::offline::watch_load(app, url);
+/// What a navigation of the main window does.
+#[derive(Debug, PartialEq, Eq)]
+pub enum MainNavigation {
+    Load,
+    /// Opens in the browser; the window stays.
+    Open(Url),
+    /// The web app's own sign-in, which the app handles as a lost session.
+    SignIn(Url),
+    Refuse,
+}
+
+/// The hook cannot tell the page's own frame from an embedded one, or a
+/// click from a script. So an outside page opens in the browser only through
+/// the handoff with this launch's token, which only the page has, and every
+/// other navigation to an outside page is refused.
+pub fn main_navigation(url: &Url, server_url: &Url, token: &str) -> MainNavigation {
+    if url.origin() == server_url.origin() && url.path() == HANDOFF_PATH {
+        let pair = |name: &str| {
+            url.query_pairs()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.into_owned())
+        };
+        let target = pair("url").and_then(|value| Url::parse(&value).ok());
+        return match target {
+            Some(target)
+                if !token.is_empty()
+                    && pair("t").as_deref() == Some(token)
+                    && matches!(target.scheme(), "http" | "https" | "mailto" | "tel")
+                    && target.origin() != server_url.origin() =>
+            {
+                if is_web_sign_in(&target, server_url) {
+                    MainNavigation::SignIn(target)
+                } else {
+                    MainNavigation::Open(target)
+                }
             }
-            true
-        }
-        LinkAction::External => {
-            open_external(app, url.as_str());
-            false
-        }
-        LinkAction::Block => false,
+            _ => MainNavigation::Refuse,
+        };
     }
+    if is_web_sign_in(url, server_url) {
+        return MainNavigation::SignIn(url.clone());
+    }
+    match classify(url, &server_url.origin().ascii_serialization()) {
+        LinkAction::Allow => MainNavigation::Load,
+        LinkAction::External | LinkAction::Block => MainNavigation::Refuse,
+    }
+}
+
+/// This launch's handoff token: 256 bits from the OS.
+fn handoff_token() -> &'static str {
+    static TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TOKEN.get_or_init(|| {
+        use base64::Engine;
+        use rand::RngCore;
+        let mut bytes = [0u8; 32];
+        rand::rngs::OsRng.fill_bytes(&mut bytes);
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+    })
+}
+
+/// Gives the main window's page the handoff token, before its own scripts.
+/// The script runs in the top frame only; on Windows, where scripts also run
+/// in embedded frames, it returns there before it reads the token.
+fn handoff_script(token: &str) -> String {
+    format!(
+        "(() => {{ if (window.top !== window.self) return; \
+         Object.defineProperty(window, \"__ONYX_DESKTOP__\", \
+         {{ value: Object.freeze({{ handoffToken: {token:?} }}) }}); }})();"
+    )
 }
 
 /// A recovery of the web session is running; sign-in navigations meanwhile
@@ -996,10 +1068,92 @@ pub fn spawn_session_renewal(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::{
-        classify, classify_popup, download_notice, is_web_sign_in, keeps_new_window_item, log_safe,
-        open_error_kind, return_path, server_url_join, LinkAction,
+        classify, classify_popup, download_notice, handoff_script, is_web_sign_in,
+        keeps_new_window_item, log_safe, main_navigation, open_error_kind, return_path,
+        server_url_join, LinkAction, MainNavigation,
     };
     use url::Url;
+
+    fn handoff(token: &str, target: &str) -> Url {
+        let mut url = Url::parse("https://onyx.example/__desktop/open").unwrap();
+        url.query_pairs_mut()
+            .append_pair("t", token)
+            .append_pair("url", target);
+        url
+    }
+
+    #[test]
+    fn outside_pages_open_only_through_the_handoff() {
+        let server = Url::parse("https://onyx.example").unwrap();
+        let token = "launch-token";
+        let portal = Url::parse("https://billing.example/portal?s=1").unwrap();
+        assert_eq!(
+            main_navigation(&handoff(token, portal.as_str()), &server, token),
+            MainNavigation::Open(portal.clone())
+        );
+        assert_eq!(
+            main_navigation(&handoff(token, "mailto:help@onyx.example"), &server, token),
+            MainNavigation::Open(Url::parse("mailto:help@onyx.example").unwrap())
+        );
+        // A frame that does not have the token, or sends itself to the page.
+        assert_eq!(
+            main_navigation(&handoff("guess", portal.as_str()), &server, token),
+            MainNavigation::Refuse
+        );
+        let without = Url::parse(&format!(
+            "https://onyx.example/__desktop/open?url={}",
+            portal.as_str()
+        ))
+        .unwrap();
+        assert_eq!(
+            main_navigation(&without, &server, token),
+            MainNavigation::Refuse
+        );
+        assert_eq!(
+            main_navigation(&portal, &server, token),
+            MainNavigation::Refuse
+        );
+        assert_eq!(
+            main_navigation(&handoff("", portal.as_str()), &server, ""),
+            MainNavigation::Refuse
+        );
+        // Only outside web, mail and phone links; never a script or the server.
+        assert_eq!(
+            main_navigation(&handoff(token, "javascript:alert(1)"), &server, token),
+            MainNavigation::Refuse
+        );
+        assert_eq!(
+            main_navigation(&handoff(token, "https://onyx.example/app"), &server, token),
+            MainNavigation::Refuse
+        );
+        // The server's own pages load as before.
+        let app = Url::parse("https://onyx.example/app").unwrap();
+        assert_eq!(main_navigation(&app, &server, token), MainNavigation::Load);
+    }
+
+    #[test]
+    fn a_handoff_to_the_web_sign_in_is_a_lost_session() {
+        let server = Url::parse("https://onyx.example").unwrap();
+        let idp = Url::parse(
+            "https://idp.example/authorize?redirect_uri=https%3A%2F%2Fonyx.example%2Fauth%2Foidc%2Fcallback",
+        )
+        .unwrap();
+        assert_eq!(
+            main_navigation(&handoff("t", idp.as_str()), &server, "t"),
+            MainNavigation::SignIn(idp.clone())
+        );
+        assert_eq!(
+            main_navigation(&idp, &server, "t"),
+            MainNavigation::SignIn(idp)
+        );
+    }
+
+    #[test]
+    fn the_handoff_token_stays_out_of_embedded_frames() {
+        let script = handoff_script("abc");
+        let guard = script.find("window.top !== window.self) return").unwrap();
+        assert!(guard < script.find("\"abc\"").unwrap());
+    }
 
     #[test]
     fn opener_errors_log_no_url() {

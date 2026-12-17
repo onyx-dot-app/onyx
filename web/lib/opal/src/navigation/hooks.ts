@@ -190,8 +190,7 @@ function navigate<T extends string>(
   }
   // Another origin is not a page of this app, and history cannot hold it.
   if (target.origin !== window.location.origin) {
-    if (replace) window.location.replace(target.href);
-    else window.location.assign(target.href);
+    loadOtherOrigin(target.href, replace);
     return;
   }
   const herePathname = window.location.pathname;
@@ -291,7 +290,31 @@ export function loadPage(
   url: string,
   { replace = false }: Pick<NavigationOptions, "replace"> = {}
 ) {
-  if (replace) window.location.replace(url);
+  if (isOtherOrigin(url)) loadOtherOrigin(url, replace);
+  else if (replace) window.location.replace(url);
+  else window.location.assign(url);
+}
+
+/**
+ * Where a page of another origin loads from. The desktop app's main window
+ * opens such pages in the browser only through its handoff: a navigation to
+ * `/__desktop/open` with the token that the app gives this page, which the
+ * app cancels before it loads. A page's embedded frames do not have the
+ * token. Elsewhere it is the page itself.
+ */
+export function otherOriginUrl(href: string): string {
+  const token = (
+    window as Window & { __ONYX_DESKTOP__?: { handoffToken?: unknown } }
+  ).__ONYX_DESKTOP__?.handoffToken;
+  if (typeof token !== "string" || !token) return href;
+  const handoff = new URL("/__desktop/open", window.location.origin);
+  handoff.search = new URLSearchParams({ t: token, url: href }).toString();
+  return handoff.href;
+}
+
+function loadOtherOrigin(href: string, replace: boolean) {
+  const url = otherOriginUrl(href);
+  if (replace && url === href) window.location.replace(url);
   else window.location.assign(url);
 }
 
@@ -470,9 +493,17 @@ export function useRouteRendering(base: string): boolean {
   // Segments may come decoded while the URL keeps `%31`, so compare both
   // decoded, segment by segment.
   const rendering = pathSegments(renderedPathname) !== pathSegments(pathname);
+  // After each commit, not only when `rendering` changes: Next can commit a
+  // new pathname together with its route, so `rendering` never turns true for
+  // that navigation. Compare with the URL that `go` wrote, which a commit made
+  // before Next applies the navigation does not match yet.
   useEffect(() => {
-    if (!rendering) routeNavigationInFlight = false;
-  }, [rendering]);
+    if (
+      pathSegments(renderedPathname) === pathSegments(window.location.pathname)
+    ) {
+      routeNavigationInFlight = false;
+    }
+  });
   // After each commit, since Next's own history write drops the depth.
   useEffect(() => {
     if (!rendering) restoreDepth();

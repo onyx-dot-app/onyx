@@ -196,26 +196,7 @@ describe("CommandMenu", () => {
   });
 
   describe("Keyboard Navigation", () => {
-    test("ArrowDown highlights next item", async () => {
-      const user = setupUser();
-      render(<TestCommandMenuWithContext open={true} />);
-
-      await waitFor(() => {
-        expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
-          "action-1"
-        );
-      });
-
-      await user.keyboard("{ArrowDown}");
-
-      await waitFor(() => {
-        expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
-          "item-1"
-        );
-      });
-    });
-
-    test("ArrowUp highlights previous item", async () => {
+    test("ArrowDown moves from the first action to the next item and ArrowUp returns", async () => {
       const user = setupUser();
       render(<TestCommandMenuWithContext open={true} />);
 
@@ -413,27 +394,6 @@ describe("CommandMenu", () => {
   });
 
   describe("Item Registration", () => {
-    test("Items with defaultHighlight=false are skipped in initial highlight", async () => {
-      render(<TestCommandMenuWithContext open={true} />);
-
-      // The first selectable item (action-1) should be highlighted initially
-      await waitFor(() => {
-        expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
-          "action-1"
-        );
-      });
-    });
-
-    test("First selectable item is highlighted on open", async () => {
-      render(<TestCommandMenuWithContext open={true} />);
-
-      await waitFor(() => {
-        expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
-          "action-1"
-        );
-      });
-    });
-
     test("Non-default-highlight action is skipped for initial highlight", async () => {
       // Render with defaultHighlightAction=false, so action-1 should be skipped
       render(<TestCommandMenu open={true} defaultHighlightAction={false} />);
@@ -453,16 +413,6 @@ describe("CommandMenu", () => {
   });
 
   describe("Context Hook", () => {
-    test("useCommandMenuContext provides correct highlighted value", async () => {
-      render(<TestCommandMenuWithContext open={true} />);
-
-      await waitFor(() => {
-        expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
-          "action-1"
-        );
-      });
-    });
-
     test("useCommandMenuContext provides correct highlighted item type", async () => {
       render(<TestCommandMenuWithContext open={true} />);
 

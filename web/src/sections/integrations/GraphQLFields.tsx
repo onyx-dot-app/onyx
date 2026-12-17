@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -28,23 +28,48 @@ interface GraphQLFieldsProps {
   /** A refused schema or a failed load; the parent blocks Save while it is set. */
   importError: string | null;
   onImportErrorChange: (importError: string | null) => void;
+  /** The error of a blank schema. Null when a blank schema is no error,
+   * as when Add loads it with the key. */
+  missingSchemaError?: string | null;
 }
 
 /** The GraphQL form: an endpoint URL and a schema in SDL. */
 export default function GraphQLFields({
   draft,
-  onChange,
+  onChange: changeDraft,
   showErrors,
   disabled,
-  onLoadingChange,
+  onLoadingChange: reportBusy,
   importError,
-  onImportErrorChange,
+  onImportErrorChange: reportImportError,
+  missingSchemaError,
 }: GraphQLFieldsProps) {
   const t = useTranslations("admin.integrations.add.graphql");
   const tAdd = useTranslations("admin.integrations.add");
   // True from a file pick until its text arrives, so an empty file is told
   // apart from the clear button, which also reports "".
   const readingFileRef = useRef(false);
+  // A Cancel mounts the fields again. The old fields then stop reporting to
+  // the page, and end the busy state that they reported.
+  const mounted = useRef(true);
+  const busy = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (busy.current) reportBusy(false);
+    };
+  }, []);
+  const onChange = (next: GraphQLConfig) => {
+    if (mounted.current) changeDraft(next);
+  };
+  const onLoadingChange = (next: boolean) => {
+    busy.current = next;
+    if (mounted.current) reportBusy(next);
+  };
+  const onImportErrorChange = (next: string | null) => {
+    if (mounted.current) reportImportError(next);
+  };
   // An upload over the limit; `importError` shows its error until it is removed.
   const [rejected, setRejected] = useState(false);
 
@@ -62,6 +87,7 @@ export default function GraphQLFields({
     onLoadingChange(true);
     try {
       const view = await introspectGraphQL(draft.endpoint_url);
+      if (!mounted.current) return;
       if (setSchema(view.graphql_schema)) toast.success(t("introspect.done"));
     } catch (error) {
       onImportErrorChange(fetchErrorDetail(error) ?? t("introspect.failed"));
@@ -73,6 +99,7 @@ export default function GraphQLFields({
   return (
     <>
       <InputVertical
+        mutedTitle
         title={t("endpointUrl.title")}
         error={
           showErrors && !draft.endpoint_url.trim()
@@ -104,12 +131,15 @@ export default function GraphQLFields({
         </Section>
       </InputVertical>
       <InputVertical
+        mutedTitle
         title={t("schema.title")}
         description={t("schema.description")}
         error={
           importError ??
           (showErrors && !draft.graphql_schema.trim()
-            ? t("schema.required")
+            ? missingSchemaError === undefined
+              ? t("schema.required")
+              : (missingSchemaError ?? undefined)
             : undefined)
         }
       >
@@ -129,6 +159,7 @@ export default function GraphQLFields({
                 onLoadingChange(reading);
               }}
               setValue={(text) => {
+                if (!mounted.current) return;
                 const fromFile = readingFileRef.current;
                 readingFileRef.current = false;
                 // A blank or unreadable file or a blank paste is a failed

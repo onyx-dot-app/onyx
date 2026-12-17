@@ -50,6 +50,8 @@ import {
   CurrentChatRightPanel,
 } from "@/sections/chat/ChatRightPanel";
 import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
+import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { useWidgetSend } from "@/lib/chat/submitUserText";
 import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
@@ -771,6 +773,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     ]
   );
 
+  const sendWidgetPrompt = useWidgetSend({
+    chatState: currentChatState,
+    queue,
+    isMultiModelActive: multiModel.isMultiModelActive,
+    llmManager,
+    onSubmit,
+    selectedModels: multiModel.isMultiModelActive
+      ? multiModel.selectedModels
+      : undefined,
+  });
+
   // A stable element, so the panel's memo holds while messages stream
   const sourcesView = useMemo(
     () =>
@@ -971,9 +984,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       <Section justifyContent="start" gap={0}>
                         {currentChatSessionId && (
                           <div
-                            data-activity-room
-                            // The composer row's inline padding, so the room
-                            // for a docked card matches
+                            // The composer row's inline padding
                             className="w-full sm:px-4 [&>*]:mx-auto"
                           >
                             <ScheduledRunBanner
@@ -1009,18 +1020,22 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             }
                             footer={<ChatComposerSpacer />}
                           >
-                            <ChatUI
-                              activeAgent={activeAgent!}
-                              llmManager={llmManager}
-                              setPresentingDocument={presentInPanel}
-                              onSubmit={onSubmit}
-                              onMessageSelection={onMessageSelection}
-                              stopGenerating={stopGenerating}
-                              onResubmit={handleResubmitLastMessage}
-                              anchorNodeId={anchorNodeId}
-                              wideChat={wideChatActive}
-                              onEditMessage={editMessage}
-                            />
+                            <WidgetSendContext.Provider
+                              value={sendWidgetPrompt}
+                            >
+                              <ChatUI
+                                activeAgent={activeAgent!}
+                                llmManager={llmManager}
+                                setPresentingDocument={presentInPanel}
+                                onSubmit={onSubmit}
+                                onMessageSelection={onMessageSelection}
+                                stopGenerating={stopGenerating}
+                                onResubmit={handleResubmitLastMessage}
+                                anchorNodeId={anchorNodeId}
+                                wideChat={wideChatActive}
+                                onEditMessage={editMessage}
+                              />
+                            </WidgetSendContext.Provider>
                           </ChatScrollContainer>
                         )}
                       </Section>

@@ -170,6 +170,10 @@
   @apply ms-1 flex shrink-0 gap-1;
 }
 
+.opal-content-editor {
+  @apply flex min-w-0 max-w-full items-center gap-2;
+}
+
 .opal-content-input-sizer {
   @apply rounded-04;
   display: inline-grid;

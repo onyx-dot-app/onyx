@@ -2,6 +2,7 @@ import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import { Tier } from "@/lib/tiers/types";
 import type { Notification } from "@/lib/notifications/types";
 import type { Locale } from "@/i18n/config";
+import type { EnterpriseSettings as GeneratedEnterpriseSettings } from "@onyx-ai/shared/api";
 
 export enum ApplicationStatus {
   PAYMENT_REMINDER = "payment_reminder",
@@ -144,35 +145,9 @@ export interface Settings {
   posthog_host?: string | null;
 }
 
-export interface NavigationItem {
-  link: string;
-  icon?: string;
-  svg_logo?: string;
-  title: string;
-}
-
-export interface EnterpriseSettings {
-  application_name: string | null;
-  use_custom_logo: boolean;
-  use_custom_logotype: boolean;
-  logo_display_style: "logo_and_name" | "logo_only" | "name_only" | null;
-
-  custom_nav_items: NavigationItem[];
-
-  custom_lower_disclaimer_content: string | null;
-  custom_header_content: string | null;
-  two_lines_for_chat_header: boolean | null;
-  custom_popup_header: string | null;
-  custom_popup_content: string | null;
-  enable_consent_screen: boolean | null;
-  consent_screen_prompt: string | null;
-  show_first_visit_notice: boolean | null;
-  custom_greeting_message: string | null;
-  custom_login_subtitle: string | null;
-
-  custom_help_link_url: string | null;
-  custom_help_link_label: string | null;
-}
+// The response always carries every field. The generated schema marks the
+// defaulted ones optional.
+export type EnterpriseSettings = Required<GeneratedEnterpriseSettings>;
 
 /**
  * Strip the derived/frontend-only fields from an `AppSettings` object,

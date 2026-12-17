@@ -32,6 +32,10 @@ import {
   CHAT_BACKGROUND_NONE,
 } from "@/lib/constants/chatBackgrounds";
 import SettingsSection from "@/views/settings/SettingsSection";
+import ThemeColorSettings from "@/views/settings/ThemeColorSettings";
+import { themeColorsOf } from "@/lib/settings/themeColors";
+import { useTierAtLeast } from "@/lib/tiers/hooks";
+import { Tier } from "@/lib/tiers/types";
 
 const THEME_OPTIONS = [
   {
@@ -129,6 +133,7 @@ export default function AppearanceSettings() {
   const { chooseTheme, chooseChatBackground } = useAppearancePreferences();
   const { wideChat, setWideChat } = useWideChat();
   const { isMobile } = useScreenSize();
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const {
     enabled: smoothStreamingEnabled,
     setEnabled: setSmoothStreamingEnabled,
@@ -256,7 +261,7 @@ export default function AppearanceSettings() {
                       )}
                       {isSelected && (
                         <div className="absolute top-1.5 end-1.5 rounded-full bg-theme-primary-05 p-[0.1875rem]">
-                          <SvgCheck className="block w-2.5 h-2.5 stroke-text-inverted-05" />
+                          <SvgCheck className="block w-2.5 h-2.5 stroke-theme-primary-foreground" />
                         </div>
                       )}
                     </div>
@@ -302,6 +307,10 @@ export default function AppearanceSettings() {
           />
         </InputHorizontal>
       </SettingsSection>
+
+      {enterpriseTier && user && (
+        <ThemeColorSettings saved={themeColorsOf(user.preferences)} />
+      )}
 
       <SettingsSection title={t("appearance.fonts.title")}>
         <AppearanceSelect

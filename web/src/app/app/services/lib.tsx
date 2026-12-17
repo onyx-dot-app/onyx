@@ -1,6 +1,7 @@
+import type { ChromeContext } from "@onyx-ai/shared/api";
 import { DocumentInfoPacket, StreamStopInfo } from "@/lib/search/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
-import type { ChromeContext } from "@/lib/extension/chromeContext";
+
 import { mutate } from "swr";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -607,8 +608,7 @@ export function buildChatUrl(
   existingSearchParams: URLSearchParams | null,
   chatSessionId: string | null,
   personaId: number | null,
-  search?: boolean,
-  skipReload?: boolean
+  search?: boolean
 ) {
   const finalSearchParams: string[] = [];
   if (chatSessionId) {
@@ -627,10 +627,6 @@ export function buildChatUrl(
       finalSearchParams.push(`${key}=${value}`);
     }
   });
-
-  if (skipReload) {
-    finalSearchParams.push(`${SEARCH_PARAM_NAMES.SKIP_RELOAD}=true`);
-  }
 
   const finalSearchParamsString = finalSearchParams.join("&");
 

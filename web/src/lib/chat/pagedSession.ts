@@ -218,11 +218,8 @@ export async function reloadLatestChatPage(sessionId: string): Promise<void> {
       return;
     }
 
-    store.updateSessionMessageTree(
-      sessionId,
-      processRawChatHistory(page.messages, page.packets)
-    );
     store.applyLoadedSession(sessionId, page, chatLoad, {
+      messageTree: processRawChatHistory(page.messages, page.packets),
       hasOlderMessages: page.has_older_messages ?? false,
     });
   } catch (error) {

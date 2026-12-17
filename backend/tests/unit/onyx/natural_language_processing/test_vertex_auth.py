@@ -144,3 +144,19 @@ def test_service_account_rejects_invalid_payload(payload: str) -> None:
         with pytest.raises(ValueError):
             resolve_vertex_embedding_credentials(payload, None)
     key.assert_not_called()
+
+
+def test_service_account_with_non_google_token_uri_is_refused() -> None:
+    service_account_json = json.dumps(
+        {
+            "type": "service_account",
+            "project_id": "demo-project",
+            "token_uri": "https://127.0.0.1/token",
+        }
+    )
+    with patch(
+        "google.oauth2.service_account.Credentials.from_service_account_info"
+    ) as key:
+        with pytest.raises(ValueError, match="token_uri"):
+            resolve_vertex_embedding_credentials(service_account_json, None)
+    key.assert_not_called()

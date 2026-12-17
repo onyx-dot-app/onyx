@@ -1864,12 +1864,6 @@ def _chat_policies(
             "split the request: one call of each of mcp__Tickets__query_viewer, "
             "mcp__Tickets__query_repository.",
         ),
-        # Chat offers only the connect tool while the user has no sign-in.
-        (
-            ("create_ticket",),
-            IntegrationKind.API,
-            "If Tickets is not connected, call mcp__Tickets__connect instead.",
-        ),
         (("tickets_create",), IntegrationKind.MCP, "Use the tool of Tickets"),
     ],
 )

@@ -60,8 +60,6 @@ test("a GraphQL endpoint that needs a key is GraphQL with no schema", async () =
       endpoint_url: "https://api.example.com/graphql",
       graphql_schema: "",
     },
-    queries: 0,
-    mutations: 0,
     needsKey: true,
     apiError: null,
   });

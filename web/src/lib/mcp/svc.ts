@@ -67,6 +67,7 @@ function parseProbeResult(value: unknown): MCPSetupProbeResult {
                 .defined(),
             })
             .defined(),
+          resource_name: yup.string().nullable(),
         })
         .validateSync(value, { strict: true });
     case "auth_unknown":
@@ -74,6 +75,7 @@ function parseProbeResult(value: unknown): MCPSetupProbeResult {
         .object({
           kind: yup.mixed<"auth_unknown">().oneOf(["auth_unknown"]).defined(),
           transport: probeTransport.nullable(),
+          resource_name: yup.string().nullable(),
         })
         .validateSync(value, { strict: true });
     case "unreachable":

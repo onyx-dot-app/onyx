@@ -1,3 +1,4 @@
+import type { CustomToolErrorInfo } from "@onyx-ai/shared/api";
 import type { OnyxDocument } from "@/lib/search/types";
 import {
   expandCodeModeSteps,
@@ -14,7 +15,6 @@ import {
   CODE_MODE_TOOL_TYPE,
   type CodeModeStatus,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
-  type CustomToolErrorInfo,
   type ExecEnd,
   Packet,
   PacketType,
@@ -165,13 +165,14 @@ function stepKeys(packets: Packet[]) {
 }
 
 test.each(["failed", "timed_out"] as const)(
-  "a program that ended as %s without a call is one failed step",
+  "a program that ended as %s without a call has no step",
   (status) => {
-    const { steps } = expandCodeModeSteps(
-      stepsOf(observation(0, 1, [], status))
+    expect(expandCodeModeSteps(stepsOf(observation(0, 1, [], status)))).toEqual(
+      {
+        steps: [],
+        codeModeWorking: false,
+      }
     );
-    expect(steps.map((step) => step.key)).toEqual(["0-0"]);
-    expect(toChatTimelineEntry(steps[0]!).status).toBe("error");
   }
 );
 
@@ -187,7 +188,7 @@ test("a failed program whose cell made a call has no step of its own", () => {
   ).toEqual([["0-0-0"]]);
 });
 
-test("a program that fails after it yielded shows where it failed", () => {
+test("a program that fails after a yield leaves only the intervening tool call", () => {
   expect(
     stepKeys([
       ...observation(0, 1, [], "running"),
@@ -195,7 +196,7 @@ test("a program that fails after it yielded shows where it failed", () => {
       { placement: at(1), obj: { type: PacketType.SECTION_END } },
       ...observation(2, 1, [], "failed"),
     ])
-  ).toEqual([["1-0"], ["2-0"]]);
+  ).toEqual([["1-0"]]);
 });
 
 test("a program works between calls until it returns", () => {

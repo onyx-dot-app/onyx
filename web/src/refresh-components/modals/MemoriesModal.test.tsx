@@ -1,4 +1,10 @@
-import { act, render, screen, setupUser } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  within,
+} from "@tests/setup/test-utils";
 import type { ReactElement } from "react";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 
@@ -173,4 +179,45 @@ test("Opened from a chat, the window has no edit input", async () => {
   });
   await renderSettled(<MemoriesModal showEditInput={false} />);
   expect(screen.queryByRole("textbox", EDIT_INPUT)).not.toBeInTheDocument();
+});
+
+test("The tree lists MEMORY.md first, then folders, then files by name, and the file shows with its date after it and no name above it", async () => {
+  const memory = (path: string) => ({
+    path,
+    content: "- A note",
+    updated_at: "2026-12-01T12:00:00Z",
+    sources: [],
+  });
+  mockUseUser.mockReturnValue({
+    user: {
+      personalization: {
+        memories: [
+          memory("travel.md"),
+          memory("MEMORY.md"),
+          memory("people/dana.md"),
+        ],
+        enable_memory_tool: true,
+      },
+    },
+    refreshUser: jest.fn().mockResolvedValue(true),
+  });
+  await renderSettled(<MemoriesModal />);
+
+  const tree = screen.getByRole("tree", { name: "Memory files" });
+  expect(
+    within(tree)
+      .getAllByRole("treeitem")
+      .filter((item) => item.getAttribute("aria-level") === "1")
+      .map((item) => item.textContent)
+  ).toEqual(["MEMORY.md", "people", "travel.md"]);
+  expect(
+    within(tree).getByRole("treeitem", { name: "MEMORY.md" })
+  ).toHaveAttribute("aria-selected", "true");
+  expect(screen.getAllByText("MEMORY.md")).toHaveLength(1);
+  // The date follows the file's lines, so the file starts at the top.
+  const date = screen.getByText("Updated Dec 1, 2026");
+  expect(
+    screen.getByText("A note").compareDocumentPosition(date) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
 });
