@@ -98,7 +98,7 @@ export interface AdminRouteFrame {
   title?: string;
   description?: string;
   divider: boolean;
-  width?: "lg" | "xl";
+  width?: "sm" | "lg" | "xl";
   headerWidth?: "sm";
 }
 
@@ -200,6 +200,12 @@ export function useAdminRouteFrame(): (
           return {
             description: t("hooks.page.description", { appName }),
             divider: true,
+          };
+        case ADMIN_ROUTES.SPENDING_LIMITS.path:
+          return {
+            description: t("spendingLimits.page.description"),
+            divider: true,
+            width: "sm",
           };
         case ADMIN_ROUTES.TRACING.path:
           return { description: t("tracing.page.description"), divider: true };

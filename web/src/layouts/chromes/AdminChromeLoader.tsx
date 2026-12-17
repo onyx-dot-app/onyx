@@ -14,7 +14,11 @@ import { useAdminRouteFrame, useAdminRouteTitle } from "@/lib/adminNavLabels";
  * URL, from either chrome.
  */
 export function AdminChromeLoader() {
-  const pathname = useUrlPathname();
+  // The route table holds /admin/... paths; /ee/admin/... is the same page.
+  const urlPathname = useUrlPathname();
+  const pathname = urlPathname.startsWith("/ee/admin")
+    ? urlPathname.slice("/ee".length)
+    : urlPathname;
   const adminRouteTitle = useAdminRouteTitle();
   const adminRouteFrame = useAdminRouteFrame();
   const route = matchAdminRoute(pathname);

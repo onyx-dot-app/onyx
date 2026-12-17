@@ -156,9 +156,10 @@ function Main() {
 
 export default function Page() {
   const adminRouteTitle = useAdminRouteTitle();
-  const { isLoading } = useUnstructuredApiKeySet();
+  const { isLoading, error } = useUnstructuredApiKeySet();
   return (
-    <SettingsLayouts.Root loading={isLoading}>
+    // A retry after a failed request keeps the form and what the user typed.
+    <SettingsLayouts.Root loading={isLoading && !error}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
