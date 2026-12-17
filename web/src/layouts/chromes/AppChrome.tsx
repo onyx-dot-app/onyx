@@ -582,14 +582,13 @@ function RoutedPages({ children }: { children: ReactNode }) {
 
 function KeptAppPage() {
   const onChat = useOnOwnChat();
-  const searchParams = useSearchParams();
-  const firstMessage = searchParams.get("firstMessage") ?? undefined;
-  // The first mount waits for Next's URL: the page reads its chat from it.
-  const rendered =
-    usePathname() === CHAT_PATH &&
-    !searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
-  const [visited, setVisited] = useState(rendered);
-  if (rendered && !visited) setVisited(true);
+  // The URL as `go` wrote it, which `KeptPage` gives the page too: the first
+  // mount does not wait for Next, so the page shows in the click's frame.
+  const query = useUrlQuery();
+  const firstMessage =
+    new URLSearchParams(query).get("firstMessage") ?? undefined;
+  const [visited, setVisited] = useState(onChat);
+  if (onChat && !visited) setVisited(true);
   if (!visited) return null;
   return (
     <KeptPage shown={onChat}>

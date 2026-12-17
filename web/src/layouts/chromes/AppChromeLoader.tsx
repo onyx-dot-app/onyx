@@ -3,21 +3,36 @@
 import { PageLoader } from "@opal/loaders";
 import { useUrlPathname } from "@opal/navigation";
 import { AdminChromeLoader } from "@/layouts/chromes/AdminChromeLoader";
+import {
+  AutomationsLoading,
+  ChatFrameLoading,
+  CustomizeListLoading,
+  isCustomizeList,
+} from "@/layouts/chromes/AppPagesLoading";
 import { useShownAppPosition } from "@/lib/navigation/hooks";
 import AgentsCatalogLoading from "@/views/AgentsCatalogPage/loading";
 import AgentEditorLoading from "@/views/AgentEditorPage/loading";
 import SettingsPagesLoading from "@/views/settings/loading";
 
 /**
- * The loading screen of the URL's page: `AppChrome`'s `PendingRoute` loader,
- * and /app's `loading.tsx`. `go` writes the URL first, so it names the page
+ * The loading screen of the URL's page: the `PendingRoute` loader of
+ * `AppChrome` and of `AdminChrome`, and /app's `loading.tsx`. `go` writes the URL first, so it names the page
  * being loaded, and the loader reads it as `go` wrote it. An admin page gets
- * the admin chrome's loader, so its header shows before the chrome changes. A personal settings page keeps the header that all of them
- * have. A view of /app (a chat, an agent, a project, a new session) is
+ * the admin loader, so its header shows before the chrome changes. A personal
+ * settings page keeps the header that all of them have. The agents catalog,
+ * the automations list and the Customize lists show their own header. A view of /app (a chat, an agent, a project, a new session) is
  * blank until it mounts and shows its own state. Other pages without a loader
  * of their own get the page loader.
  */
-export function AppChromeLoader() {
+interface AppChromeLoaderProps {
+  /**
+   * Show the input bar's block for a view of /app. For a chrome that does not
+   * hold the chat page: `AppChrome` holds it, mounted, and shows it itself.
+   */
+  chatFrame?: boolean;
+}
+
+export function AppChromeLoader({ chatFrame = false }: AppChromeLoaderProps) {
   const position = useShownAppPosition();
   const pathname = useUrlPathname();
   if (pathname.startsWith("/admin/") || pathname.startsWith("/ee/admin/"))
@@ -26,13 +41,20 @@ export function AppChromeLoader() {
   if (pathname.startsWith("/app/agents/")) return <AgentEditorLoading />;
   if (pathname === "/app/settings" || pathname.startsWith("/app/settings/"))
     return <SettingsPagesLoading />;
+  if (pathname === "/app/automations") return <AutomationsLoading />;
+  if (isCustomizeList(pathname))
+    return <CustomizeListLoading pathname={pathname} />;
   if (
     position.isChat() ||
     position.isNewSession() ||
     position.isAgent() ||
     position.isProject()
   ) {
-    return <div />;
+    return chatFrame ? (
+      <ChatFrameLoading atBottom={position.isChat()} />
+    ) : (
+      <div />
+    );
   }
   return <PageLoader />;
 }
