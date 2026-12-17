@@ -317,6 +317,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
   const { hasBackground } = useAppBackground();
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const [describedAgent, setDescribedAgent] = useState(activeAgent);
   const jumpToLatestReason = useJumpToLatestReason(showScrollButton);
 
   useEffect(() => {
@@ -901,6 +902,14 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // project's page and the chat, so it stays in place when the first message
   // starts the chat.
   const showGreeting = isWelcomeFocus && !onboardingPending;
+  // The description leaves with the agent it described: the next page's
+  // agent can have none.
+  const showAgentDescription =
+    (appPosition.isNewSession() || appPosition.isAgent()) &&
+    !isPlainChat &&
+    !onboardingPending;
+  if (showAgentDescription && describedAgent !== activeAgent)
+    setDescribedAgent(activeAgent);
   const showModelSelector =
     !!activeAgent &&
     (appPosition.isChat()
@@ -1175,16 +1184,14 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 }
                 composerTop={
                   showModelSelector && (
-                    <Section flexDirection="row" justifyContent="end">
-                      <MultiModelSelector
-                        selectedModels={multiModel.selectedModels}
-                        onAdd={multiModel.addModel}
-                        onRemove={multiModel.removeModel}
-                        onReplace={multiModel.replaceModel}
-                        temperatureManager={llmManager}
-                        reasoningManager={llmManager}
-                      />
-                    </Section>
+                    <MultiModelSelector
+                      selectedModels={multiModel.selectedModels}
+                      onAdd={multiModel.addModel}
+                      onRemove={multiModel.removeModel}
+                      onReplace={multiModel.replaceModel}
+                      temperatureManager={llmManager}
+                      reasoningManager={llmManager}
+                    />
                   )
                 }
                 composerHeader={
@@ -1249,16 +1256,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 }
                 bottom={
                   <>
-                    <Presence
-                      show={
-                        (appPosition.isNewSession() || appPosition.isAgent()) &&
-                        !isPlainChat &&
-                        !onboardingPending
-                      }
-                      from="none"
-                    >
+                    <Presence show={showAgentDescription} from="none">
                       <Spacer rem={1} />
-                      <AgentDescription agent={activeAgent} />
+                      <AgentDescription
+                        agent={
+                          showAgentDescription ? activeAgent : describedAgent
+                        }
+                      />
                       <Spacer rem={1.5} />
                     </Presence>
                     <Presence

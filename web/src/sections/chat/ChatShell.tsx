@@ -1,6 +1,12 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslations } from "next-intl";
 import { Button, Presence } from "@opal/components";
 import { SvgChevronDown } from "@opal/icons";
@@ -161,6 +167,26 @@ export default function ChatShell({
   const topRowEdge = useRef<number | null>(null);
   const glides = useRef<Animation[]>([]);
   const hasTopRow = !!composerTop;
+
+  // The greeting and the selector are on one line with no chat yet, in
+  // boxes of their own: the greeting keeps clear of the selector's width.
+  const [selector, setSelector] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    if (!selector || typeof ResizeObserver === "undefined") {
+      shell.style.removeProperty("--app-selector-width");
+      return;
+    }
+    const observer = new ResizeObserver(() =>
+      shell.style.setProperty(
+        "--app-selector-width",
+        `${selector.offsetWidth}px`
+      )
+    );
+    observer.observe(selector);
+    return () => observer.disconnect();
+  }, [selector]);
 
   useLayoutEffect(() => {
     const shell = shellRef.current;
@@ -363,7 +389,7 @@ export default function ChatShell({
               <div className="*:pb-6">{greeting}</div>
               {composerTop && (
                 <div ref={topRowRef} className="pb-6">
-                  {composerTop}
+                  <div ref={setSelector}>{composerTop}</div>
                 </div>
               )}
             </Section>
@@ -379,7 +405,9 @@ export default function ChatShell({
                     : "pb-1"
                 )}
               >
-                {composerTop}
+                <Section flexDirection="row" justifyContent="end" height="auto">
+                  <div ref={setSelector}>{composerTop}</div>
+                </Section>
               </div>
             )
           )}
@@ -406,7 +434,7 @@ export default function ChatShell({
 
           <div className={cn("relative", flexLayout && "shrink-0")}>
             {!flexLayout && (
-              <div className="absolute bottom-full start-0 pb-6">
+              <div className="absolute bottom-full start-0 pb-6 max-w-[calc(100%-var(--app-selector-width,0px)-1rem)]">
                 {greeting}
               </div>
             )}
