@@ -193,6 +193,9 @@ export default function ProjectContextPanel({
                 icon={SvgAddLines}
                 onClick={() => addInstructionModal.toggle(true)}
                 interaction={addInstructionModal.isOpen ? "active" : undefined}
+                // The editor starts from the details: before they come it
+                // would open empty, and a save would replace the instructions.
+                disabled={isLoadingProjectDetails && !currentProjectDetails}
               >
                 {t("projects.contextPanel.setInstructionsButton.label")}
               </Button>

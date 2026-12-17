@@ -41,7 +41,10 @@ const GLIDE: KeyframeAnimationOptions = {
 
 function translateY(element: HTMLElement): number {
   const transform = getComputedStyle(element).transform;
-  return transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+  // jsdom has no matrix, and gives no transform
+  if (!transform || transform === "none") return 0;
+  if (typeof DOMMatrixReadOnly === "undefined") return 0;
+  return new DOMMatrixReadOnly(transform).m42;
 }
 
 // The composer row's side gutter. Section sets its own padding inline, so the
@@ -145,11 +148,16 @@ export default function ChatShell({
     // Moves the anchor to its new place in the layout, and glides there from
     // where the composer is drawn now, mid-glide or at rest.
     const settle = (glide: boolean) => {
+      // The page is kept, hidden, while a shared chat shows. Nothing has a
+      // place then: the anchor keeps its last one, and the page comes back
+      // with no glide.
+      if (shell.clientHeight === 0) return;
       const previous = anchorTop.current;
       const offset = translateY(composerRow);
       const next = measure();
       anchorTop.current = next;
       if (!glide || previous === null || prefersReducedMotion()) return;
+      if (typeof composerRow.animate !== "function") return;
       const distance = previous + offset - next;
       if (Math.abs(distance) < 1) return;
       for (const running of glides.current) running.cancel();

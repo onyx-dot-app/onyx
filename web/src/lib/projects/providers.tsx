@@ -252,11 +252,11 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         throw new Error("No project selected");
       }
       await svcUpsertProjectInstructions(currentProjectId, instructions);
-      // The project list holds the instructions too; the project's page shows
-      // them from there while its details load.
-      await Promise.all([refreshCurrentProjectDetails(), fetchProjects()]);
+      // This also reads the project list again, which holds the instructions
+      // that the project's page shows while its details load.
+      await refreshCurrentProjectDetails();
     },
-    [currentProjectId, refreshCurrentProjectDetails, fetchProjects]
+    [currentProjectId, refreshCurrentProjectDetails]
   );
 
   const createProject = useCallback(
