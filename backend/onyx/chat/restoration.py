@@ -117,6 +117,7 @@ def restore_chat_agent(
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     chat_session_id: UUID | None = None,
     connections: ChatConnections | None = None,
+    has_unread_agent_result: Callable[[int], bool] | None = None,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -188,6 +189,9 @@ def restore_chat_agent(
         question_tool=partial(question_tool, int(snapshot.run_id))
         if question_tool is not None
         and any(tool.name in QUESTION_TOOL_NAMES for tool in snapshot.progress.tools)
+        else None,
+        has_unread_agent_result=partial(has_unread_agent_result, int(snapshot.run_id))
+        if is_root and has_unread_agent_result is not None
         else None,
         schedule_tools=schedule_tools
         if state.schedule_tools

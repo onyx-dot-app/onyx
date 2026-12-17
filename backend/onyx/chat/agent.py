@@ -60,8 +60,6 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, new_or_changed
-from onyx.db.chat_inputs import has_unread_agent_result
-from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -218,13 +216,6 @@ def _names(tool_name: str) -> frozenset[str]:
     )
 
 
-def _has_unread_agent_result(
-    tenant_id: str, chat_session_id: UUID, response_id: int
-) -> bool:
-    with get_session_with_tenant(tenant_id=tenant_id) as session:
-        return has_unread_agent_result(session, chat_session_id, response_id)
-
-
 class ChatFeature(AgentFeature):
     """Chat step preparation and result handling for the shared runtime: an
     AgentFeature. `agent` builds the agent that runs it."""
@@ -263,6 +254,7 @@ class ChatFeature(AgentFeature):
         definition: AgentDefinition | None = None,
         chat_session_id: UUID | None = None,
         connections: ChatConnections | None = None,
+        has_unread_agent_result: Callable[[], bool] | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -393,6 +385,9 @@ class ChatFeature(AgentFeature):
         self._stop_hook_active = False
         # The reason a Stop hook gave, for the next step's input.
         self._stop_hook_reason: str | None = None
+        # Whether an agent that the root's response started has a result that
+        # no step has read. While one does, a reply with no text is a wait.
+        self._has_unread_agent_result = has_unread_agent_result
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -478,18 +473,11 @@ class ChatFeature(AgentFeature):
                     if definition is None or definition.offers(_names(tool.name))
                 ),
             ]
-        # A root can end its response with no text to wait for its agents.
-        # Only a root has the question tool, which names the response.
-        self._has_unread_agent_result: Callable[[], bool] | None = None
         if question_tool is not None and not is_subagent:
-            asks = question_tool(QUESTION_SHAPES[tool_family])
-            self.application_tools = [*self.application_tools, asks]
-            self._has_unread_agent_result = partial(
-                _has_unread_agent_result,
-                asks.tenant_id,
-                asks.chat_session_id,
-                asks.response_id,
-            )
+            self.application_tools = [
+                *self.application_tools,
+                question_tool(QUESTION_SHAPES[tool_family]),
+            ]
         # The PreToolUse plugin hooks also cover the tools added here, and
         # the agents that this turn restores get them too.
         self.attach_tool_hooks = attach_tool_hooks
@@ -1131,6 +1119,7 @@ def build_chat_agent(
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
     connections: ChatConnections | None = None,
+    has_unread_agent_result: Callable[[], bool] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
     `definition`: as `ChatFeature` takes it.
@@ -1197,6 +1186,7 @@ def build_chat_agent(
         # A subagent's answer goes to its parent, not to a client.
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
         connections=connections,
+        has_unread_agent_result=has_unread_agent_result,
     )
     agent = feature.agent(
         state,
