@@ -28,8 +28,9 @@ jest.mock("react-native-webview", () => {
     }),
   };
 });
-jest.mock("@/api/config", () => ({
-  getBaseUrl: () => "https://chat.example/api",
+const mockInstance = jest.fn(() => "https://chat.example/team/onyx/");
+jest.mock("@/state/session", () => ({
+  getStoredServerUrl: () => mockInstance(),
 }));
 jest.mock("expo-crypto", () => ({ randomUUID: jest.fn(() => "test-secret") }));
 jest.mock("@/chat/openSource", () => ({ openUrl: jest.fn() }));
@@ -279,3 +280,30 @@ test.each(["updated", "unmounted"])(
     expect(latest).toHaveBeenCalledTimes(change === "updated" ? 1 : 0);
   },
 );
+
+test("uses the selected instance path for the runtime, policy and libraries", () => {
+  const base = "https://chat.example/team/onyx/widget-libs/";
+  const visual = render(card('<script src="/widget-libs/chart.js"></script>'));
+  const html = frame().props.source.html;
+  expect(html.includes(base + "frame.js")).toBe(true);
+  expect(html.includes(base + "chart.js")).toBe(true);
+  expect(html.includes("script-src 'unsafe-inline' " + base)).toBe(true);
+  expect(html.includes("https://chat.example/widget-libs/")).toBe(false);
+  visual.unmount();
+  render(card("loading", "streaming"));
+  expect(frame().props.source.html.includes(base + "morphdom.js")).toBe(true);
+});
+
+test("keeps delimiters in the instance path out of policy and script syntax", () => {
+  mockInstance.mockReturnValueOnce(
+    "https://chat.example/acme%20team/a;b,it's&x",
+  );
+  render(card());
+  const html = frame().props.source.html;
+  expect(
+    html.includes(
+      "https://chat.example/acme%20team/a%3Bb%2Cit%27s%26x/widget-libs/frame.js",
+    ),
+  ).toBe(true);
+  expect(html.includes("a;b,it's&x")).toBe(false);
+});

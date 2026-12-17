@@ -12,7 +12,7 @@ import { RenderType, type RendererOutput } from "../timelineContract";
 let mockMarkdownProps: { content: string; isStreaming: boolean } | null = null;
 jest.mock("@/state/storage");
 jest.mock("@/api/config", () => ({
-  getBaseUrl: () => "https://chat.example/api",
+  getInstanceUrl: () => "https://chat.example",
 }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "secret" }));
 jest.mock("@/components/chat/StreamingMarkdown", () => ({

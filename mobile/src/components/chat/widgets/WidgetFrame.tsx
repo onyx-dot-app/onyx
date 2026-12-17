@@ -26,7 +26,7 @@ import {
   WIDGET_MIN_HEIGHT,
   WIDGET_PROMPT_INTERVAL_MS,
 } from "@onyx-ai/shared/widgets";
-import { getBaseUrl } from "@/api/config";
+import { getInstanceUrl } from "@/api/config";
 import type { WidgetContent } from "@/chat/messageProcessor";
 import { openUrl } from "@/chat/openSource";
 import { Text } from "@/components/ui/text";
@@ -113,7 +113,16 @@ function FrameDocument({
   const mode = useColorScheme() === "dark" ? "dark" : "light";
   const reducedMotion = useReducedMotion();
   const [mount] = useState(() => {
-    const origin = new URL(getBaseUrl()).origin;
+    const instance = new URL(getInstanceUrl());
+    // The path is embedded in CSP, HTML attributes and script strings. Keep
+    // existing percent escapes and encode delimiters in each path component.
+    const path = instance.pathname
+      .replace(/\/+$/, "")
+      .replace(
+        /[^A-Za-z0-9._~%/-]/g,
+        (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase(),
+      );
+    const assetBase = instance.origin + path;
     const secret = randomUUID();
     const live = status !== "complete";
     const theme: WidgetTheme = {
@@ -123,7 +132,7 @@ function FrameDocument({
     };
     const html = buildWidgetDocument({
       code,
-      origin,
+      assetBase,
       secret,
       live,
       theme,
@@ -131,7 +140,7 @@ function FrameDocument({
       zoom,
       diagram: !!onDiagramError,
     });
-    return { source: { html }, origin, secret, live, theme };
+    return { source: { html }, assetBase, secret, live, theme };
   });
   const [height, setHeight] = useState(
     () => heights.get(cacheKey) ?? WIDGET_MIN_HEIGHT,
@@ -184,7 +193,7 @@ function FrameDocument({
     if (!mount.live || !ready || rendered.current.final) return;
     const final = status === "complete";
     function render() {
-      const compatible = compatibleWidgetCode(code, mount.origin);
+      const compatible = compatibleWidgetCode(code, mount.assetBase);
       const markup = final ? compatible : partialWidgetMarkup(compatible);
       if (!final && markup === rendered.current.markup) return;
       rendered.current = { time: Date.now(), markup, final };

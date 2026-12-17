@@ -149,7 +149,7 @@ export const WidgetCard = memo(function WidgetCard({
           variables: widgetThemeVariables(readThemeTokens(), mode),
           reducedMotion,
         },
-        origin: window.location.origin,
+        assetBase: window.location.origin,
         secret,
         fontFaces: readWidgetFontFaces(),
       }),

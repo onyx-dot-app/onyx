@@ -20,15 +20,15 @@ const FONT_PATHS = ["/fonts/", "/_next/static/media/"];
  * `csp` attribute. It allows inline scripts and styles, the chat's own
  * libraries and fonts, and data and blob images and media. It blocks every
  * connection, child frame, worker, form and `<base>`. An opaque-origin
- * document matches nothing with `'self'`, so the policy names `origin`.
+ * document matches nothing with `'self'`, so the policy names the absolute asset base.
  */
-export function widgetContentPolicy(origin: string): string {
+export function widgetContentPolicy(assetBase: string): string {
   return [
     "default-src 'none'",
-    `script-src 'unsafe-inline' ${origin}${WIDGET_LIBRARY_PATH}`,
-    `style-src 'unsafe-inline' ${origin}${WIDGET_LIBRARY_PATH}${WIDGET_ICON_STYLES}`,
+    `script-src 'unsafe-inline' ${assetBase}${WIDGET_LIBRARY_PATH}`,
+    `style-src 'unsafe-inline' ${assetBase}${WIDGET_LIBRARY_PATH}${WIDGET_ICON_STYLES}`,
     "img-src data: blob:",
-    `font-src data: ${[...FONT_PATHS, WIDGET_LIBRARY_PATH].map((path) => origin + path).join(" ")}`,
+    `font-src data: ${[...FONT_PATHS, WIDGET_LIBRARY_PATH].map((path) => assetBase + path).join(" ")}`,
     "media-src data: blob:",
     "connect-src 'none'",
     "frame-src 'none'",
@@ -61,7 +61,7 @@ const CDN_LIBRARIES: ReadonlyArray<readonly [RegExp, string]> = [
  * the frame's own copies, and without web font links: the frame already
  * has the interface fonts.
  */
-export function compatibleWidgetCode(code: string, origin: string): string {
+export function compatibleWidgetCode(code: string, assetBase: string): string {
   return (
     CDN_LIBRARIES.reduce(
       (text, [pattern, name]) =>
@@ -70,7 +70,7 @@ export function compatibleWidgetCode(code: string, origin: string): string {
     )
       .replace(
         /(["'=]\s*)\/widget-libs\//gi,
-        `$1${origin}${WIDGET_LIBRARY_PATH}`
+        `$1${assetBase}${WIDGET_LIBRARY_PATH}`
       )
       // The frame's copy is another build, served without CORS: the CDN
       // file's integrity hash and a CORS request would block it.
@@ -107,8 +107,8 @@ interface WidgetDocumentOptions {
    */
   live: boolean;
   theme: WidgetTheme;
-  /** The chat page's origin, such as `https://onyx.example.com`. */
-  origin: string;
+  /** Absolute instance URL with an encoded path and no trailing slash. */
+  assetBase: string;
   /** The frame's secret, which marks its bridge's messages. */
   secret: string;
   /** `@font-face` rules for the theme's fonts (`readWidgetFontFaces`). */
@@ -130,7 +130,7 @@ export function buildWidgetDocument({
   code,
   live,
   theme,
-  origin,
+  assetBase,
   secret,
   fontFaces = "",
   native = false,
@@ -142,7 +142,7 @@ export function buildWidgetDocument({
     .join(" ");
   const style = `${fontFaces}\n:root { ${variables} color-scheme: ${theme.mode}; }`;
   // `<` cannot end the script element from inside a JSON string.
-  const libraryBase = origin + WIDGET_LIBRARY_PATH;
+  const libraryBase = assetBase + WIDGET_LIBRARY_PATH;
   const init = JSON.stringify({
     theme,
     secret,
@@ -152,9 +152,9 @@ export function buildWidgetDocument({
     diagram: diagram ? code : undefined,
   }).replace(/</g, "\\u003c");
   const morph = live
-    ? `<script src="${origin}${WIDGET_LIBRARY_PATH}${WIDGET_MORPH_LIBRARY}"></script>`
+    ? `<script src="${libraryBase}${WIDGET_MORPH_LIBRARY}"></script>`
     : "";
-  const body = live || diagram ? "" : compatibleWidgetCode(code, origin);
+  const body = live || diagram ? "" : compatibleWidgetCode(code, assetBase);
   // A failed runtime load must not run visual scripts without the bridge.
   const writeBody = body
     ? `document.write(${JSON.stringify("</head><body>" + body).replace(/</g, "\\u003c")});`
@@ -167,7 +167,7 @@ export function buildWidgetDocument({
   return (
     `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"${theme.reducedMotion ? ' data-motion="reduced"' : ""}><head>` +
     `<meta charset="utf-8">` +
-    `<meta http-equiv="Content-Security-Policy" content="${widgetContentPolicy(origin)}">` +
+    `<meta http-equiv="Content-Security-Policy" content="${widgetContentPolicy(assetBase)}">` +
     `<meta name="referrer" content="no-referrer">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1${native && !zoom ? ", maximum-scale=1, user-scalable=no" : ""}">` +
     `<style>${style}</style>` +

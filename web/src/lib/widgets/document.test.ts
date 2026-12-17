@@ -77,7 +77,7 @@ describe("buildWidgetDocument", () => {
       ...FULL,
       code,
       theme: THEME,
-      origin: ORIGIN,
+      assetBase: ORIGIN,
     });
 
     expect(html.startsWith("<!DOCTYPE html><html")).toBe(true);
@@ -101,7 +101,7 @@ describe("buildWidgetDocument", () => {
           ...FULL,
           code: "<p></p>",
           theme: THEME,
-          origin: ORIGIN,
+          assetBase: ORIGIN,
         })
       )
     )!;
@@ -133,7 +133,7 @@ describe("buildWidgetDocument", () => {
         ...FULL,
         code: "<p></p>",
         theme: THEME,
-        origin: ORIGIN,
+        assetBase: ORIGIN,
         fontFaces: `@font-face { font-family: "Inter"; src: url("${ORIGIN}/_next/static/media/inter.woff2"); }`,
       })
     );
@@ -155,7 +155,7 @@ describe("buildWidgetDocument", () => {
         variables: { "--font-sans": "</script><script>alert(1)</script>" },
         reducedMotion: false,
       },
-      origin: ORIGIN,
+      assetBase: ORIGIN,
     });
     const scripts = parse(html).head.querySelectorAll("script");
     expect(scripts).toHaveLength(2);
@@ -170,7 +170,7 @@ describe("buildWidgetDocument", () => {
       "<div>x</div>",
     ]) {
       const document = parse(
-        buildWidgetDocument({ ...FULL, code, theme: THEME, origin: ORIGIN })
+        buildWidgetDocument({ ...FULL, code, theme: THEME, assetBase: ORIGIN })
       );
       expect(document.body.firstElementChild?.outerHTML).toBe(
         parse(code).body.firstElementChild?.outerHTML
@@ -185,7 +185,7 @@ describe("buildWidgetDocument", () => {
         live: true,
         secret: SECRET,
         theme: THEME,
-        origin: ORIGIN,
+        assetBase: ORIGIN,
       })
     );
     expect(document.body.innerHTML).toBe("");
@@ -250,7 +250,7 @@ describe("names for compatibility with Claude models", () => {
       ...FULL,
       code: "",
       theme: THEME,
-      origin: ORIGIN,
+      assetBase: ORIGIN,
     });
     const document = parse(html);
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
@@ -337,7 +337,7 @@ test("a native document reports a missing runtime without writing the visual", (
     ...FULL,
     code: "<p>Visual</p>",
     theme: THEME,
-    origin: ORIGIN,
+    assetBase: ORIGIN,
     native: true,
   });
   const doc = new DOMParser().parseFromString(html, "text/html");

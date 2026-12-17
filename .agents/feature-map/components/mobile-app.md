@@ -127,12 +127,13 @@ separate closed top-level Mermaid fences and preserve reference links across car
 Web and mobile use `parseCodeFence` to read fence languages and file names.
 `components/chat/widgets/WidgetFrame.tsx` loads each document in a WebView.
 Web and mobile use the same `@onyx-ai/shared/widgets` document and message
-contract, and load the runtime from the instance's `/widget-libs/`.
+contract. The runtime, libraries and policy use `widget-libs/` under the
+instance URL, including its path prefix. Only API calls add the API prefix.
 Expo web points readers to the web app. If the server lacks the frame runtime,
 the native app links to the web app for visuals and shows the source for Mermaid diagrams.
 On a missing runtime, the native prologue signals `unavailable` before any visual code runs.
 
-The WebView gets no bearer token or server base URL. The host validates the
+The WebView loads a blank document with no bearer token. The host validates the
 document secret and requires a recent touch for each direct send. Keyboard
 sends and links require native confirmation. `ChatSurface` submits visual
 text without draft files. `useChatController` reports acceptance on the

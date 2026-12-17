@@ -105,7 +105,7 @@ if (require.main === module) {
     path.join(widgetLibs, WIDGET_ICONS.styles),
     readFileSync(iconStyles, "utf8").replace(
       /url\((["']?)\.\/fonts\/([^"'?)]+)[^)]*\)/g,
-      `url("/widget-libs/${WIDGET_ICONS.fonts}/$2")`
+      `url("./${WIDGET_ICONS.fonts}/$2")`
     )
   );
 }
