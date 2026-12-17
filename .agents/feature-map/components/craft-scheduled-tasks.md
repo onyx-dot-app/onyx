@@ -39,8 +39,13 @@ fires the task at once, even when it is paused. Pause or Resume in the task
 actions menu or the list row menu stops and starts the fires; Resume schedules the next fire from the time of resume, so missed fires
 do not run. A task whose rule has no more fires (`COUNT`, `UNTIL`) becomes
 COMPLETED, after its last fire or on a resume after it: it keeps its runs and stays in the list, and it cannot be resumed
-or rescheduled. Delete hides the task but keeps its runs. A run that is still
-queued is cancelled when the worker picks it up.
+or rescheduled. Delete hides the task but keeps its runs. It cancels the
+task's QUEUED runs, and stops each run in flight
+(`scheduled_tasks/cancel.py:stop_runs_of_deleted_task__no_commit`, also the
+work that an approval resumed); a run that has no chat response yet runs to
+its end. Pause cancels the QUEUED and parked (AWAITING_APPROVAL) runs of fires
+(`SCHEDULED`); a RUNNING run, and a Run once run, go on. The executor does not
+start a run of a deleted task, nor a fire of a paused task.
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
@@ -161,7 +166,8 @@ Beat (per tenant, every 30 s, primary queue)
     commit, send run_scheduled_task(run_id)
 
 run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
-  1 run must still be QUEUED (Celery may redeliver)
+  1 lock the task, then the run; the run must still be QUEUED (Celery may
+    redeliver); a deleted task, or a paused task for a fire -> CANCELLED
     owner must be active, hold WRITE_CHAT and be in budget, as a chat send;
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
@@ -370,12 +376,18 @@ desktop launcher's Ask send none (UTC).
     cancels nothing and returns 409 while a run is QUEUED or RUNNING. An approval can resume the
     response before the run status follows, so cancel only through
     `chat/run_store.py:cancel_parked_response`, which leaves an owned
-    response alone; `stop_response` would stop the approved work.
+    response alone; `stop_response` would stop the approved work. A pause
+    cancels parked fires the same way. Only a delete uses `stop_response`,
+    because it must stop all work of the task.
 11. `run-viewed-revision` **Run read state mirrors Outputs artifacts.**
     `mark_run_status` increments `version` when a run moves into a status
     with results (`has_results()`: terminal or AWAITING_APPROVAL). SKIPPED
     rows stay at version 0. `viewed_revision` only moves forward. A run is
     unviewed while `(viewed_revision ?? 0) < version`.
+12. `task-lock-first` **Lock the task row before a run row.** A fire, a
+    pause, a delete and `executor._start_run` (`lock_task_of_run`) lock the
+    task first, so a pause or a delete and the start of a run serialize: the
+    pause cancels the QUEUED run, or the start sees the paused task.
 
 ---
 
