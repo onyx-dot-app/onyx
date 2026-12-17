@@ -1,5 +1,6 @@
 """The local chat gallery and the fixed-size history used by reporting tests."""
 
+import os
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from itertools import cycle, islice, product
@@ -22,7 +23,12 @@ from onyx.db.seeding.models import Example, SeedState, Turn
 from shared_configs.configs import MULTI_TENANT
 
 LOCAL_SEEDING = (
-    DEV_MODE and not MULTI_TENANT and POSTGRES_HOST in {"localhost", "127.0.0.1", "::1"}
+    DEV_MODE
+    and not MULTI_TENANT
+    and POSTGRES_HOST in {"localhost", "127.0.0.1", "::1"}
+    # libpq can connect to a different address even with a loopback host.
+    and not os.environ.get("PGHOSTADDR")
+    and not os.environ.get("PGSERVICE")
 )
 
 
@@ -230,7 +236,7 @@ def dev_chat_history(
         db.execute(
             select(1).select_from(User).filter_by(id=user_id).with_for_update()
         ).scalar_one()
-        query = query.with_for_update()
+        query = query.with_for_update().execution_options(populate_existing=True)
     query = query.options(
         selectinload(ChatSession.messages).selectinload(
             ChatMessage.chat_message_feedbacks

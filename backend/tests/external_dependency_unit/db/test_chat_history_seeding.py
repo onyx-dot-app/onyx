@@ -9,14 +9,24 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import (
     MessageType,
 )
-from onyx.db.chat import create_chat_session__no_commit, create_new_chat_message
+from onyx.db.chat import (
+    create_chat_session,
+    create_chat_session__no_commit,
+    create_new_chat_message,
+    update_chat_session,
+)
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.models import ChatMessageFeedback, ChatSession
 from onyx.db.seeding import chat_history_seeding as seeding
 from onyx.server.query_and_chat.chat_backend import _session_messages_and_packets
 from onyx.server.query_and_chat.dev_examples import add_example_steps
 from onyx.server.query_and_chat.streaming_models import OverallStop
-from tests.external_dependency_unit.conftest import create_test_user
+from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
+from tests.external_dependency_unit.conftest import (
+    create_test_user,
+    wait_for_lock_waiter,
+)
 
 
 @pytest.fixture
@@ -161,3 +171,38 @@ def test_partial_answers_keep_their_own_stop_reason(
             for p in group
             if isinstance(p.obj, OverallStop)
         ] == [None, "user_cancelled", None, "user_cancelled", None]
+
+
+def test_rename_rechecks_deletion_after_waiting_for_clear(db_session: Session) -> None:
+    chat = create_chat_session(db_session, "Original", None, None)
+    chat_id = chat.id
+
+    def rename() -> None:
+        with get_session_with_current_tenant() as db:
+            update_chat_session(db, None, chat_id, description="Too late")
+
+    try:
+        chat.deleted = True
+        db_session.flush()
+        pending = run_in_background(rename)
+        try:
+            wait_for_lock_waiter(db_session)
+        finally:
+            db_session.commit()
+        with pytest.raises(ValueError, match="deleted"):
+            wait_on_background(pending)
+        db_session.refresh(chat)
+        assert chat.description == "Original"
+    finally:
+        db_session.delete(chat)
+        db_session.commit()
+
+
+def test_clear_refreshes_a_cached_name(gallery: Session, owner_id: UUID) -> None:
+    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    cached = gallery.get_one(ChatSession, seeded.ids[0])
+    with Session(gallery.connection(), join_transaction_mode="rollback_only") as editor:
+        update_chat_session(editor, owner_id, cached.id, description="Keep me")
+    cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
+    assert cleared.ids == [cached.id]
+    assert cached.description == "Keep me"

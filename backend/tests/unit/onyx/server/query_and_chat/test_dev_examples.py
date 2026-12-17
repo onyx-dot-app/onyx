@@ -1,6 +1,11 @@
 from itertools import product
+from runpy import run_path
 from typing import get_args
 
+import pytest
+
+from onyx.configs import app_configs
+from onyx.db.seeding import chat_history_seeding
 from onyx.db.seeding.chat_history_seeding import chat_examples
 from onyx.server.query_and_chat.dev_examples import example_packets
 from onyx.server.query_and_chat.streaming_models import (
@@ -9,6 +14,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalResolved,
     ToolQuestionResolved,
 )
+from shared_configs import configs
 
 
 def test_gallery_covers_saved_packets_and_decisions() -> None:
@@ -72,3 +78,17 @@ def test_gallery_crosses_response_shapes_with_terminal_states() -> None:
     assert (
         set(product(("single", "retry", "compare"), ("complete",), (True,))) <= states
     )
+
+
+@pytest.mark.parametrize("variable", ["PGHOSTADDR", "PGSERVICE"])
+def test_gallery_rejects_libpq_destination_overrides(
+    monkeypatch: pytest.MonkeyPatch, variable: str
+) -> None:
+    monkeypatch.setattr(app_configs, "DEV_MODE", True)
+    monkeypatch.setattr(app_configs, "POSTGRES_HOST", "localhost")
+    monkeypatch.setattr(configs, "MULTI_TENANT", False)
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
+    monkeypatch.delenv("PGSERVICE", raising=False)
+    assert run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]
+    monkeypatch.setenv(variable, "192.0.2.1" if variable == "PGHOSTADDR" else "other")
+    assert not run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]

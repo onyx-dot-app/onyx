@@ -185,10 +185,17 @@ def get_chat_session_by_id(
     include_deleted: bool = False,
     is_shared: bool = False,
     eager_load_persona: bool = False,
+    *,
+    for_update: bool = False,
 ) -> ChatSession:
     stmt = select(ChatSession).where(
         ChatSession.id == chat_session_id, ChatSession.spawned_by_message_id.is_(None)
     )
+
+    if for_update:
+        stmt = stmt.with_for_update(of=ChatSession).execution_options(
+            populate_existing=True
+        )
 
     if eager_load_persona:
         stmt = stmt.options(
@@ -758,11 +765,11 @@ def update_chat_session(
     sharing_status: ChatSessionSharedStatus | None = None,
 ) -> ChatSession:
     chat_session = get_chat_session_by_id(
-        chat_session_id=chat_session_id, user_id=user_id, db_session=db_session
+        chat_session_id=chat_session_id,
+        user_id=user_id,
+        db_session=db_session,
+        for_update=True,
     )
-
-    if chat_session.deleted:
-        raise ValueError("Trying to rename a deleted chat session")
 
     # A title is conversation-derived, so a content-free session never stores
     # one. Enforced here rather than at each caller: auto-naming, manual
