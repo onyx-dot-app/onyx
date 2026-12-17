@@ -9,7 +9,12 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from onyx.chat.mention_models import AcceptedPicks, SkillMention
+from onyx.chat.mention_models import (
+    AcceptedPicks,
+    AgentMention,
+    RecordedAgentMention,
+    SkillMention,
+)
 from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.models import Base, Skill, User
 from onyx.db.skill import list_chat_skills
@@ -28,6 +33,7 @@ from onyx.skills.chat import (
     DEEP_RESEARCH_SKILL_NAME,
     MAX_SKILL_PROMPT_BYTES,
     accept_picks,
+    picks_deep_research,
     require_skill_picks,
 )
 from onyx.skills.content import read_builtin_skill_instructions
@@ -199,12 +205,21 @@ def test_a_question_with_a_dropped_pick_is_refused(
 def test_a_question_with_another_dropped_pick_is_refused(
     db_session: Session, load_settings: Mock
 ) -> None:
+    # An agent with the skill's name is not the skill.
+    agent = RecordedAgentMention(persona_id=7, name="review")
     with pytest.raises(OnyxError) as raised:
-        require_skill_picks([SkillMention(name="review")], AcceptedPicks(), db_session)
+        require_skill_picks(
+            [SkillMention(name="review")],
+            AcceptedPicks(mentions=[agent]),
+            db_session,
+        )
 
     assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
     assert raised.value.detail == "Skill 'review' cannot run for this message."
     load_settings.assert_not_called()
+    assert not picks_deep_research(
+        [AgentMention(persona_id=7, name=DEEP_RESEARCH_SKILL_NAME)]
+    )
 
 
 def test_the_skills_page_previews_its_instructions(db_session: Session) -> None:

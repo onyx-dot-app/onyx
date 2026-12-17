@@ -405,15 +405,16 @@ def regenerated_research_pick(
     recorded picks. Empty when the request has none or the question has it."""
     if picks_deep_research(recorded):
         return []
-    return [
-        mention for mention in requested if mention.name == DEEP_RESEARCH_SKILL_NAME
-    ][:1]
+    return [mention for mention in requested if picks_deep_research([mention])][:1]
 
 
 def picks_deep_research(
     mentions: Sequence[Mention] | Sequence[RecordedMention],
 ) -> bool:
-    return any(mention.name == DEEP_RESEARCH_SKILL_NAME for mention in mentions)
+    return any(
+        mention.type == "skill" and mention.name == DEEP_RESEARCH_SKILL_NAME
+        for mention in mentions
+    )
 
 
 def with_deep_research_pick(mentions: Sequence[Mention]) -> list[Mention]:
@@ -429,7 +430,7 @@ def require_skill_picks(
 ) -> None:
     """Refuse a question whose skill pick was left out. The user asked for that
     skill, so an answer without it is not what they sent."""
-    kept = {mention.name for mention in accepted.mentions}
+    kept = {mention.name for mention in accepted.mentions if mention.type == "skill"}
     dropped = [
         mention.name
         for mention in picked
