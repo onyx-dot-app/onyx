@@ -7,7 +7,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 from markupsafe import Markup
 
 from onyx.server.features.email_layout import _tokens
-from onyx.server.features.email_layout.branding import LOGO_DARK_CID, LOGO_LIGHT_CID
+from onyx.server.features.email_layout.models import LOGO_DARK_CID, LOGO_LIGHT_CID
 
 _env = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "templates"),

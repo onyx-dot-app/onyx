@@ -8,7 +8,7 @@ import pytest
 
 from onyx.server.features.email_layout import blocks
 from onyx.server.features.email_layout.blocks import Chip, Chips, Link, Paragraph
-from onyx.server.features.email_layout.branding import ONYX_BRANDING
+from onyx.server.features.email_layout.branding import onyx_branding
 from onyx.server.features.lifecycle_emails.models import (
     EmailDefinition,
     FromStart,
@@ -85,7 +85,7 @@ def test_braces_in_a_prompt_stay_text() -> None:
     rendered = (
         _email(["What is {name}?"], as_chips=False)
         .resolve(DB, USER)
-        .render({}, ONYX_BRANDING, "ada@example.com")
+        .render({}, onyx_branding(), "ada@example.com")
     )
 
     assert "What is {name}?" in rendered.text
@@ -109,4 +109,4 @@ def test_resolving_keeps_the_email_type() -> None:
 
 def test_an_unresolved_email_does_not_render() -> None:
     with pytest.raises(RuntimeError, match="resolve email test"):
-        _email(["x"], as_chips=True).render({}, ONYX_BRANDING, "ada@example.com")
+        _email(["x"], as_chips=True).render({}, onyx_branding(), "ada@example.com")

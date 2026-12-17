@@ -1,0 +1,56 @@
+"""The data an email is built from and built into."""
+
+import io
+
+from PIL import Image
+from pydantic import BaseModel, ConfigDict
+
+_WORDMARK_HEIGHT_PX = 24
+_CUSTOM_LOGO_HEIGHT_PX = 40
+
+LOGO_LIGHT_CID = "logo-light.png"
+LOGO_DARK_CID = "logo-dark.png"
+
+
+class Branding(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    logo_light: bytes
+    # Only the Onyx wordmark has a version for dark mode.
+    logo_dark: bytes | None = None
+
+    @property
+    def wordmark(self) -> bool:
+        """The Onyx wordmark shows alone; any other logo has the name beside it."""
+        return self.logo_dark is not None
+
+    @property
+    def logo_size(self) -> tuple[int, int]:
+        """Width and height to show the logo at. Outlook needs both."""
+        height = _WORDMARK_HEIGHT_PX if self.wordmark else _CUSTOM_LOGO_HEIGHT_PX
+        with Image.open(io.BytesIO(self.logo_light)) as image:
+            width = round(image.width * height / image.height)
+        return width, height
+
+    def images(self) -> tuple[tuple[str, bytes], ...]:
+        """The images to attach, by the content ID the HTML refers to."""
+        if self.logo_dark is None:
+            return ((LOGO_LIGHT_CID, self.logo_light),)
+        return (LOGO_LIGHT_CID, self.logo_light), (LOGO_DARK_CID, self.logo_dark)
+
+
+class Footer(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    recipient: str
+    # Why the person got the email. ``{recipient}`` is filled with their address.
+    reason: str
+
+
+class RenderedEmail(BaseModel):
+    subject: str
+    text: str
+    html: str
+    # (content ID, PNG bytes) for each image the HTML shows.
+    images: tuple[tuple[str, bytes], ...]
