@@ -192,11 +192,6 @@ def get_chat_session_by_id(
         ChatSession.id == chat_session_id, ChatSession.spawned_by_message_id.is_(None)
     )
 
-    if for_update:
-        stmt = stmt.with_for_update(of=ChatSession).execution_options(
-            populate_existing=True
-        )
-
     if eager_load_persona:
         stmt = stmt.options(
             joinedload(ChatSession.persona).options(
@@ -224,8 +219,11 @@ def get_chat_session_by_id(
                 or_(ChatSession.user_id == user_id, ChatSession.user_id.is_(None))
             )
 
-    result = db_session.execute(stmt)
-    chat_session = result.scalar_one_or_none()
+    chat_session = (
+        _lock_chat_session(db_session, stmt)
+        if for_update
+        else db_session.execute(stmt).scalar_one_or_none()
+    )
 
     if not chat_session:
         raise ValueError("Invalid Chat Session ID provided")
@@ -236,26 +234,21 @@ def get_chat_session_by_id(
     return chat_session
 
 
-def get_owned_chat_session(
-    chat_session_id: UUID | str,
-    user_id: UUID,
-    db_session: Session,
-    *,
-    lock_live: bool = False,
-) -> ChatSession | None:
-    """Read an owned root session. Edits must lock a live row."""
-    stmt = select(ChatSession).where(
+def _owned_chat_query(
+    chat_session_id: UUID | str, user_id: UUID
+) -> Select[tuple[ChatSession]]:
+    return select(ChatSession).where(
         ChatSession.id == chat_session_id,
         ChatSession.user_id == user_id,
         ChatSession.spawned_by_message_id.is_(None),
     )
-    if lock_live:
-        stmt = (
-            stmt.where(ChatSession.deleted.is_(False))
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    return db_session.scalar(stmt)
+
+
+def get_owned_chat_session(
+    chat_session_id: UUID | str, user_id: UUID, db_session: Session
+) -> ChatSession | None:
+    """Read a root session with this exact owner, including deleted sessions."""
+    return db_session.scalar(_owned_chat_query(chat_session_id, user_id))
 
 
 def set_chat_session_use_chrome(
@@ -2445,30 +2438,47 @@ def configure_response_transaction__no_commit(session: Session) -> None:
                 "statement_timeout",
                 str(CHAT_RESPONSE_STATEMENT_TIMEOUT_MS),
                 True,
-            )
-        )
-    )
-    session.execute(
-        select(
+            ),
             func.set_config(
                 "lock_timeout",
                 str(CHAT_RESPONSE_LOCK_TIMEOUT_MS),
                 True,
-            )
+            ),
         )
     )
 
 
-def lock_agent(session: Session, agent_id: str) -> ChatSession:
-    """Lock an agent's chat session: the chat's inbox and its connect cards
-    change under this lock."""
+def _lock_chat_session(
+    session: Session, stmt: Select[tuple[ChatSession]]
+) -> ChatSession | None:
     configure_response_transaction__no_commit(session)
-    # Serialize inbox changes without blocking response and tool foreign keys.
-    agent = session.scalar(
-        select(ChatSession)
-        .where(ChatSession.id == UUID(agent_id))
-        .with_for_update(key_share=True)
-        .execution_options(populate_existing=True)
+    # Serialize edits without blocking response and tool foreign keys.
+    return session.scalar(
+        stmt.with_for_update(of=ChatSession, key_share=True).execution_options(
+            populate_existing=True
+        )
+    )
+
+
+def lock_live_chat_session(
+    session: Session, chat_session_id: UUID | str, *, owner_id: UUID | None = None
+) -> ChatSession:
+    """Lock an owned root for project edits or an already authorized agent for internal writes."""
+    stmt = (
+        _owned_chat_query(chat_session_id, owner_id)
+        if owner_id is not None
+        else select(ChatSession).where(ChatSession.id == chat_session_id)
+    )
+    chat = _lock_chat_session(session, stmt.where(ChatSession.deleted.is_(False)))
+    if chat is None:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
+    return chat
+
+
+def lock_agent(session: Session, agent_id: str) -> ChatSession:
+    """Agent cleanup can still run after deletion."""
+    agent = _lock_chat_session(
+        session, select(ChatSession).where(ChatSession.id == UUID(agent_id))
     )
     if agent is None:
         raise ValueError("Agent is unavailable")
@@ -2489,9 +2499,8 @@ def reserve_chat_response_ids(
     """
     if not model_display_names:
         raise ValueError("At least one response model is required")
-    configure_response_transaction__no_commit(db_session)
     # Queue submission and response reservation share the session-first lock order.
-    lock_chat_for_message_edit(db_session, chat_session_id)
+    lock_live_chat_session(db_session, chat_session_id)
     db_session.execute(
         update(ChatSession)
         .where(
@@ -2640,17 +2649,6 @@ def set_chat_session_tool_options__no_commit(
     return chat_session.tool_options
 
 
-def lock_chat_for_message_edit(db_session: Session, chat_session_id: UUID) -> None:
-    """Serialize message edits with deletion, including a gallery clear."""
-    live = db_session.scalar(
-        select(ChatSession.id)
-        .where(ChatSession.id == chat_session_id, ChatSession.deleted.is_(False))
-        .with_for_update(key_share=True)
-    )
-    if live is None:
-        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
-
-
 def set_preferred_response(
     db_session: Session,
     user_message_id: int,
@@ -2701,7 +2699,7 @@ def set_preferred_response(
             f"Assistant message {preferred_assistant_message_id} is not a child of user message {user_message_id}"
         )
 
-    lock_chat_for_message_edit(db_session, user_msg.chat_session_id)
+    lock_live_chat_session(db_session, user_msg.chat_session_id)
     user_msg.preferred_response_id = preferred_assistant_message_id
     user_msg.latest_child_message_id = preferred_assistant_message_id
     db_session.commit()
@@ -2848,7 +2846,7 @@ def set_as_latest_chat_message(
         chat_message_id=parent_message_id, user_id=user_id, db_session=db_session
     )
 
-    lock_chat_for_message_edit(db_session, parent_message.chat_session_id)
+    lock_live_chat_session(db_session, parent_message.chat_session_id)
     parent_message.latest_child_message_id = chat_message.id
 
     db_session.commit()

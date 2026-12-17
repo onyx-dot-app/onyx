@@ -39,6 +39,7 @@ from onyx.db.chat import (
     get_owned_chat_session,
     get_selected_branch,
     lock_agent,
+    lock_live_chat_session,
     parent_session_id,
     response_invocation,
     root_response_id,
@@ -267,8 +268,7 @@ def submit_human_message__no_commit(
     preparing: then it stays an untargeted send, and the turn's response
     reservation takes it.
     """
-    if lock_agent(session, str(chat_session_id)).deleted:
-        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
+    lock_live_chat_session(session, chat_session_id)
     selected, branch = get_selected_branch(session, chat_session_id)
     target = selected
     if target_response_id is not None and (

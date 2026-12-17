@@ -27,6 +27,7 @@ from onyx.db.feedback import create_chat_message_feedback
 from onyx.db.models import ChatMessageFeedback, ChatSession, User
 from onyx.db.projects import create_user_project__no_commit
 from onyx.db.seeding import chat_history_seeding as seeding
+from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.projects.api import move_chat_session, remove_chat_session
 from onyx.server.features.projects.models import ChatSessionRequest
@@ -320,11 +321,12 @@ def test_project_edits_recheck_deletion_after_clear(
     with Session(gallery.connection(), join_transaction_mode="rollback_only") as other:
         seeding.dev_chat_history(other, owner_id, "clear")
     assert not chat.deleted
-    with pytest.raises(OnyxError, match="Chat session not found"):
+    with pytest.raises(OnyxError, match="Chat session not found") as exc:
         if move:
             move_chat_session(project.id, request, owner, gallery)
         else:
             remove_chat_session(request, owner, gallery)
+    assert exc.value.error_code == OnyxErrorCode.SESSION_NOT_FOUND
 
 
 def test_slack_feedback_outlives_the_chat(
@@ -347,3 +349,31 @@ def test_slack_feedback_outlives_the_chat(
         )
     assert answer.chat_message_feedbacks[0].is_positive
     assert chat.deleted
+
+
+def test_project_edits_require_owned_roots_but_internal_reservations_allow_children(
+    gallery: Session, owner_id: UUID, other_id: UUID
+) -> None:
+    owner = gallery.get_one(User, owner_id)
+    project = create_user_project__no_commit("Notes", owner_id, gallery)
+    owned = create_chat_session(gallery, "Mine", owner_id, None)
+    other = create_chat_session(gallery, "Other", other_id, None)
+    unowned = create_chat_session(gallery, "Unowned", None, None)
+    parent = get_or_create_root_message(owned.id, gallery)
+    child = ChatSession(user_id=owner_id, spawned_by_message_id=parent.id)
+    gallery.add(child)
+    gallery.flush()
+    for chat in (other, unowned, child):
+        request = ChatSessionRequest(chat_session_id=str(chat.id))
+        with pytest.raises(OnyxError, match="Chat session not found") as exc:
+            move_chat_session(project.id, request, owner, gallery)
+        assert exc.value.error_code == OnyxErrorCode.SESSION_NOT_FOUND
+        assert chat.project_id is None
+
+    request = ChatSessionRequest(chat_session_id=str(owned.id))
+    move_chat_session(project.id, request, owner, gallery)
+    assert owned.project_id == project.id
+    remove_chat_session(request, owner, gallery)
+    assert owned.project_id is None
+    root = get_or_create_root_message(child.id, gallery)
+    assert len(reserve_chat_response_ids(gallery, child.id, root.id, ["test"])) == 1
