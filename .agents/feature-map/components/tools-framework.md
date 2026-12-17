@@ -433,7 +433,7 @@ The root can finish its response while background children continue. A root that
 or messaged agents in the response may end it with no text, and that is a wait, not an empty
 model answer (`chat/agent.py:ChatFeature._after_step`).
 An idle agent starts a follow-up response for unread child results.
-Only the root gets the wait tool (`wait_agent`, or `wait_agents` in the Claude shape) and the `ROOT_AGENT_INSTRUCTIONS` prompt block, the same for both families except its last line, the agent shape's `wait_line` (call the wait tool, or end the response to wait); the wait rule is in [[chat-persistence]]. These results
+Only the root gets the wait tool (`wait_agent`, or `wait_agents` in the Claude shape) and the `ROOT_AGENT_INSTRUCTIONS` prompt block, the same for both families except its last line, the agent shape's `wait_line`, which names the shape's wait tool; the wait rule is in [[chat-persistence]]. These results
 stay in model history; only the parent's response appears as a chat message.
 Tool replies use concise text, and models see agent paths, never IDs. `send_message` takes
 a `target` (`to` in the Claude shape), `interrupt_agent` a `target`, and the wait tool `targets`: a path from spawn/list, or

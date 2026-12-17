@@ -17,6 +17,8 @@ from onyx.agents.models import (
     AgentState,
     AgentStep,
     ExecutionStatus,
+    InputMessageMetadata,
+    InputSource,
     RunState,
     RunStatus,
     StepInput,
@@ -1566,40 +1568,60 @@ def test_resumed_run_adds_only_new_documents_after_whole_list_steps() -> None:
     )
 
 
-@pytest.mark.parametrize("start_failed", [False, True])
-def test_a_root_ends_empty_to_wait_only_after_an_agent_starts(
-    start_failed: bool,
+@pytest.mark.parametrize("case", ["started", "start_failed", "result_read", "refused"])
+def test_a_root_ends_empty_to_wait_only_while_its_agent_has_no_read_result(
+    case: str,
 ) -> None:
-    """An empty ending waits for the agents that the response started, also
-    after the run resumes from its saved state. A failed start starts no
-    agent, so an empty ending stays an empty answer."""
+    """An empty ending waits for an agent that the response started, also
+    after the run resumes from its saved state. A failed start, a result that
+    a step already read, or a refusal leaves an empty answer."""
     _, feature = chat_agent(ScriptedLLM([]), [EchoTool()])
-    spawn = ToolCall(id="spawn", name=AGENT_TOOL_NAME, arguments={})
+    spawn = AssistantMessage(
+        content=[ToolCall(id="spawn", name=AGENT_TOOL_NAME, arguments={})]
+    )
+    started = ToolResultMessage(
+        tool_call_id="spawn",
+        tool_name=AGENT_TOOL_NAME,
+        content="Started",
+        is_error=case == "start_failed",
+    )
     feature._after_step(
         StepResult(
             step=AgentStep(index=0, limit=3),
-            message=AssistantMessage(content=[spawn]),
-            tool_results=(
-                ToolResultMessage(
-                    tool_call_id="spawn",
-                    tool_name=AGENT_TOOL_NAME,
-                    content="Started",
-                    is_error=start_failed,
-                ),
-            ),
+            message=spawn,
+            tool_results=(started,),
             options=GenerationOptions(),
         )
     )
     _, resumed = chat_agent(ScriptedLLM([]), [EchoTool()])
     resumed.restore_state(feature.capture_state().model_dump(mode="json"))
+    if case == "result_read":
+        resumed._prepare_step(
+            StepInput(
+                history=(),
+                input_messages=(UserMessage(content="Ask an agent"),),
+                messages=(spawn, started),
+                step=AgentStep(index=1, limit=3),
+                received_inputs=(
+                    UserMessage(
+                        content="<agent_notification>done</agent_notification>",
+                        metadata=InputMessageMetadata(
+                            source=InputSource.AGENT_RESULT, source_run_id="7"
+                        ),
+                    ),
+                ),
+            )
+        )
     empty = StepResult(
         step=AgentStep(index=1, limit=3),
-        message=AssistantMessage(content=[]),
+        message=AssistantMessage(
+            content=[], stop_reason="content_filter" if case == "refused" else None
+        ),
         tool_results=(),
         options=GenerationOptions(),
     )
-    if start_failed:
+    if case == "started":
+        assert resumed._after_step(empty) is False
+    else:
         with pytest.raises(EmptyLLMResponseError):
             resumed._after_step(empty)
-    else:
-        assert resumed._after_step(empty) is False

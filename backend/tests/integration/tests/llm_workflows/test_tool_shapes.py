@@ -357,8 +357,9 @@ def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
     family: ToolFamily,
 ) -> None:
     """A root that ends its response while its agents run, without a wait
-    call, answers each result as its agent finishes: three agents that finish at different times give three
-    responses, and each result names the agents that still run."""
+    call, answers each result as its agent finishes: three agents that finish
+    at different times give three responses, and each result names the agents
+    that still run."""
     nonce = uuid4().hex
     tasks = [f"Task {index}. {uuid4().hex}" for index in range(3)]
     results = [f"Result {index} {uuid4().hex}" for index in range(3)]

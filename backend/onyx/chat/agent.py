@@ -27,7 +27,7 @@ from onyx.chat.citation_utils import (
 )
 from onyx.chat.connections import ChatConnections
 from onyx.chat.context_snapshot import step_context
-from onyx.chat.errors import build_empty_llm_response_error
+from onyx.chat.errors import EMPTY_LLM_RESPONSE_CODE, build_empty_llm_response_error
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
@@ -385,9 +385,10 @@ class ChatFeature(AgentFeature):
         self._stop_hook_active = False
         # The reason a Stop hook gave, for the next step's input.
         self._stop_hook_reason: str | None = None
-        # A root that started agents can end its response with no text to wait
-        # for them: their results start its next response. Failed starts don't count.
-        self._ends_empty_to_wait = False
+        # Agent runs that this root started and whose results it has not read.
+        # While any are left, a reply with no text ends the response to wait for
+        # them: their results start the next one. Failed starts don't count.
+        self._unread_agent_runs = 0
         self._is_subagent = is_subagent
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
@@ -753,7 +754,7 @@ class ChatFeature(AgentFeature):
             gathered_documents=list(self.gathered_documents.values()),
             chat_files=[SavedChatFile.capture(file) for file in self.chat_files],
             has_called_search_tool=self.has_called_search_tool,
-            ends_empty_to_wait=self._ends_empty_to_wait,
+            unread_agent_runs=self._unread_agent_runs,
             search_context=self.search_context,
             code_cells=self.code_cells.saved() if self.code_cells is not None else [],
             agent_type=None if self.definition is None else self.definition.address,
@@ -770,7 +771,7 @@ class ChatFeature(AgentFeature):
         }
         self.chat_files = [file.restore() for file in saved.chat_files]
         self.has_called_search_tool = saved.has_called_search_tool
-        self._ends_empty_to_wait = saved.ends_empty_to_wait
+        self._unread_agent_runs = saved.unread_agent_runs
         if self.code_cells is not None:
             self.code_cells.restore(saved.code_cells)
 
@@ -820,6 +821,16 @@ class ChatFeature(AgentFeature):
 
     def _prepare_step(self, state: StepInput) -> PreparedStep:
         previous = state.previous
+        self._unread_agent_runs = max(
+            0,
+            self._unread_agent_runs
+            - sum(
+                1
+                for message in state.received_inputs
+                if isinstance(message.metadata, InputMessageMetadata)
+                and message.metadata.source == InputSource.AGENT_RESULT
+            ),
+        )
         if previous is None:
             if self.code_cells is not None:
                 self.code_cells.reopen()
@@ -1043,17 +1054,14 @@ class ChatFeature(AgentFeature):
         ]
         if tool_files and self.sandbox_turn is not None:
             self.sandbox_turn.tool_files.offer(tool_files)
-        self._ends_empty_to_wait = self._ends_empty_to_wait or (
-            not self._is_subagent
-            and any(
-                part.tool_name in AGENT_START_TOOL_NAMES and not part.is_error
+        if not self._is_subagent:
+            self._unread_agent_runs += sum(
+                1
                 for part in parts
+                if part.tool_name in AGENT_START_TOOL_NAMES and not part.is_error
             )
-        )
         if not result.message.tool_calls and not result.message.text:
-            if self._ends_empty_to_wait:
-                return self._stop_hooks_continue()
-            raise build_empty_llm_response_error(
+            error = build_empty_llm_response_error(
                 llm=self.llm,
                 message=result.message,
                 tool_choice=(
@@ -1062,6 +1070,13 @@ class ChatFeature(AgentFeature):
                     else result.options.tool_choice
                 ),
             )
+            # A refusal or an account problem is not a wait.
+            if (
+                not self._unread_agent_runs
+                or error.error_code != EMPTY_LLM_RESPONSE_CODE
+            ):
+                raise error
+            return self._stop_hooks_continue()
         if result.message.tool_calls:
             return True
         return self._stop_hooks_continue()
