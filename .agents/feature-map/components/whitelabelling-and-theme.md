@@ -93,8 +93,9 @@ its own name or `use_custom_logo`, in which case the email shows the uploaded
 logo, or the Onyx mark, fitted to a 200 by 40 box with the name beside it.
 Emails that can go where no workspace is read (the magic link and the lifecycle emails on
 multi-tenant) pass `signed_out=True` and always carry the wordmark.
-The playground sales lead goes to the sales inbox, so it uses `onyx_branding()`
-and always carries the wordmark.
+The playground sales lead goes to the sales inbox, and the licence expiry email
+is about the Onyx license, so both use `onyx_branding()` and always carry the
+wordmark.
 
 **Admin page gating.** `web/src/proxy.ts:EE_ROUTES` always rewrites
 `/admin/theme` to `/ee/admin/theme`. `web/src/app/ee/layout.tsx` gates the page
