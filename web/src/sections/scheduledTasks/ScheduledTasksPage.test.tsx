@@ -74,3 +74,35 @@ it("filters the tasks and the suggestions by the search", async () => {
   expect(suggested).toHaveTextContent("Industry news");
   expect(suggested).not.toHaveTextContent("Morning briefing");
 });
+
+it("shows how the last run went and marks new results", () => {
+  const failed: ScheduledTaskListItem = {
+    ...task("Digest", "ACTIVE"),
+    last_run: {
+      id: "run-1",
+      status: "FAILED",
+      trigger_source: "SCHEDULED",
+      started_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      finished_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      chat_session_id: null,
+      summary: null,
+      skip_reason: null,
+      error_class: null,
+      revision: 1,
+      viewed_revision: null,
+    },
+    unviewed_run_count: 1,
+  };
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    data: { items: [failed, task("Recap", "PAUSED")] },
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  } as unknown as ReturnType<typeof useScheduledTasks>);
+
+  render(<ScheduledTasksPage />);
+
+  const mine = screen.getByRole("region", { name: "Your Automations" });
+  expect(mine).toHaveTextContent("Failed · 2h ago");
+  expect(screen.getAllByRole("img", { name: "New results" })).toHaveLength(1);
+});

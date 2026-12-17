@@ -18166,7 +18166,8 @@
       },
       "row": {
         "nextRun": "{schedule} · Next run {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "lastRun": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} other {Unknown}} · {time}"
       },
       "sidebarTitle": "Automations",
       "noTasks": "No automations",

@@ -18166,7 +18166,8 @@
       },
       "row": {
         "nextRun": "{schedule} · Próxima ejecución {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "lastRun": "{status, select, QUEUED {En cola} RUNNING {En ejecución} AWAITING_APPROVAL {Esperando aprobación} SUCCEEDED {Completada} FAILED {Fallida} CANCELLED {Cancelada} SKIPPED {Omitida} other {Desconocido}} · {time}"
       },
       "sidebarTitle": "Automatizaciones",
       "noTasks": "No hay automatizaciones",

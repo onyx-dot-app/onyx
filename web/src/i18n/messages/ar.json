@@ -18166,7 +18166,8 @@
       },
       "row": {
         "nextRun": "{schedule} · التشغيل التالي {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "lastRun": "{status, select, QUEUED {في قائمة الانتظار} RUNNING {قيد التشغيل} AWAITING_APPROVAL {بانتظار الموافقة} SUCCEEDED {نجح} FAILED {فشل} CANCELLED {أُلغي} SKIPPED {تم التخطي} other {غير معروف}} · {time}"
       },
       "sidebarTitle": "عمليات الأتمتة",
       "noTasks": "لا توجد عمليات أتمتة",

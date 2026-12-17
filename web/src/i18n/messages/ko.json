@@ -18166,7 +18166,8 @@
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "lastRun": "{status, select, QUEUED {대기 중} RUNNING {실행 중} AWAITING_APPROVAL {승인 대기 중} SUCCEEDED {성공} FAILED {실패} CANCELLED {취소됨} SKIPPED {건너뜀} other {알 수 없음}} · {time}"
       },
       "sidebarTitle": "자동화",
       "noTasks": "자동화가 없습니다",

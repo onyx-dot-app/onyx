@@ -18,7 +18,9 @@ the i18n keys (`scheduledTasks.*`) keep the scheduled-task names.
 A user opens the Automations window of the app rail (`/app/automations`; the old
 `/app/scheduled-tasks/**` paths redirect in `web/next.config.js`;
 `ScheduledTasksSidebarContent` lists the tasks under Explore Automations;
-`ScheduledTasksPage` lists them with search), selects New Automation or one of the
+`ScheduledTasksPage` lists them with search, the last run status and time
+(`sections/scheduledTasks/StatusBadges.tsx:LastRunBadge`) and the unviewed dot; the sidebar mutes paused and
+completed tasks), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
 in), writes a prompt, picks a
@@ -67,7 +69,7 @@ approval notification is dismissed when the run stops waiting. Reject skips the 
 turn finishes. A Stop in the chat cancels a running run, not a parked one.
 
 A blue dot marks runs the owner has not opened: on each run, on each task row
-in the sidebar, and on the Scheduled tab of the rail, which polls
+in the sidebar and on the list page, and on the Scheduled tab of the rail, which polls
 `GET /scheduled-tasks/unviewed-count` every 30 seconds. It counts unopened
 runs of every task the user owns
 (`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat

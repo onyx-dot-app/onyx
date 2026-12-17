@@ -22,7 +22,11 @@ import {
 } from "@/lib/scheduledTasks/templates";
 import CustomizeGroup from "@/sections/customize/CustomizeGroup";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
-import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
+import {
+  LastRunBadge,
+  TaskStatusBadge,
+} from "@/sections/scheduledTasks/StatusBadges";
+import UnseenMarker from "@/refresh-components/UnseenMarker";
 
 /** The Scheduled window's page: the user's tasks, then suggestions that
  * open the new-task form filled in. */
@@ -105,6 +109,10 @@ export default function ScheduledTasksPage() {
                     height="auto"
                     gap={0.5}
                   >
+                    {task.unviewed_run_count > 0 && (
+                      <UnseenMarker label={t("unviewedResults")} />
+                    )}
+                    {task.last_run && <LastRunBadge run={task.last_run} />}
                     {task.status !== "ACTIVE" && (
                       <TaskStatusBadge status={task.status} />
                     )}

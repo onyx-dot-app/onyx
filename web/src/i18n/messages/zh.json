@@ -18166,7 +18166,8 @@
       },
       "row": {
         "nextRun": "{schedule} · 下次运行 {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "lastRun": "{status, select, QUEUED {排队中} RUNNING {运行中} AWAITING_APPROVAL {等待批准} SUCCEEDED {成功} FAILED {失败} CANCELLED {已取消} SKIPPED {已跳过} other {未知}} · {time}"
       },
       "sidebarTitle": "自动化",
       "noTasks": "没有自动化",

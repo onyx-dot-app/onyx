@@ -15,7 +15,11 @@ import {
 } from "@opal/icons";
 import type { IconFunctionComponent, StatusColor } from "@opal/types";
 import type { ScheduledTaskStatus } from "@/lib/scheduledTasks/taskTypes";
-import type { ScheduledRunStatus } from "@/lib/scheduledTasks/types";
+import type {
+  ScheduledRunStatus,
+  ScheduledRunSummary,
+} from "@/lib/scheduledTasks/types";
+import { useScheduledTaskFormat } from "@/lib/scheduledTasks/hooks";
 
 const RUN_STATUS_DISPLAY = {
   QUEUED: { icon: SvgClock, color: "queued" },
@@ -70,6 +74,27 @@ export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
       icon={display.icon}
       color={display.color}
       title={t("runStatus", { status })}
+    />
+  );
+}
+
+interface LastRunBadgeProps {
+  run: Pick<ScheduledRunSummary, "status" | "started_at" | "finished_at">;
+}
+
+/** The status of a task's last run and how long ago it ended (or started,
+ * while it has not ended). The tooltip gives the exact time. */
+export function LastRunBadge({ run }: LastRunBadgeProps) {
+  const t = useTranslations("scheduledTasks.home.row");
+  const fmt = useScheduledTaskFormat();
+  const display = RUN_STATUS_DISPLAY[run.status];
+  const time = run.finished_at ?? run.started_at;
+  return (
+    <Badge
+      icon={display.icon}
+      color={display.color}
+      title={t("lastRun", { status: run.status, time: fmt.relative(time) })}
+      tooltip={fmt.absolute(time)}
     />
   );
 }
