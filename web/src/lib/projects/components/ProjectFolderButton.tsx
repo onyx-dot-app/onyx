@@ -281,6 +281,8 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
     const row = rowRef.current;
     if (!row) return;
     if (isDragging) {
+      // A row grabbed again while it glides follows the pointer at once.
+      dropGlide.current?.animation?.cancel();
       draggedTop.current = row.getBoundingClientRect().top;
       dropGlide.current = null;
       return;
