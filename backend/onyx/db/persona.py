@@ -2234,16 +2234,6 @@ def update_default_assistant_configuration(
     return persona
 
 
-def get_persona_names(db_session: Session, persona_ids: set[int]) -> dict[int, str]:
-    """The names of agents by id, deleted ones too."""
-    if not persona_ids:
-        return {}
-    rows = db_session.execute(
-        select(Persona.id, Persona.name).where(Persona.id.in_(persona_ids))
-    )
-    return dict(rows.tuples().all())
-
-
 def get_persona_for_chat_turn(db_session: Session, persona_id: int) -> Persona:
     return db_session.get_one(Persona, persona_id)
 
