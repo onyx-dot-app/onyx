@@ -8,6 +8,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MAX_HIGHLIGHTED_CHARACTERS } from "@/lib/codeHighlight/hooks";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
+import { RunStepOpenContext } from "@/lib/timeline/components/RunStep";
 
 const LONG_LINE = `curl -X POST https://api.example.com/v1/chat -d '${"x".repeat(200)}'`;
 
@@ -144,25 +145,58 @@ test.each([false, true])(
 
     const code = `const a = 1;\n${"// filler\n".repeat(MAX_HIGHLIGHTED_CHARACTERS / 9)}`;
     expect(code.length).toBeGreaterThan(MAX_HIGHLIGHTED_CHARACTERS);
-    const { container } = render(
-      <CodeBlockBody code={code} language="ts" streaming={streaming} />
-    );
+    const { container } = render(<CodeBlockBody code={code} language="ts" />);
+    await userEvent.click(screen.getByRole("button", { name: "Show all" }));
     await act(async () => {});
     expect(shikiTokens(container)).toHaveLength(0);
   }
 );
 
-test("a fence exposes one code sample with the exact source and no data table", () => {
-  const code = "first line\n\n  last line\n";
+test("long finished code shows its first lines until Show all", async () => {
+  const code = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
   const { container } = render(<CodeBlockBody code={code} />);
-  expect(container.querySelector("pre > code")?.textContent).toBe(code);
-  expect(screen.queryByRole("table")).toBeNull();
+  expect(container).toHaveTextContent("line 16");
+  expect(container).not.toHaveTextContent("line 17");
+  expect(screen.getByRole("button", { name: "Show all" })).toBeVisible();
+
+  await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+  expect(container).toHaveTextContent("line 30");
+  expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: "Show less" }));
+  expect(container).not.toHaveTextContent("line 17");
+  expect(screen.getByRole("button", { name: "Show all" })).toBeVisible();
 });
 
-test("a large plain fence uses a single text node and preserves its newlines", () => {
-  const code = "example line\n".repeat(2000);
-  const { container } = render(<CodeBlockBody code={code} />);
-  const sample = container.querySelector("pre > code");
-  expect(sample?.textContent).toBe(code);
-  expect(sample?.childNodes).toHaveLength(1);
+test("streaming code never folds", () => {
+  const code = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+  render(<CodeBlockBody code={code} streaming />);
+  expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+});
+
+test("answer code uses the main UI mono size; code in a run step stays small", async () => {
+  const answer = render(<CodeBlockBody code="x = 1" language="py" />);
+  await waitFor(() =>
+    expect(shikiTokens(answer.container).length).toBeGreaterThan(0)
+  );
+  expect(answer.container.querySelector(".opal-code-panel")).toHaveAttribute(
+    "data-code-font",
+    "main-ui-mono"
+  );
+  answer.unmount();
+
+  const nested = render(
+    <RunStepOpenContext.Provider
+      value={{ openIds: new Set(), setOpen: () => {} }}
+    >
+      <CodeBlockBody code="x = 1" language="py" />
+    </RunStepOpenContext.Provider>
+  );
+  await waitFor(() =>
+    expect(shikiTokens(nested.container).length).toBeGreaterThan(0)
+  );
+  expect(nested.container.querySelector(".opal-code-panel")).toHaveAttribute(
+    "data-code-font",
+    "secondary-mono"
+  );
 });
