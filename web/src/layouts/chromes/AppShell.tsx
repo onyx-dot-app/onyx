@@ -1,5 +1,6 @@
 "use client";
 
+// oxlint-disable-next-line no-restricted-imports -- the shell decides what is mounted for the rendered route
 import { RouteUrl, useRoutePathname } from "@opal/navigation";
 import { RootLayout } from "@opal/layouts";
 import { hasSidebar, sidebarWindow } from "@/lib/sidebar/utils";

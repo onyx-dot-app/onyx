@@ -61,9 +61,29 @@ function urlKey(pathname: string, search: URLSearchParams): string {
 let routeNavigationInFlight = false;
 
 // Next applies a URL change in a transition, which React renders when it has
-// time. `go` tells these listeners at once, so `useUrl` follows the click in
-// the same frame.
+// time, and gives a new route's URL only with that route's first render. `go`
+// tells these listeners at once, so `useUrl` follows the click in the same
+// frame.
 const urlListeners = new Set<() => void>();
+
+// The URL that a click or Back wrote and that Next does not show yet. Next
+// stays the source of the URL: this covers only the time from the click until
+// Next's URL moves away from `from`, to the new URL or to one that Next chose
+// itself (a redirect).
+let ahead: { url: string; from: string } | null = null;
+// Next's URL at the last commit, which is where the next click starts from.
+let lastNextUrl: string | null = null;
+
+function readUrl(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+function markAhead() {
+  const url = readUrl();
+  ahead = { url, from: ahead?.from ?? lastNextUrl ?? url };
+}
+
+let listensToHistory = false;
 
 /**
  * Calls `listener` at once after each URL change, before anything renders
@@ -71,6 +91,11 @@ const urlListeners = new Set<() => void>();
  * URL. Returns the function that stops the calls.
  */
 export function subscribeUrl(listener: () => void): () => void {
+  // Before any subscriber's own listener, so each reads the new URL.
+  if (!listensToHistory) {
+    listensToHistory = true;
+    window.addEventListener("popstate", markAhead);
+  }
   urlListeners.add(listener);
   window.addEventListener("popstate", listener);
   return () => {
@@ -79,8 +104,12 @@ export function subscribeUrl(listener: () => void): () => void {
   };
 }
 
-function readUrl(): string {
-  return `${window.location.pathname}${window.location.search}`;
+function aheadKey(): string {
+  return ahead === null ? "" : `${ahead.from} ${ahead.url}`;
+}
+
+function noAhead(): string {
+  return "";
 }
 
 /** The URL that a subtree has in place of the app's. */
@@ -98,22 +127,23 @@ export interface SubtreeUrl {
 export const SubtreeUrlContext = createContext<SubtreeUrl | null>(null);
 
 /**
- * The app's URL, at once after `go`, whatever subtree the caller is in. Next
- * applies a URL change in a transition, and gives a new route's URL only with
- * that route's first render. The calls to Next's hooks are for the server's
- * render, and so that a URL that Next writes itself (a redirect) renders the
- * caller again.
+ * The app's URL, at once after `go`, whatever subtree the caller is in: the
+ * URL that the click wrote while Next still shows the one it left, and Next's
+ * otherwise.
  */
 function useAppUrl<T extends string | number | boolean>(
   select: (url: string) => T
 ): T {
   const pathname = useNextPathname();
   const query = useNextSearchParams().toString();
-  return useSyncExternalStore(
-    subscribeUrl,
-    () => select(readUrl()),
-    () => select(query ? `${pathname}?${query}` : pathname)
-  );
+  const nextUrl = query ? `${pathname}?${query}` : pathname;
+  // Renders the caller again when a click writes a URL.
+  useSyncExternalStore(subscribeUrl, aheadKey, noAhead);
+  useEffect(() => {
+    lastNextUrl = nextUrl;
+    if (ahead !== null && ahead.from !== nextUrl) ahead = null;
+  });
+  return select(ahead !== null && ahead.from === nextUrl ? ahead.url : nextUrl);
 }
 
 /**
@@ -274,6 +304,7 @@ function navigate<T extends string>(
   const state = { [DEPTH_KEY]: depth };
   if (replace) window.history.replaceState(state, "", href);
   else window.history.pushState(state, "", href);
+  markAhead();
   // A listener that throws must not stop the navigation after the URL changed.
   for (const listener of urlListeners) {
     try {

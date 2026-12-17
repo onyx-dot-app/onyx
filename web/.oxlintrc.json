@@ -110,6 +110,15 @@
           {
             "name": "lucide-react",
             "message": "Use icons from `@opal/icons`."
+          },
+          {
+            "name": "@opal/navigation",
+            "importNames": [
+              "useRoutePathname",
+              "useRouteSearchParams",
+              "RouteUrl"
+            ],
+            "message": "The rendered route follows a click late. Read the URL with `usePathname`, `useSearchParams` or `useUrl`: they follow the click at once. The rendered route is only for code that decides what is mounted for it."
           }
         ],
         "patterns": [
@@ -361,6 +370,15 @@
               {
                 "name": "lucide-react",
                 "message": "Use icons from `@opal/icons`."
+              },
+              {
+                "name": "@opal/navigation",
+                "importNames": [
+                  "useRoutePathname",
+                  "useRouteSearchParams",
+                  "RouteUrl"
+                ],
+                "message": "The rendered route follows a click late. Read the URL with `usePathname`, `useSearchParams` or `useUrl`: they follow the click at once. The rendered route is only for code that decides what is mounted for it."
               }
             ],
             "patterns": [
