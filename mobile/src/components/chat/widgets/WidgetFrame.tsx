@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -23,11 +23,9 @@ import {
 import { getBaseUrl } from "@/api/config";
 import type { WidgetContent } from "@/chat/messageProcessor";
 import { openUrl } from "@/chat/openSource";
-import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { ShimmerText } from "@/components/chat/timeline/ShimmerText";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { WidgetSendContext } from "./WidgetSendContext";
 
 const heights = new Map<string, number>();
 const TIMEOUT_MS = 5000;
@@ -51,7 +49,11 @@ export type VisualProps = WidgetContent & {
   cacheKey: string;
   onDiagramError?: () => void;
 };
-type FrameProps = VisualProps & { zoom: boolean };
+type FrameProps = VisualProps & {
+  zoom: boolean;
+  onUnavailable: () => void;
+  onPrompt?: (text: string) => void;
+};
 
 export function Notice({ children }: { children: string }) {
   useEffect(() => {
@@ -88,10 +90,11 @@ function FrameDocument({
   cacheKey,
   zoom,
   onDiagramError,
+  onUnavailable,
+  onPrompt,
   onLost,
 }: FrameProps & { onLost: () => void }) {
   const frame = useRef<WebView>(null);
-  const send = useContext(WidgetSendContext);
   const mode = useColorScheme() === "dark" ? "dark" : "light";
   const reducedMotion = useReducedMotion();
   const [mount] = useState(() => {
@@ -121,7 +124,6 @@ function FrameDocument({
   const [ready, setReady] = useState(false);
   const [drawn, setDrawn] = useState(false);
   const [error, setError] = useState(false);
-  const [unsent, setUnsent] = useState<string | null>(null);
   const initialLoad = useRef(true);
   const lastAlive = useRef(0);
   const touch = useRef(-Infinity);
@@ -181,17 +183,6 @@ function FrameDocument({
     return () => clearTimeout(timer);
   }, [mount, ready, status, code]);
 
-  async function submit(text: string) {
-    if (!send) return;
-    setUnsent(null);
-    try {
-      if (await send(text)) return;
-    } catch {
-      // Keep the same retry action for a failed request and a busy chat.
-    }
-    setUnsent(text);
-  }
-
   function receive({ nativeEvent: { data } }: WebViewMessageEvent) {
     if (typeof data !== "string" || data.length > 100000) return;
     let payload: unknown;
@@ -208,6 +199,8 @@ function FrameDocument({
         lastAlive.current = Date.now();
         if (message.type === "ready") setReady(true);
         return;
+      case "unavailable":
+        return onUnavailable();
       case "leaving":
         return onLost();
       case "error":
@@ -228,14 +221,21 @@ function FrameDocument({
         const age = now - touch.current;
         touch.current = -Infinity;
         if (
-          age < 0 ||
-          age > 1000 ||
+          (!message.keyboard && (age < 0 || age > 1000)) ||
           now - lastAction.current < WIDGET_PROMPT_INTERVAL_MS
         )
           return;
         lastAction.current = now;
-        if (message.type === "prompt") void submit(message.text);
-        else
+        if (message.type === "prompt") {
+          if (!onPrompt) return;
+          // A WebView key event has no native touch. Only the native button can authorize it.
+          if (message.keyboard)
+            Alert.alert("Send this message?", message.text, [
+              { text: "Cancel", style: "cancel" },
+              { text: "Send", onPress: () => onPrompt(message.text) },
+            ]);
+          else onPrompt(message.text);
+        } else
           Alert.alert("Open this link?", message.url, [
             { text: "Cancel", style: "cancel" },
             { text: "Open", onPress: () => openUrl(message.url) },
@@ -306,18 +306,6 @@ function FrameDocument({
         )}
       </View>
       {error && <Notice>Part of this visual could not load.</Notice>}
-      {unsent && (
-        <View className="flex-row items-center gap-8">
-          <Notice>Could not send.</Notice>
-          <Button
-            size="sm"
-            prominence="tertiary"
-            onPress={() => void submit(unsent)}
-          >
-            Retry
-          </Button>
-        </View>
-      )}
     </View>
   );
 }

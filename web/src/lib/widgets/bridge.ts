@@ -1452,12 +1452,16 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   window.addEventListener("beforeunload", leave, true);
   // Each user action in the frame allows one prompt. Events that a script
   // dispatches are not trusted, so the visual's code cannot make one.
-  var userActed = false;
+  var action;
+  var now = Date.now;
+  var actedAt;
   ["pointerdown", "keydown"].forEach(function (type) {
     window.addEventListener(
       type,
       function (event) {
-        if (event.isTrusted) userActed = true;
+        if (!event.isTrusted || event.repeat) return;
+        action = type;
+        actedAt = now();
       },
       true
     );
@@ -1607,8 +1611,16 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   }, true);
   // A link opens only after the user confirms it in the chat. A click on a
   // web link asks for that; any other link stays in the frame.
+  function requestAction(message) {
+    if (init.native) {
+      if (!action || now() - actedAt > 1000) return;
+      if (action === "keydown") message = { ...message, keyboard: true };
+    }
+    if (init.native || message.type === "prompt") action = undefined;
+    post(message);
+  }
   function openLink(url) {
-    post({ secret: secret, type: "link", url: String(url) });
+    requestAction({ secret: secret, type: "link", url: String(url) });
   }
   document.addEventListener("click", function (event) {
     // An SVG link may name its target in xlink:href.
@@ -1629,9 +1641,8 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
     if (/^https?:$/.test(url.protocol)) openLink(url.href);
   });
   function sendPrompt(text) {
-    if (!userActed) return;
-    userActed = false;
-    post({ secret: secret, type: "prompt", text: String(text) });
+    if (!action) return;
+    requestAction({ secret: secret, type: "prompt", text: String(text) });
   }
   Object.defineProperty(window, "onyx", {
     value: Object.freeze({

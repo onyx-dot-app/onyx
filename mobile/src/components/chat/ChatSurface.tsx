@@ -136,14 +136,14 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
 
   // Gate on hasBlockingFiles so a still-uploading file can't be sent; a starter keeps the text
   // (consumeAttachments), a send clears both.
-  const sendWithAttachments = async (message?: string) => {
-    if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return false;
+  const sendWithAttachments = (message?: string) => {
+    if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return;
     const clearDraft =
       message == null ? draft.consume : draft.consumeAttachments;
     // Captured before the create await: picking a different agent while it is in flight must not
     // change what this session is recorded as running on.
     const sentWithAgent = composerAgent;
-    return submit(
+    void submit(
       message ?? draft.text,
       draft.descriptors,
       clearDraft,
@@ -235,11 +235,21 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
             className="flex-1"
           >
             <WidgetSendContext.Provider
-              value={async (text) =>
-                chatState === "input" &&
-                !answersQuestions &&
-                sendWithAttachments(text)
-              }
+              value={async (text) => {
+                if (
+                  chatState !== "input" ||
+                  answersQuestions ||
+                  !composerTools.toolOptionsReady
+                )
+                  return "refused";
+                // The user staged files for the composer, not for the visual.
+                return submit(
+                  text,
+                  [],
+                  undefined,
+                  composerTools.resolveToolOptions(),
+                );
+              }}
             >
               <MessageList
                 key={sessionId ?? "new"}

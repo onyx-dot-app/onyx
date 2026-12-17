@@ -122,16 +122,22 @@ server is idle. The device never marks a card rejected by itself.
 **Visuals and diagrams.** `chat/messageProcessor.ts` collects `show_widget`
 argument deltas by placement in `widgets`. Direct calls and guide calls have
 no timeline step. `MessageRow` places visuals by turn with `orderCardsByTurn`.
-`MessageTextRenderer` splits closed top-level Mermaid fences from Markdown.
+`MessageTextRenderer` uses `splitMermaid` from `@onyx-ai/shared/utils` to
+separate closed top-level Mermaid fences from Markdown. It reads the fence
+language with the same `parseCodeFence` as web, including file names.
 `components/chat/widgets/WidgetFrame.tsx` loads each document in a WebView.
 Web and mobile use the same `@onyx-ai/shared/widgets` document and message
 contract, and load the runtime from the instance's `/widget-libs/`.
-Expo web points readers to the web app.
+Expo web and servers without the frame runtime point readers to the web app.
+On a missing runtime, the native prologue signals `unavailable` before any visual code runs.
 
 The WebView gets no bearer token or server base URL. The host validates the
-document secret and requires a recent touch for each send or link. Links
-require confirmation. `ChatSurface` sends through the starter path and
-declines sends during a response. The Android patch in `mobile/patches/`
+document secret and requires a recent touch for each direct send. Keyboard
+sends and links require native confirmation. `ChatSurface` submits visual
+text without draft files. `useChatController` reports acceptance on the
+message ID. `VisualCard` owns Retry across frame replacements and offers
+it only after a confirmed refusal. An uncertain result asks the user to
+check the chat. The Android patch in `mobile/patches/`
 blocks navigation even if the JS callback times out. A new native build
 must include the WebView module and patch.
 

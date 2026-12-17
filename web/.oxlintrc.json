@@ -92,6 +92,14 @@
       {
         "paths": [
           {
+            "name": "@/lib/answerText/codeFence",
+            "message": "Import from @onyx-ai/shared/utils."
+          },
+          {
+            "name": "@/lib/codeHighlight/language",
+            "message": "Import from @onyx-ai/shared/utils."
+          },
+          {
             "name": "@/lib/widgets/document",
             "message": "Import from @onyx-ai/shared/widgets."
           },
@@ -334,6 +342,14 @@
           "warn",
           {
             "paths": [
+              {
+                "name": "@/lib/answerText/codeFence",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/codeHighlight/language",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
               {
                 "name": "@/lib/widgets/document",
                 "message": "Import from @onyx-ai/shared/widgets."
@@ -851,6 +867,14 @@
           "error",
           {
             "paths": [
+              {
+                "name": "@/lib/answerText/codeFence",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/codeHighlight/language",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
               {
                 "name": "@/lib/widgets/document",
                 "message": "Import from @onyx-ai/shared/widgets."

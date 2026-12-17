@@ -159,6 +159,11 @@ export function buildWidgetDocument({
   const writeBody = body
     ? `document.write(${JSON.stringify("</head><body>" + body).replace(/</g, "\\u003c")});`
     : "";
+  const start = `window.onyxFrame(${init});${writeBody}`;
+  // Older servers can serve a chat with visuals before they serve the runtime.
+  const bootstrap = native
+    ? `if(typeof window.onyxFrame==="function"){${start}}else{window.ReactNativeWebView.postMessage(JSON.stringify({type:"unavailable",secret:${JSON.stringify(secret).replace(/</g, "\\u003c")}}));}`
+    : start;
   return (
     `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"${theme.reducedMotion ? ' data-motion="reduced"' : ""}><head>` +
     `<meta charset="utf-8">` +
@@ -168,7 +173,7 @@ export function buildWidgetDocument({
     `<style>${style}</style>` +
     morph +
     `<script src="${libraryBase}${diagram ? "mermaid-frame" : "frame"}.js"></script>` +
-    `<script>document.currentScript.remove();window.onyxFrame(${init});${writeBody}</script>` +
+    `<script>document.currentScript.remove();${bootstrap}</script>` +
     (body ? "</body></html>" : "</head><body></body></html>")
   );
 }

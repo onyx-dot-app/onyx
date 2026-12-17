@@ -22,8 +22,9 @@ export type WidgetMessage =
   | { type: "alive" }
   | { type: "leaving" }
   | { type: "error" }
-  | { type: "prompt"; text: string }
-  | { type: "link"; url: string };
+  | { type: "unavailable" }
+  | { type: "prompt"; text: string; keyboard?: true }
+  | { type: "link"; url: string; keyboard?: true };
 
 /** The longest link a visual can ask to open. */
 const MAX_LINK_CHARACTERS = 2048;
@@ -47,16 +48,19 @@ export function parseWidgetPayload(
     text?: unknown;
     url?: unknown;
     height?: unknown;
+    keyboard?: unknown;
   };
   if (fields.secret !== secret) return null;
   const keys = Object.keys(fields);
   const hasKeys = (...expected: string[]) =>
     keys.length === expected.length + 1 &&
     expected.every((key) => keys.includes(key));
+  const keyboard = fields.keyboard === true ? { keyboard: true as const } : {};
   switch (fields.type) {
     case "ready":
     case "alive":
     case "leaving":
+    case "unavailable":
     case "error":
       return hasKeys("type") ? { type: fields.type } : null;
     case "size": {
@@ -79,7 +83,7 @@ export function parseWidgetPayload(
     case "prompt": {
       const { text } = fields;
       if (
-        !hasKeys("type", "text") ||
+        !hasKeys("type", "text", ...Object.keys(keyboard)) ||
         typeof text !== "string" ||
         text.length > MAX_RAW_PROMPT_CHARACTERS
       )
@@ -93,12 +97,12 @@ export function parseWidgetPayload(
         .trim();
       if (cleaned.length === 0 || cleaned.length > WIDGET_PROMPT_MAX_CHARACTERS)
         return null;
-      return { type: "prompt", text: cleaned };
+      return { type: "prompt", text: cleaned, ...keyboard };
     }
     case "link": {
       const { url } = fields;
       if (
-        !hasKeys("type", "url") ||
+        !hasKeys("type", "url", ...Object.keys(keyboard)) ||
         typeof url !== "string" ||
         url.length > MAX_LINK_CHARACTERS
       )
@@ -112,7 +116,7 @@ export function parseWidgetPayload(
       // Web pages only: no script, data or other schemes.
       if (parsed.protocol !== "https:" && parsed.protocol !== "http:")
         return null;
-      return { type: "link", url: parsed.href };
+      return { type: "link", url: parsed.href, ...keyboard };
     }
     default:
       return null;

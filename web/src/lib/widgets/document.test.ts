@@ -331,3 +331,25 @@ describe("compatibleWidgetCode", () => {
     );
   });
 });
+
+test("a native document reports a missing runtime without writing the visual", () => {
+  const html = buildWidgetDocument({
+    ...FULL,
+    code: "<p>Visual</p>",
+    theme: THEME,
+    origin: ORIGIN,
+    native: true,
+  });
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const init = doc.scripts[doc.scripts.length - 1]!.text;
+  const postMessage = jest.fn();
+  const write = jest.fn();
+  new Function("window", "document", init)(
+    { ReactNativeWebView: { postMessage } },
+    { currentScript: doc.scripts[0], write }
+  );
+  expect(postMessage).toHaveBeenCalledWith(
+    JSON.stringify({ type: "unavailable", secret: SECRET })
+  );
+  expect(write).not.toHaveBeenCalled();
+});

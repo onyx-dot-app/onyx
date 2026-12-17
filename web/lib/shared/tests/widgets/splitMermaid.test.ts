@@ -1,4 +1,4 @@
-import { splitMermaid } from "@onyx-ai/shared/widgets";
+import { splitMermaid } from "@onyx-ai/shared/utils";
 
 describe("splitMermaid", () => {
   it("extracts closed fences including one at the stream boundary", () => {
@@ -13,8 +13,32 @@ describe("splitMermaid", () => {
       { kind: "mermaid", content: "sequenceDiagram" },
     ]);
   });
-  it("keeps the next top-level diagram after a list fence", () => {
-    const list = "- ```mermaid\n  graph LR\n  ```\n";
+  it.each([
+    'mermaid title="flow.mmd"',
+    "Mermaid:flow.mmd",
+    "flow.mmd",
+    "flow.mermaid",
+  ])("recognizes the web fence heading %s", (heading) => {
+    expect(splitMermaid("~~~" + heading + "\ngraph TD\n~~~")).toEqual([
+      { kind: "mermaid", content: "graph TD" },
+    ]);
+  });
+  it.each([
+    ["- item", " "],
+    ["12. item", "   "],
+  ])("allows a top-level fence less indented than %s", (item, indent) => {
+    const list = item + "\n\n";
+    expect(
+      splitMermaid(list + indent + "~~~mermaid\ngraph TD\n" + indent + "~~~")
+    ).toEqual([
+      { kind: "markdown", content: list },
+      { kind: "mermaid", content: "graph TD" },
+    ]);
+  });
+  it.each([
+    "- ```mermaid\n  graph LR\n  ```\n",
+    "- ```mermaid\n  graph LR\n\n",
+  ])("keeps the next top-level diagram after a list fence: %s", (list) => {
     expect(splitMermaid(list + "```mermaid\ngraph TD\n```")).toEqual([
       { kind: "markdown", content: list },
       { kind: "mermaid", content: "graph TD" },
@@ -24,9 +48,16 @@ describe("splitMermaid", () => {
     "```mermaid\ngraph LR\n``",
     "````md\n```mermaid\ngraph LR\n```\n````",
     "- item\n  ```mermaid\n  graph LR\n  ```",
+    "~~~ts title=flow.mmd\ngraph TD\n~~~",
+    "1. item\n\n   ~~~mermaid\n   graph TD\n   ~~~",
     "> ```mermaid\n> graph LR\n> ```",
     "    ```mermaid\n    graph LR\n    ```",
   ])("keeps nested and open fences in markdown: %s", (content) => {
     expect(splitMermaid(content)).toEqual([{ kind: "markdown", content }]);
   });
+});
+
+test("an unknown file extension cannot resolve an inherited property", () => {
+  const text = "~~~file.constructor\ntext\n~~~\nmermaid";
+  expect(splitMermaid(text)).toEqual([{ kind: "markdown", content: text }]);
 });

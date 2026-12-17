@@ -2,11 +2,14 @@ import { expect, jest, test } from "@jest/globals";
 import { render } from "@testing-library/react-native";
 import { type ReactNode } from "react";
 
+import type { SendResult } from "@/hooks/useChatController";
 import { ChatSurface } from "../ChatSurface";
 import { WidgetSendContext as mockWidgetSendContext } from "../widgets/WidgetSendContext";
 
-let mockSend: (text: string) => Promise<boolean>;
-const mockSubmit = jest.fn<() => Promise<boolean>>().mockResolvedValue(true);
+let mockSend: (text: string) => Promise<SendResult>;
+const mockSubmit = jest
+  .fn<() => Promise<SendResult>>()
+  .mockResolvedValue("accepted");
 const mockDraft = {
   descriptors: [{ id: "file" }],
   consumeAttachments: jest.fn(),
@@ -74,22 +77,22 @@ jest.mock("../MessageList", () => ({
   ),
 }));
 
-test("a visual sends with the starter's attachments and tool settings only while the chat is ready", async () => {
+test("a visual never sends or consumes the composer's staged files, including on retry", async () => {
   const view = render(<ChatSurface />);
-  expect(await mockSend("Compare")).toBe(true);
-  expect(mockSubmit).toHaveBeenCalledWith(
-    "Compare",
-    mockDraft.descriptors,
-    mockDraft.consumeAttachments,
-    { deepResearch: true },
-    expect.any(Function),
-  );
+  expect(await mockSend("Compare")).toBe("accepted");
+  expect(mockSubmit).toHaveBeenCalledWith("Compare", [], undefined, {
+    deepResearch: true,
+  });
   mockChatState = "streaming";
   view.rerender(<ChatSurface />);
-  expect(await mockSend("Compare")).toBe(false);
+  expect(await mockSend("Explain")).toBe("refused");
+  expect(mockSubmit).toHaveBeenCalledTimes(1);
   mockChatState = "input";
   mockDraft.hasBlockingFiles = true;
   view.rerender(<ChatSurface />);
-  expect(await mockSend("Compare")).toBe(false);
-  expect(mockSubmit).toHaveBeenCalledTimes(1);
+  expect(await mockSend("Explain")).toBe("accepted");
+  expect(mockSubmit).toHaveBeenLastCalledWith("Explain", [], undefined, {
+    deepResearch: true,
+  });
+  expect(mockDraft.consumeAttachments).not.toHaveBeenCalled();
 });

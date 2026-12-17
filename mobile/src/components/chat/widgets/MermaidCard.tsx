@@ -1,9 +1,8 @@
 import { useCallback, useState } from "react";
 import { Platform, View } from "react-native";
-import * as Clipboard from "expo-clipboard";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { toast } from "@/hooks/useToast";
+import { copyText } from "@/chat/copyText";
 import { VisualCard } from "./VisualCard";
 import { Notice } from "./WidgetFrame";
 
@@ -33,10 +32,7 @@ export function MermaidCard({
         <Button
           size="md"
           prominence="tertiary"
-          onPress={async () => {
-            await Clipboard.setStringAsync(code);
-            toast.success("Copied");
-          }}
+          onPress={() => void copyText(code)}
         >
           Copy
         </Button>

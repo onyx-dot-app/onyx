@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert } from "react-native";
+import { toast } from "@/hooks/useToast";
 import { openUrl } from "@/chat/openSource";
 import { MermaidCard } from "../MermaidCard";
 import { VisualCard } from "../VisualCard";
 import { WidgetSendContext } from "../WidgetSendContext";
 
+const mockCopy = jest.fn<(text: string) => Promise<boolean>>();
+jest.mock("expo-clipboard", () => ({
+  setStringAsync: (text: string) => mockCopy(text),
+}));
 const mockPost = jest.fn();
 let mockMode = "light";
 jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
@@ -37,6 +42,7 @@ beforeEach(() => {
   mockMode = "light";
 });
 afterEach(() => {
+  toast.clearAll();
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
@@ -72,9 +78,9 @@ test("only the initial blank document can load and only authenticated messages s
 });
 test("one touch allows one send and a rejected send can be retried", async () => {
   const send = jest
-    .fn<(text: string) => Promise<boolean>>()
-    .mockResolvedValueOnce(false)
-    .mockResolvedValue(true);
+    .fn<(text: string) => Promise<"accepted" | "refused">>()
+    .mockResolvedValueOnce("refused")
+    .mockResolvedValue("accepted");
   render(
     <WidgetSendContext.Provider value={send}>
       {card()}
@@ -167,4 +173,81 @@ test("expanding enables zoom and scrolling only in the viewer", () => {
   ]);
   fireEvent.press(screen.getByLabelText("Close"));
   expect(frame().props.scrollEnabled).toBe(false);
+});
+
+test("a keyboard prompt needs native confirmation and is rate limited", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const send = jest
+    .fn<() => Promise<"accepted">>()
+    .mockResolvedValue("accepted");
+  render(
+    <WidgetSendContext.Provider value={send}>
+      {card()}
+    </WidgetSendContext.Provider>,
+  );
+  const prompt = { type: "prompt", keyboard: true, text: "Compare" };
+  message({ ...prompt, secret: "wrong" });
+  expect(alert).not.toHaveBeenCalled();
+  message(prompt);
+  message(prompt);
+  expect(alert).toHaveBeenCalledTimes(1);
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => {
+    alert.mock.calls[0]?.[2]?.[1]?.onPress?.();
+  });
+  expect(send).toHaveBeenCalledWith("Compare");
+});
+test("an uncertain send does not offer a duplicate", async () => {
+  render(
+    <WidgetSendContext.Provider value={async () => "uncertain"}>
+      {card()}
+    </WidgetSendContext.Provider>,
+  );
+  fireEvent(frame(), "touchEnd");
+  await act(async () => {
+    message({ type: "prompt", text: "Compare" });
+  });
+  expect(screen.getByText(/check the chat/i)).toBeTruthy();
+  expect(screen.queryByText("Retry")).toBeNull();
+});
+test("a missing server runtime offers the web fallback with the visual title", () => {
+  render(card());
+  message({ type: "unavailable" });
+  expect(screen.getByText("monthly sales")).toBeTruthy();
+  expect(screen.getByText(/Open this chat on the web/)).toBeTruthy();
+  expect(screen.queryByTestId("frame")).toBeNull();
+  expect(screen.queryByLabelText("Expand")).toBeNull();
+});
+test("diagram copy reports both clipboard refusal and failure", async () => {
+  const error = jest.spyOn(toast, "error");
+  const success = jest.spyOn(toast, "success");
+  mockCopy
+    .mockResolvedValueOnce(false)
+    .mockRejectedValueOnce(new Error("denied"))
+    .mockResolvedValueOnce(true);
+  render(<MermaidCard code="graph LR" cacheKey="diagram" />);
+  for (let i = 0; i < 3; i++)
+    await act(async () => {
+      fireEvent.press(screen.getByText("Copy"));
+    });
+  expect(error).toHaveBeenCalledTimes(2);
+  expect(success).toHaveBeenCalledTimes(1);
+});
+
+test("a refused send survives document replacement and closing the full-screen viewer", async () => {
+  render(
+    <WidgetSendContext.Provider value={async () => "refused"}>
+      {card()}
+    </WidgetSendContext.Provider>,
+  );
+  fireEvent(frame(), "touchEnd");
+  await act(async () => {
+    message({ type: "prompt", text: "Compare" });
+  });
+  fireEvent(frame(), "contentProcessDidTerminate");
+  expect(screen.getByText("Retry")).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Expand"));
+  expect(screen.getByText("Retry")).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Close"));
+  expect(screen.getByText("Retry")).toBeTruthy();
 });

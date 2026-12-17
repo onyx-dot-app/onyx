@@ -1,4 +1,4 @@
-import { splitMermaid } from "@onyx-ai/shared/widgets";
+import { splitMermaid } from "@onyx-ai/shared/utils";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {

@@ -138,3 +138,16 @@ describe("parseWidgetPayload", () => {
       expect(fromFrame({ type: "link", url })).toBeNull();
   });
 });
+
+test("only a true keyboard flag on a user action may request native confirmation", () => {
+  expect(fromFrame({ type: "prompt", text: "send", keyboard: true })).toEqual({
+    type: "prompt",
+    text: "send",
+    keyboard: true,
+  });
+  expect(
+    fromFrame({ type: "link", url: "https://example.com", keyboard: "yes" })
+  ).toBeNull();
+  expect(fromFrame({ type: "ready", keyboard: true })).toBeNull();
+  expect(fromFrame({ type: "unavailable" })).toEqual({ type: "unavailable" });
+});

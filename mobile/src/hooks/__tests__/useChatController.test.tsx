@@ -265,7 +265,9 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.chatState).toBe("input"));
 
     await act(async () => {
-      await result.current.submit("Follow-up", [], onAccepted);
+      expect(await result.current.submit("Follow-up", [], onAccepted)).toBe(
+        "refused",
+      );
     });
     await waitFor(() => expect(result.current.chatState).toBe("input"));
 
@@ -846,6 +848,19 @@ describe("useChatController", () => {
     expect(accumulated(messages[1]!.packets)).toBe("Partial ");
   });
 
+  it("reports uncertain delivery when the connection fails before acknowledgement", async () => {
+    useChatSessionStore.getState().ensureSession("s1");
+    streamMock.mockReturnValueOnce(
+      (async function* (): AsyncGenerator<StreamEvent> {
+        throw new Error("Disconnected");
+      })(),
+    );
+    const { result } = renderHook(() => useChatController("s1"), { wrapper });
+    await act(async () => {
+      expect(await result.current.submit("Compare")).toBe("uncertain");
+    });
+  });
+
   it.each(["error packet", "HTTP 400"] as const)(
     "drops a send the server rejects before saving (%s)",
     async (kind) => {
@@ -885,7 +900,9 @@ describe("useChatController", () => {
         .getState()
         .sessions.get("s1")!.messageTree;
       await act(async () => {
-        await result.current.submit("Rejected question", [], onAccepted);
+        expect(
+          await result.current.submit("Rejected question", [], onAccepted),
+        ).toBe("refused");
       });
       await waitFor(() => expect(result.current.chatState).toBe("input"));
 
@@ -1223,7 +1240,7 @@ describe("useChatController", () => {
     // Hook stays null-bound; after create the store owns the new session, so drive and inspect it there.
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
-      await result.current.submit("first message");
+      void result.current.submit("first message");
     });
     await waitFor(() =>
       expect(
@@ -1258,13 +1275,15 @@ describe("useChatController", () => {
 
   it("sends a starter-prompt override without using the composer input", async () => {
     createSessionMock.mockResolvedValue("s-starter");
-    streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
+    streamMock.mockReturnValue(
+      scripted([idInfo, startPacket("Hi"), endPacket()]),
+    );
 
     const { result } = renderHook(() => useChatController(null, 7), {
       wrapper,
     });
     await act(async () => {
-      expect(await result.current.submit("Summarize my day")).toBe(true);
+      expect(await result.current.submit("Summarize my day")).toBe("accepted");
     });
 
     expect(createSessionMock).toHaveBeenCalledWith(7, null);
@@ -1393,7 +1412,7 @@ describe("useChatController", () => {
       );
       const { result } = renderHook(() => useChatController("s1"), { wrapper });
       await act(async () => {
-        await result.current.submit("hi");
+        void result.current.submit("hi");
       });
       if (beforeAcknowledgement) act(() => result.current.stop());
       await act(async () => {
@@ -1419,6 +1438,7 @@ describe("useChatController", () => {
   it("reports session creation before navigation and acceptance only after acknowledgement", async () => {
     createSessionMock.mockResolvedValue("new-session");
     const acknowledgement = Promise.withResolvers<void>();
+    const delivered = jest.fn();
     const accepted = jest.fn();
     const created = jest.fn(() => {
       expect(router.replace).not.toHaveBeenCalled();
@@ -1431,15 +1451,19 @@ describe("useChatController", () => {
     );
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
-      await result.current.submit("hi", [], accepted, undefined, created);
+      void result.current
+        .submit("hi", [], accepted, undefined, created)
+        .then(delivered);
     });
     expect(created).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledTimes(1);
     expect(accepted).not.toHaveBeenCalled();
+    expect(delivered).not.toHaveBeenCalled();
     await act(async () => {
       acknowledgement.resolve();
     });
     await waitFor(() => expect(accepted).toHaveBeenCalledTimes(1));
+    expect(delivered).toHaveBeenCalledWith("accepted");
   });
 
   it("holds ownership while the server saves and blocks a repeat send", async () => {
@@ -1484,7 +1508,9 @@ describe("useChatController", () => {
     const accepted = jest.fn();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      expect(await result.current.submit("retry me", [], accepted)).toBe(false);
+      expect(await result.current.submit("retry me", [], accepted)).toBe(
+        "refused",
+      );
     });
     expect(accepted).not.toHaveBeenCalled();
     expect(streamMock).not.toHaveBeenCalled();
@@ -1501,7 +1527,9 @@ describe("useChatController", () => {
     const accepted = jest.fn();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      expect(await result.current.submit("retry me", [], accepted)).toBe(false);
+      expect(await result.current.submit("retry me", [], accepted)).toBe(
+        "refused",
+      );
     });
     expect(accepted).not.toHaveBeenCalled();
     expect(streamMock).not.toHaveBeenCalled();
@@ -1525,7 +1553,7 @@ describe("useChatController", () => {
     );
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      await result.current.submit("hi");
+      void result.current.submit("hi");
     });
     act(() => result.current.stop());
     expect(stopSessionMock).not.toHaveBeenCalled();
@@ -1560,7 +1588,7 @@ describe("useChatController", () => {
         wrapper,
       });
       await act(async () => {
-        await result.current.submit("hi");
+        void result.current.submit("hi");
       });
       const controller = useChatSessionStore
         .getState()
@@ -1607,7 +1635,7 @@ describe("useChatController", () => {
         wrapper,
       });
       await act(async () => {
-        await result.current.submit("hi");
+        void result.current.submit("hi");
       });
       act(() => result.current.stop());
       await act(async () => {
