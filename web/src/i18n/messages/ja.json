@@ -401,7 +401,7 @@
           "description": "Atlassian の課題管理"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian IT service desk"
+          "description": "Atlassian IT サービスデスク"
         },
         "productboard": {
           "description": "プロダクトマネジメント"
@@ -3219,12 +3219,12 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
+          "description": "Jira Service Management コネクタの設定",
+          "subtext": "インデックスを作成する Jira Service Management コンテンツを設定します。すべてのサービスデスクプロジェクトを対象にするか、特定のプロジェクトを指定できます。",
           "fields": {
             "everything": {
-              "label": "Indexes every service management issue the account can read",
-              "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
+              "label": "すべての Service Management 課題をインデックス化",
+              "description": "Onyx は選択したアカウントが読み取れるすべての Jira Service Management プロジェクトの課題をインデックス化します。範囲を絞るには別のタブを選択してください。"
             }
           }
         },

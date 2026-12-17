@@ -401,7 +401,7 @@
           "description": "Atlassian-Issue-Tracker"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian IT service desk"
+          "description": "Atlassian-IT-Service-Desk"
         },
         "productboard": {
           "description": "Produktmanagement"
@@ -3219,12 +3219,12 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
+          "description": "Jira Service Management-Connector konfigurieren",
+          "subtext": "Konfigurieren Sie, welche Jira Service Management-Inhalte indiziert werden sollen. Sie können alle Service-Desk-Projekte indizieren oder ein bestimmtes Projekt angeben.",
           "fields": {
             "everything": {
-              "label": "Indexes every service management issue the account can read",
-              "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
+              "label": "Alle Service-Management-Vorgänge indizieren",
+              "description": "Onyx indiziert alle Vorgänge in jedem Jira Service Management-Projekt, das das ausgewählte Konto lesen kann. Um weniger zu indizieren, wählen Sie einen anderen Tab."
             }
           }
         },

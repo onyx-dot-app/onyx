@@ -401,7 +401,7 @@
           "description": "Atlassian 问题跟踪"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian IT service desk"
+          "description": "Atlassian IT 服务台"
         },
         "productboard": {
           "description": "产品管理"
@@ -3219,12 +3219,12 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
+          "description": "配置 Jira Service Management 连接器",
+          "subtext": "配置要建立索引的 Jira Service Management 内容。您可以为所有服务台项目建立索引，或指定特定项目。",
           "fields": {
             "everything": {
-              "label": "Indexes every service management issue the account can read",
-              "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
+              "label": "索引所有 Service Management 问题",
+              "description": "Onyx 会为所选账户可读取的每个 Jira Service Management 项目中的所有问题建立索引。要缩小索引范围，请选择其他选项卡。"
             }
           }
         },

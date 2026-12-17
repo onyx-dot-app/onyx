@@ -401,7 +401,7 @@
           "description": "Suivi des tickets Atlassian"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian IT service desk"
+          "description": "Centre de services informatiques Atlassian"
         },
         "productboard": {
           "description": "Gestion de produit"
@@ -3219,12 +3219,12 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Configurez le contenu Jira Service Management à indexer. Vous pouvez indexer tous les projets de centre de services ou indiquer un projet spécifique.",
           "fields": {
             "everything": {
-              "label": "Indexes every service management issue the account can read",
-              "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
+              "label": "Indexer tous les tickets Service Management",
+              "description": "Onyx indexe tous les tickets de chaque projet Jira Service Management que le compte sélectionné peut lire. Pour en indexer moins, choisissez un autre onglet."
             }
           }
         },

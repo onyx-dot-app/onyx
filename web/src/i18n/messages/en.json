@@ -3223,7 +3223,7 @@
           "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
           "fields": {
             "everything": {
-              "label": "Indexes every service management issue the account can read",
+              "label": "Index All Service Management Issues",
               "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
             }
           }

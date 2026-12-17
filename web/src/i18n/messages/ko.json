@@ -401,7 +401,7 @@
           "description": "Atlassian 이슈 트래커"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian IT service desk"
+          "description": "Atlassian IT 서비스 데스크"
         },
         "productboard": {
           "description": "제품 관리"
@@ -3219,12 +3219,12 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
+          "description": "Jira Service Management 커넥터 구성",
+          "subtext": "인덱싱할 Jira Service Management 콘텐츠를 구성합니다. 모든 서비스 데스크 프로젝트를 인덱싱하거나 특정 프로젝트를 지정할 수 있습니다.",
           "fields": {
             "everything": {
-              "label": "Indexes every service management issue the account can read",
-              "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
+              "label": "모든 Service Management 이슈 인덱싱",
+              "description": "Onyx는 선택한 계정이 읽을 수 있는 모든 Jira Service Management 프로젝트의 이슈를 인덱싱합니다. 더 적게 인덱싱하려면 다른 탭을 선택하세요."
             }
           }
         },

@@ -3,6 +3,10 @@ from typing import Any
 import pytest
 
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.config_diff import (
+    classify_config_change,
+    source_change_override,
+)
 from onyx.connectors.credential_families import (
     credential_family_for_source,
     is_credential_usable_for_source,
@@ -10,6 +14,8 @@ from onyx.connectors.credential_families import (
     to_stored_credential_json,
 )
 from onyx.connectors.credential_family_base import CredentialFamily
+from onyx.connectors.field_policy import ScopeDirection
+from onyx.connectors.jira.config import JiraConnectorConfig
 from onyx.connectors.jira.connector import JiraConnector, process_jira_issue
 from onyx.connectors.jira_service_management.connector import (
     JiraServiceManagementConnector,
@@ -109,3 +115,47 @@ def test_jsm_shares_atlassian_credential_family_with_jira() -> None:
         "jira_user_email": "agent@example.com",
         "jira_api_token": "tok",
     }
+
+
+def test_jsm_planning_rule_schedules_both_for_unscoped_vs_project_replacement() -> None:
+    base = {"jira_base_url": "https://example.atlassian.net"}
+
+    unscoped_to_project = classify_config_change(
+        JiraConnectorConfig,
+        base,
+        base | {"project_key": "SOFT"},
+        source_change_override(
+            DocumentSource.JIRA_SERVICE_MANAGEMENT,
+            base,
+            base | {"project_key": "SOFT"},
+        ),
+    )
+    assert [(c.field_name, c.scope_direction) for c in unscoped_to_project] == [
+        ("project_key", ScopeDirection.BOTH)
+    ]
+
+    project_to_unscoped = classify_config_change(
+        JiraConnectorConfig,
+        base | {"project_key": "SOFT"},
+        base,
+        source_change_override(
+            DocumentSource.JIRA_SERVICE_MANAGEMENT,
+            base | {"project_key": "SOFT"},
+            base,
+        ),
+    )
+    assert [(c.field_name, c.scope_direction) for c in project_to_unscoped] == [
+        ("project_key", ScopeDirection.BOTH)
+    ]
+
+    jql_precedence = classify_config_change(
+        JiraConnectorConfig,
+        base | {"jql_query": "project = ITSD", "project_key": "A"},
+        base | {"jql_query": "project = ITSD", "project_key": "B"},
+        source_change_override(
+            DocumentSource.JIRA_SERVICE_MANAGEMENT,
+            base | {"jql_query": "project = ITSD", "project_key": "A"},
+            base | {"jql_query": "project = ITSD", "project_key": "B"},
+        ),
+    )
+    assert jql_precedence == []

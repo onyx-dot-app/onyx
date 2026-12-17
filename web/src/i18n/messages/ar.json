@@ -401,7 +401,7 @@
           "description": "متتبع مشكلات Atlassian"
         },
         "jiraServiceManagement": {
-          "description": "Atlassian IT service desk"
+          "description": "مكتب خدمة تكنولوجيا المعلومات من Atlassian"
         },
         "productboard": {
           "description": "إدارة المنتجات"
@@ -3219,12 +3219,12 @@
           }
         },
         "jira_service_management": {
-          "description": "Configure Jira Service Management connector",
-          "subtext": "Configure which Jira Service Management content to index. You can index all service desk projects or specify a particular project.",
+          "description": "تهيئة موصل Jira Service Management",
+          "subtext": "اضبط محتوى Jira Service Management المراد فهرسته. يمكنك فهرسة جميع مشاريع مكتب الخدمة أو تحديد مشروع معين.",
           "fields": {
             "everything": {
-              "label": "Indexes every service management issue the account can read",
-              "description": "Onyx indexes all issues in every Jira Service Management project that the selected account can read. To index fewer, choose another tab."
+              "label": "فهرسة جميع مشكلات إدارة الخدمة",
+              "description": "يفهرس Onyx جميع المشكلات في كل مشروع Jira Service Management يمكن للحساب المحدد قراءته. لفهرسة عدد أقل، اختر علامة تبويب أخرى."
             }
           }
         },

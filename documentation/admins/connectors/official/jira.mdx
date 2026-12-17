@@ -5,7 +5,7 @@ description: "Access issues and projects from Jira"
 
 ## How it works
 
-The Jira connector indexes the issues from the projects you select. Onyx checks Jira for new and changed issues on the connector's refresh schedule. The default is every **30** minutes.
+The Jira and Jira Service Management connectors index issues from the projects you select. Onyx checks Jira for new and changed issues on the connector's refresh schedule. The default is every **30** minutes.
 
 For every Jira issue, this connector pulls:
 
@@ -173,7 +173,7 @@ Review these limitations before you enable permission sync:
 
 <Steps>
   <Step title="Provide credentials">
-    Go to **Admin Panel → Connectors** and select **Jira**. Select **New Jira Account**. For Jira Cloud, enter the connector account's email address and API token. For Jira Data Center, leave the email field empty and enter the personal access token.
+    Go to **Admin Panel → Connectors** and select **Jira** or **Jira Service Management**. Select **New Jira Account** (or reuse an existing Atlassian account for Jira or Confluence). For Jira Cloud, enter the connector account's email address and API token. For Jira Data Center, leave the email field empty and enter the personal access token.
 
     <img
       className="rounded-image"
@@ -189,9 +189,9 @@ Review these limitations before you enable permission sync:
   <Step title="Choose what to index">
     Select one indexing mode:
 
-    - **Everything** indexes all issues that the connector account can access.
-    - **Project** indexes one Jira project. Enter its project key, such as `PROJ`.
-    - **JQL Query** indexes issues that match a custom JQL query. Do not include time filters or an `ORDER BY` clause.
+    - **Everything** indexes all issues that the connector account can access in **Jira**, or all issues in Jira Service Management (`service_desk`) projects in **Jira Service Management**.
+    - **Project** indexes one project and overrides the default scope. Enter its project key, such as `PROJ`.
+    - **JQL Query** indexes issues that match a custom JQL query and overrides the default scope. Do not include time filters or an `ORDER BY` clause.
 
     To exclude comments from specified accounts, add their email addresses to **Comment Email Blacklist**.
 
@@ -202,7 +202,7 @@ Review these limitations before you enable permission sync:
     />
   </Step>
   <Step title="Choose document access">
-    Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Sync with Jira**. **Sync with Jira** mirrors Jira access and is the default where available.
+    Under **Document Access**, select **Everyone in Your Organization** or **Specific Groups**. For the **Jira** connector, you can also select **Sync with Jira**, which mirrors Jira access and is the default where available.
 
     **Specific Groups** and **Sync with Jira** need the Business or Enterprise tier on Onyx Cloud, or the Enterprise Edition when self-hosted.
 
