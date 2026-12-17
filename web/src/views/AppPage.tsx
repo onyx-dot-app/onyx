@@ -89,7 +89,7 @@ import {
   ProjectContextPanel,
   ProjectChatSessionList,
 } from "@/lib/projects/components";
-import { useProjectsContext } from "@/lib/projects/providers";
+import { LastProject, useProjectsContext } from "@/lib/projects/providers";
 import type {
   ComposedMessage,
   MessageEdit,
@@ -1140,18 +1140,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   </>
                 }
                 top={
-                  appPosition.isProject() && (
-                    <Presence from="none">
-                      <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
+                  <Presence show={appPosition.isProject()} from="none">
+                    <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
+                      <LastProject current={appPosition.isProject()}>
                         <ProjectContextPanel
                           projectTokenCount={projectContextTokenCount}
                           agentId={activeAgent?.id}
                           hasAnyProvider={llmManager.hasAnyProvider}
                           setPresentingDocument={setPresentingDocument}
                         />
-                      </div>
-                    </Presence>
-                  )
+                      </LastProject>
+                    </div>
+                  </Presence>
                 }
                 ingress={
                   appPosition.isChat() &&
@@ -1267,7 +1267,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       height="full"
                     >
                       <div className="w-full max-w-(--app-page-main-content-width) h-full overflow-y-auto overscroll-y-none mx-auto">
-                        <ProjectChatSessionList />
+                        <LastProject current={appPosition.isProject()}>
+                          <ProjectChatSessionList />
+                        </LastProject>
                       </div>
                     </Presence>
 

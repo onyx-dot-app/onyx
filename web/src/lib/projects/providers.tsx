@@ -990,3 +990,25 @@ export function useProjectsContext(): ProjectsContextType {
   }
   return ctx;
 }
+
+interface LastProjectProps {
+  /** The page shows a project. */
+  current: boolean;
+  children: ReactNode;
+}
+
+/**
+ * Gives a project's page the project it showed last while the page leaves.
+ * The current project goes with the URL, so the page would be empty before
+ * its exit plays.
+ */
+export function LastProject({ current, children }: LastProjectProps) {
+  const projects = useProjectsContext();
+  const [last, setLast] = useState(projects);
+  if (current && last !== projects) setLast(projects);
+  return (
+    <ProjectsContext.Provider value={current ? projects : last}>
+      {children}
+    </ProjectsContext.Provider>
+  );
+}
