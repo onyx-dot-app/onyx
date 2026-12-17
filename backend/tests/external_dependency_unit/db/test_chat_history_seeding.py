@@ -108,12 +108,13 @@ def test_bulk_seed_only_populates_new_sessions(gallery: Session, count: int) -> 
             gallery.connection(), join_transaction_mode="rollback_only"
         ),
     ):
-        seeding.seed_chat_history(2, count, 7, user_id=_OWNER)
+        seeding.seed_chat_history(2, count, 0, user_id=_OWNER)
     gallery.expire_all()
     assert (existing.time_created, existing.time_updated) == original
     assert existing.messages == []
     created = [chat for chat in gallery.scalars(own) if chat.id not in before]
     assert len(created) == 2
+    assert len({chat.time_created for chat in created}) == len(created)
     for chat in created:
         messages = sorted(chat.messages, key=lambda m: m.id)
         assert len(messages) == count + 1

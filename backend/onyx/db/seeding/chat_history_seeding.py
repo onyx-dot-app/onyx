@@ -187,9 +187,9 @@ def seed_chat_history(
             chat = create_chat_session__no_commit(
                 db, f"{example.name} · {i + 1}", user_id, persona_id
             )
-            _write_chat(
-                db, chat, example, now - timedelta(days=randint(0, days)), num_messages
-            )
+            # Usage exports page strictly after the last creation timestamp.
+            created = now - timedelta(days=randint(0, days), microseconds=i)
+            _write_chat(db, chat, example, created, num_messages)
         db.commit()
 
 
