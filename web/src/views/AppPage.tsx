@@ -1165,32 +1165,25 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     </>
                   )
                 }
+                greeting={
+                  <Fade show={showGreeting}>
+                    <WelcomeMessage
+                      agent={activeAgent}
+                      isDefaultAgent={isPlainChat}
+                    />
+                  </Fade>
+                }
                 composerTop={
-                  (showGreeting || showModelSelector) && (
-                    <Section
-                      flexDirection="row"
-                      justifyContent="between"
-                      alignItems="end"
-                    >
-                      <Fade show={showGreeting}>
-                        <WelcomeMessage
-                          agent={activeAgent}
-                          isDefaultAgent={isPlainChat}
-                        />
-                      </Fade>
-                      {showModelSelector && (
-                        // At the inline end with or without the greeting
-                        <div className="ms-auto">
-                          <MultiModelSelector
-                            selectedModels={multiModel.selectedModels}
-                            onAdd={multiModel.addModel}
-                            onRemove={multiModel.removeModel}
-                            onReplace={multiModel.replaceModel}
-                            temperatureManager={llmManager}
-                            reasoningManager={llmManager}
-                          />
-                        </div>
-                      )}
+                  showModelSelector && (
+                    <Section flexDirection="row" justifyContent="end">
+                      <MultiModelSelector
+                        selectedModels={multiModel.selectedModels}
+                        onAdd={multiModel.addModel}
+                        onRemove={multiModel.removeModel}
+                        onReplace={multiModel.replaceModel}
+                        temperatureManager={llmManager}
+                        reasoningManager={llmManager}
+                      />
                     </Section>
                   )
                 }
@@ -1256,20 +1249,27 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 }
                 bottom={
                   <>
-                    {(appPosition.isNewSession() || appPosition.isAgent()) &&
-                      !isPlainChat &&
-                      !onboardingPending && (
-                        <>
-                          <Spacer rem={1} />
-                          <AgentDescription agent={activeAgent} />
-                          <Spacer rem={1.5} />
-                        </>
-                      )}
-                    {appPosition.isProject() && (
+                    <Presence
+                      show={
+                        (appPosition.isNewSession() || appPosition.isAgent()) &&
+                        !isPlainChat &&
+                        !onboardingPending
+                      }
+                      from="none"
+                    >
+                      <Spacer rem={1} />
+                      <AgentDescription agent={activeAgent} />
+                      <Spacer rem={1.5} />
+                    </Presence>
+                    <Presence
+                      show={appPosition.isProject()}
+                      from="none"
+                      height="full"
+                    >
                       <div className="w-full max-w-(--app-page-main-content-width) h-full overflow-y-auto overscroll-y-none mx-auto">
                         <ProjectChatSessionList />
                       </div>
-                    )}
+                    </Presence>
 
                     <Fade
                       show={
