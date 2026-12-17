@@ -38,6 +38,7 @@ import {
 } from "@opal/icons";
 import { ContentAction, Section, toast, useSidebarFolded } from "@opal/layouts";
 import { useShownAppPosition } from "@/lib/navigation/hooks";
+import { useRailLink } from "@/lib/sidebar/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSettings } from "@/lib/settings/hooks";
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
@@ -59,6 +60,7 @@ function useSettingsItems({
   const settings = useSettings();
   const enterpriseSettings = settings.enterprise;
   const navigation = useNavigation();
+  const railLink = useRailLink();
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const currentUrl = query ? `${pathname}?${query}` : pathname;
@@ -129,7 +131,9 @@ function useSettingsItems({
           id: "user-settings",
           icon: SvgSliders,
           title: t("settings.label"),
-          href: "/app/settings",
+          // The page that the user last had in the settings, as the rail
+          // remembers for its windows.
+          href: railLink("settings").href,
         },
         {
           kind: "custom",
