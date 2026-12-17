@@ -28,9 +28,9 @@ from onyx.db.models import User
 from onyx.db.notification import batch_create_notifications
 from onyx.db.users import get_active_admin_users
 from onyx.server.features.email_layout.blocks import Paragraph
-from onyx.server.features.email_layout.branding import load_branding
+from onyx.server.features.email_layout.branding import onyx_branding
 from onyx.server.features.email_layout.layout import render_email
-from onyx.server.features.email_layout.models import Branding, Footer
+from onyx.server.features.email_layout.models import Footer
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
@@ -123,15 +123,16 @@ def _build_copy(
 
 
 def _send_email_for_stage(
-    user_email: str, subject: str, heading: str, message: str, branding: Branding
+    user_email: str, subject: str, heading: str, message: str
 ) -> None:
     if not EMAIL_CONFIGURED:
         logger.warning(
             "Email not configured, skipping license expiry email to %s", user_email
         )
         return
+    # The email is about the Onyx license, so it carries the Onyx wordmark.
     rendered = render_email(
-        branding,
+        onyx_branding(),
         subject="{subject}",
         heading="{heading}",
         blocks=[Paragraph(text="{message}")],
@@ -257,7 +258,6 @@ def notify_admins_for_stage(
         return
 
     admin_by_id = {admin.id: admin for admin in admins}
-    branding = load_branding()
     for admin_id in inserted_admin_ids:
         admin = admin_by_id.get(admin_id)
         if admin is not None and admin.email:
@@ -266,7 +266,6 @@ def notify_admins_for_stage(
                 subject=email_subject,
                 heading=title,
                 message=description,
-                branding=branding,
             )
 
     logger.info(
