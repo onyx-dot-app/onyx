@@ -178,93 +178,87 @@ export default function ScheduleEditor({
   const StatusIcon = error ? SvgAlertTriangle : SvgClock;
 
   return (
-    <Section height="auto" alignItems="stretch" gap={3}>
-      <Card padding={4} border="solid" rounding={4}>
-        <Section height="auto" alignItems="stretch" gap={4}>
-          <Section
-            height="auto"
-            flexDirection="row"
-            justifyContent="start"
-            alignItems="end"
-            gap={3}
-            wrap
-          >
-            <Field label={t("frequency.label")} width={13}>
-              <InputSingleSelect
-                aria-label={t("frequency.label")}
-                value={frequency}
-                onValueChange={(value) => {
-                  if (isFrequency(value)) choose(value);
-                }}
-                placeholder={tInputSelect("placeholder.fallback")}
-                options={FREQUENCIES.filter(
-                  (option) => option !== "cron" || allowAdvanced
-                ).map((option) => ({
-                  value: option,
-                  title: t(`frequency.options.${option}`),
-                }))}
-                data-testid="schedule-frequency"
-              />
-            </Field>
-            {frequency === "interval" && "unit" in payload && (
-              <IntervalFields
-                payload={payload}
-                onChange={(next) => change("interval", next)}
-              />
-            )}
-            {"weekdays" in payload && (
-              <TimeField
-                value={payload.time_of_day}
-                onChange={(next) =>
-                  change("daily_weekly", { ...payload, time_of_day: next })
-                }
-              />
-            )}
-            {"cron" in payload && (
-              <Field label={t("advanced.cronLabel")} grow>
-                <InputTypeIn
-                  aria-label={t("advanced.cronLabel")}
-                  value={payload.cron}
-                  placeholder={t("advanced.placeholder")}
-                  onChange={(e) => change("advanced", { cron: e.target.value })}
-                  data-testid="advanced-cron"
-                />
-              </Field>
-            )}
-          </Section>
-          {frequency === "weekly" && "weekdays" in payload && (
-            <DayPicker
-              days={payload.weekdays}
-              onChange={(weekdays) =>
-                change("daily_weekly", { ...payload, weekdays })
-              }
+    <Section height="auto" alignItems="stretch" gap={4}>
+      <Section
+        height="auto"
+        flexDirection="row"
+        justifyContent="start"
+        alignItems="end"
+        gap={3}
+        wrap
+      >
+        <Field label={t("frequency.label")} width={13}>
+          <InputSingleSelect
+            aria-label={t("frequency.label")}
+            value={frequency}
+            onValueChange={(value) => {
+              if (isFrequency(value)) choose(value);
+            }}
+            placeholder={tInputSelect("placeholder.fallback")}
+            options={FREQUENCIES.filter(
+              (option) => option !== "cron" || allowAdvanced
+            ).map((option) => ({
+              value: option,
+              title: t(`frequency.options.${option}`),
+            }))}
+            data-testid="schedule-frequency"
+          />
+        </Field>
+        {frequency === "interval" && "unit" in payload && (
+          <IntervalFields
+            payload={payload}
+            onChange={(next) => change("interval", next)}
+          />
+        )}
+        {"weekdays" in payload && (
+          <TimeField
+            value={payload.time_of_day}
+            onChange={(next) =>
+              change("daily_weekly", { ...payload, time_of_day: next })
+            }
+          />
+        )}
+        {"cron" in payload && (
+          <Field label={t("advanced.cronLabel")} grow>
+            <InputTypeIn
+              aria-label={t("advanced.cronLabel")}
+              value={payload.cron}
+              placeholder={t("advanced.placeholder")}
+              onChange={(e) => change("advanced", { cron: e.target.value })}
+              data-testid="advanced-cron"
             />
-          )}
-          <Card padding={3} rounding={3} color="background-tint-01">
-            <Section
-              height="auto"
-              flexDirection="row"
-              justifyContent="start"
-              gap={2}
-              role={error ? "alert" : undefined}
-            >
-              <StatusIcon
-                size={16}
-                className={
-                  error
-                    ? "shrink-0 text-status-error-05"
-                    : "shrink-0 text-text-03"
-                }
-              />
-              <Text
-                font="secondary-body"
-                color={error ? "status-error-05" : "text-03"}
-                data-testid="schedule-summary"
-              >
-                {status}
-              </Text>
-            </Section>
-          </Card>
+          </Field>
+        )}
+      </Section>
+      {frequency === "weekly" && "weekdays" in payload && (
+        <DayPicker
+          days={payload.weekdays}
+          onChange={(weekdays) =>
+            change("daily_weekly", { ...payload, weekdays })
+          }
+        />
+      )}
+      <Card padding={3} rounding={3} color="background-tint-01">
+        <Section
+          height="auto"
+          flexDirection="row"
+          justifyContent="start"
+          gap={2}
+          role={error ? "alert" : undefined}
+        >
+          <StatusIcon
+            size={16}
+            className={
+              error ? "shrink-0 text-status-error-05" : "shrink-0 text-text-03"
+            }
+          />
+          <Text
+            font="secondary-body"
+            color={error ? "status-error-05" : "text-03"}
+            data-testid="schedule-summary"
+          >
+            {status}
+          </Text>
         </Section>
       </Card>
     </Section>

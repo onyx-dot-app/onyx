@@ -5,7 +5,6 @@ import useSWR, { mutate } from "swr";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
-  Card,
   Divider,
   InputTextArea,
   InputTypeIn,
@@ -13,6 +12,7 @@ import {
 } from "@opal/components";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
+import DetailSection from "@/sections/customize/DetailSection";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies, {
   type RestoredIntegrations,
@@ -357,52 +357,54 @@ function TaskForm({ task, draft }: TaskFormProps) {
           height="auto"
           flexDirection="row"
           alignItems="start"
-          gap={6}
+          gap={4}
           wrap
         >
-          <Section height="auto" alignItems="stretch" basis={26} grow={2}>
-            <InputVertical withLabel title={t("fields.name.label")}>
-              <InputTypeIn
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                onBlur={() => setTouched((was) => ({ ...was, name: true }))}
-                placeholder={t("fields.name.placeholder")}
-                variant={touched.name && nameError ? "error" : undefined}
-                data-testid="scheduled-task-name"
-              />
-              {touched.name && nameError && (
-                <Text as="p" font="secondary-body" color="status-error-05">
-                  {nameError}
-                </Text>
-              )}
-            </InputVertical>
-            <InputVertical
-              withLabel
-              title={t("fields.prompt.label")}
-              description={t("fields.prompt.description")}
-            >
-              <InputTextArea
-                value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
-                onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
-                placeholder={t("fields.prompt.placeholder")}
-                rows={6}
-                autoResize
-                maxRows={12}
-                variant={touched.prompt && promptError ? "error" : undefined}
-                data-testid="scheduled-task-prompt"
-              />
-              {touched.prompt && promptError && (
-                <Text as="p" font="secondary-body" color="status-error-05">
-                  {promptError}
-                </Text>
-              )}
-            </InputVertical>
+          <Section height="auto" basis={26} grow={2}>
+            <DetailSection title={task ? t("editTitle") : t("newTitle")}>
+              <InputVertical withLabel title={t("fields.name.label")}>
+                <InputTypeIn
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  onBlur={() => setTouched((was) => ({ ...was, name: true }))}
+                  placeholder={t("fields.name.placeholder")}
+                  variant={touched.name && nameError ? "error" : undefined}
+                  data-testid="scheduled-task-name"
+                />
+                {touched.name && nameError && (
+                  <Text as="p" font="secondary-body" color="status-error-05">
+                    {nameError}
+                  </Text>
+                )}
+              </InputVertical>
+              <InputVertical
+                withLabel
+                title={t("fields.prompt.label")}
+                description={t("fields.prompt.description")}
+              >
+                <InputTextArea
+                  value={prompt}
+                  onChange={(event) => setPrompt(event.target.value)}
+                  onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
+                  placeholder={t("fields.prompt.placeholder")}
+                  rows={6}
+                  autoResize
+                  maxRows={12}
+                  variant={touched.prompt && promptError ? "error" : undefined}
+                  data-testid="scheduled-task-prompt"
+                />
+                {touched.prompt && promptError && (
+                  <Text as="p" font="secondary-body" color="status-error-05">
+                    {promptError}
+                  </Text>
+                )}
+              </InputVertical>
+            </DetailSection>
           </Section>
           <Section height="auto" basis={26} grow={1}>
-            <InputVertical title={t("fields.schedule.label")}>
-              {scheduleReadOnly ? (
-                <Card padding={5} border="solid" rounding={4}>
+            <DetailSection title={t("fields.schedule.label")}>
+              <InputVertical title={t("fields.schedule.label")}>
+                {scheduleReadOnly ? (
                   <Section height="auto" alignItems="start" gap={2}>
                     <Text
                       as="p"
@@ -429,40 +431,42 @@ function TaskForm({ task, draft }: TaskFormProps) {
                       </Text>
                     )}
                   </Section>
-                </Card>
-              ) : (
-                <ScheduleEditor
-                  mode={mode}
-                  payload={payload}
-                  onChange={changeSchedule}
-                  error={
-                    scheduleProblem
-                      ? tScheduleEditor(`errors.${scheduleProblem}`)
-                      : null
-                  }
-                  allowAdvanced
-                  timeZone={task && !scheduleChanged ? task.timezone : timeZone}
-                />
-              )}
-              {(scheduleReadOnly ||
-                (task && scheduleChanged && task.timezone !== timeZone)) && (
-                <Text
-                  as="p"
-                  font="secondary-body"
-                  color="text-03"
-                  data-testid="schedule-time-zone"
-                >
-                  {task && !scheduleReadOnly
-                    ? t("fields.schedule.timeZoneChange", {
-                        timeZone,
-                        taskTimeZone: task.timezone,
-                      })
-                    : t("fields.schedule.timeZone", {
-                        timeZone: task?.timezone ?? timeZone,
-                      })}
-                </Text>
-              )}
-            </InputVertical>
+                ) : (
+                  <ScheduleEditor
+                    mode={mode}
+                    payload={payload}
+                    onChange={changeSchedule}
+                    error={
+                      scheduleProblem
+                        ? tScheduleEditor(`errors.${scheduleProblem}`)
+                        : null
+                    }
+                    allowAdvanced
+                    timeZone={
+                      task && !scheduleChanged ? task.timezone : timeZone
+                    }
+                  />
+                )}
+                {(scheduleReadOnly ||
+                  (task && scheduleChanged && task.timezone !== timeZone)) && (
+                  <Text
+                    as="p"
+                    font="secondary-body"
+                    color="text-03"
+                    data-testid="schedule-time-zone"
+                  >
+                    {task && !scheduleReadOnly
+                      ? t("fields.schedule.timeZoneChange", {
+                          timeZone,
+                          taskTimeZone: task.timezone,
+                        })
+                      : t("fields.schedule.timeZone", {
+                          timeZone: task?.timezone ?? timeZone,
+                        })}
+                  </Text>
+                )}
+              </InputVertical>
+            </DetailSection>
           </Section>
         </Section>
         <Divider paddingParallel={0} paddingPerpendicular={0} />
