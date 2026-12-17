@@ -18,11 +18,11 @@ Onyx checks the bucket for new and changed files on the connector's **Refresh Ev
 ## Requirements
 
 - The URL of the store's S3 API, for example `https://s3.example.com`. Onyx must be able to reach it over HTTP or HTTPS.
-- Path-style or virtual-hosted-style bucket addressing. By default Onyx reads the bucket as a path of the endpoint (`https://s3.example.com/<bucket>`), so the store needs no DNS name for each bucket. With **Virtual-Hosted Style** on, Onyx reads the bucket as a subdomain (`https://<bucket>.s3.example.com`).
+- Path-style or virtual-hosted-style bucket addressing. By default Onyx reads the bucket as a path of the endpoint (`https://s3.example.com/<bucket>`), so the store needs no DNS name for each bucket. With **Virtual-Hosted Style** on, Onyx reads the bucket as a subdomain (`https://<bucket>.s3.example.com`). A bucket name that cannot be part of a host name, such as one with a dot behind HTTPS, keeps the path form.
 - An access key and a secret key that can list the bucket and read its objects. Onyx signs requests with AWS Signature Version 4.
 - The `ListObjectsV2` and `GetObject` operations. If the store does not page `ListObjectsV2`, Onyx continues the listing with `ListObjects`. Onyx calls no other operation.
 
-Onyx has run this connector against Amazon S3, Cloudflare R2, Google Cloud Storage, MinIO, Ceph RADOS Gateway, SeaweedFS, Garage and RustFS.
+Onyx tests this connector against Amazon S3, Cloudflare R2, Google Cloud Storage and SeaweedFS.
 
 ## Let Onyx reach the store
 
@@ -38,7 +38,7 @@ At the default [SSRF protection level](/admins/advanced_configs/security_hardeni
 
     - **Endpoint URL**: the URL of the store's S3 API, such as `https://s3.example.com`. Do not add the bucket name.
     - **Region** (optional): the region Onyx signs requests with. Leave it empty unless the store expects a specific region. The default is `us-east-1`.
-    - **Virtual-Hosted Style** (optional): turn it on only if the store refuses path-style requests. Alibaba Cloud OSS and Huawei Cloud OBS accept only this style, and so do newer Tencent Cloud COS buckets.
+    - **Virtual-Hosted Style** (optional): turn it on only if the store refuses path-style requests. Alibaba Cloud OSS and Huawei Cloud OBS accept only this style, and so do Tencent Cloud COS buckets created after January 1, 2024.
   </Step>
   <Step title="Create an authentication account">
     Under **Authentication Account**, select a saved account, or select **New S3-Compatible Storage Account** and fill in the **S3 Access Key ID** and the **S3 Secret Access Key**. A **Display Name** is optional. Onyx saves the new account when it creates the connector.

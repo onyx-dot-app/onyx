@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
-import boto3
 import pytest
 import requests
 from botocore.exceptions import ClientError
@@ -22,7 +21,7 @@ from onyx.connectors.exceptions import (
     CredentialExpiredError,
     UnreachableValidationError,
 )
-from onyx.connectors.models import ConnectorMissingCredentialError, SlimDocument
+from onyx.connectors.models import ConnectorMissingCredentialError
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.utils.url import SSRFException
 
@@ -246,90 +245,169 @@ def test_refusal_when_the_connection_opens_is_a_validation_error() -> None:
         connector.validate_connector_settings()
 
 
-def _stubbed_client() -> tuple[Any, Stubber]:
-    client = boto3.client(
-        "s3",
-        endpoint_url=ENDPOINT,
-        aws_access_key_id="fake-key",
-        aws_secret_access_key="fake-secret",
-        region_name="us-east-1",
+def _real_client(
+    endpoint_url: str = ENDPOINT,
+    bucket_name: str = "docs",
+    bucket_type: BlobType = BlobType.S3_COMPATIBLE,
+    virtual_hosted_style: bool = False,
+) -> BlobStorageConnector:
+    """A connector with a real boto3 client, which builds URLs and sends
+    nothing until a request is made."""
+    connector = BlobStorageConnector(
+        bucket_type=bucket_type.value,
+        bucket_name=bucket_name,
+        endpoint_url=endpoint_url if bucket_type == BlobType.S3_COMPATIBLE else None,
+        virtual_hosted_style=virtual_hosted_style,
     )
-    return client, Stubber(client)
-
-
-def test_listing_continues_with_list_objects_when_a_page_has_no_token() -> None:
-    """A store without ListObjectsV2 paging truncates a page and gives no
-    token. boto3 would end the listing there as if the bucket held no more."""
-    connector = _make_connector()
-    connector.s3_client, stub = _stubbed_client()
-    stub.add_response(
-        "list_objects_v2",
-        {
-            "IsTruncated": True,
-            "Contents": [{"Key": "a.txt", "Size": 1}, {"Key": "b.txt", "Size": 1}],
-        },
-        {"Bucket": "docs", "Prefix": ""},
+    credentials = (
+        CREDENTIALS
+        if bucket_type == BlobType.S3_COMPATIBLE
+        else {"aws_access_key_id": "fake-key", "aws_secret_access_key": "fake-secret"}
     )
-    stub.add_response(
-        "list_objects",
-        {"IsTruncated": True, "Contents": [{"Key": "c.txt", "Size": 1}]},
-        {"Bucket": "docs", "Prefix": "", "Marker": "b.txt"},
-    )
-    stub.add_response(
-        "list_objects",
-        {"IsTruncated": False, "Contents": [{"Key": "d.txt", "Size": 1}]},
-        {"Bucket": "docs", "Prefix": "", "Marker": "c.txt"},
-    )
-
-    with stub:
-        listed = [
-            doc.id.rsplit(":", 1)[1]
-            for batch in connector.retrieve_all_slim_docs()
-            for doc in batch
-            if isinstance(doc, SlimDocument)
-        ]
-
-    assert listed == ["a.txt", "b.txt", "c.txt", "d.txt"]
-    stub.assert_no_pending_responses()
+    with (
+        _ssrf_level(SSRFProtectionLevel.VALIDATE_LLM),
+        patch("onyx.utils.url.socket.getaddrinfo", side_effect=socket.gaierror),
+        patch.object(BlobStorageConnector, "_detect_bucket_region"),
+    ):
+        connector.load_credentials(credentials)
+    return connector
 
 
-def test_listing_with_tokens_does_not_use_list_objects() -> None:
-    connector = _make_connector()
-    connector.s3_client, stub = _stubbed_client()
+def _listed_keys(connector: BlobStorageConnector) -> list[str]:
+    return [obj["Key"] for page in connector._iter_object_pages() for obj in page]
+
+
+def _object(key: str) -> dict[str, Any]:
+    return {"Key": key, "Size": 1}
+
+
+def _stubbed(connector: BlobStorageConnector) -> Stubber:
+    assert connector.s3_client is not None
+    return Stubber(connector.s3_client)
+
+
+LISTING: dict[str, Any] = {"Bucket": "docs", "Prefix": ""}
+TRUNCATED_WITHOUT_TOKEN: dict[str, Any] = {
+    "IsTruncated": True,
+    "Contents": [_object("a.txt"), _object("b.txt")],
+}
+
+
+def test_listing_follows_continuation_tokens() -> None:
+    connector = _real_client()
+    stub = _stubbed(connector)
     stub.add_response(
         "list_objects_v2",
         {
             "IsTruncated": True,
             "NextContinuationToken": "next",
-            "Contents": [{"Key": "a.txt", "Size": 1}],
+            "Contents": [_object("a.txt")],
         },
-        {"Bucket": "docs", "Prefix": ""},
+        LISTING,
     )
     stub.add_response(
         "list_objects_v2",
-        {"IsTruncated": False, "Contents": [{"Key": "b.txt", "Size": 1}]},
-        {"Bucket": "docs", "Prefix": "", "ContinuationToken": "next"},
+        {"IsTruncated": False, "Contents": [_object("b.txt")]},
+        {**LISTING, "ContinuationToken": "next"},
     )
 
     with stub:
-        pages = list(connector._iter_object_pages())
-
-    assert [obj["Key"] for page in pages for obj in page] == ["a.txt", "b.txt"]
+        assert _listed_keys(connector) == ["a.txt", "b.txt"]
     stub.assert_no_pending_responses()
 
 
-def test_truncated_page_with_no_object_and_no_token_fails_the_listing() -> None:
-    connector = _make_connector()
-    connector.s3_client, stub = _stubbed_client()
+def test_listing_continues_with_list_objects_when_a_page_has_no_token() -> None:
+    """A store without ListObjectsV2 paging truncates a page and gives no
+    token. boto3 would end the listing there as if the bucket held no more.
+    Each further page starts at the last listed key, not at the store's own
+    next marker."""
+    connector = _real_client()
+    stub = _stubbed(connector)
+    stub.add_response("list_objects_v2", TRUNCATED_WITHOUT_TOKEN, LISTING)
     stub.add_response(
-        "list_objects_v2", {"IsTruncated": True}, {"Bucket": "docs", "Prefix": ""}
+        "list_objects",
+        {"IsTruncated": True, "NextMarker": "zzz", "Contents": [_object("c.txt")]},
+        {**LISTING, "Marker": "b.txt"},
     )
+    stub.add_response(
+        "list_objects",
+        {"IsTruncated": False, "Contents": [_object("d.txt")]},
+        {**LISTING, "Marker": "c.txt"},
+    )
+
+    with stub:
+        assert _listed_keys(connector) == ["a.txt", "b.txt", "c.txt", "d.txt"]
+    stub.assert_no_pending_responses()
+
+
+@pytest.mark.parametrize(
+    "stuck_page",
+    [
+        {"IsTruncated": True},
+        {"IsTruncated": True, "Contents": [_object("b.txt")]},
+    ],
+)
+def test_listing_that_cannot_continue_fails(stuck_page: dict[str, Any]) -> None:
+    """A short listing would read as deleted objects in a prune."""
+    connector = _real_client()
+    stub = _stubbed(connector)
+    stub.add_response("list_objects_v2", TRUNCATED_WITHOUT_TOKEN, LISTING)
+    stub.add_response("list_objects", stuck_page, {**LISTING, "Marker": "b.txt"})
 
     with stub, pytest.raises(ConnectorValidationError, match="cut the object listing"):
         list(connector.retrieve_all_slim_docs())
 
 
-def test_virtual_hosted_style_addresses_the_bucket_as_a_subdomain() -> None:
+def test_truncated_first_page_with_no_object_and_no_token_fails() -> None:
+    connector = _real_client()
+    stub = _stubbed(connector)
+    stub.add_response("list_objects_v2", {"IsTruncated": True}, LISTING)
+
+    with stub, pytest.raises(ConnectorValidationError, match="cut the object listing"):
+        list(connector.retrieve_all_slim_docs())
+
+
+@pytest.mark.parametrize(
+    "endpoint_url, bucket_name, virtual_hosted_style, expected_link",
+    [
+        (
+            "https://Objects.example.edu:8443/",
+            "docs",
+            False,
+            "https://Objects.example.edu:8443/docs/reports/q1%20plan.pdf",
+        ),
+        (
+            "https://objects.example.edu/gateway",
+            "docs",
+            True,
+            "https://docs.objects.example.edu/gateway/reports/q1%20plan.pdf",
+        ),
+        # boto3 keeps the path form where a bucket subdomain cannot work.
+        (
+            "https://8.8.8.8:9000",
+            "docs",
+            True,
+            "https://8.8.8.8:9000/docs/reports/q1%20plan.pdf",
+        ),
+        (
+            ENDPOINT,
+            "dotted.bucket",
+            True,
+            f"{ENDPOINT}/dotted.bucket/reports/q1%20plan.pdf",
+        ),
+    ],
+)
+def test_link_is_the_object_url_that_boto3_requests(
+    endpoint_url: str, bucket_name: str, virtual_hosted_style: bool, expected_link: str
+) -> None:
+    connector = _real_client(
+        endpoint_url, bucket_name, BlobType.S3_COMPATIBLE, virtual_hosted_style
+    )
+
+    assert connector._get_blob_link("reports/q1 plan.pdf") == expected_link
+
+
+def test_virtual_hosted_style_reaches_boto3_and_keeps_the_ids() -> None:
     connector = BlobStorageConnector(
         bucket_type=BlobType.S3_COMPATIBLE.value,
         bucket_name="docs",
@@ -340,27 +418,11 @@ def test_virtual_hosted_style_addresses_the_bucket_as_a_subdomain() -> None:
     mock_client = _load_credentials(connector, CREDENTIALS)
 
     assert mock_client.call_args.kwargs["config"].s3 == {"addressing_style": "virtual"}
-    assert (
-        connector._get_blob_link("reports/q1 plan.pdf")
-        == "https://docs.8.8.8.8:9000/gateway/reports/q1%20plan.pdf"
-    )
     # The ids do not depend on the style, so a change of style keeps them.
     assert (
         connector._document_id("a.txt")
         == "BlobType.S3_COMPATIBLE:8.8.8.8:9000/gateway/docs:a.txt"
     )
-
-
-def test_bucket_name_that_cannot_be_a_host_label_keeps_the_path_link() -> None:
-    connector = BlobStorageConnector(
-        bucket_type=BlobType.S3_COMPATIBLE.value,
-        bucket_name="Dotted.Bucket",
-        endpoint_url=ENDPOINT,
-        virtual_hosted_style=True,
-    )
-    connector.s3_client = MagicMock()
-
-    assert connector._get_blob_link("a.txt") == f"{ENDPOINT}/Dotted.Bucket/a.txt"
 
 
 def test_other_bucket_types_refuse_virtual_hosted_style() -> None:
@@ -388,17 +450,12 @@ def test_connection_failure_reads_as_unreachable() -> None:
         connector.validate_connector_settings()
 
 
-def test_document_ids_and_links_carry_the_endpoint() -> None:
+def test_document_ids_carry_the_endpoint() -> None:
     connector = _make_connector(endpoint_url="https://Objects.example.edu:8443/")
-    connector.s3_client = MagicMock()
 
     assert (
         connector._document_id("reports/q1 plan.pdf")
         == "BlobType.S3_COMPATIBLE:objects.example.edu:8443/docs:reports/q1 plan.pdf"
-    )
-    assert (
-        connector._get_blob_link("reports/q1 plan.pdf")
-        == "https://Objects.example.edu:8443/docs/reports/q1%20plan.pdf"
     )
 
 

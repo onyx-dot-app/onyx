@@ -101,7 +101,7 @@ def _s3_compatible_twin(
     virtual_hosted_style: bool,
 ) -> BlobStorageConnector:
     """The S3-compatible connector for the bucket of ``dedicated``, on the same
-    endpoint and with the same keys."""
+    store and with the same keys."""
     assert dedicated.s3_client is not None
     endpoint_url: str = dedicated.s3_client.meta.endpoint_url
     if dedicated.bucket_type == BlobType.S3:
@@ -375,9 +375,9 @@ def test_s3_compatible_connector_matches_the_dedicated_connector(
         else f"{twin.endpoint_url}/{twin.bucket_name}/"
     )
     # A file can name its own link in its Onyx metadata. Both connectors keep it.
-    links_from_metadata = {doc.sections[0].link for doc in dedicated_documents}
+    dedicated_links = {doc.sections[0].link for doc in dedicated_documents}
     for doc in twin_documents:
         assert doc.id.startswith(id_prefix)
         link = doc.sections[0].link
         assert link is not None
-        assert link in links_from_metadata or link.startswith(link_prefix)
+        assert link in dedicated_links or link.startswith(link_prefix)

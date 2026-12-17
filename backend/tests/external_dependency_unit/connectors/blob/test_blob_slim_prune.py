@@ -1,7 +1,8 @@
 """Blob storage pruning lists object keys and downloads nothing.
 
 A prune deletes every indexed document whose ID the listing does not return.
-These tests run the real prune listing against the object store (MinIO) and
+These tests run the real prune listing against the object store (SeaweedFS in
+CI) and
 check that it returns the same IDs indexing produces, without one download.
 """
 
@@ -38,7 +39,7 @@ pytestmark = [
 SIZE_THRESHOLD = 1024
 PREFIX = "docs/"
 INDEXABLE_KEYS = ["docs/a.txt", "docs/sub/b.md", "docs/sub/deeper/c.txt"]
-# Stores differ most in how they encode keys in listings and request paths.
+# Stores differ in how they encode keys in listings and request paths.
 AWKWARD_OBJECTS = {
     "awkward/report with spaces.md": b"spaces",
     "awkward/plus+sign.txt": b"plus",
@@ -213,16 +214,18 @@ def test_s3_compatible_store_keeps_awkward_key_names(bucket: str) -> None:
         assert connector._download_object(key) == body
 
 
-def test_list_objects_fallback_continues_the_listing(bucket: str) -> None:
-    """A store without ListObjectsV2 paging is listed through ListObjects after
-    its first page. Against a real store that call must return what follows."""
+def test_list_objects_after_a_key_returns_the_rest(bucket: str) -> None:
+    """A store without ListObjectsV2 paging is listed through ListObjects from
+    the last listed key. Against a real store that must return what follows,
+    with awkward keys among the markers."""
     connector = _s3_compatible_connector(bucket, "")
 
-    keys = [obj["Key"] for objects in connector._iter_object_pages() for obj in objects]
-    assert len(keys) > 2
-    after_first = [
-        obj["Key"]
-        for objects in connector._iter_object_pages_after(keys[0])
-        for obj in objects
-    ]
-    assert after_first == keys[1:]
+    listed = [obj for objects in connector._iter_object_pages() for obj in objects]
+    assert len(listed) > len(AWKWARD_OBJECTS)
+    for position in range(len(AWKWARD_OBJECTS)):
+        rest = [
+            obj["Key"]
+            for objects in connector._iter_object_pages_after(listed[: position + 1])
+            for obj in objects
+        ]
+        assert rest == [obj["Key"] for obj in listed[position + 1 :]]

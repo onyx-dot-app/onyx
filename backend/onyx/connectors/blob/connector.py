@@ -1,6 +1,6 @@
 import os
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime, timezone
 from numbers import Integral
 from typing import TYPE_CHECKING, Any, Optional
@@ -14,7 +14,6 @@ from botocore.compat import HTTPHeaders
 from botocore.credentials import RefreshableCredentials
 from botocore.exceptions import ClientError, NoCredentialsError, PartialCredentialsError
 from botocore.session import get_session
-from botocore.utils import check_dns_name
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -103,6 +102,11 @@ def _endpoint_refusal(
     )
 
 
+def _file_objects(objects: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """``objects`` without the empty keys that stand for folders."""
+    return [obj for obj in objects if not obj["Key"].endswith("/")]
+
+
 def _send_through_ssrf_guard(client: "S3Client") -> None:
     """boto3 resolves the host again when it connects and checks nothing, so a
     name could pass the URL check and then lead to a private address. The
@@ -187,9 +191,9 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             region_name.strip() if region_name and region_name.strip() else None
         )
         self.endpoint_url: str | None = normalize_endpoint_url(endpoint_url)
+        self.virtual_hosted_style: bool = virtual_hosted_style
         # Two stores can hold the same bucket name, so ids under a custom
         # endpoint carry its host, port and path.
-        self.virtual_hosted_style: bool = virtual_hosted_style
         self._bucket_scope: str = self.bucket_name
         if self.endpoint_url:
             endpoint = urlparse(self.endpoint_url)
@@ -498,8 +502,13 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             return f"https://objectstorage.{region}.oraclecloud.com/n/{namespace}/b/{self.bucket_name}/o/{encoded_key}"
 
         elif self.bucket_type == BlobType.S3_COMPATIBLE:
-            # The store has no console Onyx knows, so the link is the object URL.
-            return f"{self._bucket_url()}/{encoded_key}"
+            # The store has no console Onyx knows, so the link is the object
+            # URL. boto3 picks the path or the subdomain form by its own rules,
+            # so the URL comes from boto3, less the signature.
+            signed_url: str = self.s3_client.generate_presigned_url(
+                "get_object", Params={"Bucket": self.bucket_name, "Key": key}
+            )
+            return signed_url.split("?", 1)[0]
 
         else:
             # This should never happen!
@@ -550,15 +559,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
 
         return None
 
-    def _bucket_url(self) -> str:
-        # boto3 also keeps the path form for a name that cannot be a host label.
-        if not self.virtual_hosted_style or not check_dns_name(self.bucket_name):
-            return f"{self.endpoint_url}/{self.bucket_name}"
-        endpoint = urlparse(self.endpoint_url or "")
-        return (
-            f"{endpoint.scheme}://{self.bucket_name}.{endpoint.netloc}{endpoint.path}"
-        )
-
     def _document_id(self, key: str) -> str:
         return f"{self.bucket_type}:{self._bucket_scope}:{key}"
 
@@ -570,32 +570,37 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
         paginator = self.s3_client.get_paginator("list_objects_v2")
         for page in paginator.paginate(Bucket=self.bucket_name, Prefix=self.prefix):
             objects = page.get("Contents", [])
-            yield [obj for obj in objects if not obj["Key"].endswith("/")]
-            if not page.get("IsTruncated") or page.get("NextContinuationToken"):
-                continue
-            # A store without ListObjectsV2 paging sends a truncated page with
-            # no token, and boto3 would end the listing as if nothing followed.
-            # The rest would go unindexed, and a prune would read it as deleted.
-            if not objects:
-                raise ConnectorValidationError(
-                    "The store cut the object listing short and gave no way to "
-                    "continue it."
-                )
-            yield from self._iter_object_pages_after(objects[-1]["Key"])
+            yield _file_objects(objects)
+            if page.get("IsTruncated") and not page.get("NextContinuationToken"):
+                # A store without ListObjectsV2 paging sends a truncated page
+                # with no token, and boto3 then ends the listing with no error.
+                yield from self._iter_object_pages_after(objects)
+                return
 
-    def _iter_object_pages_after(self, key: str) -> Iterator[list[Mapping[str, Any]]]:
-        """The listing after ``key`` through ListObjects, which every store
-        has and which pages by the last key instead of by a token."""
+    def _iter_object_pages_after(
+        self, listed: Sequence[Mapping[str, Any]]
+    ) -> Iterator[list[Mapping[str, Any]]]:
+        """The listing after ``listed`` through ListObjects, each page from the
+        last key of the page before. The store's own next marker is not used:
+        boto3 decodes the one SeaweedFS sends for a key with "+" to another key."""
         if self.s3_client is None:
             raise ConnectorMissingCredentialError("Blob storage")
 
-        paginator = self.s3_client.get_paginator("list_objects")
-        for page in paginator.paginate(
-            Bucket=self.bucket_name, Prefix=self.prefix, Marker=key
-        ):
-            yield [
-                obj for obj in page.get("Contents", []) if not obj["Key"].endswith("/")
-            ]
+        while listed:
+            marker: str = listed[-1]["Key"]
+            page = self.s3_client.list_objects(
+                Bucket=self.bucket_name, Prefix=self.prefix, Marker=marker
+            )
+            listed = page.get("Contents", [])
+            yield _file_objects(listed)
+            if not page.get("IsTruncated"):
+                return
+            if listed and listed[-1]["Key"] == marker:
+                break
+        # A short listing would read as deleted objects in a prune.
+        raise ConnectorValidationError(
+            "The store cut the object listing short and gave no key to continue from."
+        )
 
     def _is_indexable_object(self, obj: Mapping[str, Any]) -> bool:
         """The skips that need only listing metadata, shared by indexing and
