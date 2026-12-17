@@ -6,7 +6,7 @@ here: filter types combine with AND, `or_tags` match any tag, and
 `added_user_ids` join whatever the filters say (checked live against
 Zendesk's own per-user evaluation).
 
-Tickets: admins, agents by their role's ticket access, and, with
+Tickets: admins, the agents of each brand by their role's ticket access, and, with
 grant_end_users, the end users of organizations that share their tickets.
 """
 
@@ -20,6 +20,7 @@ from ee.onyx.external_permissions.zendesk.access import (
     admins_group_id,
     all_tickets_group_id,
     all_users_group_id,
+    brand_key,
     guide_managers_group_id,
     org_agents_group_id,
     org_end_users_group_id,
@@ -29,9 +30,11 @@ from ee.onyx.external_permissions.zendesk.access import (
 )
 from ee.onyx.external_permissions.zendesk.connector import zendesk_connector
 from onyx.configs.app_configs import PERMISSION_SYNC_TIMEOUT
+from onyx.connectors.zendesk.access import read_brand_members
 from onyx.connectors.zendesk.config import ZendeskContentType
 from onyx.connectors.zendesk.connector import ZendeskConnector
 from onyx.connectors.zendesk.models import (
+    ZendeskBrandMembers,
     ZendeskCustomRole,
     ZendeskMembership,
     ZendeskOrganization,
@@ -305,20 +308,6 @@ def _ticket_groups(
         id=admins_group_id(account),
         user_emails=_emails(u for u in staff if u.role == ZendeskRole.ADMIN),
     )
-    yield ExternalUserGroup(
-        id=all_tickets_group_id(account),
-        user_emails=_emails(
-            u for u in staff if access[u.id] == ZendeskTicketAccess.ALL
-        ),
-    )
-    yield ExternalUserGroup(
-        id=public_groups_group_id(account),
-        user_emails=_emails(
-            u
-            for u in staff
-            if access[u.id] == ZendeskTicketAccess.GROUPS_AND_PUBLIC_GROUPS
-        ),
-    )
 
     by_group: dict[int, list[ZendeskUser]] = defaultdict(list)
     by_organization: dict[int, list[ZendeskUser]] = defaultdict(list)
@@ -339,15 +328,32 @@ def _ticket_groups(
             ).get(user.id, set()):
                 by_organization[organization_id].append(user)
 
-    for group_id, members in by_group.items():
-        yield ExternalUserGroup(
-            id=ticket_group_group_id(account, group_id), user_emails=_emails(members)
-        )
-    for organization_id, members in by_organization.items():
-        yield ExternalUserGroup(
-            id=org_agents_group_id(account, organization_id),
-            user_emails=_emails(members),
-        )
+    all_tickets: list[ZendeskUser] = [
+        u for u in staff if access[u.id] == ZendeskTicketAccess.ALL
+    ]
+    public_groups: list[ZendeskUser] = [
+        u for u in staff if access[u.id] == ZendeskTicketAccess.GROUPS_AND_PUBLIC_GROUPS
+    ]
+    brand_members: ZendeskBrandMembers = read_brand_members(
+        ops, on_page=lambda: deadline.check("brand memberships")
+    )
+    for brand_id in brand_members.by_brand:
+        brand: str = brand_key(account, brand_id)
+        agents_by_group_id: dict[str, list[ZendeskUser]] = {
+            all_tickets_group_id(brand): all_tickets,
+            public_groups_group_id(brand): public_groups,
+            **{ticket_group_group_id(brand, g): users for g, users in by_group.items()},
+            **{
+                org_agents_group_id(brand, o): users
+                for o, users in by_organization.items()
+            },
+        }
+        for external_group_id, agents in agents_by_group_id.items():
+            emails: list[str] = _emails(
+                u for u in agents if brand_members.includes(brand_id, u.id)
+            )
+            if emails:
+                yield ExternalUserGroup(id=external_group_id, user_emails=emails)
 
 
 def _shared_organization_groups(

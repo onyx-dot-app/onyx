@@ -9,9 +9,18 @@ Tickets: admins and agents whose role reads all tickets read every ticket,
 private groups too. Agents restricted to their groups read the tickets of those
 groups (and of every public group, for that role variant). Agents restricted to
 their organization read its tickets. The assignee, followers, CCs and requester
-read the ticket whatever their role. End users read a ticket (as requester, CC,
-or member of an organization that shares tickets) only when it has no internal
-note, since the indexed text carries every comment.
+read the ticket whatever their role.
+
+Agents read only the tickets of their brands, whatever their role, and also when
+they are the assignee or the requester. Only CCs and followers read a ticket
+outside their brands. So each agent group is scoped to one brand: the ACL is a
+union and cannot express "in this group and in this brand". Admins belong to
+every brand. Brands limit neither end users nor articles. (Checked live, except
+for agents restricted to their organization.)
+
+End users read a ticket (as requester, CC, or member of an organization that
+shares tickets) only when it has no internal note, since the indexed text
+carries every comment.
 
 Users are granted by email, so a ticket's ACL needs no group per user.
 """
@@ -20,10 +29,12 @@ from collections.abc import Mapping
 from typing import Any
 
 from onyx.access.models import ExternalAccess
-from onyx.connectors.zendesk.access import ticket_user_ids
+from onyx.connectors.zendesk.access import ticket_user_ids, ticket_watcher_ids
 from onyx.connectors.zendesk.models import (
+    ZendeskBrandMembers,
     ZendeskGroup,
     ZendeskOrganization,
+    ZendeskRole,
     ZendeskUser,
 )
 
@@ -50,23 +61,28 @@ def admins_group_id(account: str) -> str:
     return f"{account}:admins"
 
 
-def all_tickets_group_id(account: str) -> str:
-    return f"{account}:all_tickets"
+def brand_key(account: str, brand_id: int) -> str:
+    """Scopes the groups of agents to the members of one brand."""
+    return f"{account}:brand:{brand_id}"
 
 
-def public_groups_group_id(account: str) -> str:
+def all_tickets_group_id(brand: str) -> str:
+    return f"{brand}:all_tickets"
+
+
+def public_groups_group_id(brand: str) -> str:
     """Agents whose role reads their groups' tickets and every public group's."""
-    return f"{account}:public_groups"
+    return f"{brand}:public_groups"
 
 
-def ticket_group_group_id(account: str, group_id: int) -> str:
+def ticket_group_group_id(brand: str, group_id: int) -> str:
     """Agents whose role reads their groups' tickets, in this group."""
-    return f"{account}:group:{group_id}"
+    return f"{brand}:group:{group_id}"
 
 
-def org_agents_group_id(account: str, organization_id: int) -> str:
+def org_agents_group_id(brand: str, organization_id: int) -> str:
     """Agents whose role reads their organization's tickets, in this one."""
-    return f"{account}:org_agents:{organization_id}"
+    return f"{brand}:org_agents:{organization_id}"
 
 
 def org_end_users_group_id(account: str, organization_id: int) -> str:
@@ -105,26 +121,30 @@ def ticket_access(
     users: Mapping[int, ZendeskUser],
     groups: Mapping[int, ZendeskGroup],
     organizations: Mapping[int, ZendeskOrganization],
+    brand_members: ZendeskBrandMembers,
     internal_note: bool,
 ) -> ExternalAccess:
     """`internal_note` may be True without reading the comments when
     `grants_end_users` is False, since end users are then not granted anyway.
     A user, group or organization missing from the mappings grants nothing."""
     account: str = account_key(subdomain)
-    group_ids: set[str] = {admins_group_id(account), all_tickets_group_id(account)}
-
-    group_id: int | None = ticket.get("group_id")
-    if group_id:
-        group_ids.add(ticket_group_group_id(account, group_id))
-        group = groups.get(group_id)
-        if group is not None and group.is_public:
-            group_ids.add(public_groups_group_id(account))
-    else:
-        group_ids.add(public_groups_group_id(account))
-
+    group_ids: set[str] = {admins_group_id(account)}
+    brand_id: int | None = ticket.get("brand_id")
     organization_id: int | None = ticket.get("organization_id")
+
+    if brand_id is not None:
+        brand: str = brand_key(account, brand_id)
+        group_ids.add(all_tickets_group_id(brand))
+        group_id: int | None = ticket.get("group_id")
+        if group_id:
+            group_ids.add(ticket_group_group_id(brand, group_id))
+        group = groups.get(group_id) if group_id else None
+        if not group_id or (group is not None and group.is_public):
+            group_ids.add(public_groups_group_id(brand))
+        if organization_id:
+            group_ids.add(org_agents_group_id(brand, organization_id))
+
     if organization_id:
-        group_ids.add(org_agents_group_id(account, organization_id))
         organization = organizations.get(organization_id)
         if (
             not internal_note
@@ -134,11 +154,18 @@ def ticket_access(
             group_ids.add(org_end_users_group_id(account, organization_id))
 
     emails: set[str] = set()
+    watcher_ids: set[int] = ticket_watcher_ids(ticket)
     for user_id in ticket_user_ids(ticket):
         user = users.get(user_id)
         if user is None or user.grantable_email is None:
             continue
         if internal_note and not user.is_staff:
+            continue
+        if (
+            user.role == ZendeskRole.AGENT
+            and user_id not in watcher_ids
+            and not brand_members.includes(brand_id, user_id)
+        ):
             continue
         emails.add(user.grantable_email)
 
