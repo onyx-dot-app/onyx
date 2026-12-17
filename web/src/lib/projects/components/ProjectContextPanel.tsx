@@ -123,7 +123,9 @@ export default function ProjectContextPanel({
 
   const currentProject = projects.find((p) => p.id === currentProjectId);
   const projectName =
-    currentProject?.name || t("projects.contextPanel.loadingProject.label");
+    currentProject?.name ||
+    currentProjectDetails?.project?.name ||
+    t("projects.contextPanel.loadingProject.label");
 
   if (!currentProjectId) return null; // no selection yet
 
@@ -143,10 +145,14 @@ export default function ProjectContextPanel({
           recentFiles={[...allCurrentProjectFiles]}
           onView={handleOnView}
           handleUploadChange={handleUploadChange}
-          onDelete={async (file: ProjectFile) => {
-            if (!currentProjectId) return;
-            await unlinkFileFromProject(currentProjectId, file.id);
-          }}
+          onDelete={
+            example
+              ? undefined
+              : async (file: ProjectFile) => {
+                  if (!currentProjectId) return;
+                  await unlinkFileFromProject(currentProjectId, file.id);
+                }
+          }
         />
       </projectFilesModal.Provider>
 
@@ -258,10 +264,17 @@ export default function ProjectContextPanel({
                   <FileCard
                     key={f.id}
                     file={f}
-                    removeFile={async (fileId: string) => {
-                      if (!currentProjectId) return;
-                      await unlinkFileFromProject(currentProjectId, fileId);
-                    }}
+                    removeFile={
+                      example
+                        ? undefined
+                        : async (fileId: string) => {
+                            if (!currentProjectId) return;
+                            await unlinkFileFromProject(
+                              currentProjectId,
+                              fileId
+                            );
+                          }
+                    }
                     onFileClick={handleOnView}
                     compactImages={shouldCompactImages}
                   />

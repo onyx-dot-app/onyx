@@ -2,6 +2,7 @@
 
 import {
   useState,
+  useMemo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -133,7 +134,16 @@ export default function MultiModelResponseView({
     mountedRef.current = true;
   }, []);
   const parentNodeId = parentMessage?.nodeId;
-  const [hiddenPanels, setHiddenPanels] = useState<Set<number>>(new Set());
+  const [hiddenChoices, setHiddenPanels] = useState<Set<number>>(new Set());
+  const replayIndex =
+    replay && responses.find((r) => r.nodeId === replay.nodeId)?.modelIndex;
+  const hiddenPanels = useMemo(() => {
+    if (replayIndex === undefined || !hiddenChoices.has(replayIndex))
+      return hiddenChoices;
+    const visibleDuringReplay = new Set(hiddenChoices);
+    visibleDuringReplay.delete(replayIndex);
+    return visibleDuringReplay;
+  }, [hiddenChoices, replayIndex]);
   const [selectionEntered, setSelectionEntered] = useState(
     () => preferredIndex !== null
   );
@@ -450,12 +460,12 @@ export default function MultiModelResponseView({
   );
 
   useEffect(() => {
-    if (isGenerating) {
+    if (isGenerating && replayIndex === undefined) {
       setPreferredIndex(null);
       setHasEnteredSelection(false);
       setSelectionExiting(false);
     }
-  }, [isGenerating]);
+  }, [isGenerating, replayIndex]);
 
   const preferredIdx = responses.findIndex(
     (r) => r.modelIndex === preferredIndex

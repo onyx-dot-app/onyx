@@ -29,6 +29,7 @@ import {
   type DropdownMenuItem,
   type DropdownView,
 } from "@opal/components";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import type { Project } from "@/lib/projects/types";
 import {
   removeChatSessionFromProject,
@@ -157,6 +158,7 @@ const ChatButton = memo(
       currentProjectId,
       createProject,
     } = useProjectsContext();
+    const example = isFixtureId(chatSession.id);
     const pinChatAgent = usePinChatAgent();
     const { exportMenuItem } = useChatExportMenu(chatSession);
     const markUnseen = useUnseenRuns((state) => state.markUnseen);
@@ -670,7 +672,7 @@ const ChatButton = memo(
         <Hoverable.Root
           group="ChatButton"
           data-testid="ChatButton"
-          onContextMenu={handleContextMenu}
+          onContextMenu={example ? undefined : handleContextMenu}
           onDoubleClick={handleDoubleClick}
           onPointerEnter={() => {
             if (active || renaming) return;
@@ -695,7 +697,9 @@ const ChatButton = memo(
             interaction={renaming || dragPreview ? "hover" : undefined}
             loading={runStatus === "working" || regeneratingTitle}
             // While renaming, no menu: the title keeps its room on hover.
-            rightChildren={renaming ? undefined : (jumpHint ?? rightMenu)}
+            rightChildren={
+              renaming || example ? undefined : (jumpHint ?? rightMenu)
+            }
             rightChildrenAtRest={
               (jumpHint && jumpShortcut?.width) ||
               (!renaming &&

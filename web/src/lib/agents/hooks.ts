@@ -197,6 +197,7 @@ export function usePinnedAgents() {
   // is the saved pins.
   const writePins = useCallback(
     async (list: MinimalAgent[]) => {
+      if (list.some((agent) => isFixtureId(agent.id))) return;
       setLocalPinnedAgents(list);
       pendingWritesRef.current += 1;
       const writer = savedPinsForRef.current;
@@ -321,7 +322,8 @@ export function usePinChatAgent() {
  * can disagree on step 3. Steps 1 and 2 answer in every ordinary case.
  */
 export function useActiveAgent(): MinimalAgent | undefined {
-  const { agents } = useAgents({ includeExamples: true });
+  const { agents } = useAgents();
+  const examples = useSeeds().agents;
   const { pinnedAgents } = usePinnedAgents();
   const settings = useSettings();
   const searchParams = useSearchParams();
@@ -340,7 +342,9 @@ export function useActiveAgent(): MinimalAgent | undefined {
 
     const namedId =
       sessionAgentId ?? (urlAgentIdRaw ? parseInt(urlAgentIdRaw) : undefined);
-    const named = eligible.find((agent) => agent.id === namedId);
+    const named =
+      eligible.find((agent) => agent.id === namedId) ??
+      examples?.find((agent) => agent.id === namedId);
     if (named) return named;
 
     const assistant = eligible.find((agent) => agent.id === DEFAULT_AGENT_ID);
@@ -350,7 +354,14 @@ export function useActiveAgent(): MinimalAgent | undefined {
       eligible.some((agent) => agent.id === pinnedAgent.id)
     );
     return pinned ?? eligible[0];
-  }, [agents, assistantDisabled, pinnedAgents, sessionAgentId, urlAgentIdRaw]);
+  }, [
+    agents,
+    examples,
+    assistantDisabled,
+    pinnedAgents,
+    sessionAgentId,
+    urlAgentIdRaw,
+  ]);
 }
 
 export function useAgentLabels() {
