@@ -3,7 +3,6 @@
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { PageLoader } from "@opal/loaders";
 import { ErrorCallout } from "@/components/ErrorCallout";
 import { SettingsLayouts, toast, Section } from "@opal/layouts";
 import { Button, Card, Text } from "@opal/components";
@@ -24,7 +23,7 @@ const route = ADMIN_ROUTES.DISCORD_BOTS;
 
 function DiscordBotContent() {
   const t = useTranslations("admin.discordBot");
-  const { data: guilds, isLoading, error, refreshGuilds } = useDiscordGuilds();
+  const { data: guilds, error, refreshGuilds } = useDiscordGuilds();
   const { data: botConfig, isManaged } = useDiscordBotConfig();
   const [registrationKey, setRegistrationKey] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -49,10 +48,6 @@ function DiscordBotContent() {
       setIsCreating(false);
     }
   };
-
-  if (isLoading) {
-    return <PageLoader />;
-  }
 
   if (error || !guilds) {
     return (
@@ -129,9 +124,10 @@ export default function Page() {
   const t = useTranslations("admin.discordBot");
   const { appName } = useSettings();
   const adminRouteTitle = useAdminRouteTitle();
+  const { isLoading } = useDiscordGuilds();
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={isLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
