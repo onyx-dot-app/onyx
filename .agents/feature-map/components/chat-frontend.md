@@ -97,9 +97,11 @@
   in a field, Space on a button, and keys while a dialog, menu or listbox is
   open stay where they are (`web/src/lib/chat/typeToFocus.ts`). The handlers
   are React props on the page's root element in `views/AppPage.tsx`, which
-  takes focus (`tabIndex={-1}`) on a click in empty space. So only keys with
-  focus inside the page count: not keys on the sidebar, or on `body` before
-  the first click.
+  takes focus (`tabIndex={-1}`) on a click in empty space. Keys and pastes
+  with focus outside the page (a sidebar tab after a click on it, or `body`)
+  follow the same rules through a document listener
+  (`useTypeToFocusOutsidePage`), which is on only while the page is shown.
+  With no chat input on the page, the keys stay where they are.
 - **The composer keeps a draft for each chat** and one for the new chat
   (`sections/input/AppInputBar.tsx`, `useDraft` with `storage: "local"`). The
   draft holds the text, its `/` picks and the uploaded files, and survives

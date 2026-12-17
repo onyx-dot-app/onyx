@@ -7,6 +7,7 @@ import {
   usePathname,
   useSearchParams,
   ShownOnly,
+  useKeptPageShown,
 } from "@opal/navigation";
 import { DevChatTools } from "@/sections/dev/DevChatTools";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
@@ -136,7 +137,9 @@ const SearchUI = paidTierGated(EESearchUI);
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslations } from "next-intl";
 import {
+  TYPE_TO_FOCUS_PAGE_PROPS,
   typeToFocusHandlers,
+  useTypeToFocusOutsidePage,
   type TypeToFocusHandlers,
 } from "@/lib/chat/typeToFocus";
 import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
@@ -309,6 +312,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     onKeyDown: (event) => typeToFocusHandlers(chatInputBarRef).onKeyDown(event),
     onPaste: (event) => typeToFocusHandlers(chatInputBarRef).onPaste(event),
   };
+  // Not while another window shows over this page, which is kept hidden.
+  useTypeToFocusOutsidePage(chatInputBarRef, useKeptPageShown());
 
   // An unresolved agent reads as plain chat, so a named-agent layout never
   // flashes for an agent that is not there yet.
@@ -970,6 +975,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
               className="h-full w-full flex flex-col items-center outline-hidden relative"
               {...getRootProps({ tabIndex: -1 })}
               {...(example ? {} : typeToFocus)}
+              {...TYPE_TO_FOCUS_PAGE_PROPS}
             >
               <ChatShell
                 // This page is kept, hidden, while a shared chat shows: it
