@@ -27,7 +27,7 @@ from onyx.chat.citation_utils import (
 )
 from onyx.chat.connections import ChatConnections
 from onyx.chat.context_snapshot import step_context
-from onyx.chat.errors import build_empty_llm_response_error
+from onyx.chat.errors import EMPTY_LLM_RESPONSE_CODE, build_empty_llm_response_error
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
@@ -254,6 +254,7 @@ class ChatFeature(AgentFeature):
         definition: AgentDefinition | None = None,
         chat_session_id: UUID | None = None,
         connections: ChatConnections | None = None,
+        has_unread_agent_result: Callable[[], bool] | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -384,6 +385,9 @@ class ChatFeature(AgentFeature):
         self._stop_hook_active = False
         # The reason a Stop hook gave, for the next step's input.
         self._stop_hook_reason: str | None = None
+        # Whether an agent that the root's response started has a result that
+        # no step has read. While one does, a reply with no text is a wait.
+        self._has_unread_agent_result = has_unread_agent_result
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -448,7 +452,7 @@ class ChatFeature(AgentFeature):
                 # Subagents wait for their children before they finish.
                 *(
                     []
-                    if is_subagent or agent_shape.wait_name is None
+                    if is_subagent
                     else [
                         WaitAgentTool(
                             agent_shape,
@@ -1038,7 +1042,7 @@ class ChatFeature(AgentFeature):
         if tool_files and self.sandbox_turn is not None:
             self.sandbox_turn.tool_files.offer(tool_files)
         if not result.message.tool_calls and not result.message.text:
-            raise build_empty_llm_response_error(
+            error = build_empty_llm_response_error(
                 llm=self.llm,
                 message=result.message,
                 tool_choice=(
@@ -1047,6 +1051,15 @@ class ChatFeature(AgentFeature):
                     else result.options.tool_choice
                 ),
             )
+            # With no reason from the provider, an empty reply waits for the
+            # response's agents: an unread result starts the next response.
+            if (
+                error.error_code != EMPTY_LLM_RESPONSE_CODE
+                or self._has_unread_agent_result is None
+                or not self._has_unread_agent_result()
+            ):
+                raise error
+            return self._stop_hooks_continue()
         if result.message.tool_calls:
             return True
         return self._stop_hooks_continue()
@@ -1106,6 +1119,7 @@ def build_chat_agent(
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
     connections: ChatConnections | None = None,
+    has_unread_agent_result: Callable[[], bool] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
     `definition`: as `ChatFeature` takes it.
@@ -1172,6 +1186,7 @@ def build_chat_agent(
         # A subagent's answer goes to its parent, not to a client.
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
         connections=connections,
+        has_unread_agent_result=has_unread_agent_result,
     )
     agent = feature.agent(
         state,

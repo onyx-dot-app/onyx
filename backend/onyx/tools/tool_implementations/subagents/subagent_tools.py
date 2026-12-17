@@ -286,8 +286,8 @@ class InterruptAgentTool(_SubagentTool):
 
 
 class WaitAgentTool(_SubagentTool):
-    """Ends the root's response until its agents finish, in the shapes that
-    have it (AgentShape.wait_name)."""
+    """Ends the root's response until its agents finish, under the shape's
+    name (AgentShape.wait_name)."""
 
     rank = ToolRank.WAIT_AGENT
     display_name = "Wait for agents"
@@ -300,8 +300,6 @@ class WaitAgentTool(_SubagentTool):
     def __init__(
         self, shape: AgentShape, *, open_cell_wait_name: Callable[[], str | None]
     ) -> None:
-        if shape.wait_name is None:
-            raise ValueError("The agent shape has no wait tool.")
         self._name = shape.wait_name
         self.open_cell_wait_name = open_cell_wait_name
 

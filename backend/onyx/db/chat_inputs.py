@@ -663,6 +663,25 @@ def agent_result_states(
     ]
 
 
+def has_unread_agent_result(
+    session: Session, chat_session_id: UUID, root_response_id: int
+) -> bool:
+    """Whether an agent that the root response started has a result for the
+    root that no step has read: its run still runs, or ended after the last
+    read. An interrupted run withdraws its result."""
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    ChatInput.recipient_session_id == chat_session_id,
+                    ChatInput.source == InputSource.AGENT_RESULT,
+                    ChatInput.root_response_id == root_response_id,
+                )
+            )
+        )
+    )
+
+
 def agent_waits(
     session: Session, chat_session_id: UUID, branch: ChatBranch
 ) -> list[AgentWait]:

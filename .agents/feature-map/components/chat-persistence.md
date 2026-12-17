@@ -261,9 +261,10 @@ finished results wake a recipient only while its queue is not paused and its
 latest run did not fail; an agent's queue pauses when its latest run was
 stopped (`db/chat_inputs.py:wakes_for_results`).
 
-The root's `wait_agent` call ends its turn when it is the step's only call and a named
-agent, or any agent, still runs. A shape without a wait tool (`AgentShape.wait_name` is
-None, the Claude shape) holds no results: each finished result wakes the idle root at once.
+The root's wait call (`AgentShape.wait_name`: `wait_agent`, or `wait_agents` in the Claude
+shape) ends its turn when it is the step's only call and a named agent, or any agent, still
+runs. A root that ends its turn without one holds no results: each finished result wakes the
+idle root at once.
 An agent reads each result as an `<agent_notification>` user message whose JSON holds the
 agent's path, status, answer, error when it failed, and `still_running`: the paths of the
 agents that it started and that still run (`chat/run_store.py:agent_result_message`, from the

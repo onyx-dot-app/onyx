@@ -71,10 +71,13 @@ from onyx.configs.chat_configs import (
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
 from onyx.db.chat_checkpoint import chat_has_checkpoint, resumable_parked_runs
-from onyx.db.chat_inputs import pause_chat_queue__no_commit
+from onyx.db.chat_inputs import has_unread_agent_result, pause_chat_queue__no_commit
 from onyx.db.chat_response import read_suspended_response_replay
 from onyx.db.chat_subagents import load_chat_branch
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    get_session_with_tenant,
+)
 from onyx.db.enums import record_mode_persists_content
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1099,6 +1102,9 @@ def bind_run_store(
                 chat_session_id=setup.chat_session_id,
                 response_id=response_id,
             ),
+            has_unread_agent_result=partial(
+                _has_unread_agent_result, tenant_id, setup.chat_session_id
+            ),
             schedule_tools=_schedule_tools(setup, user),
             chat_skills=setup.chat_skills,
             attach_tool_hooks=attach_tool_hooks,
@@ -1466,6 +1472,13 @@ def _schedule_tools(
     )
 
 
+def _has_unread_agent_result(
+    tenant_id: str, chat_session_id: UUID, response_id: int
+) -> bool:
+    with get_session_with_tenant(tenant_id=tenant_id) as session:
+        return has_unread_agent_result(session, chat_session_id, response_id)
+
+
 def create_chat_agent(
     setup: ChatTurnSetup,
     user: User,
@@ -1517,5 +1530,11 @@ def create_chat_agent(
         attach_tool_hooks=attach_tool_hooks,
         connections=_chat_connections(
             setup, user, setup.responses[response_index].message_id
+        ),
+        has_unread_agent_result=partial(
+            _has_unread_agent_result,
+            get_current_tenant_id(),
+            setup.chat_session_id,
+            setup.responses[response_index].message_id,
         ),
     )
