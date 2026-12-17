@@ -318,7 +318,7 @@ function IntegrationList({
   }
   return (
     <>
-      <Card padding={1} rounding={4} border="solid" color="background-tint-01">
+      <Card padding={1} rounding={4} border="solid">
         {integrations.map((integration) => {
           const link = linkFor(integration.id);
           return (
