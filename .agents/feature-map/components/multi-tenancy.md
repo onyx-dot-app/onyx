@@ -150,7 +150,9 @@ tenant is built inside the request, and the build is logged when it passes 120 s
 **Email layout.** `onyx/server/features/email_layout/` builds the HTML and
 plain text of an email from blocks
 (`onyx/server/features/email_layout/blocks.py`: paragraphs, notes, buttons,
-links and a stack of chips). The look is Jinja templates in
+links, a stack of chips and a table of facts). The account emails in
+`onyx/auth/email_utils.py` (invite, password reset, verification, magic link)
+and the sales lead and licence emails use it too. The look is Jinja templates in
 `onyx/server/features/email_layout/templates/`: one stylesheet in
 `base.html.j2` that
 `onyx/server/features/email_layout/layout.py:render_email` copies into each

@@ -1,4 +1,5 @@
-"""A lifecycle email is sent rendered, with the branding's images."""
+"""A lifecycle email is sent rendered, with the Onyx wordmark when no
+workspace can be read."""
 
 from unittest.mock import patch
 
@@ -17,16 +18,16 @@ EMAIL = EmailDefinition(
 )
 
 
-def test_sends_the_rendered_email_with_the_branding() -> None:
+def test_sends_the_rendered_email_with_signed_out_branding() -> None:
     with (
-        patch.object(sender, "load_branding", return_value=onyx_branding()),
-        patch.object(sender, "send_email") as send_email,
+        patch.object(sender, "load_branding", return_value=onyx_branding()) as load,
+        patch.object(sender, "send_rendered_email") as send,
     ):
         send_lifecycle_email("someone@example.com", EMAIL, {"name": "Ada"})
 
-    recipient, subject, html, text = send_email.call_args.args
-    rendered = EMAIL.render({"name": "Ada"}, onyx_branding(), "someone@example.com")
+    load.assert_called_once_with(signed_out=True)
+    recipient, rendered = send.call_args.args
+    expected = EMAIL.render({"name": "Ada"}, onyx_branding(), "someone@example.com")
     assert recipient == "someone@example.com"
-    assert (subject, html, text) == (rendered.subject, rendered.html, rendered.text)
-    assert "Sent to someone@example.com." in text
-    assert send_email.call_args.kwargs["inline_images"] == onyx_branding().images()
+    assert rendered == expected
+    assert "Sent to someone@example.com." in rendered.text

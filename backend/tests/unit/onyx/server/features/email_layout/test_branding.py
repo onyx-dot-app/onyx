@@ -1,4 +1,5 @@
-"""Emails carry the Onyx wordmark unless the workspace set its own name or logo."""
+"""Emails carry the Onyx wordmark unless the workspace set its own name or
+logo, or there is no workspace to read."""
 
 from unittest.mock import MagicMock
 
@@ -25,13 +26,20 @@ def settings(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     return settings
 
 
-def test_multi_tenant_always_has_the_wordmark(
+def test_signed_out_on_multi_tenant_it_is_the_wordmark(
     monkeypatch: pytest.MonkeyPatch, settings: MagicMock
 ) -> None:
     settings.application_name = "Acme"
     monkeypatch.setattr(branding, "MULTI_TENANT", True)
 
-    assert load_branding() is onyx_branding()
+    assert load_branding(signed_out=True) is onyx_branding()
+    assert load_branding().name == "Acme"
+
+
+def test_signed_out_on_single_tenant_reads_the_workspace(settings: MagicMock) -> None:
+    settings.application_name = "Acme"
+
+    assert load_branding(signed_out=True).name == "Acme"
 
 
 def test_the_default_name_and_logo_give_the_wordmark(settings: MagicMock) -> None:

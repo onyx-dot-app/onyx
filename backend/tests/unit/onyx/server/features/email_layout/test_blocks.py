@@ -11,9 +11,11 @@ from onyx.server.features.email_layout.blocks import (
     Button,
     Chip,
     Chips,
+    Facts,
     Link,
     Note,
     Paragraph,
+    literal,
 )
 
 DOMAIN = "https://app.example.com"
@@ -78,3 +80,23 @@ def test_a_note_is_a_quiet_paragraph() -> None:
     html = Note(text="Ignore this if it was not you.").as_html({})
 
     assert html == '<p class="note">Ignore this if it was not you.</p>'
+
+
+def test_a_full_url_is_used_as_it_is() -> None:
+    link = "https://other.example.com/x?token=a{b}"
+    button = Button(label="Go", path=literal(link))
+
+    assert button.href({}) == link
+
+
+def test_a_paragraph_keeps_its_line_breaks() -> None:
+    html = Paragraph(text="One <b>\nTwo").as_html({})
+
+    assert html == '<p class="p">One &lt;b&gt;<br>Two</p>'
+
+
+def test_facts_show_their_values_as_given() -> None:
+    facts = Facts(rows=(("Company", "<Acme> {x}"), ("Users", "3")))
+
+    assert facts.as_text({}) == "Company: <Acme> {x}\nUsers: 3"
+    assert ">&lt;Acme&gt; {x}</td>" in facts.as_html({})
