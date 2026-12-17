@@ -192,11 +192,9 @@ async function runChatStream(
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let sawStreaming = false;
   let hadError = false;
-  let accepted = false;
-  let preIdError: {
-    message: string;
-    delivery: "refused" | "uncertain";
-  } | null = null;
+  let delivery: SendResult = "uncertain";
+  let failureMessage =
+    "Could not confirm delivery. Check the chat before sending again.";
   let approvalPending = false;
   let streamId: number | null = null;
   let sawStop = false;
@@ -239,8 +237,8 @@ async function runChatStream(
     for await (const event of streamChatMessage(body, signal)) {
       if (signal.aborted || !stillOurs()) break;
       if (isMessageIdInfo(event)) {
-        if (!accepted) {
-          accepted = true;
+        if (delivery !== "accepted") {
+          delivery = "accepted";
           onDelivery("accepted");
         }
         streamId = event.reserved_assistant_message_id;
@@ -276,18 +274,12 @@ async function runChatStream(
           clearTimeout(flushTimer);
           flushTimer = null;
         }
-        if (!accepted) {
-          pending = [];
-          // A server failure can hide the IDs of a saved turn. These two
-          // checks reject the question before the server reserves its IDs.
-          preIdError = {
-            message: event.error,
-            delivery:
-              event.error_code === APPROVAL_PENDING_ERROR_CODE ||
-              event.error_code === "QUERY_REJECTED"
-                ? "refused"
-                : "uncertain",
-          };
+        if (delivery !== "accepted") {
+          failureMessage = event.error;
+          approvalPending = event.error_code === APPROVAL_PENDING_ERROR_CODE;
+          // These checks reject the question before the server reserves its IDs.
+          if (approvalPending || event.error_code === "QUERY_REJECTED")
+            delivery = "refused";
           break;
         }
         // Keep the partial answer that arrived before the error.
@@ -313,37 +305,36 @@ async function runChatStream(
       }
     }
   } catch (error) {
-    // Abort is the normal stop path. A lost connection does not end an accepted run, so the
-    // readiness check below decides whether to follow it; any other failure marks the node errored.
-    if (!signal.aborted && stillOurs() && !accepted) {
+    // A lost connection does not end an accepted run. Readiness decides whether to follow it.
+    if (!signal.aborted && stillOurs() && delivery !== "accepted") {
       hadError = true;
-      const message =
+      failureMessage =
         error instanceof Error ? error.message : "Something went wrong.";
       if (
         error instanceof StreamHttpError &&
         error.status < 500 &&
         error.status !== 408
       ) {
-        preIdError = { message, delivery: "refused" };
+        delivery = "refused";
         approvalPending = error.code === APPROVAL_PENDING_ERROR_CODE;
-      } else {
-        store.getState().patchNode(sessionId, agentNodeId, {
-          type: "error",
-          message,
-        });
       }
     }
   } finally {
-    if (!accepted) onDelivery(preIdError?.delivery ?? "uncertain");
     if (flushTimer) clearTimeout(flushTimer);
-    flush();
-    if (stillOurs() && signal.aborted && !hadError) {
-      appendUserCancelledStop(sessionId, agentNodeId);
+    if (delivery === "accepted") {
+      flush();
+      if (stillOurs() && signal.aborted && !hadError)
+        appendUserCancelledStop(sessionId, agentNodeId);
+    } else {
+      // Only an acknowledgement or saved history can commit an optimistic turn.
+      if (stillOurs())
+        store.getState().updateSessionTree(sessionId, treeBeforeSend);
+      onDelivery(delivery);
     }
   }
   if (!stillOurs()) return;
-  // Delivery ended before the run's stop, and the run can go on without it.
-  const lost = accepted && !signal.aborted && !hadError && !sawStop;
+  const lost =
+    delivery === "accepted" && !signal.aborted && !hadError && !sawStop;
   const stoppedPackets = signal.aborted
     ? (store.getState().sessions.get(sessionId)?.messageTree.get(agentNodeId)
         ?.packets ?? [])
@@ -357,14 +348,12 @@ async function runChatStream(
       .getState()
       .patchNode(sessionId, agentNodeId, { streamingStartedAt: undefined });
   }
-  if (preIdError !== null) {
-    // Restore the last confirmed tree until recovery can load any saved turn.
-    store.getState().updateSessionTree(sessionId, treeBeforeSend);
+  if (delivery !== "accepted" && !signal.aborted) {
     if (approvalPending)
       showPendingWait(
         "Answer the questions or decide the tool calls that wait first.",
       );
-    else toast.error(preIdError.message);
+    else toast.error(failureMessage);
   }
   store.getState().updateChatState(sessionId, "settling");
   try {
@@ -380,6 +369,7 @@ async function runChatStream(
     if (
       wait.kind === "idle" &&
       isNewSession &&
+      delivery === "accepted" &&
       !signal.aborted &&
       sawStreaming &&
       !hadError

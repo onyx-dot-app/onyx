@@ -137,7 +137,9 @@ The WebView loads a blank document with no bearer token. The host validates the
 document secret and requires a recent touch for each direct send. Keyboard
 sends and links require native confirmation. `ChatSurface` submits visual
 text without draft files. `useChatController` reports acceptance on the
-message ID. `VisualCard` owns Retry across frame replacements and offers
+message ID. If the stream ends before that ID arrives, the controller restores
+the previous transcript. Recovery can then load a saved turn.
+`VisualCard` owns Retry across frame replacements and offers
 it only after a confirmed refusal. An uncertain result asks the user to
 check the chat. The Android patch in `mobile/patches/`
 blocks navigation even if the JS callback times out. A new native build
