@@ -3,15 +3,8 @@
 import { useId, useRef, useState } from "react";
 import useSWR, { mutate as swrMutate } from "swr";
 import { useTranslations } from "next-intl";
-import {
-  Card,
-  EmptyMessageCard,
-  Text,
-  TextButton,
-  useCreateModal,
-  Button,
-} from "@opal/components";
-import { Section, toast } from "@opal/layouts";
+import { Text, TextButton, useCreateModal, Button } from "@opal/components";
+import { Content, Section, toast } from "@opal/layouts";
 import { SvgPlug } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
@@ -24,6 +17,7 @@ import type {
 import { INHERIT_ALL } from "@/lib/scheduledTasks/utils";
 import { removeDeletedIntegration } from "@/lib/scheduledTasks/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import DetailSection from "@/sections/customize/DetailSection";
 import TaskIntegrationRow, {
   IntegrationLine,
 } from "@/sections/scheduledTasks/TaskIntegrationRow";
@@ -194,10 +188,8 @@ export default function TaskActionPolicies({
       },
     }
   );
-  if (!data && error)
-    return <ActionPoliciesLoadError retry={() => void mutate()} />;
   return (
-    <Section height="auto" alignItems="stretch" gap={3}>
+    <DetailSection title={t("taskAppsTitle")}>
       <Section height="auto" alignItems="stretch" gap={1}>
         <Text as="p" font="main-content-emphasis">
           {t("taskAppsTitle")}
@@ -206,58 +198,64 @@ export default function TaskActionPolicies({
           {t(taskId ? "taskDescription" : "newTaskIntegrationsDescription")}
         </Text>
       </Section>
-      <IntegrationList
-        integrations={data ?? null}
-        value={value ?? []}
-        onChange={(next) => {
-          const before = (value ?? []).map((link) => link.integration_id);
-          const after = next.map((link) => link.integration_id);
-          for (const id of [...before, ...after])
-            if (before.includes(id) !== after.includes(id)) {
-              toggles.current.set(id, (toggles.current.get(id) ?? 0) + 1);
-              // The user's choice replaces a turn-on still waiting for a list.
-              readied.current.delete(id);
-            }
-          onChange(next);
-        }}
-        onConnected={() => void mutate()}
-        onRedirect={onRedirect}
-        taskId={taskId}
-        unavailable={problems.filter(
-          (problem) =>
-            problem.kind === "no_access" || problem.kind === "removed"
-        )}
-      />
-      <Section
-        flexDirection="row"
-        justifyContent="start"
-        alignItems="center"
-        height="auto"
-        gap={1}
-        wrap
-      >
-        <Text font="secondary-body" color="text-03">
-          {t("moreIntegrations.prompt")}
-        </Text>
-        <TextButton
-          font="secondary-action"
-          onClick={() => {
-            const seen = new Map(toggles.current);
-            // A turn-on that ends after the user turned the integration on
-            // or off for the task must not undo that choice.
-            setConnectReady(() => (integrationId: number) => {
-              if (
-                (toggles.current.get(integrationId) ?? 0) ===
-                (seen.get(integrationId) ?? 0)
-              )
-                readied.current.add(integrationId);
-              void mutate();
-            });
-          }}
-        >
-          {t("moreIntegrations.link")}
-        </TextButton>
-      </Section>
+      {!data && error ? (
+        <ActionPoliciesLoadError retry={() => void mutate()} />
+      ) : (
+        <>
+          <IntegrationList
+            integrations={data ?? null}
+            value={value ?? []}
+            onChange={(next) => {
+              const before = (value ?? []).map((link) => link.integration_id);
+              const after = next.map((link) => link.integration_id);
+              for (const id of [...before, ...after])
+                if (before.includes(id) !== after.includes(id)) {
+                  toggles.current.set(id, (toggles.current.get(id) ?? 0) + 1);
+                  // The user's choice replaces a turn-on still waiting for a list.
+                  readied.current.delete(id);
+                }
+              onChange(next);
+            }}
+            onConnected={() => void mutate()}
+            onRedirect={onRedirect}
+            taskId={taskId}
+            unavailable={problems.filter(
+              (problem) =>
+                problem.kind === "no_access" || problem.kind === "removed"
+            )}
+          />
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            alignItems="center"
+            height="auto"
+            gap={1}
+            wrap
+          >
+            <Text font="secondary-body" color="text-03">
+              {t("moreIntegrations.prompt")}
+            </Text>
+            <TextButton
+              font="secondary-action"
+              onClick={() => {
+                const seen = new Map(toggles.current);
+                // A turn-on that ends after the user turned the integration on
+                // or off for the task must not undo that choice.
+                setConnectReady(() => (integrationId: number) => {
+                  if (
+                    (toggles.current.get(integrationId) ?? 0) ===
+                    (seen.get(integrationId) ?? 0)
+                  )
+                    readied.current.add(integrationId);
+                  void mutate();
+                });
+              }}
+            >
+              {t("moreIntegrations.link")}
+            </TextButton>
+          </Section>
+        </>
+      )}
       {connectReady && (
         <TaskConnectIntegrationsModal
           listedIds={new Set((data ?? []).map((integration) => integration.id))}
@@ -266,7 +264,7 @@ export default function TaskActionPolicies({
           onClose={() => setConnectReady(null)}
         />
       )}
-    </Section>
+    </DetailSection>
   );
 }
 
@@ -304,7 +302,14 @@ function IntegrationList({
       </Text>
     );
   if (integrations.length === 0 && unavailable.length === 0)
-    return <EmptyMessageCard icon={SvgPlug} title={t("emptyIntegrations")} />;
+    return (
+      <Content
+        font="secondary-body"
+        titleColor="text-03"
+        icon={SvgPlug}
+        title={t("emptyIntegrations")}
+      />
+    );
   const linkFor = (integrationId: number) =>
     value.find((link) => link.integration_id === integrationId);
   const editing = integrations.find(
@@ -318,7 +323,7 @@ function IntegrationList({
   }
   return (
     <>
-      <Card padding={1} rounding={4} border="solid">
+      <Section height="auto" alignItems="stretch" gap={0}>
         {integrations.map((integration) => {
           const link = linkFor(integration.id);
           return (
@@ -371,7 +376,7 @@ function IntegrationList({
             taskId={taskId}
           />
         ))}
-      </Card>
+      </Section>
       <actionsModal.Provider>
         {editing && (
           <TaskAppActionsModal

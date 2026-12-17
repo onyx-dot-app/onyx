@@ -3,13 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useFormatter, useTranslations } from "next-intl";
-import {
-  Button,
-  Divider,
-  InputTextArea,
-  InputTypeIn,
-  Text,
-} from "@opal/components";
+import { Button, InputTextArea, InputTypeIn, Text } from "@opal/components";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import DetailSection from "@/sections/customize/DetailSection";
@@ -352,7 +346,11 @@ function TaskForm({ task, draft }: TaskFormProps) {
         ]}
       />
       {/* Edits made while a save is pending would not be saved. */}
-      <SettingsLayouts.Body inert={saving} data-testid="scheduled-task-form">
+      <SettingsLayouts.Body
+        gap={4}
+        inert={saving}
+        data-testid="scheduled-task-form"
+      >
         <Section
           height="auto"
           flexDirection="row"
@@ -469,7 +467,6 @@ function TaskForm({ task, draft }: TaskFormProps) {
             </DetailSection>
           </Section>
         </Section>
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
         <TaskActionPolicies
           taskId={task?.id ?? null}
           value={integrations}
