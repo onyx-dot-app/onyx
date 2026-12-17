@@ -997,17 +997,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "تعديل الخطة"
-        },
         "annual": {
           "label": "سنوي"
         },
-        "annualBadge": {
-          "label": "وفّر 20%"
-        },
         "billingCycle": {
-          "description": "بعد فترتك التجريبية المجانية لمدة شهر",
           "title": "دورة الفوترة"
         },
         "continueToPayment": {
@@ -1022,21 +1015,15 @@
         "monthly": {
           "label": "شهري"
         },
-        "perSeatMonth": {
-          "label": "لكل مقعد/شهر"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "تجديد خطة Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {مطلوب مقعد واحد كحد أدنى لمستخدميك وحسابات Slack الحالية.} other {مطلوب # مقاعد كحد أدنى لمستخدميك وحسابات Slack الحالية.}}",
           "title": "المقاعد"
         },
-        "trialBilling": {
-          "text": "ستتم فوترتك في <value>{date}</value> بعد انتهاء فترتك التجريبية المجانية لمدة شهر."
+        "cancel": {
+          "label": "إلغاء"
         }
       },
       "downgrade": {
@@ -1099,6 +1086,9 @@
         },
         "viewPlans": {
           "title": "عرض الخطط"
+        },
+        "renewPlan": {
+          "title": "تجديد الخطة"
         }
       },
       "info": {
@@ -1213,24 +1203,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "الحصول على خطة Business"
-          },
-          "description": "لكل مقعد/شهر بفوترة سنوية\nأو 25$ لكل مقعد بفوترة شهرية",
-          "features": {
-            "apiKeys": "مفاتيح API لحسابات الخدمة",
-            "documentPermissions": "وراثة أذونات المستندات",
-            "encryption": "تشفير الأسرار",
-            "queryHistory": "سجل الاستعلامات ولوحة الاستخدام",
-            "rbac": "التحكم في الوصول حسب الدور (RBAC)",
-            "selfHosting": "الاستضافة الذاتية (اختياري)",
-            "theming": "سمات مخصصة"
-          },
-          "featuresPrefix": "أنجز المزيد من العمل بالذكاء الاصطناعي لفريقك.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "بطاقة خطة {plan}"
         },
@@ -1250,13 +1222,17 @@
             "scim": "SCIM / مزامنة المجموعات",
             "support": "اتفاقيات مستوى خدمة ودعم ذو أولوية",
             "usageLimits": "حدود استخدام قابلة للتهيئة",
-            "whiteLabeling": "علامة بيضاء كاملة"
+            "whiteLabeling": "علامة بيضاء كاملة",
+            "apiKeys": "مفاتيح API لحسابات الخدمة",
+            "documentPermissions": "وراثة أذونات المستندات",
+            "encryption": "تشفير الأسرار",
+            "queryHistory": "سجل الاستعلامات ولوحة الاستخدام",
+            "rbac": "التحكم في الوصول حسب الدور (RBAC)",
+            "selfHosting": "الاستضافة الذاتية (اختياري)",
+            "theming": "سمات مخصصة"
           },
-          "featuresPrefix": "كل ما في خطة Business، بالإضافة إلى:",
+          "featuresPrefix": "أنجز المزيد من العمل بالذكاء الاصطناعي لفريقك.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "مضمّن في خطتك"
         }
       },
       "seats": {
@@ -1303,9 +1279,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "خطة Business"
-        },
         "connectToStripe": {
           "label": "الاتصال بـ Stripe"
         },
@@ -1342,23 +1315,21 @@
         "trialTomorrow": {
           "subtitle": "تنتهي الفترة التجريبية غدًا. الدفع مطلوب في {date}"
         },
-        "upgradeNow": {
-          "label": "الترقية الآن"
-        },
-        "upgrading": {
-          "label": "جارٍ الترقية..."
-        },
         "validUntil": {
           "subtitle": "صالح حتى {date}"
         },
         "viewPlanDetails": {
           "label": "عرض تفاصيل الخطة"
+        },
+        "renewPlan": {
+          "label": "تجديد الخطة"
+        },
+        "trialEnds": {
+          "subtitle": "تنتهي الفترة التجريبية في {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "فشل إنهاء الفترة التجريبية",
         "licenseSyncFailed": "فشلت مزامنة الترخيص",
-        "paymentMethodRequired": "أضف طريقة دفع أولًا، ثم حاول الترقية مرة أخرى.",
         "syncLicenseFailed": "فشلت مزامنة الترخيص"
       }
     },

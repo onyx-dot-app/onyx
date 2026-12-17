@@ -17,7 +17,6 @@ import { Button, Presence, MessageCard, Text } from "@opal/components";
 import InfoBlock from "@/refresh-components/messages/InfoBlock";
 import { InputNumber } from "@opal/components";
 import {
-  SvgUsers,
   SvgExternalLink,
   SvgArrowRight,
   SvgPlus,
@@ -29,21 +28,17 @@ import {
   BillingInformation,
   BillingStatus,
   LicenseStatus,
-  PaymentMethodRequiredError,
-  StripePortalFlowType,
+  isLicenseExpired,
 } from "@/lib/billing/types";
 import {
   createCustomerPortalSession,
-  endTrial,
   resetStripeConnection,
   updateSeatCount,
   claimLicense,
 } from "@/lib/billing/svc";
 import { formatDateShort } from "@/lib/dateUtils";
 import { humanReadableFormatShort } from "@opal/time";
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
-import { useSettings } from "@/lib/settings/hooks";
-import { Tier } from "@/lib/tiers/types";
+import { CONTACT_SALES_URL, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import useUsers from "@/hooks/useUsers";
 
 const GRACE_PERIOD_DAYS = 30;
@@ -156,10 +151,13 @@ function SubscriptionCard({
   isManualLicenseOnly,
   onReconnect,
   onRefresh,
+  onRenew,
 }: {
   billing?: BillingInformation;
   license?: LicenseStatus;
   onViewPlans: () => void;
+  /** Set only when the lapsed subscription can be bought again. */
+  onRenew?: () => void;
   disabled?: boolean;
   isManualLicenseOnly?: boolean;
   onReconnect?: () => Promise<void>;
@@ -170,40 +168,38 @@ function SubscriptionCard({
   const navigation = useNavigation();
   const now = useNowMinute();
   const [isReconnecting, setIsReconnecting] = useState(false);
-  const [isEndingTrial, setIsEndingTrial] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
-  const settings = useSettings();
-  const tier = settings.tier;
-  const isEnterprise = tier === Tier.ENTERPRISE || tier == null;
-  const planName = isEnterprise
-    ? t("subscription.enterprisePlan.name")
-    : t("subscription.businessPlan.name");
-  const PlanIcon = isEnterprise ? SvgOrganization : SvgUsers;
   const expirationDate = billing?.current_period_end ?? license?.expires_at;
   const formattedDate = formatDateShort(expirationDate, locale);
 
   const isExpiredFromBilling =
     billing?.status === "expired" || billing?.status === "cancelled";
-  const isExpiredFromLicense =
-    license?.status === "expired" ||
-    license?.status === "gated_access" ||
-    (license?.expires_at && new Date(license.expires_at) < new Date());
-  const isExpired = isExpiredFromBilling || isExpiredFromLicense;
+  const isExpired = isExpiredFromBilling || isLicenseExpired(license);
   const isCanceling = billing?.cancel_at_period_end;
-  // The license is the entitlement, so a Stripe snapshot that disagrees with it
-  // would describe a trial this instance is not actually on.
-  const trialEnd = license?.trial_end ? new Date(license.trial_end) : null;
+  // A self-hosted license is the entitlement, so a Stripe snapshot that disagrees
+  // with it would describe a trial this instance is not on. Cloud has no license.
+  const trialEndIso = NEXT_PUBLIC_CLOUD_ENABLED
+    ? billing?.trial_end
+    : license?.trial_end;
+  const trialEnd = trialEndIso ? new Date(trialEndIso) : null;
   const isOnTrial = trialEnd !== null && trialEnd.getTime() > now;
+  // A cloud trial has never paid, so sales is its one way to a subscription.
+  const isCloudTrial =
+    NEXT_PUBLIC_CLOUD_ENABLED && billing?.status === BillingStatus.TRIALING;
   let subtitle: string;
   if (isExpired) {
     subtitle = t("subscription.expired.subtitle", { date: formattedDate });
   } else if (isCanceling) {
     subtitle = t("subscription.validUntil.subtitle", { date: formattedDate });
+  } else if (isOnTrial && isCloudTrial) {
+    subtitle = t("subscription.trialEnds.subtitle", {
+      date: formatDateShort(trialEndIso, locale),
+    });
   } else if (isOnTrial) {
     // The trial ending and the first charge are one event, so both halves of
     // this line have to come from the same date.
-    const trialDate = formatDateShort(license?.trial_end, locale);
+    const trialDate = formatDateShort(trialEndIso, locale);
     const daysLeft = trialDaysRemaining(trialEnd, now);
     subtitle =
       daysLeft <= 0
@@ -259,43 +255,6 @@ function SubscriptionCard({
     }
   };
 
-  const handleEndTrial = async () => {
-    setIsEndingTrial(true);
-    try {
-      await endTrial();
-      await onRefresh?.();
-    } catch (error) {
-      if (error instanceof PaymentMethodRequiredError) {
-        // Deep-link the user to the Stripe add-payment-method screen, then
-        // return to /admin/billing with a marker that auto-retries the
-        // upgrade so they don't have to click the button again.
-        try {
-          const response = await createCustomerPortalSession({
-            return_url: `${window.location.origin}/admin/billing?portal_return=true&retry_upgrade=1`,
-            flow_type: StripePortalFlowType.PAYMENT_METHOD_UPDATE,
-          });
-          if (response.stripe_customer_portal_url) {
-            navigation.load(response.stripe_customer_portal_url);
-            return;
-          }
-        } catch (portalError) {
-          console.error("Failed to open customer portal:", portalError);
-          toast.error(t("toasts.paymentMethodRequired"));
-        }
-      } else {
-        toast.error(
-          error instanceof Error ? error.message : t("toasts.endTrialFailed")
-        );
-      }
-    } finally {
-      setIsEndingTrial(false);
-    }
-  };
-
-  // Only cloud exposes ending a trial early. Self-hosted has no such control.
-  const canEndTrialEarly =
-    NEXT_PUBLIC_CLOUD_ENABLED && billing?.status === BillingStatus.TRIALING;
-
   return (
     <Card>
       <Section
@@ -305,9 +264,9 @@ function SubscriptionCard({
         height="auto"
       >
         <Section gap={1} alignItems="start" height="auto" width="auto">
-          <PlanIcon className="w-5 h-5" />
+          <SvgOrganization className="w-5 h-5" />
           <Text font="heading-section-muted" color="text-04">
-            {planName}
+            {t("subscription.enterprisePlan.name")}
           </Text>
           <Text font="secondary-body" color="text-03">
             {subtitle}
@@ -352,6 +311,14 @@ function SubscriptionCard({
                 ? t("subscription.connecting.label")
                 : t("subscription.connectToStripe.label")}
             </Button>
+          ) : isCloudTrial ? (
+            <Button
+              href={CONTACT_SALES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("plans.enterprise.button.label")}
+            </Button>
           ) : (
             <Section
               flexDirection="row"
@@ -360,15 +327,9 @@ function SubscriptionCard({
               height="auto"
               width="auto"
             >
-              {canEndTrialEarly && (
-                <Button
-                  disabled={isEndingTrial}
-                  onClick={handleEndTrial}
-                  rightIcon={SvgArrowRight}
-                >
-                  {isEndingTrial
-                    ? t("subscription.upgrading.label")
-                    : t("subscription.upgradeNow.label")}
+              {onRenew && (
+                <Button onClick={onRenew} rightIcon={SvgArrowRight}>
+                  {t("subscription.renewPlan.label")}
                 </Button>
               )}
               {!NEXT_PUBLIC_CLOUD_ENABLED && (
@@ -383,7 +344,7 @@ function SubscriptionCard({
                 </Button>
               )}
               <Button
-                prominence={canEndTrialEarly ? "secondary" : "primary"}
+                prominence={onRenew ? "secondary" : "primary"}
                 onClick={handleManagePlan}
                 rightIcon={SvgExternalLink}
               >
@@ -740,6 +701,7 @@ interface BillingDetailsViewProps {
   license?: LicenseStatus;
   onViewPlans: () => void;
   onRefresh?: () => Promise<void>;
+  onRenew?: () => void;
   isAirGapped?: boolean;
   isManualLicenseOnly?: boolean;
   hasStripeError?: boolean;
@@ -752,6 +714,7 @@ export default function BillingDetailsView({
   license,
   onViewPlans,
   onRefresh,
+  onRenew,
   isAirGapped,
   isManualLicenseOnly,
   hasStripeError,
@@ -826,6 +789,7 @@ export default function BillingDetailsView({
           isManualLicenseOnly={isManualLicenseOnly}
           onReconnect={onRefresh}
           onRefresh={onRefresh}
+          onRenew={onRenew}
         />
       )}
 

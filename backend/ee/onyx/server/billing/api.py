@@ -173,10 +173,10 @@ async def create_checkout_session(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> CreateCheckoutSessionResponse:
-    """Create a Stripe checkout session for new subscription or renewal.
+    """Create a Stripe checkout session to renew a subscription.
 
-    For new customers, no license/tenant is required.
-    For renewals, existing license (self-hosted) or tenant_id (cloud) is used.
+    The existing license (self-hosted) or tenant_id (cloud) names the tenant.
+    The control plane refuses a request that names none.
 
     After checkout completion:
     - Self-hosted: Use /license/claim to retrieve the license

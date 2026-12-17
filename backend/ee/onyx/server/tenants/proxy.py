@@ -11,7 +11,7 @@ header. The cloud data plane validates the license signature and forwards the
 request to the control plane using JWT authentication.
 
 Auth levels by endpoint:
-- /create-checkout-session: No auth (new customer) or expired license OK (renewal)
+- /create-checkout-session: Expired license OK (renewal). No license: control plane refuses
 - /claim-license: Session ID based (one-time after Stripe payment)
 - /create-customer-portal-session: Expired license OK (need portal to fix payment)
 - /billing-information: Valid signature required, expired OK
@@ -151,7 +151,7 @@ async def get_license_payload_allow_expired(
 async def get_optional_license_payload(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> LicensePayload | None:
-    """Dependency: Optional license auth (for checkout - new customers have none).
+    """Dependency: Optional license auth for checkout.
 
     Returns None if no license provided, otherwise validates and returns payload.
     Expired licenses are allowed for renewal flows.
@@ -229,12 +229,10 @@ async def proxy_create_checkout_session(
 ) -> CreateCheckoutSessionResponse:
     """Proxy checkout session creation to control plane.
 
-    Auth: Optional license (new customers don't have one yet).
-    If license provided, expired is OK (for renewals).
+    Auth: Optional license. An expired one is OK (for renewals).
     """
-    # license_payload is None for new customers who don't have a license yet.
-    # In that case, tenant_id is omitted from the request body and the control
-    # plane will create a new tenant during checkout completion.
+    # Without a license the body carries no tenant_id, and the control plane
+    # refuses the request: it sells only to a tenant it already bills.
     tenant_id = license_payload.tenant_id if license_payload else None
 
     body: dict = {

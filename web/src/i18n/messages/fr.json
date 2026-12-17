@@ -997,17 +997,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Ajuster le forfait"
-        },
         "annual": {
           "label": "Annuel"
         },
-        "annualBadge": {
-          "label": "Économisez 20 %"
-        },
         "billingCycle": {
-          "description": "après votre essai gratuit d'un mois",
           "title": "Cycle de facturation"
         },
         "continueToPayment": {
@@ -1022,21 +1015,15 @@
         "monthly": {
           "label": "Mensuel"
         },
-        "perSeatMonth": {
-          "label": "par place/mois"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "{price} $"
+          "title": "Renouveler le forfait Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {# place minimum requise pour vos utilisateurs et vos comptes Slack actuels.} other {# places minimum requises pour vos utilisateurs et vos comptes Slack actuels.}}",
           "title": "Places"
         },
-        "trialBilling": {
-          "text": "Vous serez facturé le <value>{date}</value> après la fin de votre essai gratuit d'un mois."
+        "cancel": {
+          "label": "Annuler"
         }
       },
       "downgrade": {
@@ -1099,6 +1086,9 @@
         },
         "viewPlans": {
           "title": "Voir les forfaits"
+        },
+        "renewPlan": {
+          "title": "Renouveler le forfait"
         }
       },
       "info": {
@@ -1213,24 +1203,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Choisir le forfait Business"
-          },
-          "description": "par place/mois avec facturation annuelle\nou 25 $ par place avec facturation mensuelle",
-          "features": {
-            "apiKeys": "Clés d'API de compte de service",
-            "documentPermissions": "Héritage des autorisations des documents",
-            "encryption": "Chiffrement des secrets",
-            "queryHistory": "Historique des requêtes et tableau de bord d'utilisation",
-            "rbac": "Contrôle d'accès basé sur les rôles (RBAC)",
-            "selfHosting": "Auto-hébergement (facultatif)",
-            "theming": "Thèmes personnalisés"
-          },
-          "featuresPrefix": "Accomplissez plus de travail grâce à l'IA pour votre équipe.",
-          "pricing": "20 $",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "Carte du forfait {plan}"
         },
@@ -1250,13 +1222,17 @@
             "scim": "SCIM / Synchronisation des groupes",
             "support": "SLA Enterprise et assistance prioritaire",
             "usageLimits": "Limites d'utilisation configurables",
-            "whiteLabeling": "Marque blanche complète"
+            "whiteLabeling": "Marque blanche complète",
+            "apiKeys": "Clés d'API de compte de service",
+            "documentPermissions": "Héritage des autorisations des documents",
+            "encryption": "Chiffrement des secrets",
+            "queryHistory": "Historique des requêtes et tableau de bord d'utilisation",
+            "rbac": "Contrôle d'accès basé sur les rôles (RBAC)",
+            "selfHosting": "Auto-hébergement (facultatif)",
+            "theming": "Thèmes personnalisés"
           },
-          "featuresPrefix": "Tout ce qui est inclus dans le forfait Business, plus :",
+          "featuresPrefix": "Accomplissez plus de travail grâce à l'IA pour votre équipe.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "Inclus dans votre forfait"
         }
       },
       "seats": {
@@ -1303,9 +1279,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Forfait Business"
-        },
         "connectToStripe": {
           "label": "Se connecter à Stripe"
         },
@@ -1342,23 +1315,21 @@
         "trialTomorrow": {
           "subtitle": "L'essai se termine demain. Paiement requis le {date}"
         },
-        "upgradeNow": {
-          "label": "Mettre à niveau maintenant"
-        },
-        "upgrading": {
-          "label": "Mise à niveau..."
-        },
         "validUntil": {
           "subtitle": "Valable jusqu'au {date}"
         },
         "viewPlanDetails": {
           "label": "Voir les détails du forfait"
+        },
+        "renewPlan": {
+          "label": "Renouveler le forfait"
+        },
+        "trialEnds": {
+          "subtitle": "L'essai se termine le {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "Échec de la fin de l'essai",
         "licenseSyncFailed": "La synchronisation de la licence a échoué",
-        "paymentMethodRequired": "Ajoutez d'abord un moyen de paiement, puis réessayez la mise à niveau.",
         "syncLicenseFailed": "Échec de la synchronisation de la licence"
       }
     },

@@ -997,17 +997,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "요금제 조정"
-        },
         "annual": {
           "label": "연간"
         },
-        "annualBadge": {
-          "label": "20% 절약"
-        },
         "billingCycle": {
-          "description": "1개월 무료 체험 이후",
           "title": "결제 주기"
         },
         "continueToPayment": {
@@ -1022,21 +1015,15 @@
         "monthly": {
           "label": "월간"
         },
-        "perSeatMonth": {
-          "label": "시트당/월"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Enterprise 플랜 갱신"
         },
         "seats": {
           "description": "{count, plural, one {현재 사용자와 Slack 계정에는 최소 # 시트가 필요합니다.} other {현재 사용자와 Slack 계정에는 최소 # 시트가 필요합니다.}}",
           "title": "시트 수"
         },
-        "trialBilling": {
-          "text": "1개월 무료 체험이 끝나면 <value>{date}</value>에 결제됩니다."
+        "cancel": {
+          "label": "취소"
         }
       },
       "downgrade": {
@@ -1099,6 +1086,9 @@
         },
         "viewPlans": {
           "title": "요금제 보기"
+        },
+        "renewPlan": {
+          "title": "요금제 갱신"
         }
       },
       "info": {
@@ -1213,24 +1203,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Business 플랜 시작하기"
-          },
-          "description": "연간 결제 시 시트당 월 요금\n월간 결제 시 시트당 $25",
-          "features": {
-            "apiKeys": "서비스 계정 API 키",
-            "documentPermissions": "문서 권한 상속",
-            "encryption": "보안 정보 암호화",
-            "queryHistory": "질의 기록 및 사용량 대시보드",
-            "rbac": "역할 기반 접근 제어(RBAC)",
-            "selfHosting": "자체 호스팅(선택)",
-            "theming": "맞춤 테마"
-          },
-          "featuresPrefix": "팀을 위한 AI로 더 많은 일을 처리하세요.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "{plan} 요금제 카드"
         },
@@ -1250,13 +1222,17 @@
             "scim": "SCIM / 그룹 동기화",
             "support": "Enterprise SLA 및 우선 지원",
             "usageLimits": "설정 가능한 사용량 한도",
-            "whiteLabeling": "완전한 화이트 라벨링"
+            "whiteLabeling": "완전한 화이트 라벨링",
+            "apiKeys": "서비스 계정 API 키",
+            "documentPermissions": "문서 권한 상속",
+            "encryption": "보안 정보 암호화",
+            "queryHistory": "질의 기록 및 사용량 대시보드",
+            "rbac": "역할 기반 접근 제어(RBAC)",
+            "selfHosting": "자체 호스팅(선택)",
+            "theming": "맞춤 테마"
           },
-          "featuresPrefix": "Business 플랜의 모든 기능에 더해:",
+          "featuresPrefix": "팀을 위한 AI로 더 많은 일을 처리하세요.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "요금제에 포함됨"
         }
       },
       "seats": {
@@ -1303,9 +1279,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Business 플랜"
-        },
         "connectToStripe": {
           "label": "Stripe에 연결"
         },
@@ -1342,23 +1315,21 @@
         "trialTomorrow": {
           "subtitle": "체험이 내일 끝납니다. {date}에 결제가 필요합니다"
         },
-        "upgradeNow": {
-          "label": "지금 업그레이드"
-        },
-        "upgrading": {
-          "label": "업그레이드 중..."
-        },
         "validUntil": {
           "subtitle": "{date}까지 유효"
         },
         "viewPlanDetails": {
           "label": "요금제 상세 보기"
+        },
+        "renewPlan": {
+          "label": "요금제 갱신"
+        },
+        "trialEnds": {
+          "subtitle": "체험이 {date}에 끝납니다"
         }
       },
       "toasts": {
-        "endTrialFailed": "체험을 종료하지 못했습니다",
         "licenseSyncFailed": "라이선스 동기화에 실패했습니다",
-        "paymentMethodRequired": "먼저 결제 수단을 추가한 다음 다시 업그레이드하세요.",
         "syncLicenseFailed": "라이선스를 동기화하지 못했습니다"
       }
     },
