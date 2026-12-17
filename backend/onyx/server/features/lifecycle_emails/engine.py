@@ -19,6 +19,7 @@ from onyx.server.features.lifecycle_emails.models import (
 from onyx.server.features.lifecycle_emails.sender import send_lifecycle_email
 from onyx.server.features.lifecycle_emails.sent_record import (
     claim,
+    load_opt_out,
     load_sent_record,
     release,
     store_next_check,
@@ -69,6 +70,8 @@ def next_check(
     record: SentRecord,
     period: Period,
     now: datetime,
+    *,
+    opted_out: bool,
 ) -> datetime | None:
     """When the person's emails need looking at again: ``now`` while an
     unsent email may go, the start of the next window otherwise, and None when
@@ -76,7 +79,7 @@ def next_check(
     upcoming: list[datetime] = []
     for email in emails:
         window = _window(email, period)
-        if record.pending(email) and window is not None and window[1] > now:
+        if record.pending(email, opted_out) and window is not None and window[1] > now:
             upcoming.append(max(window[0], now))
     if not upcoming:
         return None
@@ -104,10 +107,11 @@ def run_lifecycle_emails(
     unless any email went out less than a day ago, then stores the sequence's
     next check. Returns the key sent. A failed send is released and raised."""
     record = load_sent_record(user.id)
+    opted_out = load_opt_out(user.id) is not None
     candidates = [
         email
         for email in due_by_range(sequence.emails, period, now)
-        if record.pending(email)
+        if record.pending(email, opted_out)
     ]
     last = record.last_sent_at()
     sent_key: str | None = None
@@ -127,7 +131,9 @@ def run_lifecycle_emails(
     store_next_check(
         user.id,
         sequence.check_key(period),
-        lambda stored: next_check(sequence.emails, stored, period, now),
+        lambda stored: next_check(
+            sequence.emails, stored, period, now, opted_out=opted_out
+        ),
         now,
     )
     return sent_key

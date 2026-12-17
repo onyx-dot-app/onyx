@@ -1,7 +1,9 @@
 """Unsubscribe links: signed, so they name exactly one person, and served by a
 public endpoint whose GET only shows a page and whose POST opts out."""
 
+import logging
 from collections.abc import Callable, Iterator
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
@@ -11,12 +13,14 @@ from fastapi.testclient import TestClient
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.server.auth_check import check_router_auth
 from onyx.server.features.lifecycle_emails import api, unsubscribe
-from onyx.server.features.lifecycle_emails.sent_record import load_sent_record
+from onyx.server.features.lifecycle_emails.sent_record import load_opt_out
 from onyx.server.features.lifecycle_emails.unsubscribe import (
+    UNSUBSCRIBE_PATH,
     make_token,
     read_token,
     unsubscribe_url,
 )
+from onyx.utils.logger import UvicornQueryStringRedactionFilter
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.unit.fakes import FakeCache
 
@@ -72,8 +76,33 @@ def test_the_link_names_the_workspace_and_person(
         CURRENT_TENANT_ID_CONTEXTVAR.reset(tenant)
 
     assert url is not None
-    assert url.startswith("https://app.example.com/api/email/unsubscribe/")
-    assert read_token(url.rsplit("/", 1)[1]) == ("tenant_a", USER_ID)
+    parts = urlsplit(url)
+    assert url.startswith("https://app.example.com/api/email/unsubscribe?")
+    [token] = parse_qs(parts.query)["token"]
+    assert read_token(token) == ("tenant_a", USER_ID)
+
+
+def test_the_access_log_leaves_out_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(unsubscribe, "WEB_DOMAIN", "https://app.example.com")
+    url = unsubscribe_url(USER_ID)
+    assert url is not None
+    parts = urlsplit(url)
+    [token] = parse_qs(parts.query)["token"]
+    # The API server sees the path without the web server's /api prefix.
+    target = f"{parts.path.removeprefix('/api')}?{parts.query}"
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        0,
+        '%s - "%s %s HTTP/%s" %d',
+        ("203.0.113.9:5000", "POST", target, "1.1", 200),
+        None,
+    )
+
+    UvicornQueryStringRedactionFilter().filter(record)
+
+    assert token not in record.getMessage()
 
 
 @pytest.fixture
@@ -86,8 +115,8 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     yield TestClient(app)
 
 
-def _path() -> str:
-    return f"/email/unsubscribe/{make_token('public', USER_ID)}"
+def _path(token: str | None = None) -> str:
+    return f"{UNSUBSCRIBE_PATH}?token={token or make_token('public', USER_ID)}"
 
 
 @pytest.mark.usefixtures("kv")
@@ -96,7 +125,7 @@ def test_get_shows_a_button_and_changes_nothing(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert '<form method="post">' in response.text
-    assert load_sent_record(USER_ID).opted_out_at is None
+    assert load_opt_out(USER_ID) is None
 
 
 @pytest.mark.usefixtures("kv")
@@ -107,7 +136,7 @@ def test_a_one_click_post_opts_out_with_plain_text(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.text == "unsubscribed"
-    assert load_sent_record(USER_ID).opted_out_at is not None
+    assert load_opt_out(USER_ID) is not None
 
 
 @pytest.mark.usefixtures("kv")
@@ -115,20 +144,20 @@ def test_the_button_post_opts_out_with_a_page(client: TestClient) -> None:
     response = client.post(_path(), headers={"Accept": "text/html"})
 
     assert "You&#39;re unsubscribed" in response.text
-    assert load_sent_record(USER_ID).opted_out_at is not None
+    assert load_opt_out(USER_ID) is not None
 
 
 @pytest.mark.usefixtures("kv")
 def test_a_forged_token_is_not_found(client: TestClient) -> None:
-    path = f"/email/unsubscribe/{_forged()}"
+    path = _path(_forged())
 
     assert client.get(path).status_code == 404
     assert client.post(path).status_code == 404
-    assert load_sent_record(USER_ID).opted_out_at is None
+    assert load_opt_out(USER_ID) is None
 
 
 def test_one_address_is_limited_to_60_an_hour(client: TestClient) -> None:
-    path = f"/email/unsubscribe/{_forged()}"
+    path = _path(_forged())
     for _ in range(60):
         assert client.get(path).status_code == 404
 

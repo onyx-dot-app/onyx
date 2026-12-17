@@ -1,5 +1,6 @@
 """send_email attaches every inline image, falls back to the configured
-Reply-To, and adds the one-click unsubscribe headers only when asked."""
+Reply-To, and adds the one-click unsubscribe headers only when asked, with no
+archive copy."""
 
 from types import SimpleNamespace
 from typing import Any
@@ -9,7 +10,7 @@ import pytest
 
 from onyx.auth import email_utils
 
-UNSUBSCRIBE = "https://app.example.com/api/email/unsubscribe/token"
+UNSUBSCRIBE = "https://app.example.com/api/email/unsubscribe?token=abc"
 IMAGES = [("logo-light.png", b"\x89PNG-light"), ("logo-dark.png", b"\x89PNG-dark")]
 
 
@@ -107,3 +108,37 @@ def test_send_email_falls_back_to_the_configured_reply_to(
     email_utils.send_email("ada@example.com", "s", "<p>x</p>", "x", reply_to=given)
 
     assert smtp.call_args.kwargs["reply_to"] == expected
+
+
+@pytest.mark.parametrize(
+    ("unsubscribe_url", "recipients"),
+    [
+        (None, ["ada@example.com", "archive@example.com"]),
+        (UNSUBSCRIBE, ["ada@example.com"]),
+    ],
+)
+def test_an_email_with_an_unsubscribe_link_gets_no_archive_copy(
+    monkeypatch: pytest.MonkeyPatch,
+    unsubscribe_url: str | None,
+    recipients: list[str],
+) -> None:
+    """An archive reader could otherwise unsubscribe the person."""
+    monkeypatch.setattr(email_utils, "EMAIL_CONFIGURED", True)
+    monkeypatch.setattr(email_utils, "EMAIL_PROVIDER", None)
+    monkeypatch.setattr(email_utils, "SENDGRID_API_KEY", "")
+    monkeypatch.setattr(
+        email_utils, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@example.com",)
+    )
+    smtp = MagicMock()
+    with patch.object(email_utils.smtplib, "SMTP") as smtp_cls:
+        smtp_cls.return_value.__enter__.return_value = smtp
+        email_utils.send_email(
+            "ada@example.com",
+            "s",
+            "<p>x</p>",
+            "x",
+            "from@example.com",
+            unsubscribe_url=unsubscribe_url,
+        )
+
+    assert smtp.send_message.call_args.kwargs["to_addrs"] == recipients

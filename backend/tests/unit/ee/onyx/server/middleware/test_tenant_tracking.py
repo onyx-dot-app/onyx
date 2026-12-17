@@ -570,7 +570,7 @@ async def test_legacy_key_hash_is_offloaded(header: str, prefix: str) -> None:
 def test_the_unsubscribe_link_passes_the_gates() -> None:
     """Its signed token says whose emails stop, so a lapsed or read-only
     workspace in the person's session must not block it."""
-    path = "/email/unsubscribe/token"
+    path = "/email/unsubscribe"
     request = MagicMock(method="POST", url=MagicMock(path=path))
 
     assert tenant_tracking._is_path_allowed(path) is True
