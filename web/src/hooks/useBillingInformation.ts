@@ -18,7 +18,8 @@ export function useBillingInformation() {
     : SWR_KEYS.billingInformationSelfHosted;
 
   const { data, error, mutate, isLoading } = useSWR<
-    BillingInformation | SubscriptionStatus
+    BillingInformation | SubscriptionStatus,
+    Error
   >(url, errorHandlingFetcher, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,

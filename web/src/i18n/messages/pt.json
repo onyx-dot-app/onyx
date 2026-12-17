@@ -1005,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Ajustar plano"
-        },
         "annual": {
           "label": "Anual"
         },
-        "annualBadge": {
-          "label": "Economize 20%"
-        },
         "billingCycle": {
-          "description": "após sua avaliação gratuita de 1 mês",
           "title": "Ciclo de cobrança"
         },
         "continueToPayment": {
@@ -1030,21 +1023,15 @@
         "monthly": {
           "label": "Mensal"
         },
-        "perSeatMonth": {
-          "label": "por assento/mês"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Renovar o plano Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {Mínimo de # assento necessário para seus usuários atuais e contas do Slack.} other {Mínimo de # assentos necessários para seus usuários atuais e contas do Slack.}}",
           "title": "Assentos"
         },
-        "trialBilling": {
-          "text": "Você será cobrado em <value>{date}</value> após o fim da sua avaliação gratuita de 1 mês."
+        "cancel": {
+          "label": "Cancelar"
         }
       },
       "downgrade": {
@@ -1107,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "Ver planos"
+        },
+        "renewPlan": {
+          "title": "Renovar plano"
         }
       },
       "info": {
@@ -1221,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Obter o plano Business"
-          },
-          "description": "por assento/mês com cobrança anual\nou US$ 25 por assento com cobrança mensal",
-          "features": {
-            "apiKeys": "Chaves de API para contas de serviço",
-            "documentPermissions": "Herança das permissões dos documentos",
-            "encryption": "Criptografia de segredos",
-            "queryHistory": "Histórico de consultas e painel de uso",
-            "rbac": "Controle de acesso por função (RBAC)",
-            "selfHosting": "Hospedagem própria (opcional)",
-            "theming": "Temas personalizados"
-          },
-          "featuresPrefix": "Faça mais com IA para a sua equipe.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "Cartão do plano {plan}"
         },
@@ -1258,13 +1230,17 @@
             "scim": "SCIM / sincronização de grupos",
             "support": "SLAs Enterprise e suporte prioritário",
             "usageLimits": "Limites de uso configuráveis",
-            "whiteLabeling": "White-label completo"
+            "whiteLabeling": "White-label completo",
+            "apiKeys": "Chaves de API para contas de serviço",
+            "documentPermissions": "Herança das permissões dos documentos",
+            "encryption": "Criptografia de segredos",
+            "queryHistory": "Histórico de consultas e painel de uso",
+            "rbac": "Controle de acesso por função (RBAC)",
+            "selfHosting": "Hospedagem própria (opcional)",
+            "theming": "Temas personalizados"
           },
-          "featuresPrefix": "Tudo do plano Business, mais:",
+          "featuresPrefix": "Faça mais com IA para a sua equipe.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "Incluído no seu plano"
         }
       },
       "seats": {
@@ -1311,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Plano Business"
-        },
         "connectToStripe": {
           "label": "Conectar ao Stripe"
         },
@@ -1350,23 +1323,21 @@
         "trialTomorrow": {
           "subtitle": "A avaliação termina amanhã. Pagamento necessário em {date}"
         },
-        "upgradeNow": {
-          "label": "Fazer upgrade agora"
-        },
-        "upgrading": {
-          "label": "Fazendo upgrade..."
-        },
         "validUntil": {
           "subtitle": "Válida até {date}"
         },
         "viewPlanDetails": {
           "label": "Ver detalhes do plano"
+        },
+        "renewPlan": {
+          "label": "Renovar plano"
+        },
+        "trialEnds": {
+          "subtitle": "A avaliação termina em {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "Falha ao encerrar a avaliação",
         "licenseSyncFailed": "Falha na sincronização da licença",
-        "paymentMethodRequired": "Adicione uma forma de pagamento primeiro e tente fazer o upgrade novamente.",
         "syncLicenseFailed": "Falha ao sincronizar a licença"
       }
     },

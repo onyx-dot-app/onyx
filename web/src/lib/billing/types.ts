@@ -89,17 +89,8 @@ export interface CreateCheckoutSessionResponse {
   stripe_checkout_url: string;
 }
 
-/**
- * Stripe billing portal `flow_data.type` values supported by the API.
- * Mirrors `shared.enums.StripePortalFlowType` on the control plane.
- */
-export enum StripePortalFlowType {
-  PAYMENT_METHOD_UPDATE = "payment_method_update",
-}
-
 export interface CreateCustomerPortalSessionRequest {
   return_url?: string;
-  flow_type?: StripePortalFlowType;
 }
 
 export interface CreateCustomerPortalSessionResponse {
@@ -111,13 +102,6 @@ export interface SeatUpdateResponse {
   current_seats: number;
   used_seats: number;
   message: string | null;
-}
-
-export class PaymentMethodRequiredError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "PaymentMethodRequiredError";
-  }
 }
 
 /**
@@ -145,6 +129,33 @@ export function hasPaidSubscription(
     return false;
   }
   return data.status === BillingStatus.ACTIVE;
+}
+
+/** True once a license has run out, whether in grace or gated. */
+export function isLicenseExpired(license: LicenseStatus | undefined): boolean {
+  if (!license) return false;
+  return (
+    license.status === "expired" ||
+    license.status === "gated_access" ||
+    (license.expires_at !== null && new Date(license.expires_at) < new Date())
+  );
+}
+
+/** True when a self-hosted instance may buy its lapsed subscription again. */
+export function canRenewSubscription(
+  license: LicenseStatus | undefined,
+  billing: BillingInformation | null
+): boolean {
+  // The control plane sells only to a tenant it bills: a Stripe-issued license.
+  if (license?.source !== "auto_fetch" || !isLicenseExpired(license)) {
+    return false;
+  }
+  // A subscription that Stripe still runs is fixed in the portal.
+  return (
+    billing === null ||
+    billing.status === BillingStatus.CANCELLED ||
+    billing.status === BillingStatus.EXPIRED
+  );
 }
 
 /**

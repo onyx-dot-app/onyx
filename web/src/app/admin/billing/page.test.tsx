@@ -17,7 +17,7 @@ const mockRouter = {
   replace: jest.fn() as jest.Mock,
   refresh: jest.fn() as jest.Mock,
 };
-const MOCK_QUERY_KEYS = ["session_id", "portal_return", "retry_upgrade"];
+const MOCK_QUERY_KEYS = ["session_id", "portal_return"];
 const mockSearchParams = {
   get: jest.fn() as jest.Mock,
   toString: (): string =>
@@ -112,6 +112,7 @@ jest.mock("@/lib/billing", () => ({
   useBillingInformation: jest.fn(),
   useLicense: jest.fn(),
   hasActiveSubscription: jest.fn().mockReturnValue(false),
+  canRenewSubscription: jest.fn().mockReturnValue(false),
   claimLicense: (...args: unknown[]) => mockClaimLicense(...args),
 }));
 

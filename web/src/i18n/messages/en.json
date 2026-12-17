@@ -1005,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Adjust Plan"
-        },
         "annual": {
           "label": "Annual"
         },
-        "annualBadge": {
-          "label": "Save 20%"
-        },
         "billingCycle": {
-          "description": "after your 1-month free trial",
           "title": "Billing Cycle"
         },
         "continueToPayment": {
@@ -1030,21 +1023,15 @@
         "monthly": {
           "label": "Monthly"
         },
-        "perSeatMonth": {
-          "label": "per seat/month"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Renew Enterprise Plan"
         },
         "seats": {
           "description": "{count, plural, one {Minimum # seat required for your current users and Slack accounts.} other {Minimum # seats required for your current users and Slack accounts.}}",
           "title": "Seats"
         },
-        "trialBilling": {
-          "text": "You will be billed on <value>{date}</value> After your 1-month free trial ends."
+        "cancel": {
+          "label": "Cancel"
         }
       },
       "downgrade": {
@@ -1107,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "View Plans"
+        },
+        "renewPlan": {
+          "title": "Renew Plan"
         }
       },
       "info": {
@@ -1221,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Get Business Plan"
-          },
-          "description": "per seat/month billed annually\nor $25 per seat if billed monthly",
-          "features": {
-            "apiKeys": "Service Account API Keys",
-            "documentPermissions": "Inherit Document Permissions",
-            "encryption": "Encryption of Secrets",
-            "queryHistory": "Query History and Usage Dashboard",
-            "rbac": "Role Based Access Control (RBAC)",
-            "selfHosting": "Self-hosting (Optional)",
-            "theming": "Custom Theming"
-          },
-          "featuresPrefix": "Get more work done with AI for your team.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "{plan} plan card"
         },
@@ -1258,13 +1230,17 @@
             "scim": "SCIM / Group Sync",
             "support": "Enterprise SLAs and Priority Support",
             "usageLimits": "Configurable Usage Limits",
-            "whiteLabeling": "Full White-labeling"
+            "whiteLabeling": "Full White-labeling",
+            "apiKeys": "Service Account API Keys",
+            "documentPermissions": "Inherit Document Permissions",
+            "encryption": "Encryption of Secrets",
+            "queryHistory": "Query History and Usage Dashboard",
+            "rbac": "Role Based Access Control (RBAC)",
+            "selfHosting": "Self-hosting (Optional)",
+            "theming": "Custom Theming"
           },
-          "featuresPrefix": "Everything in Business Plan, plus:",
+          "featuresPrefix": "Get more work done with AI for your team.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "Included in your plan"
         }
       },
       "seats": {
@@ -1311,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Business Plan"
-        },
         "connectToStripe": {
           "label": "Connect to Stripe"
         },
@@ -1350,23 +1323,21 @@
         "trialTomorrow": {
           "subtitle": "Trial ends tomorrow. Payment required on {date}"
         },
-        "upgradeNow": {
-          "label": "Upgrade now"
-        },
-        "upgrading": {
-          "label": "Upgrading..."
-        },
         "validUntil": {
           "subtitle": "Valid until {date}"
         },
         "viewPlanDetails": {
           "label": "View Plan Details"
+        },
+        "renewPlan": {
+          "label": "Renew Plan"
+        },
+        "trialEnds": {
+          "subtitle": "Trial ends on {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "Failed to end trial",
         "licenseSyncFailed": "License sync failed",
-        "paymentMethodRequired": "Add a payment method first, then try upgrading again.",
         "syncLicenseFailed": "Failed to sync license"
       }
     },
