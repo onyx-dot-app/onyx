@@ -59,7 +59,7 @@ export default function TaskConnectIntegrationsModal({
           description={t("description")}
           onClose={onClose}
         />
-        <Modal.Body>
+        <Modal.Body alignItems="stretch">
           {members.isLoading ? (
             <Text as="p" font="secondary-body" color="text-03">
               {t("loading")}
