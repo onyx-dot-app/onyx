@@ -1,4 +1,8 @@
-import type { RejectedFile, UserFileDeleteResult } from "@onyx-ai/shared/api";
+import type {
+  ProjectOrderRequest,
+  RejectedFile,
+  UserFileDeleteResult,
+} from "@onyx-ai/shared/api";
 import type {
   Project,
   CategorizedFiles,
@@ -143,6 +147,22 @@ export async function renameProject(
   });
   if (!response.ok) {
     handleRequestError("Rename project", response);
+  }
+  return response.json();
+}
+
+/** Puts the user's projects in this order, and returns them in it. */
+export async function setProjectOrder(
+  projectIds: number[]
+): Promise<Project[]> {
+  const body: ProjectOrderRequest = { project_ids: projectIds };
+  const response = await fetch("/api/user/projects/order", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    handleRequestError("Reorder projects", response);
   }
   return response.json();
 }

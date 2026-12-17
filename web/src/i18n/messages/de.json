@@ -16373,6 +16373,9 @@
         },
         "title": "Zuletzt verwendet"
       },
+      "reorderProjectsError": {
+        "message": "Projekte konnten nicht neu angeordnet werden. Bitte versuchen Sie es erneut."
+      },
       "searchChats": {
         "label": "Chats durchsuchen"
       },

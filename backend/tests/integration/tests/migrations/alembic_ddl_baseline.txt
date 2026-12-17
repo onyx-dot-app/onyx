@@ -945,8 +945,6 @@ op.alter_column('user_project', 'instructions',
            existing_type=sa.VARCHAR(),
            nullable=False)
 
-op.drop_column('user_project', 'display_priority')
-
 op.alter_column('user_usage', 'cache_read_tokens',
            existing_type=sa.BIGINT(),
            server_default=None,

@@ -16373,6 +16373,9 @@
         },
         "title": "最近の項目"
       },
+      "reorderProjectsError": {
+        "message": "プロジェクトを並べ替えられませんでした。もう一度お試しください。"
+      },
       "searchChats": {
         "label": "チャットを検索"
       },

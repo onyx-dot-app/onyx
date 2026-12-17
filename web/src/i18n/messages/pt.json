@@ -16373,6 +16373,9 @@
         },
         "title": "Recentes"
       },
+      "reorderProjectsError": {
+        "message": "Não foi possível reordenar os projetos. Tente novamente."
+      },
       "searchChats": {
         "label": "Pesquisar chats"
       },

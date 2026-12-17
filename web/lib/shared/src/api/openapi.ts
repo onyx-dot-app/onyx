@@ -3798,6 +3798,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/user/projects/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Project Order
+         * @description Replace the order of your projects, and get them back in the new order.
+         *
+         *     Send the ids of all your projects, first to last. A project that the list
+         *     leaves out loses its place: it comes after the listed ones, oldest first.
+         *     An empty list clears the order. Onyx never changes the order by itself, and
+         *     a new project comes last.
+         *
+         *     A repeated id, or the id of a project that is not yours, returns 400 and
+         *     changes nothing.
+         */
+        put: operations["set_project_order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/projects/create": {
         parameters: {
             query?: never;
@@ -22362,6 +22390,14 @@ export interface components {
             /** Instructions */
             instructions: string | null;
         };
+        /** ProjectOrderRequest */
+        ProjectOrderRequest: {
+            /**
+             * Project Ids
+             * @description The ids of all your projects, first to last. The list replaces the whole order: a project that it leaves out loses its place and comes after the listed ones, oldest first. An empty list clears the order.
+             */
+            project_ids: number[];
+        };
         /** ProjectPayload */
         ProjectPayload: {
             project: components["schemas"]["UserProjectSnapshot"];
@@ -29008,6 +29044,7 @@ export type ProductGatingFullSyncRequest = components['schemas']['ProductGatingF
 export type ProductGatingRequest = components['schemas']['ProductGatingRequest'];
 export type ProductGatingResponse = components['schemas']['ProductGatingResponse'];
 export type ProjectInstructionsResponse = components['schemas']['ProjectInstructionsResponse'];
+export type ProjectOrderRequest = components['schemas']['ProjectOrderRequest'];
 export type ProjectPayload = components['schemas']['ProjectPayload'];
 export type ProposedPairState = components['schemas']['ProposedPairState'];
 export type ProposedPairingValidation = components['schemas']['ProposedPairingValidation'];
@@ -36349,6 +36386,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProjectSnapshot"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_project_order: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectOrderRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -16373,6 +16373,9 @@
         },
         "title": "最近"
       },
+      "reorderProjectsError": {
+        "message": "无法重新排序项目。请重试。"
+      },
       "searchChats": {
         "label": "搜索对话"
       },

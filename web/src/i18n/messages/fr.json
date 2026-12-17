@@ -16373,6 +16373,9 @@
         },
         "title": "Récents"
       },
+      "reorderProjectsError": {
+        "message": "Impossible de réorganiser les projets. Veuillez réessayer."
+      },
       "searchChats": {
         "label": "Rechercher des discussions"
       },
