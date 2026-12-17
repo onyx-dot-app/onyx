@@ -1151,13 +1151,16 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     </Presence>
                   )
                 }
-                dock={
+                ingress={
                   appPosition.isChat() &&
                   !onboardingPending && (
-                    <ToolRequestsDock
-                      modelProviderLookup={modelProviderLookup}
-                      onEmptied={() => chatInputBarRef.current?.focus()}
-                    />
+                    <>
+                      <ToolRequestsDock
+                        modelProviderLookup={modelProviderLookup}
+                        onEmptied={() => chatInputBarRef.current?.focus()}
+                      />
+                      {!shownSubagentId && <ReadAloudCard />}
+                    </>
                   )
                 }
                 composerTop={
@@ -1229,7 +1232,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                         />
                       ) : (
                         <>
-                          {appPosition.isChat() && <ReadAloudCard />}
                           <AppInputBar
                             queue={queue}
                             toolConfiguration={toolConfiguration}

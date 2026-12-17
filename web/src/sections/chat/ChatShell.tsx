@@ -74,8 +74,10 @@ export interface ChatShellProps {
   transcript?: ReactNode;
   /** The page above the composer, such as a project's details. */
   top?: ReactNode;
-  /** A waiting request's card, first in the composer's column. */
-  dock?: ReactNode;
+  /** What comes in from the agent (a waiting request's card, read-aloud),
+   *  first in the composer's column: over the model selector's row, which
+   *  separates it from what goes out. */
+  ingress?: ReactNode;
   /** The row over the input bar: the greeting and the model selector. It is
    *  the composer's own, so it moves with it. The shell sets its distance
    *  from what is below it: 1.5rem on a page with no chat yet, 0.25rem in a
@@ -109,7 +111,7 @@ export default function ChatShell({
   onboarding,
   transcript,
   top,
-  dock,
+  ingress,
   composerTop,
   composerHeader,
   composer,
@@ -305,7 +307,7 @@ export default function ChatShell({
             CHAT_COLUMN_WIDTH
           )}
         >
-          {dock}
+          {ingress}
           {composerTop && (
             <div
               ref={topRowRef}
