@@ -120,7 +120,8 @@ does not render it again. Hidden, it keeps the URL it last showed at.
   hidden. A hidden page's effects keep running, and `go` from a hidden page
   changes the shown page's URL.
 - `CurrentUrl` wraps one item of a long list of links. The item gets the URL
-  only while it is current, so a navigation renders two items, not the list.
+  only while it is current, so a click renders two items, not the list. The
+  list renders one time more when Next shows the new route.
 
 ```tsx
 <KeptPage shown={chatShown}>
