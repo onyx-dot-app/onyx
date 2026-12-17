@@ -5,13 +5,15 @@ member names (VARCHAR sized to the longest name). JIRA_SERVICE_MANAGEMENT is
 longer than the names that sized it.
 
 Revision ID: c454f870c18f
-Revises: 414dfccc5e24
+Revises: c7e3dabc835a
 Create Date: 2026-11-15 04:26:07.%f
 
 """
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -29,27 +31,38 @@ _OLD_LENGTH = 20
 
 
 def upgrade() -> None:
-    op.alter_column(
-        _TABLE,
-        _COLUMN,
-        type_=sa.String(length=_NEW_LENGTH),
-        existing_type=sa.String(length=_OLD_LENGTH),
-        existing_nullable=False,
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.alter_column(
+            _TABLE,
+            _COLUMN,
+            type_=sa.String(length=_NEW_LENGTH),
+            existing_type=sa.String(length=_OLD_LENGTH),
+            existing_nullable=False,
+        ),
+        "Widening credential_capability_report.source",
     )
 
 
 def downgrade() -> None:
-    # The older code does not know the new source; JSM issues are Jira issues.
-    op.execute(
-        sa.text(
-            f"UPDATE {_TABLE} SET {_COLUMN} = 'JIRA' "
-            f"WHERE {_COLUMN} = 'JIRA_SERVICE_MANAGEMENT'"
+    def shrink_source() -> None:
+        # The older code does not know the new source; JSM issues are Jira issues.
+        op.execute(
+            sa.text(
+                f"UPDATE {_TABLE} SET {_COLUMN} = 'JIRA' "
+                f"WHERE {_COLUMN} = 'JIRA_SERVICE_MANAGEMENT'"
+            )
         )
-    )
-    op.alter_column(
-        _TABLE,
-        _COLUMN,
-        type_=sa.String(length=_OLD_LENGTH),
-        existing_type=sa.String(length=_NEW_LENGTH),
-        existing_nullable=False,
+        op.alter_column(
+            _TABLE,
+            _COLUMN,
+            type_=sa.String(length=_OLD_LENGTH),
+            existing_type=sa.String(length=_NEW_LENGTH),
+            existing_nullable=False,
+        )
+
+    with_bounded_lock_wait(
+        op.get_bind(),
+        shrink_source,
+        "Narrowing credential_capability_report.source",
     )

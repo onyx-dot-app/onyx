@@ -80,11 +80,13 @@ def jira_planning_rule(
 def jira_service_management_planning_rule(
     old: JiraConnectorConfig, new: JiraConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    if old.jql_query and new.jql_query:
+    old_jql = (old.jql_query or "").strip()
+    new_jql = (new.jql_query or "").strip()
+    if old_jql and new_jql:
         return ConnectorChangeOverride(
             scope_directions={_PROJECT_KEY: ScopeDirection.NONE}
         )
-    if not old.jql_query and not new.jql_query:
+    if not old_jql and not new_jql:
         old_project = (old.project_key or "").strip()
         new_project = (new.project_key or "").strip()
         if bool(old_project) != bool(new_project):

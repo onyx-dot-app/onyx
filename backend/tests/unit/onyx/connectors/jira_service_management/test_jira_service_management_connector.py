@@ -159,3 +159,17 @@ def test_jsm_planning_rule_schedules_both_for_unscoped_vs_project_replacement() 
         ),
     )
     assert jql_precedence == []
+
+    whitespace_jql = classify_config_change(
+        JiraConnectorConfig,
+        base | {"jql_query": "   "},
+        base | {"jql_query": "   ", "project_key": "SOFT"},
+        source_change_override(
+            DocumentSource.JIRA_SERVICE_MANAGEMENT,
+            base | {"jql_query": "   "},
+            base | {"jql_query": "   ", "project_key": "SOFT"},
+        ),
+    )
+    assert ("project_key", ScopeDirection.BOTH) in [
+        (c.field_name, c.scope_direction) for c in whitespace_jql
+    ]
