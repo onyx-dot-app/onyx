@@ -133,7 +133,7 @@ With **Grant End Users Access**, the requester, CCs, and members of an organizat
 
 ### Accounts with several brands
 
-**Tickets:** One connector indexes the tickets of all brands. Agents can read only the tickets of the brands they belong to, whatever their role, even a ticket that is assigned to them. Admins belong to every brand. An agent who follows a ticket or is a CC on it can read it without belonging to its brand. If you delete a brand, only admins, followers, and CCs can read its closed tickets. Brands do not limit end users.
+**Tickets:** One connector indexes the tickets of all brands. Agents can read only the tickets of the brands they belong to, whatever their role, even a ticket that is assigned to them. Admins belong to every brand. An agent who follows a ticket or is a CC on it can read it without belonging to its brand. If you delete a brand, the only agents who can read its closed tickets are admins, followers, and CCs. Brands do not limit end users, so the [end-user rules](#end-users) still apply to these tickets.
 
 **Articles:** Each brand has its own Help Center, and a connector indexes only one. Create one Zendesk account in Onyx and one connector for each brand, and enter the subdomain of the brand. Zendesk does not limit articles to the agents of a brand, so only the user segments of an article decide who can read it.
 

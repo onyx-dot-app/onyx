@@ -276,7 +276,14 @@ def test_unknown_role_counts_as_end_user() -> None:
 def test_slim_walks_skip_what_indexing_skips(monkeypatch: pytest.MonkeyPatch) -> None:
     deleted = _ticket(id=102, status="deleted")
     page = {**_ticket_page(_ticket()), "tickets": [deleted]}
-    make_request = MagicMock(return_value=page)
+    brands = {"brands": [{"id": 1}], "meta": {"has_more": False}}
+    memberships = {"brand_agents": [], "meta": {"has_more": False}}
+    make_request = MagicMock(
+        side_effect=lambda endpoint, _params: {
+            "brands": brands,
+            "brand_agents": memberships,
+        }.get(endpoint, page)
+    )
     connector = ZendeskConnector(content_type="tickets", grant_end_users=True)
     set_request_function(monkeypatch, connector, make_request)
 
@@ -286,9 +293,7 @@ def test_slim_walks_skip_what_indexing_skips(monkeypatch: pytest.MonkeyPatch) ->
     ):
         assert [doc for batch in walk() for doc in batch] == []
     # The deleted ticket's comments are never read.
-    assert all(
-        c.args[0] == "incremental/tickets.json" for c in make_request.call_args_list
-    )
+    assert not any("comments" in c.args[0] for c in make_request.call_args_list)
 
 
 def test_skipped_articles_are_not_listed_or_probed(

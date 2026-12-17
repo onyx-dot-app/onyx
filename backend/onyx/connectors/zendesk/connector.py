@@ -357,10 +357,12 @@ class ZendeskConnector(
         )
         return get_article_access(self.subdomain, article, help_center_public)
 
-    def _brand_members(self) -> ZendeskBrandMembers:
+    def _brand_members(
+        self, on_page: Callable[[], None] | None = None
+    ) -> ZendeskBrandMembers:
         """Read once per run."""
         if self._brand_members_cache is None:
-            self._brand_members_cache = read_brand_members(self.ops)
+            self._brand_members_cache = read_brand_members(self.ops, on_page)
         return self._brand_members_cache
 
     def _ticket_access(
@@ -652,6 +654,14 @@ class ZendeskConnector(
                     yield slim_doc_batch
                     slim_doc_batch = []
         elif self.content_type == "tickets":
+            if include_permissions:
+                # Many pages at a low rate limit would look stalled.
+                def report_membership_page() -> None:
+                    stop_if_requested()
+                    if callback is not None:
+                        callback.progress("zendesk_brand_memberships", 1)
+
+                self._brand_members(on_page=report_membership_page)
             for page in _iterate_ticket_pages(
                 self.ops, start_time=start_time, include_access=include_permissions
             ):
