@@ -1174,3 +1174,47 @@ def test_an_unknown_timezone_is_a_value_error_for_each_schedule_input() -> None:
         with pytest.raises(ValueError, match="IANA name") as error:
             convert()
         assert "Cron expression" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "RRULE:FREQ=MINUTELY",
+        "RRULE:FREQ=MINUTELY;INTERVAL=10",
+        # cron */5: one line, close fires from a BY part.
+        "RRULE:FREQ=HOURLY;BYMINUTE=0,5,10,15,20,25,30,35,40,45,50,55",
+        # Two close fires on one day a week only.
+        "RRULE:FREQ=WEEKLY;BYDAY=WE;BYHOUR=9;BYMINUTE=0,10",
+        # 23:55 and 00:05 the next day: the gap crosses midnight.
+        "RRULE:FREQ=DAILY;BYHOUR=0,23;BYMINUTE=5,55",
+        # Two lines that fire 5 minutes apart on the first day of a month.
+        "RRULE:FREQ=MONTHLY;BYMONTHDAY=1;BYHOUR=9;BYMINUTE=0\n"
+        "RRULE:FREQ=MONTHLY;BYMONTHDAY=1;BYHOUR=9;BYMINUTE=5",
+    ],
+)
+def test_a_rule_with_fires_closer_than_the_minimum_interval_is_refused(
+    lines: str,
+) -> None:
+    rule = f"DTSTART:20260101T000000\n{lines}"
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 15):
+        with pytest.raises(ValueError, match="at most one time every 15 minutes"):
+            validate_rrule(rule, LA, START.replace(tzinfo=UTC))
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 0):
+        validate_rrule(rule, LA, START.replace(tzinfo=UTC))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "RRULE:FREQ=MINUTELY;INTERVAL=15",
+        "RRULE:FREQ=HOURLY;BYMINUTE=0,15,30,45",
+        "RRULE:FREQ=DAILY;BYHOUR=0,23;BYMINUTE=0,45",
+        "RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0",
+        "RRULE:FREQ=YEARLY",
+    ],
+)
+def test_a_rule_at_the_minimum_interval_is_saved(lines: str) -> None:
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 15):
+        validate_rrule(
+            f"DTSTART:20260101T000000\n{lines}", LA, START.replace(tzinfo=UTC)
+        )

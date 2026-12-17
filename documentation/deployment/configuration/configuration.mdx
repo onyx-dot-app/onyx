@@ -517,6 +517,12 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
     `REQUEST_TIMEOUT_SECONDS`: Default request timeout (default 60). It also limits how long Onyx waits for a source to answer when it validates a connector that you create or edit.
   </Accordion>
 
+  <Accordion title="Automations Configuration">
+    `SCHEDULED_TASK_MIN_INTERVAL_MINUTES`: Shortest time in minutes between two runs of one [automation](/overview/core_features/automations) (default 15). A schedule with runs closer than this cannot be saved. Set `0` to turn the check off. Saved automations keep their schedule when you change this value.
+
+    `SCHEDULED_TASK_FIRE_WINDOW_SECONDS`: Each automation starts a fixed delay inside this window after its scheduled time, so automations with the same schedule do not all start at once (default 300). Set `0` to turn the delay off.
+  </Accordion>
+
   <Accordion title="Indexing Configuration">
     `INDEX_BATCH_SIZE`: Batch size during indexing
 

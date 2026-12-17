@@ -156,6 +156,29 @@ it("creates a task in the browser time zone and runs it", async () => {
   );
 });
 
+it("shows the reason for a refused save in the form until the next edit", async () => {
+  const user = setupUser();
+  const reason =
+    "An automation can run at most one time every 15 minutes. Choose a schedule with at least 15 minutes between runs.";
+  jest.mocked(createScheduledTask).mockRejectedValue(new Error(reason));
+  render(<ScheduledTaskEditor />);
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  expect(await screen.findByText(reason)).toBeInTheDocument();
+  expect(
+    screen.getByText("Could not save the automation.")
+  ).toBeInTheDocument();
+  expect(screen.getByTestId("scheduled-task-form")).not.toHaveAttribute(
+    "inert"
+  );
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "s");
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+});
+
 it("says when a name is too long and does not save", async () => {
   const user = setupUser();
   render(<ScheduledTaskEditor />);

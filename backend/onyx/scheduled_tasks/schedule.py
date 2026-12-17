@@ -25,7 +25,8 @@ import heapq
 import re
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, datetime, time, timedelta
-from itertools import chain, islice
+from itertools import chain, islice, pairwise
+from math import ceil
 from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -50,7 +51,10 @@ from pydantic import (
     model_validator,
 )
 
-from onyx.configs.app_configs import SCHEDULED_TASK_FIRE_WINDOW_SECONDS
+from onyx.configs.app_configs import (
+    SCHEDULED_TASK_FIRE_WINDOW_SECONDS,
+    SCHEDULED_TASK_MIN_INTERVAL_MINUTES,
+)
 from onyx.utils.datetime import datetime_to_utc, is_known_timezone
 
 EditorMode = Literal["interval", "daily_weekly", "advanced"]
@@ -113,6 +117,10 @@ _NO_RUN_IN_WINDOW = (
 _ONE_TIME_PASSED = "The time of this one-time schedule has passed. Ask for a new time."
 # A larger COUNT would make the save time grow with the count.
 _MAX_COUNT = 1000
+# The minimum interval check reads enough fires to cover this span when no
+# two fires are too close. A rule repeats its day and week pattern in this
+# span, and a month or year pattern in its first matching day.
+_GAP_CHECK_SPAN = timedelta(days=8)
 
 
 class RuleLine(BaseModel):
@@ -565,7 +573,8 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
     names one instant also in an hour that occurs two times.
 
     Raises ``ValueError`` for an unknown time zone, a rule that is not
-    supported, or a rule that has no fire in the window after ``now``.
+    supported, a rule that has no fire in the window after ``now``, or a rule
+    with two fires closer than ``SCHEDULED_TASK_MIN_INTERVAL_MINUTES``.
     """
     _check_timezone(timezone)
     recurrence = parse_rrule(rrule_text)
@@ -594,7 +603,29 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
     if not next_fires(stored, timezone, now, 1):
         one_time = len(recurrence.lines) == 1 and recurrence.lines[0].count == 1
         raise ValueError(_ONE_TIME_PASSED if one_time else _NO_RUN_IN_WINDOW)
+    _check_min_interval(stored, timezone, now)
     return stored
+
+
+def _check_min_interval(rrule_text: str, timezone: str, now: datetime) -> None:
+    """Raises ``ValueError`` when two fires of the rule after ``now`` are
+    closer than ``SCHEDULED_TASK_MIN_INTERVAL_MINUTES``.
+
+    The check reads the next fires, not the rule parts, because BY parts, two
+    lines and cron lists can all put two fires close together. When no two
+    fires are too close, the fires that it reads cover ``_GAP_CHECK_SPAN``.
+    """
+    if SCHEDULED_TASK_MIN_INTERVAL_MINUTES <= 0:
+        return
+    minimum = timedelta(minutes=SCHEDULED_TASK_MIN_INTERVAL_MINUTES)
+    fires = next_fires(rrule_text, timezone, now, ceil(_GAP_CHECK_SPAN / minimum) + 2)
+    if any(later - earlier < minimum for earlier, later in pairwise(fires)):
+        raise ValueError(
+            "An automation can run at most one time every "
+            f"{SCHEDULED_TASK_MIN_INTERVAL_MINUTES} minutes. Choose a schedule "
+            f"with at least {SCHEDULED_TASK_MIN_INTERVAL_MINUTES} minutes "
+            "between runs."
+        )
 
 
 def offset_seconds(task_id: UUID) -> int:

@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useFormatter, useTranslations } from "next-intl";
-import { Button, InputTextArea, InputTypeIn, Text } from "@opal/components";
+import {
+  Button,
+  InputTextArea,
+  InputTypeIn,
+  MessageCard,
+  Text,
+} from "@opal/components";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import DetailSection from "@/sections/customize/DetailSection";
@@ -185,6 +191,13 @@ function TaskForm({ task, draft }: TaskFormProps) {
   >(null);
   const [touched, setTouched] = useState({ name: false, prompt: false });
   const [saving, setSaving] = useState(false);
+  // The server's reason for the last failed save, with the form it refused.
+  // It shows until the user edits the form.
+  const [saveError, setSaveError] = useState<{
+    message: string;
+    form: string;
+  } | null>(null);
+  const formKey = JSON.stringify({ name, prompt, mode, payload, integrations });
   // State updates land on the next render; the ref stops a second click
   // in the same frame from sending a second save.
   const savingRef = useRef(false);
@@ -300,7 +313,10 @@ function TaskForm({ task, draft }: TaskFormProps) {
       );
       navigation.go(scheduledTaskHref(saved.id));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("toasts.saveFailed"));
+      setSaveError({
+        message: err instanceof Error ? err.message : t("toasts.saveFailed"),
+        form: formKey,
+      });
       savingRef.current = false;
       setSaving(false);
     }
@@ -351,6 +367,13 @@ function TaskForm({ task, draft }: TaskFormProps) {
         inert={saving}
         data-testid="scheduled-task-form"
       >
+        {saveError?.form === formKey && (
+          <MessageCard
+            variant="error"
+            title={t("toasts.saveFailed")}
+            description={saveError.message}
+          />
+        )}
         <Section
           height="auto"
           flexDirection="row"

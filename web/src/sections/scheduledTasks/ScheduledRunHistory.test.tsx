@@ -335,3 +335,30 @@ it("marks a run that no worker ran as dropped, with its reason", async () => {
     )
   ).toBeInTheDocument();
 });
+
+it("folds consecutive skipped runs with the same reason into one row", async () => {
+  const skipped = (id: string, minute: number) =>
+    run(id, {
+      status: "SKIPPED",
+      chat_session_id: null,
+      skip_reason: "prior_in_flight",
+      started_at: `2026-10-30T10:${String(minute).padStart(2, "0")}:00Z`,
+      finished_at: null,
+      revision: 0,
+      viewed_revision: null,
+    });
+  serverRuns = [
+    skipped("s4", 40),
+    skipped("s3", 30),
+    skipped("s2", 20),
+    run("ok", { started_at: "2026-10-30T10:10:00Z" }),
+    skipped("s1", 0),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findByText("3 runs")).toBeInTheDocument();
+  // The header, the three skips as one row, the success, and the lone skip.
+  expect(screen.getAllByRole("row")).toHaveLength(4);
+  expect(screen.getAllByText("Skipped")).toHaveLength(2);
+  expect(screen.queryByText("1 run")).not.toBeInTheDocument();
+});

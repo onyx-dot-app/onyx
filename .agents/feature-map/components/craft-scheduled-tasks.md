@@ -77,7 +77,10 @@ A failed run sends an INFO notification. A dropped run (FAILED with
 `no_worker` or `worker_stopped`; older rows `stuck`) sends none: the run
 history shows a Dropped badge and the reason (`web/src/sections/scheduledTasks/StatusBadges.tsx:RunStatusBadge`).
 A fire that overlaps a run that still
-runs is recorded as skipped. There are no automatic retries. When the last 5
+runs is recorded as skipped. The run history shows each series of
+consecutive skips with the same reason as one row with a run count
+(`sections/scheduledTasks/ScheduledRunHistory.tsx:groupSkippedRuns`); the API
+lists each skip. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
 notifies the owner (`_pause_after_failures__no_commit`; no Celery task). Runs
 that failed with `no_worker`, `worker_stopped` or `stuck` (a worker outage is
@@ -219,8 +222,11 @@ weekday, gives two lines),
 from cron, and `describe_rrule` gives `human_readable_schedule`.
 `validate_rrule` is the one check at save: it rejects a rule that is not
 supported or has no fire in the window, rejects a COUNT whose fires do not
-fit in the window, and stores COUNT as the UTC instant (`UNTIL=...Z`) of its
-last fire.
+fit in the window, rejects a rule with two fires closer than
+`SCHEDULED_TASK_MIN_INTERVAL_MINUTES` (default 15, 0 turns it off; it reads
+enough next fires to cover 8 days), and stores COUNT as the UTC instant
+(`UNTIL=...Z`) of its last fire. A saved rule is checked again only when its
+schedule changes, so a faster task saved before the limit keeps running.
 Evaluation (`next_fires`) looks `_HORIZON` ahead and checks days itself, so
 its cost does not grow with the age of the rule; a rule with no fire in that
 window is treated as a rule with no future fire. A pure interval (MINUTELY or HOURLY with no BY
@@ -240,7 +246,8 @@ the browser zone only when the user changed the schedule.
 mounted at `/scheduled-tasks`. It compiles the editor payload to a rule and
 calls `scheduled_tasks/operations.py` (create, list, get, update, delete, run
 now), which the agent tools call too; each operation commits its own change
-and raises `OnyxError`.
+and raises `OnyxError`. The editor shows a refused save in the form until the
+next edit.
 `GET /scheduled-tasks/action-policies` is the new-task catalog (each
 integration enabled); a create with no `integrations` saves a link for each
 catalog integration, and

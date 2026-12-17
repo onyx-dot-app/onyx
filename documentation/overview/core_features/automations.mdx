@@ -87,6 +87,12 @@ For example:
 
 Each automation runs in a time zone. When you create an automation or change its schedule, Onyx uses the time zone of your browser. The automation page shows the time zone. Daily, weekly, and cron schedules keep their local time when daylight saving time starts or ends. Minute and hour intervals count elapsed time, so their local clock times move by the change. **Every hour** and **Custom interval** schedules repeat at a fixed interval from when you set the interval, not at a fixed delay after the previous run ends. By default, Onyx queues each run up to five minutes after its scheduled time. The delay is the same for every run of an automation, so automations that share a schedule do not all start at the same time. **Next Run** shows the scheduled time in the time zone of the automation; the run starts up to five minutes later. When many runs are due at the same time, a run can also wait in the queue for a free worker.
 
+### Limits
+
+An automation can run at most one time every 15 minutes. You cannot save a schedule with runs that are closer together, such as **Custom interval** set to 5 minutes, or a cron expression such as `*/5 * * * *`.
+
+Your admin can change this limit with the `SCHEDULED_TASK_MIN_INTERVAL_MINUTES` [environment variable](/deployment/configuration/configuration#onyx-environment-variables).
+
 ## Set automation action settings carefully
 
 Each automation has its own **Integrations** section. A run can use only the integrations that you turn on there. Other integrations are blocked. Changes apply only to that automation.
@@ -142,7 +148,7 @@ If nobody answers, Onyx cancels the run when the next scheduled run starts, or 2
 
 Open an automation from the **Automations** sidebar to see its **Runs** and its **Overview**. A blue dot on **Automations** in the rail, on an automation in the sidebar, and on a run marks runs that you have not opened. **Mark all viewed** clears the dots of an automation.
 
-Select a run to open its chat. A banner at the top of the chat names the automation. A run that is still running shows its progress in the chat. Queued runs do not have a chat yet, and skipped runs never get one, so you cannot open those rows.
+Select a run to open its chat. A banner at the top of the chat names the automation. A run that is still running shows its progress in the chat. Queued runs do not have a chat yet, and skipped runs never get one, so you cannot open those rows. Skipped runs that follow each other show as one row with the number of skipped runs.
 
 Run chats are not in your chat history list or in chat search. Open them from the run history of the automation.
 

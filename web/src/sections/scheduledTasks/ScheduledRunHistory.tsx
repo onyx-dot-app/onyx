@@ -43,6 +43,33 @@ const REFRESH_INTERVAL_MS = 5000;
 
 type ClosedReason = "queued" | "skipped" | "deleted" | "noChat" | "retired";
 
+/** A row of the run history: one run, or consecutive skipped runs with the
+ * same reason. The row keeps the newest run of the group. */
+interface RunRow extends ScheduledRunSummary {
+  skippedCount: number;
+}
+
+/** Folds each series of consecutive skips with the same reason into one row,
+ * so a slow task that skips each fire does not fill the history. `runs` is
+ * newest first. */
+function groupSkippedRuns(runs: ScheduledRunSummary[]): RunRow[] {
+  const rows: RunRow[] = [];
+  for (const run of runs) {
+    const previous = rows[rows.length - 1];
+    if (
+      previous &&
+      run.status === "SKIPPED" &&
+      previous.status === "SKIPPED" &&
+      previous.skip_reason === run.skip_reason
+    ) {
+      previous.skippedCount += 1;
+      continue;
+    }
+    rows.push({ ...run, skippedCount: 1 });
+  }
+  return rows;
+}
+
 /** Why a run has no chat to open, or null when it has one. */
 function closedReason(run: ScheduledRunSummary): ClosedReason | null {
   if (run.chat_session_id) return null;
@@ -177,6 +204,7 @@ export default function ScheduledRunHistory({
     seen.add(run.id);
     runs.push(run);
   }
+  const rows = groupSkippedRuns(runs);
   const loadMoreCursor = pages?.[pages.length - 1]?.next_cursor ?? null;
   const loadingMore = isValidating && size > (pages?.length ?? 0);
   const hasUnviewed =
@@ -238,7 +266,7 @@ export default function ScheduledRunHistory({
   }
 
   // Phone screens drop these, so the table fits the screen width.
-  const secondaryColumns: TableColumn<ScheduledRunSummary>[] = [
+  const secondaryColumns: TableColumn<RunRow>[] = [
     {
       kind: "display",
       id: "duration",
@@ -267,7 +295,7 @@ export default function ScheduledRunHistory({
     },
   ];
 
-  const columns: TableColumn<ScheduledRunSummary>[] = [
+  const columns: TableColumn<RunRow>[] = [
     {
       kind: "data",
       field: "started_at",
@@ -308,12 +336,24 @@ export default function ScheduledRunHistory({
       cell: (status, row) => (
         <ClosedCell run={row}>
           <Section
-            width="fit"
+            flexDirection="row"
+            justifyContent="start"
             height="auto"
-            alignItems="start"
+            gap={1}
             data-run-status={status}
           >
             <RunStatusBadge status={status} errorClass={row.error_class} />
+            {row.skippedCount > 1 && (
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                maxLines={1}
+                data-skipped-count={row.skippedCount}
+              >
+                {t("skippedCount", { count: row.skippedCount })}
+              </Text>
+            )}
           </Section>
         </ClosedCell>
       ),
@@ -395,7 +435,7 @@ export default function ScheduledRunHistory({
       </Section>
       <Table
         label={t("label")}
-        items={runs}
+        items={rows}
         columns={columns}
         getRowId={(row) => row.id}
         pageSize={false}
