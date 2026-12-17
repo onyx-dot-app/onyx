@@ -27,7 +27,7 @@ import {
 } from "@opal/navigation";
 import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
-import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
+import { customizeTabHref } from "@/lib/customize/paths";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
@@ -110,7 +110,7 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
     chat: newSessionLink(),
     agents: page("/app/agents"),
     scheduled: page(SCHEDULED_TASKS_PATH),
-    customize: page(CUSTOMIZE_PATH),
+    customize: page(customizeTabHref("skills")),
     settings: page("/app/settings"),
     admin: page(getFirstPermittedAdminRoute(adminCapabilities)),
   };

@@ -110,3 +110,11 @@ test("a place that is not a page of this app sends the tab home", () => {
   const view = renderHook(() => useRailLink());
   expect(view.result.current("agents").href).toBe("/app/agents");
 });
+
+test("Customize links directly to Skills until the user visits another tab", () => {
+  at("/app");
+  const { result } = renderHook(() => useRailLink());
+  expect(result.current("customize").href).toBe("/app/customize/skills");
+  act(() => rememberWindowPlace("customize", "/app/customize/plugins"));
+  expect(result.current("customize").href).toBe("/app/customize/plugins");
+});

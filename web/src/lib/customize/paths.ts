@@ -7,7 +7,7 @@ export const CUSTOMIZE_PATH = "/app/customize";
 export function customizeTabHref(
   tab: CustomizeTab
 ): `/app/customize/${CustomizeTab}` {
-  return `/app/customize/${tab}`;
+  return `${CUSTOMIZE_PATH}/${tab}`;
 }
 
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {
