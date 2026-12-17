@@ -271,15 +271,20 @@ def set_chat_session_use_chrome(
     db_session: Session, chat_session_id: UUID, user_id: UUID, use_chrome: bool
 ) -> None:
     """Set the "Your Chrome" switch of a root chat that the user owns."""
-    db_session.execute(
+    updated = db_session.scalar(
         update(ChatSession)
         .where(
             ChatSession.id == chat_session_id,
             ChatSession.user_id == user_id,
+            ChatSession.deleted.is_(False),
             ChatSession.spawned_by_message_id.is_(None),
         )
         .values(use_chrome=use_chrome)
+        .returning(ChatSession.id)
     )
+    # Turning off must still let the caller revoke the browser grant.
+    if updated is None and use_chrome:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
     db_session.commit()
 
 
@@ -775,6 +780,13 @@ def duplicate_chat_session_for_user_from_slack(
     )
 
 
+def lock_chat_session_for_edit(
+    db_session: Session, user_id: UUID | None, chat_session_id: UUID
+) -> ChatSession:
+    stmt = _chat_session_query(chat_session_id, user_id)
+    return _require_chat_session(_lock_chat_session(db_session, stmt))
+
+
 def update_chat_session(
     db_session: Session,
     user_id: UUID | None,
@@ -782,8 +794,7 @@ def update_chat_session(
     description: str | None = None,
     sharing_status: ChatSessionSharedStatus | None = None,
 ) -> ChatSession:
-    stmt = _chat_session_query(chat_session_id, user_id)
-    chat_session = _require_chat_session(_lock_chat_session(db_session, stmt))
+    chat_session = lock_chat_session_for_edit(db_session, user_id, chat_session_id)
 
     # A title is conversation-derived, so a content-free session never stores
     # one. Enforced here rather than at each caller: auto-naming, manual
@@ -2652,7 +2663,7 @@ def set_chat_session_tool_options__no_commit(
     ):
         return saved
     # Merge under the row lock, so a concurrent save keeps the fields it set.
-    db_session.refresh(chat_session, with_for_update=True)
+    chat_session = lock_live_chat_session(db_session, chat_session_id)
     current = chat_session.tool_options or ToolOptions()
     merged = ToolOptions.model_validate(current.model_dump() | changes)
     if len(merged.model_dump_json().encode()) > MAX_TOOL_OPTIONS_BYTES:

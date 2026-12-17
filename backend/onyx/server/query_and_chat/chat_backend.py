@@ -131,6 +131,7 @@ from onyx.db.chat import (
     get_owned_chat_session,
     get_selected_branch,
     lock_agent,
+    lock_chat_session_for_edit,
     response_invocation_chain,
     set_as_latest_chat_message,
     set_chat_session_tool_options__no_commit,
@@ -433,7 +434,7 @@ def update_chat_session_temperature(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,
@@ -473,7 +474,7 @@ def update_chat_session_reasoning(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,
@@ -508,7 +509,7 @@ def update_chat_session_model(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,

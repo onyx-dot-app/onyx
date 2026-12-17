@@ -17,6 +17,7 @@ from onyx.db.chat import (
     get_or_create_root_message,
     reserve_chat_response_ids,
     set_as_latest_chat_message,
+    set_chat_session_use_chrome,
     set_preferred_response,
     update_chat_session,
 )
@@ -35,6 +36,7 @@ from onyx.server.query_and_chat.chat_backend import _session_messages_and_packet
 from onyx.server.query_and_chat.dev_examples import add_example_steps
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.server.query_and_chat.streaming_models import OverallStop
+from onyx.tools.models import ToolOptions
 from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
 from tests.external_dependency_unit.conftest import (
     create_test_user,
@@ -377,3 +379,30 @@ def test_project_edits_require_owned_roots_but_internal_reservations_allow_child
     assert owned.project_id is None
     root = get_or_create_root_message(child.id, gallery)
     assert len(reserve_chat_response_ids(gallery, child.id, root.id, ["test"])) == 1
+
+
+def test_clear_keeps_saved_session_settings(gallery: Session, owner_id: UUID) -> None:
+    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    chrome, sandbox, model, temperature, tools = [
+        gallery.get_one(ChatSession, key) for key in seeded.ids[:5]
+    ]
+    set_chat_session_use_chrome(gallery, chrome.id, owner_id, True)
+    set_chat_session_use_chrome(gallery, sandbox.id, owner_id, False)
+    model.current_alternate_model = "custom-model"
+    temperature.temperature_override = 0.0
+    tools.tool_options = ToolOptions()
+    gallery.commit()
+    for action in ("status", "clear", "seed"):
+        state = seeding.dev_chat_history(gallery, owner_id, action)
+        assert state.kept == 5
+        if action == "clear":
+            assert state.ids == seeded.ids[:5]
+    assert chrome.use_chrome is True
+    assert sandbox.use_chrome is False
+
+
+def test_cleared_chat_cannot_enable_chrome(gallery: Session, owner_id: UUID) -> None:
+    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeding.dev_chat_history(gallery, owner_id, "clear")
+    with pytest.raises(OnyxError, match="Chat session not found"):
+        set_chat_session_use_chrome(gallery, seeded.ids[0], owner_id, True)

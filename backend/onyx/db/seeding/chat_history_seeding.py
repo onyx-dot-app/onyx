@@ -254,7 +254,18 @@ def _unchanged(chat: ChatSession, example: Example) -> bool:
     latest = {message.parent_message_id: message.id for message in messages}
     return (
         chat.description == example.name
+        and chat.persona_id == DEFAULT_PERSONA_ID
         and chat.project_id is None
+        # False selects the sandbox browser. Only None inherits the user default.
+        and chat.use_chrome is None
+        and chat.current_alternate_model is None
+        and chat.llm_override is None
+        and chat.temperature_override is None
+        and chat.reasoning_effort_override is None
+        and chat.prompt_override is None
+        and chat.tool_options is None
+        and chat.tool_argument_headers is None
+        and chat.queue_paused_at is None
         and chat.shared_status == ChatSessionSharedStatus.PRIVATE
         and [m.message for m in messages] == expected
         and all(
