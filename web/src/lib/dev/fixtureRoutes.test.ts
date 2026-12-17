@@ -1,0 +1,115 @@
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { integrations, skills } from "./catalogExamples";
+import { fixtureResponse } from "./fixtureRoutes";
+
+it("serves the version, files, review activity and sharing tabs for editable examples", async () => {
+  const editable = skills.filter((skill) => skill.user_permission !== "VIEWER");
+  expect(editable.map((skill) => skill.name)).toEqual(
+    expect.arrayContaining(["Research desk", "Travel planner"])
+  );
+  for (const skill of editable) {
+    const { id, current_version_id: version } = skill;
+    if (!version) throw new Error("Missing current version");
+    const versions = await fixtureResponse(
+      SWR_KEYS.pluginVersions(id),
+      "GET"
+    ).json();
+    expect(versions).toContainEqual(
+      expect.objectContaining({
+        id: version,
+        is_current: true,
+        review_status: skill.denied_review ? "denied" : "pending",
+      })
+    );
+    const preview = await fixtureResponse(
+      SWR_KEYS.pluginVersion(id, version),
+      "GET"
+    ).json();
+    expect(preview.instructions_markdown).toBe(skill.instructions_markdown);
+    const paths = skill.plugin
+      ? [
+          "README.md",
+          ".claude-plugin/plugin.json",
+          ...skill.plugin.skills.map((child) => child.path + "/SKILL.md"),
+        ]
+      : ["SKILL.md"];
+    for (const path of paths) {
+      if (skill.plugin)
+        expect(preview.files).toContainEqual(expect.objectContaining({ path }));
+      const file = await fixtureResponse(
+        SWR_KEYS.pluginVersionFile(id, version, path),
+        "GET"
+      ).json();
+      expect(file.text).toBeTruthy();
+      expect(
+        await fixtureResponse(SWR_KEYS.userSkillFile(id, path), "GET").json()
+      ).toEqual({ text: file.text });
+    }
+    expect(
+      fixtureResponse(
+        SWR_KEYS.pluginVersionFile(id, version, "../missing"),
+        "GET"
+      ).status
+    ).toBe(404);
+    expect(
+      await fixtureResponse(
+        SWR_KEYS.pluginVersionChanges(id, version),
+        "GET"
+      ).json()
+    ).toContainEqual(
+      expect.objectContaining({ path: paths[0], status: "added" })
+    );
+    const activity = await fixtureResponse(
+      SWR_KEYS.pluginActivity(id),
+      "GET"
+    ).json();
+    expect(activity[0]).toMatchObject({
+      kind: skill.denied_review ? "denied" : "review_requested",
+      version_number: skill.current_version_number,
+    });
+    expect(
+      await fixtureResponse(SWR_KEYS.pluginSharing(id), "GET").json()
+    ).toEqual(skill);
+    expect(fixtureResponse(SWR_KEYS.pluginSharing(id), "PATCH").status).toBe(
+      409
+    );
+  }
+});
+
+it("loads Configuration for the member's private MCP server without accepting writes", async () => {
+  const item = integrations.find((integration) => integration.private_to_you)!;
+  const url = SWR_KEYS.integrationConfiguration(item.id);
+  expect(await fixtureResponse(url, "GET").json()).toMatchObject({
+    id: item.id,
+    auth_method: item.auth_method,
+    config: {
+      shape: "mcp_server",
+      server_url: item.server_url,
+      transport: "STREAMABLE_HTTP",
+      products: [],
+    },
+    group_settings: [],
+    user_grants: [],
+  });
+  expect(fixtureResponse(url, "PUT").status).toBe(409);
+});
+
+it("downloads a bundle containing the files shown in the plugin tab", async () => {
+  const { ZipReader, Uint8ArrayReader } = await import("@zip.js/zip.js");
+  const plugin = skills.find((item) => item.name === "Research desk")!;
+  const url = SWR_KEYS.pluginVersion(plugin.id, plugin.current_version_id!);
+  const { files } = await fixtureResponse(url, "GET").json();
+  const response = fixtureResponse(url + "/bundle", "GET");
+  expect(response.headers.get("Content-Type")).toBe("application/zip");
+  const archive = new ZipReader(
+    new Uint8ArrayReader(new Uint8Array(await response.arrayBuffer()))
+  );
+  const entries = await archive.getEntries();
+  expect(
+    entries.map((entry) => ({
+      path: entry.filename,
+      size: entry.uncompressedSize,
+    }))
+  ).toEqual(files);
+  await archive.close();
+});

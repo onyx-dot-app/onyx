@@ -1,3 +1,10 @@
+import type {
+  AdminIntegrationDetail,
+  MemberIntegrationDetail,
+  PluginActivityEvent,
+  SkillVersionResponse,
+} from "@onyx-ai/shared/api";
+import type { SkillEditableDetail } from "@/lib/skills/types";
 import type { LLMProviderResponse } from "@/lib/languageModels/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { agents, automations, integrations, skills } from "./catalogExamples";
@@ -19,6 +26,140 @@ function download(name: string, content: string, type = "text/plain") {
       "Content-Disposition": `inline; filename="${name}"`,
     },
   });
+}
+
+function versionFiles(skill: SkillEditableDetail) {
+  const files = new Map<string, string>();
+  const markdown = (name: string, description: string, instructions: string) =>
+    `---\nname: ${name}\ndescription: ${description}\n---\n\n${instructions}\n`;
+  if (skill.plugin) {
+    files.set(
+      "README.md",
+      `# ${skill.name}\n\n${skill.instructions_markdown}\n`
+    );
+    files.set(
+      ".claude-plugin/plugin.json",
+      JSON.stringify(skill.plugin.manifest, null, 2)
+    );
+    for (const child of skill.plugin.skills) {
+      files.set(
+        `${child.path}/SKILL.md`,
+        markdown(child.name, child.description, child.description)
+      );
+    }
+  } else {
+    files.set(
+      "SKILL.md",
+      markdown(skill.name, skill.description, skill.instructions_markdown)
+    );
+  }
+  return files;
+}
+
+function bundle(files: Map<string, string>) {
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const { ZipWriter, TextReader, Uint8ArrayWriter } =
+          await import("@zip.js/zip.js");
+        const writer = new ZipWriter(new Uint8ArrayWriter(), {
+          useWebWorkers: false,
+        });
+        for (const [path, text] of files)
+          await writer.add(path, new TextReader(text));
+        controller.enqueue(await writer.close());
+        controller.close();
+      },
+    }),
+    { headers: { "Content-Type": "application/zip" } }
+  );
+}
+
+function versionResponse(
+  skill: SkillEditableDetail,
+  path: string,
+  query: URLSearchParams
+) {
+  const {
+    id,
+    current_version_id: version,
+    current_version_number: number,
+    updated_at: at,
+    author_email: by_email,
+  } = skill;
+  if (!version || !number || !at) return;
+  if (path === SWR_KEYS.pluginVersions(id))
+    return json<SkillVersionResponse[]>([
+      {
+        id: version,
+        version_number: number,
+        created_at: at,
+        created_by_email: by_email,
+        is_current: true,
+        review_status: skill.denied_review
+          ? "denied"
+          : skill.pending_version_number
+            ? "pending"
+            : skill.published_version_number
+              ? "published"
+              : "draft",
+        manifest_version: skill.plugin?.manifest?.version,
+      },
+    ]);
+  if (path === SWR_KEYS.pluginActivity(id)) {
+    const saved = { at, version_number: number, by_email };
+    const events: PluginActivityEvent[] = [
+      { ...saved, id: version, kind: "version_saved" },
+    ];
+    if (skill.pending_version_number || skill.denied_review)
+      events.unshift({
+        ...saved,
+        id: version + "-request",
+        kind: "review_requested",
+      });
+    if (skill.denied_review)
+      events.unshift({
+        ...saved,
+        id: version + "-denial",
+        kind: "denied",
+        by_email: "reviewer@example.invalid",
+        reason: skill.denied_review.reason,
+      });
+    return json(events);
+  }
+  const base = SWR_KEYS.pluginVersion(id, version);
+  const files = versionFiles(skill);
+  if (path === base + "/bundle") return bundle(files);
+  if (path === base + "/file" || path === SWR_KEYS.userSkill(id) + "/file") {
+    const text = files.get(query.get("path") ?? "");
+    if (text === undefined)
+      return json({ detail: "Unknown file" }, { status: 404 });
+    return json(
+      path === base + "/file"
+        ? {
+            text,
+            published_text:
+              skill.published_version_number === number ? text : null,
+          }
+        : { text }
+    );
+  }
+  const entries = Array.from(files, ([path, text]) => ({
+    path,
+    size: new TextEncoder().encode(text).length,
+  }));
+  if (path === base)
+    return json({ ...skill, files: skill.plugin ? entries : [] });
+  if (path === SWR_KEYS.pluginVersionChanges(id, version)) {
+    const comparison = query.get("base_version_id");
+    if (comparison && comparison !== version)
+      return json({ detail: "Unknown version" }, { status: 404 });
+    return json(
+      comparison || skill.published_version_number === number
+        ? []
+        : entries.map((file) => ({ ...file, status: "added" }))
+    );
+  }
 }
 
 export function fixtureResponse(url: string, method: string) {
@@ -126,6 +267,7 @@ export function fixtureResponse(url: string, method: string) {
       return json([]);
   }
   for (const skill of skills) {
+    if (!path.startsWith(SWR_KEYS.userSkill(skill.id))) continue;
     if (
       path === SWR_KEYS.userSkillPreview(skill.id) &&
       searchParams.has("path")
@@ -144,17 +286,55 @@ export function fixtureResponse(url: string, method: string) {
     if (
       [
         SWR_KEYS.userSkill(skill.id),
+        SWR_KEYS.pluginSharing(skill.id),
         SWR_KEYS.editablePlugin(skill.id),
         SWR_KEYS.userSkillPreview(skill.id),
       ].includes(path)
     )
       return json(skill);
-    if (path === SWR_KEYS.pluginVersions(skill.id)) return json([]);
+    const response = versionResponse(skill, path, searchParams);
+    if (response) return response;
   }
   for (const integration of integrations) {
-    if (path === SWR_KEYS.integration(integration.id)) return json(integration);
+    if (
+      path === SWR_KEYS.integrationConfiguration(integration.id) &&
+      integration.private_to_you &&
+      integration.shape === "mcp_server" &&
+      integration.server_url
+    ) {
+      return json<AdminIntegrationDetail>({
+        ...integration,
+        created_by_email: null,
+        action_count: 0,
+        state: "available",
+        setup_reason: null,
+        message: null,
+        organization_status: null,
+        can_manage: false,
+        can_delete: false,
+        config: {
+          shape: integration.shape,
+          server_url: integration.server_url,
+          transport: "STREAMABLE_HTTP",
+          sends_chat_file_ids: false,
+          products: [],
+          uses_onyx_client: false,
+        },
+        header_template: null,
+        oauth_client: null,
+        group_settings: [],
+        user_grants: [],
+        access_scope: { can_set_company_access: false, group_ids: [] },
+        extra_server_urls: [],
+      });
+    }
+    if (path === SWR_KEYS.integration(integration.id))
+      return json<MemberIntegrationDetail>({ ...integration, actions: [] });
     if (path === SWR_KEYS.integrationActionPolicies(integration.id))
-      return json({ users_can_save_always_allow: false, actions: [] });
+      return json({
+        users_can_save_always_allow: integration.users_can_save_always_allow,
+        actions: [],
+      });
   }
   return json({ detail: "Unknown example" }, { status: 404 });
 }
