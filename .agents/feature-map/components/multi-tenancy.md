@@ -173,9 +173,9 @@ email module (`onyx/server/features/lifecycle_emails/`): an email is a subject,
 a preheader, a heading, body blocks and the footer's reason sentence, and it
 renders itself through the email layout with the branding from
 `onyx/server/features/email_layout/branding.py:load_branding`. The trial nudges
-say they are trial emails; the other emails say a workspace was created with
-the address. A sign-up that builds its tenant sends
-"your workspace is ready". A refused sign-up is noted by
+say they are trial emails; the two emails to refused sign-ups say the address
+asked to sign up; the others say a workspace was created with the address.
+A sign-up that builds its tenant sends "your workspace is ready". A refused sign-up is noted by
 `ee/onyx/server/playground_emails/signups.py:note_refused_signup`: the address
 goes into the day's refused set and gets one "we got your request" email a day.
 After a pool run that leaves tenants, the pool task sends
