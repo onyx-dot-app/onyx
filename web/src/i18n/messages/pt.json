@@ -11983,6 +11983,9 @@
         "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
         "readOnly": {
           "tooltip": "O playground é só de leitura: a avaliação terminou."
+        },
+        "setUpProvider": {
+          "label": "Configurar provedor de IA"
         }
       },
       "baseInputBar": {

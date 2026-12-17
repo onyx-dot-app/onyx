@@ -11983,6 +11983,9 @@
         "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
         "readOnly": {
           "tooltip": "The playground is read-only: its trial has ended."
+        },
+        "setUpProvider": {
+          "label": "Set Up AI Provider"
         }
       },
       "baseInputBar": {

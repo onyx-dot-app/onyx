@@ -11983,6 +11983,9 @@
         "questionAttachmentsHint": "Les réponses aux questions de l'agent ne peuvent pas inclure de fichiers. Retirez les fichiers pour répondre.",
         "readOnly": {
           "tooltip": "Le playground est en lecture seule : son essai est terminé."
+        },
+        "setUpProvider": {
+          "label": "Configurer un fournisseur d’IA"
         }
       },
       "baseInputBar": {

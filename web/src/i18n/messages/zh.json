@@ -11983,6 +11983,9 @@
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
+        },
+        "setUpProvider": {
+          "label": "设置 AI 提供商"
         }
       },
       "baseInputBar": {

@@ -11983,6 +11983,9 @@
         "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
         "readOnly": {
           "tooltip": "Der Playground ist schreibgeschützt: Die Testphase ist beendet."
+        },
+        "setUpProvider": {
+          "label": "KI-Anbieter einrichten"
         }
       },
       "baseInputBar": {
