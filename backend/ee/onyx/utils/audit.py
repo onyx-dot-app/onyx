@@ -297,7 +297,7 @@ def audit_enabled_for_tenant(tenant_id: str | None) -> bool:
     (Enterprise). An exception from the tier lookup emits (fails open), and
     that answer is cached too, so a process that cannot resolve the tier warns
     once per window, not once per event. ``get_tier`` handles its own cache
-    errors with a fallback tier (Business on multi-tenant), which this uses
+    errors with a fallback tier (Enterprise on multi-tenant), which this uses
     as given."""
     if MULTI_TENANT and tenant_id is None:
         return False

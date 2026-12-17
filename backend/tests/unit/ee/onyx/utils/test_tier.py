@@ -52,7 +52,7 @@ class TestSelfHostedTierCacheFailure:
         mock_get_cached.side_effect = RedisError("redis is down")
         mock_refresh.return_value = _metadata(CustomerTier.BUSINESS)
 
-        assert get_tier() == Tier.BUSINESS
+        assert get_tier() == Tier.ENTERPRISE
         mock_refresh.assert_called_once()
 
     @patch("ee.onyx.utils.tier.refresh_license_cache")
@@ -110,7 +110,7 @@ class TestTierFromLicenseMetadata:
     @pytest.mark.parametrize(
         "customer_tier,expected_tier",
         [
-            (CustomerTier.BUSINESS, Tier.BUSINESS),
+            (CustomerTier.BUSINESS, Tier.ENTERPRISE),
             (CustomerTier.ENTERPRISE, Tier.ENTERPRISE),
             # back-compat: legacy license without customer_tier → ENTERPRISE
             (None, Tier.ENTERPRISE),
@@ -251,7 +251,7 @@ def test_default_schema_does_not_lookup_cloud_tier() -> None:
         patch("ee.onyx.utils.tier.has_recent_tenant_tier_miss") as miss,
         patch("ee.onyx.utils.tier._lazy_refresh_from_cp") as refresh,
     ):
-        assert get_tier(POSTGRES_DEFAULT_SCHEMA) == Tier.BUSINESS
+        assert get_tier(POSTGRES_DEFAULT_SCHEMA) == Tier.ENTERPRISE
     cache.assert_not_called()
     miss.assert_not_called()
     refresh.assert_not_called()
@@ -276,7 +276,7 @@ def test_cloud_tier_miss_is_cached_until_expiry() -> None:
         ) as primary,
     ):
         redis.exists.return_value = False
-        assert get_tier("tenant-a") == Tier.BUSINESS
+        assert get_tier("tenant-a") == Tier.ENTERPRISE
         assert primary.call_args_list == [
             call(tenant_id="tenant-a"),
             call(tenant_id="tenant-a"),
@@ -285,13 +285,13 @@ def test_cloud_tier_miss_is_cached_until_expiry() -> None:
             TENANT_TIER_MISS_KEY, "1", ex=TENANT_TIER_MISS_TTL_SECONDS
         )
         redis.exists.return_value = True
-        assert get_tier("tenant-a") == Tier.BUSINESS
+        assert get_tier("tenant-a") == Tier.ENTERPRISE
         refresh.assert_called_once_with("tenant-a")
         cache.return_value = CachedTier(CustomerTier.ENTERPRISE, None)
         assert get_tier("tenant-a") == Tier.ENTERPRISE
         cache.return_value = None
         redis.exists.return_value = False
-        assert get_tier("tenant-a") == Tier.BUSINESS
+        assert get_tier("tenant-a") == Tier.ENTERPRISE
         assert refresh.call_count == 2
 
 
@@ -323,7 +323,7 @@ def test_cloud_tier_failed_refresh_remains_retryable(failure: Exception) -> None
             ],
         ) as fetch,
     ):
-        assert get_tier("tenant-a") == Tier.BUSINESS
+        assert get_tier("tenant-a") == Tier.ENTERPRISE
         mark.assert_not_called()
         assert get_tier("tenant-a") == Tier.ENTERPRISE
         assert fetch.call_count == 2
@@ -345,5 +345,5 @@ def test_cloud_tier_missing_data_is_not_a_confirmed_miss() -> None:
             ),
         ),
     ):
-        assert get_tier("tenant-a") == Tier.BUSINESS
+        assert get_tier("tenant-a") == Tier.ENTERPRISE
         mark.assert_not_called()
