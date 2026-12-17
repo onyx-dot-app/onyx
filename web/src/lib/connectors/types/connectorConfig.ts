@@ -236,14 +236,6 @@ export interface OCIConfig {
   prefix: string;
 }
 
-export interface S3CompatibleConfig {
-  bucket_type: "s3_compatible";
-  bucket_name: string;
-  prefix: string;
-  endpoint_url: string;
-  region_name?: string;
-}
-
 export interface MediaWikiBaseConfig {
   connector_name: string;
   language_code: string;

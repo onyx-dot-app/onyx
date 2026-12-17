@@ -5,14 +5,14 @@ description: "Index files from an object store that implements the S3 API"
 
 ## How it works
 
-The **S3-Compatible Storage** connector indexes the files in one bucket, or in one prefix of that bucket, on an object store that implements the Amazon S3 API. Use it for a store you run yourself, such as MinIO, Ceph, or a storage array with an S3 interface. Amazon S3, Cloudflare R2, Google Cloud Storage and Oracle Cloud Storage have [their own connectors](/admins/connectors/overview).
+The **S3-Compatible Storage** connector indexes the files in one bucket, or in one prefix of that bucket, on an object store that implements the Amazon S3 API. Use it for a store you run yourself, such as an on-premises object store. Amazon S3, Cloudflare R2, Google Cloud Storage and Oracle Cloud Storage have [their own connectors](/admins/connectors/overview).
 
 The connector reads common document formats such as PDF, DOCX, PPTX, XLSX, TXT, Markdown, and HTML. Onyx skips files in formats it cannot read and files larger than 20 MB.
 
 Onyx checks the bucket for new and changed files on the connector's **Refresh Every** schedule.
 
 <Note>
-  This connector is available on self-hosted Onyx only.
+  The S3-Compatible Storage connector is available on self-hosted Onyx only.
 </Note>
 
 ## Requirements
@@ -42,7 +42,7 @@ At the default [SSRF protection level](/admins/advanced_configs/security_hardeni
   <Step title="Choose the bucket">
     In **Bucket Name**, enter the bucket to index. In **Prefix**, enter a folder path to index only part of the bucket, or leave it empty to index the whole bucket.
 
-    Under **Document Access**, choose who can see the indexed files. **Everyone in Your Organization** shows them to all Onyx users. **Specific Groups** limits them to the Onyx user groups you pick. **Specific Groups** is a paid feature of the Enterprise Edition. The connector does not sync bucket permissions.
+    Under **Document Access**, choose who can see the indexed files. **Everyone in Your Organization** shows them to all Onyx users. **Specific Groups** limits them to the Onyx user groups you pick. **Specific Groups** is a paid feature. A self-hosted deployment needs the Enterprise Edition. The connector does not sync bucket permissions.
   </Step>
   <Step title="Start indexing">
     Select **Create Connector** to save the connector and start indexing. Open **Admin Panel → Indexing Status** and select the connector to follow the first indexing run. Create one connector per bucket to index more buckets.
