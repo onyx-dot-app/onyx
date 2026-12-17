@@ -4,6 +4,7 @@ import type { MinimalAgent } from "@/lib/agents/types";
 import type { Message } from "@/app/app/types";
 import { PacketType, StopReason } from "@/app/app/services/streamingModels";
 import type { ChatSubagent } from "@/lib/chat/types";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { SubagentBar, SubagentView } from "@/sections/chat/SubagentView";
 
 const FILE_ID = "3f2a9c1e-0000-4000-8000-000000000000";
@@ -125,6 +126,25 @@ test("the view shows the transcript and leaves the bar to the composer's place",
 
   expect(screen.getByRole("button", { name: "the report" })).toBeVisible();
   expect(screen.queryByTestId("subagent-bar")).toBeNull();
+});
+
+// A shared chat has no bar, so the divider is its way back.
+test("in a shared chat, the view's divider opens the parent", () => {
+  render(
+    <SharedChatContext.Provider value>
+      <SubagentView
+        sessionId="chat-1"
+        agentId="agent-1"
+        parentTitle="Plan the launch"
+        setPresentingDocument={jest.fn()}
+      />
+    </SharedChatContext.Provider>
+  );
+
+  const divider = screen.getByRole("button", { name: "Open parent chat" });
+  expect(divider).toHaveTextContent("Subagent of · Plan the launch");
+  act(() => divider.click());
+  expect(shownSubagent()).toBeNull();
 });
 
 test("the bar's back button opens the parent", () => {

@@ -14,7 +14,11 @@ import { cn } from "@opal/utils";
 import type { MinimalOnyxDocument } from "@/lib/search/types";
 import { useActiveAgent } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
-import { useChatSubagents, useSubagentTranscript } from "@/lib/chat/hooks";
+import {
+  useChatSubagents,
+  useIsSharedChat,
+  useSubagentTranscript,
+} from "@/lib/chat/hooks";
 import { CHAT_COLUMN_WIDTH, CHAT_GUTTER } from "@/lib/chat/layout";
 import {
   isLiveSubagent,
@@ -24,6 +28,7 @@ import {
   useSubagentNavigation,
 } from "@/lib/chat/subagents";
 import type { ChatSubagent } from "@/lib/chat/types";
+import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
@@ -31,6 +36,46 @@ import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 
 function FilledSquare(props: IconProps) {
   return <SvgSquare {...props} fill="currentColor" />;
+}
+
+const MAX_PARENT_TITLE = 32;
+
+interface ParentDividerProps {
+  // The parent chat's title; none while it has none
+  parentTitle: string | null;
+}
+
+/** The way back to the parent in a shared chat, which has no subagent bar. */
+function ParentDivider({ parentTitle }: ParentDividerProps) {
+  const t = useTranslations("chat.subagents.view");
+  const { openParent } = useSubagentNavigation();
+  return (
+    <div className="pt-3 pb-6 sm:pt-4">
+      <Section flexDirection="row" gap={2} height="fit">
+        <span aria-hidden className="h-px flex-1 bg-border-01" />
+        <Button
+          icon={STEP_ICONS.agent}
+          prominence="secondary"
+          rounding="full"
+          size="xs"
+          tooltip={t("openParentChat")}
+          aria-label={t("openParentChat")}
+          onClick={openParent}
+        >
+          {parentTitle
+            ? t("parentOf", {
+                // The button does not truncate; this fits a phone's width
+                title:
+                  parentTitle.length > MAX_PARENT_TITLE
+                    ? `${parentTitle.slice(0, MAX_PARENT_TITLE - 1)}…`
+                    : parentTitle,
+              })
+            : t("parent")}
+        </Button>
+        <span aria-hidden className="h-px flex-1 bg-border-01" />
+      </Section>
+    </div>
+  );
 }
 
 interface SubagentViewProps {
@@ -56,6 +101,7 @@ export function SubagentView({
   persona: chatPersona,
 }: SubagentViewProps) {
   const t = useTranslations("chat.subagents.view");
+  const shared = useIsSharedChat();
   const { agents } = useChatSubagents(sessionId);
   const agent = agents.find((candidate) => candidate.id === agentId);
   const { messages, loading, failed } = useSubagentTranscript(
@@ -97,7 +143,11 @@ export function SubagentView({
     >
       <div ref={content} className={cn("w-full", CHAT_GUTTER)}>
         <div className={cn("w-full mx-auto pb-8", CHAT_COLUMN_WIDTH)}>
-          <div aria-hidden className="h-3 sm:h-4" />
+          {shared ? (
+            <ParentDivider parentTitle={parentTitle} />
+          ) : (
+            <div aria-hidden className="h-3 sm:h-4" />
+          )}
           {messages.length === 0 && loading && !failed ? (
             <Section gap={1} alignItems="stretch" height="fit">
               <ChatMessageLoader orientation="end" />
