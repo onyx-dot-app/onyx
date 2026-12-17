@@ -74,6 +74,11 @@ class LocalEndpoint(BaseModel):
     shape: Shape
 
 
+class LocalRegistration(BaseModel):
+    url: str
+    fingerprint: str
+
+
 class LocalServices(BaseModel):
     running: bool = False
     registered: bool = False

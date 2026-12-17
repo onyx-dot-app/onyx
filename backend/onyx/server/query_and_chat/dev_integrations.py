@@ -13,7 +13,11 @@ from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from onyx.auth.permissions import require_permission
+from onyx.auth.permissions import (
+    has_global_permission,
+    request_token_allows,
+    require_permission,
+)
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User
@@ -25,6 +29,8 @@ from onyx.db.seeding.local_integrations import (
 )
 from onyx.db.seeding.local_providers import PROVIDERS, build_provider_app, provider_url
 from onyx.db.seeding.models import Listener, LocalEndpoint, LocalServices
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -70,10 +76,12 @@ def _start() -> Listener:
 
 def _teardown(user_id: UUID, db: Session) -> None:
     listener = _listeners.get(user_id)
-    if listener is not None:
-        _stop(listener)
-    # A prior worker may have stopped before it could remove its registrations.
-    remove_local_integrations(db, user_id)
+    try:
+        # Retire retained endpoints before freeing the listener's port.
+        remove_local_integrations(db, user_id)
+    finally:
+        if listener is not None:
+            _stop(listener)
     _listeners.pop(user_id, None)
 
 
@@ -100,7 +108,18 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 router = APIRouter(prefix="/integrations", include_in_schema=False, lifespan=_lifespan)
-_creator = require_permission(Permission.CREATE_INTEGRATIONS)
+_member = require_permission(Permission.BASIC_ACCESS)
+
+
+def _require_launch_access(user: User) -> None:
+    permission = Permission.CREATE_INTEGRATIONS
+    if not has_global_permission(user, permission) or not request_token_allows(
+        permission
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You cannot launch local integrations.",
+        )
 
 
 def _status(user_id: UUID, db: Session) -> LocalServices:
@@ -122,19 +141,24 @@ def _status(user_id: UUID, db: Session) -> LocalServices:
 
 @router.get("")
 def status(
-    user: User = Depends(_creator), db: Session = Depends(get_session)
+    user: User = Depends(_member), db: Session = Depends(get_session)
 ) -> LocalServices:
     with _lock:
-        return _status(user.id, db)
+        result = _status(user.id, db)
+        if not result.running and not result.registered:
+            _require_launch_access(user)
+        return result
 
 
 @router.post("/{action}")
 def change_services(
     action: Literal["launch", "teardown"],
-    user: User = Depends(_creator),
+    user: User = Depends(_member),
     db: Session = Depends(get_session),
 ) -> LocalServices:
     user_id = user.id
+    if action == "launch":
+        _require_launch_access(user)
     with _lock:
         if action == "teardown":
             _teardown(user_id, db)

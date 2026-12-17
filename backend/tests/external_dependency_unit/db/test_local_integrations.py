@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -7,8 +8,13 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import Permission
-from onyx.db.integration import list_integration_actions
+from onyx.db.integration import (
+    get_openapi_tool_for_integration,
+    list_integration_actions,
+    list_mcp_servers,
+)
 from onyx.db.models import (
+    ApiApp,
     Integration,
     Persona__Integration,
     ScheduledTask,
@@ -17,8 +23,10 @@ from onyx.db.models import (
 )
 from onyx.db.seeding import local_integrations as local
 from onyx.db.seeding.local_providers import PROVIDERS, build_provider_app
+from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.service import (
     list_member_integrations,
+    refresh_actions__no_commit,
     update_integration__no_commit,
 )
 from onyx.server.features.integrations.models import (
@@ -29,7 +37,10 @@ from onyx.server.query_and_chat import dev_integrations as services
 from onyx.server.security.models import SSRFProtectionLevel
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.mcp_test_servers import serve_asgi
-from tests.external_dependency_unit.permission_grants import grant_through_group
+from tests.external_dependency_unit.permission_grants import (
+    grant_only,
+    grant_through_group,
+)
 
 
 @pytest.fixture
@@ -154,7 +165,7 @@ def test_teardown_retries_after_worker_loss(db: Session, owner: User) -> None:
     assert pending.registered and not pending.running and not pending.providers
     with patch.object(
         local,
-        "delete_integration_for_user__no_commit",
+        "delete_integration__no_commit",
         side_effect=RuntimeError("offline"),
     ):
         with pytest.raises(RuntimeError, match="offline"):
@@ -163,3 +174,92 @@ def test_teardown_retries_after_worker_loss(db: Session, owner: User) -> None:
     assert services.status(owner, db) == pending
     assert not services.change_services("teardown", owner, db).registered
     assert not list(db.scalars(query))
+
+
+def test_teardown_removes_refreshed_servers(db: Session, owner: User) -> None:
+    with serve_asgi(build_provider_app()) as base:
+        ids = local.register_local_integrations(db, owner, int(base.rsplit(":", 1)[1]))
+        integration = db.get_one(Integration, ids[0])
+        server = list_mcp_servers(integration.id, db)[0]
+        refresh_actions__no_commit(owner, integration, db)
+        db.commit()
+        assert server.last_refreshed_at is not None
+        # PostgreSQL now() is fixed across the test transaction's savepoints.
+        server.last_refreshed_at += timedelta(minutes=5)
+        server.updated_at += timedelta(minutes=5)
+        integration.updated_at += timedelta(minutes=5)
+        db.commit()
+        assert local.remove_local_integrations(db, owner.id) == len(ids)
+
+
+def test_cleanup_after_permission_revocation(db: Session, owner: User) -> None:
+    with serve_asgi(build_provider_app()) as base:
+        ids = local.register_local_integrations(db, owner, int(base.rsplit(":", 1)[1]))
+    grant_only(db, owner, [Permission.BASIC_ACCESS])
+    db.commit()
+    with patch("onyx.auth.permissions.global_version.is_ee_version", return_value=True):
+        assert services.status(owner, db).registered
+        with pytest.raises(OnyxError) as denied:
+            services.change_services("launch", owner, db)
+        assert denied.value.status_code == 403
+        result = services.change_services("teardown", owner, db)
+        assert not result.registered and not result.running
+        with pytest.raises(OnyxError) as hidden:
+            services.status(owner, db)
+        assert hidden.value.status_code == 403
+        assert not list(
+            db.scalars(select(Integration.id).where(Integration.id.in_(ids)))
+        )
+
+
+def test_retained_registrations_cannot_call_a_reused_port(
+    db: Session, owner: User
+) -> None:
+    with serve_asgi(build_provider_app()) as base:
+        ids = local.register_local_integrations(db, owner, int(base.rsplit(":", 1)[1]))
+    retained = [
+        ids[next(i for i, item in enumerate(PROVIDERS) if item.shape == shape)]
+        for shape in ("mcp_server", "openapi", "graphql")
+    ]
+    for key in retained:
+        db.get_one(Integration, key).description = "Edited"
+    db.commit()
+    assert local.remove_local_integrations(db, owner.id) == len(ids) - len(retained)
+    for key in retained:
+        row = db.get_one(Integration, key)
+        assert row.description == "Edited"
+        assert not any(action.available for action in list_integration_actions(key, db))
+        for server in list_mcp_servers(key, db):
+            assert not server.enabled
+            assert base not in server.server_url
+        if row.api_app_id:
+            app = db.get_one(ApiApp, row.api_app_id)
+            assert base not in app.base_url
+            assert base not in (app.openapi_document or "")
+        if row.tool_id:
+            tool = get_openapi_tool_for_integration(key, db)
+            assert tool is not None and base not in str(tool.openapi_schema)
+
+
+def test_teardown_preserves_replacement_endpoints(db: Session, owner: User) -> None:
+    with serve_asgi(build_provider_app()) as base:
+        ids = local.register_local_integrations(db, owner, int(base.rsplit(":", 1)[1]))
+    mcp_id = ids[0]
+    graphql_id = ids[
+        next(i for i, provider in enumerate(PROVIDERS) if provider.shape == "graphql")
+    ]
+    server = list_mcp_servers(mcp_id, db)[0]
+    app_id = db.get_one(Integration, graphql_id).api_app_id
+    assert app_id is not None
+    app = db.get_one(ApiApp, app_id)
+    server.server_url = "https://replacement.example.invalid/mcp"
+    app.base_url = "https://replacement.example.invalid/graphql"
+    db.commit()
+    assert local.remove_local_integrations(db, owner.id) == len(ids) - 2
+    assert (
+        server.enabled
+        and server.server_url == "https://replacement.example.invalid/mcp"
+    )
+    assert app.base_url == "https://replacement.example.invalid/graphql"
+    for key in (mcp_id, graphql_id):
+        assert any(action.available for action in list_integration_actions(key, db))

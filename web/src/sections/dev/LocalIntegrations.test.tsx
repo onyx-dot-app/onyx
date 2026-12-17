@@ -1,5 +1,12 @@
 import useSWR from "swr";
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  deferred,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -147,7 +154,10 @@ it("offers recovery without guessing the service state on an initial network fai
 it("offers teardown for registrations left behind by a stopped API worker", async () => {
   const user = setupUser();
   mockFetch({
-    [url]: { ...inactive, registered: true },
+    [url]: jest
+      .fn()
+      .mockReturnValueOnce({ ...inactive, registered: true })
+      .mockReturnValue(inactive),
     ["POST " + url + "/teardown"]: inactive,
   });
   render(<LocalIntegrations onRegistered={jest.fn()} />);
@@ -155,4 +165,52 @@ it("offers teardown for registrations left behind by a stopped API worker", asyn
     await screen.findByRole("button", { name: "Tear down local integrations" })
   );
   await screen.findByRole("button", { name: "Launch local integrations" });
+});
+
+it("ignores a delayed launch after the reopened panel tears down the services", async () => {
+  const user = setupUser();
+  const registered = jest.fn();
+  const launch = deferred<typeof active>();
+  let running = false;
+  mockFetch({
+    [url]: () => (running ? active : inactive),
+    ["POST " + url + "/launch"]: () => {
+      running = true;
+      return launch.promise;
+    },
+    ["POST " + url + "/teardown"]: () => {
+      running = false;
+      return inactive;
+    },
+  });
+  const panel = <LocalIntegrations onRegistered={registered} />;
+  const { rerender } = render(panel);
+  const start = { name: "Launch local integrations" };
+  await user.click(await screen.findByRole("button", start));
+  rerender(<></>);
+  rerender(panel);
+  await user.click(
+    await screen.findByRole("button", { name: "Tear down local integrations" })
+  );
+  await screen.findByRole("button", start);
+  await act(async () => launch.resolve(active));
+  expect(screen.getByRole("button", start)).toBeEnabled();
+  expect(registered).not.toHaveBeenCalled();
+});
+
+it("checks launch access again after the owner tears down existing services", async () => {
+  const user = setupUser();
+  let running = true;
+  mockFetch({
+    [url]: () => (running ? active : new Response(null, { status: 403 })),
+    ["POST " + url + "/teardown"]: () => {
+      running = false;
+      return inactive;
+    },
+  });
+  const { container } = render(<LocalIntegrations onRegistered={jest.fn()} />);
+  await user.click(
+    await screen.findByRole("button", { name: "Tear down local integrations" })
+  );
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
 });

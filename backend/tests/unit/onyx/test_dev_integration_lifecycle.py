@@ -11,6 +11,8 @@ from onyx.server.query_and_chat import dev_integrations as services
 
 @pytest.fixture(autouse=True)
 def remove(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    monkeypatch.setattr(services, "has_global_permission", Mock(return_value=True))
+    monkeypatch.setattr(services, "has_local_registrations", Mock(return_value=False))
     cleanup = Mock(return_value=0)
     monkeypatch.setattr(services, "remove_local_integrations", cleanup)
     return cleanup

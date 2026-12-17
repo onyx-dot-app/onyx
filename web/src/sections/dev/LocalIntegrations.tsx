@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { IconLoader } from "@opal/loaders";
@@ -44,6 +44,8 @@ export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
   } = useSWR<LocalServices>(SWR_KEYS.devIntegrations, errorHandlingFetcher, {
     shouldRetryOnError: false,
   });
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
   if ((!data && !error) || isAuthStatusError(error) || isNotFoundError(error))
@@ -52,14 +54,19 @@ export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
   const canTeardown = running || registered;
 
   async function toggle() {
-    if (busy) return;
+    if (pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
     setBusy(true);
     try {
       const result = await errorHandlingFetchWith<LocalServices>(
         SWR_KEYS.devIntegrations + (canTeardown ? "/teardown" : "/launch"),
-        { method: "POST" }
+        { method: "POST", signal: request.signal }
       );
-      await update(result, { revalidate: false });
+      if (request.signal.aborted) return;
+      // An owner can still tear down services after losing launch access.
+      await update(result, { revalidate: canTeardown });
+      if (request.signal.aborted) return;
       if (result.running && result.registered) onRegistered();
       setExpanded(false);
       await Promise.all([
@@ -67,9 +74,11 @@ export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
         mutate(SWR_KEYS.agentIntegrationCatalog),
       ]);
     } catch {
+      if (request.signal.aborted) return;
       toast.error(t("failed"));
       await update().catch(() => undefined);
     } finally {
+      pending.current = null;
       setBusy(false);
     }
   }

@@ -7,11 +7,19 @@ from uuid import UUID
 
 from pydantic import TypeAdapter
 from sqlalchemy import Table, Text, func, select
+from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
 from onyx.db.enums import IntegrationAuthMode, Permission
-from onyx.db.integration import lock_integration
+from onyx.db.integration import (
+    delete_integration__no_commit,
+    list_mcp_servers,
+    lock_integration,
+    mark_actions_unavailable__no_commit,
+    write_openapi_document__no_commit,
+)
+from onyx.db.integration_access import integrations_given_to_others
 from onyx.db.models import (
     ApiApp,
     Integration,
@@ -30,11 +38,10 @@ from onyx.db.seeding.local_providers import (
     openapi_spec,
     provider_url,
 )
-from onyx.db.users import fetch_user_by_id
+from onyx.db.seeding.models import LocalRegistration
 from onyx.integrations.service import (
     create_integration__no_commit,
-    delete_integration_for_user__no_commit,
-    owns_private_integration,
+    is_off,
 )
 from onyx.server.features.integrations.models import (
     GraphQLConfigInput,
@@ -46,6 +53,9 @@ from onyx.server.features.integrations.models import (
 )
 from onyx.server.security.models import SSRFProtectionLevel
 from onyx.server.security.store import get_security_settings
+from onyx.tools.tool_implementations.api_app.openapi_parsing import (
+    parse_openapi_document,
+)
 
 
 def can_register_local_integrations() -> bool:
@@ -89,11 +99,11 @@ def _fingerprint(db: Session, integration: Integration) -> str:
     ):
         # An agent or task link added since registration also changes the digest.
         table = cast(Table, model.__table__)
-        statement = (
-            select(func.to_jsonb(table.table_valued()).cast(Text))
-            .where(predicate)
-            .with_for_update()
+        # A refresh can update timestamps without changing any provider settings.
+        configuration = func.to_jsonb(table.table_valued()).op("-")(
+            array(["updated_at", "last_refreshed_at"])
         )
+        statement = select(configuration.cast(Text)).where(predicate).with_for_update()
         rows.append(sorted(db.scalars(statement)))
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
@@ -106,7 +116,8 @@ def register_local_integrations(db: Session, user: User, port: int) -> list[int]
         )
     if not has_global_permission(user, Permission.CREATE_INTEGRATIONS):
         raise PermissionError("This account cannot create private integrations.")
-    fingerprints: dict[str, str] = {}
+    registrations: dict[str, LocalRegistration] = {}
+    base_url = f"http://127.0.0.1:{port}"
     try:
         for index, provider in enumerate(PROVIDERS):
             request = IntegrationCreate(
@@ -114,20 +125,55 @@ def register_local_integrations(db: Session, user: User, port: int) -> list[int]
                 description=provider.description,
                 state=IntegrationAvailability.OFF,
                 auth_mode=IntegrationAuthMode.NONE,
-                config=_config(f"http://127.0.0.1:{port}", index),
+                config=_config(base_url, index),
             )
             integration = create_integration__no_commit(
                 user, request, db, personal=True
             )
             db.flush()
-            fingerprints[str(integration.id)] = _fingerprint(db, integration)
+            registrations[str(integration.id)] = LocalRegistration(
+                url=provider_url(base_url, index).removesuffix("/openapi.json"),
+                fingerprint=_fingerprint(db, integration),
+            )
         # A conflicting launch must never overwrite a prior cleanup record.
-        db.add(KVStore(key=_cleanup_key(user.id), value=fingerprints))
+        db.add(
+            KVStore(
+                key=_cleanup_key(user.id),
+                value={
+                    key: entry.model_dump(mode="json")
+                    for key, entry in registrations.items()
+                },
+            )
+        )
         db.commit()
     except Exception:
         db.rollback()
         raise
-    return [int(key) for key in fingerprints]
+    return [int(key) for key in registrations]
+
+
+def _retire_endpoint(db: Session, integration: Integration, url: str) -> None:
+    """Keep edits and links, but never send data to a later owner of this port."""
+    retired = f"https://retired-{integration.id}.invalid"
+    if integration.api_app_id is not None:
+        app = db.get_one(ApiApp, integration.api_app_id)
+        if app.base_url != url:
+            return
+        if app.openapi_document is not None:
+            spec = parse_openapi_document(app.openapi_document)
+            spec["servers"] = [{"url": retired}]
+            write_openapi_document__no_commit(integration, json.dumps(spec), spec, db)
+        else:
+            app.base_url = retired
+        mark_actions_unavailable__no_commit(integration.id, db)
+    else:
+        for server in list_mcp_servers(integration.id, db):
+            if server.server_url == url:
+                server.server_url = retired
+                server.enabled = False
+                mark_actions_unavailable__no_commit(
+                    integration.id, db, mcp_server_id=server.id
+                )
 
 
 def remove_local_integrations(db: Session, user_id: UUID) -> int:
@@ -139,23 +185,26 @@ def remove_local_integrations(db: Session, user_id: UUID) -> int:
         record = db.get(KVStore, _cleanup_key(user_id), with_for_update=True)
         if record is None:
             return 0
-        user = fetch_user_by_id(db, user_id)
-        fingerprints = TypeAdapter(dict[int, str]).validate_python(record.value)
-        for integration_id, original in fingerprints.items():
+        registrations = TypeAdapter(dict[int, LocalRegistration]).validate_python(
+            record.value
+        )
+        for integration_id, original in registrations.items():
             integration = lock_integration(integration_id, db)
-            if (
-                integration is None
-                or user is None
-                or integration.owner_user_id != user_id
-                or integration.auth_mode != IntegrationAuthMode.NONE
-                or not owns_private_integration(user, integration, db)
-                or _fingerprint(db, integration) != original
-            ):
+            if integration is None:
                 continue
-            delete_integration_for_user__no_commit(
-                user, integration_id, db, own_private=True
-            )
-            removed += 1
+            # Cleanup belongs to the listener, even after the creator loses
+            # creation rights. Only delete unchanged, still-private rows.
+            if (
+                integration.owner_user_id == user_id
+                and integration.auth_mode == IntegrationAuthMode.NONE
+                and is_off(integration)
+                and not integrations_given_to_others([integration_id], user_id, db)
+                and _fingerprint(db, integration) == original.fingerprint
+            ):
+                delete_integration__no_commit(integration, db)
+                removed += 1
+            else:
+                _retire_endpoint(db, integration, original.url)
         db.delete(record)
         db.commit()
     except Exception:
