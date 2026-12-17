@@ -2,11 +2,10 @@ import { Tier } from "@/lib/tiers/types";
 
 export const TIER_RANK: Record<Tier, number> = {
   [Tier.COMMUNITY]: 0,
-  [Tier.BUSINESS]: 1,
-  [Tier.ENTERPRISE]: 2,
+  [Tier.ENTERPRISE]: 1,
 };
 
-export const LLM_GATEWAY_MIN_TIER = Tier.BUSINESS;
+export const LLM_GATEWAY_MIN_TIER = Tier.ENTERPRISE;
 
 export function tierAtLeast(
   current: Tier | undefined,

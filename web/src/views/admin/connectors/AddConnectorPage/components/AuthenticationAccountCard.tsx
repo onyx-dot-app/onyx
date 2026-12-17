@@ -82,7 +82,7 @@ interface AuthenticationAccountCardProps {
   onDetailsOpenChange: (open: boolean) => void;
   /** The account's stored check report, or null if it was never checked. */
   checkReport: CredentialCheckReport | null;
-  /** Locks sharing with groups, which needs the Business plan. */
+  /** Locks sharing with groups, which needs the Enterprise plan. */
   groupsLocked: boolean;
   /**
    * Saves who may reuse the account, and its name when given; resolves to

@@ -37,25 +37,25 @@ export const IsPublicGroupSelector = <T extends IsPublicGroupSelectorFormType>({
   const effectivePublicToWhom = publicToWhom ?? t("usersFallback.text");
   const { data: userGroups, isLoading: userGroupsIsLoading } = useUserGroups();
   const { isAdmin, user } = useUser();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const canActGlobally = isGlobalHolder ?? isAdmin;
 
   // A scoped manager can only create non-public objects. Group selection stays
   // theirs to make — auto-assigning the org's only group and hiding the picker
   // was curator-era behaviour that silently scoped objects without consent.
   useEffect(() => {
-    if (!user || !businessTier) return;
+    if (!user || !enterpriseTier) return;
     if (!canActGlobally) {
       formikProps.setFieldValue("is_public", false);
     } else if (formikProps.values.is_public) {
       formikProps.setFieldValue("groups", []);
     }
-  }, [user, userGroups, businessTier, canActGlobally]);
+  }, [user, userGroups, enterpriseTier, canActGlobally]);
 
   if (userGroupsIsLoading) {
     return <div>{t("loading.text")}</div>;
   }
-  if (!businessTier) {
+  if (!enterpriseTier) {
     return null;
   }
 

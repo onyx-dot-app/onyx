@@ -207,8 +207,7 @@ to the no-op when no PostHog client is configured.
     (402). Keep new tier checks on that code, so the client handles one shape.
 11. `tier-set-mirrored` **The tier set is mirrored by hand.**
     `backend/onyx/server/settings/models.py:Tier` and
-    `web/src/lib/tiers/types.ts:Tier` must match. The web enum still has
-    `BUSINESS`, which the backend never sends. `LLM_GATEWAY_MIN_TIER` exists in
+    `web/src/lib/tiers/types.ts:Tier` must match. `LLM_GATEWAY_MIN_TIER` exists in
     `backend/onyx/server/gateway/configs.py` and in `web/src/lib/tiers/utils.ts`.
     The settings write gate for `llm_gateway_enabled` writes `Tier.ENTERPRISE`
     itself instead of reading `LLM_GATEWAY_MIN_TIER`. It must agree with the

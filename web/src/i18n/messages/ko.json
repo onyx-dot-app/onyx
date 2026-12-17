@@ -8248,7 +8248,7 @@
         "button": {
           "label": "공급자 추가"
         },
-        "gatedTooltip": "여러 SSO 공급자를 동시에 사용하려면 Business 또는 Enterprise 요금제가 필요합니다."
+        "gatedTooltip": "여러 SSO 공급자를 동시에 사용하려면 Enterprise 요금제가 필요합니다."
       },
       "copyRedirectUri": {
         "tooltip": "리디렉션 URI 복사"
@@ -9523,7 +9523,7 @@
           "description": "끄면 모든 게이트웨이 엔드포인트가 요청을 거부하고, 기존 토큰이 작동을 멈추며, 토큰 선택기에서 게이트웨이 범위가 숨겨집니다."
         }
       },
-      "tierTooltip": "LLM 게이트웨이는 Business 또는 Enterprise 플랜이 필요합니다.",
+      "tierTooltip": "LLM 게이트웨이는 Enterprise 플랜이 필요합니다.",
       "scopeNote": {
         "title": "각 사용자는 설정 → 타사 액세스 → LLM 게이트웨이에서 자체 토큰과 연결 정보를 구성합니다."
       },
@@ -11690,7 +11690,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business 또는 Enterprise, 문의하기",
+          "description": "Enterprise, 문의하기",
           "title": "회사용 Onyx"
         },
         "compare": {
@@ -14845,10 +14845,6 @@
     "plans": {
       "free": {
         "title": "무료 플랜"
-      },
-      "business": {
-        "title": "비즈니스 플랜",
-        "tooltip": "이 기능은 [Onyx Business 또는 Enterprise 버전](/admin/billing)에서만 사용할 수 있습니다."
       },
       "enterprise": {
         "title": "엔터프라이즈 플랜",

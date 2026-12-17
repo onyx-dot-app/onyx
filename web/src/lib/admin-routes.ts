@@ -72,10 +72,8 @@ export interface FeatureFlags {
  * - `section`: Sidebar grouping label. **An empty string places the route in
  *   the unlabeled (default) section.**
  * - `requiredTier`: Tier the workspace must be on for the route to be active.
- *   `null` means no tier requirement (always enabled). `Tier.BUSINESS` or
- *   `Tier.ENTERPRISE` cause the sidebar entry to be rendered disabled with an
- *   upsell tooltip when the current workspace tier is lower; the route still
- *   resolves so deep-linking continues to work for the EE gate UI.
+ *   `null` always enables it. Below `Tier.ENTERPRISE` the sidebar entry renders
+ *   disabled with an upsell tooltip, and the route still resolves for deep links.
  * - `visibleWhen`: Optional feature-flag predicate. **`null` means always
  *   visible (subject to the permission and tier checks above).** When
  *   provided, the predicate is evaluated against the resolved feature flags;
@@ -153,7 +151,7 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "LLM Gateway",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "",
-    requiredTier: Tier.BUSINESS,
+    requiredTier: Tier.ENTERPRISE,
     visibleWhen: null,
   },
   CUSTOM_ANALYTICS: {
@@ -319,7 +317,7 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "Groups",
     requiredPermission: Permission.MANAGE_USER_GROUPS,
     section: "Permissions",
-    requiredTier: Tier.BUSINESS,
+    requiredTier: Tier.ENTERPRISE,
     visibleWhen: null,
   },
   SCIM: {
@@ -341,7 +339,7 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "Service Accounts",
     requiredPermission: Permission.MANAGE_SERVICE_ACCOUNT_API_KEYS,
     section: "Permissions",
-    requiredTier: Tier.BUSINESS,
+    requiredTier: Tier.ENTERPRISE,
     visibleWhen: null,
   },
   OAUTH_TEST: {
@@ -374,7 +372,7 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "Appearance & Theming",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "Organization",
-    requiredTier: Tier.BUSINESS,
+    requiredTier: Tier.ENTERPRISE,
     visibleWhen: null,
   },
   SECURITY_HARDENING: {
@@ -418,7 +416,7 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "Usage",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "Usage",
-    requiredTier: Tier.BUSINESS,
+    requiredTier: Tier.ENTERPRISE,
     visibleWhen: null,
   },
   SPENDING_LIMITS: {
@@ -439,7 +437,7 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "Analytics",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "Usage",
-    requiredTier: Tier.BUSINESS,
+    requiredTier: Tier.ENTERPRISE,
     visibleWhen: null,
   },
   QUERY_HISTORY: {
@@ -449,7 +447,7 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "Query History",
     requiredPermission: Permission.READ_QUERY_HISTORY,
     section: "Usage",
-    requiredTier: Tier.BUSINESS,
+    requiredTier: Tier.ENTERPRISE,
     visibleWhen: (f: FeatureFlags) => f.queryHistoryEnabled,
   },
   TRACING: {
@@ -493,7 +491,7 @@ export const ADMIN_ROUTES = {
     sidebarLabel: "Service Status",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "Usage",
-    requiredTier: Tier.BUSINESS,
+    requiredTier: Tier.ENTERPRISE,
     visibleWhen: (f: FeatureFlags) => !f.enableCloud,
   },
 

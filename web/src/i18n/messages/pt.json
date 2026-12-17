@@ -8248,7 +8248,7 @@
         "button": {
           "label": "Adicionar provedor"
         },
-        "gatedTooltip": "Vários provedores de SSO ativados estão disponíveis nos planos Business ou Enterprise."
+        "gatedTooltip": "Vários provedores de SSO ativados estão disponíveis no plano Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "Copiar URI de redirecionamento"
@@ -9523,7 +9523,7 @@
           "description": "Quando desativado, todos os endpoints do gateway rejeitam solicitações, os tokens existentes param de funcionar e o escopo do gateway fica oculto no seletor de tokens."
         }
       },
-      "tierTooltip": "O LLM Gateway requer o plano Business ou Enterprise.",
+      "tierTooltip": "O LLM Gateway requer o plano Enterprise.",
       "scopeNote": {
         "title": "Cada usuário configura seu próprio token e os dados de conexão em Configurações → Acesso de terceiros → LLM Gateway."
       },
@@ -11690,7 +11690,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business ou Enterprise, fale conosco",
+          "description": "Enterprise, fale conosco",
           "title": "Onyx para sua empresa"
         },
         "compare": {
@@ -14845,10 +14845,6 @@
     "plans": {
       "free": {
         "title": "Plano gratuito"
-      },
-      "business": {
-        "title": "Plano Business",
-        "tooltip": "Este recurso está disponível apenas na [versão Business ou Enterprise do Onyx](/admin/billing)."
       },
       "enterprise": {
         "title": "Plano Enterprise",

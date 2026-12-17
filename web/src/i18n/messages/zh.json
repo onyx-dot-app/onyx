@@ -8248,7 +8248,7 @@
         "button": {
           "label": "添加提供商"
         },
-        "gatedTooltip": "同时启用多个 SSO 提供商需要 Business 或 Enterprise 方案。"
+        "gatedTooltip": "同时启用多个 SSO 提供商需要 Enterprise 方案。"
       },
       "copyRedirectUri": {
         "tooltip": "复制重定向 URI"
@@ -9523,7 +9523,7 @@
           "description": "关闭后，所有网关端点都会拒绝请求，现有令牌将失效，令牌选择器中也会隐藏网关范围。"
         }
       },
-      "tierTooltip": "LLM 网关需要商业版或企业版套餐。",
+      "tierTooltip": "LLM 网关需要企业版套餐。",
       "scopeNote": {
         "title": "每个用户在 设置 → 第三方访问 → LLM 网关 中配置自己的令牌和连接信息。"
       },
@@ -11690,7 +11690,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business 或 Enterprise，联系我们",
+          "description": "Enterprise，联系我们",
           "title": "为你的公司使用 Onyx"
         },
         "compare": {
@@ -14845,10 +14845,6 @@
     "plans": {
       "free": {
         "title": "免费版"
-      },
-      "business": {
-        "title": "商业版",
-        "tooltip": "此功能仅在 [Onyx 商业版或企业版](/admin/billing) 中提供。"
       },
       "enterprise": {
         "title": "企业版",

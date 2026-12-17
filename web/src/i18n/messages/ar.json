@@ -8248,7 +8248,7 @@
         "button": {
           "label": "إضافة موفر"
         },
-        "gatedTooltip": "تفعيل عدة موفري SSO متاح في خطة Business أو Enterprise."
+        "gatedTooltip": "تفعيل عدة موفري SSO متاح في خطة Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "نسخ عنوان إعادة التوجيه"
@@ -9523,7 +9523,7 @@
           "description": "عند إيقافه، ترفض جميع نقاط نهاية البوابة الطلبات، وتتوقف الرموز الموجودة عن العمل، ويُخفى نطاق البوابة من منتقي الرموز."
         }
       },
-      "tierTooltip": "تتطلب بوابة LLM خطة Business أو Enterprise.",
+      "tierTooltip": "تتطلب بوابة LLM خطة Enterprise.",
       "scopeNote": {
         "title": "يقوم كل مستخدم بتكوين رمزه الخاص وتفاصيل الاتصال ضمن الإعدادات → وصول الجهات الخارجية → بوابة LLM."
       },
@@ -11690,7 +11690,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business أو Enterprise، تحدّث إلينا",
+          "description": "Enterprise، تحدّث إلينا",
           "title": "Onyx لشركتك"
         },
         "compare": {
@@ -14845,10 +14845,6 @@
     "plans": {
       "free": {
         "title": "الخطة المجانية"
-      },
-      "business": {
-        "title": "خطة الأعمال",
-        "tooltip": "هذه الميزة متاحة فقط في [نسخة Business أو Enterprise من Onyx](/admin/billing)."
       },
       "enterprise": {
         "title": "خطة المؤسسات",
