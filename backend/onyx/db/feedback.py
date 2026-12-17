@@ -223,7 +223,9 @@ def create_chat_message_feedback(
     if chat_message.message_type != MessageType.ASSISTANT:
         raise ValueError("Can only provide feedback on LLM Outputs")
 
-    lock_chat_for_message_edit(db_session, chat_message.chat_session_id)
+    # A Slack answer still accepts votes after its Onyx chat is hidden.
+    if origin != MessageOrigin.SLACKBOT:
+        lock_chat_for_message_edit(db_session, chat_message.chat_session_id)
     message_feedback = ChatMessageFeedback(
         chat_message_id=chat_message_id,
         is_positive=is_positive,

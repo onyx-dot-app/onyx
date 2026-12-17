@@ -634,7 +634,9 @@ def move_chat_session(
     db_session: Session = Depends(get_session),
 ) -> Response:
     user_id = user.id
-    chat_session = get_owned_chat_session(body.chat_session_id, user_id, db_session)
+    chat_session = get_owned_chat_session(
+        body.chat_session_id, user_id, db_session, lock_live=True
+    )
     if chat_session is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
     if not check_project_ownership(project_id, user_id, db_session):
@@ -651,7 +653,9 @@ def remove_chat_session(
     db_session: Session = Depends(get_session),
 ) -> Response:
     user_id = user.id
-    chat_session = get_owned_chat_session(body.chat_session_id, user_id, db_session)
+    chat_session = get_owned_chat_session(
+        body.chat_session_id, user_id, db_session, lock_live=True
+    )
     if chat_session is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
     chat_session.project_id = None

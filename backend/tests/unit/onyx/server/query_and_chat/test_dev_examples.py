@@ -92,3 +92,24 @@ def test_gallery_rejects_libpq_destination_overrides(
     assert run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]
     monkeypatch.setenv(variable, "192.0.2.1" if variable == "PGHOSTADDR" else "other")
     assert not run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("POSTGRES_DB", "postgres?host=127.0.0.1&port=25432"),
+        ("POSTGRES_DB", "postgres?service=other"),
+        ("POSTGRES_PORT", "5432/postgres?port=25432"),
+        ("POSTGRES_USER", "other@remote:5432/other"),
+    ],
+)
+def test_gallery_rejects_url_destination_overrides(
+    monkeypatch: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    monkeypatch.setattr(app_configs, "DEV_MODE", True)
+    monkeypatch.setattr(app_configs, "POSTGRES_HOST", "localhost")
+    monkeypatch.setattr(configs, "MULTI_TENANT", False)
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
+    monkeypatch.delenv("PGSERVICE", raising=False)
+    monkeypatch.setattr(app_configs, field, value)
+    assert not run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]

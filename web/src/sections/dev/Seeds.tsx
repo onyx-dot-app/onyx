@@ -105,11 +105,13 @@ export function SeedControls({
         setSaving(false);
       }
     }
+    // The user may have opened another detail while the gallery request ran.
+    const { pathname, searchParams } = new URL(window.location.href);
     const target =
-      path.split("/").find(isFixtureId) ??
-      params.get(SEARCH_PARAM_NAMES.CHAT_ID) ??
-      params.get(SEARCH_PARAM_NAMES.PROJECT_ID) ??
-      params.get(SEARCH_PARAM_NAMES.AGENT_ID) ??
+      pathname.split("/").find(isFixtureId) ??
+      searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID) ??
+      searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID) ??
+      searchParams.get(SEARCH_PARAM_NAMES.AGENT_ID) ??
       "";
     const leavingDetail =
       cleared.includes(target) ||
@@ -125,7 +127,8 @@ export function SeedControls({
       );
     // Commit the route and the removal together so the detail never loses its data.
     startTransition(() => {
-      if (leavingDetail) navigation.go(listAfterClear(path), { replace: true });
+      if (leavingDetail)
+        navigation.go(listAfterClear(pathname), { replace: true });
       setEnabled(next.filter((key) => key !== "chats"));
     });
   }

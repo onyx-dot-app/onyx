@@ -237,16 +237,25 @@ def get_chat_session_by_id(
 
 
 def get_owned_chat_session(
-    chat_session_id: UUID | str, user_id: UUID, db_session: Session
+    chat_session_id: UUID | str,
+    user_id: UUID,
+    db_session: Session,
+    *,
+    lock_live: bool = False,
 ) -> ChatSession | None:
-    """Read a root session with this exact owner, including deleted sessions."""
-    return db_session.scalar(
-        select(ChatSession).where(
-            ChatSession.id == chat_session_id,
-            ChatSession.user_id == user_id,
-            ChatSession.spawned_by_message_id.is_(None),
-        )
+    """Read an owned root session. Edits must lock a live row."""
+    stmt = select(ChatSession).where(
+        ChatSession.id == chat_session_id,
+        ChatSession.user_id == user_id,
+        ChatSession.spawned_by_message_id.is_(None),
     )
+    if lock_live:
+        stmt = (
+            stmt.where(ChatSession.deleted.is_(False))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    return db_session.scalar(stmt)
 
 
 def set_chat_session_use_chrome(
@@ -2482,11 +2491,7 @@ def reserve_chat_response_ids(
         raise ValueError("At least one response model is required")
     configure_response_transaction__no_commit(db_session)
     # Queue submission and response reservation share the session-first lock order.
-    db_session.execute(
-        select(ChatSession.id)
-        .where(ChatSession.id == chat_session_id)
-        .with_for_update(key_share=True)
-    )
+    lock_chat_for_message_edit(db_session, chat_session_id)
     db_session.execute(
         update(ChatSession)
         .where(

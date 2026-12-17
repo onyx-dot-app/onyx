@@ -15,6 +15,7 @@ from onyx.db.chat import (
     create_chat_session__no_commit,
     create_new_chat_message,
     get_or_create_root_message,
+    reserve_chat_response_ids,
     set_as_latest_chat_message,
     set_preferred_response,
     update_chat_session,
@@ -23,11 +24,15 @@ from onyx.db.chat_inputs import submit_human_message__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.feedback import create_chat_message_feedback
-from onyx.db.models import ChatMessageFeedback, ChatSession
+from onyx.db.models import ChatMessageFeedback, ChatSession, User
+from onyx.db.projects import create_user_project__no_commit
 from onyx.db.seeding import chat_history_seeding as seeding
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.features.projects.api import move_chat_session, remove_chat_session
+from onyx.server.features.projects.models import ChatSessionRequest
 from onyx.server.query_and_chat.chat_backend import _session_messages_and_packets
 from onyx.server.query_and_chat.dev_examples import add_example_steps
+from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.server.query_and_chat.streaming_models import OverallStop
 from onyx.utils.threadpool_concurrency import run_in_background, wait_on_background
 from tests.external_dependency_unit.conftest import (
@@ -259,7 +264,7 @@ def test_clear_preserves_selected_answer(
     assert cleared.kept == 1
 
 
-@pytest.mark.parametrize("edit", ["feedback", "queue", "selection"])
+@pytest.mark.parametrize("edit", ["feedback", "queue", "selection", "reservation"])
 def test_message_edits_recheck_deletion_after_clear(
     db_session: Session, edit: str
 ) -> None:
@@ -281,6 +286,8 @@ def test_message_edits_recheck_deletion_after_clear(
             assert not cached.deleted
             if edit == "feedback":
                 create_chat_message_feedback(None, "Useful", answer_id, None, db)
+            elif edit == "reservation":
+                reserve_chat_response_ids(db, chat_id, question_id, ["test"])
             elif edit == "queue":
                 _queue_followup(db, chat_id)
             else:
@@ -299,3 +306,44 @@ def test_message_edits_recheck_deletion_after_clear(
     finally:
         db_session.execute(delete(ChatSession).where(ChatSession.id == chat_id))
         db_session.commit()
+
+
+@pytest.mark.parametrize("move", [True, False])
+def test_project_edits_recheck_deletion_after_clear(
+    gallery: Session, owner_id: UUID, move: bool
+) -> None:
+    owner = gallery.get_one(User, owner_id)
+    project = create_user_project__no_commit("Notes", owner_id, gallery)
+    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    chat = gallery.get_one(ChatSession, seeded.ids[0])
+    request = ChatSessionRequest(chat_session_id=str(chat.id))
+    with Session(gallery.connection(), join_transaction_mode="rollback_only") as other:
+        seeding.dev_chat_history(other, owner_id, "clear")
+    assert not chat.deleted
+    with pytest.raises(OnyxError, match="Chat session not found"):
+        if move:
+            move_chat_session(project.id, request, owner, gallery)
+        else:
+            remove_chat_session(request, owner, gallery)
+
+
+def test_slack_feedback_outlives_the_chat(
+    gallery: Session, owner_id: UUID, other_id: UUID
+) -> None:
+    chat = create_chat_session(gallery, "Slack answer", owner_id, None)
+    root = get_or_create_root_message(chat.id, gallery)
+    answer = create_new_chat_message(
+        chat.id, root, "Answer", 1, MessageType.ASSISTANT, gallery
+    )
+    chat.deleted = True
+    gallery.commit()
+    with patch("onyx.db.feedback.emit_feedback"):
+        with pytest.raises(ValueError, match="does not belong"):
+            create_chat_message_feedback(
+                True, "", answer.id, other_id, gallery, origin=MessageOrigin.SLACKBOT
+            )
+        create_chat_message_feedback(
+            True, "", answer.id, owner_id, gallery, origin=MessageOrigin.SLACKBOT
+        )
+    assert answer.chat_message_feedbacks[0].is_positive
+    assert chat.deleted
