@@ -17876,7 +17876,7 @@
   },
   "scheduledTasks": {
     "unviewedResults": "新しい結果",
-    "runStatus": "{status, select, QUEUED {待機中} RUNNING {実行中} AWAITING_APPROVAL {承認待ち} SUCCEEDED {成功} FAILED {失敗} CANCELLED {キャンセル済み} SKIPPED {スキップ} other {不明}}",
+    "runStatus": "{status, select, QUEUED {待機中} RUNNING {実行中} AWAITING_APPROVAL {承認待ち} SUCCEEDED {成功} FAILED {失敗} CANCELLED {キャンセル済み} SKIPPED {スキップ} NOTHING_NEW {新着なし} other {不明}}",
     "taskStatus": "{status, select, ACTIVE {有効} COMPLETED {完了} other {一時停止中}}",
     "schedule": {
       "cron": "cron: {cron}",
@@ -17992,7 +17992,7 @@
         },
         "prompt": {
           "label": "プロンプト",
-          "description": "各実行は、このメッセージを新しいチャットに送信します。",
+          "description": "実行のたびに、このメッセージを新しいチャットに送信します。変更があったときだけ知りたい場合は、「新しいことがあるときだけ知らせて」のように書いてください。新しいことが見つからなかった実行は通知を送信しません。",
           "placeholder": "各実行で行うことを説明してください"
         },
         "schedule": {

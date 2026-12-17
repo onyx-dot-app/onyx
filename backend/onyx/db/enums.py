@@ -588,6 +588,9 @@ class ScheduledTaskRunStatus(str, PyEnum):
     SKIPPED = "SKIPPED"
     AWAITING_APPROVAL = "AWAITING_APPROVAL"
     CANCELLED = "CANCELLED"
+    # The run ended and the agent reported that it found nothing new: the
+    # owner gets no notification and no unviewed mark.
+    NOTHING_NEW = "NOTHING_NEW"
 
     def is_terminal(self) -> bool:
         """Terminal statuses produce no further state transitions."""
@@ -596,11 +599,14 @@ class ScheduledTaskRunStatus(str, PyEnum):
             ScheduledTaskRunStatus.FAILED,
             ScheduledTaskRunStatus.SKIPPED,
             ScheduledTaskRunStatus.CANCELLED,
+            ScheduledTaskRunStatus.NOTHING_NEW,
         )
 
     def has_results(self) -> bool:
         """The owner has something new to open in the run's chat."""
-        return self.is_terminal() or self is ScheduledTaskRunStatus.AWAITING_APPROVAL
+        return (
+            self.is_terminal() and self is not ScheduledTaskRunStatus.NOTHING_NEW
+        ) or self is ScheduledTaskRunStatus.AWAITING_APPROVAL
 
 
 class ScheduledTaskTriggerSource(str, PyEnum):

@@ -17876,7 +17876,7 @@
   },
   "scheduledTasks": {
     "unviewedResults": "نتائج جديدة",
-    "runStatus": "{status, select, QUEUED {في قائمة الانتظار} RUNNING {قيد التشغيل} AWAITING_APPROVAL {بانتظار الموافقة} SUCCEEDED {نجح} FAILED {فشل} CANCELLED {أُلغي} SKIPPED {تم التخطي} other {غير معروف}}",
+    "runStatus": "{status, select, QUEUED {في قائمة الانتظار} RUNNING {قيد التشغيل} AWAITING_APPROVAL {بانتظار الموافقة} SUCCEEDED {نجح} FAILED {فشل} CANCELLED {أُلغي} SKIPPED {تم التخطي} NOTHING_NEW {لا جديد} other {غير معروف}}",
     "taskStatus": "{status, select, ACTIVE {نشطة} COMPLETED {مكتملة} other {متوقفة مؤقتًا}}",
     "schedule": {
       "cron": "Cron: {cron}",
@@ -17992,7 +17992,7 @@
         },
         "prompt": {
           "label": "الموجّه",
-          "description": "يرسل كل تشغيل هذه الرسالة إلى محادثة جديدة.",
+          "description": "يرسل كل تشغيل هذه الرسالة إلى محادثة جديدة. لتعرف التغييرات فقط، اذكر ذلك، مثل \"أخبرني فقط عندما يكون هناك جديد.\" التشغيل الذي لا يجد جديدًا لا يرسل إشعارًا.",
           "placeholder": "صف ما يجب فعله في كل تشغيل"
         },
         "schedule": {

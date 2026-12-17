@@ -290,3 +290,32 @@ it("names why a run failed on, skipped for or waited for an integration", async 
     screen.getByText("Skipped: the previous run was still running.")
   ).toBeInTheDocument();
 });
+
+it("lists a run that found nothing new as read, with its answer", async () => {
+  const user = setupUser();
+  serverRuns = [
+    run("quiet", {
+      status: "NOTHING_NEW",
+      summary: "No new pull requests since the last run.",
+      revision: 0,
+      viewed_revision: null,
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findByText("Nothing new")).toBeInTheDocument();
+  expect(
+    screen.getByText("No new pull requests since the last run.")
+  ).toBeInTheDocument();
+  expect(screen.queryByLabelText("New results")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Mark all viewed" })
+  ).toBeDisabled();
+
+  await user.click(screen.getAllByRole("row")[1]!);
+  await waitFor(() =>
+    expect(window.location.pathname + window.location.search).toBe(
+      "/app?chatId=chat-quiet&scheduledTask=task"
+    )
+  );
+});

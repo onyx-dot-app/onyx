@@ -148,6 +148,9 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LoadSkillTool,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.tools.tool_implementations.scheduled_tasks.nothing_new_tool import (
+    NothingNewTool,
+)
 from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
     scheduled_task_tools,
 )
@@ -1305,6 +1308,12 @@ def construct_chat_tools(
                 )
                 for tool in PAST_CHAT_TOOLS[llm.config.tool_family]
             ]
+        if setup.scheduled_run:
+            tools.append(
+                NothingNewTool(
+                    setup.chat_session_id, setup.responses[response_index].message_id
+                )
+            )
         # The prompt lists the chat's files inside its budget; above it, this
         # tool does.
         if not session_files_fit_in_prompt(setup.session_files):

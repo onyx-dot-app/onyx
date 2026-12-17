@@ -1422,6 +1422,7 @@ def prepare_chat_turn(
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
             schedule_tools=schedule_tools,
+            scheduled_run=scheduled_run_chat,
             renders_rich_answers=renders_rich_answers,
             connector_tools=connector_tools,
             checkpoint=checkpoint,

@@ -25,7 +25,8 @@ export type ScheduledTaskRunStatus =
   | "FAILED"
   | "SKIPPED"
   | "AWAITING_APPROVAL"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "NOTHING_NEW";
 
 export type ScheduledTaskTriggerSource = "SCHEDULED" | "MANUAL_RUN_NOW";
 

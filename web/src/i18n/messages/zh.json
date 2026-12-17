@@ -17876,7 +17876,7 @@
   },
   "scheduledTasks": {
     "unviewedResults": "新结果",
-    "runStatus": "{status, select, QUEUED {排队中} RUNNING {运行中} AWAITING_APPROVAL {等待批准} SUCCEEDED {成功} FAILED {失败} CANCELLED {已取消} SKIPPED {已跳过} other {未知}}",
+    "runStatus": "{status, select, QUEUED {排队中} RUNNING {运行中} AWAITING_APPROVAL {等待批准} SUCCEEDED {成功} FAILED {失败} CANCELLED {已取消} SKIPPED {已跳过} NOTHING_NEW {没有新内容} other {未知}}",
     "taskStatus": "{status, select, ACTIVE {活跃} COMPLETED {已完成} other {已暂停}}",
     "schedule": {
       "cron": "Cron：{cron}",
@@ -17992,7 +17992,7 @@
         },
         "prompt": {
           "label": "提示词",
-          "description": "每次运行都会将此消息发送到新聊天。",
+          "description": "每次运行都会将此消息发送到新的聊天。如果只想了解变化，请写明，例如“只有在有新内容时才告诉我。”没有发现新内容的运行不会发送通知。",
           "placeholder": "描述每次运行时要做什么"
         },
         "schedule": {

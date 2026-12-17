@@ -23531,7 +23531,7 @@ export interface components {
          * ScheduledTaskRunStatus
          * @enum {string}
          */
-        ScheduledTaskRunStatus: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "SKIPPED" | "AWAITING_APPROVAL" | "CANCELLED";
+        ScheduledTaskRunStatus: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "SKIPPED" | "AWAITING_APPROVAL" | "CANCELLED" | "NOTHING_NEW";
         /**
          * ScheduledTaskStatus
          * @enum {string}

@@ -17876,7 +17876,7 @@
   },
   "scheduledTasks": {
     "unviewedResults": "새 결과",
-    "runStatus": "{status, select, QUEUED {대기 중} RUNNING {실행 중} AWAITING_APPROVAL {승인 대기 중} SUCCEEDED {성공} FAILED {실패} CANCELLED {취소됨} SKIPPED {건너뜀} other {알 수 없음}}",
+    "runStatus": "{status, select, QUEUED {대기 중} RUNNING {실행 중} AWAITING_APPROVAL {승인 대기 중} SUCCEEDED {성공} FAILED {실패} CANCELLED {취소됨} SKIPPED {건너뜀} NOTHING_NEW {새 소식 없음} other {알 수 없음}}",
     "taskStatus": "{status, select, ACTIVE {활성} COMPLETED {완료됨} other {일시 중지됨}}",
     "schedule": {
       "cron": "Cron: {cron}",
@@ -17992,7 +17992,7 @@
         },
         "prompt": {
           "label": "프롬프트",
-          "description": "각 실행은 이 메시지를 새 채팅으로 보냅니다.",
+          "description": "실행할 때마다 이 메시지를 새 채팅으로 보냅니다. 변경 사항만 알고 싶다면 \"새로운 것이 있을 때만 알려줘\"처럼 적어 주세요. 새로운 것을 찾지 못한 실행은 알림을 보내지 않습니다.",
           "placeholder": "각 실행에서 수행할 작업을 설명하세요"
         },
         "schedule": {

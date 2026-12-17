@@ -83,6 +83,16 @@ For example:
   Use a relative time window that matches the cadence, such as “during the last 24 hours” for a daily automation. Fixed dates quickly become stale in a recurring prompt.
 </Tip>
 
+### Hear only about changes
+
+For an automation that monitors something, tell the run to report only when it finds something new, for example:
+
+> Check open P1 issues in Linear for changes during the last hour. Tell me only when there is something new.
+
+When a run of such an automation finds nothing that you asked to hear about, it ends with the **Nothing new** status. You get no blue dot and no notification for it. The run stays in the run history, and you can open its chat to see what it checked. The agent decides this from your prompt, so a prompt that does not ask for it gives runs that end **Succeeded**.
+
+A run that sends a message to another destination, such as Slack, does so only when the prompt tells it to. To send nothing when nothing is new, say so in the prompt.
+
 ### Understand schedule timing
 
 Each automation runs in a time zone. When you create an automation or change its schedule, Onyx uses the time zone of your browser. The automation page shows the time zone. Daily, weekly, and cron schedules keep their local time when daylight saving time starts or ends. Minute and hour intervals count elapsed time, so their local clock times move by the change. **Every hour** and **Custom interval** schedules repeat at a fixed interval from when you set the interval, not at a fixed delay after the previous run ends. By default, Onyx queues each run up to five minutes after its scheduled time. The delay is the same for every run of an automation, so automations that share a schedule do not all start at the same time. **Next Run** shows the scheduled time in the time zone of the automation; the run starts up to five minutes later. When many runs are due at the same time, a run can also wait in the queue for a free worker.
@@ -140,7 +150,7 @@ If nobody answers, Onyx cancels the run when the next scheduled run starts, or 2
 
 ## Review run history
 
-Open an automation from the **Automations** sidebar to see its **Runs** and its **Overview**. A blue dot on **Automations** in the rail, on an automation in the sidebar, and on a run marks runs that you have not opened. **Mark all viewed** clears the dots of an automation.
+Open an automation from the **Automations** sidebar to see its **Runs** and its **Overview**. A blue dot on **Automations** in the rail, on an automation in the sidebar, and on a run marks runs that you have not opened. A run with the **Nothing new** status gets no blue dot. **Mark all viewed** clears the dots of an automation.
 
 Select a run to open its chat. A banner at the top of the chat names the automation. A run that is still running shows its progress in the chat. Queued runs do not have a chat yet, and skipped runs never get one, so you cannot open those rows.
 
@@ -154,11 +164,12 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Running** | The default agent works on the prompt in the run chat. |
 | **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat. |
 | **Succeeded** | The run completed normally. |
+| **Nothing new** | The run completed and found nothing that the prompt asked to hear about. It gets no blue dot and sends no notification. |
 | **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. Open its chat to investigate. |
 | **Cancelled** | You stopped the run, or nobody answered an approval in time. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
 
-A failed run sends you an Onyx notification. Onyx does not retry failed or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. A skipped run does not count. Select **Resume** to start the automation again.
+A failed run sends you an Onyx notification. Onyx does not retry failed or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. A skipped run does not count. A **Succeeded** or **Nothing new** run starts the count again. Select **Resume** to start the automation again.
 
 To stop a run that is still running, open its chat and stop the response. Stop does not cancel a run that waits for approval. Reject the action, or wait for Onyx to cancel the run.
 

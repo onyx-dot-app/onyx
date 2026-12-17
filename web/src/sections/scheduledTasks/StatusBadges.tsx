@@ -7,6 +7,7 @@ import {
   SvgCheckCircle,
   SvgClock,
   SvgLoader,
+  SvgMinusCircle,
   SvgPauseCircle,
   SvgPlayCircle,
   SvgShield,
@@ -24,6 +25,7 @@ const RUN_STATUS_DISPLAY = {
   FAILED: { icon: SvgAlertCircle, color: "error" },
   CANCELLED: { icon: SvgXCircle, color: "default" },
   SKIPPED: { icon: SvgClock, color: "default" },
+  NOTHING_NEW: { icon: SvgMinusCircle, color: "default" },
 } satisfies Record<
   ScheduledRunStatus,
   { icon: IconFunctionComponent; color: StatusColor }

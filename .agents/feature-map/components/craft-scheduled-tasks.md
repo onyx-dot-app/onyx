@@ -61,6 +61,22 @@ fire (which then runs) or 24 hours after its last approval request. The
 approval notification is dismissed when the run stops waiting. Reject skips the action and the
 turn finishes. A Stop in the chat cancels a running run, not a parked one.
 
+A run whose agent found nothing that the prompt asks to hear about ends
+**Nothing new** (`NOTHING_NEW`). The chat of a run gives its root agent the
+`report_nothing_new` tool
+(`backend/onyx/tools/tool_implementations/scheduled_tasks/nothing_new_tool.py`,
+IMMEDIATE, offered in every turn of a run chat: `ChatTurnSetup.scheduled_run`).
+A call while the run is in flight records its response in the cache
+(`backend/onyx/scheduled_tasks/nothing_new.py`; no column, so no migration);
+the sync ends the run NOTHING_NEW when that response is the run's response at
+its end, so a later response (the follow-up of a Connect answer) that does not
+call it reports as usual. A lost record ends the run SUCCEEDED. The prompt decides: the tool
+description tells the agent to call it only when the prompt asks to hear only
+about something new or about a condition. There is no task setting. A
+NOTHING_NEW run keeps its summary and chat, does not advance `version` (no
+blue dot), sends no notification, and is a run that is not FAILED for the
+pause streak. The editor's prompt description says how to ask for it.
+
 A blue dot marks runs the owner has not opened: on each run, on each task row
 in the sidebar, and on the Scheduled tab of the rail, which polls
 `GET /scheduled-tasks/unviewed-count` every 30 seconds. It counts unopened
@@ -186,7 +202,8 @@ Beat (per tenant, hourly, primary queue)
 status of the run's first chat response (`get_run_response`):
 running → RUNNING, suspended → AWAITING_APPROVAL (FAILED with
 `needs_integration` when it waits at a connect card), complete or limit →
-SUCCEEDED with a summary, cancelled → CANCELLED, error → FAILED. It notifies
+SUCCEEDED with a summary (NOTHING_NEW when the agent reported nothing new
+in that response), cancelled → CANCELLED, error → FAILED. It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
 
@@ -373,8 +390,9 @@ desktop launcher's Ask send none (UTC).
     response alone; `stop_response` would stop the approved work.
 11. `run-viewed-revision` **Run read state mirrors Outputs artifacts.**
     `mark_run_status` increments `version` when a run moves into a status
-    with results (`has_results()`: terminal or AWAITING_APPROVAL). SKIPPED
-    rows stay at version 0. `viewed_revision` only moves forward. A run is
+    with results (`has_results()`: terminal except NOTHING_NEW, or
+    AWAITING_APPROVAL). SKIPPED rows stay at version 0, and a NOTHING_NEW
+    run keeps the version that it had. `viewed_revision` only moves forward. A run is
     unviewed while `(viewed_revision ?? 0) < version`.
 
 ---

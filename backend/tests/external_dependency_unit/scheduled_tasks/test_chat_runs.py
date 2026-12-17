@@ -96,6 +96,7 @@ from onyx.db.scheduled_task import (
     resume_needs_integration_run__no_commit,
     soft_delete_scheduled_task,
     sync_chat_run__no_commit,
+    unread_run_counts_for_user,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -117,17 +118,19 @@ from onyx.llm.models import (
     GenerationRequest,
     TextContent,
     ToolCall,
+    ToolResult,
     ToolResultMessage,
 )
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.executor import _fail, _start_run, run_scheduled_task_logic
+from onyx.scheduled_tasks.nothing_new import record_nothing_new, reported_nothing_new
 from onyx.server.query_and_chat.chat_backend import answer_questions
 from onyx.server.query_and_chat.models import (
     ChatQuestionAnswersRequest,
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.streaming_models import APPROVAL_EXPIRED
-from onyx.tools.models import IntegrationLinkConfiguration
+from onyx.tools.models import IntegrationLinkConfiguration, ToolContext
 from onyx.tools.tool_implementations.connectors.connector_tools import (
     ConnectorTurn,
     _open_offer,
@@ -140,6 +143,9 @@ from onyx.tools.tool_implementations.question.models import (
     ToolQuestion,
     ToolQuestionAnswer,
     ToolQuestionOption,
+)
+from onyx.tools.tool_implementations.scheduled_tasks.nothing_new_tool import (
+    NothingNewTool,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.chat.test_wait_agent import ScriptedLLM
@@ -1627,16 +1633,16 @@ def test_a_sync_keeps_a_run_running_while_an_answer_resumes_its_response(
         assert _notifications(db_session, owner) == []
 
 
-@pytest.mark.parametrize("success_in_streak", [False, True])
+@pytest.mark.parametrize("first", ["FAILED", "SUCCEEDED", "NOTHING_NEW"])
 def test_a_task_pauses_when_its_last_5_runs_failed(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
-    success_in_streak: bool,
+    first: str,
 ) -> None:
     task = _task(db_session, owner, due=True)
     now = datetime.now(timezone.utc)
-    first = "SUCCEEDED" if success_in_streak else "FAILED"
+    success_in_streak = first != "FAILED"
     # A skipped fire is not a run, so it does not break the streak.
     statuses = [first, "FAILED", "FAILED", "SKIPPED", "FAILED", "QUEUED"]
     runs = [
@@ -2285,3 +2291,105 @@ def test_a_run_of_an_earlier_version_resumes_on_any_connect_answer(
     db_session.commit()
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.RUNNING
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+def test_a_run_that_found_nothing_new_ends_quietly(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+    quiet: bool,
+) -> None:
+    """The agent of a run reports that it found nothing new: the run ends
+    NOTHING_NEW with its answer as the summary, and it is not unviewed and
+    sends no notification. It stays in the run history."""
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    db_session.commit()
+    answer = "No new pull requests since the last run."
+
+    def generate(request: GenerationRequest, _: CancellationSignal) -> AssistantMessage:
+        offered = {tool.name for tool in request.tools or []}
+        assert "report_nothing_new" in offered
+        if quiet and not any(
+            isinstance(message, ToolResultMessage) for message in request.messages
+        ):
+            return AssistantMessage(
+                content=[ToolCall(id="q", name="report_nothing_new", arguments={})]
+            )
+        return AssistantMessage(content=[TextContent(text=answer)])
+
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona",
+        lambda **_: ScriptedLLM(generate),
+    )
+    monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", False)
+
+    run_scheduled_task_logic(run.id)
+
+    db_session.expire_all()
+    assert run.status == (
+        ScheduledTaskRunStatus.NOTHING_NEW
+        if quiet
+        else ScheduledTaskRunStatus.SUCCEEDED
+    )
+    assert run.summary == answer
+    assert run.finished_at is not None
+    assert run.version == (0 if quiet else 1)
+    assert unread_run_counts_for_user(db_session=db_session, user_id=owner.id) == (
+        {} if quiet else {task.id: 1}
+    )
+    assert _notifications(db_session, owner) == []
+    assert [listed.id for listed in _task_runs(db_session, task)] == [run.id]
+
+
+def test_only_the_response_that_ends_the_run_can_make_it_quiet(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """A report of an earlier response, such as the one before a Connect
+    answer, does not make the run's final response quiet."""
+    run, response = _run_with_response(
+        db_session, _task(db_session, owner), RunStatus.COMPLETE, message="Two PRs"
+    )
+    record_nothing_new(response.chat_session_id, response.id - 1)
+
+    assert _synced(db_session, run).status == ScheduledTaskRunStatus.SUCCEEDED
+    assert run.version == 1
+
+
+def test_an_ended_run_cannot_be_made_quiet(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """The owner's follow-up turn in a run chat calls the tool after the run
+    ended: the call fails and the run keeps its status."""
+    run, response = _run_with_response(
+        db_session, _task(db_session, owner), RunStatus.COMPLETE, message="ok"
+    )
+    _synced(db_session, run)
+    tool = NothingNewTool(response.chat_session_id, response.id)
+
+    result = tool.run(
+        ToolInvocation(
+            call_id="q",
+            arguments={},
+            cancellation=CancellationSignal(),
+            update=lambda _: None,
+        ),
+        ToolContext(),
+    )
+
+    assert isinstance(result, ToolResult) and result.is_error
+    assert "has ended" in result.text
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.SUCCEEDED
+    assert not reported_nothing_new(response.chat_session_id, response.id)

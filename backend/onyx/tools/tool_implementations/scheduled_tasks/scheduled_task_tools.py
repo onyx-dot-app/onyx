@@ -96,6 +96,7 @@ _RECORDED_STATUS: dict[ScheduledTaskRunStatus, RecordedStatus] = {
     ScheduledTaskRunStatus.FAILED: "failed",
     ScheduledTaskRunStatus.CANCELLED: "failed",
     ScheduledTaskRunStatus.SKIPPED: "no_update",
+    ScheduledTaskRunStatus.NOTHING_NEW: "no_update",
 }
 _SCHEDULE_STATUS: dict[ScheduledTaskStatus, Literal["active", "paused", "finished"]] = {
     ScheduledTaskStatus.ACTIVE: "active",
@@ -191,6 +192,7 @@ def task_view(
                 completed_at=run.finished_at,
             )
             if run.status.has_results()
+            or run.status == ScheduledTaskRunStatus.NOTHING_NEW
             else None,
         ),
     ).model_dump(mode="json")

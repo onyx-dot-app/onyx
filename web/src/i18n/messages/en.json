@@ -17876,7 +17876,7 @@
   },
   "scheduledTasks": {
     "unviewedResults": "New results",
-    "runStatus": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} other {Unknown}}",
+    "runStatus": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} NOTHING_NEW {Nothing new} other {Unknown}}",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Completed} other {Paused}}",
     "schedule": {
       "cron": "Cron: {cron}",
@@ -17992,7 +17992,7 @@
         },
         "prompt": {
           "label": "Prompt",
-          "description": "Each run sends this message to a new chat.",
+          "description": "Each run sends this message to a new chat. To hear only about changes, say so, for example \"Tell me only when there is something new.\" A run that finds nothing new sends no notification.",
           "placeholder": "Describe what to do on each run"
         },
         "schedule": {
