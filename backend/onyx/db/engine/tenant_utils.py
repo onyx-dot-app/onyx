@@ -2,7 +2,7 @@ import re
 from itertools import chain
 
 from sqlalchemy import text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from onyx.db.engine.shard_registry import (
     get_default_shard_name,
@@ -33,7 +33,16 @@ def validate_tenant_id(tenant_id: str) -> bool:
     This is important for SQL injection prevention since schema names
     cannot be parameterized in SQL and must be formatted directly.
     """
-    return bool(TENANT_ID_PATTERN.match(tenant_id))
+    return TENANT_ID_PATTERN.fullmatch(tenant_id) is not None
+
+
+def is_workspace_id(tenant_id: str) -> bool:
+    """Template schemas are valid maintenance targets but never workspaces."""
+    return (
+        tenant_id != POSTGRES_DEFAULT_SCHEMA
+        and validate_tenant_id(tenant_id)
+        and not tenant_id.startswith(TENANT_TEMPLATE_SCHEMA)
+    )
 
 
 def get_schemas_needing_migration(
@@ -143,13 +152,17 @@ def tenant_schema_exists(tenant_id: str) -> bool:
     """Whether the database that holds this tenant's data has its schema. A
     tenant whose data was deleted has no schema."""
     with get_engine_for_tenant(tenant_id).connect() as connection:
-        result = connection.execute(
-            text(
-                "SELECT 1 FROM information_schema.schemata WHERE schema_name = :schema_name"
-            ),
-            {"schema_name": tenant_id},
-        )
-        return result.first() is not None
+        return schema_exists_on_connection(connection, tenant_id)
+
+
+def schema_exists_on_connection(connection: Connection, tenant_id: str) -> bool:
+    result = connection.execute(
+        text(
+            "SELECT 1 FROM information_schema.schemata WHERE schema_name = :schema_name"
+        ),
+        {"schema_name": tenant_id},
+    )
+    return result.first() is not None
 
 
 def count_tenant_schemas_on_shard(shard_name: str) -> int:

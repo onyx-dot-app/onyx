@@ -861,3 +861,16 @@ async def test_async_engine_is_reused_per_shard(
     second = await get_async_engine_for_tenant(two_shards["tenant_b"])
     assert first is second
     assert first is not await get_async_engine_for_tenant(two_shards["tenant_a"])
+
+
+def test_catalog_timeout_does_not_route_to_default_or_poison_cache(
+    two_shards: dict[str, Any],
+) -> None:
+    tenant = two_shards["tenant_b"]
+    with get_catalog_engine().connect() as connection:
+        connection.execute(
+            text("LOCK TABLE public.tenant_shard IN ACCESS EXCLUSIVE MODE")
+        )
+        with pytest.raises(shard_routing.ShardLookupError, match="statement timeout"):
+            get_shard_for_tenant(tenant, statement_timeout_ms=100)
+    assert get_shard_for_tenant(tenant) == SECOND_SHARD

@@ -6,14 +6,18 @@ from contextvars import Token
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import ProgrammingError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ee.onyx.auth.users import decode_anonymous_user_jwt_token
+from ee.onyx.auth.workspace_tokens import require_live_workspace
 from ee.onyx.configs.multi_tenant_gating_config import (
     MULTI_TENANT_GATING_ALLOWED_PREFIXES,
     READ_ONLY_ALLOWED_WRITES,
     READ_ONLY_REFUSED_READS,
 )
+from ee.onyx.server.scim.constants import SCIM_DISCOVERY_PATHS, SCIM_PREFIX
+from ee.onyx.server.scim.responses import scim_error_response
 from ee.onyx.server.tenants.product_gating import (
     is_tenant_gated,
     is_tenant_read_only,
@@ -23,7 +27,9 @@ from onyx.auth.utils import (
     workspace_token_from_auth_header,
 )
 from onyx.configs.constants import ANONYMOUS_USER_COOKIE_NAME
+from onyx.db.engine.shard_routing import is_undefined_table
 from onyx.db.engine.sql_engine import is_valid_schema_name
+from onyx.db.engine.tenant_utils import is_workspace_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import (
     OnyxError,
@@ -37,13 +43,18 @@ from onyx.redis.redis_pool import (
 )
 from onyx.server.middleware.api_prefix import strip_api_prefix
 from onyx.server.models import LimitPolicyName
-from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
+from shared_configs.configs import (
+    IS_PLAYGROUND,
+    MULTI_TENANT,
+    POSTGRES_DEFAULT_SCHEMA,
+)
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 # Unauthenticated, non-tenant-scoped endpoints (LB/Prometheus probes, API docs),
 # so tenant resolution is skipped for them.
 TENANT_RESOLUTION_SKIP_PATHS = frozenset(
     {
+        *SCIM_DISCOVERY_PATHS,
         "/health",
         "/health/ready",
         "/metrics",
@@ -153,12 +164,38 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
                 await response(scope, receive, send_with_status)
                 return
 
-            await app(scope, receive, send_with_status)
+            try:
+                await app(scope, receive, send_with_status)
+            except ProgrammingError as exc:
+                # A Redis session or signed cookie can outlive its schema.
+                # Healthy sessions need no extra database round trip.
+                if (
+                    not response_started
+                    and MULTI_TENANT
+                    and tenant_id is not None
+                    and is_workspace_id(tenant_id)
+                    and is_undefined_table(exc)
+                ):
+                    # Only a confirmed deletion should replace the database error.
+                    try:
+                        async with asyncio.timeout(2):
+                            await require_live_workspace(tenant_id)
+                    except OnyxError as lookup_error:
+                        if lookup_error.error_code == OnyxErrorCode.UNAUTHENTICATED:
+                            raise
+                    except Exception:
+                        logger.warning("Workspace recheck failed", exc_info=True)
+                raise
         except OnyxError as error:
             if response_started:
                 raise
-            log_onyx_error(error)
-            await onyx_error_to_json_response(error)(scope, receive, send)
+            path = strip_api_prefix(request.url.path)
+            if error.status_code == 401 and path.startswith(f"{SCIM_PREFIX}/"):
+                response = scim_error_response(401, "Invalid SCIM bearer token")
+            else:
+                log_onyx_error(error)
+                response = onyx_error_to_json_response(error)
+            await response(scope, receive, send)
         except Exception as exc:
             if not response_started:
                 logger.exception("Error in tenant ID middleware: %s", str(exc))
@@ -205,22 +242,30 @@ async def _in_tenant_set(
         return False
 
 
+def _workspace_id(value: object) -> str:
+    if not isinstance(value, str) or not value:
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Missing workspace.")
+    if not is_valid_schema_name(value):
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID format")
+    if not is_workspace_id(value):
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid workspace.")
+    return value
+
+
 async def _get_tenant_id_from_request(
     request: Request, logger: logging.LoggerAdapter
 ) -> str:
-    """Workspace this request is authenticated for: the API key or PAT header,
-    the Redis session token, or the anonymous-user cookie.
-
-    Every source is signed or server-issued, so a caller cannot name a workspace
-    it has not authenticated to. An unauthenticated request resolves to the
-    default schema, which owns no workspace data.
-    """
+    """Select a schema for credential verification. A token prefix is untrusted."""
     mcp_tenant = await oauth_provider_tenant_from_request(request)
     if mcp_tenant is not None:
         return mcp_tenant
 
     tenant_id = extract_tenant_from_auth_header(request)
     if tenant_id is not None:
+        # A token can outlive a deleted workspace. A missing table in an
+        # existing schema is a database fault and must still surface.
+        tenant_id = _workspace_id(tenant_id)
+        await require_live_workspace(tenant_id, request)
         return tenant_id
 
     try:

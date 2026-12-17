@@ -7,13 +7,19 @@ served against the wrong tenant. (Contrast license enforcement, which fails
 *open*; tenant routing is a data-isolation boundary and must not.)
 """
 
+import asyncio
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from anyio import fail_after
 from starlette.requests import Request
+from starlette.testclient import TestClient
 from starlette.types import Message, Scope
 
+from ee.onyx.auth import workspace_tokens
 from ee.onyx.server.middleware import tenant_tracking
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.middleware import api_prefix
@@ -160,13 +166,15 @@ async def test_a_workspace_token_without_a_workspace_is_unauthenticated(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "authorization", ["Bearer on_tenant_abc123.random", "on_tenant_abc123.random"]
+    "authorization", ["Bearer on_tenant_dev.random", "on_tenant_dev.random"]
 )
 async def test_an_api_key_selects_its_workspace(authorization: str) -> None:
     """API key authentication accepts the key with or without "Bearer "."""
     req = _request({"Authorization": authorization})
-    tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
-    assert tenant_id == "tenant_abc123"
+    with patch(f"{MODULE}.require_live_workspace") as verify:
+        tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
+    assert tenant_id == "tenant_dev"
+    verify.assert_awaited_once_with(tenant_id, req)
 
 
 @pytest.mark.asyncio
@@ -373,3 +381,110 @@ async def test_a_read_only_tenant_cannot_run_a_get_that_writes(
     assert status == 403
     assert body is not None
     assert body["error_code"] == "TRIAL_READ_ONLY"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("workspace", ["public", "tenant_template", "tenant_dev"])
+async def test_workspace_token_requires_a_live_workspace(workspace: str) -> None:
+    request = _request({"Authorization": f"Bearer onyx_pat_{workspace}.random"})
+    with (
+        patch.object(workspace_tokens, "check_workspace", return_value=False) as exists,
+        patch.object(workspace_tokens, "get_shard_for_tenant", return_value="shard"),
+    ):
+        with pytest.raises(OnyxError) as exc:
+            await tenant_tracking._get_tenant_id_from_request(request, MagicMock())
+    assert exc.value.status_code == 401
+    if workspace == "tenant_dev":
+        exists.assert_called_once_with(
+            "shard", workspace, await workspace_tokens._credential(request)
+        )
+    else:
+        exists.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_saturated_shard_does_not_block_other_workspaces() -> None:
+    release = threading.Event()
+    entered = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    # One blocked query can exhaust the event loop's entire default executor.
+    loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+
+    def check(shard: str, tenant: str, credential: object) -> bool:
+        if shard == "slow":
+            loop.call_soon_threadsafe(entered.set)
+            return release.wait(10)
+        assert healthy.borrowed_tokens == 1
+        return shard == "healthy" and tenant == "tenant_dev" and credential is not None
+
+    request = _request({"Authorization": "Bearer onyx_pat_tenant_dev.random"})
+    with (
+        patch.object(workspace_tokens, "pool_budget_for_shard", return_value=(4, 0)),
+        patch.object(
+            workspace_tokens, "get_shard_for_tenant", side_effect=["slow", "healthy"]
+        ),
+        patch.object(workspace_tokens, "check_workspace", check),
+        fail_after(3),
+    ):
+        slow = workspace_tokens._lookup_budget("slow")
+        healthy = workspace_tokens._lookup_budget("healthy")
+        first = asyncio.create_task(
+            workspace_tokens.require_live_workspace("tenant_i-a")
+        )
+        try:
+            await entered.wait()
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            assert slow.available_tokens == 0
+            await workspace_tokens.require_live_workspace("tenant_dev", request)
+            assert healthy.borrowed_tokens == 0
+            assert slow.available_tokens == 0
+        finally:
+            release.set()
+        async with slow:
+            assert slow.borrowed_tokens == 1
+
+
+@pytest.mark.parametrize(
+    ("path", "media_type"),
+    [
+        ("/custom/scim/v2/Users", "application/scim+json"),
+        ("/custom/scim/v20/Users", "application/json"),
+        ("/custom/me", "application/json"),
+    ],
+)
+def test_rejected_token_uses_route_error_format(
+    monkeypatch: pytest.MonkeyPatch, path: str, media_type: str
+) -> None:
+    monkeypatch.setattr(api_prefix, "APP_API_PREFIX", "custom")
+    monkeypatch.setattr(tenant_tracking, "MULTI_TENANT", True)
+    middleware = tenant_tracking.tenant_id_middleware(AsyncMock(), MagicMock())
+    response = TestClient(middleware).get(
+        path, headers={"Authorization": "Bearer onyx_scim_public.invalid"}
+    )
+    assert response.status_code == 401
+    assert response.headers["content-type"] == media_type
+    if media_type == "application/json":
+        assert response.json()["error_code"] == "UNAUTHENTICATED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("header", ["Authorization", "X-Onyx-Authorization"])
+@pytest.mark.parametrize("prefix", ["Bearer ", ""])
+async def test_legacy_key_hash_is_offloaded(header: str, prefix: str) -> None:
+    request = _request({header: f"{prefix}dn_tenant_dev.secret"})
+    main = threading.get_ident()
+
+    def digest(token: str) -> str:
+        assert token == "dn_tenant_dev.secret"
+        assert threading.get_ident() != main
+        return "digest"
+
+    with (
+        patch("onyx.auth.api_key.hash_api_key", side_effect=digest),
+        patch.object(workspace_tokens, "get_shard_for_tenant", return_value="test"),
+        patch.object(workspace_tokens, "check_workspace", return_value=True) as lookup,
+    ):
+        await workspace_tokens.require_live_workspace("tenant_dev", request)
+        lookup.assert_called_once_with("test", "tenant_dev", ("api_key", "digest"))
