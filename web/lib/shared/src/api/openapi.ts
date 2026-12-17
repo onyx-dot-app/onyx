@@ -21574,6 +21574,11 @@ export interface components {
          */
         PendingBackfillSnapshot: {
             /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
              * Window Start
              * Format: date-time
              */

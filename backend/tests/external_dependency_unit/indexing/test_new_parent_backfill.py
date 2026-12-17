@@ -298,6 +298,27 @@ def test_new_parents_join_the_request_that_waits(
     assert joined.requested_at == joined.backfill.window_end
 
 
+def test_a_join_does_not_move_the_end_of_the_request_back(
+    db_session: Session, pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The DB time is the start of the transaction. A transaction that started
+    earlier can get the pair's row after the one that queued the request, and
+    the first parent must keep the window that its request has."""
+    _persist(db_session, pair, [_node(pair.raw_id("C1"))])
+    [first] = _pending(db_session, pair)
+    earlier = first.backfill.window_end - timedelta(minutes=1)
+    monkeypatch.setattr(
+        new_parent_backfill, "get_db_current_time", lambda _db_session: earlier
+    )
+
+    _persist(db_session, pair, [_node(pair.raw_id("C2"))])
+
+    [joined] = _pending(db_session, pair)
+    assert joined.backfill.parent_raw_node_ids == [pair.raw_id("C1"), pair.raw_id("C2")]
+    assert joined.backfill.window_end == first.backfill.window_end
+    assert joined.requested_at == first.requested_at
+
+
 def test_a_request_takes_no_more_parents_than_one_attempt_reads(
     db_session: Session, pair: _Pair, monkeypatch: pytest.MonkeyPatch
 ) -> None:

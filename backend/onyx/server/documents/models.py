@@ -1028,6 +1028,9 @@ class PendingBackfillSnapshot(BaseModel):
     requested, until an attempt of it succeeds. The beat retries a failed one
     after ``retry_after``."""
 
+    # One run can queue more than one backfill with the same window start and
+    # request time, so the UI lists them by this id.
+    request_id: UUID
     window_start: datetime
     window_end: datetime
     requested_at: datetime
@@ -1042,6 +1045,7 @@ class PendingBackfillSnapshot(BaseModel):
     @classmethod
     def from_pending(cls, pending: PendingBackfill) -> "PendingBackfillSnapshot":
         return cls(
+            request_id=pending.request_id,
             window_start=pending.backfill.window_start,
             window_end=pending.backfill.window_end,
             requested_at=pending.requested_at,

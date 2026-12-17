@@ -74,7 +74,10 @@ def request_new_parent_backfill__no_commit(
         if room > 0 and parent_ids:
             pending_backfills[-1] = _new_parent_request(
                 newest.request_id,
-                now,
+                # The DB time is the start of the transaction. A transaction
+                # that started later can have queued the request first, and
+                # the request must keep the window that it has.
+                max(now, newest.requested_at, newest.backfill.window_end),
                 window_start,
                 [*waiting_ids, *parent_ids[:room]],
             )

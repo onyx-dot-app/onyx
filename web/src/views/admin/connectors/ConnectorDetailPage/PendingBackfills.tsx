@@ -36,7 +36,7 @@ export default function PendingBackfills({ backfills }: PendingBackfillsProps) {
         {backfills.map((backfill) => (
           <ContentAction
             font="main-ui-action"
-            key={`${backfill.window_start}-${backfill.requested_at}`}
+            key={backfill.request_id}
             title={
               windowCoversAllHistory(backfill.window_start)
                 ? t("windowFromStart", { end: dateTime(backfill.window_end) })
