@@ -6,7 +6,10 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
 _WORDMARK_HEIGHT_PX = 24
-_CUSTOM_LOGO_HEIGHT_PX = 40
+# An uploaded logo fits inside this box, so a tall or a wide one stays visible
+# and inside the card.
+_CUSTOM_LOGO_MAX_HEIGHT_PX = 40
+_CUSTOM_LOGO_MAX_WIDTH_PX = 200
 
 LOGO_LIGHT_CID = "logo-light.png"
 LOGO_DARK_CID = "logo-dark.png"
@@ -28,10 +31,15 @@ class Branding(BaseModel):
     @property
     def logo_size(self) -> tuple[int, int]:
         """Width and height to show the logo at. Outlook needs both."""
-        height = _WORDMARK_HEIGHT_PX if self.wordmark else _CUSTOM_LOGO_HEIGHT_PX
         with Image.open(io.BytesIO(self.logo_light)) as image:
-            width = round(image.width * height / image.height)
-        return width, height
+            width, height = image.size
+        if self.wordmark:
+            scale = _WORDMARK_HEIGHT_PX / height
+        else:
+            scale = min(
+                _CUSTOM_LOGO_MAX_HEIGHT_PX / height, _CUSTOM_LOGO_MAX_WIDTH_PX / width
+            )
+        return max(1, round(width * scale)), max(1, round(height * scale))
 
     def images(self) -> tuple[tuple[str, bytes], ...]:
         """The images to attach, by the content ID the HTML refers to."""
