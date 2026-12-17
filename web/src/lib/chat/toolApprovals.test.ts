@@ -239,6 +239,22 @@ describe("readWaitingToolRequests", () => {
     };
   }
 
+  it("keeps demo cards in the transcript without posting synthetic decisions", () => {
+    const packets = [
+      request("dev-review"),
+      question("dev-study"),
+      request("live"),
+    ];
+    const tree = new Map([
+      [1, message(1, "user", [], null)],
+      [2, message(2, "assistant", packets, 1, null)],
+    ]);
+    expect(readToolRequests(packets)).toHaveLength(3);
+    expect(
+      readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((r) => r.id)
+    ).toEqual(["live"]);
+  });
+
   it("lists both kinds, oldest response first and by turn", () => {
     const tree = new Map(
       [

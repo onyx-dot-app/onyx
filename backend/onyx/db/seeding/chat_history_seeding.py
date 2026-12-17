@@ -8,7 +8,7 @@ from random import randint
 from typing import Literal
 from uuid import UUID, uuid5
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -18,32 +18,12 @@ from onyx.db.chat import create_chat_session__no_commit, create_new_chat_message
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.models import ChatMessage, ChatSession, User
-from onyx.file_store.models import FileDescriptor
+from onyx.db.seeding.models import Example, SeedState, Turn
 from shared_configs.configs import MULTI_TENANT
 
 LOCAL_SEEDING = (
     DEV_MODE and not MULTI_TENANT and POSTGRES_HOST in {"localhost", "127.0.0.1", "::1"}
 )
-
-
-class Turn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    question: str
-    answer: str
-    steps: list[list[dict[str, JsonValue]]] = []
-    error: str | None = None
-    stop: str | None = None
-    files: list[FileDescriptor] = []
-    alternative: str | None = None
-    compare: bool = False
-
-
-class Example(Turn):
-    name: str
-    followups: list[Turn] = []
-
-    def turns(self) -> list[Turn]:
-        return [self, *self.followups]
 
 
 @lru_cache(maxsize=1)
@@ -126,6 +106,10 @@ def chat_examples() -> list[Example]:
     return examples
 
 
+def answer_time(created: datetime, index: int) -> datetime:
+    return created + timedelta(seconds=2 * (index + 1))
+
+
 def _write_chat(
     db: Session,
     chat: ChatSession,
@@ -177,7 +161,7 @@ def _write_chat(
                 commit=False,
                 error=turn.error if limit is None and not variant else None,
             )
-            parent.time_sent = question.time_sent + timedelta(seconds=1)
+            parent.time_sent = answer_time(when, index)
             parent.model_display_name = (
                 "pytest-model"
                 if limit is not None
@@ -214,12 +198,6 @@ def examples_by_id(user_id: UUID) -> dict[UUID, Example]:
         uuid5(user_id, "onyx/dev/chats/" + example.name): example
         for example in chat_examples()
     }
-
-
-class SeedState(BaseModel):
-    ids: list[UUID]
-    total: int
-    kept: int = 0
 
 
 def _unchanged(chat: ChatSession, example: Example) -> bool:

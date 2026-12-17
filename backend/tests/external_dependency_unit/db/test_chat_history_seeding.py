@@ -15,6 +15,9 @@ from onyx.db.chat import create_chat_session__no_commit, create_new_chat_message
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.models import ChatMessageFeedback, ChatSession
 from onyx.db.seeding import chat_history_seeding as seeding
+from onyx.server.query_and_chat.chat_backend import _session_messages_and_packets
+from onyx.server.query_and_chat.dev_examples import add_example_steps
+from onyx.server.query_and_chat.streaming_models import OverallStop
 
 _OWNER = UUID(NO_AUTH_PLACEHOLDER_USER_UUID)
 _OTHER = UUID(ANONYMOUS_USER_UUID)
@@ -122,3 +125,26 @@ def test_bulk_seed_only_populates_new_sessions(gallery: Session, count: int) -> 
             )
             if message.message_type == MessageType.ASSISTANT:
                 assert message.model_display_name == "pytest-model"
+
+
+def test_partial_answers_keep_their_own_stop_reason(gallery: Session) -> None:
+    seeding.dev_chat_history(gallery, _OWNER, "seed")
+    for key, example in seeding.examples_by_id(_OWNER).items():
+        if example.name not in ("Partial model comparisons", "Recovered retries"):
+            continue
+        details, packets = _session_messages_and_packets(gallery, key, _OWNER)
+        assistants = [m for m in details if m.message_type == MessageType.ASSISTANT]
+        add_example_steps(
+            key,
+            gallery.get_one(ChatSession, key).time_created,
+            _OWNER,
+            details,
+            packets,
+        )
+        assert [
+            p.obj.stop_reason
+            for answer, group in zip(assistants, packets, strict=True)
+            if answer.model_display_name == "Model A"
+            for p in group
+            if isinstance(p.obj, OverallStop)
+        ] == [None, "user_cancelled", None, "user_cancelled", None]

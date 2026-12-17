@@ -1,4 +1,5 @@
 import { CUSTOMIZE_TABS, customizeTabHref } from "@/lib/customize/paths";
+import type { SeedState } from "@onyx-ai/shared/api";
 import { startTransition, useState } from "react";
 import useSWR from "swr";
 import { toast } from "@opal/layouts";
@@ -22,11 +23,6 @@ import type {
 } from "@/lib/dev/hooks";
 
 type Collection = LocalCollection | "chats";
-interface Gallery {
-  ids: string[];
-  total: number;
-  kept: number;
-}
 const collections: Collection[] = [
   "chats",
   "projects",
@@ -75,7 +71,7 @@ export function SeedControls({
     data: gallery,
     mutate,
     isLoading,
-  } = useSWR<Gallery>(
+  } = useSWR<SeedState>(
     relevant.length ? SWR_KEYS.devChats : null,
     errorHandlingFetcher,
     { shouldRetryOnError: false }
@@ -97,7 +93,7 @@ export function SeedControls({
           { method: "POST" }
         );
         if (!res.ok) throw new Error(res.statusText);
-        const result: Gallery = await res.json();
+        const result: SeedState = await res.json();
         await mutate(result, { revalidate: false });
         cleared = gallery.ids.filter((id) => !result.ids.includes(id));
         await refreshChatSessions();
@@ -141,7 +137,7 @@ export function SeedControls({
       className="border-t border-border-01"
     >
       {gallery && (
-        <Text font="secondary-body" color="text-03">
+        <Text as="p" font="secondary-body" color="text-03">
           {t("stored")}
         </Text>
       )}

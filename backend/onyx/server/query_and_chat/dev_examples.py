@@ -1,5 +1,6 @@
 """Development-only presentation for seeded chats. No tool is executed."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -13,11 +14,11 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
 from onyx.db.seeding.chat_history_seeding import (
-    SeedState,
-    Turn,
+    answer_time,
     dev_chat_history,
     examples_by_id,
 )
+from onyx.db.seeding.models import SeedState, Turn
 from onyx.server.query_and_chat.models import ChatMessageDetail
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.session_loading import (
@@ -89,6 +90,7 @@ def example_packets(turn: Turn, text: str) -> list[Packet]:
 
 def add_example_steps(
     session_id: UUID,
+    created: datetime,
     user_id: UUID,
     details: list[ChatMessageDetail],
     packets: list[list[Packet]],
@@ -96,18 +98,19 @@ def add_example_steps(
     example = examples_by_id(user_id).get(session_id)
     if not example:
         return
-    # A history page can start in the middle of a long conversation.
+    # Siblings share a timestamp. A page can omit their parent or earlier turns.
     turns = {
-        text: turn
-        for turn in example.turns()
-        for text in (turn.answer, turn.alternative)
+        (answer_time(created, i), model): (turn, text)
+        for i, turn in enumerate(example.turns())
+        for model, text in (("Model A", turn.answer), ("Model B", turn.alternative))
         if text is not None
     }
     answers = [m for m in details if m.message_type == MessageType.ASSISTANT]
     for index, message in enumerate(answers):
-        turn = turns.get(message.message)
-        if turn is None or message.model_display_name not in ("Model A", "Model B"):
+        match = turns.get((message.time_sent, message.model_display_name or ""))
+        if match is None or message.message != match[1]:
             continue
+        turn, _ = match
         packets[index] = example_packets(turn, message.message)
         docs = [
             SavedSearchDoc.from_search_doc(doc)

@@ -680,7 +680,11 @@ def get_chat_session(
         and not is_shared
     ):
         add_example_steps(
-            session_id, user_id, chat_message_details, replay_packet_lists
+            session_id,
+            chat_session.time_created,
+            user_id,
+            chat_message_details,
+            replay_packet_lists,
         )
     # The client keeps the list from a latest-page load, and the shared view
     # from its full load; an older page does not need it. Read after the

@@ -357,6 +357,7 @@ export function readWaitingToolRequests(
         (entry.kind !== "offer" ||
           !browserSwitchTarget(entry.request) ||
           response.nodeId === chain.at(-1)?.nodeId) &&
+        !entry.id.startsWith("dev-") &&
         toolRequestState(entry, localDecision(local, entry)).kind === "waiting"
     );
     // A stable sort keeps packet order within a turn.
