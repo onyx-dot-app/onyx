@@ -584,7 +584,6 @@ def send_user_email_invite(user_email: str, current_user: User) -> None:
 def send_forgot_password_email(
     user_email: str,
     token: str,
-    tenant_id: str,
     mail_from: str = EMAIL_FROM,
 ) -> None:
     # Builds a forgot password email with or without fancy HTML
@@ -594,10 +593,9 @@ def send_forgot_password_email(
 
     subject = f"Reset Your {application_name} Password"
     heading = "Reset Your Password"
-    tenant_param = f"&tenant={tenant_id}" if tenant_id and MULTI_TENANT else ""
     message = "<p>Please click the button below to reset your password. This link will expire in 24 hours.</p>"
     cta_text = "Reset Password"
-    cta_link = f"{WEB_DOMAIN}/auth/reset-password?token={token}{tenant_param}"
+    cta_link = f"{WEB_DOMAIN}/auth/reset-password?token={token}"
     html_content = build_html_email(
         application_name,
         heading,
@@ -607,7 +605,7 @@ def send_forgot_password_email(
     )
     text_content = (
         f"Please click the following link to reset your password. This link will expire in 24 hours.\n"
-        f"{WEB_DOMAIN}/auth/reset-password?token={token}{tenant_param}"
+        f"{cta_link}"
     )
     send_email(
         user_email,
@@ -616,6 +614,7 @@ def send_forgot_password_email(
         text_content,
         mail_from,
         inline_png=("logo.png", onyx_file.data),
+        archive=False,
     )
 
 

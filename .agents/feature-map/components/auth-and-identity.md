@@ -224,6 +224,15 @@ session has expired (`oidc_expiry`) is sent to SSO with `MAGIC_LINK_USE_SSO`. A
 used or expired token is `MAGIC_LINK_INVALID`. The playground adds its sign-up
 rules through EE hooks; see [[multi-tenancy]].
 
+**Password recovery on Cloud.** A signed-out request has no workspace.
+`UserManager.on_after_forgot_password` resolves the address owner's workspace
+for email branding and audit events. It signs the workspace ID into the reset
+token. `UserManager.reset_password` uses that signed ID to bind the user
+database before FastAPI Users checks the password fingerprint and updates the
+password. The browser may have a session for a different workspace.
+`backend/tests/integration/multitenant_tests/test_password_recovery.py`
+exercises both cases through a local SMTP inbox.
+
 **First admin and email verification.** Without `REQUIRE_EMAIL_VERIFICATION`,
 the first registered user joins the Admin group at registration
 (`UserManager.on_after_register`). An email in the default admin list joins

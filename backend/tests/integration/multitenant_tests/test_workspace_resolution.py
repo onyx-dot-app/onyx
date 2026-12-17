@@ -22,3 +22,13 @@ def test_unavailable_workspace_credentials(
         f"{API_SERVER_URL}{path}", headers={"Authorization": f"Bearer {token}"}
     )
     assert response.status_code == 401
+
+
+def test_unknown_address_cannot_be_identified_by_recovery_routes() -> None:
+    client.cookies.clear()
+    email = f"unknown_{uuid4().hex}@example.com"
+    for route in ("request-verify-token", "forgot-password"):
+        response = client.post(f"{API_SERVER_URL}/auth/{route}", json={"email": email})
+        assert response.status_code == 202
+    verify = client.post(f"{API_SERVER_URL}/auth/verify", json={"token": uuid4().hex})
+    assert verify.status_code == 400
