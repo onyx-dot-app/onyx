@@ -9,6 +9,8 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useUrlPathname, useSearchParams } from "@opal/navigation";
 import { SeedContext, useExamples } from "@/lib/dev/hooks";
 import { Permission } from "@/lib/types";
+import { customizeTabHref } from "@/lib/customize/paths";
+import { LocalIntegrations } from "./LocalIntegrations";
 import { SeedControls } from "./Seeds";
 import { UserContext, useUser } from "@/providers/UserProvider";
 
@@ -182,6 +184,15 @@ export function DevMode({ children }: { children: ReactNode }) {
                 </Text>
               </Section>
               {showReplay && <div ref={setSlot} className="empty:hidden" />}
+              {path === customizeTabHref("integrations") && (
+                <LocalIntegrations
+                  onRegistered={() =>
+                    examples.setEnabled((rows) =>
+                      rows.filter((row) => row !== "integrations")
+                    )
+                  }
+                />
+              )}
               <SeedControls {...examples} />
             </Section>
           )}

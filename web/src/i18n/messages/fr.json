@@ -1,5 +1,15 @@
 {
   "devMode": {
+    "local": {
+      "title": "Intégrations locales",
+      "description": "Les services en lecture seule fonctionnent en local sans identifiants ni requêtes externes. Effacer les données de démonstration ne les arrête pas.",
+      "blocked": "Les services locaux sont actifs. La politique de l’espace de travail bloque l’enregistrement automatique.",
+      "launch": "Lancer les intégrations locales",
+      "teardown": "Arrêter les intégrations locales",
+      "endpoints": "URL des fournisseurs ({count})",
+      "copy": "Copier l’URL de {name}",
+      "failed": "Impossible de mettre à jour les intégrations locales."
+    },
     "title": "Mode développeur",
     "close": "Fermer",
     "actual": "Réel",

@@ -1,5 +1,15 @@
 {
   "devMode": {
+    "local": {
+      "title": "Lokale Integrationen",
+      "description": "Die schreibgeschützten Dienste laufen lokal ohne Anmeldedaten oder externe Anfragen. Beende sie separat vom Löschen der Demodaten.",
+      "blocked": "Die lokalen Dienste laufen. Die Arbeitsbereichsrichtlinie verhindert die automatische Registrierung.",
+      "launch": "Lokale Integrationen starten",
+      "teardown": "Lokale Integrationen beenden",
+      "endpoints": "Anbieter-URLs ({count})",
+      "copy": "URL für {name} kopieren",
+      "failed": "Lokale Integrationen konnten nicht aktualisiert werden."
+    },
     "title": "Entwicklermodus",
     "close": "Schließen",
     "actual": "Original",

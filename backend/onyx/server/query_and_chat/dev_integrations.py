@@ -1,0 +1,142 @@
+"""Process-local provider lifecycle for the single-worker development API."""
+
+import socket
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from threading import Lock, Thread
+from time import monotonic
+from typing import Literal
+from uuid import UUID
+
+import uvicorn
+from fastapi import APIRouter, Depends, FastAPI
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+
+from onyx.auth.permissions import require_permission
+from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
+from onyx.db.enums import Permission
+from onyx.db.models import User
+from onyx.db.seeding.local_integrations import (
+    can_register_local_integrations,
+    register_local_integrations,
+    remove_local_integrations,
+)
+from onyx.db.seeding.local_providers import PROVIDERS, build_provider_app, provider_url
+from onyx.db.seeding.models import Listener, LocalEndpoint, LocalServices
+from onyx.db.users import fetch_user_by_id
+
+_listeners: dict[UUID, Listener] = {}
+_lock = Lock()
+
+
+def _stop(listener: Listener) -> None:
+    listener.server.should_exit = True
+    listener.thread.join(timeout=10)
+    if listener.thread.is_alive():
+        raise RuntimeError("Local integrations did not shut down")
+
+
+def _start() -> Listener:
+    config = uvicorn.Config(
+        build_provider_app(),
+        log_config=None,
+        access_log=False,
+        loop="asyncio",
+        timeout_graceful_shutdown=3,
+        proxy_headers=False,
+    )
+    server = uvicorn.Server(config)
+    sock = socket.socket()
+    try:
+        sock.bind(("127.0.0.1", 0))
+        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        listener = Listener(port=sock.getsockname()[1], server=server, thread=thread)
+        thread.start()
+        deadline = monotonic() + 15
+        while not server.started:
+            if not thread.is_alive() or monotonic() >= deadline:
+                _stop(listener)
+                raise RuntimeError("Local integrations failed to start")
+            thread.join(timeout=0.02)
+        return listener
+    except BaseException:
+        sock.close()
+        raise
+
+
+def _teardown(user_id: UUID, db: Session) -> None:
+    listener = _listeners.get(user_id)
+    if listener is None:
+        return
+    if listener.ids:
+        user = fetch_user_by_id(db, user_id)
+        if user is not None:
+            remove_local_integrations(db, user, listener.port, listener.ids)
+    _stop(listener)
+    del _listeners[user_id]
+
+
+def _shutdown() -> None:
+    with _lock:
+        for user_id in list(_listeners):
+            with get_session_with_current_tenant() as db:
+                _teardown(user_id, db)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        await run_in_threadpool(_shutdown)
+
+
+router = APIRouter(prefix="/integrations", include_in_schema=False, lifespan=_lifespan)
+_creator = require_permission(Permission.CREATE_INTEGRATIONS)
+
+
+def _status(user_id: UUID) -> LocalServices:
+    listener = _listeners.get(user_id)
+    if not listener or not listener.thread.is_alive():
+        return LocalServices()
+    base = f"http://127.0.0.1:{listener.port}"
+    return LocalServices(
+        running=True,
+        registered=bool(listener.ids),
+        providers=[
+            LocalEndpoint(
+                name=provider.name, url=provider_url(base, index), shape=provider.shape
+            )
+            for index, provider in enumerate(PROVIDERS)
+        ],
+    )
+
+
+@router.get("")
+def status(user: User = Depends(_creator)) -> LocalServices:
+    with _lock:
+        return _status(user.id)
+
+
+@router.post("/{action}")
+def change_services(
+    action: Literal["launch", "teardown"],
+    user: User = Depends(_creator),
+    db: Session = Depends(get_session),
+) -> LocalServices:
+    user_id = user.id
+    with _lock:
+        if action == "teardown":
+            _teardown(user_id, db)
+        elif not _status(user_id).running:
+            _teardown(user_id, db)
+            listener = _start()
+            try:
+                if can_register_local_integrations():
+                    listener.ids = register_local_integrations(db, user, listener.port)
+            except Exception:
+                _stop(listener)
+                raise
+            _listeners[user_id] = listener
+        return _status(user_id)

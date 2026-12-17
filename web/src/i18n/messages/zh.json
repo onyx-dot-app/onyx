@@ -1,5 +1,15 @@
 {
   "devMode": {
+    "local": {
+      "title": "本地集成",
+      "description": "只读服务在本地运行，无需凭据，也不会发送外部请求。清除演示数据后仍需单独停止服务。",
+      "blocked": "本地服务正在运行。工作区策略阻止了自动注册。",
+      "launch": "启动本地集成",
+      "teardown": "停止本地集成",
+      "endpoints": "提供商网址（{count}）",
+      "copy": "复制 {name} 的网址",
+      "failed": "无法更新本地集成。"
+    },
     "title": "开发模式",
     "close": "关闭",
     "actual": "当前",

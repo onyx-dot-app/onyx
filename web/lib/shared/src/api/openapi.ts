@@ -28353,6 +28353,36 @@ export interface components {
                 [key: string]: string | string[];
             } | null;
         };
+        /** LocalEndpoint */
+        LocalEndpoint: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "graphql" | "openapi" | "mcp_server";
+        };
+        /** LocalServices */
+        LocalServices: {
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
+            /**
+             * Registered
+             * @default false
+             */
+            registered: boolean;
+            /**
+             * Providers
+             * @default []
+             */
+            providers: components["schemas"]["LocalEndpoint"][];
+        };
         /** SeedState */
         SeedState: {
             /** Ids */
@@ -29460,6 +29490,8 @@ export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionRequest = compone
 export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionResponse = components['schemas']['ee__onyx__server__tenants__proxy__CreateCustomerPortalSessionResponse'];
 export type OnyxDocumentIndexOpensearchModelsSearchResult = components['schemas']['onyx__document_index__opensearch__models__SearchResult'];
 export type OnyxServerFeaturesSearchModelsSearchResult = components['schemas']['onyx__server__features__search__models__SearchResult'];
+export type LocalEndpoint = components['schemas']['LocalEndpoint'];
+export type LocalServices = components['schemas']['LocalServices'];
 export type SeedState = components['schemas']['SeedState'];
 export type $defs = Record<string, never>;
 export interface operations {
