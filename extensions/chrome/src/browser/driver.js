@@ -8,7 +8,7 @@ const MAX_SNAPSHOT_CHARS = 20_000;
 const MAX_TABS = 8;
 const POLL_MS = 100;
 // User input in a tab holds it this long after the last input.
-const HUMAN_HOLD_MS = 8_000;
+const HUMAN_HOLD_MS = 3_000;
 // Input events up to this long after an agent dispatch are the agent's.
 const AGENT_INPUT_MARGIN_MS = 400;
 const HUMAN_BINDING = "__onyxHumanInput";

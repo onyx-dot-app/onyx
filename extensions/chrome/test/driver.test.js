@@ -54,7 +54,9 @@ for (const clockShift of [0, 30_000, -30_000]) {
     assert.equal(isHumanControlled(tabId), true);
     t.mock.timers.setTime(Date.now() + 30_000);
     assert.equal(isHumanControlled(tabId), true);
-    advance(8000);
+    advance(2999);
+    assert.equal(isHumanControlled(tabId), true);
+    advance(1);
     assert.equal(isHumanControlled(tabId), false);
   });
 }
