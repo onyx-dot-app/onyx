@@ -1,3 +1,5 @@
+import { CUSTOMIZE_TABS, customizeTabHref } from "@/lib/customize/paths";
+import { startTransition } from "react";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useTranslations } from "next-intl";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
@@ -21,13 +23,21 @@ export function pageCollections(path: string, agent: boolean): Collection[] {
   if (path.startsWith("/app/automations")) return ["automations"];
   if (path.startsWith("/app/agents") || agent) return ["agents"];
   if (path.startsWith("/app/customize")) {
-    const sections: Collection[] = ["skills", "integrations", "plugins"];
+    const sections: Collection[] = [...CUSTOMIZE_TABS];
     return sections.sort(
       (a, b) => Number(path.includes("/" + b)) - Number(path.includes("/" + a))
     );
   }
   if (path === "/app") return ["chats", "projects"];
   return [];
+}
+
+export function listAfterClear(path: string) {
+  const tab = CUSTOMIZE_TABS.find((key) =>
+    path.startsWith(customizeTabHref(key) + "/")
+  );
+  if (tab) return customizeTabHref(tab);
+  return path.startsWith("/app/automations") ? "/app/automations" : "/app";
 }
 
 export function SeedControls({
@@ -46,33 +56,26 @@ export function SeedControls({
   if (!relevant.length) return null;
   function update(next: Collection[]) {
     const target =
+      path.split("/").find(isFixtureId) ??
       params.get(SEARCH_PARAM_NAMES.CHAT_ID) ??
       params.get(SEARCH_PARAM_NAMES.PROJECT_ID) ??
       params.get(SEARCH_PARAM_NAMES.AGENT_ID) ??
-      path.split("/").find(isFixtureId) ??
       "";
-    if (
-      enabled.some(
-        (key) =>
-          !next.includes(key) &&
-          data[key].some(
-            (row) =>
-              String(row.id) === target ||
-              ("chat_sessions" in row &&
-                row.chat_sessions.some((chat) => chat.id === target))
-          )
-      )
-    ) {
-      navigation.go(
-        path.startsWith("/app/customize")
-          ? "/app/customize"
-          : path.startsWith("/app/automations")
-            ? "/app/automations"
-            : "/app",
-        { replace: true }
-      );
-    }
-    setEnabled(next);
+    const leavingDetail = enabled.some(
+      (key) =>
+        !next.includes(key) &&
+        data[key].some(
+          (row) =>
+            String(row.id) === target ||
+            ("chat_sessions" in row &&
+              row.chat_sessions.some((chat) => chat.id === target))
+        )
+    );
+    // Commit the route and the removal together so the detail never loses its data.
+    startTransition(() => {
+      if (leavingDetail) navigation.go(listAfterClear(path), { replace: true });
+      setEnabled(next);
+    });
   }
   return (
     <Section

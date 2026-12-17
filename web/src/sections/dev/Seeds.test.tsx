@@ -9,7 +9,7 @@ import {
   skills,
   automations,
 } from "@/lib/dev/catalogExamples";
-import { pageCollections } from "./Seeds";
+import { listAfterClear, pageCollections } from "./Seeds";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 
@@ -103,3 +103,11 @@ it("serves each bundled skill's own instructions and rejects unknown children", 
   }
   expect(instructions.size).toBe(7);
 });
+
+it.each(["skills", "plugins", "integrations"])(
+  "returns a cleared %s detail to its own list",
+  (section) => {
+    const list = `/app/customize/${section}`;
+    expect(listAfterClear(`${list}/9860000300`)).toBe(list);
+  }
+);
