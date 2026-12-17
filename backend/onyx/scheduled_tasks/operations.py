@@ -11,9 +11,11 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from onyx.agents.models import RunFailure, RunFailureKind
 from onyx.background.celery.versioned_apps.client import app as celery_app
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
+    ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
@@ -30,6 +32,7 @@ from onyx.db.scheduled_task import (
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
+    list_chat_runs_in_flight,
     list_scheduled_tasks_for_user,
     soft_delete_scheduled_task,
     unread_run_counts_for_user,
@@ -46,6 +49,10 @@ from onyx.integrations.craft import (
 )
 from onyx.integrations.models import ActionSettings
 from onyx.microvm.availability import sandbox_tools_available
+from onyx.scheduled_tasks.cancel import (
+    cancel_parked_runs__no_commit,
+    stop_runs_of_deleted_task__no_commit,
+)
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.models import (
     TASK_PROMPT_MAX_CHARS,
@@ -269,6 +276,7 @@ def update_task(
         rrule, timezone, editor_mode = _updated_schedule(task, request, now)
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    was_active = task.status == ScheduledTaskStatus.ACTIVE
     task = update_scheduled_task(
         db_session=db_session,
         task=task,
@@ -282,6 +290,24 @@ def update_task(
         now=now,
     )
     db_session.commit()
+    if was_active and task.status == ScheduledTaskStatus.PAUSED:
+        # A run that runs, or that an approval resumed, goes on to its end.
+        cancel_parked_runs__no_commit(
+            db_session,
+            get_current_tenant_id(),
+            list_chat_runs_in_flight(
+                db_session=db_session,
+                task_id=task.id,
+                status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
+                trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+            ),
+            ScheduledTaskErrorClass.USER_CANCELLED,
+            RunFailure(
+                kind=RunFailureKind.STOPPED_BY_USER,
+                message="The automation was paused.",
+            ),
+        )
+        db_session.commit()
     db_session.refresh(task)
     return _detail(db_session, task)
 
@@ -296,9 +322,11 @@ def remove_deleted_integration(
 
 
 def delete_task(db_session: Session, user: User, task_id: UUID) -> None:
-    """Soft-delete a task; the task keeps its runs. A task that is deleted
-    already stays deleted."""
+    """Soft-delete a task and end its pending runs; the task keeps its runs.
+    A task that is deleted already stays deleted."""
     soft_delete_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
+    db_session.commit()
+    stop_runs_of_deleted_task__no_commit(db_session, get_current_tenant_id(), task_id)
     db_session.commit()
 
 
