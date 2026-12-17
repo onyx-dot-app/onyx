@@ -5,7 +5,6 @@ import { Button, InputTypeIn, Text, Tooltip } from "@opal/components";
 import { SvgRevert } from "@opal/icons";
 import { IconLoader } from "@opal/loaders";
 import { Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
 
 interface PanelUrlBarProps {
   displayUrl?: string;
@@ -26,8 +25,6 @@ interface PanelUrlBarProps {
   };
   // Actions after the location or search field
   children?: ReactNode;
-  // The content under the bar starts 4px below it, not 8px
-  tight?: boolean;
 }
 
 /** The row under an output panel's tabs: the location or a search field. */
@@ -41,7 +38,6 @@ export function PanelUrlBar({
   leading,
   refresh,
   children,
-  tight = false,
 }: PanelUrlBarProps) {
   const refreshButton = refresh && (
     <Button
@@ -59,7 +55,7 @@ export function PanelUrlBar({
   );
 
   return (
-    <div className={cn("shrink-0 px-3", tight ? "h-8 pb-1" : "h-9 pb-2")}>
+    <div className="h-9 shrink-0 px-3 pb-2">
       {/* md controls sit 2px apart */}
       <Section flexDirection="row" justifyContent="start" gap={0.5}>
         {leading}

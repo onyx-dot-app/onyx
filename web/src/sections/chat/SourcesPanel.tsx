@@ -310,7 +310,6 @@ export const SourcesPanel = memo(function SourcesPanel({
       id={id}
       className={cn(
         "h-full w-full overflow-y-auto",
-        // Under the panel's search bar, the filters start 4px below it
         !onClose && "px-2 pb-2",
         onClose && "bg-background-neutral-00 border-s"
       )}

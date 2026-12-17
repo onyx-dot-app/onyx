@@ -695,8 +695,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                     dispatch({ type: "setSourcesSearch", search })
                   }
                   placeholder={t("sourcesTab.search.placeholder")}
-                  // The filters sit 4px under the search
-                  tight
                 />
               ) : browser.shown ? null : (
                 // The Files list has the search; a file or document tab
