@@ -13,7 +13,7 @@ value for them. The update reads one index entry for each pair
 (ix_hierarchy_node_cc_pair_connector_credential).
 
 Revision ID: c7483751bdac
-Revises: 9d79084d7586
+Revises: c7e3dabc835a
 Create Date: 2026-12-16 10:00:00.000000
 
 """
@@ -26,7 +26,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "c7483751bdac"
-down_revision = "9d79084d7586"
+down_revision = "c7e3dabc835a"
 branch_labels = None
 depends_on = None
 
