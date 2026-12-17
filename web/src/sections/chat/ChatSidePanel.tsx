@@ -145,10 +145,14 @@ export function ChatSidePanel({
           : undefined
       }
     >
-      {reserve !== undefined && !covers ? (
+      {reserve !== undefined ? (
         // At its full width and on the panel's end edge, so a slide
         // reveals the content instead of laying it out again on each frame.
-        <div className="absolute inset-y-0 end-0" style={{ width: reserve }}>
+        // The same element in each shape, so the content stays mounted.
+        <div
+          className="absolute inset-y-0 end-0"
+          style={{ width: covers ? "100%" : reserve }}
+        >
           {children}
         </div>
       ) : (

@@ -176,3 +176,21 @@ test("a panel with a reserve slides on open, close and a change of shape, and ta
   expect(sliding()).toBe(true);
   expect(reserve.style.width).toBe("0px");
 });
+
+// A new element would drop the content's focus and a live canvas's stream.
+test("the content stays mounted when the panel covers the page and returns", () => {
+  const Panel = ({ covers }: { covers: boolean }) => (
+    <ChatSidePanel open onEscape={jest.fn()} reserve={600} covers={covers}>
+      <button type="button">Inside</button>
+    </ChatSidePanel>
+  );
+  const { rerender } = render(<Panel covers={false} />);
+  const inside = screen.getByText("Inside");
+  inside.focus();
+  rerender(<Panel covers />);
+  expect(screen.getByText("Inside")).toBe(inside);
+  expect(inside).toHaveFocus();
+  rerender(<Panel covers={false} />);
+  expect(screen.getByText("Inside")).toBe(inside);
+  expect(inside).toHaveFocus();
+});
