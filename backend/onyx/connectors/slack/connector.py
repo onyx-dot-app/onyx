@@ -1839,7 +1839,8 @@ class SlackConnector(
                 raise RuntimeError(
                     f"Onyx cannot read the selected private channel "
                     f"'{channel['name']}': it cannot add the bot, or the channel "
-                    "has a new name. So it cannot list the channel's messages."
+                    "is archived or has a new name. So it cannot list the "
+                    "channel's messages."
                 )
             return opened
 

@@ -75,9 +75,12 @@ the listed channels
 (`connectors/slack/connector.py:SlackConnector._channels_in_scope`). The
 search leaves out archived channels and the filters see the names from the
 search, which can be that old. So after an add the crawl and the slim listing
-read the channel again, and skip a channel that is now archived or whose
-current name left the filters
-(`connectors/slack/connector.py:SlackConnector._add_bot_and_read_channel`). An attempt
+read the channel again
+(`connectors/slack/connector.py:SlackConnector._add_bot_and_read_channel`).
+The crawl skips a channel that is now archived or whose current name left the
+filters. The slim listing leaves it out too, but with an exact (non-regex)
+include list it raises, as it does for a selected channel that it cannot add
+the bot to (`connectors/slack/connector.py:SlackConnector._slim_docs`). An attempt
 that resumes a checkpoint keeps the saved channel list and does not search
 again, so a channel created after that list waits for a new attempt.
 `connectors/slack/connector.py:SlackConnector._move_to_next_channel`
@@ -144,7 +147,8 @@ response body, so a failed check shows them as Error Details.
    migration error, an expired search cursor, or an HTTP 429 or 5xx response,
    in the sign-in, the search or an add) raises there, and so does a stop request before an add. So does an
    exact include entry that it cannot find, or that names a private channel
-   that it cannot add the bot to. Otherwise a rejected token or a refused add
+   that it cannot add the bot to, or that someone archived or renamed after
+   the stored search. Otherwise a rejected token or a refused add
    leaves out what the crawl also leaves out, and pruning removes the
    documents of a channel that the bot is no longer in. After a failed add, the crawl
    and the slim listing still read a channel that the bot is in.

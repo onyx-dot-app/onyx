@@ -973,6 +973,40 @@ def test_a_channel_archived_after_the_search_is_not_read(
     assert _slim_doc_ids(connector) == ["C1__1.5", "G3__1.5"]
 
 
+@pytest.mark.parametrize(
+    "name_now, fields_now",
+    [("plans", {"is_archived": True}), ("plans-old", {})],
+)
+def test_a_changed_channel_of_an_exact_selection_stops_the_slim_listing(
+    cache: _Cache, name_now: str, fields_now: dict[str, Any]
+) -> None:
+    """An exact selection names each channel, so the slim listing raises for
+    a selected channel that it cannot read, as when it cannot find the channel
+    or cannot add the bot. This includes a channel that someone archived or
+    renamed after the stored search. The crawl skips the channel."""
+    org_private = [{"id": "G2", "name": "plans"}]
+    gateway = _gateway(
+        public=[_channel("C1", "general")], private=[], org_private=org_private
+    )
+    _first_step(_connector_with_cache(gateway))
+    assert len(cache.values) == 1
+
+    changed = _gateway(
+        public=[_channel("C1", "general")], private=[], org_private=org_private
+    )
+    _changed(changed, "G2", name_now, **fields_now)
+    connector = _connector_with_cache(changed, channels=["general", "plans"])
+    checkpoint = _crawl(connector)
+
+    changed.search_org_private_channels.assert_not_called()
+    assert set(checkpoint.channel_completion_map) == {"C1", "G2"}
+    assert _history_channel_ids(changed) == {"C1"}
+
+    _one_message_per_channel(changed)
+    with pytest.raises(RuntimeError, match="'plans'.*archived or has a new name"):
+        _slim_doc_ids(connector)
+
+
 def test_a_channel_renamed_out_of_the_selection_is_not_read() -> None:
     """Without a stored list too: the crawl can reach a channel hours after
     its search."""
