@@ -146,4 +146,4 @@ def test_sends_to_sales_with_replies_to_the_admin(
 
     assert sent.call_args.args[0] == "sales@onyx.app"
     assert sent.call_args.kwargs["reply_to"] == "sam@acme.com"
-    assert sent.call_args.kwargs["inline_png"] == ("logo.png", b"png")
+    assert sent.call_args.kwargs["inline_images"] == [("logo.png", b"png")]

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from ee.onyx.server.playground_emails.catalog import with_footer
+from ee.onyx.server.playground_emails.catalog import ACCOUNT_REASON
 from onyx.db.connector_credential_pair import has_indexed_added_cc_pairs
 from onyx.db.models import User
 from onyx.db.playground_checklist import (
@@ -15,13 +15,12 @@ from onyx.db.playground_checklist import (
     has_teammate,
 )
 from onyx.microvm.availability import sandbox_tools_available
+from onyx.server.features.email_layout.blocks import Button, Paragraph
 from onyx.server.features.lifecycle_emails.models import (
     AfterEnd,
     BeforeEnd,
-    Button,
     EmailSequence,
     FromStart,
-    Paragraph,
     PromptLinks,
     RangedConditionedEmail,
     RangedEmail,
@@ -47,6 +46,12 @@ _DAY1_QUESTIONS_SHOWN = 3
 # How long a workspace stays read-only after its trial: when the ended email
 # may go, and the delete date when the control plane sends none.
 _READ_ONLY_WEEK = timedelta(days=7)
+
+# The footer's reason on the nudges along the trial.
+_NUDGE_REASON = (
+    "You're getting this because you created an Onyx Playground workspace with "
+    "{recipient}. We send a few emails during your trial to help you get started."
+)
 
 _TALK_TO_SALES = Button(label="Talk to sales", path="/app?talk-to-sales=deep-link")
 
@@ -88,20 +93,22 @@ TRIAL_EMAILS = EmailSequence(
         RangedConditionedEmail(
             key="day1_questions",
             subject="Your documents are indexed",
+            preheader="Onyx can answer from your first source now.",
+            reason=_NUDGE_REASON,
             heading="Your documents are ready",
             range=FromStart(from_day=1, to_day=3),
             condition=lambda db_session, user: (
                 has_indexed_added_cc_pairs(db_session)
                 and not has_asked_question(db_session, user.id)
             ),
-            body=with_footer(
+            body=(
                 Paragraph(
                     text="Your first source is indexed, so Onyx can answer from it."
                 ),
                 PromptLinks(
                     intro="Try one of these:",
                     source=suggested_questions_for,
-                    as_buttons=True,
+                    as_chips=True,
                     outro="Or ask anything you like.",
                 ),
                 Button(label="Open Onyx", path="/app"),
@@ -110,12 +117,14 @@ TRIAL_EMAILS = EmailSequence(
         RangedConditionedEmail(
             key="day3_howto",
             subject="Get your first answer from your own documents",
+            preheader="Click a citation to see the exact source.",
+            reason=_NUDGE_REASON,
             heading="Ask about something in your documents",
             range=FromStart(from_day=3, to_day=7),
             condition=lambda db_session, user: (
                 not has_cited_own_document(db_session, user.id)
             ),
-            body=with_footer(
+            body=(
                 Paragraph(
                     text="Ask a question that your documents answer. Then click a "
                     "citation under the answer to see the exact source. That is the "
@@ -127,6 +136,8 @@ TRIAL_EMAILS = EmailSequence(
         RangedConditionedEmail(
             key="day3_craft",
             subject="Make something from your documents",
+            preheader="Onyx can turn what you connected into a file.",
+            reason=_NUDGE_REASON,
             heading="Make your first file",
             range=FromStart(from_day=3, to_day=7),
             condition=lambda db_session, user: (
@@ -134,7 +145,7 @@ TRIAL_EMAILS = EmailSequence(
                 and not has_published_file(db_session, user.id)
                 and sandbox_tools_available()
             ),
-            body=with_footer(
+            body=(
                 Paragraph(
                     text='Onyx can make files from what you connected. Try this: "{prompt}"'
                 ),
@@ -144,13 +155,15 @@ TRIAL_EMAILS = EmailSequence(
         RangedConditionedEmail(
             key="day7_invite",
             subject="Invite a teammate",
+            preheader="Colleagues can join and ask about the same documents.",
+            reason=_NUDGE_REASON,
             heading="Onyx is better with your team",
             range=FromStart(from_day=7, to_day=11),
             condition=lambda db_session, user: (
                 has_cited_own_document(db_session, user.id)
                 and not has_teammate(db_session)
             ),
-            body=with_footer(
+            body=(
                 Paragraph(
                     text="Colleagues with a {domain} email can join your workspace and "
                     "ask about the same documents."
@@ -161,9 +174,11 @@ TRIAL_EMAILS = EmailSequence(
         RangedEmail(
             key="ends_in_3_days",
             subject="Your Onyx Playground trial ends on {end_date}",
+            preheader="Read-only after that until {delete_date}.",
+            reason=ACCOUNT_REASON,
             heading="Your trial ends on {end_date}",
             range=BeforeEnd(from_days_before=3, to_days_before=1),
-            body=with_footer(
+            body=(
                 Paragraph(
                     text="After that your workspace is read-only until {delete_date}, "
                     "then its data is deleted. Want more time, or Onyx for your "
@@ -175,9 +190,11 @@ TRIAL_EMAILS = EmailSequence(
         RangedEmail(
             key="ends_tomorrow",
             subject="Your Onyx Playground trial ends within a day",
+            preheader="Read-only from {end_date} until {delete_date}.",
+            reason=ACCOUNT_REASON,
             heading="Your trial ends on {end_date}",
             range=BeforeEnd(from_days_before=1, to_days_before=0),
-            body=with_footer(
+            body=(
                 Paragraph(
                     text="From {end_date} your workspace is read-only until "
                     "{delete_date}, then its data is deleted. Talk to sales to keep "
@@ -189,9 +206,11 @@ TRIAL_EMAILS = EmailSequence(
         RangedEmail(
             key="ended",
             subject="Your Onyx Playground trial has ended",
+            preheader="Read-only until {delete_date}, then the data is deleted.",
+            reason=ACCOUNT_REASON,
             heading="Your trial has ended",
             range=AfterEnd(from_day=0, to_day=_READ_ONLY_WEEK.days),
-            body=with_footer(
+            body=(
                 Paragraph(
                     text="Your workspace is read-only until {delete_date}. After that "
                     "its data is deleted. Talk to sales to keep your workspace or get "

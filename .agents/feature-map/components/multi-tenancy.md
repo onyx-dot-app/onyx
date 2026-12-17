@@ -142,13 +142,35 @@ the playground without a positive cap (`onyx/main.py:validate_playground_setting
 A cache that does not answer lets the sign-up in. When the pool is empty the
 tenant is built inside the request, and the build is logged when it passes 120 s.
 
+**Email layout.** `onyx/server/features/email_layout/` builds the HTML and
+plain text of an email from blocks
+(`onyx/server/features/email_layout/blocks.py`: paragraphs, notes, buttons,
+links and a stack of chips). The look is Jinja templates in
+`onyx/server/features/email_layout/templates/`: one stylesheet in
+`base.html.j2` that
+`onyx/server/features/email_layout/layout.py:render_email` copies into each
+element's `style` attribute with css_inline, and a kept block for dark mode and
+the web font. Every colour and type size comes from
+`onyx/server/features/email_layout/_tokens.py`, which the `py/email-tokens`
+format in `web/lib/shared/style-dictionary.config.mjs` generates from the
+design tokens; it is committed because the backend image has no Node, and the
+`email-tokens-check` pre-commit hook and CI job fail when it is stale
+(`bun run --cwd web/lib/shared build:tokens` rebuilds it). The footer
+(`onyx/server/features/email_layout/footer.py`) gives the email's reason, Help
+and Privacy links (`EMAIL_HELP_URL`, `EMAIL_PRIVACY_URL`) and the sender line
+(`EMAIL_SENDER_IDENTITY`); `send_email` adds `EMAIL_REPLY_TO` when the caller
+gives no Reply-To. `backend/scripts/preview_emails.py` renders every lifecycle
+email to HTML files with no database.
+
 **Playground emails.** The texts are entries in
 `ee/onyx/server/playground_emails/catalog.py`, built from the generic lifecycle
 email module (`onyx/server/features/lifecycle_emails/`): an email is a subject,
-a heading and body blocks (paragraphs and buttons), and it renders itself to
-plain text and HTML in the layout of `onyx/auth/email_utils.py`, with the name
-and logo from `load_email_branding`. A sign-up that builds its tenant sends
-"your workspace is ready". A refused sign-up is noted by
+a preheader, a heading, body blocks and the footer's reason sentence, and it
+renders itself through the email layout with the branding from
+`onyx/server/features/email_layout/branding.py:load_branding`. The trial nudges
+say they are trial emails; the two emails to refused sign-ups say the address
+asked to sign up; the others say a workspace was created with the address.
+A sign-up that builds its tenant sends "your workspace is ready". A refused sign-up is noted by
 `ee/onyx/server/playground_emails/signups.py:note_refused_signup`: the address
 goes into the day's refused set and gets one "we got your request" email a day.
 After a pool run that leaves tenants, the pool task sends
