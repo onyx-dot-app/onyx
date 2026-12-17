@@ -485,7 +485,9 @@ const ChatUI = React.memo(function ChatUI({
               onMessageSelection={onMessageSelection}
               // A failed response offers Regenerate only when Retry can run.
               onRegenerate={
-                onSubmit && (message.type !== "error" || chatState === "input")
+                onSubmit &&
+                (message.type !== "error" ||
+                  (chatState === "input" && (message.isRetryable ?? true)))
                   ? createRegenerator
                   : undefined
               }

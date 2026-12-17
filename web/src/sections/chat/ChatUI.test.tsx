@@ -205,6 +205,9 @@ test.each([true, false])(
     expect(screen.getAllByText("Provider declined the request")).toHaveLength(
       1
     );
+    // The error cannot be retried, so the partial text's toolbar has no
+    // Regenerate.
+    expect(screen.queryByTestId("AgentMessage/regenerate")).toBeNull();
     const restored = processRawChatHistory(
       [{ ...saved, error_info: structured ? saved.error_info : undefined }],
       [failed.packets]
