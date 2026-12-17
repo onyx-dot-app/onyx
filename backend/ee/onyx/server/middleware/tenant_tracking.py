@@ -1,9 +1,9 @@
 import asyncio
 import logging
-import sys
 from collections.abc import Callable
 from contextvars import Token
 
+import jwt
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import ProgrammingError
@@ -96,24 +96,19 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
             skip_resolution = (
                 strip_api_prefix(request.url.path) in TENANT_RESOLUTION_SKIP_PATHS
             )
-            if MULTI_TENANT and not skip_resolution:
-                tenant_id = await _get_tenant_id_from_request(request, logger)
-            else:
+            if not MULTI_TENANT:
                 tenant_id = POSTGRES_DEFAULT_SCHEMA
+            elif skip_resolution:
+                tenant_id = None
+            else:
+                tenant_id = await _get_tenant_id_from_request(request, logger)
             token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
 
-            # Block tenants whose subscription has lapsed (`application_status =
-            # GATED_ACCESS` in the cloud control plane → `gated_tenants` Redis
-            # set) from reaching anything outside the resubscribe surface. The
-            # frontend ProductGatingWrapper only swaps UI; direct API callers
-            # (bots with stored auth, PATs, scripts) used to walk past it and
-            # keep burning the cloud LLM key. Skip the lookup for the default
-            # schema (unauthenticated requests) — it is never in the gated set
-            # and the round-trip is wasted. Allowlist is the cloud-only
-            # `MULTI_TENANT_GATING_ALLOWED_PREFIXES` (auth, /me, /settings,
-            # billing endpoints) — see that constant for the exact surface.
-            tenant_scoped = MULTI_TENANT and tenant_id != POSTGRES_DEFAULT_SCHEMA
-            if tenant_scoped and not _is_path_allowed(request.url.path):
+            if (
+                MULTI_TENANT
+                and tenant_id is not None
+                and not _is_path_allowed(request.url.path)
+            ):
                 gated = await _in_tenant_set(
                     is_tenant_gated, "gated", tenant_id, logger
                 )
@@ -140,7 +135,8 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
             # API key, PAT or MCP. A route added later is covered on the day it
             # is added. Reads skip the lookup.
             if (
-                tenant_scoped
+                MULTI_TENANT
+                and tenant_id is not None
                 and IS_PLAYGROUND
                 and _is_refused_when_read_only(request)
                 and await _in_tenant_set(
@@ -176,15 +172,7 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
                     and is_workspace_id(tenant_id)
                     and is_undefined_table(exc)
                 ):
-                    # Only a confirmed deletion should replace the database error.
-                    try:
-                        async with asyncio.timeout(2):
-                            await require_live_workspace(tenant_id)
-                    except OnyxError as lookup_error:
-                        if lookup_error.error_code == OnyxErrorCode.UNAUTHENTICATED:
-                            raise
-                    except Exception:
-                        logger.warning("Workspace recheck failed", exc_info=True)
+                    await _recheck_workspace_after_missing_table(tenant_id, logger)
                 raise
         except OnyxError as error:
             if response_started:
@@ -205,6 +193,20 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
                 CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
     return middleware
+
+
+async def _recheck_workspace_after_missing_table(
+    tenant_id: str, logger: logging.LoggerAdapter
+) -> None:
+    # Only a confirmed deletion should replace the database error.
+    try:
+        async with asyncio.timeout(2):
+            await require_live_workspace(tenant_id)
+    except OnyxError as lookup_error:
+        if lookup_error.error_code == OnyxErrorCode.UNAUTHENTICATED:
+            raise
+    except Exception:
+        logger.warning("Workspace recheck failed", exc_info=True)
 
 
 def _is_path_allowed(path: str) -> bool:
@@ -254,11 +256,11 @@ def _workspace_id(value: object) -> str:
 
 async def _get_tenant_id_from_request(
     request: Request, logger: logging.LoggerAdapter
-) -> str:
-    """Select a schema for credential verification. A token prefix is untrusted."""
+) -> str | None:
+    """Select a workspace for credential verification. Public requests have none."""
     mcp_tenant = await oauth_provider_tenant_from_request(request)
     if mcp_tenant is not None:
-        return mcp_tenant
+        return _workspace_id(mcp_tenant)
 
     tenant_id = extract_tenant_from_auth_header(request)
     if tenant_id is not None:
@@ -269,71 +271,29 @@ async def _get_tenant_id_from_request(
         return tenant_id
 
     try:
-        # Look up the session token data in Redis. Web clients send it as the
-        # `fastapiusersauth` cookie; mobile clients send the same opaque token as
-        # an Authorization: Bearer header and carry no cookie.
         token_data = await retrieve_auth_token_data_from_redis(request)
         if token_data is None:
             token_data = await retrieve_auth_token_data_from_bearer(request)
-
-        if token_data:
-            tenant_id_from_payload = token_data.get(
-                "tenant_id", POSTGRES_DEFAULT_SCHEMA
-            )
-
-            tenant_id = (
-                str(tenant_id_from_payload)
-                if tenant_id_from_payload is not None
-                else None
-            )
-
-            if tenant_id and not is_valid_schema_name(tenant_id):
-                raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID format")
-
-        anonymous_user_cookie = request.cookies.get(ANONYMOUS_USER_COOKIE_NAME)
-        if anonymous_user_cookie:
-            try:
-                anonymous_user_data = decode_anonymous_user_jwt_token(
-                    anonymous_user_cookie
-                )
-                tenant_id = anonymous_user_data.get(
-                    "tenant_id", POSTGRES_DEFAULT_SCHEMA
-                )
-
-                if not tenant_id or not is_valid_schema_name(tenant_id):
-                    raise OnyxError(
-                        OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID format"
-                    )
-
-                return tenant_id
-
-            except Exception as e:
-                logger.error("Error decoding anonymous user cookie: %s", str(e))
-
-        # The default schema holds no tokens, so a workspace token that
-        # names no workspace cannot authenticate.
-        if not tenant_id and workspace_token_from_auth_header(request) is not None:
-            raise OnyxError(
-                OnyxErrorCode.UNAUTHENTICATED, "This token does not name a workspace."
-            )
-
-        logger.debug(
-            "Token data not found or expired in Redis, defaulting to POSTGRES_DEFAULT_SCHEMA"
-        )
-
-        # Return POSTGRES_DEFAULT_SCHEMA, so non-authenticated requests are sent to the default schema
-        # The CURRENT_TENANT_ID_CONTEXTVAR is initialized with POSTGRES_DEFAULT_SCHEMA,
-        # so we maintain consistency by returning it here when no valid tenant is found.
-        return POSTGRES_DEFAULT_SCHEMA
-
     except OnyxError:
         raise
-    except Exception as e:
-        logger.error("Unexpected error in _get_tenant_id_from_request: %s", str(e))
-        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Internal server error")
+    except Exception as exc:
+        logger.exception("Session lookup failed")
+        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Internal server error") from exc
 
-    finally:
-        # Don't `return` while an exception is propagating — it would swallow it
-        # and fall back to the wrong tenant. Fall back only on the normal path.
-        if sys.exc_info()[0] is None:
-            return tenant_id or POSTGRES_DEFAULT_SCHEMA  # noqa: B012
+    anonymous_cookie = request.cookies.get(ANONYMOUS_USER_COOKIE_NAME)
+    if anonymous_cookie:
+        try:
+            anonymous_data = decode_anonymous_user_jwt_token(anonymous_cookie)
+        except jwt.InvalidTokenError:
+            logger.warning("Could not decode anonymous user cookie")
+        else:
+            return _workspace_id(anonymous_data.get("tenant_id"))
+
+    if token_data is not None:
+        return _workspace_id(token_data.get("tenant_id"))
+    # An opaque session token can start with a workspace token prefix.
+    if workspace_token_from_auth_header(request) is not None:
+        raise OnyxError(
+            OnyxErrorCode.UNAUTHENTICATED, "This token does not name a workspace."
+        )
+    return None

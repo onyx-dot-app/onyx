@@ -45,6 +45,7 @@ from onyx.server.security.store import get_security_settings
 from onyx.server.settings.store import load_settings
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT
+from shared_configs.contextvars import get_optional_tenant_id
 
 logger = setup_logger()
 
@@ -235,7 +236,9 @@ async def get_auth_type(response: Response) -> AuthConfigResponse:
     return AuthConfigResponse(
         multi_tenant=MULTI_TENANT,
         requires_verification=user_needs_to_be_verified(),
-        anonymous_user_enabled=anonymous_user_enabled(),
+        anonymous_user_enabled=anonymous_user_enabled(
+            tenant_id=get_optional_tenant_id()
+        ),
         password_min_length=security.password_min_length,
         password_max_length=security.password_max_length,
         password_require_uppercase=security.password_require_uppercase,

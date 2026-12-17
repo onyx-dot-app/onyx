@@ -9,6 +9,7 @@ served against the wrong tenant. (Contrast license enforcement, which fails
 
 import asyncio
 import json
+import secrets
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -20,10 +21,11 @@ from starlette.testclient import TestClient
 from starlette.types import Message, Scope
 
 from ee.onyx.auth import workspace_tokens
+from ee.onyx.auth.users import generate_anonymous_user_jwt_token
 from ee.onyx.server.middleware import tenant_tracking
+from onyx.configs.constants import ANONYMOUS_USER_COOKIE_NAME
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.middleware import api_prefix
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 
 MODULE = "ee.onyx.server.middleware.tenant_tracking"
 
@@ -111,28 +113,26 @@ async def test_bearer_resolves_tenant(
 ) -> None:
     """Happy path: a mobile Bearer token resolves its tenant from Redis."""
     mock_cookie.return_value = None
-    mock_bearer.return_value = {"tenant_id": "tenant_abc123"}
+    mock_bearer.return_value = {"tenant_id": "tenant_dev"}
 
     req = _request({"Authorization": "Bearer opaque_session_token"})
     tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
-    assert tenant_id == "tenant_abc123"
+    assert tenant_id == "tenant_dev"
 
 
 @pytest.mark.asyncio
 @patch(f"{MODULE}.retrieve_auth_token_data_from_bearer")
 @patch(f"{MODULE}.retrieve_auth_token_data_from_redis")
-async def test_no_auth_returns_default_schema(
+async def test_no_auth_has_no_workspace(
     mock_cookie: AsyncMock,
     mock_bearer: AsyncMock,
 ) -> None:
-    """Unauthenticated requests still fall back to the default schema (the normal
-    `finally` path is preserved — the guard only suppresses it on error)."""
     mock_cookie.return_value = None
     mock_bearer.return_value = None
 
     req = _request()
     tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
-    assert tenant_id == POSTGRES_DEFAULT_SCHEMA
+    assert tenant_id is None
 
 
 @pytest.mark.asyncio
@@ -190,7 +190,7 @@ async def test_a_raw_pat_is_not_a_credential(
 
     req = _request({"Authorization": "onyx_pat_randompart"})
     tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
-    assert tenant_id == POSTGRES_DEFAULT_SCHEMA
+    assert tenant_id is None
 
 
 @pytest.mark.asyncio
@@ -203,11 +203,11 @@ async def test_a_session_token_with_a_workspace_token_prefix_resolves(
     """A random session token can start with a token prefix. Its session
     still selects the workspace."""
     mock_cookie.return_value = None
-    mock_bearer.return_value = {"tenant_id": "tenant_abc123"}
+    mock_bearer.return_value = {"tenant_id": "tenant_dev"}
 
     req = _request({"Authorization": "Bearer on_sessiontoken"})
     tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
-    assert tenant_id == "tenant_abc123"
+    assert tenant_id == "tenant_dev"
 
 
 @pytest.mark.asyncio
@@ -217,15 +217,41 @@ async def test_client_supplied_cookie_cannot_select_a_workspace(
     mock_cookie: AsyncMock,
     mock_bearer: AsyncMock,
 ) -> None:
-    """Every accepted source is signed or server-issued. A bare cookie naming a
-    schema is attacker input, and honoring it would hand an unauthenticated
-    caller that workspace on any route that reads tenant-scoped data."""
+    """A bare cookie carries no proof of workspace membership."""
     mock_cookie.return_value = None
     mock_bearer.return_value = None
 
     req = _request({"cookie": "onyx_tid=tenant_victim"})
     tenant_id = await tenant_tracking._get_tenant_id_from_request(req, MagicMock())
-    assert tenant_id == POSTGRES_DEFAULT_SCHEMA
+    assert tenant_id is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload", [{}, {"tenant_id": "public"}, {"tenant_id": "tenant_template"}]
+)
+async def test_session_without_a_workspace_is_rejected(payload: dict[str, str]) -> None:
+    with patch(f"{MODULE}.retrieve_auth_token_data_from_redis", return_value=payload):
+        with pytest.raises(OnyxError) as exc:
+            await tenant_tracking._get_tenant_id_from_request(_request(), MagicMock())
+    assert exc.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_signed_anonymous_workspace_takes_precedence_over_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("ee.onyx.auth.users.USER_AUTH_SECRET", secrets.token_hex(32))
+    cookie = generate_anonymous_user_jwt_token("tenant_dev")
+    request = _request({"cookie": f"{ANONYMOUS_USER_COOKIE_NAME}={cookie}"})
+    with patch(
+        f"{MODULE}.retrieve_auth_token_data_from_redis",
+        return_value={"tenant_id": "tenant_i-abc"},
+    ):
+        assert (
+            await tenant_tracking._get_tenant_id_from_request(request, MagicMock())
+            == "tenant_dev"
+        )
 
 
 # --- The read-only week ------------------------------------------------------

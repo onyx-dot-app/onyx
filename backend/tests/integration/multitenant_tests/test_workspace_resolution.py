@@ -6,6 +6,22 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 
 
+def test_signed_out_sign_in_page() -> None:
+    client.cookies.clear()
+    config = client.get(f"{API_SERVER_URL}/auth/type")
+    assert config.status_code == 200
+    assert config.json()["anonymous_user_enabled"] is False
+    script = client.get(f"{API_SERVER_URL}/enterprise-settings/custom-analytics-script")
+    assert script.status_code == 200
+    assert script.json() is None
+    discovery = client.post(
+        f"{API_SERVER_URL}/auth/sso/discover",
+        json={"email": f"unknown_{uuid4().hex}@example.com"},
+    )
+    assert discovery.status_code == 200
+    assert discovery.json()["providers"] == []
+
+
 @pytest.mark.parametrize(
     ("path", "prefix"),
     [("/me", "onyx_pat_"), ("/me", "on_"), ("/scim/v2/Users", "onyx_scim_")],

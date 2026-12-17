@@ -1,15 +1,4 @@
-"""
-Tests for the `GET /enterprise-settings/custom-analytics-script` handler.
-
-Regression coverage for the multi-tenant case where a pre-auth / anonymous
-page load reaches the endpoint with no tenant context resolved (the contextvar
-defaults to the public schema, which has no per-tenant `key_value_store`). The
-handler must return `None` in that case rather than 500ing with
-`UndefinedTable: relation "public.key_value_store" does not exist`.
-
-These are external dependency unit tests because they need a real database but
-also need to control the `MULTI_TENANT` setting via patching.
-"""
+"""Enterprise analytics scripts require a workspace on Cloud."""
 
 from collections.abc import Generator
 from unittest.mock import patch
@@ -52,17 +41,13 @@ def clean_analytics_script(
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
-def test_returns_none_when_tenant_unresolved__multi_tenant() -> None:
-    """Pre-auth request on MT: tenant context resolves to the public schema
-    (no per-tenant key_value_store). Must return None, not raise."""
-    token = CURRENT_TENANT_ID_CONTEXTVAR.set(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
+@pytest.mark.parametrize("tenant_id", [None, "public", "tenant_template"])
+def test_returns_none_without_a_workspace(tenant_id: str | None) -> None:
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
         with (
             patch("ee.onyx.server.enterprise_settings.api.MULTI_TENANT", True),
-            patch(
-                "ee.onyx.server.enterprise_settings.api.POSTGRES_DEFAULT_SCHEMA",
-                POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
-            ),
+            patch("shared_configs.contextvars.MULTI_TENANT", True),
         ):
             assert fetch_custom_analytics_script() is None
     finally:

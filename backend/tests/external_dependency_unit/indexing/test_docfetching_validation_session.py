@@ -119,7 +119,10 @@ def _run_with_validation_failure(
     event.listen(engine, "checkout", record_pid)
     try:
         with (
-            patch("onyx.db.engine.sql_engine.MULTI_TENANT", True),
+            patch(
+                "onyx.db.engine.sql_engine.requires_schema_translation",
+                return_value=True,
+            ),
             patch(f"{_RUN_DOCFETCHING}.INTEGRATION_TESTS_MODE", False),
             patch(f"{_RUN_DOCFETCHING}.MemoryTracer"),
             patch(f"{_RUN_DOCFETCHING}.instantiate_connector", return_value=connector),
