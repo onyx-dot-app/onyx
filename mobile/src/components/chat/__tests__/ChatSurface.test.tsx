@@ -80,8 +80,9 @@ jest.mock("../MessageList", () => ({
 test("a visual never sends or consumes the composer's staged files, including on retry", async () => {
   const view = render(<ChatSurface />);
   expect(await mockSend("Compare")).toBe("accepted");
-  expect(mockSubmit).toHaveBeenCalledWith("Compare", [], undefined, {
-    deepResearch: true,
+  expect(mockSubmit).toHaveBeenCalledWith("Compare", {
+    destination: "next-message",
+    toolOptions: { deepResearch: true },
   });
   mockChatState = "streaming";
   view.rerender(<ChatSurface />);
@@ -91,8 +92,9 @@ test("a visual never sends or consumes the composer's staged files, including on
   mockDraft.hasBlockingFiles = true;
   view.rerender(<ChatSurface />);
   expect(await mockSend("Explain")).toBe("accepted");
-  expect(mockSubmit).toHaveBeenLastCalledWith("Explain", [], undefined, {
-    deepResearch: true,
+  expect(mockSubmit).toHaveBeenLastCalledWith("Explain", {
+    destination: "next-message",
+    toolOptions: { deepResearch: true },
   });
   expect(mockDraft.consumeAttachments).not.toHaveBeenCalled();
 });

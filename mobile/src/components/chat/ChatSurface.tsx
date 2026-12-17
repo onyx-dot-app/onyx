@@ -143,13 +143,12 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     // Captured before the create await: picking a different agent while it is in flight must not
     // change what this session is recorded as running on.
     const sentWithAgent = composerAgent;
-    void submit(
-      message ?? draft.text,
-      draft.descriptors,
-      clearDraft,
-      composerTools.resolveToolOptions(),
-      () => composerTools.notePendingSend(sentWithAgent),
-    );
+    void submit(message ?? draft.text, {
+      files: draft.descriptors,
+      onAccepted: clearDraft,
+      toolOptions: composerTools.resolveToolOptions(),
+      onCreated: () => composerTools.notePendingSend(sentWithAgent),
+    });
   };
 
   const composer = (
@@ -242,13 +241,10 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
                   !composerTools.toolOptionsReady
                 )
                   return "refused";
-                // The user staged files for the composer, not for the visual.
-                return submit(
-                  text,
-                  [],
-                  undefined,
-                  composerTools.resolveToolOptions(),
-                );
+                return submit(text, {
+                  destination: "next-message",
+                  toolOptions: composerTools.resolveToolOptions(),
+                });
               }}
             >
               <MessageList

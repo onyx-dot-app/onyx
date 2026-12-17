@@ -17,6 +17,7 @@
     "@tanstack/react-query-persist-client": "^5.101.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "commonmark": "^0.31.2",
     "expo": "~57.0.34",
     "expo-build-properties": "~57.0.24",
     "expo-clipboard": "~57.0.2",
@@ -58,6 +59,7 @@
   },
   "devDependencies": {
     "@testing-library/react-native": "^13.3.3",
+    "@types/commonmark": "^0.27.10",
     "@types/jest": "^29.5.14",
     "@types/react": "~19.2.18",
     "eslint": "^9.39.5",

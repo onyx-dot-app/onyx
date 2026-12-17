@@ -265,7 +265,7 @@ describe("useChatController", () => {
     await waitFor(() => expect(result.current.chatState).toBe("input"));
 
     await act(async () => {
-      expect(await result.current.submit("Follow-up", [], onAccepted)).toBe(
+      expect(await result.current.submit("Follow-up", { onAccepted })).toBe(
         "refused",
       );
     });
@@ -439,7 +439,7 @@ describe("useChatController", () => {
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
 
     await act(async () => {
-      await result.current.submit("Question", [], onAccepted);
+      await result.current.submit("Question", { onAccepted });
     });
     await waitFor(() => expect(waitingIds()).toEqual(["a1"]));
     await waitFor(() => expect(result.current.chatState).toBe("input"));
@@ -514,7 +514,7 @@ describe("useChatController", () => {
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
 
     await act(async () => {
-      await result.current.submit("Question", [], onAccepted);
+      await result.current.submit("Question", { onAccepted });
     });
 
     await waitFor(() => expect(waitingIds()).toEqual(["a1"]));
@@ -907,7 +907,7 @@ describe("useChatController", () => {
         .sessions.get("s1")!.messageTree;
       await act(async () => {
         expect(
-          await result.current.submit("Rejected question", [], onAccepted),
+          await result.current.submit("Rejected question", { onAccepted }),
         ).toBe(delivery);
       });
       await waitFor(() => expect(result.current.chatState).toBe("input"));
@@ -1016,7 +1016,7 @@ describe("useChatController", () => {
 
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      await result.current.submit("look at this", files);
+      await result.current.submit("look at this", { files });
     });
 
     await waitFor(() => expect(result.current.chatState).toBe("input"));
@@ -1038,18 +1038,20 @@ describe("useChatController", () => {
         wrapper,
       });
       await act(async () => {
-        await result.current.submit("hi", [], undefined, {
-          deepResearch,
-          allowed: [
-            { type: "capability", tool_id: 1 },
-            { type: "plugin", plugin_id: "p1" },
-          ],
-          preferredToolId: deepResearch ? null : 3,
-          internalSearchFilters: { source_type: ["web"] },
-          llmOverride: {
-            model_configuration_id: 7,
-            model_provider: "OpenAI Prod",
-            model_version: "gpt-6-sol",
+        await result.current.submit("hi", {
+          toolOptions: {
+            deepResearch,
+            allowed: [
+              { type: "capability", tool_id: 1 },
+              { type: "plugin", plugin_id: "p1" },
+            ],
+            preferredToolId: deepResearch ? null : 3,
+            internalSearchFilters: { source_type: ["web"] },
+            llmOverride: {
+              model_configuration_id: 7,
+              model_provider: "OpenAI Prod",
+              model_version: "gpt-6-sol",
+            },
           },
         });
       });
@@ -1135,7 +1137,7 @@ describe("useChatController", () => {
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
       try {
-        await result.current.submit("unsent text", [], onAccepted);
+        await result.current.submit("unsent text", { onAccepted });
       } catch {}
     });
 
@@ -1458,7 +1460,7 @@ describe("useChatController", () => {
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
       void result.current
-        .submit("hi", [], accepted, undefined, created)
+        .submit("hi", { onAccepted: accepted, onCreated: created })
         .then(delivered);
     });
     expect(created).toHaveBeenCalledTimes(1);
@@ -1514,9 +1516,9 @@ describe("useChatController", () => {
     const accepted = jest.fn();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      expect(await result.current.submit("retry me", [], accepted)).toBe(
-        "refused",
-      );
+      expect(
+        await result.current.submit("retry me", { onAccepted: accepted }),
+      ).toBe("refused");
     });
     expect(accepted).not.toHaveBeenCalled();
     expect(streamMock).not.toHaveBeenCalled();
@@ -1533,9 +1535,9 @@ describe("useChatController", () => {
     const accepted = jest.fn();
     const { result } = renderHook(() => useChatController("s1"), { wrapper });
     await act(async () => {
-      expect(await result.current.submit("retry me", [], accepted)).toBe(
-        "refused",
-      );
+      expect(
+        await result.current.submit("retry me", { onAccepted: accepted }),
+      ).toBe("refused");
     });
     expect(accepted).not.toHaveBeenCalled();
     expect(streamMock).not.toHaveBeenCalled();
@@ -1828,6 +1830,33 @@ describe("useChatController", () => {
       useToolQuestionUi.setState({ localStatuses: new Map() });
     });
 
+    it("refuses a visual confirmed after a question arrived", async () => {
+      useChatSessionStore.getState().ensureSession("s1");
+      streamMock.mockReturnValueOnce(
+        scripted([idInfo, questionRequest, pausedStop]),
+      );
+      const { result } = renderHook(() => useChatController("s1"), { wrapper });
+      const submit = result.current.submit;
+      expect(result.current.answersQuestions).toBe(false);
+      await act(async () => {
+        await submit("Question");
+      });
+      await waitFor(() => expect(result.current.answersQuestions).toBe(true));
+      postAnswersMock.mockResolvedValue({
+        question_request_id: "q1",
+        answered_question_request_ids: ["q1"],
+        continuation,
+      });
+      await act(async () => {
+        expect(await submit("Compare", { destination: "next-message" })).toBe(
+          "refused",
+        );
+      });
+      expect(postAnswersMock).not.toHaveBeenCalled();
+      expect(streamMock).toHaveBeenCalledTimes(1);
+      expect(result.current.answersQuestions).toBe(true);
+    });
+
     it("sends the message as the answer and follows the continuation", async () => {
       const { result } = await pausedOnQuestion();
       expect(result.current.answersQuestions).toBe(true);
@@ -1839,7 +1868,7 @@ describe("useChatController", () => {
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit("  Small, please  ", [], onAccepted);
+        await result.current.submit("  Small, please  ", { onAccepted });
       });
 
       expect(postAnswersMock).toHaveBeenCalledWith("q1", {
@@ -1889,7 +1918,7 @@ describe("useChatController", () => {
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit("Small", [], onAccepted);
+        await result.current.submit("Small", { onAccepted });
       });
 
       expect(onAccepted).not.toHaveBeenCalled();
@@ -1909,7 +1938,7 @@ describe("useChatController", () => {
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit("Small", [], onAccepted);
+        await result.current.submit("Small", { onAccepted });
       });
 
       expect(onAccepted).not.toHaveBeenCalled();
@@ -1924,7 +1953,7 @@ describe("useChatController", () => {
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit("Small", [], onAccepted);
+        await result.current.submit("Small", { onAccepted });
       });
 
       expect(onAccepted).not.toHaveBeenCalled();
@@ -1999,11 +2028,10 @@ describe("useChatController", () => {
       const onAccepted = jest.fn();
 
       await act(async () => {
-        await result.current.submit(
-          "Small",
-          [{ id: "f1", type: ChatFileType.DOCUMENT, name: "a.txt" }],
+        await result.current.submit("Small", {
+          files: [{ id: "f1", type: ChatFileType.DOCUMENT, name: "a.txt" }],
           onAccepted,
-        );
+        });
       });
 
       expect(postAnswersMock).not.toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import { splitMermaid } from "@onyx-ai/shared/utils";
+import { mermaidBlocks, splitMermaid } from "@/chat/splitMermaid";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -67,7 +67,8 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
     }
   }, [streamFullyDisplayed, onComplete]);
 
-  const segments = splitMermaid(displayed);
+  const diagrams = useMemo(() => mermaidBlocks(content), [content]);
+  const segments = splitMermaid(displayed, diagrams);
   const placement = packets[0]?.placement;
   return children([
     {

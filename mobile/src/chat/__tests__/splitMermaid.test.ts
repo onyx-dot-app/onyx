@@ -1,11 +1,12 @@
-import { splitMermaid } from "@onyx-ai/shared/utils";
+import { describe, expect, it, test } from "@jest/globals";
+import { splitMermaid, mermaidBlocks } from "@/chat/splitMermaid";
 
 describe("splitMermaid", () => {
   it("extracts closed fences including one at the stream boundary", () => {
     expect(
       splitMermaid(
-        "Intro\n```mermaid\ngraph TD\n```\nNext\n~~~mermaid\r\nsequenceDiagram\r\n~~~~"
-      )
+        "Intro\n```mermaid\ngraph TD\n```\nNext\n~~~mermaid\r\nsequenceDiagram\r\n~~~~",
+      ),
     ).toEqual([
       { kind: "markdown", content: "Intro\n" },
       { kind: "mermaid", content: "graph TD" },
@@ -29,7 +30,7 @@ describe("splitMermaid", () => {
   ])("allows a top-level fence less indented than %s", (item, indent) => {
     const list = item + "\n\n";
     expect(
-      splitMermaid(list + indent + "~~~mermaid\ngraph TD\n" + indent + "~~~")
+      splitMermaid(list + indent + "~~~mermaid\ngraph TD\n" + indent + "~~~"),
     ).toEqual([
       { kind: "markdown", content: list },
       { kind: "mermaid", content: "graph TD" },
@@ -68,12 +69,12 @@ it.each(["* * *", "- - -", " *  *   *"])(
     const start = rule + "\n\n";
     expect(splitMermaid(start + "  ~~~mermaid\n  graph TD\n  ~~~")).toEqual([
       { kind: "markdown", content: start },
-      { kind: "mermaid", content: "  graph TD" },
+      { kind: "mermaid", content: "graph TD" },
     ]);
-  }
+  },
 );
-it.each(["-     item", "1.     item", "-     ", "-"])(
-  "keeps a fence under a list item with indented code or no content: %s",
+it.each(["-     item", "1.     item"])(
+  "keeps a fence under a list item with indented code: %s",
   (item) => {
     const indent = item.startsWith("1.") ? "   " : "  ";
     const text =
@@ -86,5 +87,35 @@ it.each(["-     item", "1.     item", "-     ", "-"])(
       indent +
       "~~~";
     expect(splitMermaid(text)).toEqual([{ kind: "markdown", content: text }]);
-  }
+  },
 );
+
+it.each(["Title\n-\n", "-\n\n", "-     \n\n", "1.\n\n"])(
+  "extracts a diagram after a heading or a closed empty list %s",
+  (prefix) => {
+    expect(splitMermaid(prefix + "  ~~~mermaid\n  graph TD\n  ~~~")).toEqual([
+      { kind: "markdown", content: prefix },
+      { kind: "mermaid", content: "graph TD" },
+    ]);
+  },
+);
+it.each(["-", "-     ", "*"])(
+  "keeps an immediate continuation of an empty item %s",
+  (marker) => {
+    const content = marker + "\n  ~~~mermaid\n  graph TD\n  ~~~";
+    expect(splitMermaid(content)).toEqual([{ kind: "markdown", content }]);
+  },
+);
+
+test("reveals a diagram only after the typewriter reaches the closing fence", () => {
+  const text = "~~~mermaid\ngraph TD\n~~~\nAfter";
+  const blocks = mermaidBlocks(text);
+  const partial = text.slice(0, text.indexOf("After") - 2);
+  expect(splitMermaid(partial, blocks)).toEqual([
+    { kind: "markdown", content: partial },
+  ]);
+  expect(splitMermaid(text, blocks)).toEqual([
+    { kind: "mermaid", content: "graph TD" },
+    { kind: "markdown", content: "After" },
+  ]);
+});

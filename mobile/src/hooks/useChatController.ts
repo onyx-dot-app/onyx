@@ -432,20 +432,29 @@ async function runChatStream(
   }
 }
 
+type SubmitOptions = {
+  toolOptions?: ChatToolOptions;
+} & (
+  | {
+      destination?: "composer";
+      files?: FileDescriptor[];
+      onAccepted?: () => void;
+      // Runs before navigation; onAccepted waits for the server's message ID.
+      onCreated?: () => void;
+    }
+  | {
+      destination: "next-message";
+      files?: never;
+      onAccepted?: never;
+      onCreated?: never;
+    }
+);
+
 export interface ChatController {
   messages: ReturnType<typeof getLatestMessageChain>;
   chatState: ChatState;
   // Only a confirmed refusal is safe to retry. A lost connection can hide an accepted turn.
-  // `toolOptions` carries the toolbar controls (deep research / preferred + allowed tools / sources);
-  // absent = backend defaults.
-  submit: (
-    text: string,
-    files?: FileDescriptor[],
-    onAccepted?: () => void,
-    toolOptions?: ChatToolOptions,
-    // Runs before navigation; onAccepted waits for the server's message ID.
-    onCreated?: () => void,
-  ) => Promise<SendResult>;
+  submit: (text: string, options?: SubmitOptions) => Promise<SendResult>;
   stop: () => void;
   // The selected reply shows a waiting question card, so a sent message answers it.
   answersQuestions: boolean;
@@ -513,10 +522,13 @@ export function useChatController(
   const submit = useCallback(
     async (
       overrideText: string,
-      files?: FileDescriptor[],
-      onAccepted?: () => void,
-      toolOptions?: ChatToolOptions,
-      onCreated?: () => void,
+      {
+        files,
+        onAccepted,
+        toolOptions,
+        onCreated,
+        destination,
+      }: SubmitOptions = {},
     ): Promise<SendResult> => {
       const text = overrideText.trim();
       if (!text) return "refused";
@@ -528,13 +540,14 @@ export function useChatController(
         let activeId = sessionId;
         if (activeId != null) {
           const current = useChatSessionStore.getState().sessions.get(activeId);
-          // While the selected reply shows a waiting question card, a sent message answers
-          // its questions instead of starting a turn.
+          // A visual confirmation can outlive the render that opened it. Only
+          // composer input can answer a question that now waits in the chat.
           const waiting = waitingQuestionIds(
             getLatestMessageChain(current?.messageTree ?? new Map()),
             useToolQuestionUi.getState().localStatuses,
           );
           if (waiting.length > 0) {
+            if (destination === "next-message") return "refused";
             if (fileDescriptors.length > 0) {
               toast.warning("Remove the attachments to answer the question.");
               return "refused";
