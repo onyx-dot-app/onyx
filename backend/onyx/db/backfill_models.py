@@ -6,6 +6,12 @@ from pydantic import BaseModel, model_validator
 
 from onyx.db.enums import HierarchyNodeType, IndexingStatus
 
+# The most parents (e.g. Slack channels) that one backfill attempt of new
+# parents reads. A backfill does not resume a checkpoint, so this is the most
+# reading that an attempt loses when it fails or a deploy interrupts it. The
+# other parents wait for the attempts after it.
+NEW_PARENT_BACKFILL_MAX_PARENTS = 100
+
 
 def _is_aware(value: datetime) -> bool:
     return value.tzinfo is not None and value.utcoffset() is not None

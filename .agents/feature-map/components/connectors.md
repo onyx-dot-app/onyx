@@ -98,10 +98,17 @@ window. Each run that yields hierarchy nodes links them to the pair
 link of a node of `backfill_parent_node_type` is new, and the run does not
 read that parent from the indexing start, the same transaction queues a
 backfill of the parent from the indexing start
-(`db/new_parent_backfill.py:request_new_parent_backfill__no_commit`). The beat
-runs it as it runs the backfill of an edit, and it first folds the pair's
-requests of this kind that have had no attempt into one
-(`db/connector_edit_requests.py:create_pending_backfill_attempt__no_commit`). The
+(`db/new_parent_backfill.py:request_new_parent_backfill__no_commit`). New
+parents join the newest request that waits for its first attempt, up to
+`NEW_PARENT_BACKFILL_MAX_PARENTS` parents (`db/backfill_models.py`), so a run
+that links thousands of parents adds few requests to the pair's row. The beat
+runs a request as it runs the backfill of an edit, and it first folds the
+pair's requests of this kind that have had no attempt into one, up to the same
+limit (`db/connector_edit_requests.py:create_pending_backfill_attempt__no_commit`).
+A backfill does not resume a checkpoint, so the limit is the most reading
+that a failed or interrupted attempt loses. Many new parents are a series of
+attempts, and a due update run goes between two of them
+(`background/celery/tasks/docprocessing/tasks.py:_update_run_goes_first`). The
 attempt uses the saved config. It starts from
 `build_parent_backfill_checkpoint`, which limits the run to the parents in
 `IndexAttempt.backfill_parent_raw_node_ids`. A request that is made during a

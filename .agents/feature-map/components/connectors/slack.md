@@ -71,9 +71,11 @@ window. Slack is a `NewParentBackfillConnector` ([[connectors]]): the first
 link of a channel node to the pair queues a backfill of that channel from the
 indexing start. The node carries the channel's creation time, so a channel
 that was created inside the run's window queues nothing. The backfill run
-opens each channel by id
+opens each channel by id when it gets to it, with one `conversations.info`
 (`connectors/slack/connector.py:SlackConnector._backfill_channel_in_scope`),
 with no channel listing, no Org Admin search and no add to a private channel.
+One run reads at most `NEW_PARENT_BACKFILL_MAX_PARENTS` channels
+([[connectors]]).
 It joins a public channel that the bot is not in, as an update run does. A channel that the
 connector read before this backfill existed has its link, so it gets none: its
 older messages still need a Full Re-index.
@@ -187,9 +189,9 @@ response body, so a failed check shows them as Error Details.
    signal. The backfill run skips a channel that Slack hides from the bot, an
    archived channel, a private channel that the bot left and a channel
    outside the filters, and does not fail: its request retries until a run
-   succeeds. The run makes the same check again when it opens each channel
-   (`SlackConnector._open_channel`), because a backfill can read for hours
-   before a channel's turn. It also skips a channel that Slack hides before
+   succeeds. The run makes this check when it opens each channel
+   (`SlackConnector._open_channel`), and not at its start, because a backfill
+   can read for hours before a channel's turn. It also skips a channel that Slack hides before
    the read of its access or between two pages
    (`connectors/slack/connector.py:_backfill_channel_is_hidden`). An update
    run fails on a hidden channel and lists the channels again. The run joins
@@ -197,7 +199,7 @@ response body, so a failed check shows them as Error Details.
    too and its node is linked: a skip would lose its older messages for
    good. Another read error raises, so the
    retry reads the channel. A backfill does not resume a checkpoint, so a
-   failed one starts again. A skipped channel loses its request
+   failed one reads its channels again. A skipped channel loses its request
    ([[connectors#first-link-queues-parent-backfill]]).
 10. `history-newest-page-only` **A run reads only the newest page of a
    channel in its window.** `conversations.history` returns the newest page

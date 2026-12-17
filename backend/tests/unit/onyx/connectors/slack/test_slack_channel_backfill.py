@@ -185,8 +185,29 @@ def test_a_backfill_skips_a_channel_that_left_the_scope(
 
     assert _read_channel_ids(gateway) == ["G2"]
     assert _node_ids(yielded) == ["G2"]
-    assert checkpoint.channel_ids == ["G2"]
+    assert set(checkpoint.channel_completion_map) == {"G1", "G2"}
     assert not any(isinstance(item, ConnectorFailure) for item in yielded)
+
+
+def test_a_backfill_asks_slack_for_each_channel_one_time() -> None:
+    """A backfill can have a hundred channels. It reads each one when it gets
+    to it, so its first step is one request and not one for each channel."""
+    channel_ids = ["G1", "G2", "G3"]
+    gateway = _gateway(
+        *(_channel(channel_id, channel_id.lower()) for channel_id in channel_ids)
+    )
+    connector = _connector(gateway)
+
+    _, checkpoint = _step(
+        connector, connector.build_parent_backfill_checkpoint(channel_ids)
+    )
+    assert gateway.fetch_channel_info.call_count == 1
+
+    _run(connector, checkpoint)
+    assert [
+        call.kwargs.get("channel_id") or call.args[0]
+        for call in gateway.fetch_channel_info.mock_calls
+    ] == channel_ids
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import NotificationType
 from onyx.db.backfill_models import (
+    NEW_PARENT_BACKFILL_MAX_PARENTS,
     BackfillAttemptResolution,
     BackfillSpec,
     FailedBackfillAttempt,
@@ -246,10 +247,11 @@ def request_backfills__no_commit(
 def _with_new_parent_requests_merged(
     pending_backfills: list[PendingBackfill], request_id: UUID
 ) -> list[PendingBackfill]:
-    """``pending_backfills`` with every backfill of new parents that has had
-    no attempt folded into ``request_id``, when that is one of them. Indexing
-    queues one request per batch of nodes, and one attempt reads all of their
-    parents. The merged window covers each request's window.
+    """``pending_backfills`` with the backfills of new parents that have had
+    no attempt folded into ``request_id``, when that is one of them, up to
+    ``NEW_PARENT_BACKFILL_MAX_PARENTS`` parents. One attempt reads all of
+    them, and the requests that do not fit wait for the attempt after it. The
+    merged window covers each request's window.
 
     A request that failed stays apart. It keeps its retry delay, and its
     parents cannot fail the backfill of parents that are found later."""
@@ -258,14 +260,20 @@ def _with_new_parent_requests_merged(
     )
     if target.backfill.parent_raw_node_ids is None or target.failure_count:
         return pending_backfills
-    absorbed = [
-        pending
-        for pending in pending_backfills
-        if pending.request_id != request_id
-        and pending.attempt_id is None
-        and not pending.failure_count
-        and pending.backfill.parent_raw_node_ids is not None
-    ]
+    room = NEW_PARENT_BACKFILL_MAX_PARENTS - len(target.backfill.parent_raw_node_ids)
+    absorbed: list[PendingBackfill] = []
+    for pending in pending_backfills:
+        parent_ids = pending.backfill.parent_raw_node_ids
+        if (
+            pending.request_id == request_id
+            or pending.attempt_id is not None
+            or pending.failure_count
+            or parent_ids is None
+            or len(parent_ids) > room
+        ):
+            continue
+        absorbed.append(pending)
+        room -= len(parent_ids)
     if not absorbed:
         return pending_backfills
     requests = [target, *absorbed]

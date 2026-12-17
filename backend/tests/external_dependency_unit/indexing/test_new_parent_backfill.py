@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.docprocessing.tasks import _kickoff_indexing_tasks
@@ -22,6 +22,7 @@ from onyx.background.indexing import run_targeted_reindex
 from onyx.background.indexing.run_docfetching import connector_document_extraction
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
+from onyx.db import connector_edit_requests, new_parent_backfill
 from onyx.db.backfill_models import BackfillSpec, NewParentBackfill, PendingBackfill
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.engine.time_utils import get_db_current_time
@@ -215,6 +216,18 @@ def _index_once(
     db_session.commit()
 
 
+def _add_edit_backfill(db_session: Session, pair: _Pair) -> None:
+    pair.cc_pair.pending_backfills = [
+        *_pending(db_session, pair),
+        PendingBackfill(
+            request_id=uuid4(),
+            requested_at=get_db_current_time(db_session),
+            backfill=BackfillSpec(window_start=_OLD, window_end=_RUN_START),
+        ),
+    ]
+    db_session.commit()
+
+
 def _backfill_attempts(db_session: Session, pair: _Pair) -> list[IndexAttempt]:
     db_session.expire_all()
     return list(
@@ -263,6 +276,55 @@ def test_a_parent_that_the_pair_has_queues_nothing(
     _persist(db_session, pair, [_node(pair.raw_id("C1"))])
 
     _persist(db_session, pair, [_node(pair.raw_id("C1")), _node(pair.raw_id("C2"))])
+
+    assert _parent_ids(db_session, pair) == [[pair.raw_id("C1"), pair.raw_id("C2")]]
+
+
+def test_new_parents_join_the_request_that_waits(
+    db_session: Session, pair: _Pair
+) -> None:
+    """Slack yields one channel per step. A run that links thousands of
+    channels must not add one request for each of them to the pair's row."""
+    _persist(db_session, pair, [_node(pair.raw_id("C2"))])
+    [first] = _pending(db_session, pair)
+
+    _persist(db_session, pair, [_node(pair.raw_id("C1"))])
+
+    [joined] = _pending(db_session, pair)
+    assert joined.request_id == first.request_id
+    assert joined.backfill.parent_raw_node_ids == [pair.raw_id("C1"), pair.raw_id("C2")]
+    assert joined.backfill.window_start == first.backfill.window_start
+    assert joined.backfill.window_end > first.backfill.window_end
+    assert joined.requested_at == joined.backfill.window_end
+
+
+def test_a_request_takes_no_more_parents_than_one_attempt_reads(
+    db_session: Session, pair: _Pair, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(new_parent_backfill, "NEW_PARENT_BACKFILL_MAX_PARENTS", 2)
+
+    for name in ("C1", "C2", "C3"):
+        _persist(db_session, pair, [_node(pair.raw_id(name))])
+    # One call can link many parents: pruning links every new channel at once.
+    _persist(
+        db_session, pair, [_node(pair.raw_id(name)) for name in ("C4", "C5", "C6")]
+    )
+
+    assert _parent_ids(db_session, pair) == [
+        [pair.raw_id("C1"), pair.raw_id("C2")],
+        [pair.raw_id("C3"), pair.raw_id("C4")],
+        [pair.raw_id("C5"), pair.raw_id("C6")],
+    ]
+
+
+def test_a_request_with_another_window_start_stays_apart(
+    db_session: Session, pair: _Pair
+) -> None:
+    _persist(db_session, pair, [_node(pair.raw_id("C1"))])
+    pair.cc_pair.connector.indexing_start = datetime(2024, 3, 1)
+    db_session.commit()
+
+    _persist(db_session, pair, [_node(pair.raw_id("C2"))])
 
     assert _parent_ids(db_session, pair) == [[pair.raw_id("C1")], [pair.raw_id("C2")]]
 
@@ -526,11 +588,13 @@ def test_a_retry_of_failed_documents_asks_for_the_backfill_of_a_parent_that_it_l
 def test_the_beat_runs_the_waiting_requests_as_one_attempt(
     db_session: Session, pair: _Pair, search_settings: SearchSettings
 ) -> None:
-    """Indexing queues one request per batch of nodes."""
+    """A request for new parents does not join the request before it when an
+    edit's backfill is between them."""
     _index_once(db_session, pair, search_settings)
     _persist(db_session, pair, [_node(pair.raw_id("C2"))])
+    _add_edit_backfill(db_session, pair)
     _persist(db_session, pair, [_node(pair.raw_id("C1"))])
-    first, second = _pending(db_session, pair)
+    first, edit_backfill, second = _pending(db_session, pair)
 
     _run_beat(db_session, pair, search_settings)
 
@@ -542,11 +606,122 @@ def test_the_beat_runs_the_waiting_requests_as_one_attempt(
     assert attempt.connector_config_override is None
     assert attempt.poll_range_start == _EPOCH
     assert attempt.poll_range_end == second.backfill.window_end
-    [merged] = _pending(db_session, pair)
+    merged, waiting_edit = _pending(db_session, pair)
+    assert waiting_edit == edit_backfill
     assert merged.request_id == first.request_id
     assert merged.attempt_id == attempt.id
     assert merged.requested_at == second.requested_at
     assert merged.backfill.parent_raw_node_ids == attempt.backfill_parent_raw_node_ids
+
+
+def test_one_attempt_reads_a_limited_number_of_parents(
+    db_session: Session,
+    pair: _Pair,
+    search_settings: SearchSettings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A backfill does not resume a checkpoint. With a limit, an attempt that
+    fails or that a deploy interrupts loses the reading of a few parents, and
+    not of every parent that waits."""
+    _index_once(db_session, pair, search_settings)
+    monkeypatch.setattr(new_parent_backfill, "NEW_PARENT_BACKFILL_MAX_PARENTS", 2)
+    for name in ("C1", "C2", "C3", "C4", "C5"):
+        _persist(db_session, pair, [_node(pair.raw_id(name))])
+    # Requests that are apart still fit one attempt only up to the limit.
+    monkeypatch.setattr(connector_edit_requests, "NEW_PARENT_BACKFILL_MAX_PARENTS", 3)
+
+    _run_beat(db_session, pair, search_settings)
+    [first_attempt] = _backfill_attempts(db_session, pair)
+    assert first_attempt.backfill_parent_raw_node_ids == [
+        pair.raw_id("C1"),
+        pair.raw_id("C2"),
+        pair.raw_id("C5"),
+    ]
+    assert _parent_ids(db_session, pair) == [
+        [pair.raw_id("C1"), pair.raw_id("C2"), pair.raw_id("C5")],
+        [pair.raw_id("C3"), pair.raw_id("C4")],
+    ]
+
+    # An interrupted attempt gives back only its own parents.
+    first_attempt.status = IndexingStatus.INTERRUPTED
+    db_session.commit()
+    _run_beat(db_session, pair, search_settings)
+    second_attempt = _backfill_attempts(db_session, pair)[-1]
+    assert second_attempt.backfill_parent_raw_node_ids == [
+        pair.raw_id("C1"),
+        pair.raw_id("C2"),
+        pair.raw_id("C5"),
+    ]
+
+    second_attempt.status = IndexingStatus.SUCCESS
+    db_session.commit()
+    _run_beat(db_session, pair, search_settings)
+    third_attempt = _backfill_attempts(db_session, pair)[-1]
+    assert third_attempt.backfill_parent_raw_node_ids == [
+        pair.raw_id("C3"),
+        pair.raw_id("C4"),
+    ]
+
+
+def test_a_due_update_run_goes_between_two_backfill_attempts(
+    db_session: Session,
+    pair: _Pair,
+    search_settings: SearchSettings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The backfill of thousands of new channels is a series of attempts that
+    can take days. It must not hold back the pair's new documents."""
+    _index_once(db_session, pair, search_settings)
+    monkeypatch.setattr(new_parent_backfill, "NEW_PARENT_BACKFILL_MAX_PARENTS", 1)
+    monkeypatch.setattr(connector_edit_requests, "NEW_PARENT_BACKFILL_MAX_PARENTS", 1)
+    for name in ("C1", "C2", "C3"):
+        _persist(db_session, pair, [_node(pair.raw_id(name))])
+
+    def finish_newest_attempt() -> IndexAttempt:
+        db_session.expire_all()
+        newest = db_session.scalars(
+            select(IndexAttempt)
+            .where(IndexAttempt.connector_credential_pair_id == pair.cc_pair.id)
+            .order_by(IndexAttempt.id.desc())
+            .limit(1)
+        ).one()
+        newest.status = IndexingStatus.SUCCESS
+        db_session.commit()
+        return newest
+
+    # The newest attempt is an update run, so the first backfill goes at once.
+    _run_beat(db_session, pair, search_settings)
+    assert finish_newest_attempt().backfill_parent_raw_node_ids == [pair.raw_id("C1")]
+
+    # No update run is due: the next backfill follows.
+    _run_beat(db_session, pair, search_settings)
+    assert finish_newest_attempt().backfill_parent_raw_node_ids == [pair.raw_id("C2")]
+
+    # An update run is due, and the newest attempt is a backfill.
+    pair.cc_pair.connector.refresh_freq = 1
+    db_session.execute(
+        update(IndexAttempt)
+        .where(
+            IndexAttempt.connector_credential_pair_id == pair.cc_pair.id,
+            IndexAttempt.is_backfill.is_(False),
+        )
+        .values(time_updated=_OLD)
+    )
+    db_session.commit()
+    _run_beat(db_session, pair, search_settings)
+    update_run = finish_newest_attempt()
+    assert update_run.is_backfill is False
+    assert _parent_ids(db_session, pair)[-1] == [pair.raw_id("C3")]
+
+    # The newest attempt is the update run, so the last backfill goes now.
+    db_session.execute(
+        update(IndexAttempt)
+        .where(IndexAttempt.id == update_run.id)
+        .values(time_updated=_OLD)
+    )
+    db_session.commit()
+    _run_beat(db_session, pair, search_settings)
+    assert finish_newest_attempt().backfill_parent_raw_node_ids == [pair.raw_id("C3")]
 
 
 def test_a_request_with_an_attempt_and_an_edit_backfill_are_not_merged(
@@ -556,13 +731,7 @@ def test_a_request_with_an_attempt_and_an_edit_backfill_are_not_merged(
     _persist(db_session, pair, [_node(pair.raw_id("C1"))])
     _run_beat(db_session, pair, search_settings)
     [running] = _backfill_attempts(db_session, pair)
-    edit_backfill = PendingBackfill(
-        request_id=uuid4(),
-        requested_at=get_db_current_time(db_session),
-        backfill=BackfillSpec(window_start=_OLD, window_end=_RUN_START),
-    )
-    pair.cc_pair.pending_backfills = [*_pending(db_session, pair), edit_backfill]
-    db_session.commit()
+    _add_edit_backfill(db_session, pair)
     _persist(db_session, pair, [_node(pair.raw_id("C2"))])
 
     running.status = IndexingStatus.SUCCESS
@@ -701,7 +870,4 @@ def test_two_writers_that_link_parents_to_one_pair_do_not_deadlock(
 
     assert not thread.is_alive()
     assert errors == []
-    assert sorted(parent_ids or [] for parent_ids in _parent_ids(db_session, pair)) == [
-        [pair.raw_id("C1")],
-        [pair.raw_id("C2")],
-    ]
+    assert _parent_ids(db_session, pair) == [[pair.raw_id("C1"), pair.raw_id("C2")]]

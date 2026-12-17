@@ -1770,8 +1770,9 @@ class SlackConnector(
         so the channel is read after the add.
 
         None also when a backfill of new channels opens a channel that left
-        its scope after the run started: the run skips it, as it does at its
-        start. A backfill can read for hours before it opens a channel.
+        its scope after the request: the run skips it. A backfill reads its
+        channels here and not at its start, so it reads each one a single
+        time, just before it reads the channel's messages.
         """
         if channel_id in checkpoint.channels_to_join:
             return self._add_bot_and_read_channel(slack_client, channel_id)
@@ -1972,20 +1973,19 @@ class SlackConnector(
         # get all relevant channels and save them into the checkpoint
         if checkpoint.channel_ids is None:
             if checkpoint.only_channel_ids is not None:
-                filtered_channels: list[ChannelType] = []
-                for backfill_channel_id in checkpoint.only_channel_ids:
-                    backfill_channel = self._backfill_channel_in_scope(
-                        self.slack_client, backfill_channel_id
-                    )
-                    if backfill_channel is not None:
-                        filtered_channels.append(backfill_channel)
-                ids_to_join: set[str] = set()
-            else:
-                scope = self._channels_in_scope(
-                    self.slack_client, retry_later_raises=False
+                # ``_open_channel`` reads each channel when the run gets to
+                # it, and skips one that left the scope: one read for each
+                # channel.
+                checkpoint.channel_ids = list(checkpoint.only_channel_ids)
+                self._move_to_next_channel(
+                    self.slack_client, checkpoint, include_permissions, end
                 )
-                filtered_channels = scope.channels
-                ids_to_join = scope.ids_to_join
+                checkpoint.has_more = checkpoint.current_channel is not None
+                return checkpoint
+
+            scope = self._channels_in_scope(self.slack_client, retry_later_raises=False)
+            filtered_channels = scope.channels
+            ids_to_join = scope.ids_to_join
             checkpoint.channel_ids = [c["id"] for c in filtered_channels]
             checkpoint.channels_to_join = [
                 c["id"] for c in filtered_channels if c["id"] in ids_to_join
