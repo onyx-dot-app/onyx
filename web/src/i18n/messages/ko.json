@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "채팅 헤더 텍스트"
       },
+      "colors": {
+        "accent": {
+          "description": "버튼과 로고를 채우고 링크와 선택한 항목에 색을 입힙니다. 읽기 쉽도록 Onyx가 필요에 따라 더 밝게 또는 어둡게 조정합니다.",
+          "label": "강조 색상"
+        },
+        "base": {
+          "description": "페이지 배경입니다. 모든 표면, 테두리, 텍스트 색조가 이 색상에서 만들어집니다. 라이트 모드는 밝은 기본 색상을, 다크 모드는 어두운 기본 색상을 선택한 그대로 표시합니다. 다른 모드에서는 색조를 유지합니다.",
+          "label": "기본 색상"
+        },
+        "contrast": {
+          "description": "텍스트와 배경의 차이입니다. 가장 낮은 설정에서도 텍스트는 읽기 쉽게 유지됩니다.",
+          "label": "대비"
+        },
+        "enterpriseTooltip": "테마 색상은 Enterprise 플랜 기능입니다.",
+        "picker": {
+          "tooltip": "색상 선택"
+        },
+        "previewMode": {
+          "dark": "다크",
+          "description": "이 페이지를 라이트 모드 또는 다크 모드로 표시합니다. 내 모드 설정은 바뀌지 않습니다.",
+          "label": "미리보기 모드",
+          "light": "라이트"
+        }
+      },
       "consent": {
         "description": "사용자가 애플리케이션에 액세스하기 전에 알림을 읽고 동의하도록 요구합니다.",
         "label": "알림 동의 필수"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "알림 동의 문구는 필수입니다",
+          "invalidHexColor": "#990000 같은 16진수 색상을 입력하세요",
           "invalidUrl": "유효한 URL이어야 합니다",
           "maxChars": "최대 {count}자",
           "noticeContentRequired": "알림 내용은 필수입니다",
@@ -11958,6 +11983,9 @@
         "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
         "readOnly": {
           "tooltip": "플레이그라운드는 읽기 전용입니다. 체험 기간이 끝났습니다."
+        },
+        "setUpProvider": {
+          "label": "AI 제공업체 설정"
         }
       },
       "baseInputBar": {
@@ -12456,11 +12484,6 @@
         "collapseButton": {
           "ariaLabel": "타임라인 접기"
         },
-        "codeMode": {
-          "failed": {
-            "status": "프로그램이 실패했습니다"
-          }
-        },
         "deepResearchPlan": {
           "expandable": {
             "title": "리서치 계획"
@@ -12572,6 +12595,15 @@
           },
           "searchingChats": {
             "label": "이전 채팅 검색 중..."
+          },
+          "searchingContext": {
+            "label": "메모리와 이전 채팅 검색 중..."
+          },
+          "listingChats": {
+            "label": "최근 채팅 확인 중..."
+          },
+          "readingChat": {
+            "label": "이전 채팅 읽는 중..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12662,33 @@
           },
           "searchFailed": {
             "status": "이전 채팅을 검색할 수 없음"
+          },
+          "searchingContext": {
+            "status": "메모리와 이전 채팅에서 “{query}” 검색 중"
+          },
+          "searchedContext": {
+            "status": "메모리와 이전 채팅에서 “{query}” 검색함"
+          },
+          "searchContextFailed": {
+            "status": "메모리와 이전 채팅을 검색할 수 없음"
+          },
+          "listingChats": {
+            "status": "최근 채팅 확인 중"
+          },
+          "listedChats": {
+            "status": "최근 채팅 확인함"
+          },
+          "listChatsFailed": {
+            "status": "최근 채팅을 확인할 수 없음"
+          },
+          "readingChat": {
+            "status": "이전 채팅 읽는 중"
+          },
+          "readChat": {
+            "status": "이전 채팅 읽음"
+          },
+          "readChatFailed": {
+            "status": "이전 채팅을 읽을 수 없음"
           },
           "view": {
             "tooltip": "메모리 보기"
@@ -12769,7 +12828,9 @@
           "skill": "{count, plural, other {스킬 #개 사용}}",
           "tool": "{count, plural, other {도구 #개 사용}}",
           "image": "이미지 생성",
-          "memory": "메모리 업데이트"
+          "memory": "메모리 업데이트",
+          "memoryRead": "메모리 확인",
+          "pastChats": "이전 채팅 검색함"
         },
         "stepFailed": {
           "label": "실패"
@@ -13046,20 +13107,25 @@
             "disabled": "실행 안 됨: 정책으로 차단됨",
             "cancelled": "실행 안 됨: 취소됨"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "앱 검색 중",
+            "doneUnnamed": "앱 검색함",
+            "failed": "앱을 검색할 수 없음"
+          },
+          "noApps": "일치하는 앱이 없습니다.",
+          "state": {
+            "connected": "연결됨",
+            "not_connected": "연결 안 됨",
+            "not_available": "사용할 수 없음"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "연결을 확인할 수 없습니다.",
           "retry": "다시 시도"
-        },
-        "continue": {
-          "label": "계속"
-        },
-        "card": {
-          "title": "{requester}에서 {name}을(를) 연결하려고 합니다",
-          "description": "연결하면 응답이 계속됩니다.",
-          "adminDescription": "관리자가 설정하거나, 켜거나, 접근 권한을 부여해야 합니다. 그런 다음 여기에서 계속하거나 나중에를 선택하세요."
         },
         "notNow": {
           "label": "나중에"
@@ -13069,7 +13135,19 @@
           "connected": "{name} 연결됨",
           "notConnected": "{name}이(가) 연결되지 않았습니다",
           "adminWaiting": "관리자가 {name}을(를) 고치기를 기다리는 중",
-          "adminConnected": "{name}이(가) 이제 작동합니다"
+          "adminConnected": "{name}이(가) 이제 작동합니다",
+          "dismissed": "{name}을(를) 연결하지 않음"
+        },
+        "offer": {
+          "title": "{requester}에서 {name} 연결을 제안합니다",
+          "description": "이 채팅에서 사용하려면 {name}을(를) 연결하세요. 결정하는 동안에도 응답은 계속됩니다.",
+          "reconnectDescription": "이 채팅에서 사용하려면 {name}을(를) 다시 연결하세요. 결정하는 동안 응답은 계속됩니다.",
+          "adminDescription": "{name}을(를) 사용할 수 있게 해 달라고 관리자에게 요청하세요.",
+          "manageDescription": "{name}을(를) 관리하고 있습니다. 설정에서 사용할 수 있게 하세요.",
+          "manage": {
+            "label": "관리"
+          },
+          "scopesDescription": "{name}을(를) 다시 연결하면 다음도 사용할 수 있습니다: {scopes}. 결정하는 동안에도 응답은 계속됩니다."
         }
       },
       "toolQuestion": {
@@ -15705,6 +15783,26 @@
       "dynamicConversations": {
         "title": "동적 대화",
         "description": "긴 대화를 스크롤할 때 메시지를 불러오고 해제합니다. 성능이 향상되지만, 스크린 리더는 해제된 메시지에 접근할 수 없습니다. 모든 메시지를 불러온 상태로 유지하려면 이 기능을 끄세요."
+      },
+      "colors": {
+        "accent": {
+          "description": "버튼과 로고를 채우고 링크와 선택한 항목에 색을 입힙니다. 읽기 쉽도록 Onyx가 필요에 따라 더 밝게 또는 어둡게 조정합니다.",
+          "title": "강조 색상"
+        },
+        "base": {
+          "description": "페이지 배경입니다. 모든 표면, 테두리, 텍스트 색조가 이 색상에서 만들어집니다. 라이트 모드는 밝은 기본 색상을, 다크 모드는 어두운 기본 색상을 선택한 그대로 표시합니다. 다른 모드에서는 색조를 유지합니다.",
+          "title": "기본 색상"
+        },
+        "contrast": {
+          "description": "텍스트와 배경의 차이입니다. 가장 낮은 설정에서도 텍스트는 읽기 쉽게 유지됩니다.",
+          "title": "대비"
+        },
+        "description": "나만의 색상입니다. 비어 있는 필드는 워크스페이스 색상을 따릅니다.",
+        "picker": {
+          "tooltip": "색상 선택"
+        },
+        "reset": "재설정",
+        "title": "색상"
       }
     },
     "chats": {
@@ -16277,6 +16375,9 @@
           "text": "메시지를 보내 보세요! 채팅 기록이 여기에 표시됩니다."
         },
         "title": "최근 항목"
+      },
+      "reorderProjectsError": {
+        "message": "프로젝트 순서를 변경하지 못했습니다. 다시 시도해 주세요."
       },
       "searchChats": {
         "label": "채팅 검색"
@@ -17084,6 +17185,10 @@
         "connect": {
           "label": "연결",
           "ariaLabel": "{name} 연결"
+        },
+        "reconnect": {
+          "label": "다시 연결",
+          "ariaLabel": "{name} 다시 연결"
         },
         "disconnect": {
           "label": "연결 해제",

@@ -8,6 +8,7 @@ import {
   Divider,
   Button,
   Presence,
+  ShadowDiv,
   Spacer,
   Text,
   TextButton,
@@ -86,6 +87,8 @@ interface SettingsPageState {
   /** The header's title as text, for the error title. */
   pageTitle: string;
   setPageTitle: (title: string) => void;
+  /** The pinned header reports its height here, in px; 0 when none is pinned. */
+  setPinnedHeaderHeight: (height: number) => void;
 }
 
 const SettingsPageContext = createContext<SettingsPageState>({
@@ -96,6 +99,7 @@ const SettingsPageContext = createContext<SettingsPageState>({
   fill: false,
   pageTitle: "",
   setPageTitle: () => {},
+  setPinnedHeaderHeight: () => {},
 });
 
 interface SettingsRootProps extends WithoutStyles<
@@ -131,9 +135,10 @@ interface SettingsRootProps extends WithoutStyles<
 }
 
 /**
- * Wrapper for settings pages. Creates a centered, scrollable container.
- * The `id="page-wrapper-scroll-container"` is referenced by `Header` for
- * scroll-shadow detection — do not remove it.
+ * Wrapper for settings pages. Creates a centered, scrollable container with
+ * `ShadowDiv`'s scroll shadows; the top one falls under a pinned header.
+ * `Header` and sticky content in the body find the scroll area by
+ * `id="page-wrapper-scroll-container"` — do not remove it.
  */
 function SettingsRoot({
   width = "md",
@@ -147,6 +152,8 @@ function SettingsRoot({
   // The header reports its title here, so the body's error state can name
   // the page.
   const [pageTitle, setPageTitle] = useState("");
+  const [pinnedHeaderHeight, setPinnedHeaderHeight] = useState(0);
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
     <SettingsPageContext.Provider
       value={{
@@ -157,12 +164,18 @@ function SettingsRoot({
         fill,
         pageTitle,
         setPageTitle,
+        setPinnedHeaderHeight,
       }}
     >
       {/* Both gutters stay reserved, so the centered page does not shift when content grows a scrollbar. */}
-      <div
+      <ShadowDiv
         id="page-wrapper-scroll-container"
-        className="w-full h-full flex flex-col items-center overflow-y-auto [scrollbar-gutter:stable_both-edges]"
+        containerClassName="w-full h-full"
+        className="w-full h-full flex flex-col items-center [scrollbar-gutter:stable_both-edges]"
+        topInset={`${pinnedHeaderHeight}px`}
+        // The column below keeps the window's height; the page inside it is
+        // what grows.
+        contentRef={contentRef}
       >
         <div
           className={cn(
@@ -173,6 +186,7 @@ function SettingsRoot({
         >
           <div
             {...props}
+            ref={contentRef}
             // The header row takes its height and the body row the rest, which a
             // grid row can resolve and grow past the window. The one column is as
             // wide as the page, so a line that cuts its text cannot widen it.
@@ -183,7 +197,7 @@ function SettingsRoot({
             }
           />
         </div>
-      </div>
+      </ShadowDiv>
     </SettingsPageContext.Provider>
   );
 }
@@ -259,9 +273,9 @@ export type SettingsHeaderProps = (
 };
 
 /**
- * Sticky header for settings pages. Shows a scroll shadow when the page
- * has scrolled. Headers with a Cancel or any `actions` are sticky; others
- * are not.
+ * Sticky header for settings pages. Headers with a Cancel or any `actions`
+ * are sticky; others are not. A sticky header reports its height to `Root`,
+ * whose scroll shadow then falls under it.
  */
 function SettingsHeader({
   icon: Icon,
@@ -285,8 +299,8 @@ function SettingsHeader({
 }: SettingsHeaderProps) {
   const navigation = useNavigation();
   const strings = useOpalStrings();
-  const [showShadow, setShowShadow] = useState(false);
-  const { narrowGutters, setPageTitle } = useContext(SettingsPageContext);
+  const { narrowGutters, setPageTitle, setPinnedHeaderHeight } =
+    useContext(SettingsPageContext);
   const titleText = toPlainString(title);
   // Before paint, so an error state on mount already has the page name.
   useLayoutEffect(() => {
@@ -312,24 +326,6 @@ function SettingsHeader({
   const hasActions = !!onCancel || (!!actions && actions.length > 0);
   const isSticky = hasActions;
 
-  useEffect(() => {
-    if (!isSticky) return;
-
-    const scrollContainer = document.getElementById(
-      "page-wrapper-scroll-container"
-    );
-    if (!scrollContainer) return;
-
-    const handleScroll = () => {
-      setShowShadow(scrollContainer.scrollTop > 0);
-    };
-
-    scrollContainer.addEventListener("scroll", handleScroll);
-    handleScroll();
-
-    return () => scrollContainer.removeEventListener("scroll", handleScroll);
-  }, [isSticky]);
-
   // Sticky content in the body (e.g. a side panel) reads these to pin under the header and fit the visible height.
   useEffect(() => {
     const header = headerRef.current;
@@ -347,6 +343,7 @@ function SettingsHeader({
         "--settings-scroll-height",
         `${scrollContainer.clientHeight}px`
       );
+      setPinnedHeaderHeight(isSticky ? header.offsetHeight : 0);
     };
 
     publish();
@@ -358,8 +355,9 @@ function SettingsHeader({
       resizeObserver.disconnect();
       scrollContainer.style.removeProperty("--settings-header-height");
       scrollContainer.style.removeProperty("--settings-scroll-height");
+      setPinnedHeaderHeight(0);
     };
-  }, [isSticky]);
+  }, [isSticky, setPinnedHeaderHeight]);
 
   return (
     <div
@@ -486,20 +484,6 @@ function SettingsHeader({
         </>
       ) : (
         <Spacer rem={0.5} />
-      )}
-
-      {/* No fade: an opacity transition here makes Chrome paint stale page content in this band. */}
-      {isSticky && (
-        <div
-          className={cn(
-            "absolute start-0 end-0 h-2 pointer-events-none rounded-b-08 opacity-0",
-            showShadow && "opacity-100"
-          )}
-          style={{
-            background:
-              "linear-gradient(to bottom, var(--mask-02), transparent)",
-          }}
-        />
       )}
     </div>
   );

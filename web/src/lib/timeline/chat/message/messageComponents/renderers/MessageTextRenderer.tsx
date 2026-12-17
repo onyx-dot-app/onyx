@@ -32,7 +32,7 @@ import { MarkdownTable } from "@/lib/answerText/scrollableMarkdown";
 import { InMessageImage } from "@/app/app/components/files/images/InMessageImage";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
 import { useInResponse } from "@/lib/timeline/components/Response";
-import { ResponseCursorAnchor } from "@/lib/timeline/components/ResponseCursor";
+import { ResponseCursor } from "@/lib/timeline/components/ResponseCursor";
 import { AnswerMarkdown } from "@/lib/answerText/components";
 import { prefersReducedMotion } from "@opal/utils";
 import { useSmoothStreaming } from "@/hooks/useSmoothStreaming";
@@ -254,8 +254,8 @@ export const MessageTextRenderer: MessageRenderer<
   // One-way signal: stream done AND typewriter caught up. Do NOT derive
   // this from "typewriter currently behind" — it oscillates mid-stream
   // between packet bursts and would thrash the plugin pipeline.
-  const streamFullyDisplayed =
-    isStreamFinished && displayedContent.length >= content.length;
+  const hasBufferedText = displayedContent.length < content.length;
+  const streamFullyDisplayed = isStreamFinished && !hasBufferedText;
 
   // Capture `animate` at mount. `animate = !stopPacketSeen`, which only
   // ever goes true→false during a renderer's lifetime, so its mount-time
@@ -366,14 +366,17 @@ export const MessageTextRenderer: MessageRenderer<
   const shouldShowCursor =
     displayedContent.length > 0 &&
     ((isStreamingAnimationEnabled && !streamFullyDisplayed) ||
-      (!isStreamingAnimationEnabled &&
-        (!stopPacketSeen || displayedContent.length < content.length)) ||
+      (!isStreamingAnimationEnabled && (!stopPacketSeen || hasBufferedText)) ||
       (shouldUseAutoPlaybackSync && content.length < fullContent.length));
 
-  // In a response, an empty answer marks the response's one cursor. Text
-  // keeps its marker while the turn works, so the cursor stays at the end of
-  // the text and not where the text ended when it was last placed.
+  // Keep the waiting slot until text gives the cursor a real baseline.
+  // A packet can contain only whitespace or an incomplete citation.
   const inResponse = useInResponse();
+  const hasText = inResponse
+    ? /\S/.test(processedContent)
+    : displayedContent.length > 0;
+  const waitingForText =
+    hasBufferedText || (!stopPacketSeen && !isStreamFinished);
   const showCursor = shouldShowCursor || (inResponse && !stopPacketSeen);
 
   return children([
@@ -387,7 +390,7 @@ export const MessageTextRenderer: MessageRenderer<
               {t("text.thinkingPlaceholder.text")}
             </Text>
           </div>
-        ) : displayedContent.length > 0 ? (
+        ) : hasText ? (
           <div
             data-chat-find-text={
               messageNodeId === undefined
@@ -403,7 +406,9 @@ export const MessageTextRenderer: MessageRenderer<
             />
           </div>
         ) : inResponse ? (
-          <ResponseCursorAnchor addMargin />
+          waitingForText ? (
+            <ResponseCursor />
+          ) : null
         ) : (
           <BlinkingBar addMargin />
         ),

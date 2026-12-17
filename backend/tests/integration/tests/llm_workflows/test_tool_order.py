@@ -56,24 +56,31 @@ class _FamilyTools(BaseModel):
     built_ins: list[str]
     # An Onyx chat session gets the visuals tools, direct in code mode too.
     visuals: list[str]
+    # The memory functions; in code mode they are functions of programs, and
+    # a deferred one is not listed.
+    memory: list[str]
+    deferred_memory: list[str]
     # The user has a skill, so the skill tools are offered.
     skills: list[str]
     # The user's own turn can create and change skills.
     skill_authoring: list[str]
     agents: list[str]
     question: str
+    # Code mode defers these, so the run tool lists none of them.
     scheduled_tasks: list[str]
+    past_chats: list[str]
+    # The connector directory functions: listed ones and deferred ones.
+    connectors: list[str]
+    deferred_connectors: list[str]
 
-
-# Memory tools stay direct calls in code mode, so each change shows as its
-# own step.
-_MEMORY_TOOLS = ["memory", "search_chats"]
 
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
         built_ins=["internal_search", "open_url", "postgres_query"],
         visuals=["read_widget_guide", "show_widget"],
+        memory=["bio"],
+        deferred_memory=[],
         skills=["skills_list", "skills_read"],
         skill_authoring=["skill_files", "skill_apply_patch"],
         agents=[
@@ -90,16 +97,40 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
             "automations_run_now",
             "automations_update",
         ],
+        past_chats=["personal_context_search"],
+        connectors=[],
+        deferred_connectors=[
+            "search_plugins",
+            "suggest_plugins",
+            "request_connector_auth",
+        ],
     ),
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
         built_ins=["internal_search", "web_fetch", "postgres_query"],
         visuals=["read_me", "show_widget"],
+        memory=[
+            "memory_list",
+            "memory_read",
+            "memory_write",
+            "memory_str_replace",
+            "memory_append",
+        ],
+        deferred_memory=["memory_delete"],
         skills=["skills_list", "skill"],
         skill_authoring=["skill_files", "skill_edit", "skill_write"],
-        agents=["agent", "list_agents", "interrupt_agent", "send_message"],
+        agents=[
+            "agent",
+            "list_agents",
+            "interrupt_agent",
+            "send_message",
+            "wait_agents",
+        ],
         question="ask_user_question",
         scheduled_tasks=["CronCreate", "CronDelete", "CronList"],
+        past_chats=["conversation_search", "read_conversation", "recent_chats"],
+        connectors=["SearchMcpRegistry", "SuggestConnectors"],
+        deferred_connectors=[],
     ),
 }
 
@@ -197,36 +228,45 @@ def test_the_model_reads_the_tools_in_rank_order(
             assert offered[:-1] == [
                 *family.built_ins,
                 *family.visuals,
-                *_MEMORY_TOOLS,
+                *family.memory,
+                *family.deferred_memory,
+                *family.past_chats,
                 *family.skills,
                 *family.skill_authoring,
                 *family.agents,
                 family.question,
                 *family.scheduled_tasks,
+                *family.connectors,
+                *family.deferred_connectors,
             ]
             assert offered[-1].startswith(custom_name)
             return
         assert offered == [
             *family.code_mode,
             *family.visuals,
-            *_MEMORY_TOOLS,
             *family.agents,
             family.question,
-            *family.scheduled_tasks,
         ]
         description = definitions[0]["description"]
         listed = [
             description.index(f"async def {function}(")
             for function in [
                 *family.built_ins,
+                *family.memory,
                 *family.skills,
                 *family.skill_authoring,
+                *family.connectors,
             ]
         ]
         assert listed == sorted(listed)
         # The OpenAPI function is deferred: the program search finds it, and
         # the description only notes that more functions exist.
-        assert "More functions are available than the ones in the Functions list" in (
-            description
-        )
+        assert "More functions are available through the search" in description
         assert custom_name not in description
+        for function in [
+            *family.deferred_memory,
+            *family.past_chats,
+            *family.deferred_connectors,
+            *family.scheduled_tasks,
+        ]:
+            assert f"def {function}(" not in description

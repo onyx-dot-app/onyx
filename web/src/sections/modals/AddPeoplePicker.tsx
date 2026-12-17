@@ -1,5 +1,6 @@
 "use client";
 
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { ChangeEvent, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -10,7 +11,7 @@ import {
   Text,
 } from "@opal/components";
 import { SvgUser, SvgUsers, SvgX } from "@opal/icons";
-import type { MinimalUserSnapshot } from "@/lib/types";
+
 import type { MinimalUserGroupSnapshot } from "@/hooks/useShareableGroups";
 import { SharePermissionMenu } from "@/lib/permissions/components";
 import {

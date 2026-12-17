@@ -15,9 +15,11 @@ from onyx.agents.compaction import messages_after_compaction
 from onyx.agents.models import AgentCompletion, InputSource, RunStatus
 from onyx.chat.agent import ChatFeature
 from onyx.chat.citation_utils import remap_received_citations
+from onyx.chat.context_snapshot import StepContext
 from onyx.chat.files import build_file_context, extract_context_files
 from onyx.chat.models import (
     ChatMessageMetadata,
+    ContextSnapshot,
     PersonaPromptConfig,
     PromptMetadata,
     accepted_input_messages,
@@ -26,6 +28,7 @@ from onyx.chat.prompt_utils import (
     build_chat_prompt,
     callable_tools,
     combine_chat_instructions,
+    memory_read_name,
     prepare_prompt,
 )
 from onyx.chat.run_store import agent_result_message
@@ -105,7 +108,10 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -452,7 +458,9 @@ def sample_tools(
             )
         )
     if MemoryTool in selected:
-        tools.append(MemoryTool(5, UUID(int=1), session_id, "ask", family))
+        tools.extend(
+            tool(5, UUID(int=1), session_id, True, llm) for tool in MEMORY_TOOLS[family]
+        )
     if ImageGenerationTool in selected:
         with patch(
             "onyx.tools.tool_implementations.images.image_generation_tool.get_image_generation_provider"
@@ -475,10 +483,10 @@ def sample_tools(
         if skills_available:
             tools.append(LoadSkillTool(turn))
     if skills_available:
-        tools.extend(
-            kind(Mock(), SKILL_READ_SHAPES[family], with_sandbox=sandbox)
-            for kind in (SkillsListTool, SkillsReadTool)
-        )
+        tools += [
+            SkillsListTool(Mock(), SKILL_READ_SHAPES[family], with_sandbox=sandbox),
+            SkillsReadTool(Mock(), SKILL_READ_SHAPES[family], with_sandbox=sandbox),
+        ]
     return tools
 
 
@@ -526,9 +534,7 @@ def program_exchange(
     stubs = build_tool_stubs(code_tool.shape, code_tool.inner_tools)
     exchange: list[Message] = []
     observations: list[ToolResultMessage] = []
-    if stubs.tool_index is not None and any(
-        isinstance(r.details, CustomToolCallSummary) for r in results
-    ):
+    if any(isinstance(r.details, CustomToolCallSummary) for r in results):
         query = "release rollout stage owner"
         limit = code_tool.shape.search_limit_argument
         search = f"print(await {code_tool.shape.search_name}({query!r}, {limit}=1))"
@@ -791,7 +797,6 @@ def preview(
     skill_store = "onyx.tools.tool_implementations.skills.skill_tools"
     with (
         patch(f"{skill_store}.get_session_with_current_tenant"),
-        patch(f"{skill_store}.list_chat_skills", return_value=skills),
         patch(f"{skill_store}.unavailable_need_names", return_value=[]),
     ):
         chat = ChatFeature(
@@ -804,6 +809,7 @@ def preview(
             user_memory_context=memory,
             llm=llm,
             code_mode=pick("Code mode") == "On",
+            chat_skills=skills,
             is_subagent=role in ("Delegated", "Delegated at depth limit"),
             create_subagent=Mock() if role != "Root" else None,
             can_spawn=role != "Delegated at depth limit",
@@ -884,6 +890,7 @@ def preview(
             base_prompt="" if agent == "Empty base" else DEFAULT_SYSTEM_PROMPT,
             files=files,
             memory=memory,
+            memory_reader=memory_read_name(tools, chat.called_name),
             inject_memories=personalization
             in ("Profile and memories", "Profile and memories · French"),
             reminders_enabled=pick("Reminders") == "Enabled",
@@ -914,6 +921,13 @@ def preview(
     request_context = ADDITIONAL_CONTEXT_PROMPT.format(
         additional_context="The release window closes at 16:00 UTC."
     )
+    # A first turn: the prompt prefix holds the current context.
+    snapshot = ContextSnapshot(
+        namespaces=()
+        if code_tool is None
+        else code_tool.functions.stubs.deferred_namespaces,
+        skills=chat.skills_catalog,
+    )
     with patch("onyx.chat.prompt_formatting.ENABLE_AZURE_IMAGE_CAP", azure):
         messages = prepare_prompt(
             (history if stage >= 2 else []) + (exchange if stage >= 3 else []),
@@ -921,7 +935,16 @@ def preview(
             custom_agent_prompt=prompt.custom_prompt,
             search_passage_cache=chat.search_passage_cache,
             user_info_prompt=prompt.user_info_prompt if stage >= 1 else None,
-            skills_catalog_message=chat.skills_catalog_message if stage >= 1 else None,
+            context=StepContext(
+                change=None,
+                snapshot=snapshot,
+                base=snapshot,
+                base_message_id=None,
+                told={},
+                shape=None if code_tool is None else code_tool.shape,
+            )
+            if stage >= 1
+            else None,
             agent_instructions=chat.agent_instructions if stage >= 1 else None,
             context_files=fixed_files if stage >= 1 else None,
             context_file_citations={

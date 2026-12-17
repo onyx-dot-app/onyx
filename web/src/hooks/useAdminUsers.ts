@@ -1,12 +1,13 @@
 "use client";
 
+import type { InvitedUserSnapshot } from "@onyx-ai/shared/api";
 import { useCallback } from "react";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { UserStatus } from "@/lib/types";
-import type { InvitedUserSnapshot } from "@/lib/types";
+
 import type { FullUserSnapshot, UserRow } from "@/views/admin/UsersPage/types";
 
 function toUserRow(snapshot: FullUserSnapshot): UserRow {

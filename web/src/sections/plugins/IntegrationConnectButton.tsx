@@ -7,7 +7,7 @@ import { SvgPlus, SvgSettings } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { ContainerSizeVariants } from "@opal/types";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
-import { canConnect } from "@/lib/integrations/connect";
+import { canConnect, signsInAgain } from "@/lib/integrations/connect";
 import {
   useIntegrationConnect,
   type IntegrationConnectOptions,
@@ -47,6 +47,9 @@ type IntegrationConnectButtonProps = ConnectTarget &
     /** Connect as an icon with the label in a tooltip, as the install
      * action of the Skills and Plugins cards. */
     iconOnly?: boolean;
+    /** Label Connect as Reconnect. Default: the member state says that the
+     * user signs in again (`signsInAgain`). */
+    reconnect?: boolean;
   };
 
 /** The member control of an integration or a catalog entry on a card, row
@@ -59,6 +62,7 @@ export default function IntegrationConnectButton({
   size = "md",
   prominence = "secondary",
   iconOnly = false,
+  reconnect,
   ...props
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
@@ -112,6 +116,8 @@ export default function IntegrationConnectButton({
     return hideReason ? null : <MemberReasonText access={access} />;
   }
   if (access.state === "connected") return null;
+  const connectCopy =
+    (reconnect ?? signsInAgain(access)) ? "reconnect" : "connect";
   return (
     <>
       <span ref={focusRef} className="contents">
@@ -120,14 +126,16 @@ export default function IntegrationConnectButton({
           prominence={iconOnly ? "tertiary" : prominence}
           icon={busy ? IconLoader : SvgPlus}
           disabled={busy}
-          aria-label={t("connect.ariaLabel", { name })}
-          tooltip={iconOnly ? t("connect.ariaLabel", { name }) : undefined}
+          aria-label={t(`${connectCopy}.ariaLabel`, { name })}
+          tooltip={
+            iconOnly ? t(`${connectCopy}.ariaLabel`, { name }) : undefined
+          }
           onClick={(event) => {
             event.stopPropagation();
             connect();
           }}
         >
-          {iconOnly ? undefined : t("connect.label")}
+          {iconOnly ? undefined : t(`${connectCopy}.label`)}
         </Button>
       </span>
       {credentials && <IntegrationCredentialsModal {...credentials} />}

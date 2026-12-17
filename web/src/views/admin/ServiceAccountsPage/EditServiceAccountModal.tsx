@@ -16,7 +16,7 @@ import {
   addUserToGroup,
   removeUserFromGroup,
 } from "@/views/admin/UsersPage/svc";
-import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
+import type { APIKey } from "@/views/admin/ServiceAccountsPage/types";
 import { cn } from "@opal/utils";
 
 const setsAreEqual = (a: Set<number>, b: Set<number>): boolean =>

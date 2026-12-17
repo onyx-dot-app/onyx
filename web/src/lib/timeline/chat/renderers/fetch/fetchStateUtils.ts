@@ -1,8 +1,5 @@
-import {
-  Packet,
-  PacketType,
-  FetchToolUrls,
-} from "@/app/app/services/streamingModels";
+import type { OpenUrlUrls } from "@onyx-ai/shared/api";
+import { Packet, PacketType } from "@/app/app/services/streamingModels";
 import { OnyxDocument } from "@/lib/search/types";
 
 export const INITIAL_URLS_TO_SHOW = 3;
@@ -32,7 +29,7 @@ export const constructCurrentFetchState = (packets: Packet[]): FetchState => {
   );
   const urlsPacket = packets.find(
     (packet) => packet.obj.type === PacketType.FETCH_TOOL_URLS
-  )?.obj as FetchToolUrls | undefined;
+  )?.obj as OpenUrlUrls | undefined;
   const documentsById = new Map<string, OnyxDocument>();
   const openedUrls = new Set<string>();
   for (const { obj } of packets) {

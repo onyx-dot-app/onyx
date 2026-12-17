@@ -139,8 +139,7 @@
           "former_urls": ["https://tasksmcp.googleapis.com/mcp/v1self"],
           "scopes": [
             "https://www.googleapis.com/auth/tasks"
-          ],
-          "onyx_client": true
+          ]
         }
       ],
       "authorization_server": "https://accounts.google.com"

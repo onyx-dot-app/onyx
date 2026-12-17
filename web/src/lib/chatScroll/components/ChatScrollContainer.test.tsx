@@ -25,7 +25,7 @@ function ContainedStep() {
 }
 
 const VIEWPORT_HEIGHT = 400;
-/** Longer than the window in which a move counts as the user's. */
+/** Advance past the fallback for browsers without scrollend. */
 const AFTER_INPUT_MS = 1000;
 
 const originalScrollTo = Object.getOwnPropertyDescriptor(
@@ -62,6 +62,7 @@ afterEach(() => {
 function renderChat({
   autoScroll = true,
   paused = false,
+  onVisibility = jest.fn(),
   children = null as ReactNode,
 } = {}) {
   const ref = createRef<ChatScrollContainerHandle>();
@@ -71,6 +72,7 @@ function renderChat({
       sessionId="session"
       anchorSelector="#anchor"
       autoScroll={enabled}
+      onScrollButtonVisibilityChange={onVisibility}
       pauseFollowing={pause}
     >
       <div id="anchor" />
@@ -102,10 +104,14 @@ function renderChat({
       act(() => frames.splice(0).forEach((callback) => callback(now)));
     }
   };
-  /** Content below grows: the observers react on the next frame. */
-  const grow = async (by: number) => {
+  /** A growth above the viewport can move the browser's anchor in the same frame. */
+  const grow = async (by: number, anchorShift = 0) => {
     await act(async () => {
       contentHeight += by;
+      if (anchorShift) {
+        container.scrollTop += anchorShift;
+        fireEvent.scroll(container);
+      }
       container.firstElementChild?.appendChild(document.createElement("div"));
       // Let the MutationObserver deliver its records before the frame.
       await Promise.resolve();
@@ -144,6 +150,25 @@ test("mounting with no messages starts no scroll", () => {
   const view = render(<ChatScrollContainer>{null}</ChatScrollContainer>);
   expect(HTMLElement.prototype.scrollTo).not.toHaveBeenCalled();
   view.unmount();
+});
+
+test("a shared chat becomes ready only after opening placement", () => {
+  const chat = (ready: boolean) => (
+    <ChatScrollContainer anchorSelector={ready ? "#message-1" : undefined}>
+      {ready ? <div id="message-1" /> : null}
+    </ChatScrollContainer>
+  );
+  const { rerender } = render(chat(false));
+  const view = screen.getByTestId("chat-scroll-container");
+  const content = view.firstElementChild;
+  expect(content).not.toHaveAttribute("data-scroll-ready");
+  Object.defineProperties(view, {
+    scrollHeight: { value: 1000 },
+    clientHeight: { value: 400 },
+  });
+  rerender(chat(true));
+  expect(view.scrollTo).toHaveBeenCalledWith({ top: 600, behavior: "instant" });
+  expect(content).toHaveAttribute("data-scroll-ready", "true");
 });
 
 test("a view at the end follows new content", async () => {
@@ -217,14 +242,34 @@ test("a move with no input puts a following view back at the end", () => {
   expect(container.scrollTop).toBe(600);
 });
 
-test("a user scroll during a glide ends it, and later content does not move the view", async () => {
-  const { ref, container, grow, userScroll, settleInput } = renderChat();
-  act(() => ref.current?.scrollToBottom("smooth"));
-  userScroll(100);
-  settleInput();
-  await grow(48);
-  expect(container.scrollTop).toBe(100);
-});
+test.each(["wheel", "focus"])(
+  "%s interrupts a jump before its next frame",
+  async (source) => {
+    jest
+      .spyOn(window, "matchMedia")
+      .mockReturnValue({ matches: false } as MediaQueryList);
+    const {
+      ref,
+      container,
+      grow,
+      userScroll,
+      layoutMove,
+      flushEase,
+      settleInput,
+    } = renderChat();
+    userScroll(200);
+    act(() => ref.current?.scrollToBottom("smooth"));
+    expect(frames.length).toBeGreaterThan(0);
+    expect(container.scrollTop).toBe(200);
+    if (source === "wheel") fireEvent.wheel(container, { deltaY: -100 });
+    else fireEvent.focusIn(container);
+    layoutMove(100);
+    flushEase();
+    settleInput();
+    await grow(48);
+    expect(container.scrollTop).toBe(100);
+  }
+);
 
 test("opening a row in an idle view at the end does not jump to the end after the click", async () => {
   const { container, grow, settleInput } = renderChat({
@@ -385,3 +430,302 @@ test("two fitting reveals in quick succession keep the view following", async ()
   await grow(48);
   expect(container.scrollTop).toBe(648);
 });
+
+test.each([1, 12, 32])(
+  "a %ipx wheel step survives mutations and growth",
+  async (step) => {
+    const { container, userScroll, grow, settleInput } = renderChat();
+    userScroll(600 - step);
+    await grow(0);
+    settleInput();
+    expect(container.scrollTop).toBe(600 - step);
+    await grow(48);
+    expect(container.scrollTop).toBe(600 - step);
+  }
+);
+
+test("a clamp during input does not resume following", async () => {
+  const { container, userScroll, grow, layoutMove, settleInput } = renderChat();
+  userScroll(500);
+  await grow(-150);
+  layoutMove(450);
+  settleInput();
+  await grow(150);
+  expect(container.scrollTop).toBe(450);
+});
+
+test("input defers growth even when a layout event arrives first", async () => {
+  const { container, grow, layoutMove, settleInput } = renderChat();
+  fireEvent.wheel(container);
+  await grow(24);
+  layoutMove(600);
+  expect(container.scrollTop).toBe(600);
+  settleInput();
+  expect(container.scrollTop).toBe(624);
+});
+
+test("growth smaller than the button threshold with auto-scroll off stays put", async () => {
+  const { container, grow, setFollowing } = renderChat({ autoScroll: false });
+  await grow(8);
+  setFollowing(true);
+  expect(container.scrollTop).toBe(600);
+});
+
+test("a mutation without layout change never writes the scroll position", async () => {
+  const { container, grow } = renderChat();
+  const scroll = jest.spyOn(container, "scrollTo").mockClear();
+  await grow(0);
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+test("a pending wheel move takes priority even before its scroll event arrives", async () => {
+  const { container, grow, settleInput } = renderChat();
+  fireEvent.wheel(container, { deltaY: -12 });
+  container.scrollTop = 588;
+  await grow(30);
+  settleInput();
+  expect(container.scrollTop).toBe(588);
+});
+
+test("fractional trackpad steps can leave the end", async () => {
+  const { container, grow, userScroll, settleInput } = renderChat();
+  userScroll(599.5);
+  userScroll(599);
+  userScroll(598.5);
+  settleInput();
+  await grow(10);
+  expect(container.scrollTop).toBe(598.5);
+});
+
+test("a held scrollbar defers all corrections until release", async () => {
+  const { container, grow, settleInput } = renderChat();
+  const scroll = jest.spyOn(container, "scrollTo").mockClear();
+  fireEvent.pointerDown(container);
+  await grow(32);
+  settleInput();
+  fireEvent.scroll(container);
+  expect(scroll).not.toHaveBeenCalled();
+  fireEvent.pointerUp(window);
+  settleInput();
+  expect(container.scrollTop).toBe(632);
+});
+
+test("scrollend catches up after momentum returns to the end", async () => {
+  const { container, userScroll, layoutMove, grow } = renderChat();
+  userScroll(420);
+  for (const top of [455, 511, 569, 590, 599, 600]) {
+    act(() => jest.advanceTimersByTime(120));
+    layoutMove(top);
+  }
+  await grow(30);
+  expect(container.scrollTop).toBe(600);
+  fireEvent(container, new Event("scrollend"));
+  expect(container.scrollTop).toBe(630);
+});
+
+test("native anchoring during input preserves following through a pause", async () => {
+  const { container, setFollowing, grow, settleInput } = renderChat({
+    paused: true,
+  });
+  await grow(30);
+  fireEvent.pointerDown(container);
+  await grow(60, 60);
+  expect(container.scrollTop).toBe(660);
+  fireEvent.pointerUp(window);
+  settleInput();
+  setFollowing(true);
+  expect(container.scrollTop).toBe(690);
+});
+
+test.each(["keyboard", "touch", "focus"])(
+  "%s scrolling during a pause prevents catch-up",
+  async (source) => {
+    const { container, layoutMove, setFollowing, grow, settleInput } =
+      renderChat({ paused: true });
+    if (source === "keyboard") fireEvent.keyDown(container, { key: "ArrowUp" });
+    if (source === "touch") fireEvent.touchMove(container);
+    if (source === "focus") fireEvent.focusIn(container);
+    layoutMove(592);
+    await grow(12);
+    settleInput();
+    setFollowing(true);
+    expect(container.scrollTop).toBe(592);
+  }
+);
+
+test("a send stops at the user message of a tall turn", async () => {
+  const { container, ref, userScroll, flushEase, grow } = renderChat();
+  userScroll(0);
+  const anchor = container.querySelector("#anchor");
+  if (!anchor) throw new Error("Missing user message");
+  jest
+    .spyOn(anchor, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 350, 500, 80));
+  act(() => ref.current?.scrollToNewTurn());
+  flushEase();
+  await grow(200);
+  expect(container.scrollTop).toBe(334);
+});
+
+test.each([
+  { autoScroll: true, paused: false },
+  { autoScroll: false, paused: false },
+  { autoScroll: false, paused: true },
+])(
+  "a jump catches up once with auto-scroll $autoScroll and pause $paused",
+  async ({ autoScroll, paused }) => {
+    const { container, ref, userScroll, flushEase, grow } = renderChat({
+      autoScroll,
+      paused,
+    });
+    userScroll(100);
+    act(() => ref.current?.scrollToBottom());
+    await grow(80);
+    flushEase();
+    await act(async () => {});
+    expect(container.scrollTop).toBe(680);
+    await grow(40);
+    expect(container.scrollTop).toBe(autoScroll ? 720 : 680);
+  }
+);
+
+test("the jump button and following have independent thresholds", async () => {
+  const onVisibility = jest.fn();
+  const { container, userScroll, grow, settleInput } = renderChat({
+    onVisibility,
+  });
+  const content = container.firstElementChild;
+  if (!content) throw new Error("Missing content");
+  jest
+    .spyOn(container, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(0, 0, 500, VIEWPORT_HEIGHT));
+  jest
+    .spyOn(content, "getBoundingClientRect")
+    .mockImplementation(
+      () => new DOMRect(0, -container.scrollTop, 500, container.scrollHeight)
+    );
+  userScroll(588);
+  settleInput();
+  await grow(12);
+  expect(onVisibility).toHaveBeenLastCalledWith(false);
+  expect(container.scrollTop).toBe(588);
+  await grow(20);
+  expect(onVisibility).toHaveBeenLastCalledWith(true);
+});
+
+test("returning to the end after a collapse and expansion resumes following", async () => {
+  const { container, userScroll, layoutMove, grow, settleInput } = renderChat();
+  userScroll(500);
+  settleInput();
+  await grow(-150);
+  layoutMove(450);
+  await grow(150);
+  userScroll(600);
+  settleInput();
+  await grow(30);
+  expect(container.scrollTop).toBe(630);
+});
+
+test.each([100, 490])(
+  "a stationary press at x=%i cannot resume following on reflow",
+  async (clientX) => {
+    const { container, grow, userScroll, settleInput } = renderChat();
+    userScroll(588);
+    settleInput();
+    Object.defineProperty(container, "clientWidth", { value: 480 });
+    fireEvent(
+      container,
+      new MouseEvent("pointerdown", { clientX, clientY: 350, bubbles: true })
+    );
+    // Content above grows by 100px and content below shrinks by 50px.
+    // Chromium exposes the new maximum before it dispatches scroll.
+    container.scrollTop = 650;
+    await grow(50);
+    fireEvent(window, new MouseEvent("pointerup", { clientX, clientY: 350 }));
+    fireEvent.scroll(container);
+    settleInput();
+    await grow(100);
+    expect(container.scrollTop).toBe(650);
+  }
+);
+
+test.each([
+  { clientLeft: 0, clientX: 490 },
+  { clientLeft: 20, clientX: 10 },
+])(
+  "a drag in the scrollbar at x=$clientX resumes following during growth",
+  async ({ clientLeft, clientX }) => {
+    const { container, userScroll, grow, settleInput } = renderChat();
+    Object.defineProperties(container, {
+      clientLeft: { value: clientLeft },
+      clientWidth: { value: 480 },
+    });
+    userScroll(400);
+    settleInput();
+    fireEvent(
+      container,
+      new MouseEvent("pointerdown", { clientX, bubbles: true })
+    );
+    await grow(100, 300);
+    expect(container.scrollTop).toBe(700);
+    fireEvent(window, new MouseEvent("pointerup", { clientX, clientY: 150 }));
+    settleInput();
+    await grow(40);
+    expect(container.scrollTop).toBe(740);
+  }
+);
+
+test.each(["before scroll", "after scroll", "after release"])(
+  "a track click releases following when content grows %s",
+  async (when) => {
+    const { container, grow, settleInput } = renderChat();
+    Object.defineProperty(container, "clientWidth", { value: 480 });
+    const point = { clientX: 490, clientY: 30, bubbles: true };
+    fireEvent(container, new MouseEvent("pointerdown", point));
+    container.scrollTop = 200;
+    if (when === "before scroll") await grow(50);
+    fireEvent.scroll(container);
+    if (when === "after scroll") await grow(50);
+    fireEvent(window, new MouseEvent("pointerup", point));
+    settleInput();
+    await grow(100);
+    expect(container.scrollTop).toBe(200);
+  }
+);
+
+test("a track click that reaches the end before growth resumes following", async () => {
+  const { container, userScroll, grow, settleInput } = renderChat();
+  Object.defineProperty(container, "clientWidth", { value: 480 });
+  userScroll(400);
+  settleInput();
+  const point = { clientX: 490, clientY: 390, bubbles: true };
+  fireEvent(container, new MouseEvent("pointerdown", point));
+  container.scrollTop = 600;
+  fireEvent.scroll(container);
+  await grow(50);
+  fireEvent(window, new MouseEvent("pointerup", point));
+  settleInput();
+  expect(container.scrollTop).toBe(650);
+});
+
+test.each(["pointerup", "pointercancel"])(
+  "a different pointer's %s cannot release a held chat",
+  async (end) => {
+    const { container, grow, settleInput } = renderChat();
+    function pointer(type: string, pointerId: number) {
+      fireEvent(
+        container,
+        Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId })
+      );
+    }
+    pointer("pointerdown", 1);
+    pointer("pointerdown", 2);
+    await grow(80);
+    pointer(end, 2);
+    settleInput();
+    expect(container.scrollTop).toBe(600);
+    pointer("pointerup", 1);
+    settleInput();
+    expect(container.scrollTop).toBe(680);
+  }
+);

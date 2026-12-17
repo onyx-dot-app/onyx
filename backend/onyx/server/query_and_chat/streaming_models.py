@@ -60,6 +60,7 @@ class StreamingType(Enum):
     MESSAGE_START = "message_start"
     MESSAGE_DELTA = "message_delta"
     USER_MESSAGE = "user_message"
+    INTEGRATION_CONNECTED = "integration_connected"
     SEARCH_TOOL_START = "search_tool_start"
     SEARCH_TOOL_QUERIES_DELTA = "search_tool_queries_delta"
     SEARCH_TOOL_FILTER_DELTA = "search_tool_filter_delta"
@@ -161,6 +162,15 @@ class UserMessagePacket(BaseObj):
     id: str
     message: str
     mentions: list[RecordedMention]
+
+
+# The user connected an app from a connect card, and the step after this
+# packet is the first that knows of it.
+class IntegrationConnected(BaseObj):
+    type: Literal["integration_connected"] = StreamingType.INTEGRATION_CONNECTED.value
+    # The ID of the step input that told the model.
+    id: str
+    name: str
 
 
 class ReasoningStart(BaseObj):
@@ -404,6 +414,9 @@ class MemoryToolDelta(BaseObj):
     command: MemoryStepCommand
     path: str | None = None
     query: str | None = None
+    # Whether the call changed memory; None for a saved call that did not
+    # report it.
+    changed: bool | None = None
 
     @classmethod
     def from_details(
@@ -412,8 +425,13 @@ class MemoryToolDelta(BaseObj):
         """The step's change from a memory call's result; the earlier
         single-entry tool only added to MEMORY.md."""
         if isinstance(details, MemoryResult):
-            return cls(command=details.command, path=details.path, query=details.query)
-        return cls(command="append", path="MEMORY.md")
+            return cls(
+                command=details.command,
+                path=details.path,
+                query=details.query,
+                changed=details.changed,
+            )
+        return cls(command="append", path="MEMORY.md", changed=True)
 
 
 class MemoryToolNoAccess(BaseObj):
@@ -653,6 +671,7 @@ class ToolQuestionResolved(BaseObj):
 
 PacketObj = Union[
     UserMessagePacket,
+    IntegrationConnected,
     OverallStop,
     SectionEnd,
     PacketException,

@@ -2,11 +2,12 @@
 to their memory files. As in Devin, it adds the lasting facts the chats
 missed, updates entries that time or a newer chat made wrong, merges
 duplicates and removes stale or transient entries, so memory does not only
-grow. Removals here need no approval, unlike in a chat. Each change goes
-through the memory tool's own write path, so the size limits, path rules and
-other checks apply."""
+grow. Each change goes
+through the memory functions' own write path, so the size limits, path rules
+and other checks apply."""
 
 import re
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from functools import cache
 from typing import TYPE_CHECKING
@@ -27,7 +28,6 @@ from onyx.db.memory import (
     memory_hash,
 )
 from onyx.db.models import Memory
-from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.models import (
     GenerationOptions,
@@ -98,11 +98,11 @@ def _tokens(text: str) -> int:
     )
 
 
-def _room_tokens(llm: LLM) -> int:
-    """Tokens of memory and chats that fit the model's input next to the
-    instructions and the answer. A small model gets less of each."""
-    instructions = _tokens(DREAMING_SYSTEM_PROMPT) + _tokens(DREAMING_USER_PROMPT)
-    room = llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS - instructions
+def room_tokens(llm: LLM, *instructions: str) -> int:
+    """Tokens of a planner's input that fit the model's input next to
+    `instructions` and the plan it writes back. A small model gets less."""
+    used = sum(_tokens(text) for text in instructions)
+    room = llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS - used
     # cl100k counts for every model; another tokenizer can count more.
     return max(0, int(room * TOKENIZER_MARGIN))
 
@@ -185,38 +185,60 @@ def _without_added_notes(command: DreamCommand) -> DreamCommand:
     )
 
 
-def _memory_text(
-    files: list[Memory], added: dict[str, dict[str, datetime]], max_chars: int
-) -> str:
-    """The memory files the dream reads, within `max_chars`, each entry
-    with the day it was saved."""
+_OTHER_FILES_HEADING = (
+    "## Other topic files (not shown; add to them only by a new entry)"
+)
+
+
+def memory_prompt_text(
+    files: Sequence[Memory], added: dict[str, dict[str, datetime]], max_tokens: int
+) -> tuple[str, list[str]]:
+    """The memory files that a planner reads, within `max_tokens` counted
+    with the tokenizer and MAX_MEMORY_CHARS: MEMORY.md, then the most
+    recently updated files, each entry with the day it was saved when
+    `added` has it. The rest are listed by path, and returned with the
+    text."""
     ordered = sorted(
         files,
         key=lambda f: (f.path != MEMORY_INDEX_PATH, -f.updated_at.timestamp()),
     )
+    # Room for the list of files left out, as if every topic file were.
+    room = max_tokens - _tokens(
+        "\n".join(
+            [_OTHER_FILES_HEADING]
+            + [f"- {f.path}" for f in files if f.path != MEMORY_INDEX_PATH]
+        )
+    )
     shown: list[str] = []
     listed: list[str] = []
-    total = 0
+    chars = 0
     for f in ordered:
         block = (
             f"## {f.path}\n{_with_added_dates(f.memory_text, added.get(f.path, {}))}"
         )
-        if f.path == MEMORY_INDEX_PATH or total + len(block) <= max_chars:
+        index = f.path == MEMORY_INDEX_PATH
+        # The tokenizer runs only when the cheaper character check passes.
+        tokens = (
+            _tokens(block)
+            if index or chars + len(block) <= MAX_MEMORY_CHARS
+            else room + 1
+        )
+        if index or tokens <= room:
             shown.append(block)
-            total += len(block)
+            chars += len(block)
+            room -= tokens
         else:
             listed.append(f.path)
     if listed:
         shown.append(
-            "## Other topic files (not shown; add to them only by a new entry)\n"
-            + "\n".join(f"- {path}" for path in listed)
+            f"{_OTHER_FILES_HEADING}\n" + "\n".join(f"- {path}" for path in listed)
         )
-    return "\n\n".join(shown) or "(The user has no memory files yet.)"
+    return "\n\n".join(shown) or "(The user has no memory files yet.)", listed
 
 
 def _without_duplicate_entries(text: str) -> str:
     """`text` with each repeat of an exact bullet line in one list removed.
-    The memory tool cannot remove one copy of a line that appears twice. The
+    A str_replace cannot remove one copy of a line that appears twice. The
     same line in another list, under a heading or a label such as
     "Project B:", means something else."""
     seen: set[str] = set()
@@ -264,7 +286,7 @@ def _apply(
         if _entries(command.content) is None:
             return "an append must add whole `- ` entries"
         try:
-            apply_memory_command(command.request(), edit)
+            apply_memory_command(command.request(), edit.files, edit.replacements)
         except MemoryToolError as error:
             return str(error)
         return None
@@ -300,7 +322,7 @@ def _apply(
 
 
 def _replace_line(edit: MemoryEdit, path: str, line: str, new: str) -> None:
-    """Replace the whole entry `line` through the memory tool. When its text
+    """Replace the whole entry `line` as a memory function does. When its text
     also appears inside a longer line, the change names the whole file,
     which matches once, since line breaks cannot mark the file's end."""
     text = edit.files.get(path) or ""
@@ -312,7 +334,8 @@ def _replace_line(edit: MemoryEdit, path: str, line: str, new: str) -> None:
         old, new = text, "\n".join([*lines[:index], *replacement, *lines[index + 1 :]])
     apply_memory_command(
         MemoryRequest(command="str_replace", path=path, old_str=old, new_str=new),
-        edit,
+        edit.files,
+        edit.replacements,
     )
 
 
@@ -339,12 +362,9 @@ def dream_user_memory(
             path: {source.line: source.added_at for source in sources}
             for path, sources in list_memory_line_sources(user_id, db_session).items()
         }
-        room = _room_tokens(llm)
-        memory = _memory_text(
-            memory_files,
-            added,
-            min(MAX_MEMORY_CHARS, room * APPROX_CHARS_PER_TOKEN // 2),
-        )
+        room = room_tokens(llm, DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT)
+        # Memory gets at most half the room; the chats get the rest.
+        memory, _listed = memory_prompt_text(memory_files, added, room // 2)
     if not any(m.message_type == MessageType.USER for m in messages):
         return DreamResult()
     chats, has_user = _chats_text(messages, MAX_CHAT_CHARS, room - _tokens(memory))

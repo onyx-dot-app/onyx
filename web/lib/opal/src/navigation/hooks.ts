@@ -493,9 +493,17 @@ export function useRouteRendering(base: string): boolean {
   // Segments may come decoded while the URL keeps `%31`, so compare both
   // decoded, segment by segment.
   const rendering = pathSegments(renderedPathname) !== pathSegments(pathname);
+  // After each commit, not only when `rendering` changes: Next can commit a
+  // new pathname together with its route, so `rendering` never turns true for
+  // that navigation. Compare with the URL that `go` wrote, which a commit made
+  // before Next applies the navigation does not match yet.
   useEffect(() => {
-    if (!rendering) routeNavigationInFlight = false;
-  }, [rendering]);
+    if (
+      pathSegments(renderedPathname) === pathSegments(window.location.pathname)
+    ) {
+      routeNavigationInFlight = false;
+    }
+  });
   // After each commit, since Next's own history write drops the depth.
   useEffect(() => {
     if (!rendering) restoreDepth();

@@ -1,7 +1,8 @@
 """Postgres query tool: structured, ACL-safe queries over a small allowlist
 of metadata tables, as an alternative to semantic search for questions about
-metadata, counting or structure. The user's past chats are searched by the
-`search_chats` tool, behind the user's Search Past Chats preference.
+metadata, counting or structure. The past-chat tools
+(`memory/past_chat_tools.py`) read the user's past chats, behind the user's
+Search Past Chats preference.
 
 The LLM supplies fully-typed filter arguments (no NL-to-filter translation, so
 `run()` makes no LLM call). All queries go through the restricted query layer
@@ -391,10 +392,14 @@ def _document_query_key(args: PostgresQueryArgs, scope: DocumentScope) -> str:
     # Cursors issued before documents took content_contains have no such key.
     if filters.get("content_contains") is None:
         filters.pop("content_contains", None)
+    # Cursors issued before scopes took required document sets have no such key.
+    scope_values = scope.model_dump(mode="json")
+    if not scope.required_document_set_names:
+        scope_values.pop("required_document_set_names")
     query = {
         "filters": filters,
         "order_by": args.order_by.value,
-        "scope": scope.model_dump(mode="json"),
+        "scope": scope_values,
     }
     encoded = json.dumps(query, sort_keys=True, default=str).encode()
     return hashlib.sha256(encoded).hexdigest()[:16]
@@ -637,9 +642,7 @@ class PostgresTool(Tool):
         self._user = user
         self._scope = scope
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:

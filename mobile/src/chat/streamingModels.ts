@@ -255,7 +255,22 @@ export interface FileReaderResult extends BaseObj {
 }
 
 export type MemoryCommand =
-  "view" | "create" | "str_replace" | "append" | "delete" | "search_chats";
+  | "list"
+  | "read"
+  | "write"
+  | "create"
+  | "str_replace"
+  | "append"
+  | "delete"
+  | "remember"
+  | "view"
+  | "insert"
+  | "rename"
+  | "search_chats"
+  | "search_past_chats"
+  | "search_personal_context"
+  | "recent_chats"
+  | "read_chat";
 
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";
@@ -271,6 +286,7 @@ export interface MemoryToolDelta extends BaseObj {
   removed: string | null;
   added: string | null;
   query?: string | null;
+  changed?: boolean | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {

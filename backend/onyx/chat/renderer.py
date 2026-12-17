@@ -36,6 +36,7 @@ from onyx.llm.models import (
     TextDeltaEvent,
     ThinkingContent,
     ThinkingDeltaEvent,
+    ThinkingStartEvent,
     ToolCall,
     ToolCallEndEvent,
     ToolCallStartEvent,
@@ -63,6 +64,7 @@ from onyx.tools.models import (
     LegacyMemoryResult,
     LlmPythonExecutionResult,
     MemoryResult,
+    MemoryStepCommand,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
@@ -83,13 +85,18 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
 )
+from onyx.tools.tool_implementations.connectors.models import OpenedConnectRequests
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool, memory_step
-from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MEMORY_COMMAND_TOOL_NAME,
+    memory_step,
+)
+from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.models import (
@@ -219,6 +226,13 @@ _STRING = TypeAdapter(str)
 _OPTIONAL_STRING = TypeAdapter(str | None)
 # The name of the earlier single-entry memory tool, in saved chats.
 _LEGACY_MEMORY_TOOL_NAME = "add_memory"
+# The memory functions, by name; each shows its own memory step.
+_MEMORY_TOOLS = {tool.NAME: tool for tools in MEMORY_TOOLS.values() for tool in tools}
+# The memory step of each past-chat tool, by name. "search_chats" is the
+# earlier past-chat search tool, in saved chats.
+_PAST_CHAT_STEP_COMMANDS: dict[str, MemoryStepCommand] = {
+    tool.NAME: tool.STEP_COMMAND for tools in PAST_CHAT_TOOLS.values() for tool in tools
+} | {"search_chats": "search_chats"}
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
@@ -426,6 +440,22 @@ class MessageRenderer:
     def answer_started(self) -> bool:
         return bool(self.answer)
 
+    def _start_reasoning(self) -> list[packets.Packet]:
+        if (
+            self._reasoning_placement is not None
+            or self.settings.mode == PresentationMode.SILENT
+        ):
+            return []
+        self._last_tool_placement = None
+        result = self._close_answer()
+        self._reasoning_placement = self.layout.next_section(self.parent)
+        result.append(
+            packets.Packet(
+                placement=self._reasoning_placement, obj=packets.ReasoningStart()
+            )
+        )
+        return result
+
     def _append(self, text: str, *, thinking: bool = False) -> list[packets.Packet]:
         if not text or self.settings.mode == PresentationMode.SILENT:
             return []
@@ -433,22 +463,14 @@ class MessageRenderer:
         self._last_tool_placement = None
         if thinking:
             self.reasoning += text
-            result = []
-            if self._reasoning_placement is None:
-                result.extend(self._close_answer())
-                self._reasoning_placement = self.layout.next_section(self.parent)
+            result = self._start_reasoning()
+            if self._reasoning_placement is not None:
                 result.append(
                     packets.Packet(
                         placement=self._reasoning_placement,
-                        obj=packets.ReasoningStart(),
+                        obj=packets.ReasoningDelta(reasoning=text),
                     )
                 )
-            result.append(
-                packets.Packet(
-                    placement=self._reasoning_placement,
-                    obj=packets.ReasoningDelta(reasoning=text),
-                )
-            )
             return result
         self.answer += text
         result = []
@@ -520,6 +542,8 @@ class MessageRenderer:
         if isinstance(event, TextDeltaEvent):
             self._raw_text += event.text
             return result + self._content(event.text)
+        if isinstance(event, ThinkingStartEvent):
+            return result + self._start_reasoning()
         if isinstance(event, ThinkingDeltaEvent):
             self._raw_thinking += event.text
             return result + self._append(event.text, thinking=True)
@@ -812,7 +836,7 @@ class ToolRenderer:
         if isinstance(event, ToolEndEvent):
             return self.complete(event.result)
         if not event.request.approval:
-            return self._connect_request(event)
+            return self._form_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
             call = event.nested_call or self.call
@@ -841,13 +865,12 @@ class ToolRenderer:
         """Where an approval request or a question of the call shows."""
         return self.placement
 
-    def _connect_request(
+    def _form_request(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> list[packets.Packet]:
-        """The card of a call that waits for the user to connect its
-        integration (tool_questions.py:open_connect_request), or for the
-        user's answer to its MCP server's form, which carries its questions.
-        No other request of a tool's own has a card."""
+        """The card of a call that waits for the user's answer to its MCP
+        server's form, which carries its questions. No other request of a
+        tool's own has a card."""
         shown = event.request.display_arguments
         if event.request.mode != InputMode.RESULT or shown is None:
             return []
@@ -1024,15 +1047,18 @@ class ToolRenderer:
             ]
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
-        elif name == MemoryTool.NAME:
+        elif (memory_tool := _MEMORY_TOOLS.get(name)) is not None:
+            command, path = memory_tool.step(args)
+            objects = [packets.MemoryToolStart(command=command, path=path)]
+        elif name == MEMORY_COMMAND_TOOL_NAME:
             command, path = memory_step(args) or (None, None)
             objects = [packets.MemoryToolStart(command=command, path=path)]
         elif name == _LEGACY_MEMORY_TOOL_NAME:
             objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
-        elif name == SearchChatsTool.NAME:
+        elif (step_command := _PAST_CHAT_STEP_COMMANDS.get(name)) is not None:
             objects = [
                 packets.MemoryToolStart(
-                    command="search_chats",
+                    command=step_command,
                     query=_OPTIONAL_STRING.validate_python(args.get("query")),
                 )
             ]
@@ -1138,6 +1164,30 @@ class ToolRenderer:
                         auto_reason=details.reason,
                     ),
                 )
+            ]
+        if isinstance(details, OpenedConnectRequests):
+            # Live only: replay shows the saved requests and their answers.
+            return [
+                *(
+                    packets.Packet(
+                        placement=self.placement,
+                        obj=packets.ToolQuestionResolved(
+                            question_request_id=request_id, outcome="cancelled"
+                        ),
+                    )
+                    for request_id in details.superseded
+                ),
+                *(
+                    packets.Packet(
+                        placement=self.placement,
+                        obj=packets.ToolQuestionRequest(
+                            question_request_id=request_id,
+                            tool_call_id=details.tool_call_id,
+                            questions=[question],
+                        ),
+                    )
+                    for request_id, question in details.requests.items()
+                ),
             ]
         if isinstance(details, CommandApprovalRequest):
             self._open_command_approvals[details.approval_id] = None
@@ -1280,9 +1330,10 @@ class ToolRenderer:
                 WebSearchTool.NAME,
                 *OPEN_URL_TOOL_NAMES,
                 ImageGenerationTool.NAME,
-                MemoryTool.NAME,
+                *_MEMORY_TOOLS,
+                MEMORY_COMMAND_TOOL_NAME,
                 _LEGACY_MEMORY_TOOL_NAME,
-                SearchChatsTool.NAME,
+                *_PAST_CHAT_STEP_COMMANDS,
                 PostgresTool.NAME,
                 SHOW_WIDGET_TOOL_NAME,
                 *WIDGET_GUIDE_TOOL_NAMES,

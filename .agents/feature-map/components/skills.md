@@ -378,7 +378,11 @@
 - **In chat**, the agent sees the names and descriptions of the user's
   enabled custom skills and, when the turn has the sandbox tools, the
   available chat built-ins (`skills/built_in.py:CHAT_BUILT_IN_SKILL_IDS`:
-  pptx).
+  pptx). A built-in whose provider sets `requires_tool` comes only to an
+  agent with that tool (`skills/built_in.py:skills_for_tools`, used by the
+  catalog and both skill tools), and is in no picker: `plugin-management`
+  requires `search_plugins`, the OpenAI connector directory function, and
+  says when to offer apps ([[mcp-and-custom-tools]]).
   A chat built-in whose provider sets `needs_sandbox=False` is in every
   signed-in user's chat, with or without the sandbox tools: deep-research
   (`onyx:deep-research:run`, a built-in in the plugin layout
@@ -642,8 +646,9 @@ one description. If every line fits, descriptions are whole; else description
 characters go to each skill in turn. Only the 1,024-character cut adds `...`;
 a cut to fit the budget adds no ellipsis. If even the names do not fit, the
 catalog keeps each name that still fits, in order, and ends with a line that
-counts the omitted skills; if not even that line fits, there is no catalog. `tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`
-is the one builder of the catalog message. A pick is structured input,
+counts the omitted skills; if not even that line fits, there is no catalog. `tools/tool_implementations/skills/skill_tools.py:skills_catalog`
+is the one builder of the catalog (`SkillsCatalog`: its text, its skills
+and the integrations that they need and the user cannot use now). A pick is structured input,
 as in Codex's mentions: a mention (`chat/mention_models.py`) is a
 discriminated union on `type` with two kinds: a skill (`SkillMention`,
 `{type: "skill", name}`) and an integration of the agent
@@ -742,16 +747,19 @@ content, and current access decides whether it is read.
 `chat/execution.py:construct_chat_tools` adds `skills_list` and the skill read
 tool, `skills_read` or `skill` for Claude models
 (`tools/tool_implementations/skills/skill_tools.py`) when the user has a chat
-skill when the turn starts (`ChatTurnSetup.has_chat_skills`), whatever the
-agent's tool selection; restored and child agents get them with the other
+skill when the turn starts (`ChatTurnSetup.chat_skills`), and in every
+code mode chat of a signed-in user, so a first skill does not change the run tool's functions,
+whatever the agent's tool selection; restored and child agents get them with the other
 configured tools. The tools hold only the user: each
 call reads the user's current chat skills (`list_chat_skills`), and
 `skills_read` reads the SKILL.md, frontmatter included, of the version the
 user runs now, with the same access check, in parts of up to 32,000
 characters that a `start_char` offset continues. The catalog is a snapshot:
 each agent loads the user's chat skills once, when it is built
-(`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`), and renders it for its own
-model's window, so the catalog stays the same across the agent's steps.
+(`tools/tool_implementations/skills/skill_tools.py:skills_catalog`), and renders it for its own
+model's window, so the catalog stays the same across the agent's steps. The
+chat context snapshot keeps the catalog of a warm chat's prompt prefix, and a
+reminder tells of skills added or removed ([[context-assembly]]).
 
 ### Chat authoring
 
@@ -1232,7 +1240,7 @@ publishes.
     keyed by version id and folder (`db/plugin.py:SkillKey`). When a loaded
     plugin needs an integration that is not on for the user, the catalog
     names it in one line
-    (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`). A skill
+    (`tools/tool_implementations/skills/skill_tools.py:skills_catalog`). A skill
     mention is accepted only once, when its message is accepted
     (`skills/chat.py:accept_picks`), and stored as a record (type,
     name, version id, path) and a `<skill>` message with the cut SKILL.md and its

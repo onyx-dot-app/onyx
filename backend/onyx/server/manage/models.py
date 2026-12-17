@@ -153,6 +153,9 @@ class UserPreferences(BaseModel):
     theme_preference: ThemePreference | None = None
     language: str | None = None
     chat_background: str | None = None
+    theme_base_color: str | None = None
+    theme_accent_color: str | None = None
+    theme_contrast: int | None = None
     default_app_mode: DefaultAppMode
     default_browser: DefaultBrowser
     interface_font: InterfaceFont
@@ -193,6 +196,9 @@ class UserPreferences(BaseModel):
             theme_preference=preferences.theme_preference,
             language=preferences.language,
             chat_background=preferences.chat_background,
+            theme_base_color=preferences.theme_base_color,
+            theme_accent_color=preferences.theme_accent_color,
+            theme_contrast=preferences.theme_contrast,
             default_app_mode=preferences.default_app_mode,
             default_browser=preferences.default_browser,
             interface_font=preferences.interface_font,

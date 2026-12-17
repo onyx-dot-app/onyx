@@ -30,6 +30,8 @@ from tests.integration.common_utils.managers.mock_llm import (
     MOCK_LLM_MAX_INPUT_TOKENS,
     MOCK_LLM_MODEL_NAME,
     MockLLMScript,
+    program_call_result,
+    tool_call_reply,
 )
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.mock_services.mock_llm_server.models import (
@@ -93,19 +95,18 @@ def test_approved_tool_call_continues_the_response(
     _use_mock_llm(get_tenant_id_for_email(admin.email), mock_llm.api_base)
     mock_llm.conversation(
         unique,
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="create",
-                    name="automations_create",
-                    arguments={
-                        "title": "Weekly notes",
-                        "prompt": "Write the weekly notes.",
-                        "schedule": _SCHEDULE,
-                        "timing_mode": "flexible_schedule",
-                    },
-                )
-            ]
+        tool_call_reply(
+            ToolCall(
+                id="create",
+                name="automations_create",
+                arguments={
+                    "title": "Weekly notes",
+                    "prompt": "Write the weekly notes.",
+                    "schedule": _SCHEDULE,
+                    "timing_mode": "flexible_schedule",
+                },
+            ),
+            print_results=True,
         ),
         Reply(
             text="Created it.",
@@ -146,7 +147,7 @@ def test_approved_tool_call_continues_the_response(
         assert [p.stop_reason for _, p in continued if isinstance(p, OverallStop)][
             -1
         ] == "finished"
-        created = mock_llm.requests_in(unique)[-1].tool_result("create")
+        created = program_call_result(mock_llm.requests_in(unique)[-1], "create")
         assert created is not None
         http.delete(
             f"/scheduled-tasks/{json.loads(created)['automation']['id']}"

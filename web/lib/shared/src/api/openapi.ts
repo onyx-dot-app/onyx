@@ -830,6 +830,14 @@ export interface paths {
          *     its `value`, and a question that is not required can stay empty. `decline`
          *     declines the form.
          *
+         *     A connect card's request (`connect` on its question) does not hold up its
+         *     response, and only its card answers it. "Connect" says that the user
+         *     connected the app: the chat then uses it, and the agent learns of it, a
+         *     running turn at its next step, where the app's functions join the agent,
+         *     else a hidden follow-up turn; a scheduled run that failed for it runs on.
+         *     It is refused while the app does not work for the user or this chat's
+         *     turns do not get its tools. "Not now" dismisses the card.
+         *
          *     The answer is saved. Once nothing of its response waits, the response
          *     continues under a new stream ID; `continuation` names that stream when
          *     this answer started it or found it running. Only the answer's
@@ -1789,6 +1797,23 @@ export interface paths {
         head?: never;
         /** Update User Appearance Api */
         patch: operations["update_user_appearance_api"];
+        trace?: never;
+    };
+    "/user/theme-colors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update User Theme Colors Api */
+        patch: operations["update_user_theme_colors_api"];
         trace?: never;
     };
     "/user/chat-background": {
@@ -3766,6 +3791,34 @@ export interface paths {
         /** Get Projects */
         get: operations["get_projects"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/projects/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Project Order
+         * @description Replace the order of your projects, and get them back in the new order.
+         *
+         *     Send the ids of all your projects, first to last. A project that the list
+         *     leaves out loses its place: it comes after the listed ones, oldest first.
+         *     An empty list clears the order. Onyx never changes the order by itself, and
+         *     a new project comes last.
+         *
+         *     A repeated id, or the id of a project that is not yours, returns 400 and
+         *     changes nothing.
+         */
+        put: operations["set_project_order"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8366,6 +8419,28 @@ export interface paths {
          *     built-ins that need the sandbox are in it when the deployment has chat VMs.
          */
         get: operations["list_chat_skills_for_current_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugins/chat-skills/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Chat Skill Files For Current User
+         * @description The files of the user's custom chat skill `name`, or only the file at
+         *     `path`, for an MCP client that runs the skill itself. A built-in runs
+         *     only in Onyx.
+         */
+        get: operations["read_chat_skill_files_for_current_user"];
         put?: never;
         post?: never;
         delete?: never;
@@ -14899,6 +14974,22 @@ export interface components {
             plugin_id?: string | null;
         };
         /**
+         * ChatSkillFilesResponse
+         * @description The version of a custom chat skill and its files as stored, base64
+         *     encoded, by their path in the skill.
+         */
+        ChatSkillFilesResponse: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Files */
+            files: {
+                [key: string]: string;
+            };
+        };
+        /**
          * ChatSubagent
          * @description A background agent that the chat's selected branch started.
          */
@@ -15349,6 +15440,13 @@ export interface components {
              * @default false
              */
             needs_admin: boolean;
+            /** Scopes */
+            scopes?: string[];
+            /**
+             * Proactive
+             * @default false
+             */
+            proactive: boolean;
         };
         /** ConnectionFieldsRequest */
         ConnectionFieldsRequest: {
@@ -17177,6 +17275,12 @@ export interface components {
          *     NOTE: don't put anything sensitive in here, as this is accessible without auth.
          */
         EnterpriseSettings: {
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
             /** Application Name */
             application_name?: string | null;
             /**
@@ -18693,7 +18797,10 @@ export interface components {
         /** IngestionDocument */
         IngestionDocument: {
             document: components["schemas"]["DocumentBase"];
-            /** Cc Pair Id */
+            /**
+             * Cc Pair Id
+             * @description The connector-credential pair that the document belongs to. Deprecated: if you omit this field, the document goes to the default pair, which is public to every user. A later release will require this field.
+             */
             cc_pair_id?: number | null;
         };
         /** IngestionResult */
@@ -18702,12 +18809,17 @@ export interface components {
             document_id: string;
             /** Already Existed */
             already_existed: boolean;
+            /**
+             * Warnings
+             * @description Problems with a request that Onyx accepted. Empty when there are none.
+             */
+            warnings?: string[];
         };
         /**
          * InputSource
          * @enum {string}
          */
-        InputSource: "human" | "agent" | "agent_result";
+        InputSource: "human" | "agent" | "agent_result" | "connection";
         /**
          * InputType
          * @enum {string}
@@ -18846,6 +18958,18 @@ export interface components {
              * @default []
              */
             removed_user_ids: string[];
+        };
+        /** IntegrationConnected */
+        IntegrationConnected: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "integration_connected";
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * IntegrationCreate
@@ -20393,12 +20517,17 @@ export interface components {
              * @enum {string}
              */
             type: "memory_tool_delta";
-            /** Command */
-            command: ("view" | "create" | "str_replace" | "append" | "insert" | "delete" | "rename") | "search_chats";
+            /**
+             * Command
+             * @enum {string}
+             */
+            command: "list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "search_past_chats" | "search_personal_context" | "recent_chats" | "read_chat" | "view" | "insert" | "rename";
             /** Path */
             path?: string | null;
             /** Query */
             query?: string | null;
+            /** Changed */
+            changed?: boolean | null;
         };
         /** MemoryToolNoAccess */
         MemoryToolNoAccess: {
@@ -20416,7 +20545,7 @@ export interface components {
              */
             type: "memory_tool_start";
             /** Command */
-            command?: ("view" | "create" | "str_replace" | "append" | "insert" | "delete" | "rename") | "search_chats" | null;
+            command?: ("list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "search_past_chats" | "search_personal_context" | "recent_chats" | "read_chat" | "view" | "insert" | "rename") | null;
             /** Path */
             path?: string | null;
             /** Query */
@@ -21321,7 +21450,7 @@ export interface components {
         Packet: {
             placement: components["schemas"]["Placement"];
             /** Obj */
-            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
+            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
         };
         /** PacketException */
         PacketException: {
@@ -22260,6 +22389,14 @@ export interface components {
         ProjectInstructionsResponse: {
             /** Instructions */
             instructions: string | null;
+        };
+        /** ProjectOrderRequest */
+        ProjectOrderRequest: {
+            /**
+             * Project Ids
+             * @description The ids of all your projects, first to last. The list replaces the whole order: a project that it leaves out loses its place and comes after the listed ones, oldest first. An empty list clears the order.
+             */
+            project_ids: number[];
         };
         /** ProjectPayload */
         ProjectPayload: {
@@ -26021,6 +26158,18 @@ export interface components {
             heading?: string | null;
         };
         /**
+         * ThemeColors
+         * @description None follows the workspace theme for a user, and the stock theme for the workspace.
+         */
+        ThemeColors: {
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
+        };
+        /**
          * ThemePreference
          * @enum {string}
          */
@@ -27159,6 +27308,12 @@ export interface components {
             language?: string | null;
             /** Chat Background */
             chat_background?: string | null;
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
             default_app_mode: components["schemas"]["DefaultAppMode"];
             default_browser: components["schemas"]["DefaultBrowser"];
             interface_font: components["schemas"]["InterfaceFont"];
@@ -28355,6 +28510,7 @@ export type ChatSessionSummary = components['schemas']['ChatSessionSummary'];
 export type ChatSessionUpdateRequest = components['schemas']['ChatSessionUpdateRequest'];
 export type ChatSessionsResponse = components['schemas']['ChatSessionsResponse'];
 export type ChatSkill = components['schemas']['ChatSkill'];
+export type ChatSkillFilesResponse = components['schemas']['ChatSkillFilesResponse'];
 export type ChatSubagent = components['schemas']['ChatSubagent'];
 export type ChatSubagentHistory = components['schemas']['ChatSubagentHistory'];
 export type CheckAdvisory = components['schemas']['CheckAdvisory'];
@@ -28644,6 +28800,7 @@ export type IntegrationAuthMethod = components['schemas']['IntegrationAuthMethod
 export type IntegrationAuthMode = components['schemas']['IntegrationAuthMode'];
 export type IntegrationAvailability = components['schemas']['IntegrationAvailability'];
 export type IntegrationAvailabilityUpdate = components['schemas']['IntegrationAvailabilityUpdate'];
+export type IntegrationConnected = components['schemas']['IntegrationConnected'];
 export type IntegrationCreate = components['schemas']['IntegrationCreate'];
 export type IntegrationEnableRequest = components['schemas']['IntegrationEnableRequest'];
 export type IntegrationEntry = components['schemas']['IntegrationEntry'];
@@ -28887,6 +29044,7 @@ export type ProductGatingFullSyncRequest = components['schemas']['ProductGatingF
 export type ProductGatingRequest = components['schemas']['ProductGatingRequest'];
 export type ProductGatingResponse = components['schemas']['ProductGatingResponse'];
 export type ProjectInstructionsResponse = components['schemas']['ProjectInstructionsResponse'];
+export type ProjectOrderRequest = components['schemas']['ProjectOrderRequest'];
 export type ProjectPayload = components['schemas']['ProjectPayload'];
 export type ProposedPairState = components['schemas']['ProposedPairState'];
 export type ProposedPairingValidation = components['schemas']['ProposedPairingValidation'];
@@ -29130,6 +29288,7 @@ export type TestImageGenerationRequest = components['schemas']['TestImageGenerat
 export type TestLlmRequest = components['schemas']['TestLLMRequest'];
 export type TestUpsertRequest = components['schemas']['TestUpsertRequest'];
 export type TextSection = components['schemas']['TextSection'];
+export type ThemeColors = components['schemas']['ThemeColors'];
 export type ThemePreference = components['schemas']['ThemePreference'];
 export type ThemePreferenceRequest = components['schemas']['ThemePreferenceRequest'];
 export type Tier = components['schemas']['Tier'];
@@ -32459,6 +32618,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AppearanceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_theme_colors_api: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThemeColors"];
             };
         };
         responses: {
@@ -36192,6 +36386,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProjectSnapshot"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_project_order: {
+        parameters: {
+            query?: {
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectOrderRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -46150,6 +46379,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatSkill"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_chat_skill_files_for_current_user: {
+        parameters: {
+            query: {
+                name: string;
+                path?: string | null;
+                tenant_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSkillFilesResponse"];
                 };
             };
             /** @description Validation Error */

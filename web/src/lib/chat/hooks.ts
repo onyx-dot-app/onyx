@@ -114,7 +114,6 @@ import { processRawChatHistory } from "@/app/app/services/lib";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { isLiveSubagent, SubagentPathContext } from "@/lib/chat/subagents";
-import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
   APPROVAL_PENDING_ERROR_CODE,
   type BackendChatSession,
@@ -306,23 +305,12 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
           // An approved call runs on: its step keeps its run status.
           return { step, status, note };
         }
-        // A connect request's step already says that it waits for the user.
-        const connects =
-          viewerDecides &&
-          entries.some(
-            (entry) =>
-              entry.kind === "question" &&
-              states.get(entry.id)?.kind === "waiting" &&
-              connectTarget(entry.request) !== null
-          );
         return {
           step,
           status: "waiting",
-          note: connects
-            ? undefined
-            : tRequest(
-                viewerDecides ? "waitingForAnswer" : "waitingForOwnerAnswer"
-              ),
+          note: tRequest(
+            viewerDecides ? "waitingForAnswer" : "waitingForOwnerAnswer"
+          ),
           neutralTitle,
         };
       }),
@@ -733,7 +721,10 @@ export function useChatSessionStatus(sessionId: string | null) {
     return {
       awaitingContinuation:
         suspended ||
-        readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).length > 0,
+        // A connect card does not pause its response.
+        readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).some(
+          (item) => item.kind !== "connect"
+        ),
       suspendedResponseId: suspended ? latest.messageId : undefined,
     };
   }, [idleTree]);

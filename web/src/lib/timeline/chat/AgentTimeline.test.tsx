@@ -1,6 +1,7 @@
 import { act, render, screen, within } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import {
+  MemoryCommand,
   Packet,
   PacketType,
   StopReason,
@@ -254,6 +255,106 @@ describe("AgentTimeline's collapsed run card", () => {
     );
 
     expect(screen.getByText("Searched the web, ran 3 commands")).toBeVisible();
+  });
+
+  // A memory step of `command`, as its own turn.
+  function memoryTurn(
+    turnIndex: number,
+    command: MemoryCommand,
+    changed?: boolean
+  ): TurnGroup {
+    const placement = { turn_index: turnIndex, tab_index: 0 };
+    const packets: Packet[] = [
+      {
+        placement,
+        obj: { type: PacketType.MEMORY_TOOL_START, command, path: null },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.MEMORY_TOOL_DELTA,
+          command,
+          path: null,
+          changed,
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ];
+    return {
+      turnIndex,
+      steps: [
+        {
+          key: `memory-${turnIndex}`,
+          groupKey: `memory-${turnIndex}`,
+          turnIndex,
+          tabIndex: 0,
+          packets,
+          nestedCalls: [],
+          streamPackets: packets,
+          codeMode: null,
+        },
+      ],
+    };
+  }
+
+  it("says a run that only read memory checked it", () => {
+    const reads: MemoryCommand[] = ["list", "read", "view"];
+    const turns = Array.from({ length: MAX_HOISTED_STEPS + 1 }, (_, i) =>
+      memoryTurn(i, reads[i % reads.length]!)
+    );
+    render(
+      <AgentTimeline turnGroups={turns} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(cardHeader().getByText("Checked memory")).toBeVisible();
+  });
+
+  it("says a run that read and changed memory updated it", () => {
+    const turns = [
+      ...Array.from({ length: MAX_HOISTED_STEPS }, (_, i) =>
+        memoryTurn(i, "read")
+      ),
+      memoryTurn(MAX_HOISTED_STEPS, "str_replace"),
+    ];
+    render(
+      <AgentTimeline turnGroups={turns} chatState={{ agent }} stopPacketSeen />
+    );
+
+    // The title, and the last step's status beside it.
+    expect(cardHeader().getAllByText("Updated memory")[0]).toBeVisible();
+    expect(cardHeader().queryByText(/checked memory/i)).toBeNull();
+  });
+
+  it("says a run whose memory call changed nothing checked memory", () => {
+    // A bio call that found the fact already saved reports no change.
+    const turns = Array.from({ length: MAX_HOISTED_STEPS + 1 }, (_, i) =>
+      memoryTurn(i, "remember", false)
+    );
+    render(
+      <AgentTimeline turnGroups={turns} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(cardHeader().getAllByText("Checked memory")[0]).toBeVisible();
+    expect(cardHeader().queryByText(/updated memory/i)).toBeNull();
+  });
+
+  it("says a run that only read past chats searched them", () => {
+    const commands: MemoryCommand[] = [
+      "search_personal_context",
+      "search_past_chats",
+      "recent_chats",
+      "read_chat",
+    ];
+    const turns = Array.from({ length: MAX_HOISTED_STEPS + 1 }, (_, i) =>
+      // Past-chat calls report no memory change.
+      memoryTurn(i, commands[i % commands.length]!, false)
+    );
+    render(
+      <AgentTimeline turnGroups={turns} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(cardHeader().getByText("Searched past chats")).toBeVisible();
+    expect(cardHeader().queryByText(/memory/i)).toBeNull();
   });
 
   it("leaves a poll of a running command out of the summary", () => {

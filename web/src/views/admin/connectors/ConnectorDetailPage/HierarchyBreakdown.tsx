@@ -1,5 +1,6 @@
 "use client";
 
+import type { HierarchyBreakdownEntry } from "@onyx-ai/shared/api";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, Fold, Text } from "@opal/components";
@@ -11,7 +12,6 @@ import type { RichStr } from "@opal/types";
 import { useHierarchyBreakdown } from "@/lib/connectors/hooks";
 import type {
   CCPairHierarchyBreakdown,
-  HierarchyBreakdownEntry,
   HierarchyNodeType,
 } from "@/lib/connectors/types";
 

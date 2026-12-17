@@ -2,7 +2,13 @@
 
 import pytest
 
-from onyx.chat.models import PersonaPromptConfig, PromptMetadata, StepReplay
+from onyx.chat.context_snapshot import StepContext
+from onyx.chat.models import (
+    ContextSnapshot,
+    PersonaPromptConfig,
+    PromptMetadata,
+    StepReplay,
+)
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import (
     build_chat_prompt,
@@ -23,6 +29,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.chat_prompts import REQUIRE_CITATION_GUIDANCE
+from onyx.skills.models import SkillsCatalog
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 
 
@@ -112,6 +119,7 @@ def test_citation_results_do_not_change_prompt_prefix(
             base_prompt=base_prompt,
             files=files,
             memory=None,
+            memory_reader=None,
             inject_memories=False,
             reminders_enabled=True,
             results=results,
@@ -252,6 +260,7 @@ def test_memory_section_stays_out_of_the_users_turn(
         memory=UserMemoryContext(
             user_info=UserInfo(name="Ada"), memory_index="- Keeps bees"
         ),
+        memory_reader=None,
         inject_memories=True,
         reminders_enabled=False,
         results=[],
@@ -261,11 +270,19 @@ def test_memory_section_stays_out_of_the_users_turn(
     user_info = prompt.user_info_prompt
     assert isinstance(user_info, SystemMessage) and "- Keeps bees" in user_info.text
 
+    catalog = ContextSnapshot(skills=SkillsCatalog(text="Skills catalog", skills=()))
     prepared = prepare_prompt(
         [UserMessage(content="Question")],
         system_prompt=prompt.system_prompt,
         user_info_prompt=user_info,
-        skills_catalog_message=SystemMessage(content="Skills catalog"),
+        context=StepContext(
+            change=None,
+            snapshot=catalog,
+            base=catalog,
+            base_message_id=None,
+            told={},
+            shape=None,
+        ),
         custom_agent_prompt=None,
         agent_instructions="Agent role",
         reminder_message=None,

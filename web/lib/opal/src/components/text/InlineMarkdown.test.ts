@@ -78,6 +78,15 @@ describe("toPlainString", () => {
     expect(toPlainString(markdown("`code`"))).toBe("code");
   });
 
+  it("drops the padding of a fenced code span", () => {
+    expect(toPlainString(markdown(`Ran ${codeSpan("Search apps")}`))).toBe(
+      "Ran Search apps"
+    );
+    expect(toPlainString(markdown(`Ran ${codeSpan("a `b` c")}`))).toBe(
+      "Ran a `b` c"
+    );
+  });
+
   it("collapses newlines into single spaces", () => {
     expect(toPlainString(markdown("line one", "line two"))).toBe(
       "line one line two"

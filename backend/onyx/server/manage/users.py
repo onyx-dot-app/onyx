@@ -158,7 +158,9 @@ from onyx.server.models import (
     UserGroupInfo,
 )
 from onyx.server.security.store import get_security_settings
+from onyx.server.settings.models import ThemeColors, Tier
 from onyx.server.settings.store import resolve_user_language
+from onyx.server.settings.tier_order import get_current_tier, tier_at_least
 from onyx.server.usage_limits import (
     check_team_invites,
     is_tenant_on_trial_fn,
@@ -1223,6 +1225,9 @@ def verify_user_logged_in(
         memories=memories,
         effective_permissions=sorted(p.value for p in get_effective_permissions(user)),
     )
+    user_info.preferences = user_info.preferences.model_copy(
+        update=effective_theme_colors(preferences).model_dump()
+    )
 
     set_preference_cookie(
         request,
@@ -1396,21 +1401,35 @@ def update_user_language_api(
     )
 
 
+def theme_colors_of(preferences: UserPreferencesModel) -> ThemeColors:
+    return ThemeColors(
+        theme_base_color=preferences.theme_base_color,
+        theme_accent_color=preferences.theme_accent_color,
+        theme_contrast=preferences.theme_contrast,
+    )
+
+
+def effective_theme_colors(preferences: UserPreferencesModel) -> ThemeColors:
+    # Below Enterprise the saved colors stay stored but do not apply.
+    if tier_at_least(get_current_tier(), Tier.ENTERPRISE):
+        return theme_colors_of(preferences)
+    return ThemeColors()
+
+
 def set_appearance_cookie(
     request: Request, response: Response, preferences: UserPreferencesModel
 ) -> None:
     """The value is a form-encoded query string, percent-encoded once more so
     it stays a plain cookie value (web/src/lib/appearance/preferences.ts reads it)."""
-    value = quote(
-        urlencode(
-            {
-                "interface_font": preferences.interface_font.value,
-                "response_font": preferences.response_font.value,
-                "motion": preferences.motion.value,
-            }
-        )
+    fields: dict[str, str | int] = {
+        "interface_font": preferences.interface_font.value,
+        "response_font": preferences.response_font.value,
+        "motion": preferences.motion.value,
+    }
+    fields.update(effective_theme_colors(preferences).model_dump(exclude_none=True))
+    set_preference_cookie(
+        request, response, APPEARANCE_COOKIE_NAME, quote(urlencode(fields))
     )
-    set_preference_cookie(request, response, APPEARANCE_COOKIE_NAME, value)
 
 
 @router.patch("/user/appearance")
@@ -1424,6 +1443,25 @@ def update_user_appearance_api(
     upsert_user_preferences__no_commit(
         db_session, user.id, **body.model_dump(exclude_none=True)
     )
+    db_session.commit()
+    set_appearance_cookie(request, response, fetch_user_preferences(user, db_session))
+
+
+@router.patch("/user/theme-colors")
+def update_user_theme_colors_api(
+    body: ThemeColors,
+    request: Request,
+    response: Response,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    saved = theme_colors_of(fetch_user_preferences(user, db_session))
+    if body != saved and not tier_at_least(get_current_tier(), Tier.ENTERPRISE):
+        raise OnyxError(
+            OnyxErrorCode.FEATURE_NOT_AVAILABLE,
+            "Theme settings require the Enterprise plan.",
+        )
+    upsert_user_preferences__no_commit(db_session, user.id, **body.model_dump())
     db_session.commit()
     set_appearance_cookie(request, response, fetch_user_preferences(user, db_session))
 

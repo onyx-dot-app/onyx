@@ -489,11 +489,16 @@ def determine_search_params(
     persona_id: int,
     project_id: int | None,
     extracted_context_files: ExtractedContextFiles,
+    *,
+    code_mode: bool,
 ) -> SearchParams:
     """Search both file scopes when their combined contents exceed the prompt budget.
 
     Custom personas keep their search-tool policy. Default personas in projects
-    enable search only when the project files need retrieval.
+    enable search only when the project files need retrieval. In code mode a
+    default persona's project chat always searches its project, so its tools
+    stay the same for the whole chat; whether the files fit decides only what
+    the prompt carries.
     """
     is_custom_persona = persona_id != DEFAULT_PERSONA_ID
 
@@ -505,7 +510,10 @@ def determine_search_params(
             persona_id_filter = persona_id
 
     search_usage = SearchToolUsage.AUTO
-    if not is_custom_persona and project_id:
+    if not is_custom_persona and project_id and code_mode:
+        project_id_filter = project_id
+        search_usage = SearchToolUsage.ENABLED
+    elif not is_custom_persona and project_id:
         has_context_files = bool(extracted_context_files.uncapped_token_count)
         files_loaded_in_context = bool(extracted_context_files.file_texts)
 

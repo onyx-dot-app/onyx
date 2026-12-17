@@ -226,7 +226,6 @@ function SharedChatInWorkspace({ children }: { children: ReactNode }) {
       workspace,
       page,
       panelToggleSlot,
-      activitySlot: null,
       headerTitleSlot,
     }),
     [panelToggleSlot, headerTitleSlot]
@@ -597,4 +596,22 @@ test("a shared chat follows its owner's running answer, then shows the saved ans
     expect.objectContaining({ cache: "no-store" })
   );
   fetchPage.mockRestore();
+});
+
+test("a shared chat opens at the end of the messages after the loader", () => {
+  const height = jest
+    .spyOn(Element.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: Element) {
+      return this.querySelector('[id^="message-"]') ? 1000 : 0;
+    });
+  jest.mocked(Element.prototype.scrollTo).mockClear();
+  try {
+    renderSharedChat(sharedChat());
+    expect(Element.prototype.scrollTo).toHaveBeenCalledWith({
+      top: 1000,
+      behavior: "instant",
+    });
+  } finally {
+    height.mockRestore();
+  }
 });

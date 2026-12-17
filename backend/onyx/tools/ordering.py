@@ -33,6 +33,13 @@ class ToolRank(IntEnum):
     IMAGE_GENERATION = auto()
     WIDGET_GUIDE = auto()
     SHOW_WIDGET = auto()
+    # The Claude family's memory functions, in the order of its trained shape.
+    MEMORY_LIST = auto()
+    MEMORY_READ = auto()
+    MEMORY_WRITE = auto()
+    MEMORY_STR_REPLACE = auto()
+    MEMORY_APPEND = auto()
+    MEMORY_DELETE = auto()
     MEMORY = auto()
     KNOWLEDGE_GRAPH = auto()
     SKILLS_LIST = auto()
@@ -47,6 +54,11 @@ class ToolRank(IntEnum):
     WAIT_AGENT = auto()
     QUESTION = auto()
     SCHEDULED_TASKS = auto()
+    # The connector directory functions, in the order of each family's
+    # trained shape: search, suggest, then request a sign-in.
+    CONNECTOR_SEARCH = auto()
+    CONNECTOR_SUGGEST = auto()
+    CONNECTOR_AUTH = auto()
     INTEGRATION = auto()
 
 

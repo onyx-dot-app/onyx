@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "聊天页眉文本"
       },
+      "colors": {
+        "accent": {
+          "description": "填充按钮和徽标，并为链接和选中项着色。Onyx 会在需要时调亮或调暗，以保持可读。",
+          "label": "强调色"
+        },
+        "base": {
+          "description": "页面背景。所有界面、边框和文字色调都由它生成。浅色模式按所选显示浅色基础颜色，深色模式按所选显示深色基础颜色。另一模式保留其色相。",
+          "label": "基础颜色"
+        },
+        "contrast": {
+          "description": "文字与背景的差异程度。最低设置下文字仍然清晰可读。",
+          "label": "对比度"
+        },
+        "enterpriseTooltip": "主题颜色是 Enterprise 方案的功能。",
+        "picker": {
+          "tooltip": "选择颜色"
+        },
+        "previewMode": {
+          "dark": "深色",
+          "description": "以浅色或深色模式显示此页面。您自己的模式设置不会改变。",
+          "label": "预览模式",
+          "light": "浅色"
+        }
+      },
       "consent": {
         "description": "要求用户在访问应用之前阅读并同意该通知。",
         "label": "要求同意通知"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "必须填写通知同意提示",
+          "invalidHexColor": "请输入十六进制颜色，例如 #990000",
           "invalidUrl": "必须是有效的 URL",
           "maxChars": "最多 {count} 个字符",
           "noticeContentRequired": "必须填写通知内容",
@@ -11958,6 +11983,9 @@
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
+        },
+        "setUpProvider": {
+          "label": "设置 AI 提供商"
         }
       },
       "baseInputBar": {
@@ -12456,11 +12484,6 @@
         "collapseButton": {
           "ariaLabel": "收起时间线"
         },
-        "codeMode": {
-          "failed": {
-            "status": "程序运行失败"
-          }
-        },
         "deepResearchPlan": {
           "expandable": {
             "title": "研究计划"
@@ -12572,6 +12595,15 @@
           },
           "searchingChats": {
             "label": "正在搜索过往对话..."
+          },
+          "searchingContext": {
+            "label": "正在搜索记忆和过往对话..."
+          },
+          "listingChats": {
+            "label": "正在查看最近的对话..."
+          },
+          "readingChat": {
+            "label": "正在读取一段过往对话..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12662,33 @@
           },
           "searchFailed": {
             "status": "无法搜索过往对话"
+          },
+          "searchingContext": {
+            "status": "正在记忆和过往对话中搜索“{query}”"
+          },
+          "searchedContext": {
+            "status": "已在记忆和过往对话中搜索“{query}”"
+          },
+          "searchContextFailed": {
+            "status": "无法搜索记忆和过往对话"
+          },
+          "listingChats": {
+            "status": "正在查看最近的对话"
+          },
+          "listedChats": {
+            "status": "已查看最近的对话"
+          },
+          "listChatsFailed": {
+            "status": "无法查看最近的对话"
+          },
+          "readingChat": {
+            "status": "正在读取一段过往对话"
+          },
+          "readChat": {
+            "status": "已读取一段过往对话"
+          },
+          "readChatFailed": {
+            "status": "无法读取这段过往对话"
           },
           "view": {
             "tooltip": "查看记忆"
@@ -12769,7 +12828,9 @@
           "skill": "{count, plural, other {使用了 # 个技能}}",
           "tool": "{count, plural, other {使用了 # 个工具}}",
           "image": "生成了图片",
-          "memory": "更新了记忆"
+          "memory": "更新了记忆",
+          "memoryRead": "检查了记忆",
+          "pastChats": "搜索了过往对话"
         },
         "stepFailed": {
           "label": "失败"
@@ -13046,20 +13107,25 @@
             "disabled": "未运行：被策略阻止",
             "cancelled": "未运行：已取消"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "正在搜索应用",
+            "doneUnnamed": "已搜索应用",
+            "failed": "无法搜索应用"
+          },
+          "noApps": "没有匹配的应用。",
+          "state": {
+            "connected": "已连接",
+            "not_connected": "未连接",
+            "not_available": "不可用"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "无法检查连接。",
           "retry": "重试"
-        },
-        "continue": {
-          "label": "继续"
-        },
-        "card": {
-          "title": "{requester} 想要连接 {name}",
-          "description": "连接后回复将继续。",
-          "adminDescription": "管理员必须设置它、启用它或授予您访问权限。之后在此继续，或选择“暂不”。"
         },
         "notNow": {
           "label": "暂不"
@@ -13069,7 +13135,19 @@
           "connected": "已连接 {name}",
           "notConnected": "未连接 {name}",
           "adminWaiting": "正在等待管理员修复 {name}",
-          "adminConnected": "{name} 现在可用"
+          "adminConnected": "{name} 现在可用",
+          "dismissed": "未连接 {name}"
+        },
+        "offer": {
+          "title": "{requester} 建议连接 {name}",
+          "description": "连接 {name} 即可在此聊天中使用。在你决定期间，回复会继续进行。",
+          "reconnectDescription": "重新连接 {name} 以在此聊天中使用它。你决定期间回复会继续。",
+          "adminDescription": "请让管理员为你开通 {name}。",
+          "manageDescription": "你管理 {name}。请在其设置中开通它。",
+          "manage": {
+            "label": "管理"
+          },
+          "scopesDescription": "重新连接 {name}，使其也可以使用：{scopes}。在你决定期间，回复会继续。"
         }
       },
       "toolQuestion": {
@@ -15705,6 +15783,26 @@
       "dynamicConversations": {
         "title": "动态对话",
         "description": "在滚动浏览长对话时加载和卸载消息。这样可以提升性能，但屏幕阅读器无法访问已卸载的消息。关闭此选项可保持所有消息处于加载状态。"
+      },
+      "colors": {
+        "accent": {
+          "description": "填充按钮和徽标，并为链接和选中项着色。Onyx 会在需要时调亮或调暗，以保持可读。",
+          "title": "强调色"
+        },
+        "base": {
+          "description": "页面背景。所有界面、边框和文字色调都由它生成。浅色模式按所选显示浅色基础颜色，深色模式按所选显示深色基础颜色。另一模式保留其色相。",
+          "title": "基础颜色"
+        },
+        "contrast": {
+          "description": "文字与背景的差异程度。最低设置下文字仍然清晰可读。",
+          "title": "对比度"
+        },
+        "description": "您自己的颜色。留空的字段沿用工作区的颜色。",
+        "picker": {
+          "tooltip": "选择颜色"
+        },
+        "reset": "重置",
+        "title": "颜色"
       }
     },
     "chats": {
@@ -16277,6 +16375,9 @@
           "text": "试着发送一条消息吧！您的对话历史将显示在这里。"
         },
         "title": "最近"
+      },
+      "reorderProjectsError": {
+        "message": "无法重新排序项目。请重试。"
       },
       "searchChats": {
         "label": "搜索对话"
@@ -17084,6 +17185,10 @@
         "connect": {
           "label": "连接",
           "ariaLabel": "连接 {name}"
+        },
+        "reconnect": {
+          "label": "重新连接",
+          "ariaLabel": "重新连接 {name}"
         },
         "disconnect": {
           "label": "断开连接",

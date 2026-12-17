@@ -1,5 +1,6 @@
 "use client";
 
+import type { StandardAnswerCategory } from "@onyx-ai/shared/api";
 import { NavLink, useNavigation } from "@opal/navigation";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/table";
 
 import type { Route } from "next";
-import { StandardAnswer, StandardAnswerCategory } from "@/lib/types";
+import { StandardAnswer } from "@/lib/types";
 import { SvgSearch } from "@opal/icons";
 import { useState, JSX } from "react";
 import { useFocusOnMount } from "@opal/hooks";

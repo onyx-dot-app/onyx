@@ -214,7 +214,10 @@ calls the index directly for admin document inspection.
    prefetched ACL filters and no `db_session`, so the check in
    `context/search/pipeline.py:_build_index_filters` runs only for a caller
    that passes a session. Keep the last two. Removing either lets a user
-   replace the agent's document sets with any name.
+   narrow the search to a document set that the user cannot view.
+   On an agent with its own knowledge, the request's sets only narrow it:
+   `_build_index_filters` puts them in the AND clause `forced_document_set`,
+   not in the OR-ed knowledge scope (`document_index/FILTER_SEMANTICS.md`).
 3. `slack-lane-unfiltered` **The Slack lane gets none of the index filters.**
    `tools/tool_implementations/search/search_tool.py:SearchTool._run_slack_search` gets no `effective_filters`, so time,
    document-set and agent filters do not limit Slack results. The token decides

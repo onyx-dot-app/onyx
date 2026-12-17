@@ -437,17 +437,22 @@ def _built_in_chat_skills(skill_id: UUID, built_in_skill_id: str) -> list[ChatSk
 
 
 def list_chat_skills(
-    db_session: Session, user: User, *, with_sandbox: bool
+    db_session: Session,
+    user: User,
+    *,
+    with_sandbox: bool,
 ) -> list[ChatSkill]:
     """Without the sandbox tools (``with_sandbox`` False), only the built-ins
-    that need none."""
+    that need none. A built-in that requires a tool is listed too: an agent
+    keeps the skills it can use with ``skills_for_tools``. Sorted by name."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
     skills: list[ChatSkill] = []
     for built_in in list_chat_built_in_skills(db_session):
         built_in_skill_id = built_in.built_in_skill_id or ""
-        if with_sandbox or not BUILT_IN_SKILLS[built_in_skill_id].needs_sandbox:
+        definition = BUILT_IN_SKILLS[built_in_skill_id]
+        if with_sandbox or not definition.needs_sandbox:
             skills += _built_in_chat_skills(built_in.id, built_in_skill_id)
     plugin_by_version = {
         state.version_id: state.plugin_id for state in selection.loaded()
@@ -481,7 +486,11 @@ def list_chat_skills(
 
 
 def find_chat_skill(
-    name: str, db_session: Session, user: User, *, with_sandbox: bool
+    name: str,
+    db_session: Session,
+    user: User,
+    *,
+    with_sandbox: bool,
 ) -> ChatSkill | None:
     """The user's chat skill with this name (``onyx.skills.naming``), as
     ``list_chat_skills`` lists it."""

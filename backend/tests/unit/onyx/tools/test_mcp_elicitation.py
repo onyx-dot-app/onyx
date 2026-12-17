@@ -710,7 +710,6 @@ def test_a_run_with_no_store_answers_a_form_with_an_error() -> None:
         tenant_id="tenant",
         user_id=uuid4(),
         chat_session_id=uuid4(),
-        tools=[],
         auto_approval_llm=lambda: pytest.fail("No call asks the model"),
         tool_options=None,
     )

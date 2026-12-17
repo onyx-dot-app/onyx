@@ -1,5 +1,6 @@
 "use client";
 
+import type { UsageExportTotals } from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgUser } from "@opal/icons";
-import type { UsageExportTotals, UsageExportUser } from "@/lib/usage/userUsage";
+import type { UsageExportUser } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 
 const ALL = "__all__";

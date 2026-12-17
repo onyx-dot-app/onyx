@@ -50,6 +50,7 @@ export function isToolPacket(
     PacketType.IMAGE_GENERATION_TOOL_DELTA,
     PacketType.TOOL_QUESTION_REQUEST,
     PacketType.TOOL_QUESTION_RESOLVED,
+    PacketType.INTEGRATION_CONNECTED,
   ];
   if (includeSectionEnd) {
     toolPacketTypes.push(PacketType.SECTION_END);

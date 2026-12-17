@@ -1,6 +1,7 @@
 /** The progress of a conversion run: the count so far while the listing runs, then one bar for each stage, the skipped count and the ETA. */
+import type { IndexAttemptProgress } from "@onyx-ai/shared/api";
 import { render, screen } from "@tests/setup/test-utils";
-import type { IndexAttemptProgress } from "@/lib/types";
+
 import type { CCPairRun } from "@/lib/connectors/types";
 import RunProgress from "@/views/admin/connectors/ConnectorDetailPage/RunProgress";
 import RunRow from "@/views/admin/connectors/ConnectorDetailPage/RunRow";

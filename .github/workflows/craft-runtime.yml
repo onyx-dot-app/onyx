@@ -20,7 +20,7 @@ on:
       - "tools/ods/internal/auditcmd/**"
       - "backend/onyx/server/features/sandbox/image/templates/pptx/**"
       - ".github/workflows/craft-runtime.yml"
-      - ".github/workflows/craft-runtime-release.yml"
+      - ".github/workflows/deployment.yml"
       - "!**/*.md"
   push:
     branches: [main]
@@ -34,7 +34,7 @@ on:
       - "tools/ods/internal/auditcmd/**"
       - "backend/onyx/server/features/sandbox/image/templates/pptx/**"
       - ".github/workflows/craft-runtime.yml"
-      - ".github/workflows/craft-runtime-release.yml"
+      - ".github/workflows/deployment.yml"
   workflow_dispatch:
 
 permissions:

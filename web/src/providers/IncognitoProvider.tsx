@@ -1,5 +1,6 @@
 "use client";
 
+import type { IncognitoAvailabilityResponse } from "@onyx-ai/shared/api";
 import { usePathname } from "@opal/navigation";
 import {
   createContext,
@@ -15,10 +16,6 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { subscribeNewSessionNavigation } from "@/lib/navigation/hooks";
 import { endIncognitoSession } from "@/app/app/services/lib";
-
-interface IncognitoAvailabilityResponse {
-  available: boolean;
-}
 
 // Shared incognito state so the toggle, submit path, and warning stay in
 // sync. Locks once the chat has a message, since the mode pins at creation.

@@ -34,6 +34,7 @@ from onyx.db.integration_connection import (
     upsert_connection__no_commit,
 )
 from onyx.db.models import Integration, OAuthAccount, User
+from onyx.integrations.call_credentials import signed_in
 from onyx.integrations.connection_models import (
     OAUTH_CLIENT_INFO_KEY,
     OAUTH_METADATA_KEY,
@@ -51,6 +52,7 @@ from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import (
+    give_access,
     make_app_integration,
     make_mcp_integration,
 )
@@ -326,6 +328,21 @@ def test_fresh_token_makes_no_call(
         db_session, integration, user.id, _stale_secret(), expires_at=far_future()
     )
     ensure_fresh_connection(connection, integration, db_session)
+    assert token_endpoint.requests == []
+
+
+def test_a_renewable_expired_token_is_signed_in_without_a_call(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    integration = _manual_integration(db_session)
+    give_access(db_session, [integration])
+    user = make_test_user("renewable_signed_in")
+    add_connection(
+        db_session, integration, user.id, _stale_secret(), expires_at=expired()
+    )
+    assert signed_in(integration.id, user, db_session)
     assert token_endpoint.requests == []
 
 

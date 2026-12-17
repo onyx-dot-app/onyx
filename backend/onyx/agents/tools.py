@@ -50,9 +50,6 @@ class InputKind(str, Enum):
 
     # The answer's result is the call's result: a question of the model.
     QUESTION = "question"
-    # A question whose answer changes the run's tools, such as a sign-in; only
-    # a resume applies it.
-    CONNECT = "connect"
     # A form that a call opened while it ran (`InputRequests.ask`); the
     # answer continues the call with its tool's `resume_with_input`.
     FORM = "form"
@@ -308,8 +305,13 @@ class ToolInvocation:
         arguments_prepared: bool = False,
         in_program: bool = False,
         input_requests: InputRequests | None = None,
+        run_id: str | None = None,
+        approval_id: str | None = None,
     ) -> None:
         self.call_id = call_id
+        # The run that made the call, a program's call included; None outside
+        # a run.
+        self.run_id = run_id
         self.call_index = call_index
         # A copy of the recorded call's arguments, or a merge of several
         # calls'; the tool owns it.
@@ -319,6 +321,9 @@ class ToolInvocation:
         self.arguments_prepared = arguments_prepared
         # A code mode program made the call and reads its result as a value.
         self.in_program = in_program
+        # The request that the user approved for this call; None when the
+        # call waited for no approval. A tool reads the approved card by it.
+        self.approval_id = approval_id
         self.cancellation = cancellation
         self.update = update
         # The model's view of the conversation, after compaction: the run's
@@ -391,7 +396,7 @@ class AgentTool:
         | None = None,
         interrupted_result: ToolResult | None = None,
         display_name: str | None = None,
-        approval_required: Collection[str] = (),
+        approval_tool: Callable[[str], object | None] | None = None,
         # Takes the run's ID, the call's ID, its arguments and the run's
         # cancellation.
         prepare_arguments: Callable[
@@ -431,9 +436,11 @@ class AgentTool:
         self.merge_arguments = merge_arguments
         self.interrupted_result = interrupted_result
         self.display_name = display_name
-        # Names of calls, this tool's own or those it makes for the model, that
-        # wait for the user's approval before they run.
-        self.approval_required = frozenset(approval_required)
+        # For a call's name, this tool's own call or one that it makes for the
+        # model: what the run's ToolApprovals asks the user's approval with,
+        # or None for a call that runs without approval. It reads the tool's
+        # current functions, so a function that joins the run is gated too.
+        self.approval_tool = approval_tool
 
     def snapshot(self) -> "AgentTool":
         definition = self.definition.model_copy(deep=True)
@@ -448,7 +455,7 @@ class AgentTool:
             merge_arguments=self.merge_arguments,
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,
-            approval_required=self.approval_required,
+            approval_tool=self.approval_tool,
             prepare_arguments=self.prepare_arguments,
             binding=self.binding,
         )

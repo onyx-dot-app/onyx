@@ -8561,6 +8561,30 @@
       "chatHeader": {
         "label": "Texte de l'en-tête du chat"
       },
+      "colors": {
+        "accent": {
+          "description": "Remplit les boutons et le logo, et colore les liens et les éléments sélectionnés. Onyx l'éclaircit ou l'assombrit si nécessaire pour qu'elle reste lisible.",
+          "label": "Couleur d'accent"
+        },
+        "base": {
+          "description": "L'arrière-plan de la page. Toutes les surfaces, bordures et nuances de texte en sont dérivées. Le mode clair affiche une base claire telle quelle et le mode sombre une base sombre. L'autre mode garde sa teinte.",
+          "label": "Couleur de base"
+        },
+        "contrast": {
+          "description": "L'écart entre le texte et l'arrière-plan. Le réglage le plus bas garde le texte lisible.",
+          "label": "Contraste"
+        },
+        "enterpriseTooltip": "Les couleurs du thème sont une fonctionnalité du forfait Enterprise.",
+        "picker": {
+          "tooltip": "Choisir une couleur"
+        },
+        "previewMode": {
+          "dark": "Sombre",
+          "description": "Affiche cette page en mode clair ou sombre. Votre propre réglage de mode ne change pas.",
+          "label": "Mode d'aperçu",
+          "light": "Clair"
+        }
+      },
       "consent": {
         "description": "Exige que l'utilisateur lise et accepte l'avis avant d'accéder à l'application.",
         "label": "Exiger le consentement à l'avis"
@@ -8647,6 +8671,7 @@
         },
         "validation": {
           "consentPromptRequired": "L'invite de consentement de l'avis est requise",
+          "invalidHexColor": "Saisissez une couleur hexadécimale comme #990000",
           "invalidUrl": "Doit être une URL valide",
           "maxChars": "Maximum {count} caractères",
           "noticeContentRequired": "Le contenu de l'avis est requis",
@@ -11958,6 +11983,9 @@
         "questionAttachmentsHint": "Les réponses aux questions de l'agent ne peuvent pas inclure de fichiers. Retirez les fichiers pour répondre.",
         "readOnly": {
           "tooltip": "Le playground est en lecture seule : son essai est terminé."
+        },
+        "setUpProvider": {
+          "label": "Configurer un fournisseur d’IA"
         }
       },
       "baseInputBar": {
@@ -12456,11 +12484,6 @@
         "collapseButton": {
           "ariaLabel": "Réduire la chronologie"
         },
-        "codeMode": {
-          "failed": {
-            "status": "Échec du programme"
-          }
-        },
         "deepResearchPlan": {
           "expandable": {
             "title": "Plan de recherche"
@@ -12572,6 +12595,15 @@
           },
           "searchingChats": {
             "label": "Recherche dans les chats précédents..."
+          },
+          "searchingContext": {
+            "label": "Recherche dans la mémoire et les chats précédents..."
+          },
+          "listingChats": {
+            "label": "Vérification des chats récents..."
+          },
+          "readingChat": {
+            "label": "Lecture d’un chat précédent..."
           }
         },
         "internalSearch": {
@@ -12630,6 +12662,33 @@
           },
           "searchFailed": {
             "status": "Impossible de rechercher dans les chats précédents"
+          },
+          "searchingContext": {
+            "status": "Recherche de « {query} » dans la mémoire et les chats précédents"
+          },
+          "searchedContext": {
+            "status": "« {query} » recherché dans la mémoire et les chats précédents"
+          },
+          "searchContextFailed": {
+            "status": "Impossible de rechercher dans la mémoire et les chats précédents"
+          },
+          "listingChats": {
+            "status": "Vérification des chats récents"
+          },
+          "listedChats": {
+            "status": "Chats récents vérifiés"
+          },
+          "listChatsFailed": {
+            "status": "Impossible de vérifier les chats récents"
+          },
+          "readingChat": {
+            "status": "Lecture d’un chat précédent"
+          },
+          "readChat": {
+            "status": "Chat précédent lu"
+          },
+          "readChatFailed": {
+            "status": "Impossible de lire le chat précédent"
           },
           "view": {
             "tooltip": "Voir la mémoire"
@@ -12769,7 +12828,9 @@
           "skill": "{count, plural, one {a utilisé une compétence} other {a utilisé # compétences}}",
           "tool": "{count, plural, one {a utilisé un outil} other {a utilisé # outils}}",
           "image": "a créé des images",
-          "memory": "a mis à jour la mémoire"
+          "memory": "a mis à jour la mémoire",
+          "memoryRead": "a vérifié la mémoire",
+          "pastChats": "recherché dans les chats précédents"
         },
         "stepFailed": {
           "label": "Échec"
@@ -13046,20 +13107,25 @@
             "disabled": "Non exécuté : bloqué par une règle",
             "cancelled": "Non exécuté : annulé"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "Recherche d'apps",
+            "doneUnnamed": "Apps recherchées",
+            "failed": "Impossible de rechercher des apps"
+          },
+          "noApps": "Aucune app ne correspond.",
+          "state": {
+            "connected": "Connectée",
+            "not_connected": "Non connectée",
+            "not_available": "Non disponible"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "Impossible de vérifier la connexion.",
           "retry": "Réessayer"
-        },
-        "continue": {
-          "label": "Continuer"
-        },
-        "card": {
-          "title": "{requester} veut connecter {name}",
-          "description": "La réponse reprend une fois la connexion établie.",
-          "adminDescription": "Un administrateur doit la configurer, l'activer ou vous donner accès. Continuez ensuite ici, ou sélectionnez Pas maintenant."
         },
         "notNow": {
           "label": "Pas maintenant"
@@ -13069,7 +13135,19 @@
           "connected": "{name} connecté",
           "notConnected": "{name} n’a pas été connecté",
           "adminWaiting": "En attente qu'un administrateur corrige {name}",
-          "adminConnected": "{name} fonctionne maintenant"
+          "adminConnected": "{name} fonctionne maintenant",
+          "dismissed": "{name} non connecté"
+        },
+        "offer": {
+          "title": "{requester} suggère de connecter {name}",
+          "description": "Connectez {name} pour l'utiliser dans ce chat. La réponse continue pendant que vous décidez.",
+          "reconnectDescription": "Reconnectez {name} pour l’utiliser dans cette conversation. La réponse continue pendant que vous décidez.",
+          "adminDescription": "Demandez à votre administrateur de rendre {name} disponible pour vous.",
+          "manageDescription": "Vous gérez {name}. Rendez-le disponible dans ses paramètres.",
+          "manage": {
+            "label": "Gérer"
+          },
+          "scopesDescription": "Reconnectez {name} pour qu'il puisse aussi utiliser : {scopes}. La réponse continue pendant que vous décidez."
         }
       },
       "toolQuestion": {
@@ -15705,6 +15783,26 @@
       "dynamicConversations": {
         "title": "Conversations dynamiques",
         "description": "Charge et décharge les messages lorsque vous faites défiler de longues conversations. Cela améliore les performances, mais les lecteurs d'écran ne peuvent pas accéder aux messages déchargés. Désactivez cette option pour garder tous les messages chargés."
+      },
+      "colors": {
+        "accent": {
+          "description": "Remplit les boutons et le logo, et colore les liens et les éléments sélectionnés. Onyx l'éclaircit ou l'assombrit si nécessaire pour qu'elle reste lisible.",
+          "title": "Couleur d'accent"
+        },
+        "base": {
+          "description": "L'arrière-plan de la page. Toutes les surfaces, bordures et nuances de texte en sont dérivées. Le mode clair affiche une base claire telle quelle et le mode sombre une base sombre. L'autre mode garde sa teinte.",
+          "title": "Couleur de base"
+        },
+        "contrast": {
+          "description": "L'écart entre le texte et l'arrière-plan. Le réglage le plus bas garde le texte lisible.",
+          "title": "Contraste"
+        },
+        "description": "Vos propres couleurs. Un champ vide suit les couleurs de l’espace de travail.",
+        "picker": {
+          "tooltip": "Choisir une couleur"
+        },
+        "reset": "Réinitialiser",
+        "title": "Couleurs"
       }
     },
     "chats": {
@@ -16277,6 +16375,9 @@
           "text": "Essayez d'envoyer un message ! Votre historique de discussions apparaîtra ici."
         },
         "title": "Récents"
+      },
+      "reorderProjectsError": {
+        "message": "Impossible de réorganiser les projets. Veuillez réessayer."
       },
       "searchChats": {
         "label": "Rechercher des discussions"
@@ -17084,6 +17185,10 @@
         "connect": {
           "label": "Connecter",
           "ariaLabel": "Connecter {name}"
+        },
+        "reconnect": {
+          "label": "Reconnecter",
+          "ariaLabel": "Reconnecter {name}"
         },
         "disconnect": {
           "label": "Déconnecter",

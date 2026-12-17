@@ -530,8 +530,8 @@ def test_build_chat_tools_sets_approval_and_schemas(
         "q": {"type": "string"}
     }
     assert create.tool_definition().parameters == {"type": "object", "properties": {}}
-    assert search.bind(MagicMock()).approval_required == frozenset()
-    assert create.bind(MagicMock()).approval_required == frozenset({create.name})
+    assert search.approval_tool(search.name) is None
+    assert create.approval_tool(create.name) is create
 
 
 @pytest.mark.parametrize("sends_chat_file_ids", [True, False])
