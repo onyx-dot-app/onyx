@@ -442,8 +442,11 @@ def test_a_stop_during_the_brand_membership_read_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     connector = ZendeskConnector(content_type="tickets")
-    set_request_function(monkeypatch, connector, _two_brand_membership_pages())
+    make_request = _two_brand_membership_pages()
+    set_request_function(monkeypatch, connector, make_request)
     callback = MagicMock()
     callback.should_stop.return_value = True
     with pytest.raises(RuntimeError, match="stop signal"):
         list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
+    # Stops after the first page, not after the whole listing.
+    assert [c.args[0] for c in make_request.call_args_list].count("brand_agents") == 1
