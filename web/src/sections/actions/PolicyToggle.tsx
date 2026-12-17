@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { PillSelector } from "@opal/components";
+import { InputChoice } from "@opal/components";
 import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import type { EffectivePolicy, PolicyValue } from "@/lib/integrations/types";
@@ -59,23 +59,19 @@ export default function PolicyToggle(props: PolicyToggleProps) {
   const value = props.value === "auto" ? null : props.value;
 
   return props.readOnly ? (
-    <PillSelector
-      aria-label={props.label}
-      options={options}
-      value={value}
-      readOnly
-    />
+    <InputChoice label={props.label} options={options} value={value} readOnly />
   ) : (
-    <PillSelector
-      aria-label={props.label}
+    <InputChoice
+      label={props.label}
       options={options.map((option) => ({
         ...option,
         disabled: props.disabledValues?.includes(option.value),
       }))}
       value={value}
-      onChange={props.onChange}
+      onValueChange={props.onChange}
       disabled={props.disabled}
-      showLabels={props.showLabels}
+      iconOnly={!props.showLabels}
+      size="sm"
     />
   );
 }

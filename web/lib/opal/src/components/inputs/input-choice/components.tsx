@@ -1,86 +1,130 @@
 "use client";
 
-import { SelectButton } from "@opal/components/buttons/select-button/components";
+import {
+  Button,
+  type ButtonProps,
+} from "@opal/components/buttons/button/components";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
-import type { IconFunctionComponent } from "@opal/types";
+import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import { Content, Section } from "@opal/layouts";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { cn } from "@opal/utils";
 
 export interface InputChoiceOption<T extends string> {
   value: T;
-  /** The option's text. With `iconOnly`, its tooltip and accessible name. */
-  label: string;
+  label: string | RichStr;
   icon?: IconFunctionComponent;
-  /** This option stays unavailable while the others can change. */
+  description?: string | RichStr;
   disabled?: boolean;
 }
 
-export interface InputChoiceProps<T extends string> {
+export type InputChoiceProps<T extends string> = {
   options: readonly InputChoiceOption<T>[];
-  /** `null` selects no option, for a value that is not set. */
-  value: T | null;
-  onValueChange: (value: T) => void;
-  /** The accessible name of the group. */
+  /** A null value leaves all buttons unpressed. */
+  value: NoInfer<T> | null;
   label?: string;
-  size?: "md" | "sm";
-  /** Disables every option. */
-  disabled?: boolean;
-  /** Shows each option that has an icon as the icon alone. */
-  iconOnly?: boolean;
-}
+  "data-testid"?: string;
+} & (
+  | {
+      readOnly?: false;
+      onValueChange: (value: T) => void;
+      size?: "md" | "sm";
+      disabled?: boolean;
+      iconOnly?: boolean;
+      readingAid?: boolean;
+    }
+  | { readOnly: true }
+);
 
 type InputChoiceStripProps = Omit<
-  React.HTMLAttributes<HTMLDivElement>,
+  React.ComponentPropsWithRef<"div">,
   "className" | "role" | "style"
 >;
 
-/** The bordered strip that holds the options of one choice. */
 export function InputChoiceStrip(props: InputChoiceStripProps) {
   return (
     <div
-      className="inline-flex max-w-full shrink-0 items-center overflow-x-auto rounded-12 border border-border-02 bg-background-tint-03 p-0.5"
+      className="inline-flex max-w-full shrink-0 items-center gap-0.5 overflow-x-auto rounded-12 bg-background-tint-02 p-0.5"
       role="group"
       {...props}
     />
   );
 }
 
-/**
- * Picks one of a few options that show side by side in a strip. Use it for
- * two to five short options; `InputSingleSelect` holds a longer set.
- */
-export function InputChoice<T extends string>({
-  options,
-  value,
-  onValueChange,
-  label,
-  size = "md",
-  disabled: disabledProp,
-  iconOnly = false,
-}: InputChoiceProps<T>) {
-  const disabled = useInputDisabled(disabledProp);
+function choiceSurface(selected: boolean) {
+  return cn(
+    "shrink-0 rounded-08 border",
+    selected
+      ? "bg-background-neutral-00 border-border-01 shadow-box-00"
+      : "border-transparent"
+  );
+}
+
+export function InputChoiceButton({
+  selected,
+  ...props
+}: ButtonProps & { selected: boolean }) {
+  return (
+    <span className={choiceSurface(selected)}>
+      <Button
+        prominence="internal"
+        interaction={selected ? "active" : undefined}
+        aria-pressed={selected}
+        {...props}
+      />
+    </span>
+  );
+}
+
+export function InputChoice<T extends string>(props: InputChoiceProps<T>) {
+  const { options, value, label } = props;
+  const disabled = useInputDisabled(
+    !props.readOnly && props.disabled,
+    !props.readOnly && props.readingAid
+  );
 
   return (
-    <InputChoiceStrip aria-label={label}>
+    <InputChoiceStrip aria-label={label} data-testid={props["data-testid"]}>
       {options.map((option) => {
         const selected = option.value === value;
+        if (props.readOnly) {
+          return selected ? (
+            <span key={option.value} className={choiceSurface(true)}>
+              <Section width="auto" height="auto" padding={[1, 1.5]}>
+                <Content
+                  icon={option.icon}
+                  title={option.label}
+                  titleTooltip={option.description}
+                  font="secondary-action"
+                  width="fit"
+                />
+              </Section>
+            </span>
+          ) : null;
+        }
         const shared = {
-          size,
-          state: selected ? "selected" : "empty",
-          "aria-pressed": selected,
+          size: props.size ?? "md",
+          selected,
           disabled: disabled || option.disabled,
-          onClick: () => onValueChange(option.value),
-        } as const;
-        return iconOnly && option.icon ? (
-          <SelectButton
+          onClick: () => props.onValueChange(option.value),
+        };
+        return props.iconOnly && option.icon ? (
+          <InputChoiceButton
             key={option.value}
             {...shared}
             icon={option.icon}
-            aria-label={option.label}
-            tooltip={option.label}
+            aria-label={toPlainString(option.label)}
+            tooltip={option.description ?? option.label}
           />
         ) : (
-          <SelectButton key={option.value} {...shared} icon={option.icon}>
+          <InputChoiceButton
+            key={option.value}
+            {...shared}
+            icon={option.icon}
+            tooltip={option.description}
+          >
             {option.label}
-          </SelectButton>
+          </InputChoiceButton>
         );
       })}
     </InputChoiceStrip>

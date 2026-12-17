@@ -20,7 +20,6 @@ The barrel file at `index.ts` re-exports each component and its prop types. Each
 | [AvatarButton](./buttons/avatar-button/)                          | Round button around an avatar, with a pencil overlay on hover and focus   | [README](./buttons/avatar-button/README.md)                   |
 | [AttachmentItemButton](./buttons/attachment-item-button/)         | File-like resource row: icon/image tile, content, center and action slots | [README](./buttons/attachment-item-button/README.md)          |
 | [SelectButton](./buttons/select-button/)                          | Stateful button: toggles, dropdown triggers (chevron) and filters         | [README](./buttons/select-button/README.md)                   |
-| [PillSelector](./buttons/pill-selector/)                          | Compact group of buttons for a single choice                              | [README](./buttons/pill-selector/README.md)                   |
 | [RowAction](./buttons/row-action/)                                | A row's value or action: button, dropdown trigger, link or static         | [README](./buttons/row-action/README.md)                      |
 | [Badge](./badge/)                                                 | Small colored label for status/category metadata                          | [README](./badge/README.md)                                   |
 | [BadgeButton](./badge-button/)                                    | A clickable Badge: a button or a filter toggle                            | [README](./badge-button/README.md)                            |

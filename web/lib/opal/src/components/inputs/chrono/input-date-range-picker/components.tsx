@@ -4,8 +4,10 @@ import { memo, useState } from "react";
 import { endOfDay, format, isSameDay, startOfDay, subDays } from "date-fns";
 import { Calendar } from "@opal/components/calendar/components";
 import { Popover } from "@opal/components/popover/components";
-import { SelectButton } from "@opal/components/buttons/select-button/components";
-import { InputChoiceStrip } from "@opal/components/inputs/input-choice/components";
+import {
+  InputChoiceButton,
+  InputChoiceStrip,
+} from "@opal/components/inputs/input-choice/components";
 import { SvgCalendar } from "@opal/icons";
 import { useOpalStrings, type OpalStrings } from "@opal/strings";
 import type { RichStr } from "@opal/types";
@@ -122,7 +124,6 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   // A date range filters what is shown, so a read-only page keeps it.
   const disabled = useInputDisabled(disabledProp, true);
   const strings = useOpalStrings();
-  const buttonSize = size === "sm" ? "sm" : "md";
   const [isOpen, setIsOpen] = useState(false);
   const [draftRange, setDraftRange] = useState<DraftDateRange>(value);
   const [pendingStart, setPendingStart] = useState<Date>();
@@ -168,16 +169,15 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
           const active = !isOpen && activePreset?.label === preset.label;
 
           return (
-            <SelectButton
+            <InputChoiceButton
               key={preset.label}
-              size={buttonSize}
-              state={active ? "selected" : "empty"}
-              aria-pressed={active}
+              size={size}
+              selected={active}
               disabled={disabled}
               onClick={() => selectPreset(preset)}
             >
               {presetDisplayLabel(strings, preset)}
-            </SelectButton>
+            </InputChoiceButton>
           );
         })}
 
@@ -191,9 +191,9 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
           }}
         >
           <Popover.Trigger asChild>
-            <SelectButton
-              size={buttonSize}
-              state={customActive || isOpen ? "selected" : "empty"}
+            <InputChoiceButton
+              size={size}
+              selected={customActive || isOpen}
               rightIcon={hasCustomRange ? undefined : SvgCalendar}
               aria-label={
                 value
@@ -210,7 +210,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
               data-testid="admin-date-range-selector-button"
             >
               {customLabel}
-            </SelectButton>
+            </InputChoiceButton>
           </Popover.Trigger>
 
           <Popover.Content align="end">

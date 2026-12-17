@@ -36,13 +36,6 @@ export {
   type SelectButtonProps,
 } from "@opal/components/buttons/select-button/components";
 
-/* PillSelector */
-export {
-  PillSelector,
-  type PillSelectorOption,
-  type PillSelectorProps,
-} from "@opal/components/buttons/pill-selector/components";
-
 /* RowAction */
 export {
   RowAction,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { PillSelector } from "@opal/components";
+import { InputChoice } from "@opal/components";
 import { SvgCode, SvgEye } from "@opal/icons";
 
 export type InstructionsDisplayMode = "rendered" | "raw";
@@ -19,10 +19,13 @@ export default function InstructionsDisplayModeToggle({
   const t = useTranslations("skills.sections");
 
   return (
-    <PillSelector
-      aria-label={t("instructionsToggle.group.ariaLabel")}
+    <InputChoice
+      iconOnly
+      size="sm"
+      readingAid
+      label={t("instructionsToggle.group.ariaLabel")}
       value={value}
-      onChange={onChange}
+      onValueChange={onChange}
       options={[
         {
           value: "rendered",
