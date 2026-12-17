@@ -580,35 +580,46 @@ export default function AppSidebar() {
                     chatDrag.cancel();
                   }}
                 >
-                  <SidebarLayouts.Section
-                    title={t("appSidebar.projects.title")}
-                    action={{
-                      icon: SvgFolderPlus,
-                      "aria-label": t("appSidebar.newProject.tooltip"),
-                      onClick: () => createProjectModal.toggle(true),
-                      interaction: createProjectModal.isOpen ? "hover" : "rest",
-                    }}
-                  >
-                    {isLoadingProjects ? (
-                      <SidebarLoader count={2} />
-                    ) : (
-                      <>
-                        <SortableContext
-                          id={PROJECT_ORDER_LIST_ID}
-                          items={projectOrderIds}
-                          strategy={verticalListSortingStrategy}
-                        >
-                          {projects.map((project) => (
-                            <ProjectFolderButton
-                              key={project.id}
-                              project={project}
-                            />
-                          ))}
-                        </SortableContext>
-                        {projects.length === 0 && newProjectButton}
-                      </>
+                  {/* As the list a dragged chat is over: the list that a
+                      dragged project moves in shows its fill. */}
+                  <div
+                    className={cn(
+                      "transition-colors duration-200 rounded-08",
+                      projectDragged && "bg-background-tint-03"
                     )}
-                  </SidebarLayouts.Section>
+                  >
+                    <SidebarLayouts.Section
+                      title={t("appSidebar.projects.title")}
+                      action={{
+                        icon: SvgFolderPlus,
+                        "aria-label": t("appSidebar.newProject.tooltip"),
+                        onClick: () => createProjectModal.toggle(true),
+                        interaction: createProjectModal.isOpen
+                          ? "hover"
+                          : "rest",
+                      }}
+                    >
+                      {isLoadingProjects ? (
+                        <SidebarLoader count={2} />
+                      ) : (
+                        <>
+                          <SortableContext
+                            id={PROJECT_ORDER_LIST_ID}
+                            items={projectOrderIds}
+                            strategy={verticalListSortingStrategy}
+                          >
+                            {projects.map((project) => (
+                              <ProjectFolderButton
+                                key={project.id}
+                                project={project}
+                              />
+                            ))}
+                          </SortableContext>
+                          {projects.length === 0 && newProjectButton}
+                        </>
+                      )}
+                    </SidebarLayouts.Section>
+                  </div>
 
                   <SharedSection />
 
