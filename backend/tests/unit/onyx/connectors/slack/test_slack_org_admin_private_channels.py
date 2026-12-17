@@ -880,19 +880,23 @@ def test_a_long_search_is_stored_for_longer(
     assert list(cache.ttls.values()) == [stored_seconds]
 
 
-def _renamed(gateway: MagicMock, renamed_id: str, name: str) -> None:
-    """Slack now has ``name`` for the channel: someone renamed it after the
-    search."""
+def _changed(gateway: MagicMock, changed_id: str, name: str, **fields: Any) -> None:
+    """Slack now has ``name`` and ``fields`` for the channel: someone changed
+    it after the search."""
     read_channel = gateway.fetch_channel_info.side_effect
 
     def channel_info(channel_id: str) -> SlackChannelInfoResponse:
-        if channel_id == renamed_id:
+        if channel_id == changed_id:
             return SlackChannelInfoResponse(
-                channel=_channel(channel_id, name, is_private=True)
+                channel=_channel(channel_id, name, is_private=True, **fields)
             )
         return read_channel(channel_id)
 
     gateway.fetch_channel_info.side_effect = channel_info
+
+
+def _renamed(gateway: MagicMock, renamed_id: str, name: str) -> None:
+    _changed(gateway, renamed_id, name)
 
 
 def _history_channel_ids(gateway: MagicMock) -> set[str]:
@@ -926,6 +930,46 @@ def test_a_channel_renamed_into_the_exclusions_is_not_read(cache: _Cache) -> Non
     assert _history_channel_ids(renamed) == {"C1", "G3"}
 
     _one_message_per_channel(renamed)
+    assert _slim_doc_ids(connector) == ["C1__1.5", "G3__1.5"]
+
+
+@pytest.mark.parametrize(
+    "add_error", [None, _slack_error("already_in_channel"), _slack_error("is_archived")]
+)
+def test_a_channel_archived_after_the_search_is_not_read(
+    cache: _Cache, add_error: SlackApiError | None
+) -> None:
+    """The search leaves out archived channels, and a stored search can be
+    hours old. The bot stays a member of a channel that someone archived since
+    then, and the bot's listing leaves the channel out. So the crawl and the
+    slim listing check the channel that Slack has after the add, for each
+    answer that Slack can give to the add."""
+    org_private = [{"id": "G2", "name": "plans"}, {"id": "G3", "name": "notes"}]
+    gateway = _gateway(
+        public=[_channel("C1", "general")], private=[], org_private=org_private
+    )
+    _first_step(_connector_with_cache(gateway, channels=["general"]))
+    assert len(cache.values) == 1
+
+    archived = _gateway(
+        public=[_channel("C1", "general")], private=[], org_private=org_private
+    )
+    _changed(archived, "G2", "plans", is_archived=True)
+
+    def add(channel_id: str, **_kwargs: Any) -> None:
+        if channel_id == "G2" and add_error is not None:
+            raise add_error
+
+    archived.add_user_to_org_channel.side_effect = add
+    connector = _connector_with_cache(archived)
+    checkpoint = _crawl(connector)
+
+    archived.search_org_private_channels.assert_not_called()
+    assert checkpoint.channels_to_join == ["G2", "G3"]
+    assert "G2" in checkpoint.channel_completion_map
+    assert _history_channel_ids(archived) == {"C1", "G3"}
+
+    _one_message_per_channel(archived)
     assert _slim_doc_ids(connector) == ["C1__1.5", "G3__1.5"]
 
 

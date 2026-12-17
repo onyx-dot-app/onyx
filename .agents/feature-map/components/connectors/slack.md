@@ -73,9 +73,10 @@ attempts, the slim listing and other Slack connectors of the tenant on the
 same workspaces read it. The search results go through `filter_channels` with
 the listed channels
 (`connectors/slack/connector.py:SlackConnector._channels_in_scope`). The
-filters see the names from the search, which can be that old, so after an add
-the crawl and the slim listing check the channel's current name against the
-filters and skip a channel that left them
+search leaves out archived channels and the filters see the names from the
+search, which can be that old. So after an add the crawl and the slim listing
+read the channel again, and skip a channel that is now archived or whose
+current name left the filters
 (`connectors/slack/connector.py:SlackConnector._add_bot_and_read_channel`). An attempt
 that resumes a checkpoint keeps the saved channel list and does not search
 again, so a channel created after that list waits for a new attempt.

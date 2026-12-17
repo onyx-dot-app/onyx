@@ -1723,10 +1723,11 @@ class SlackConnector(
         None when the bot is not in the channel. Another read error raises, as
         the read of a listed channel does.
 
-        None also when the channel's name left the channel filters after the
-        search. The filters saw the name from the search, which can be as old
-        as the stored list, so the name that Slack has now is checked before
-        Onyx reads a message. The bot stays in the channel: Slack tells the
+        None also when someone archived the channel after the search, or its
+        name left the channel filters. The search leaves out archived channels
+        and the filters saw the name from the search, which can be as old as
+        the stored list. So Onyx checks the channel that Slack has now before
+        it reads a message. The bot stays in the channel: Slack tells the
         members about each add and each removal."""
         if self._add_bot_to_private_channel(
             slack_client, channel_id, retry_later_raises
@@ -1742,6 +1743,11 @@ class SlackConnector(
                 raise
             if not channel.get("is_member"):
                 return None
+        if channel.get("is_archived"):
+            logger.info(
+                "Private channel %s is archived. Onyx does not read it.", channel_id
+            )
+            return None
         if not channel_in_scope(
             channel,
             self.channels,
