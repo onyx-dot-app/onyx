@@ -8,6 +8,7 @@
       "teardown": "Detener integraciones locales",
       "endpoints": "URL de proveedores ({count})",
       "copy": "Copiar URL de {name}",
+      "retry": "Volver a comprobar el estado",
       "failed": "No se pudieron actualizar las integraciones locales."
     },
     "title": "Modo de desarrollo",

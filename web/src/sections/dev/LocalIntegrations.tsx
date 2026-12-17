@@ -8,10 +8,16 @@ import {
   SvgChevronDown,
   SvgChevronUp,
   SvgPlay,
+  SvgRefreshCw,
   SvgServer,
   SvgStop,
 } from "@opal/icons";
-import { errorHandlingFetcher, errorHandlingFetchWith } from "@/lib/fetcher";
+import {
+  errorHandlingFetcher,
+  errorHandlingFetchWith,
+  isAuthStatusError,
+  isNotFoundError,
+} from "@/lib/fetcher";
 import type { LocalServices } from "@onyx-ai/shared/api";
 import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -33,21 +39,24 @@ export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
   const {
     data,
     error,
+    isValidating,
     mutate: update,
   } = useSWR<LocalServices>(SWR_KEYS.devIntegrations, errorHandlingFetcher, {
     shouldRetryOnError: false,
   });
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  if (!data || error) return null;
-  const { running, registered, providers = [] } = data;
+  if ((!data && !error) || isAuthStatusError(error) || isNotFoundError(error))
+    return null;
+  const { running, registered, providers = [] } = data ?? {};
+  const canTeardown = running || registered;
 
   async function toggle() {
     if (busy) return;
     setBusy(true);
     try {
       const result = await errorHandlingFetchWith<LocalServices>(
-        SWR_KEYS.devIntegrations + (running ? "/teardown" : "/launch"),
+        SWR_KEYS.devIntegrations + (canTeardown ? "/teardown" : "/launch"),
         { method: "POST" }
       );
       await update(result, { revalidate: false });
@@ -77,21 +86,41 @@ export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
         <SvgServer className="size-4 stroke-theme-primary-05" />
         <Text font="main-ui-action">{t("title")}</Text>
       </Section>
-      <Text as="p" font="secondary-body" color="text-03">
-        {t(running && !registered ? "blocked" : "description")}
-      </Text>
-      <Button
-        key={running ? "stop" : "start"}
-        icon={busy ? IconLoader : running ? SvgStop : SvgPlay}
-        prominence={running ? "secondary" : "primary"}
-        size="md"
-        width="full"
-        disabled={busy}
-        aria-busy={busy}
-        onClick={toggle}
-      >
-        {running ? t("teardown") : t("launch")}
-      </Button>
+      {error && (
+        <>
+          <Text as="p" font="secondary-body" color="text-03">
+            {t("failed")}
+          </Text>
+          <Button
+            size="sm"
+            prominence="secondary"
+            icon={isValidating ? IconLoader : SvgRefreshCw}
+            disabled={busy || isValidating}
+            onClick={() => update()}
+          >
+            {t("retry")}
+          </Button>
+        </>
+      )}
+      {data && (
+        <>
+          <Text as="p" font="secondary-body" color="text-03">
+            {t(running && !registered ? "blocked" : "description")}
+          </Text>
+          <Button
+            key={canTeardown ? "stop" : "start"}
+            icon={busy ? IconLoader : canTeardown ? SvgStop : SvgPlay}
+            prominence={canTeardown ? "secondary" : "primary"}
+            size="md"
+            width="full"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={toggle}
+          >
+            {canTeardown ? t("teardown") : t("launch")}
+          </Button>
+        </>
+      )}
       {running && providers.length > 0 && (
         <>
           <Button

@@ -9,19 +9,26 @@ from onyx.db.models import User
 from onyx.server.query_and_chat import dev_integrations as services
 
 
+@pytest.fixture(autouse=True)
+def remove(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    cleanup = Mock(return_value=0)
+    monkeypatch.setattr(services, "remove_local_integrations", cleanup)
+    return cleanup
+
+
 def test_lifecycle_is_explicit_idempotent_and_private() -> None:
     user = User(id=uuid4())
     other = User(id=uuid4())
     db = Mock(spec=Session)
     with patch.object(services, "can_register_local_integrations", return_value=False):
-        assert not services.status(user).running
+        assert not services.status(user, db).running
         try:
             live = services.change_services("launch", user, db)
             assert live.running and not live.registered
             assert len(live.providers) == 17
             assert services.change_services("launch", user, db) == live
             assert not services.change_services("teardown", other, db).running
-            assert services.status(user) == live
+            assert services.status(user, db) == live
             spec = next(p.url for p in live.providers if p.shape == "openapi")
             assert "/records" in httpx2.get(spec, timeout=5).json()["paths"]
         finally:
@@ -32,6 +39,7 @@ def test_lifecycle_is_explicit_idempotent_and_private() -> None:
 
 
 def test_failed_registration_releases_the_listener() -> None:
+    db = Mock(spec=Session)
     user = User(id=uuid4())
     with (
         patch.object(services, "can_register_local_integrations", return_value=True),
@@ -43,31 +51,27 @@ def test_failed_registration_releases_the_listener() -> None:
         patch.object(services, "_stop", wraps=services._stop) as stop,
     ):
         with pytest.raises(ValueError, match="registration failed"):
-            services.change_services("launch", user, Mock(spec=Session))
+            services.change_services("launch", user, db)
         assert not stop.call_args.args[0].thread.is_alive()
-        assert not services.status(user).running
+        assert not services.status(user, db).running
 
 
-def test_database_failure_stops_provider_and_retains_cleanup_ids() -> None:
+def test_database_failure_stops_provider_and_allows_cleanup_retry(remove: Mock) -> None:
     user = User(id=uuid4())
     db = Mock(spec=Session)
     with (
         patch.object(services, "can_register_local_integrations", return_value=True),
         patch.object(services, "register_local_integrations", return_value=[42]),
-        patch.object(services, "fetch_user_by_id", return_value=user),
-        patch.object(
-            services,
-            "remove_local_integrations",
-            side_effect=[RuntimeError("offline"), 1],
-        ) as remove,
     ):
         services.change_services("launch", user, db)
+        remove.reset_mock()
+        remove.side_effect = [RuntimeError("offline"), 1]
         try:
             with pytest.raises(RuntimeError, match="offline"):
                 services.change_services("teardown", user, db)
-            assert not services.status(user).running
+            assert not services.status(user, db).running
         finally:
             services.change_services("teardown", user, db)
         assert remove.call_count == 2
-        assert remove.call_args.args[-1] == [42]
+        remove.assert_called_with(db, user.id)
         assert user.id not in services._listeners

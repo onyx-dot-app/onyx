@@ -19,12 +19,12 @@ from onyx.db.enums import Permission
 from onyx.db.models import User
 from onyx.db.seeding.local_integrations import (
     can_register_local_integrations,
+    has_local_registrations,
     register_local_integrations,
     remove_local_integrations,
 )
 from onyx.db.seeding.local_providers import PROVIDERS, build_provider_app, provider_url
 from onyx.db.seeding.models import Listener, LocalEndpoint, LocalServices
-from onyx.db.users import fetch_user_by_id
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -70,15 +70,11 @@ def _start() -> Listener:
 
 def _teardown(user_id: UUID, db: Session) -> None:
     listener = _listeners.get(user_id)
-    if listener is None:
-        return
-    _stop(listener)
-    # Keep the IDs until cleanup succeeds so the next action can retry.
-    if listener.ids:
-        user = fetch_user_by_id(db, user_id)
-        if user is not None:
-            remove_local_integrations(db, user, listener.port, listener.ids)
-    del _listeners[user_id]
+    if listener is not None:
+        _stop(listener)
+    # A prior worker may have stopped before it could remove its registrations.
+    remove_local_integrations(db, user_id)
+    _listeners.pop(user_id, None)
 
 
 def _shutdown() -> None:
@@ -107,14 +103,14 @@ router = APIRouter(prefix="/integrations", include_in_schema=False, lifespan=_li
 _creator = require_permission(Permission.CREATE_INTEGRATIONS)
 
 
-def _status(user_id: UUID) -> LocalServices:
+def _status(user_id: UUID, db: Session) -> LocalServices:
     listener = _listeners.get(user_id)
     if not listener or not listener.thread.is_alive():
-        return LocalServices()
+        return LocalServices(registered=has_local_registrations(db, user_id))
     base = f"http://127.0.0.1:{listener.port}"
     return LocalServices(
         running=True,
-        registered=bool(listener.ids),
+        registered=listener.registered,
         providers=[
             LocalEndpoint(
                 name=provider.name, url=provider_url(base, index), shape=provider.shape
@@ -125,9 +121,11 @@ def _status(user_id: UUID) -> LocalServices:
 
 
 @router.get("")
-def status(user: User = Depends(_creator)) -> LocalServices:
+def status(
+    user: User = Depends(_creator), db: Session = Depends(get_session)
+) -> LocalServices:
     with _lock:
-        return _status(user.id)
+        return _status(user.id, db)
 
 
 @router.post("/{action}")
@@ -140,14 +138,15 @@ def change_services(
     with _lock:
         if action == "teardown":
             _teardown(user_id, db)
-        elif not _status(user_id).running:
+        elif not _status(user_id, db).running:
             _teardown(user_id, db)
             listener = _start()
             try:
                 if can_register_local_integrations():
-                    listener.ids = register_local_integrations(db, user, listener.port)
+                    register_local_integrations(db, user, listener.port)
+                    listener.registered = True
             except Exception:
                 _stop(listener)
                 raise
             _listeners[user_id] = listener
-        return _status(user_id)
+        return _status(user_id, db)

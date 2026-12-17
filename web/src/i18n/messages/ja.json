@@ -8,6 +8,7 @@
       "teardown": "ローカル連携を停止",
       "endpoints": "プロバイダーの URL（{count}）",
       "copy": "{name} の URL をコピー",
+      "retry": "ステータスを再確認",
       "failed": "ローカル連携を更新できませんでした。"
     },
     "title": "開発モード",

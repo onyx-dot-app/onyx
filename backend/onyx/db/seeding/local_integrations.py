@@ -1,17 +1,28 @@
 """Private integrations for a running local provider server."""
 
+import hashlib
 import json
+from typing import cast
+from uuid import UUID
 
+from pydantic import TypeAdapter
+from sqlalchemy import Table, Text, func, select
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
 from onyx.db.enums import IntegrationAuthMode, Permission
-from onyx.db.integration import (
-    get_api_app_for_integration,
-    list_mcp_servers,
-    lock_integration,
+from onyx.db.integration import lock_integration
+from onyx.db.models import (
+    ApiApp,
+    Integration,
+    IntegrationActionPolicy,
+    KVStore,
+    MCPServer,
+    Persona__Integration,
+    ScheduledTask__Integration,
+    User,
+    UserIntegrationPreference,
 )
-from onyx.db.models import User
 from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
 from onyx.db.seeding.local_providers import (
     GRAPHQL_SCHEMA,
@@ -19,6 +30,7 @@ from onyx.db.seeding.local_providers import (
     openapi_spec,
     provider_url,
 )
+from onyx.db.users import fetch_user_by_id
 from onyx.integrations.service import (
     create_integration__no_commit,
     delete_integration_for_user__no_commit,
@@ -54,6 +66,38 @@ def _config(base_url: str, index: int) -> IntegrationConfigInput:
     return McpServerConfigInput(server_url=url)
 
 
+def _cleanup_key(user_id: UUID) -> str:
+    return f"dev/local-integrations/{user_id}"
+
+
+def has_local_registrations(db: Session, user_id: UUID) -> bool:
+    return db.get(KVStore, _cleanup_key(user_id)) is not None
+
+
+def _fingerprint(db: Session, integration: Integration) -> str:
+    """Keep only a digest of the original configuration and dependent rows."""
+    key = integration.id
+    rows = []
+    for model, predicate in (
+        (Integration, Integration.id == key),
+        (ApiApp, ApiApp.id == integration.api_app_id),
+        (MCPServer, MCPServer.integration_id == key),
+        (UserIntegrationPreference, UserIntegrationPreference.integration_id == key),
+        (IntegrationActionPolicy, IntegrationActionPolicy.integration_id == key),
+        (ScheduledTask__Integration, ScheduledTask__Integration.integration_id == key),
+        (Persona__Integration, Persona__Integration.integration_id == key),
+    ):
+        # An agent or task link added since registration also changes the digest.
+        table = cast(Table, model.__table__)
+        statement = (
+            select(func.to_jsonb(table.table_valued()).cast(Text))
+            .where(predicate)
+            .with_for_update()
+        )
+        rows.append(sorted(db.scalars(statement)))
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
 def register_local_integrations(db: Session, user: User, port: int) -> list[int]:
     """Discover all providers and save them together, in provider order."""
     if not can_register_local_integrations():
@@ -62,7 +106,7 @@ def register_local_integrations(db: Session, user: User, port: int) -> list[int]
         )
     if not has_global_permission(user, Permission.CREATE_INTEGRATIONS):
         raise PermissionError("This account cannot create private integrations.")
-    ids = []
+    fingerprints: dict[str, str] = {}
     try:
         for index, provider in enumerate(PROVIDERS):
             request = IntegrationCreate(
@@ -75,46 +119,44 @@ def register_local_integrations(db: Session, user: User, port: int) -> list[int]
             integration = create_integration__no_commit(
                 user, request, db, personal=True
             )
-            ids.append(integration.id)
+            db.flush()
+            fingerprints[str(integration.id)] = _fingerprint(db, integration)
+        # A conflicting launch must never overwrite a prior cleanup record.
+        db.add(KVStore(key=_cleanup_key(user.id), value=fingerprints))
         db.commit()
     except Exception:
         db.rollback()
         raise
-    return ids
+    return [int(key) for key in fingerprints]
 
 
-def remove_local_integrations(
-    db: Session, user: User, port: int, ids: list[int]
-) -> int:
-    """Use the IDs retained by the server. Leave shared or repurposed rows alone."""
+def remove_local_integrations(db: Session, user_id: UUID) -> int:
+    """Retire this owner's cleanup record atomically with its unchanged registrations."""
     if not LOCAL_SEEDING:
         raise ValueError("Local providers need a development database.")
     removed = 0
-    base_url = f"http://127.0.0.1:{port}"
     try:
-        for index, integration_id in enumerate(ids):
+        record = db.get(KVStore, _cleanup_key(user_id), with_for_update=True)
+        if record is None:
+            return 0
+        user = fetch_user_by_id(db, user_id)
+        fingerprints = TypeAdapter(dict[int, str]).validate_python(record.value)
+        for integration_id, original in fingerprints.items():
             integration = lock_integration(integration_id, db)
             if (
                 integration is None
-                or integration.owner_user_id != user.id
+                or user is None
+                or integration.owner_user_id != user_id
                 or integration.auth_mode != IntegrationAuthMode.NONE
-                or integration.name != PROVIDERS[index].name
                 or not owns_private_integration(user, integration, db)
+                or _fingerprint(db, integration) != original
             ):
                 continue
-            if PROVIDERS[index].shape == "mcp_server":
-                servers = list_mcp_servers(integration_id, db)
-                if [s.server_url for s in servers] != [provider_url(base_url, index)]:
-                    continue
-            else:
-                app = get_api_app_for_integration(integration_id, db)
-                expected = provider_url(base_url, index).removesuffix("/openapi.json")
-                if app is None or app.base_url != expected:
-                    continue
             delete_integration_for_user__no_commit(
                 user, integration_id, db, own_private=True
             )
             removed += 1
+        db.delete(record)
         db.commit()
     except Exception:
         db.rollback()

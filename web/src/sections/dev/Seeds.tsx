@@ -139,7 +139,7 @@ export function SeedControls({
       padding={[3, 0, 0, 0]}
       className="border-t border-border-01"
     >
-      {gallery && relevant.includes("chats") && (
+      {gallery && (
         <Text as="p" font="secondary-body" color="text-03">
           {t("stored")}
         </Text>

@@ -8,6 +8,7 @@
       "teardown": "停止本地集成",
       "endpoints": "提供商网址（{count}）",
       "copy": "复制 {name} 的网址",
+      "retry": "重新检查状态",
       "failed": "无法更新本地集成。"
     },
     "title": "开发模式",

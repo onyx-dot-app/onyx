@@ -8,6 +8,7 @@
       "teardown": "Tear down local integrations",
       "endpoints": "Provider URLs ({count})",
       "copy": "Copy URL for {name}",
+      "retry": "Retry status check",
       "failed": "Could not update local integrations."
     },
     "title": "Dev mode",

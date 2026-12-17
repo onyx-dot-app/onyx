@@ -84,12 +84,75 @@ it("keeps service controls available if the workspace blocks registration", asyn
   ).toBeInTheDocument();
 });
 
-it("hides the controls when the backend does not expose local providers", async () => {
-  const onError = jest.fn();
-  mockFetch({ [url]: new Response(null, { status: 404 }) });
-  const { container } = render(<LocalIntegrations onRegistered={jest.fn()} />, {
-    swrConfig: { onError },
+it.each([401, 403, 404])(
+  "hides cached controls when status returns %i",
+  async (status) => {
+    const onError = jest.fn();
+    mockFetch({ [url]: new Response(null, { status }) });
+    const { container } = render(
+      <LocalIntegrations onRegistered={jest.fn()} />,
+      {
+        swrConfig: { onError, fallback: { [url]: active } },
+      }
+    );
+    await waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  }
+);
+
+it("retains cached teardown and URL controls and retries a failed status refresh", async () => {
+  const user = setupUser();
+  const status = jest
+    .fn()
+    .mockReturnValueOnce(new Response(null, { status: 503 }))
+    .mockReturnValue(inactive);
+  mockFetch({ [url]: status });
+  render(<LocalIntegrations onRegistered={jest.fn()} />, {
+    swrConfig: { fallback: { [url]: active } },
   });
-  await waitFor(() => expect(onError).toHaveBeenCalled());
-  expect(container).toBeEmptyDOMElement();
+  const retry = await screen.findByRole("button", {
+    name: "Retry status check",
+  });
+  expect(
+    screen.getByRole("button", { name: "Tear down local integrations" })
+  ).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Provider URLs (1)" }));
+  await screen.findByRole("button", { name: "Copy URL for Atlas issues" });
+  await user.click(retry);
+  await screen.findByRole("button", { name: "Launch local integrations" });
+  expect(
+    screen.queryByRole("button", { name: "Retry status check" })
+  ).not.toBeInTheDocument();
+  expect(status).toHaveBeenCalledTimes(2);
+});
+
+it("offers recovery without guessing the service state on an initial network failure", async () => {
+  const user = setupUser();
+  const status = jest
+    .fn()
+    .mockRejectedValueOnce(new TypeError("Offline"))
+    .mockReturnValue(active);
+  mockFetch({ [url]: status });
+  render(<LocalIntegrations onRegistered={jest.fn()} />);
+  const retry = await screen.findByRole("button", {
+    name: "Retry status check",
+  });
+  expect(
+    screen.queryByRole("button", { name: "Launch local integrations" })
+  ).not.toBeInTheDocument();
+  await user.click(retry);
+  await screen.findByRole("button", { name: "Tear down local integrations" });
+});
+
+it("offers teardown for registrations left behind by a stopped API worker", async () => {
+  const user = setupUser();
+  mockFetch({
+    [url]: { ...inactive, registered: true },
+    ["POST " + url + "/teardown"]: inactive,
+  });
+  render(<LocalIntegrations onRegistered={jest.fn()} />);
+  await user.click(
+    await screen.findByRole("button", { name: "Tear down local integrations" })
+  );
+  await screen.findByRole("button", { name: "Launch local integrations" });
 });

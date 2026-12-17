@@ -8,6 +8,7 @@
       "teardown": "Lokale Integrationen beenden",
       "endpoints": "Anbieter-URLs ({count})",
       "copy": "URL für {name} kopieren",
+      "retry": "Status erneut prüfen",
       "failed": "Lokale Integrationen konnten nicht aktualisiert werden."
     },
     "title": "Entwicklermodus",

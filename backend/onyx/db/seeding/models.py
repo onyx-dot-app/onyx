@@ -85,4 +85,4 @@ class Listener(BaseModel):
     port: int
     server: uvicorn.Server
     thread: Thread
-    ids: list[int] = Field(default_factory=list)
+    registered: bool = False

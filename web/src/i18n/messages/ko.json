@@ -8,6 +8,7 @@
       "teardown": "로컬 연동 중지",
       "endpoints": "제공업체 URL ({count})",
       "copy": "{name} URL 복사",
+      "retry": "상태 다시 확인",
       "failed": "로컬 연동을 업데이트할 수 없습니다."
     },
     "title": "개발 모드",
