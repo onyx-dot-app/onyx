@@ -19,14 +19,18 @@ from ee.onyx.utils.license_expiry import (
     get_expiry_warning_stage,
     get_grace_days_remaining,
 )
-from onyx.auth.email_utils import build_html_email, send_email
+from onyx.auth.email_utils import send_rendered_email
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.app_configs import EMAIL_CONFIGURED
-from onyx.configs.constants import ONYX_DEFAULT_APPLICATION_NAME, NotificationType
+from onyx.configs.constants import NotificationType
 from onyx.db.enums import NotificationSeverity, Permission
 from onyx.db.models import User
 from onyx.db.notification import batch_create_notifications
 from onyx.db.users import get_active_admin_users
+from onyx.server.features.email_layout.blocks import Paragraph
+from onyx.server.features.email_layout.branding import load_branding
+from onyx.server.features.email_layout.layout import render_email
+from onyx.server.features.email_layout.models import Branding, Footer
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
@@ -119,21 +123,27 @@ def _build_copy(
 
 
 def _send_email_for_stage(
-    user_email: str, subject: str, heading: str, message: str
+    user_email: str, subject: str, heading: str, message: str, branding: Branding
 ) -> None:
     if not EMAIL_CONFIGURED:
         logger.warning(
             "Email not configured, skipping license expiry email to %s", user_email
         )
         return
-    html_body = build_html_email(
-        application_name=ONYX_DEFAULT_APPLICATION_NAME,
-        heading=heading,
-        message=message,
+    rendered = render_email(
+        branding,
+        subject="{subject}",
+        heading="{heading}",
+        blocks=[Paragraph(text="{message}")],
+        fields={"subject": subject, "heading": heading, "message": message},
+        footer=Footer(
+            recipient=user_email,
+            reason="Sent to {recipient} because you are an admin of this Onyx "
+            "deployment.",
+        ),
     )
-    text_body = f"{heading}\n\n{message}"
     try:
-        send_email(user_email, subject, html_body, text_body)
+        send_rendered_email(user_email, rendered)
     except Exception:
         logger.exception("Failed to send license expiry email to %s", user_email)
 
@@ -247,6 +257,7 @@ def notify_admins_for_stage(
         return
 
     admin_by_id = {admin.id: admin for admin in admins}
+    branding = load_branding()
     for admin_id in inserted_admin_ids:
         admin = admin_by_id.get(admin_id)
         if admin is not None and admin.email:
@@ -255,6 +266,7 @@ def notify_admins_for_stage(
                 subject=email_subject,
                 heading=title,
                 message=description,
+                branding=branding,
             )
 
     logger.info(
