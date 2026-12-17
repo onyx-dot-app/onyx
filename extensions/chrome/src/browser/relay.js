@@ -768,8 +768,16 @@ export function onSidePanelClosed(tabId) {
           tabIds: [tabId],
           createProperties: { windowId: owner.windowId },
         }).catch(() => null);
-        if (restored !== null)
+        if (restored !== null) {
+          // Later closes must join the replacement, whose ID Chrome chose.
+          for (const entry of Object.values(others)) {
+            if (entry.id === original.id) {
+              entry.id = restored;
+              entry.restore = null;
+            }
+          }
           await chrome.tabGroups.update(restored, original.restore).catch(() => {});
+        }
       }
     }
     await chrome.storage.session.set({
@@ -795,12 +803,14 @@ export function onSidePanelOpened(tabId) {
         const owned = Object.values(stored).includes(group.id) ||
           (await getGrant())?.group_ids?.includes(group.id);
         const members = await chrome.tabs.query({ groupId: group.id });
-        previous[tabId] = {
-          id: group.id,
-          restore: !owned && members.length === 1
-            ? { title: group.title, color: group.color }
-            : null,
-        };
+        previous[tabId] = { id: group.id, restore: null };
+        if (!owned && members.length === 1) {
+          // Chrome deletes the empty group. Any of its panels may close first.
+          for (const entry of Object.values(previous)) {
+            if (entry.id === group.id)
+              entry.restore = { title: group.title, color: group.color };
+          }
+        }
       }
     }
     const [made] = await groupTab(tabId, { fresh: true });
