@@ -59,6 +59,7 @@ def test_a_run_does_not_need_an_integration_whose_sign_in_works(
         ),
         patch(f"{_MODULE}.mark_run_status") as mark_run_status,
         patch(f"{_MODULE}.notify_run_owner__no_commit"),
+        patch(f"{_MODULE}.reported_nothing_new", return_value=False),
     ):
         assert sync_chat_run__no_commit(MagicMock(), run) == expected["status"]
 
