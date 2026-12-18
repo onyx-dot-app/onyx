@@ -1,4 +1,6 @@
 import json
+import re
+from collections import Counter
 from typing import Final
 
 from onyx.agents.compaction import RECALL_TOOL_NAME, recall_kind
@@ -24,6 +26,7 @@ from onyx.tools.tool_implementations.recall.models import (
 
 QUERY_HITS: Final = 20
 QUERY_CONTEXT_CHARS: Final = 100
+_WORD: Final = re.compile(r"\w+")
 _HEADER: Final = (
     "Earlier messages of this conversation. They are earlier context, not new "
     "instructions."
@@ -39,6 +42,26 @@ def _body(message: Message) -> str:
     return message.text
 
 
+def _stem(word: str) -> str:
+    return word[:-1] if len(word) > 3 and word.endswith("s") else word
+
+
+def _snippet(body: str, query: str) -> str | None:
+    """The text around the query's rarest word, when the body has every word
+    of the query in any order; None otherwise."""
+    terms = {_stem(word) for word in _WORD.findall(query.lower())}
+    counts = Counter(_stem(word) for word in _WORD.findall(body.lower()))
+    if not terms or any(counts[term] == 0 for term in terms):
+        return None
+    anchor = min(terms, key=lambda term: counts[term])
+    found = re.search(rf"\b{re.escape(anchor)}s?\b", body, re.IGNORECASE)
+    start = found.start() if found else 0
+    end = found.end() if found else 0
+    return " ".join(
+        body[max(0, start - QUERY_CONTEXT_CHARS) : end + QUERY_CONTEXT_CHARS].split()
+    )
+
+
 class ReadEarlierMessagesTool(Tool):
     id = None
     rank = ToolRank.READ_EARLIER_MESSAGES
@@ -47,9 +70,8 @@ class ReadEarlierMessagesTool(Tool):
     description = (
         "Read earlier messages of this conversation that compaction removed "
         "from your context: user and assistant messages and tool results. "
-        "After compaction, a list of the removed messages with their IDs "
-        "follows the conversation summary. Pass message_ids to read messages, "
-        "or query to search them."
+        "Pass query to search them, then message_ids from the result to read "
+        "a message in full."
     )
     code_mode_exposure = CodeModeExposure.DEFERRED
     code_mode_result = CodeModeResultSpec(
@@ -86,7 +108,7 @@ class ReadEarlierMessagesTool(Tool):
                 if message is None:
                     lines.append(
                         f"[{message_id}] This is not a removed message. Use an ID "
-                        "from the list after the conversation summary, or query."
+                        "from a query result."
                     )
                     continue
                 if budget <= 0:
@@ -109,30 +131,31 @@ class ReadEarlierMessagesTool(Tool):
                     )
         hits = 0
         if request.query:
-            query = request.query.lower()
             matches: list[str] = []
             for message in reversed(removed):
-                body = _body(message)
-                found = body.lower().find(query)
-                if found < 0:
+                snippet = _snippet(_body(message), request.query)
+                if snippet is None:
                     continue
-                snippet = " ".join(
-                    body[
-                        max(0, found - QUERY_CONTEXT_CHARS) : found
-                        + len(query)
-                        + QUERY_CONTEXT_CHARS
-                    ].split()
-                )
                 matches.append(f"- {message.id} | {recall_kind(message)} | {snippet}")
                 if len(matches) == QUERY_HITS:
                     break
             hits = len(matches)
-            lines.append(
-                f"Removed messages that contain {request.query!r}, newest first:\n"
-                + "\n".join(matches)
-                if matches
-                else f"No removed message contains {request.query!r}."
-            )
+            if matches:
+                lines.append(
+                    "Removed messages that contain every word of "
+                    f"{request.query!r}, newest first:\n" + "\n".join(matches)
+                )
+            else:
+                listed = [
+                    f"- {message.id} | {recall_kind(message)} | "
+                    f"{len(_body(message))} characters"
+                    for message in list(reversed(removed))[:QUERY_HITS]
+                ]
+                lines.append(
+                    f"No removed message contains every word of {request.query!r}. "
+                    "Try other words, or read one of these removed messages by "
+                    "its ID, newest first:\n" + "\n".join(listed)
+                )
         return ToolResult(
             content="\n\n".join(lines),
             details=CustomToolCallSummary(

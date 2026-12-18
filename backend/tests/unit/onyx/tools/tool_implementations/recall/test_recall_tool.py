@@ -90,14 +90,40 @@ def test_rejects_an_id_that_is_not_removed() -> None:
 def test_query_finds_messages_newest_first() -> None:
     content, _ = _read({"query": "ACME"})
     lines = content.splitlines()
-    assert lines[2] == "Removed messages that contain 'ACME', newest first:"
+    assert lines[2] == (
+        "Removed messages that contain every word of 'ACME', newest first:"
+    )
     assert [line.split(" | ")[0] for line in lines[3:]] == [
         "- result",
         "- call",
         "- question",
     ]
-    missing, _ = _read({"query": "Globex"})
-    assert missing.endswith("No removed message contains 'Globex'.")
+
+
+def test_query_matches_every_word_in_any_order() -> None:
+    archive = ToolResultMessage(
+        id="archive",
+        tool_call_id="c2",
+        tool_name="execute_code",
+        content="\n".join(
+            f"Archive record {i}: shipment {1000000 + i * 37}." for i in range(400)
+        ),
+    )
+    content, _ = _read({"query": "archive records 217 shipment"}, removed=[archive])
+    [match] = content.splitlines()[3:]
+    assert match.startswith("- archive | result of execute_code | ")
+    assert "Archive record 217: shipment 1008029." in match
+
+
+def test_a_query_without_a_match_lists_the_removed_messages() -> None:
+    content, _ = _read({"query": "Globex"})
+    assert "No removed message contains every word of 'Globex'." in content
+    assert content.splitlines()[-4:] == [
+        f"- long | assistant | {len(LONG)} characters",
+        "- result | result of search | 42 characters",
+        "- call | assistant, calls search | 30 characters",
+        "- question | user | 27 characters",
+    ]
 
 
 def test_needs_ids_or_a_query() -> None:

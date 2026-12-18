@@ -278,8 +278,8 @@ every chat. It reads and searches `invocation.compacted_messages`. It is a
 DEFERRED function and is present before compaction, so the tools do not change
 when a chat compacts. It does not depend on `search_past_chats`. A
 restricted API key's turn does not get it. `ChatFeature.bind` sets
-`RunHooks.recall_name` to its called name, so the list of removed messages
-names it as the model calls it, and a turn without it gets no list.
+`RunHooks.recall_name` to its called name, so the note about removed messages
+names it as the model calls it, and a turn without it gets no note.
 
 **Past-chat tools.** `chat/execution.py:construct_chat_tools` adds the
 family's past-chat tools (`tools/tool_implementations/memory/past_chat_tools.py:PAST_CHAT_TOOLS`)

@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy.orm import Session
 
-from onyx.agents.compaction import RECALL_TOOL_NAME, recall_index_header
+from onyx.agents.compaction import RECALL_TOOL_NAME, recall_note
 from onyx.llm.model_request import ChatCompletionMessage
 from onyx.llm.model_response import Delta
 from onyx.llm.models import AssistantMessage, TextContent
@@ -62,9 +62,7 @@ def test_program_reads_a_tool_result_that_compaction_removed(
     assert summarize.call_count > 0
 
     compacted_prompt = _text(llm.requests[2]["prompt"])
-    assert (
-        recall_index_header(f"{TOOLS_NAMESPACE}.{RECALL_TOOL_NAME}") in compacted_prompt
-    )
+    assert recall_note(f"{TOOLS_NAMESPACE}.{RECALL_TOOL_NAME}") in compacted_prompt
     assert "4417" not in compacted_prompt
     assert "Removed messages that contain 'vault code', newest first:" in answer
     assert FACT in answer
@@ -92,9 +90,7 @@ def test_direct_call_reads_a_removed_message_after_reload(
         content=[TextContent(text="The user shared a long note earlier.")]
     )
     with patch.object(llm, "invoke", return_value=summary) as summarize:
-        # The index preview shows the first 80 characters, so the fact comes later.
-        note = "filler " * 20 + FACT + " filler" * 10000
-        send(session.id, user, llm, note, code_mode=False)
+        send(session.id, user, llm, FACT + " filler" * 10000, code_mode=False)
         llm.max_input_tokens = 8000
         answer = final_answer(
             send(session.id, user, llm, "What was the code?", code_mode=False)
@@ -106,7 +102,7 @@ def test_direct_call_reads_a_removed_message_after_reload(
 
     assert "4417" not in _text(llm.requests[1]["prompt"])
     for prompt in (llm.requests[1]["prompt"], llm.requests[3]["prompt"]):
-        assert recall_index_header(RECALL_TOOL_NAME) in _text(prompt)
+        assert recall_note(RECALL_TOOL_NAME) in _text(prompt)
         assert " filler" * 100 not in _text(prompt)
     assert FACT in answer
     assert FACT in reloaded

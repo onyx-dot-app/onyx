@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from onyx.agents.compaction import (
     RECALL_TOOL_NAME,
     count_tokens,
-    recall_index_header,
+    recall_note,
 )
 from onyx.agents.models import RunStatus
 from onyx.chat.incognito_context import teardown_incognito_session
@@ -639,9 +639,8 @@ def test_compacted_chat_reloads_continues_and_regenerates_selected_branch(
                     message.model_dump_json() for message in request["prompt"]
                 )
                 assert summary in prompt
-                # The list of removed messages shows a short preview.
-                assert "historical detail " * 10 not in prompt
-                assert recall_index_header(RECALL_TOOL_NAME) in prompt
+                assert "historical detail" not in prompt
+                assert recall_note(RECALL_TOOL_NAME) in prompt
             continued_prompt = "\n".join(
                 message.model_dump_json() for message in model.requests[2]["prompt"]
             )

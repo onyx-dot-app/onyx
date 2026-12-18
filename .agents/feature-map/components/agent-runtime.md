@@ -200,7 +200,7 @@ Agent (history, checkpoint, tools, feature, on_drained)
   unchanged. `_truncate_context` runs only when the request, or the summarized
   request, does not fit. It runs for every agent, child and model of a turn. A
   provider context-limit error before any output streams compacts and retries
-  once. `agents/compaction.py:messages_after_compaction` adds a list of the
+  once. `agents/compaction.py:messages_after_compaction` adds a note about the
   removed messages after the summary when `RunHooks.recall_name` names the
   agent's recall tool, and `_execute_tools` gives tools the
   removed messages (`ToolInvocation.compacted_messages`;

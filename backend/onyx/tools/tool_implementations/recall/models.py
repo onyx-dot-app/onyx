@@ -4,14 +4,14 @@ from pydantic import BaseModel, Field
 class ReadEarlierMessagesArguments(BaseModel):
     message_ids: list[str] | None = Field(
         default=None,
-        description="IDs from the list of removed messages. Reads each message.",
+        description="IDs of removed messages, from a query result. Reads each message.",
     )
     query: str | None = Field(
         default=None,
         description=(
-            "Words to find in the removed messages, not case-sensitive. Returns "
-            "the IDs of the messages that contain them, with the text around "
-            "each match."
+            "Words to find in the removed messages, not case-sensitive. A "
+            "message matches when it has every word, in any order. Returns the "
+            "IDs of the matching messages, with the text around each match."
         ),
     )
     text_offset: int = Field(

@@ -94,7 +94,7 @@ compaction candidate. The list on each model call:
 [chat files]                USER message: chat session ID and the chat's file IDs          stable
 [project files and images]  USER message, JSON documents and image content blocks          stable
 [conversation summary]      SYSTEM message, when a compaction checkpoint applies          stable
-[removed messages]          SYSTEM message: IDs and previews of long removed messages     stable
+[recall note]               SYSTEM message: how to search the removed messages           stable
 [chronological history]     questions, attachments, assistant messages, full tool results stable
   [tool images]             in each tool result, or a USER message after a step's last tool result (route)
   [mentioned picks]         USER message: recorded <skill> SKILL.md, or an <integration> message, right after the message that picked it
@@ -320,8 +320,8 @@ per image and cap output with `llm/token_budget.py:resolve_token_budget`
 
 **Compaction.** The runtime summarizes or truncates older history before a model
 call ([[agent-runtime]]). The summary reaches the model as a "Conversation
-summary" system message after the head. A second system message lists the long
-removed messages. The model reads and searches all removed messages with `read_earlier_messages`
+summary" system message after the head. A one-sentence system message says how
+to search the removed messages. The model reads and searches them with `read_earlier_messages`
 (`backend/onyx/tools/tool_implementations/recall/recall_tool.py`). The history after the
 cutoff follows. The summary request is the cacheable prefix of the assembled request
 with `prompts/compression_prompts.py:AGENT_COMPACTION_PROMPT` appended as the
