@@ -13,8 +13,8 @@ function Invisible({ children }: { children?: ReactNode }) {
 }
 
 /**
- * Gates a component behind any paid tier (BUSINESS or ENTERPRISE).
- * Returns the real component on a paid tier, or `Invisible` (passthrough)
+ * Gates a component behind the paid tier (ENTERPRISE).
+ * Returns the real component on the paid tier, or `Invisible` (passthrough)
  * on Community.
  *
  * For providers: Community renders Invisible, so children pass through
@@ -31,7 +31,7 @@ export function paidTierGated<P extends {}>(
   Component: ComponentType<P>
 ): ComponentType<P> {
   function PaidTierGatedWrapper(props: P) {
-    const isPaidTier = useTierAtLeast(Tier.BUSINESS);
+    const isPaidTier = useTierAtLeast(Tier.ENTERPRISE);
     if (!isPaidTier)
       return (
         <Invisible>{(props as { children?: ReactNode }).children}</Invisible>

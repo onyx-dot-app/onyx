@@ -66,15 +66,15 @@ describe("LLMGatewaySection", () => {
     } as unknown as ReturnType<typeof useLanguageModels>);
   });
 
-  it("renders the Gateway for the Business minimum tier", () => {
+  it("renders the Gateway for the Enterprise minimum tier", () => {
     render(<LLMGatewaySection />);
 
-    expect(mockUseTierAtLeast).toHaveBeenCalledWith(Tier.BUSINESS);
+    expect(mockUseTierAtLeast).toHaveBeenCalledWith(Tier.ENTERPRISE);
     expect(screen.getByText("Gateway URL")).toBeInTheDocument();
     expect(screen.getByText(/1 model is available/)).toBeInTheDocument();
   });
 
-  it("renders nothing below Business", () => {
+  it("renders nothing below Enterprise", () => {
     mockUseTierAtLeast.mockReturnValue(false);
 
     const { container } = render(<LLMGatewaySection />);

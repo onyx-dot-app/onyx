@@ -54,7 +54,7 @@ export default function AuthenticationAccountSection({
   const { credentials, remove, saveSharing, refresh } =
     useCredentialSetup(source);
   const checkReports = useCredentialCheckReports(source);
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [updating, setUpdating] = useState(false);
   const toggleDetails = () => setDetailsOpen((open) => !open);
@@ -154,7 +154,7 @@ export default function AuthenticationAccountSection({
             checkReports.reportFor(credential.id, connectorId) ??
             checkReports.reportFor(credential.id)
           }
-          groupsLocked={!businessTier}
+          groupsLocked={!enterpriseTier}
           onSaveAccount={(update) => saveSharing(credential.id, update)}
           onUpdateCredentials={
             onEdit === null ? undefined : () => setUpdating(true)

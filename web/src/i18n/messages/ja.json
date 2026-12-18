@@ -8247,7 +8247,7 @@
         "button": {
           "label": "プロバイダーを追加"
         },
-        "gatedTooltip": "複数の SSO プロバイダーを有効にできるのは、Business プランまたは Enterprise プランです。"
+        "gatedTooltip": "複数の SSO プロバイダーを有効にできるのは、Enterprise プランです。"
       },
       "copyRedirectUri": {
         "tooltip": "リダイレクト URI をコピー"
@@ -9521,7 +9521,7 @@
           "description": "オフにすると、すべてのゲートウェイエンドポイントがリクエストを拒否し、既存のトークンは動作しなくなり、トークン選択からゲートウェイスコープが非表示になります。"
         }
       },
-      "tierTooltip": "LLM ゲートウェイには Business プランまたは Enterprise プランが必要です。",
+      "tierTooltip": "LLM ゲートウェイには Enterprise プランが必要です。",
       "scopeNote": {
         "title": "各ユーザーは設定 → サードパーティアクセス → LLM ゲートウェイで独自のトークンと接続情報を設定します。"
       },
@@ -11649,7 +11649,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "BusinessまたはEnterprise、お問い合わせください",
+          "description": "Enterprise、お問い合わせください",
           "title": "会社でOnyxを使う"
         },
         "compare": {
@@ -14804,10 +14804,6 @@
     "plans": {
       "free": {
         "title": "無料プラン"
-      },
-      "business": {
-        "title": "ビジネスプラン",
-        "tooltip": "この機能は [Onyx の Business 版または Enterprise 版](/admin/billing) でのみ利用できます。"
       },
       "enterprise": {
         "title": "エンタープライズプラン",

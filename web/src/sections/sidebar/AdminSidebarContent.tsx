@@ -185,13 +185,7 @@ export default function AdminSidebarContent() {
             tooltip={
               flags.isPlayground
                 ? playgroundT("restricted.tooltip")
-                : plans[
-                    disabled.every(
-                      (item) => item.requiredTier === Tier.ENTERPRISE
-                    )
-                      ? Tier.ENTERPRISE
-                      : Tier.BUSINESS
-                  ].tooltip
+                : plans[Tier.ENTERPRISE].tooltip
             }
           >
             {disabledGroups.map((group, groupIndex) => (
