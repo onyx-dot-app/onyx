@@ -415,3 +415,24 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
     cache.values.clear()
     with pytest.raises(ToolCallException):
         act._run(_invocation(click), MagicMock())
+
+
+def test_a_failed_site_check_gives_the_call_the_sandbox_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An older image cannot answer the check: the call refuses with the
+    sandbox's message, which says that a restart updates it."""
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = HarnessSandboxError(
+        "This sandbox runs an older image"
+    )
+    turn.tenant_id = "public"
+    turn.chat_session_id = uuid4()
+    cache = _FakeCache()
+    monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
+    snapshot = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=True))
+
+    assert snapshot.approval_details({}) is None
+    with pytest.raises(ToolCallException, match="older image"):
+        snapshot._run(_invocation({}), MagicMock())

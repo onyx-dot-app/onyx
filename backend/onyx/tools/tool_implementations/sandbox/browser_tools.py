@@ -196,14 +196,18 @@ class SandboxBrowser(BrowserBackend):
                 json.dumps(None if usable is None else sorted(usable)),
                 ex=_CHECKED_SECONDS,
             )
-        except Exception:
+        except Exception as e:
             logger.exception(
                 "sandbox_browser_site_check_failed session=%s",
                 self._turn.chat_session_id,
             )
-            # The call refuses to run with no record.
+            # The call refuses to run: with the sandbox's own message, such as
+            # an older image that a restart updates, else with no record.
             try:
-                cache.delete(key)
+                if isinstance(e, HarnessSandboxError):
+                    cache.set(key, json.dumps({"error": str(e)}), ex=_CHECKED_SECONDS)
+                else:
+                    cache.delete(key)
             except Exception:
                 logger.exception("sandbox_browser_site_check_cleanup_failed")
             return None
@@ -263,6 +267,8 @@ class SandboxBrowser(BrowserBackend):
         if checked is None:
             raise tool_error(_NOT_CHECKED_MESSAGE)
         origins = json.loads(checked)
+        if isinstance(origins, dict):
+            raise tool_error(str(origins.get("error")))
         return origins if isinstance(origins, list) else None
 
     def call(

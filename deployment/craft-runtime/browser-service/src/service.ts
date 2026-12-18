@@ -358,6 +358,8 @@ export class BrowserService {
   /** Each path that gives a viewer control comes here: from then on, the profile can hold the user's sign-ins. */
   private async takeControl(tab: Tab, viewer: Viewer) {
     await this.markSignedIn();
+    // The viewer can go while the marker is written; a gone viewer must not hold the tab.
+    if (viewer.closed) return;
     const taking = tab.control.take(viewer.id);
     this.broadcastControl(tab);
     await taking;
