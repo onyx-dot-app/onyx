@@ -162,11 +162,12 @@ the deployment CA.
 
 ## Delivery to nodes
 
-`.github/workflows/craft-fc-rootfs.yml` (manual dispatch on main, inputs
-`source_image` and `version`) converts the source image with no `--ca`, boots it
-in Firecracker (`../../craft-runtime/check-kvm.sh`), and publishes
-`onyxdotapp/craft-fc-artifacts:rootfs-<version>`. Pull requests run
-`check-image.sh` (the image and the install step, with a small test drive).
+`.github/workflows/craft-fc-rootfs.yml` converts the source image without
+`--ca`, audits the drive and publishes `onyxdotapp/craft-fc-artifacts:rootfs-<version>`.
+The release workflow supplies the tag. Manual runs on main take `source_image` and `version`.
+Pull requests and pushes to main that change the root drive run `check-image.sh`
+with a small test drive. Craft Runtime Image tests conversion and boot in Firecracker.
+The full host agent KVM suite tests delivery of a real root drive.
 
 The image (`Dockerfile.image`) has only `/craft-fc-rootfs/`: `rootfs.ext4`,
 `manifest.json`, the drive's own static busybox and `install` (from

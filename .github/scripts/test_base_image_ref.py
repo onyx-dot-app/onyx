@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -125,95 +126,98 @@ class BrowserUpdateTests(unittest.TestCase):
 
 
 class ImageResolverTests(unittest.TestCase):
-    def test_browser_failure_is_reported_without_blocking_other_images(self) -> None:
-        workflow = SCRIPT.parent.parent / "workflows/deployment.yml"
-        lines = workflow.read_text().splitlines()
-        step = lines.index("      - name: Run base image audit")
-        start = lines.index("        run: |", step) + 1
-        commands: list[str] = []
-        for line in lines[start:]:
-            if line and not line.startswith("          "):
-                break
-            commands.append(line[10:])
-
-        for browser_status in (0, 1, 2, "build-error"):
-            with (
-                self.subTest(browser_status=browser_status),
-                tempfile.TemporaryDirectory() as directory,
-            ):
-                root = Path(directory)
-                scripts = root / ".github/scripts"
-                scripts.mkdir(parents=True)
-                resolver = scripts / SCRIPT.name
-                shutil.copyfile(SCRIPT, resolver)
-                resolver.chmod(0o755)
-                for name, body in {
-                    "docker": '[ "$1" = build ]'
-                    if browser_status == "build-error"
-                    else DOCKER_STUB,
-                    "ods-audit": f'echo \'{{"version":"2.1.0","runs":[]}}\'; case "$*" in *onyx-sandbox*) echo "sandbox audit ran" >&2; exit {browser_status};; esac',
-                }.items():
-                    executable = root / name
-                    executable.write_text(f"#!/bin/sh\n{body}\n")
-                    executable.chmod(0o755)
-                result = subprocess.run(
-                    ["bash", "-e", "-o", "pipefail", "-c", "\n".join(commands)],
-                    cwd=root,
-                    env={
-                        **os.environ,
-                        "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
-                        "GITHUB_OUTPUT": str(root / "outputs"),
-                        "DHI_NODE_BUILD_ARGS": "NODE_RUNTIME_IMAGE=web:fixture",
-                        "DHI_PYTHON_BUILD_ARGS": "PYTHON_RUNTIME_IMAGE=model:fixture",
-                    },
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-                expected = "success" if browser_status == 0 else "failure"
-                self.assertIn(
-                    f"sandbox-status={expected}", (root / "outputs").read_text()
-                )
-                if browser_status == "build-error":
-                    self.assertIn(
-                        "Could not build or resolve the sandbox audit image",
-                        result.stdout,
-                    )
-                    self.assertNotIn("sandbox audit ran", result.stderr)
-                else:
-                    self.assertIn("sandbox audit ran", result.stderr)
-                for component in ("web", "model-server", "backend", "sandbox"):
-                    report = root / f"image-audit-{component}.sarif"
-                    self.assertEqual(json.loads(report.read_text())["version"], "2.1.0")
-
-    def test_runtime_publication_requires_a_successful_audit(self) -> None:
+    def test_release_audits(self) -> None:
         workflow = (SCRIPT.parent.parent / "workflows/deployment.yml").read_text()
         runtime = workflow.split("  publish-sandbox-runtime:\n", 1)[1].split(
             "  publish-sandbox-host-agent:\n", 1
         )[0]
-        first_step = runtime.split("    steps:\n", 1)[1].split("      - ")[1]
-        self.assertIn("Require a passing sandbox audit", first_step)
-        self.assertIn(
-            "SANDBOX_STATUS: ${{ needs.audit-gate.outputs.sandbox-status }}", first_step
+        self.assertLess(
+            runtime.index("id: sandbox-audit"), runtime.index("publish_runtime ")
         )
-        commands = first_step.split("        run: |\n", 1)[1]
-        commands = "\n".join(line[10:] for line in commands.splitlines())
-        for status in ("success", "failure", ""):
-            with self.subTest(status=status):
-                result = subprocess.run(
-                    ["bash", "-e", "-c", commands],
-                    env={
-                        **os.environ,
-                        "SANDBOX_STATUS": status,
-                    },
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                self.assertEqual(
-                    result.returncode == 0, status == "success", result.stdout
-                )
+        self.assertIn(
+            "needs.publish-sandbox-runtime.outputs.audit-status == 'failure'", workflow
+        )
+        for step, images in (
+            (
+                "Run base image audit",
+                ["web:fixture", "model:fixture", "onyx-backend-os:audit"],
+            ),
+            (
+                "Audit sandbox images",
+                [
+                    "onyxdotapp/craft-runtime:release-check",
+                    "onyxdotapp/craft-runtime:release-check-container",
+                ],
+            ),
+        ):
+            block = workflow.split(f"      - name: {step}\n", 1)[1].split(
+                "\n      - ", 1
+            )[0]
+            commands = textwrap.dedent(block.split("        run: |\n", 1)[1])
+            failures = ["", *images]
+            if step == "Audit sandbox images":
+                failures.append("empty-report")
+            for failure in failures:
+                with (
+                    self.subTest(step=step, failure=failure),
+                    tempfile.TemporaryDirectory() as directory,
+                ):
+                    root = Path(directory)
+                    scripts = root / ".github/scripts"
+                    scripts.mkdir(parents=True)
+                    shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
+                    (scripts / SCRIPT.name).chmod(0o755)
+                    for name, body in {
+                        "docker": DOCKER_STUB,
+                        "ods-audit": """echo "$*" >> calls
+if [ "$FAIL_IMAGE" = empty-report ] && [ "$2" = onyxdotapp/craft-runtime:release-check-container ]; then exit 2; fi
+echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{"artifactLocation":{"uri":"image"}}}]}]}]}'
+[ "$2" != "$FAIL_IMAGE" ]""",
+                    }.items():
+                        executable = root / name
+                        executable.write_text(f"#!/bin/sh\n{body}\n")
+                        executable.chmod(0o755)
+                    result = subprocess.run(
+                        ["bash", "-eo", "pipefail", "-c", commands],
+                        cwd=root,
+                        env={
+                            **os.environ,
+                            "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+                            "FAIL_IMAGE": failure,
+                            "DHI_NODE_BUILD_ARGS": "NODE_RUNTIME_IMAGE=web:fixture",
+                            "DHI_PYTHON_BUILD_ARGS": "PYTHON_RUNTIME_IMAGE=model:fixture",
+                        },
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode == 0, not failure, result.stderr)
+                    calls = (root / "calls").read_text().splitlines()
+                    self.assertEqual([call.split()[1] for call in calls], images)
+                    for call in calls:
+                        self.assertIn("--fail-on=critical", call)
+                        self.assertIn("--strict", call)
+                    if step == "Audit sandbox images":
+                        self.assertNotIn("--sbom", calls[0])
+                        self.assertIn("--sbom /opt/chrome/browser.cdx.json", calls[1])
+                        self.assertIn(
+                            "--update-policy s3://onyx-internal-tools/audit/updates.json",
+                            calls[1],
+                        )
+                        if failure == "empty-report":
+                            continue
+                        report = json.loads(
+                            (root / "image-audit-sandbox.sarif").read_text()
+                        )
+                        self.assertIn(
+                            "deployment/craft-runtime/Dockerfile", json.dumps(report)
+                        )
+                    else:
+                        for component in ("web", "model-server", "backend"):
+                            report = root / f"image-audit-{component}.sarif"
+                            self.assertEqual(
+                                json.loads(report.read_text())["version"], "2.1.0"
+                            )
 
     def test_resolver_only_resolves_the_image(self) -> None:
         result = resolve_image("sandbox", 1)

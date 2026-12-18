@@ -61,6 +61,7 @@ env:
 
 jobs:
   check-image:
+    if: inputs.release-tag == '' && github.event_name != 'workflow_dispatch'
     runs-on:
       - runs-on
       - runner=2cpu-linux-x64
@@ -86,16 +87,10 @@ jobs:
         run: bash "${ROOTFS_DIR}/check-image.sh"
 
   publish:
-    needs:
-      - check-image
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || inputs.release-tag != ''
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
-      - family=m8i.2xlarge
-      - ram=32
-      - nested-virt=true
-      - spot=false
       - volume=80gb
       - run-id=${{ github.run_id }}-craft-fc-rootfs-publish
       - extras=ecr-cache
@@ -194,22 +189,6 @@ jobs:
       - name: Pull the source image
         run: docker pull --platform linux/amd64 "${SOURCE_IMAGE}"
 
-      - name: Get the Firecracker artifacts
-        run: |
-          set -euo pipefail
-          tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
-          cid="$(docker create --platform linux/amd64 "${REGISTRY_IMAGE}:${tag}" /none)"
-          mkdir -p "${RUNNER_TEMP}/artifacts"
-          docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
-          docker rm "${cid}" >/dev/null
-
-      - name: Check the source image in Firecracker KVM
-        run: |
-          sudo modprobe kvm_intel
-          sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
-            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
-            bash deployment/craft-runtime/check-kvm.sh "${SOURCE_IMAGE}" "${RUNNER_TEMP}/artifacts/craft-fc"
-
       - name: Build the root drive
         run: |
           set -euo pipefail
@@ -257,15 +236,7 @@ jobs:
             app.onyx.craft-fc-rootfs.source=${{ env.SOURCE_IMAGE }}
           outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
-      - name: Check the pushed image
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: |
-          set -euo pipefail
-          docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
-          bash "${ROOTFS_DIR}/check-image.sh" --image "${REGISTRY_IMAGE}@${DIGEST}"
-
-      - name: Tag the checked image
+      - name: Tag the audited image
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: docker buildx imagetools create -t "${REGISTRY_IMAGE}:${IMAGE_TAG}" "${REGISTRY_IMAGE}@${DIGEST}"

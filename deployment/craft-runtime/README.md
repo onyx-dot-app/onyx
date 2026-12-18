@@ -109,7 +109,7 @@ The check starts the daemon two times and calls it over TLS (`microvm/internal/g
 as UID 1000 with no capabilities (the pod shape), and through `firewall-init` in entrypoint mode
 (the Docker shape). Each case checks Init, a command, a file write, a skill install, the root-owned
 programs, and that PID 1 reaps orphaned children. A server next to the sandboxes checks egress: the pod
-case reaches it, and the lockdown in the Docker case rejects it. The image workflows run this check before they publish.
+case reaches it, and the lockdown in the Docker case rejects it. The Craft Runtime Image workflow runs this check on pull requests and pushes to main that change the runtime.
 Set `CHECK_CONTAINER_RUNTIME` (for example `runsc`) to run the sandbox containers on another OCI runtime.
 
 `.github/workflows/pr-craft-container-backend-tests.yml` runs the harness tests on this image:
@@ -192,9 +192,9 @@ This validates conversion without KVM; it does not test VM boot, mTLS routing, o
 
 ## Verify the image inside Firecracker
 
-The image workflows use an Intel m8i nested-KVM runner with an 80 GB root disk.
-They build the pinned kernel and Firecracker from `Dockerfile.artifacts`, then run
-`check-kvm.sh`. Both container smoke and real VM smoke must pass before publishing.
+The Craft Runtime Image workflow uses an Intel m8i nested-KVM runner with an 80 GB root disk.
+It builds the pinned kernel and Firecracker from `Dockerfile.artifacts`, then runs
+`check-kvm.sh`. Run this workflow manually to test a specific ref.
 The rootfs converter needs space for Docker layers, the exported tree, and the ext4 disk.
 
 For a complete local check on a prepared Linux x86-64 KVM host:
@@ -264,8 +264,12 @@ The image has no runtime capability manifest; the OCI version label and rootfs m
 ## Release versioning
 
 The runtime uses the Onyx application release tag.
-The application release workflow builds the base image and its `-container` variant after the sandbox audit passes.
-It runs the runtime checks and both image audits before it pushes either image.
+The release workflow builds the runtime and its `-container` variant after the application audit passes.
+It audits both images before it pushes either one. The container inherits Chrome from the runtime.
+The container audit checks the shared browser inventory and update policy once.
+The GitHub Security tab receives the container report for edge candidates and test runs.
+The job log includes both reports. CVE Alerts still scans the smaller OS target.
+Release jobs do not repeat the functional tests from Craft Runtime Image.
 A failure blocks the root drive build, edge promotion and Cloud dispatch.
 Other application images can still publish.
 

@@ -559,8 +559,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   not reset existing deadlines. PR audits scan vulnerabilities without update-policy access.
   Deployment audits enforce freshness and fail if policy is missing. Missing inventory fails every audit.
   Stale observations warn while recorded deadlines remain enforced.
-  Deployment records sandbox audit status separately and requires success before
-  runtime publication. The Bake `os` target audits the shared base and the container’s extra apt packages.
+  The release workflow audits both final images before publication. The container
+  audit checks the shared Chrome inventory and supplies the sandbox SARIF report.
+  CVE Alerts uses the Bake `os` target with the container’s extra apt packages.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
   `.github/workflows/update-browsers.yml` uses the shared task-PR workflow
   to update main and the four newest release lines every four hours. Older
@@ -612,7 +613,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 ## Verification
 
-- Integrated harness image: `deployment/craft-runtime/check-kvm.sh` converts
+- Integrated harness image: `.github/workflows/craft-runtime.yml` runs on relevant
+  pull requests, pushes to main and manual requests. `deployment/craft-runtime/check-kvm.sh` converts
   the image and runs the daemon, init, restore, and tool smoke tests on x86
   KVM with the pinned guest kernel. Container smoke and rootfs conversion
   alone do not establish VM tool coverage.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks a built host agent image.
-# Usage: check-image.sh <image ref>
+# Usage: check-image.sh <image ref> [--integrity-only]
 #
 # - host-agent runs (--help).
 # - nsenter is on PATH.
@@ -12,7 +12,7 @@
 #   (internal/binaries/binaries.go), so the agent does not refuse them.
 set -euo pipefail
 
-image="${1:?usage: check-image.sh <image ref>}"
+image="${1:?usage: check-image.sh <image ref> [--integrity-only]}"
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "${here}/.." && pwd)"
 binaries_go="${here}/internal/binaries/binaries.go"
@@ -26,28 +26,35 @@ fail() {
 
 run() { docker run --rm --platform linux/amd64 --entrypoint "$1" "${image}" "${@:2}"; }
 
-if help="$(run /usr/local/bin/host-agent --help 2>&1)" && grep -q -- '-data-dir' <<<"${help}"; then
-  pass "host-agent --help"
-else
-  fail "host-agent --help: ${help}"
+if [[ $# -gt 2 || ( $# -eq 2 && "$2" != --integrity-only ) ]]; then
+  echo "usage: check-image.sh <image ref> [--integrity-only]" >&2
+  exit 2
 fi
 
-if run nsenter --version >/dev/null; then
-  pass "nsenter"
-else
-  fail "nsenter is not on PATH"
-fi
+if [[ $# -eq 1 ]]; then
+  if help="$(run /usr/local/bin/host-agent --help 2>&1)" && grep -q -- '-data-dir' <<<"${help}"; then
+    pass "host-agent --help"
+  else
+    fail "host-agent --help: ${help}"
+  fi
 
-if run sh -c 'mkdir -p /tmp/d && echo ok >/tmp/d/f && mkfs.ext4 -q -F -d /tmp/d /tmp/i.ext4 4M' >/dev/null; then
-  pass "mkfs.ext4 -d"
-else
-  fail "mkfs.ext4 -d does not work (e2fsprogs)"
-fi
+  if run nsenter --version >/dev/null; then
+    pass "nsenter"
+  else
+    fail "nsenter is not on PATH"
+  fi
 
-if run sh -c 'truncate -s 1G /tmp/s.img && mkfs.xfs -q -K -s size=4096 -m reflink=1 -L craft-fc /tmp/s.img' >/dev/null; then
-  pass "mkfs.xfs -m reflink=1"
-else
-  fail "mkfs.xfs -m reflink=1 does not work (xfsprogs)"
+  if run sh -c 'mkdir -p /tmp/d && echo ok >/tmp/d/f && mkfs.ext4 -q -F -d /tmp/d /tmp/i.ext4 4M' >/dev/null; then
+    pass "mkfs.ext4 -d"
+  else
+    fail "mkfs.ext4 -d does not work (e2fsprogs)"
+  fi
+
+  if run sh -c 'truncate -s 1G /tmp/s.img && mkfs.xfs -q -K -s size=4096 -m reflink=1 -L craft-fc /tmp/s.img' >/dev/null; then
+    pass "mkfs.xfs -m reflink=1"
+  else
+    fail "mkfs.xfs -m reflink=1 does not work (xfsprogs)"
+  fi
 fi
 
 if run sh -c 'command -v python3 || ls -d /usr/bin/python3* /usr/lib/python3* 2>/dev/null | grep -q .' >/dev/null 2>&1; then

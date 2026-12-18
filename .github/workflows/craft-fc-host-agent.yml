@@ -7,7 +7,7 @@
 # - deployment.yml on each stable, beta, nightly and cloud Onyx tag, with the
 #   Onyx tag as the image tag (for example v5.3.0). The chart defaults to it.
 # A publish first audits the image (OS packages and Go modules), the guest
-# kernel and Firecracker pins (ods audit craft-fc). The build job also runs
+# kernel and Firecracker pins (ods audit craft-fc). The validation job runs
 # govulncheck on the Go module and fails on a reachable vulnerability.
 #
 # The image copies /craft-fc/ from onyxdotapp/craft-fc-artifacts. Until that tag
@@ -59,11 +59,11 @@ env:
   CRAFT_FC_DIR: deployment/craft-fc
 
 jobs:
-  build:
+  validate:
     runs-on:
       - runs-on
-      - runner=8cpu-linux-x64
-      - run-id=${{ github.run_id }}-craft-fc-host-agent
+      - runner=2cpu-linux-x64
+      - run-id=${{ github.run_id }}-craft-fc-host-agent-validate
       - extras=ecr-cache
     timeout-minutes: 60
     permissions:
@@ -99,6 +99,33 @@ jobs:
           echo "artifacts-tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "Artifacts tag: ${tag}"
 
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: ${{ env.AGENT_DIR }}/go.mod
+          cache: false
+
+      # Fails on a vulnerability that the code reaches. Same pin as release-cli.yml.
+      - name: Scan the Go module with govulncheck
+        working-directory: ${{ env.AGENT_DIR }}
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.3.0 ./...
+
+  build:
+    needs: validate
+    if: inputs.release-tag == '' && github.event_name != 'workflow_dispatch'
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - run-id=${{ github.run_id }}-craft-fc-host-agent
+      - extras=ecr-cache
+    timeout-minutes: 60
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
       - name: Log in to ECR pull-through cache
         uses: ./.github/actions/login-ecr-pullthrough-cache
         with:
@@ -113,7 +140,7 @@ jobs:
       - name: Check whether the artifacts image is published
         id: artifacts
         env:
-          ARTIFACTS_TAG: ${{ steps.versions.outputs.artifacts-tag }}
+          ARTIFACTS_TAG: ${{ needs.validate.outputs.artifacts-tag }}
         run: |
           set -euo pipefail
           ref="docker.io/${ARTIFACTS_IMAGE}:${ARTIFACTS_TAG}"
@@ -155,7 +182,7 @@ jobs:
           build-contexts: ${{ steps.artifacts.outputs.published != 'true' && format('artifacts={0}/artifacts', runner.temp) || '' }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
-            app.onyx.craft-fc-artifacts=${{ steps.versions.outputs.artifacts-tag }}
+            app.onyx.craft-fc-artifacts=${{ needs.validate.outputs.artifacts-tag }}
           tags: ${{ env.REGISTRY_IMAGE }}:ci
           load: true
           cache-from: type=gha,scope=craft-fc-host-agent
@@ -164,19 +191,8 @@ jobs:
       - name: Check host agent image
         run: bash "${AGENT_DIR}/check-image.sh" "${REGISTRY_IMAGE}:ci"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
-        with:
-          go-version-file: ${{ env.AGENT_DIR }}/go.mod
-          cache: false
-
-      # Fails on a vulnerability that the code reaches. Same pin as release-cli.yml.
-      - name: Scan the Go module with govulncheck
-        working-directory: ${{ env.AGENT_DIR }}
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.3.0 ./...
-
   publish:
-    needs:
-      - build
+    needs: validate
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || inputs.release-tag != ''
     runs-on:
       - runs-on
@@ -191,7 +207,7 @@ jobs:
     env:
       IMAGE_TAG: ${{ inputs.release-tag || inputs.version }}
       RELEASE: ${{ inputs.release-tag != '' }}
-      ARTIFACTS_TAG: ${{ needs.build.outputs.artifacts-tag }}
+      ARTIFACTS_TAG: ${{ needs.validate.outputs.artifacts-tag }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -288,13 +304,13 @@ jobs:
           outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=craft-fc-host-agent
 
-      - name: Check the pushed image
+      - name: Verify the published binaries and package inventory
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
           docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
-          bash "${AGENT_DIR}/check-image.sh" "${REGISTRY_IMAGE}@${DIGEST}"
+          bash "${AGENT_DIR}/check-image.sh" "${REGISTRY_IMAGE}@${DIGEST}" --integrity-only
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
         with:
