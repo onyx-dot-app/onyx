@@ -33,6 +33,7 @@ from ee.onyx.server.billing.billing_cache import (
     invalidate_billing_cache as invalidate_indexing_trial_cache,
 )
 from ee.onyx.server.billing.models import (
+    SELF_SERVE_CLOSED_DETAIL,
     BillingInformationResponse,
     CreateCheckoutSessionRequest,
     CreateCheckoutSessionResponse,
@@ -184,6 +185,8 @@ async def create_checkout_session(
     """
     license_data = _get_license_data(db_session)
     tenant_id = _get_tenant_id()
+    if license_data is None and tenant_id is None:
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, SELF_SERVE_CLOSED_DETAIL)
     billing_period = request.billing_period if request else "monthly"
     seats = request.seats if request else None
     email = request.email if request else None

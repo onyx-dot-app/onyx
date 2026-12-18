@@ -12289,7 +12289,8 @@ export interface paths {
          * Proxy Create Checkout Session
          * @description Proxy checkout session creation to control plane.
          *
-         *     Auth: Optional license. An expired one is OK (for renewals).
+         *     Auth: A signed license that names a tenant. An expired one is OK (for
+         *     renewals). The control plane decides if that tenant may still buy.
          */
         post: operations["proxy_create_checkout_session"];
         delete?: never;

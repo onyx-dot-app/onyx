@@ -83,6 +83,31 @@ class TestCreateCheckoutSession:
     @patch("ee.onyx.server.billing.api.create_checkout_service")
     @patch("ee.onyx.server.billing.api._get_tenant_id")
     @patch("ee.onyx.server.billing.api._get_license_data")
+    async def test_refuses_self_hosted_with_no_license(
+        self,
+        mock_get_license: MagicMock,
+        mock_get_tenant: MagicMock,
+        mock_service: AsyncMock,
+    ) -> None:
+        from ee.onyx.server.billing.api import create_checkout_session
+        from ee.onyx.server.billing.models import SELF_SERVE_CLOSED_DETAIL
+
+        mock_get_license.return_value = None
+        mock_get_tenant.return_value = None
+
+        with pytest.raises(OnyxError) as exc_info:
+            await create_checkout_session(
+                request=None, _=MagicMock(), db_session=MagicMock()
+            )
+
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.detail == SELF_SERVE_CLOSED_DETAIL
+        mock_service.assert_not_called()
+
+    @pytest.mark.asyncio
+    @patch("ee.onyx.server.billing.api.create_checkout_service")
+    @patch("ee.onyx.server.billing.api._get_tenant_id")
+    @patch("ee.onyx.server.billing.api._get_license_data")
     async def test_raises_on_service_error(
         self,
         mock_get_license: MagicMock,

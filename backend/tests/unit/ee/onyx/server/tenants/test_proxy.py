@@ -500,44 +500,99 @@ class TestProxyCheckoutSessionWithSeats:
             assert body["billing_period"] == "annual"
 
     @pytest.mark.asyncio
-    async def test_includes_seats_for_new_customer(self) -> None:
-        """Should include seats for new customer without license."""
+    @pytest.mark.parametrize(
+        "license_payload", [None, make_license_payload(tenant_id="")]
+    )
+    async def test_refuses_a_request_that_names_no_tenant(
+        self, license_payload: LicensePayload | None
+    ) -> None:
+        from ee.onyx.server.billing.models import SELF_SERVE_CLOSED_DETAIL
         from ee.onyx.server.tenants.proxy import (
             CreateCheckoutSessionRequest,
             proxy_create_checkout_session,
         )
 
-        mock_response = MagicMock()
-        mock_response.json.return_value = {"url": "https://checkout.stripe.com/session"}
-        mock_response.raise_for_status = MagicMock()
+        with (
+            patch(
+                "ee.onyx.server.tenants.proxy.forward_to_control_plane"
+            ) as mock_forward,
+            pytest.raises(OnyxError) as exc_info,
+        ):
+            await proxy_create_checkout_session(
+                request_body=CreateCheckoutSessionRequest(seats=10),
+                license_payload=license_payload,
+            )
+
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.detail == SELF_SERVE_CLOSED_DETAIL
+        mock_forward.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_an_expired_license_still_reaches_the_control_plane(self) -> None:
+        """Renewal is for a lapsed license. The control plane decides on it."""
+        from ee.onyx.server.tenants.proxy import (
+            CreateCheckoutSessionRequest,
+            proxy_create_checkout_session,
+        )
+
+        expired = make_license_payload(expired=True)
+        with patch(
+            "ee.onyx.server.tenants.proxy.forward_to_control_plane",
+            new=AsyncMock(return_value={"url": "https://checkout.stripe.com/s"}),
+        ) as mock_forward:
+            result = await proxy_create_checkout_session(
+                request_body=CreateCheckoutSessionRequest(), license_payload=expired
+            )
+
+        assert result.url == "https://checkout.stripe.com/s"
+        assert mock_forward.call_args.kwargs["body"]["tenant_id"] == "tenant_123"
+
+
+class TestProxyClaimLicense:
+    @pytest.mark.asyncio
+    async def test_a_claim_drops_the_billing_snapshot(self) -> None:
+        from ee.onyx.server.tenants.proxy import (
+            BILLING_INFO_CACHE_KEY,
+            ClaimLicenseRequest,
+            proxy_claim_license,
+        )
 
         with (
             patch(
-                "ee.onyx.server.tenants.proxy.generate_data_plane_token"
-            ) as mock_token,
-            patch("ee.onyx.server.tenants.proxy.httpx.AsyncClient") as mock_client,
-            patch(
-                "ee.onyx.server.tenants.proxy.CONTROL_PLANE_API_BASE_URL",
-                "https://control.example.com",
+                "ee.onyx.server.tenants.proxy.forward_to_control_plane",
+                new=AsyncMock(
+                    return_value={"tenant_id": "tenant_123", "license": "signed"}
+                ),
             ),
+            patch("ee.onyx.server.tenants.proxy.get_cache_backend") as mock_cache,
         ):
-            mock_token.return_value = "cp_token"
-            mock_post = AsyncMock(return_value=mock_response)
-            mock_client.return_value.__aenter__.return_value.post = mock_post
+            await proxy_claim_license(ClaimLicenseRequest(session_id="cs_1"))
 
-            request = CreateCheckoutSessionRequest(
-                billing_period="monthly",
-                seats=10,
-            )
-            await proxy_create_checkout_session(
-                request_body=request,
-                license_payload=None,
-            )
+        mock_cache.assert_called_once_with(tenant_id="tenant_123")
+        mock_cache.return_value.delete.assert_called_once_with(BILLING_INFO_CACHE_KEY)
 
-            call_kwargs = mock_post.call_args[1]
-            body = call_kwargs["json"]
-            assert body["seats"] == 10
-            assert "tenant_id" not in body
+    @pytest.mark.asyncio
+    async def test_an_incomplete_claim_never_logs_the_license(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        from ee.onyx.server.tenants.proxy import (
+            ClaimLicenseRequest,
+            proxy_claim_license,
+        )
+
+        with (
+            patch(
+                "ee.onyx.server.tenants.proxy.forward_to_control_plane",
+                new=AsyncMock(return_value={"license": "signed-license-blob"}),
+            ),
+            patch("ee.onyx.server.tenants.proxy.get_cache_backend") as mock_cache,
+            caplog.at_level("ERROR"),
+            pytest.raises(OnyxError),
+        ):
+            await proxy_claim_license(ClaimLicenseRequest(session_id="cs_1"))
+
+        assert "signed-license-blob" not in caplog.text
+        mock_cache.return_value.delete.assert_not_called()
 
 
 class TestProxyLicenseFetch:

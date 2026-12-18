@@ -1306,6 +1306,9 @@
         "syncing": {
           "label": "동기화 중..."
         },
+        "trial": {
+          "subtitle": "무료 체험"
+        },
         "trialDays": {
           "subtitle": "체험이 {days}일 후에 끝납니다. {date}에 결제가 필요합니다"
         },
@@ -14468,7 +14471,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "관리자라면 <billingLink>관리자 결제</billingLink> 페이지에서 라이선스를 {hadLicense, select, true {갱신} other {활성화}}하거나 Stripe를 통해 가입하거나 결제 관련 지원은 <supportLink>support@onyx.app</supportLink>으로 문의하세요."
+          "text": "관리자라면 <billingLink>관리자 결제</billingLink> 페이지에서 라이선스를 {hadLicense, select, true {갱신} other {활성화}}하거나 영업팀에 문의해 라이선스를 받거나 결제 관련 지원은 <supportLink>support@onyx.app</supportLink>으로 문의하세요."
         },
         "downgradeButton": {
           "label": "Community로 다운그레이드"
@@ -14518,6 +14521,9 @@
         },
         "contactSalesButton": {
           "label": "영업팀 문의"
+        },
+        "contactAdmin": {
+          "description": "{appName}에 다시 액세스하려면 워크스페이스 관리자에게 문의해 주세요."
         },
         "contactSales": {
           "description": "{appName}을(를) 계속 사용하려면 영업팀에 문의하여 구독을 설정해 주세요."

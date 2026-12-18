@@ -46,14 +46,15 @@ export default function AccessRestricted() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { data: license } = useLicense();
+  const { isAdmin } = useUser();
+  // Only an admin may read billing, and only an admin can act on it.
   const { data: billing, isLoading: billingLoading } = useBillingInformation(
-    NEXT_PUBLIC_CLOUD_ENABLED
+    NEXT_PUBLIC_CLOUD_ENABLED && isAdmin
   );
   // Checkout is for a tenant that has paid before. A failed read counts as never paid.
   const canResubscribe = billing !== undefined && hadPaidSubscription(billing);
   const settings = useSettings();
   const { appName } = settings;
-  const { isAdmin } = useUser();
   const downgradeModal = useCreateModal();
   const navigation = useNavigation();
 
@@ -131,6 +132,18 @@ export default function AccessRestricted() {
                 ),
               })
             )}
+          </Text>
+
+          <div className="flex flex-row gap-2">
+            <Button onClick={handleLogout}>
+              {t("accessRestricted.logoutButton.label")}
+            </Button>
+          </div>
+        </>
+      ) : NEXT_PUBLIC_CLOUD_ENABLED && !isAdmin ? (
+        <>
+          <Text color="text-03">
+            {t("accessRestricted.contactAdmin.description", { appName })}
           </Text>
 
           <div className="flex flex-row gap-2">

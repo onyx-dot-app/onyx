@@ -343,6 +343,7 @@ describe("BillingPage states", () => {
       billing: makeBilling({ status: BillingStatus.CANCELLED }),
       license: makeLicense({
         expires_at: isoInDays(-2),
+        status: "grace_period",
         expiry_warning_stage: "grace",
       }),
     });
@@ -370,5 +371,81 @@ describe("BillingPage states", () => {
 
     expect(screen.getByText("Enterprise Plan")).toBeInTheDocument();
     expectNoCheckout();
+  });
+
+  it("sends a cloud trial that ended unpaid to sales, with no plan or seat change", () => {
+    setState({
+      cloud: true,
+      billing: makeBilling({
+        status: BillingStatus.CANCELLED,
+        trial_end: isoInDays(-3),
+        current_period_end: isoInDays(-3),
+        payment_method_enabled: false,
+      }),
+    });
+
+    render(<BillingPage />);
+
+    expect(screen.getByRole("link", { name: "Contact Sales" })).toHaveAttribute(
+      "href",
+      CONTACT_SALES_URL
+    );
+    expect(screen.queryByText("Manage Plan")).not.toBeInTheDocument();
+    expect(screen.queryByText("Update Seats")).not.toBeInTheDocument();
+    expectNoCheckout();
+  });
+
+  it.each([
+    ["has no end date", null],
+    ["is past its end date", isoInDays(-1)],
+  ])("promises a cloud trial that %s no payment", (_case, trialEnd) => {
+    setState({
+      cloud: true,
+      billing: makeBilling({
+        status: BillingStatus.TRIALING,
+        trial_end: trialEnd,
+        current_period_end: trialEnd,
+        payment_method_enabled: false,
+      }),
+    });
+
+    render(<BillingPage />);
+
+    expect(screen.getByText("Free trial")).toBeInTheDocument();
+    expect(screen.queryByText(/Next payment/)).not.toBeInTheDocument();
+  });
+
+  it("locks the seat count while a self-hosted license is expired", () => {
+    setState({
+      cloud: false,
+      billing: makeBilling({ status: BillingStatus.CANCELLED }),
+      license: LAPSED_STRIPE_LICENSE,
+    });
+
+    render(<BillingPage />);
+
+    expect(screen.getByText("Renew Plan")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update Seats" })).toBeDisabled();
+  });
+
+  it("hides renewal while a purchased license is still activating", async () => {
+    mockClaimLicense.mockReturnValue(new Promise(() => {}));
+    sessionStorage.setItem(
+      "billing_license_activating_until",
+      String(Date.now() + 60_000)
+    );
+    setState({
+      cloud: false,
+      billing: makeBilling({ status: BillingStatus.CANCELLED }),
+      license: LAPSED_STRIPE_LICENSE,
+    });
+
+    render(<BillingPage />);
+
+    expect(
+      await screen.findByText("Your license is still activating")
+    ).toBeInTheDocument();
+    expectNoCheckout();
+    sessionStorage.clear();
   });
 });

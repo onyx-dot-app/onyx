@@ -37,7 +37,8 @@ jest.mock("@/hooks/useLicense", () => ({
 }));
 
 jest.mock("@/hooks/useBillingInformation", () => ({
-  useBillingInformation: () => mockUseBillingInformation(),
+  useBillingInformation: (enabled: boolean) =>
+    mockUseBillingInformation(enabled),
 }));
 
 jest.mock("@/lib/constants", () => ({
@@ -123,6 +124,28 @@ describe("AccessRestrictedPage", () => {
       "href",
       CONTACT_SALES_URL
     );
+    expect(
+      screen.queryByRole("button", { name: "Resubscribe" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("tells a cloud member to ask an admin, and reads no billing for them", () => {
+    setCloudBilling(
+      makeBilling({ trial_start: isoInDays(-100), trial_end: isoInDays(-70) })
+    );
+    mockUseUser.mockReturnValue({ isAdmin: false });
+
+    render(<AccessRestrictedPage />);
+
+    expect(mockUseBillingInformation).toHaveBeenLastCalledWith(false);
+    expect(
+      screen.getByText(
+        "Ask your workspace administrator to restore access to Onyx."
+      )
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Contact Sales" })
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Resubscribe" })
     ).not.toBeInTheDocument();
