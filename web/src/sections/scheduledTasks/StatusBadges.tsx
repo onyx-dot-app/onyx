@@ -38,13 +38,20 @@ interface RunStatusBadgeProps {
 // No worker ran these runs, so the task did not fail.
 const DROPPED_ERROR_CLASSES = new Set(["no_worker", "worker_stopped", "stuck"]);
 
+export function isDroppedRun(
+  status: ScheduledRunStatus,
+  errorClass: string | null
+): boolean {
+  return (
+    status === "FAILED" &&
+    errorClass !== null &&
+    DROPPED_ERROR_CLASSES.has(errorClass)
+  );
+}
+
 export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
   const t = useTranslations("scheduledTasks");
-  if (
-    status === "FAILED" &&
-    errorClass &&
-    DROPPED_ERROR_CLASSES.has(errorClass)
-  ) {
+  if (isDroppedRun(status, errorClass)) {
     return (
       <Badge
         icon={SvgXCircle}

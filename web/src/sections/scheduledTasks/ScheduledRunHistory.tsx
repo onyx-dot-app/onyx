@@ -36,7 +36,10 @@ import type {
 } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
-import { RunStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
+import {
+  isDroppedRun,
+  RunStatusBadge,
+} from "@/sections/scheduledTasks/StatusBadges";
 import { answerPlainText } from "@/lib/chatFind/match";
 
 const RUNS_PAGE_SIZE = 50;
@@ -62,7 +65,7 @@ interface ClosedCellProps {
 }
 
 function ClosedCell({ run, children }: ClosedCellProps) {
-  const t = useTranslations("scheduledTasks.runs.closed");
+  const t = useTranslations("scheduledTasks.runs");
   const reason = closedReason(run);
   const cellRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState(false);
@@ -85,10 +88,13 @@ function ClosedCell({ run, children }: ClosedCellProps) {
     // own hover, so the whole cell shows it, and a tap shows it on touch.
     <Tooltip
       tooltip={
-        // A sign-in skip names what to fix, which the cell can cut off.
+        // A sign-in skip and a dropped run name what to do next, which the
+        // cell can cut off.
         run.skip_reason === "needs_sign_in" && run.error_detail
           ? run.error_detail
-          : t(reason)
+          : run.error_class && isDroppedRun(run.status, run.error_class)
+            ? t("errorClass", { errorClass: run.error_class })
+            : t(`closed.${reason}`)
       }
       side="top"
       open={hovered || tapped}
