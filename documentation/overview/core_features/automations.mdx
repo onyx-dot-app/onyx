@@ -174,7 +174,7 @@ Open the actions menu of an automation in the **Automations** sidebar or on the 
 | **Edit** | Changes the name, prompt, schedule, or integrations of the automation. |
 | **Delete** | Removes the automation and its run history from Automations and stops future runs. |
 
-Deleting an automation cancels each of its runs that is queued, running, or waiting for approval. A run that started less than a second before the delete, or a run that continues after you connect an app, can run to its end. Onyx cancels such a run within an hour if it then waits for approval.
+Deleting an automation cancels each of its runs that is queued, running, or waiting for approval. A run that is still starting, or a run that is about to continue after you connect an app, can run to its end. Onyx cancels such a run within an hour if it then waits for approval.
 
 An automation whose schedule has no more runs becomes **Completed** after its last run, or when you resume it after that. It stays in the list with its run history, and **Run once** still works. You cannot resume a completed automation or change its schedule. To run the prompt on a schedule again, create a new automation.
 

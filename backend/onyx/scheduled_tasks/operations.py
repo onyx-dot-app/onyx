@@ -332,9 +332,10 @@ def remove_deleted_integration(
 
 def delete_task(db_session: Session, user: User, task_id: UUID) -> None:
     """Soft-delete a task and end its pending runs; the task keeps its runs.
-    A task that is deleted already stays deleted."""
+    A task that is deleted already stays deleted. The Stop requests go
+    before the commit: a delete that fails after them leaves the task, and
+    the owner can delete it again."""
     soft_delete_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
-    db_session.commit()
     stop_runs_of_deleted_task__no_commit(db_session, get_current_tenant_id(), task_id)
     db_session.commit()
 
