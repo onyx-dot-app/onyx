@@ -109,10 +109,10 @@ The check starts the daemon two times and calls it over TLS (`microvm/internal/g
 as UID 1000 with no capabilities (the pod shape), and through `firewall-init` in entrypoint mode
 (the Docker shape). Each case checks Init, a command, a file write, a skill install, the root-owned
 programs, and that PID 1 reaps orphaned children. A server next to the sandboxes checks egress: the pod
-case reaches it, and the lockdown in the Docker case rejects it. The Craft Runtime Image workflow runs this check on pull requests and pushes to main that change the runtime.
+case reaches it, and the lockdown in the Docker case rejects it. The Sandbox Runtime Tests workflow runs this check on pull requests and pushes to main that change the runtime.
 Set `CHECK_CONTAINER_RUNTIME` (for example `runsc`) to run the sandbox containers on another OCI runtime.
 
-`.github/workflows/pr-craft-container-backend-tests.yml` runs the harness tests on this image:
+`.github/workflows/pr-sandbox-container-backend-tests.yml` runs the harness tests on this image:
 `backend/tests/external_dependency_unit/sandbox_container` with real Docker containers and with pods on kind.
 It runs on pull requests that change the container backend, and every night.
 
@@ -172,7 +172,7 @@ It configures the daemon on vsock port 52 and the guest proxy on `127.0.0.1:3128
 Rootfs compatibility comes from its manifest, not a separate runtime protocol file.
 
 The node template work consumes the converter's disk files and manifest, not this OCI image directly.
-`.github/workflows/craft-fc-rootfs.yml` converts a tag of this image and publishes the files as
+`.github/workflows/sandbox-rootfs.yml` converts a tag of this image and publishes the files as
 `onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The Helm chart copies them to each node
 (`craft.hostAgent.rootfs`, see `../craft-fc/rootfs/README.md`).
 
@@ -192,7 +192,7 @@ This validates conversion without KVM; it does not test VM boot, mTLS routing, o
 
 ## Verify the image inside Firecracker
 
-The Craft Runtime Image workflow uses an Intel m8i nested-KVM runner with an 80 GB root disk.
+The Sandbox Runtime Tests workflow uses an Intel m8i nested-KVM runner with an 80 GB root disk.
 It builds the pinned kernel and Firecracker from `Dockerfile.artifacts`, then runs
 `check-kvm.sh`. Run this workflow manually to test a specific ref.
 The rootfs converter needs space for Docker layers, the exported tree, and the ext4 disk.
@@ -269,7 +269,7 @@ It audits both images before it pushes either one. The container inherits Chrome
 The container audit checks the shared browser inventory and update policy once.
 The GitHub Security tab receives the container report for edge candidates and test runs.
 The job log includes both reports. CVE Alerts still scans the smaller OS target.
-Release jobs do not repeat the functional tests from Craft Runtime Image.
+Release jobs do not repeat the functional tests from Sandbox Runtime Tests.
 A failure blocks the root drive build, edge promotion and Cloud dispatch.
 Other application images can still publish.
 

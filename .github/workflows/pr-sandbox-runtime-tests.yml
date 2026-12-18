@@ -1,4 +1,4 @@
-name: Craft Runtime Image
+name: Sandbox Runtime Tests
 
 on:
   pull_request:
@@ -8,7 +8,7 @@ on:
       - "microvm/**"
       - "tools/ods/internal/audit/**"
       - "tools/ods/internal/auditcmd/**"
-      - ".github/workflows/craft-runtime.yml"
+      - ".github/workflows/pr-sandbox-runtime-tests.yml"
       - ".github/workflows/deployment.yml"
       - "!**/*.md"
   push:
@@ -19,7 +19,7 @@ on:
       - "microvm/**"
       - "tools/ods/internal/audit/**"
       - "tools/ods/internal/auditcmd/**"
-      - ".github/workflows/craft-runtime.yml"
+      - ".github/workflows/pr-sandbox-runtime-tests.yml"
       - ".github/workflows/deployment.yml"
   workflow_dispatch:
 
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: Craft-Runtime-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  group: Sandbox-Runtime-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -39,7 +39,8 @@ jobs:
       contents: read
     uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
 
-  build:
+  sandbox-runtime-tests:
+    name: Sandbox Runtime Tests
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -48,7 +49,7 @@ jobs:
       - nested-virt=true
       - spot=false
       - volume=80gb
-      - run-id=${{ github.run_id }}-craft-runtime
+      - run-id=${{ github.run_id }}-sandbox-runtime
       - extras=ecr-cache
     timeout-minutes: 45
     steps:
@@ -71,11 +72,11 @@ jobs:
           targets: runtime,container
           load: true
           set: |
-            runtime.cache-from=type=gha,scope=craft-runtime
-            runtime.cache-to=type=gha,scope=craft-runtime,mode=max
-            container.cache-from=type=gha,scope=craft-runtime
-            container.cache-from+=type=gha,scope=craft-runtime-container
-            container.cache-to=type=gha,scope=craft-runtime-container,mode=max
+            runtime.cache-from=type=gha,scope=sandbox-runtime
+            runtime.cache-to=type=gha,scope=sandbox-runtime,mode=max
+            container.cache-from=type=gha,scope=sandbox-runtime
+            container.cache-from+=type=gha,scope=sandbox-runtime-container
+            container.cache-to=type=gha,scope=sandbox-runtime-container,mode=max
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: tools/ods/go.mod
@@ -121,11 +122,11 @@ jobs:
           platforms: linux/amd64
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-          outputs: type=local,dest=${{ runner.temp }}/craft-runtime-artifacts
+          outputs: type=local,dest=${{ runner.temp }}/sandbox-runtime-artifacts
       - name: Check runtime in Firecracker KVM
         run: |
           sudo modprobe kvm_intel
           sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
             "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
             bash deployment/craft-runtime/check-kvm.sh onyxdotapp/craft-runtime:ci \
-              "${RUNNER_TEMP}/craft-runtime-artifacts/craft-fc"
+              "${RUNNER_TEMP}/sandbox-runtime-artifacts/craft-fc"

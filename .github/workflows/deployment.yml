@@ -45,7 +45,7 @@ jobs:
       build-backend: ${{ steps.check.outputs.build-backend }}
       build-model-server: ${{ steps.check.outputs.build-model-server }}
       build-sandbox: ${{ steps.check.outputs.build-sandbox }}
-      publish-craft-fc: ${{ steps.check.outputs.publish-craft-fc }}
+      publish-sandbox-firecracker: ${{ steps.check.outputs.publish-sandbox-firecracker }}
       is-cloud-tag: ${{ steps.check.outputs.is-cloud-tag }}
       is-beta: ${{ steps.check.outputs.is-beta }}
       is-beta-standalone: ${{ steps.check.outputs.is-beta-standalone }}
@@ -2137,7 +2137,7 @@ jobs:
           set -euo pipefail
           mapfile -t tags < <(printf '%s\n%s\n' "$META_TAGS" "$META_DEV_TAGS" | sed '/^$/d')
           if [ "${#tags[@]}" -eq 0 ]; then
-            echo "::error::No Craft runtime tags were generated"
+            echo "::error::No sandbox runtime tags were generated"
             exit 1
           fi
           source .github/scripts/runtime-tags.sh
@@ -2145,11 +2145,11 @@ jobs:
 
   publish-sandbox-host-agent:
     needs: determine-builds
-    if: needs.determine-builds.outputs.publish-craft-fc == 'true'
+    if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/craft-fc-host-agent.yml
+    uses: ./.github/workflows/sandbox-host-agent.yml
     with:
       release-tag: ${{ github.ref_name }}
     secrets:
@@ -2157,11 +2157,11 @@ jobs:
 
   publish-sandbox-rootfs:
     needs: [determine-builds, publish-sandbox-runtime]
-    if: needs.determine-builds.outputs.publish-craft-fc == 'true'
+    if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/craft-fc-rootfs.yml
+    uses: ./.github/workflows/sandbox-rootfs.yml
     with:
       release-tag: ${{ github.ref_name }}
     secrets:

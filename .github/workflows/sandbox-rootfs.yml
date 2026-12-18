@@ -1,4 +1,4 @@
-# Builds the Craft Firecracker root drive image:
+# Builds the sandbox root drive image:
 # onyxdotapp/craft-fc-artifacts:rootfs-<version>. See
 # deployment/craft-fc/rootfs/README.md ("Delivery to nodes").
 #
@@ -8,7 +8,7 @@
 #
 # Pull requests and pushes to main check Dockerfile.image and
 # install-rootfs.sh with a small test drive, with no push. Conversion and
-# KVM boot of the real image are checked by craft-runtime.yml.
+# KVM boot of the real image are checked by pr-sandbox-runtime-tests.yml.
 # Two paths convert a source image and publish it:
 # - a manual dispatch on main, as rootfs-<version> (for example rootfs-0.2.1);
 # - deployment.yml on each stable, beta, nightly and cloud Onyx tag: it converts
@@ -16,22 +16,22 @@
 #   rootfs-v5.3.0). The chart defaults to it.
 # A publish audits the root drive files (OS packages and the Go binaries)
 # before the push. An unignored critical stops it.
-name: Craft Firecracker Rootfs
+name: Sandbox Rootfs
 concurrency:
-  group: Craft-FC-Rootfs-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: Sandbox-Rootfs-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   pull_request:
     paths:
       - "deployment/craft-fc/rootfs/**"
-      - ".github/workflows/craft-fc-rootfs.yml"
+      - ".github/workflows/sandbox-rootfs.yml"
   push:
     branches:
       - main
     paths:
       - "deployment/craft-fc/rootfs/**"
-      - ".github/workflows/craft-fc-rootfs.yml"
+      - ".github/workflows/sandbox-rootfs.yml"
   workflow_dispatch:
     inputs:
       source_image:
@@ -61,11 +61,12 @@ env:
 
 jobs:
   check-image:
+    name: Check Sandbox Rootfs
     if: inputs.release-tag == '' && github.event_name != 'workflow_dispatch'
     runs-on:
       - runs-on
       - runner=2cpu-linux-x64
-      - run-id=${{ github.run_id }}-craft-fc-rootfs-check
+      - run-id=${{ github.run_id }}-sandbox-rootfs-check
       - extras=ecr-cache
     timeout-minutes: 20
     permissions:
@@ -87,12 +88,13 @@ jobs:
         run: bash "${ROOTFS_DIR}/check-image.sh"
 
   publish:
+    name: Publish Sandbox Rootfs
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || inputs.release-tag != ''
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
       - volume=80gb
-      - run-id=${{ github.run_id }}-craft-fc-rootfs-publish
+      - run-id=${{ github.run_id }}-sandbox-rootfs-publish
       - extras=ecr-cache
     timeout-minutes: 90
     environment: release
@@ -220,8 +222,8 @@ jobs:
           mnt="$(mktemp -d)"
           sudo mount -o loop,ro "${RUNNER_TEMP}/rootfs/rootfs.ext4" "${mnt}"
           trap 'sudo umount "${mnt}"' EXIT
-          sudo tar -C "${mnt}" -c . | docker import - craft-fc-rootfs:audit
-          "${RUNNER_TEMP}/ods-audit" image craft-fc-rootfs:audit --fail-on=critical --strict
+          sudo tar -C "${mnt}" -c . | docker import - sandbox-rootfs:audit
+          "${RUNNER_TEMP}/ods-audit" image sandbox-rootfs:audit --fail-on=critical --strict
 
       - name: Push the root drive image by digest
         id: push

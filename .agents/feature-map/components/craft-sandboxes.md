@@ -116,7 +116,7 @@ of it in memory admission (`--starting-mem-divisor`) and owns admission;
 placement only ranks nodes by free memory. Every VM has a Firecracker balloon
 with free page reporting.
 
-Rootfs delivery (Firecracker only): `.github/workflows/craft-fc-rootfs.yml` converts a
+Rootfs delivery (Firecracker only): `.github/workflows/sandbox-rootfs.yml` converts a
 `craft-runtime` tag with no egress CA and publishes
 `onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The host agent DaemonSet copies
 it into `<dataDir>/rootfs` with an init container (`craft.hostAgent.rootfs`).
@@ -613,7 +613,10 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 ## Verification
 
-- Integrated harness image: `.github/workflows/craft-runtime.yml` runs on relevant
+- Host agent: `.github/workflows/pr-sandbox-host-agent-kvm-tests.yml` runs smoke tests
+  on microVM changes and the full suite for changes to the KVM harness and its integrations.
+  Nightly and version-tag runs use the full suite. Manual runs can select either suite.
+- Integrated harness image: `.github/workflows/pr-sandbox-runtime-tests.yml` runs on relevant
   pull requests, pushes to main and manual requests. `deployment/craft-runtime/check-kvm.sh` converts
   the image and runs the daemon, init, restore, and tool smoke tests on x86
   KVM with the pinned guest kernel. Container smoke and rootfs conversion
@@ -622,7 +625,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   daemon in the `container` target (as uid 1000, and through `firewall-init`)
   and calls it over TLS (`microvm/internal/guestd/containertest`).
   `CHECK_CONTAINER_RUNTIME` runs it on another OCI runtime, such as `runsc`.
-- Container harness backend: `.github/workflows/pr-craft-container-backend-tests.yml`
+- Container harness backend: `.github/workflows/pr-sandbox-container-backend-tests.yml`
   builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`
   against Docker and kind. Its `gvisor` job does not block; the results are in
   `deployment/craft-runtime/README.md`.
