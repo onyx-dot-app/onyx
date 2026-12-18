@@ -355,6 +355,8 @@ type SiteGuard = {
   readonly tab: Tab;
   readonly origins: ReadonlyArray<string>;
   blocked: string | null;
+  /** Resolves when the write stops its first request. */
+  readonly refused: PromiseWithResolvers<void>;
   readonly ended: PromiseWithResolvers<void>;
 };
 
@@ -377,6 +379,11 @@ export class BrowserService {
    * The request of a popup can leave after the write that opened it ends.
    */
   private readonly openingPopups = new Map<string, ReadonlyArray<string>>();
+  /**
+   * Pages of a chat whose dialog a guarded write answered, with that write's sites, until their next
+   * document commits. The answer resumes page script, which can start a navigation after the answer ends.
+   */
+  private readonly answeredPages = new Map<string, ReadonlyArray<string>>();
   private browserFetchOn = false;
   private browserFetchSync: Promise<void> = Promise.resolve();
   private readonly downloadDir: string;
@@ -850,6 +857,7 @@ export class BrowserService {
       tab.document += 1;
       tab.title = "";
       tab.titleWatch = null;
+      if (this.answeredPages.delete(tab.targetId)) void this.syncBrowserFetch();
     });
     cdp.on("Page.frameAttached", ({ frameId }) => {
       tab.frames.add(frameId);
@@ -1170,7 +1178,10 @@ export class BrowserService {
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
         await this.checkSite(gate, tab);
         this.setCurrent(chat, tab);
-        await this.resolveDialog(tab, accept, optString(params, "promptText"));
+        // The answer resumes page script, so it is a guarded write.
+        await this.withSiteGuard(tab, gate, deadlineMs, (guard) =>
+          this.answerDialog(tab, guard, accept, optString(params, "promptText"), deadlineMs),
+        );
         return { tab: await this.freshTabJson(tab, origins) };
       }
       default:
@@ -1239,16 +1250,28 @@ export class BrowserService {
    * that moves another window, stops before the request leaves. A tab that a viewer controls goes to
    * any site, but a takeover frees the tab only after the guarded writes that ran at that time end.
    * With no guarded write, nothing is blocked: the next agent call checks the site of its own page.
-   * The one other check is for a page that a guarded write opened (see `openingPopups`). Playwright
-   * routes do not see redirects, so this uses the Fetch domain.
+   * The other checks are for a page that a guarded write opened (see `openingPopups`) and for the pages
+   * of a chat whose dialog a guarded write answered (see `answeredPages`). Playwright routes do not see
+   * redirects, so this uses the Fetch domain.
    */
-  private async withSiteGuard<A>(tab: Tab, gate: SiteGate, deadlineMs: number, run: () => Promise<A>): Promise<A> {
+  private async withSiteGuard<A>(
+    tab: Tab,
+    gate: SiteGate,
+    deadlineMs: number,
+    run: (guard: SiteGuard | null) => Promise<A>,
+  ): Promise<A> {
     const { origins } = gate;
     if (origins === undefined) {
       this.endOpening(tab.targetId);
-      return run();
+      return run(null);
     }
-    const guard: SiteGuard = { tab, origins, blocked: null, ended: Promise.withResolvers() };
+    const guard: SiteGuard = {
+      tab,
+      origins,
+      blocked: null,
+      refused: Promise.withResolvers(),
+      ended: Promise.withResolvers(),
+    };
     this.siteGuards.add(guard);
     let result: A;
     try {
@@ -1259,7 +1282,7 @@ export class BrowserService {
       this.endOpening(tab.targetId);
       // The setup can use the rest of the call's time, and an action such as press has no timeout of its own.
       assertTimeLeft(deadlineMs);
-      result = await run();
+      result = await run(guard);
     } catch (cause) {
       if (guard.blocked !== null) checkOrigin(gate, guard.blocked);
       throw cause;
@@ -1273,13 +1296,17 @@ export class BrowserService {
   }
 
   private endOpening(targetId: string) {
-    if (this.openingPopups.delete(targetId)) void this.syncBrowserFetch();
+    const opening = this.openingPopups.delete(targetId);
+    if (this.answeredPages.delete(targetId) || opening) void this.syncBrowserFetch();
   }
 
-  /** The browser-wide Fetch check is on while a guarded write runs or a page that one opened has not loaded. */
+  /**
+   * The browser-wide Fetch check is on while a guarded write runs, a page that one opened has not
+   * loaded, or a page whose dialog one answered has not loaded its next document.
+   */
   private syncBrowserFetch(): Promise<void> {
     this.browserFetchSync = this.browserFetchSync.then(async () => {
-      const want = this.siteGuards.size > 0 || this.openingPopups.size > 0;
+      const want = this.siteGuards.size > 0 || this.openingPopups.size > 0 || this.answeredPages.size > 0;
       if (want === this.browserFetchOn || !this.browserSession) return;
       // The flag changes only after Chrome agrees, so the next sync tries again after a failure.
       await (want
@@ -1302,20 +1329,26 @@ export class BrowserService {
     const chat = this.frameChats.get(event.frameId);
     // A page of no known chat is checked against every guarded write.
     const guards = [...this.siteGuards].filter((guard) => chat === undefined || guard.tab.chat === chat);
-    const opening = this.openingPopups.get(event.frameId);
+    const openings = [this.openingPopups.get(event.frameId), this.answeredPages.get(event.frameId)].filter(
+      (sites) => sites !== undefined,
+    );
     const tab = chat === undefined ? undefined : [...chat.tabs.values()].find((each) => each.targetId === event.frameId);
     const free =
       origin === null ||
       !this.pageTargets.has(event.frameId) ||
-      (guards.length === 0 && opening === undefined) ||
+      (guards.length === 0 && openings.length === 0) ||
       (tab !== undefined && tab.control.controller !== null && tab.viewerFree) ||
       guards.some((guard) => guard.origins.includes(origin)) ||
-      opening?.includes(origin) === true;
+      openings.some((sites) => sites.includes(origin));
     if (free) {
       void session.send("Fetch.continueRequest", { requestId: event.requestId }).catch(noop);
       return;
     }
-    if (chat !== undefined) for (const guard of guards) guard.blocked ??= origin;
+    if (chat !== undefined)
+      for (const guard of guards) {
+        guard.blocked ??= origin;
+        guard.refused.resolve();
+      }
     this.log("document_request_blocked", { chat: chat?.id, tab: tab?.id });
     void session.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" }).catch(noop);
   }
@@ -1517,6 +1550,61 @@ export class BrowserService {
     if (tab.dialog === dialog) tab.dialog = null;
     BrowserPage.invalidateRefs(tab.page);
     this.broadcastControl(tab);
+  }
+
+  /**
+   * Answers the dialog of `tab`. With a guard, the resumed script can start a navigation after the answer
+   * ends, so each page of the chat that a viewer does not hold keeps the answer's sites until its next
+   * document commits, like a page that a guarded write opens. When the script asks this page at once to
+   * go to another site, the call waits for the refusal, so it fails with site_not_allowed.
+   */
+  private async answerDialog(
+    tab: Tab,
+    guard: SiteGuard | null,
+    accept: boolean,
+    promptText: string | undefined,
+    deadlineMs: number,
+  ) {
+    if (guard === null) return this.resolveDialog(tab, accept, promptText);
+    for (const each of tab.chat.tabs.values())
+      if (each.control.controller === null || !each.viewerFree) this.answeredPages.set(each.targetId, guard.origins);
+    const { cdp, page } = tab;
+    let refused = false;
+    const onRequested = ({ frameId, url }: { frameId: string; url: string }) => {
+      const origin = originOf(url);
+      if (frameId === tab.targetId && origin !== null && !guard.origins.includes(origin)) refused = true;
+    };
+    const ended = Promise.withResolvers<void>();
+    const end = () => ended.resolve();
+    const onNavigated = ({ frame }: { frame: { parentId?: string } }) => {
+      if (frame.parentId === undefined) end();
+    };
+    const onStopped = ({ frameId }: { frameId: string }) => {
+      if (frameId === tab.targetId) end();
+    };
+    // A new dialog stops page script, so the waits below also end then.
+    const timer = setTimeout(end, remainingMs(deadlineMs));
+    cdp.on("Page.frameRequestedNavigation", onRequested);
+    page.on("dialog", end);
+    page.on("close", end);
+    try {
+      await this.resolveDialog(tab, accept, promptText);
+      // The resumed script runs to its end before this round trip ends, so a navigation that it asks for
+      // at once is known by then.
+      await Promise.race([cdp.send("Runtime.evaluate", { expression: "0" }).catch(noop), ended.promise]);
+      if (!refused) return;
+      // The navigation ends with its refusal, with another document or with a stop.
+      cdp.on("Page.frameNavigated", onNavigated);
+      cdp.on("Page.frameStoppedLoading", onStopped);
+      await Promise.race([ended.promise, guard.refused.promise]);
+    } finally {
+      clearTimeout(timer);
+      cdp.off("Page.frameRequestedNavigation", onRequested);
+      cdp.off("Page.frameNavigated", onNavigated);
+      cdp.off("Page.frameStoppedLoading", onStopped);
+      page.off("dialog", end);
+      page.off("close", end);
+    }
   }
 
   private withCaptureLock<A>(tab: Tab, operation: () => Promise<A>): Promise<A> {

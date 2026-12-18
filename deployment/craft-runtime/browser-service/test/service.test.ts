@@ -718,6 +718,108 @@ describe("browser service", () => {
     assert.equal((answered.tab as TabJson).dialog, null);
   });
 
+  /**
+   * Opens an approved page whose `confirm()` runs `then` when accepted, after the guarded write that
+   * set it up ends, and waits for the dialog.
+   */
+  const confirmThen = async (chat: string, then: string) => {
+    const approved = [site.url];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `setTimeout(() => { if (confirm('Continue?')) { ${then} } }, 50); 1`,
+      origins: approved,
+    });
+    await waitUntil(async () => {
+      const { tabs } = await ok(service.socketPath, chat, "status", { origins: approved });
+      return (tabs as Array<TabJson>)[0]?.dialog != null;
+    });
+  };
+  const crossRequests = () =>
+    site.requests.filter((request) => request.startsWith(`${new URL(site.crossUrl).host}/`)).length;
+
+  test("with origins, a dialog answer that goes to another site is refused before its request", async () => {
+    const chat = newChat();
+    await confirmThen(chat, `location.href = ${JSON.stringify(`${site.crossUrl}/second`)};`);
+    const before = crossRequests();
+    const reply = await call(service.socketPath, chat, "dialog", { accept: true, origins: [site.url] });
+    assert.equal(errorCode(reply), "site_not_allowed");
+    assert.equal(crossRequests(), before);
+  });
+
+  test("with origins, a dialog answer that goes to another site later is refused", async () => {
+    const chat = newChat();
+    const approved = [site.url];
+    await confirmThen(
+      chat,
+      `setTimeout(() => { location.href = ${JSON.stringify(`${site.crossUrl}/second`)}; }, 300);`,
+    );
+    const before = crossRequests();
+    await ok(service.socketPath, chat, "dialog", { accept: true, origins: approved });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal(crossRequests(), before);
+    // The tab can still go to an approved site, and then the check of the answer ends.
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `(location.href = ${JSON.stringify(`${site.url}/form`)}) && 1`,
+      origins: approved,
+    });
+    await waitUntil(async () => {
+      const { tabs } = await ok(service.socketPath, chat, "status", { origins: approved });
+      return (tabs as Array<TabJson>)[0]?.url === `${site.url}/form`;
+    });
+    const free = await ok(service.socketPath, chat, "navigate", { url: `${site.crossUrl}/second` });
+    assert.equal((free.tab as TabJson).url, `${site.crossUrl}/second`);
+  });
+
+  test("with origins, a dialog answer that moves another page of the chat later is refused", async () => {
+    const chat = newChat();
+    const approved = [site.url];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    await ok(service.socketPath, chat, "evaluate", { expression: "(window.w = window.open('/second')) && 1", origins: approved });
+    await waitUntil(async () => {
+      const { value } = await ok(service.socketPath, chat, "evaluate", {
+        expression: "window.w.location.pathname === '/second' && window.w.document.readyState === 'complete'",
+        origins: approved,
+      });
+      return value === true;
+    });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `setTimeout(() => { if (confirm('Continue?')) setTimeout(() => {
+        window.w.location.href = ${JSON.stringify(`${site.crossUrl}/second`)};
+      }, 300); }, 50); 1`,
+      origins: approved,
+    });
+    let opener: TabJson | undefined;
+    await waitUntil(async () => {
+      const { tabs } = await ok(service.socketPath, chat, "status", { origins: approved });
+      opener = (tabs as Array<TabJson>).find((tab) => tab.dialog != null);
+      return opener !== undefined;
+    });
+    const before = crossRequests();
+    await ok(service.socketPath, chat, "dialog", { tab: opener?.id, accept: true, origins: approved });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal(crossRequests(), before);
+  });
+
+  test("with origins, a dialog answer that goes to an approved site works", async () => {
+    const chat = newChat();
+    await confirmThen(chat, `location.href = ${JSON.stringify(`${site.url}/form`)};`);
+    await ok(service.socketPath, chat, "dialog", { accept: true, origins: [site.url] });
+    await waitUntil(async () => {
+      const { tabs } = await ok(service.socketPath, chat, "status", { origins: [site.url] });
+      return (tabs as Array<TabJson>)[0]?.url === `${site.url}/form`;
+    });
+  });
+
+  test("without origins, a dialog answer goes to any site", async () => {
+    const chat = newChat();
+    await confirmThen(chat, `location.href = ${JSON.stringify(`${site.crossUrl}/second`)};`);
+    await ok(service.socketPath, chat, "dialog", { accept: true });
+    await waitUntil(async () => {
+      const { tabs } = await ok(service.socketPath, chat, "status");
+      return (tabs as Array<TabJson>)[0]?.url === `${site.crossUrl}/second`;
+    });
+  });
+
   test("a takeover while a guarded write runs keeps the write's sites until it ends", async () => {
     const own = await startService();
     cleanups.unshift(() => own.stop());

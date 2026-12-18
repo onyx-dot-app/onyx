@@ -23,6 +23,7 @@ from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BROWSER_RESULT_MAX_CHARS,
     BROWSER_TOOLS,
     BrowserActTool,
+    BrowserDialogTool,
     BrowserEvaluateTool,
     BrowserNavigateTool,
     BrowserOpenTool,
@@ -537,3 +538,11 @@ def test_the_site_check_names_the_page_that_the_call_uses(
     assert back is not None
     assert back.builtin_action == "onyx:browser.site:https://bank.example"
     assert service.calls[-1] == ("site", {"history": "back"})
+
+    # A dialog answer asks about the page that shows the dialog.
+    dialog = BrowserDialogTool(browser).approval_details(
+        {"tab": "t1", "accept": True}, run_id="run", call_id="call"
+    )
+    assert dialog is not None
+    assert dialog.builtin_action == "onyx:browser.site:https://mail.example"
+    assert service.calls[-1] == ("site", {"tab": "t1"})

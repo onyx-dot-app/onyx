@@ -126,7 +126,13 @@ This component owns:
   guarded write opens keeps that write's sites until it commits a document
   with a URL other than about:blank (`openingPopups`), or until an agent
   write uses it. An empty `origins` list allows no site, also in this
-  record.
+  record. A dialog answer (`dialog` with `origins`) is a guarded write too,
+  but it does not wait in the tab's queue: the action that opened the
+  dialog can still hold it. The answer resumes page script, so each page of
+  the chat that a viewer does not hold keeps the answer's sites until its
+  next document commits or an agent write uses it (`answeredPages`). When
+  the script asks the dialog's page at once to go to another site, the call
+  waits for the refusal and fails with `site_not_allowed`.
   The site of a main frame is its URL's origin; a URL with no origin
   (about:blank, data:) uses the origin that Chrome gives the main frame's
   page context (`Runtime.executionContextCreated`), so a blank popup counts
