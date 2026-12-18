@@ -21,7 +21,7 @@ function agent(
     icon_name: null,
     is_public: true,
     is_listed: true,
-    is_featured: false,
+    installation_policy: "AVAILABLE",
     builtin_persona: false,
     display_priority: null,
     labels: [],
@@ -45,13 +45,17 @@ describe("resolvePinnedAgents", () => {
     ]);
   });
 
-  it("falls back to featured (excluding id 0) when pinned is null/undefined", () => {
+  it("falls back to required and default agents (excluding id 0) when pinned is null/undefined", () => {
     const agents = [
-      // A featured DEFAULT agent must still be excluded from the fallback.
-      agent({ id: DEFAULT_AGENT_ID, builtin_persona: true, is_featured: true }),
-      agent({ id: 1, is_featured: true }),
-      agent({ id: 2, is_featured: false }),
-      agent({ id: 3, is_featured: true }),
+      // An on-by-default id 0 agent must still be excluded from the fallback.
+      agent({
+        id: DEFAULT_AGENT_ID,
+        builtin_persona: true,
+        installation_policy: "DEFAULT",
+      }),
+      agent({ id: 1, installation_policy: "DEFAULT" }),
+      agent({ id: 2, installation_policy: "AVAILABLE" }),
+      agent({ id: 3, installation_policy: "REQUIRED" }),
     ];
     expect(resolvePinnedAgents(agents, null).map((a) => a.id)).toEqual([1, 3]);
     expect(resolvePinnedAgents(agents, undefined).map((a) => a.id)).toEqual([
@@ -59,8 +63,8 @@ describe("resolvePinnedAgents", () => {
     ]);
   });
 
-  it("treats an explicit empty array as empty (no featured fallback)", () => {
-    const agents = [agent({ id: 1, is_featured: true })];
+  it("treats an explicit empty array as empty (no fallback)", () => {
+    const agents = [agent({ id: 1, installation_policy: "DEFAULT" })];
     expect(resolvePinnedAgents(agents, [])).toEqual([]);
   });
 });
@@ -68,7 +72,7 @@ describe("resolvePinnedAgents", () => {
 describe("resolveLiveAgent", () => {
   const agents = [
     defaultAgent,
-    agent({ id: 1, is_featured: true }),
+    agent({ id: 1, installation_policy: "DEFAULT" }),
     agent({ id: 2 }),
   ];
 
@@ -185,15 +189,15 @@ describe("buildAgentRail", () => {
 describe("splitAgentsForGallery", () => {
   const agents = [
     defaultAgent, // builtin → excluded
-    agent({ id: 1, name: "Writer", is_featured: true }),
-    agent({ id: 4, name: "Coder", is_featured: true }),
-    agent({ id: 2, name: "Analyst", is_featured: false }),
-    agent({ id: 7, name: "Researcher", is_featured: false }),
+    agent({ id: 1, name: "Writer", installation_policy: "DEFAULT" }),
+    agent({ id: 4, name: "Coder", installation_policy: "REQUIRED" }),
+    agent({ id: 2, name: "Analyst", installation_policy: "AVAILABLE" }),
+    agent({ id: 7, name: "Researcher", installation_policy: "AVAILABLE" }),
   ];
 
-  it("splits featured/all, excludes builtins, sorts each by descending id", () => {
-    const { featured, all } = splitAgentsForGallery(agents, "");
-    expect(featured.map((a) => a.id)).toEqual([4, 1]);
+  it("splits recommended/all, excludes builtins, sorts each by descending id", () => {
+    const { recommended, all } = splitAgentsForGallery(agents, "");
+    expect(recommended.map((a) => a.id)).toEqual([4, 1]);
     expect(all.map((a) => a.id)).toEqual([7, 2]);
   });
 
@@ -205,7 +209,7 @@ describe("splitAgentsForGallery", () => {
     });
     const result = splitAgentsForGallery([...agents, withLabel], "bill");
     expect(result.all.map((a) => a.id)).toEqual([9]);
-    expect(result.featured).toEqual([]);
+    expect(result.recommended).toEqual([]);
   });
 });
 

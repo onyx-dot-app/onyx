@@ -50,7 +50,7 @@ jest.mock("@/lib/agents/hooks", () => ({
       groups: [],
       hierarchy_node_count: 0,
       id: 101,
-      is_featured: false,
+      installation_policy: "AVAILABLE",
       is_listed: true,
       is_public: false,
       labels: [],
@@ -103,7 +103,6 @@ function renderShareAgentModal(overrides: Partial<ShareAgentModalProps> = {}) {
   const props: ShareAgentModalProps = {
     agentId: 101,
     groupIds: [],
-    isFeatured: false,
     isPublic: false,
     labelIds: [],
     userIds: [],

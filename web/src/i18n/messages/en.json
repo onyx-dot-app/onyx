@@ -712,26 +712,6 @@
         "description": "No agents match the current search.",
         "title": "No agents found"
       },
-      "featuredModal": {
-        "addBody": {
-          "description": "Featured agents appear at the top of the explore agents list and are automatically pinned to the sidebar for new users with access. Use this to highlight recommended agents across your organization."
-        },
-        "addHeader": {
-          "title": "Feature {name}"
-        },
-        "featureButton": {
-          "label": "Feature"
-        },
-        "removeBody": {
-          "description": "This will remove {name} from the featured section on top of the explore agents list. New users will no longer see it pinned to their sidebar, but existing pins are unaffected."
-        },
-        "removeHeader": {
-          "title": "Remove {name} from Featured"
-        },
-        "unfeatureButton": {
-          "label": "Unfeature"
-        }
-      },
       "header": {
         "description": "Customize AI behavior and knowledge with agents. Manage agents in your organization.",
         "title": "Agents"
@@ -766,12 +746,6 @@
         "relistAgentButton": {
           "label": "Re-list Agent"
         },
-        "removeFeaturedButton": {
-          "label": "Remove Featured"
-        },
-        "setFeaturedButton": {
-          "label": "Set as Featured"
-        },
         "shareItem": {
           "title": "Share"
         },
@@ -790,9 +764,6 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "Featured"
-          },
           "private": {
             "label": "Private"
           },
@@ -10844,6 +10815,9 @@
       },
       "viewStats": {
         "tooltip": "View Agent Stats"
+      },
+      "enableFailed": {
+        "message": "Couldn't update the agent. Try again."
       }
     },
     "editor": {
@@ -10981,16 +10955,6 @@
         "uploading": "Please wait for files to finish uploading."
       },
       "share": {
-        "feature": {
-          "description": "Show this agent at the top of the explore agents list and automatically pin it to the sidebar for new users with access.",
-          "privateNotice": {
-            "title": "This agent is private to you and will only be featured for yourself."
-          },
-          "title": "Feature This Agent",
-          "unlistedWarning": {
-            "title": "This agent is unlisted and won't be shown in the featured list."
-          }
-        },
         "labels": {
           "description": "Add labels and categories to help people better discover this agent.",
           "placeholder": "Add labels..."
@@ -11237,6 +11201,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "Owner cannot be unshared."
+        },
+        "policy": {
+          "title": "Availability",
+          "description": "Choose how members get this agent.",
+          "groupSection": "Availability for {name}",
+          "sameAsEveryone": "Same as everyone",
+          "saveFailed": "Couldn't save the availability. Try again."
         }
       },
       "viewer": {
@@ -11249,9 +11220,6 @@
         "defaultModel": {
           "description": "This model will be used by {appName} by default in your chats.",
           "title": "Default Model"
-        },
-        "featured": {
-          "label": "Featured"
         },
         "instructions": {
           "title": "Instructions"
@@ -18021,7 +17989,6 @@
         },
         "notes": {
           "off": "Off",
-          "notPinned": "Not pinned",
           "shared": "Shared",
           "waitingForReview": "Waiting for review",
           "signInExpired": "Sign-in expired",
@@ -18032,7 +17999,6 @@
         },
         "actions": {
           "enableName": "Enable {name}",
-          "pinName": "Pin {name}",
           "enable": "Enable",
           "connect": "Connect {name}",
           "reconnect": "Reconnect",
@@ -18047,7 +18013,7 @@
           "managePlugin": "Manage plugin",
           "viewPlugin": "View plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {This skill is required by your organization.} plugin {This plugin is required by your organization.} other {This integration is required by your organization.}}"
+        "requiredByOrganization": "{kind, select, skill {This skill is required by your organization.} plugin {This plugin is required by your organization.} agent {This agent is required by your organization.} other {This integration is required by your organization.}}"
       }
     },
     "adminSource": {

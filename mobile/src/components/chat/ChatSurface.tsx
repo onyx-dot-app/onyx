@@ -180,9 +180,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
           <ProjectChatSessionList
             chats={chats}
             agents={agents}
-            personaIdToFeatured={
-              details?.persona_id_to_is_featured ?? undefined
-            }
             isLoading={isLoading && !details}
             onSelect={(id) =>
               router.navigate({ pathname: "/chat/[id]", params: { id } })

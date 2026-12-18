@@ -8,6 +8,8 @@ export interface AgentStarterMessage {
   message: string;
 }
 
+export type AgentInstallationPolicy = "REQUIRED" | "DEFAULT" | "AVAILABLE";
+
 export interface AgentLabel {
   id: number;
   name: string;
@@ -25,7 +27,7 @@ export interface MinimalAgent {
   icon_name: string | null;
   is_public: boolean;
   is_listed: boolean;
-  is_featured: boolean;
+  installation_policy: AgentInstallationPolicy;
   builtin_persona: boolean;
   display_priority: number | null;
   labels: AgentLabel[];
@@ -33,15 +35,25 @@ export interface MinimalAgent {
   knowledge_sources: DocumentSource[];
 }
 
+// Required and on-by-default agents. The admin sets this on Admin → Agents.
+export function isRecommendedAgent(agent: MinimalAgent): boolean {
+  return (
+    agent.installation_policy === "REQUIRED" ||
+    agent.installation_policy === "DEFAULT"
+  );
+}
+
 // Explicit `pinned_assistants` (in order, unknown ids dropped), or — when null/undefined —
-// featured agents excluding id 0. An empty array stays empty (no fallback).
+// recommended agents excluding id 0. An empty array stays empty (no fallback).
 export function resolvePinnedAgents(
   agents: MinimalAgent[],
   pinnedIds: number[] | null | undefined,
 ): MinimalAgent[] {
   if (agents.length === 0) return [];
   if (pinnedIds == null) {
-    return agents.filter((a) => a.is_featured && a.id !== DEFAULT_AGENT_ID);
+    return agents.filter(
+      (a) => isRecommendedAgent(a) && a.id !== DEFAULT_AGENT_ID,
+    );
   }
   return pinnedIds
     .map((id) => agents.find((a) => a.id === id))
@@ -104,18 +116,18 @@ export function agentMatchesSearch(
   return agent.labels.some((l) => l.name.toLowerCase().includes(needle));
 }
 
-// Drops builtins, splits into featured/all sections, each sorted by descending id.
+// Drops builtins, splits into recommended/all sections, each sorted by descending id.
 export function splitAgentsForGallery(
   agents: MinimalAgent[],
   query: string,
-): { featured: MinimalAgent[]; all: MinimalAgent[] } {
+): { recommended: MinimalAgent[]; all: MinimalAgent[] } {
   const byIdDesc = (a: MinimalAgent, b: MinimalAgent) => b.id - a.id;
   const visible = agents
     .filter((a) => !a.builtin_persona)
     .filter((a) => agentMatchesSearch(a, query));
   return {
-    featured: visible.filter((a) => a.is_featured).sort(byIdDesc),
-    all: visible.filter((a) => !a.is_featured).sort(byIdDesc),
+    recommended: visible.filter(isRecommendedAgent).sort(byIdDesc),
+    all: visible.filter((a) => !isRecommendedAgent(a)).sort(byIdDesc),
   };
 }
 

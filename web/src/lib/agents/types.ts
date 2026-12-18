@@ -1,4 +1,8 @@
-import type { MinimalUserSnapshot, ActionSettings } from "@onyx-ai/shared/api";
+import type {
+  MinimalUserSnapshot,
+  ActionSettings,
+  PluginInstallationPolicy,
+} from "@onyx-ai/shared/api";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { ToolSnapshot } from "@/lib/tools/types";
 import { DocumentSetSummary } from "@/lib/types";
@@ -49,6 +53,8 @@ export interface PersonaGroupShare {
   group_id: number;
   group_name: string;
   permission: PersonaSharePermission;
+  /** Null: the group gets the agent's organization setting. */
+  installation_policy?: PluginInstallationPolicy | null;
 }
 
 export interface PersonaOwnerGroup {
@@ -85,7 +91,8 @@ export interface MinimalAgent {
   is_public: boolean;
   is_listed: boolean;
   display_priority: number | null;
-  is_featured: boolean;
+  /** The organization setting of a public agent. */
+  installation_policy: PluginInstallationPolicy;
   builtin_persona: boolean;
   labels?: AgentLabel[];
   owner: MinimalUserSnapshot | null;
@@ -145,7 +152,6 @@ export interface AgentUpsertParameters {
   search_start_date: Date | null;
   uploaded_image_id: string | null;
   icon_name: string | null;
-  is_featured: boolean;
   label_ids: number[] | null;
   user_file_ids: string[];
   hierarchy_node_ids?: number[];
@@ -170,7 +176,6 @@ export interface AgentUpsertRequest {
   uploaded_image_id: string | null;
   icon_name: string | null;
   search_start_date: Date | null;
-  is_featured: boolean;
   display_priority: number | null;
   label_ids: number[] | null;
   user_file_ids: string[] | null;

@@ -712,26 +712,6 @@
         "description": "没有与当前搜索匹配的智能体。",
         "title": "未找到智能体"
       },
-      "featuredModal": {
-        "addBody": {
-          "description": "精选智能体会显示在探索智能体列表的顶部，并自动固定到有访问权限的新用户的侧边栏中。用它在整个组织中突出推荐的智能体。"
-        },
-        "addHeader": {
-          "title": "将 {name} 设为精选"
-        },
-        "featureButton": {
-          "label": "设为精选"
-        },
-        "removeBody": {
-          "description": "此操作会将 {name} 从探索智能体列表顶部的精选区移除。新用户的侧边栏中不再固定该智能体，但已有的固定不受影响。"
-        },
-        "removeHeader": {
-          "title": "将 {name} 移出精选"
-        },
-        "unfeatureButton": {
-          "label": "取消精选"
-        }
-      },
       "header": {
         "description": "用智能体自定义 AI 的行为和知识。管理您组织中的智能体。",
         "title": "智能体"
@@ -766,12 +746,6 @@
         "relistAgentButton": {
           "label": "重新列出智能体"
         },
-        "removeFeaturedButton": {
-          "label": "取消精选"
-        },
-        "setFeaturedButton": {
-          "label": "设为精选"
-        },
         "shareItem": {
           "title": "共享"
         },
@@ -790,9 +764,6 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "精选"
-          },
           "private": {
             "label": "私有"
           },
@@ -10844,6 +10815,9 @@
       },
       "viewStats": {
         "tooltip": "查看智能体统计"
+      },
+      "enableFailed": {
+        "message": "无法更新智能体。请重试。"
       }
     },
     "editor": {
@@ -10981,16 +10955,6 @@
         "uploading": "请等待文件上传完成。"
       },
       "share": {
-        "feature": {
-          "description": "将此智能体显示在探索智能体列表顶部，并为有访问权限的新用户自动固定到侧边栏。",
-          "privateNotice": {
-            "title": "此智能体仅对您私有，只会为您自己精选显示。"
-          },
-          "title": "精选此智能体",
-          "unlistedWarning": {
-            "title": "此智能体已取消展示，不会显示在精选列表中。"
-          }
-        },
         "labels": {
           "description": "添加标签和类别，帮助他人更好地发现此智能体。",
           "placeholder": "添加标签..."
@@ -11237,6 +11201,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "无法取消与所有者的共享。"
+        },
+        "policy": {
+          "title": "可用性",
+          "description": "选择成员获取此智能体的方式。",
+          "groupSection": "{name} 的可用性",
+          "sameAsEveryone": "与所有人相同",
+          "saveFailed": "无法保存可用性。请重试。"
         }
       },
       "viewer": {
@@ -11249,9 +11220,6 @@
         "defaultModel": {
           "description": "{appName} 将在您的聊天中默认使用此模型。",
           "title": "默认模型"
-        },
-        "featured": {
-          "label": "精选"
         },
         "instructions": {
           "title": "指令"
@@ -18021,7 +17989,6 @@
         },
         "notes": {
           "off": "已关闭",
-          "notPinned": "未固定",
           "shared": "已共享",
           "waitingForReview": "等待审核",
           "signInExpired": "登录已过期",
@@ -18032,7 +17999,6 @@
         },
         "actions": {
           "enableName": "启用 {name}",
-          "pinName": "固定 {name}",
           "enable": "启用",
           "connect": "连接 {name}",
           "reconnect": "重新连接",
@@ -18047,7 +18013,7 @@
           "managePlugin": "管理插件",
           "viewPlugin": "查看插件"
         },
-        "requiredByOrganization": "{kind, select, skill {你的组织要求使用此技能。} plugin {你的组织要求使用此插件。} other {你的组织要求使用此集成。}}"
+        "requiredByOrganization": "{kind, select, skill {你的组织要求使用此技能。} plugin {你的组织要求使用此插件。} agent {你的组织要求使用此智能体。} other {你的组织要求使用此集成。}}"
       }
     },
     "adminSource": {

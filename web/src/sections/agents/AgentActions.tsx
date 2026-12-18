@@ -9,11 +9,12 @@ import {
   SvgEdit,
   SvgPinned,
   SvgShare,
+  SvgXCircle,
 } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { IconFunctionComponent } from "@opal/types";
 import { ShareAgentModal } from "@/lib/agents/components/ShareAgentModal";
-import { usePinnedAgents } from "@/lib/agents/hooks";
+import { useAgentEnablement, usePinnedAgents } from "@/lib/agents/hooks";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -25,9 +26,18 @@ import MoreMenu from "@/sections/customize/MoreMenu";
 import { RowControl } from "@/sections/customize/PlacementRow";
 
 /** What a user can do with an agent, for its card's menu and its page's
- * header. An action the user cannot take is null. */
-export function useAgentActions(agent: MinimalAgent) {
+ * header. An action the user cannot take is null. `placement` gives Add and
+ * Disable, as for a plugin. */
+export function useAgentActions(
+  agent: MinimalAgent,
+  placement: Placement | null
+) {
   const t = useTranslations("agents");
+  const placementCopy = useTranslations("customize.catalog.placement");
+  const enablement = useAgentEnablement();
+  const pending = enablement.isPending(agent.id) || isFixtureId(agent.id);
+  const required =
+    placement?.notes.some((note) => note.kind === "required") ?? false;
   const appPosition = useAppPosition();
   const navigation = useNavigation();
   const pins = usePinnedAgents();
@@ -61,6 +71,35 @@ export function useAgentActions(agent: MinimalAgent) {
 
   return {
     startChat,
+    /** Adds the agent; null when it is on or the user cannot add it. */
+    enable:
+      placement?.primary === "enable"
+        ? () => void enablement.setEnabled(agent, true)
+        : null,
+    enablePending: pending,
+    /** Disable, or a Disable that explains Required; null otherwise. */
+    disable: required
+      ? {
+          ...action(
+            "required",
+            SvgXCircle,
+            placementCopy("actions.disable"),
+            () => undefined
+          ),
+          disabled: true,
+          tooltip: placementCopy("requiredByOrganization", { kind: "agent" }),
+        }
+      : placement?.removable
+        ? {
+            ...action(
+              "disable",
+              SvgXCircle,
+              placementCopy("actions.disable"),
+              () => void enablement.setEnabled(agent, false)
+            ),
+            disabled: pending,
+          }
+        : null,
     /** Pins the agent; null when it is pinned or pins cannot be written. */
     addPin: canWritePins && !pinned ? () => void setPinned(true) : null,
     chat: action(
@@ -95,7 +134,7 @@ export function useAgentActions(agent: MinimalAgent) {
   } as const;
 }
 
-/** The controls of an agent's row: its "+" to pin it, then its "…" menu. */
+/** The controls of an agent's row: its "+" to add it, then its "…" menu. */
 export function AgentRowControl({
   agent,
   placement,
@@ -106,7 +145,7 @@ export function AgentRowControl({
   const t = useTranslations("agents");
   const catalogCopy = useTranslations("customize.catalog");
   const navigation = useNavigation();
-  const actions = useAgentActions(agent);
+  const actions = useAgentActions(agent, placement);
   const { edit, share } = actions;
   const items = [
     actions.chat,
@@ -128,6 +167,7 @@ export function AgentRowControl({
         onSelect: share,
       } satisfies DropdownMenuItem),
     actions.stats,
+    actions.disable,
   ].filter((item): item is DropdownMenuItem => Boolean(item));
   return (
     <>
@@ -135,9 +175,10 @@ export function AgentRowControl({
       <RowControl
         id={String(agent.id)}
         name={agent.name}
-        verb="pin"
+        verb="enable"
         placement={placement}
-        onPrimary={actions.addPin ?? undefined}
+        onPrimary={actions.enable ?? undefined}
+        disabled={actions.enablePending}
         menu={
           <MoreMenu
             label={catalogCopy("state.menuLabel", { name: agent.name })}

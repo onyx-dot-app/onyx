@@ -712,26 +712,6 @@
         "description": "Keine Agenten entsprechen der aktuellen Suche.",
         "title": "Keine Agenten gefunden"
       },
-      "featuredModal": {
-        "addBody": {
-          "description": "Empfohlene Agenten erscheinen oben in der Liste der Agenten und werden für neue Benutzer mit Zugriff automatisch an die Seitenleiste angeheftet. Verwenden Sie dies, um empfohlene Agenten in Ihrer Organisation hervorzuheben."
-        },
-        "addHeader": {
-          "title": "{name} empfehlen"
-        },
-        "featureButton": {
-          "label": "Empfehlen"
-        },
-        "removeBody": {
-          "description": "Dadurch wird {name} aus dem Bereich der empfohlenen Agenten oben in der Agentenliste entfernt. Neue Benutzer sehen den Agenten nicht mehr in ihrer Seitenleiste angeheftet, bestehende Anheftungen bleiben jedoch erhalten."
-        },
-        "removeHeader": {
-          "title": "{name} aus den Empfehlungen entfernen"
-        },
-        "unfeatureButton": {
-          "label": "Empfehlung aufheben"
-        }
-      },
       "header": {
         "description": "Passen Sie das Verhalten und das Wissen der KI mit Agenten an. Verwalten Sie die Agenten in Ihrer Organisation.",
         "title": "Agenten"
@@ -766,12 +746,6 @@
         "relistAgentButton": {
           "label": "Agent erneut listen"
         },
-        "removeFeaturedButton": {
-          "label": "Empfehlung entfernen"
-        },
-        "setFeaturedButton": {
-          "label": "Als empfohlen festlegen"
-        },
         "shareItem": {
           "title": "Teilen"
         },
@@ -790,9 +764,6 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "Empfohlen"
-          },
           "private": {
             "label": "Privat"
           },
@@ -10844,6 +10815,9 @@
       },
       "viewStats": {
         "tooltip": "Agenten-Statistiken anzeigen"
+      },
+      "enableFailed": {
+        "message": "Der Agent konnte nicht aktualisiert werden. Versuchen Sie es erneut."
       }
     },
     "editor": {
@@ -10981,16 +10955,6 @@
         "uploading": "Bitte warten Sie, bis die Dateien fertig hochgeladen sind."
       },
       "share": {
-        "feature": {
-          "description": "Zeigen Sie diesen Agenten oben in der Agenten-Übersicht an und heften Sie ihn für neue Benutzer mit Zugriff automatisch an die Seitenleiste.",
-          "privateNotice": {
-            "title": "Dieser Agent ist privat und wird nur für Sie empfohlen."
-          },
-          "title": "Diesen Agenten empfehlen",
-          "unlistedWarning": {
-            "title": "Dieser Agent ist nicht gelistet und wird nicht in der Empfohlen-Liste angezeigt."
-          }
-        },
         "labels": {
           "description": "Fügen Sie Labels und Kategorien hinzu, damit dieser Agent besser gefunden wird.",
           "placeholder": "Labels hinzufügen..."
@@ -11237,6 +11201,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "Die Freigabe für den Eigentümer kann nicht aufgehoben werden."
+        },
+        "policy": {
+          "title": "Verfügbarkeit",
+          "description": "Wählen Sie, wie Mitglieder diesen Agenten erhalten.",
+          "groupSection": "Verfügbarkeit für {name}",
+          "sameAsEveryone": "Wie für alle",
+          "saveFailed": "Die Verfügbarkeit konnte nicht gespeichert werden. Versuchen Sie es erneut."
         }
       },
       "viewer": {
@@ -11249,9 +11220,6 @@
         "defaultModel": {
           "description": "Dieses Modell wird von {appName} standardmäßig in Ihren Chats verwendet.",
           "title": "Standardmodell"
-        },
-        "featured": {
-          "label": "Empfohlen"
         },
         "instructions": {
           "title": "Anweisungen"
@@ -18021,7 +17989,6 @@
         },
         "notes": {
           "off": "Aus",
-          "notPinned": "Nicht angeheftet",
           "shared": "Geteilt",
           "waitingForReview": "Wartet auf Prüfung",
           "signInExpired": "Anmeldung abgelaufen",
@@ -18032,7 +17999,6 @@
         },
         "actions": {
           "enableName": "{name} aktivieren",
-          "pinName": "{name} anheften",
           "enable": "Aktivieren",
           "connect": "{name} verbinden",
           "reconnect": "Erneut verbinden",
@@ -18047,7 +18013,7 @@
           "managePlugin": "Plugin verwalten",
           "viewPlugin": "Plugin ansehen"
         },
-        "requiredByOrganization": "{kind, select, skill {Dieser Skill ist für Ihre Organisation erforderlich.} plugin {Dieses Plugin ist für Ihre Organisation erforderlich.} other {Diese Integration ist für Ihre Organisation erforderlich.}}"
+        "requiredByOrganization": "{kind, select, skill {Dieser Skill ist für Ihre Organisation erforderlich.} plugin {Dieses Plugin ist für Ihre Organisation erforderlich.} agent {Dieser Agent ist von Ihrer Organisation vorgeschrieben.} other {Diese Integration ist für Ihre Organisation erforderlich.}}"
       }
     },
     "adminSource": {

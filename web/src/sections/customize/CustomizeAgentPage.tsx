@@ -6,8 +6,11 @@ import { Section } from "@opal/layouts";
 import { SvgBubbleText } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { useAgent } from "@/lib/agents/hooks";
+import { useAgent, useAgentStates } from "@/lib/agents/hooks";
 import type { FullAgent } from "@/lib/agents/types";
+import { checkUserOwnsAgent } from "@/lib/agents/utils";
+import { placeItem } from "@/lib/customize/placement";
+import { useUser } from "@/providers/UserProvider";
 import { DOCS_BASE_URL } from "@/lib/constants";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { agentHref } from "@/lib/customize/paths";
@@ -26,7 +29,17 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
   const crumb = useListCrumb("agents");
   const navigation = useNavigation();
   const tab = useSearchParams().get("tab") === "api" ? "api" : "overview";
-  const actions = useAgentActions(agent);
+  const { user } = useUser();
+  const { states } = useAgentStates();
+  const placement = placeItem({
+    kind: "agent",
+    agent,
+    mine: checkUserOwnsAgent(user, agent),
+    state: states.get(agent.id),
+  });
+  const actions = useAgentActions(agent, placement);
+  const required =
+    placement?.notes.some((note) => note.kind === "required") ?? false;
   const chatHref = `/app?${SEARCH_PARAM_NAMES.AGENT_ID}=${agent.id}` as const;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const none = t("page.none");
@@ -56,8 +69,11 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
       trail={[crumb]}
       title={agent.name}
       badge={
-        agent.is_featured
-          ? { title: t("modals.viewer.featured.label"), color: "info" }
+        required
+          ? {
+              title: catalogCopy("state.required"),
+              color: "info",
+            }
           : undefined
       }
       loading={false}
@@ -202,13 +218,26 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
         secondary: actions.share
           ? { label: t("card.share.tooltip"), onClick: actions.share }
           : undefined,
-        primary: {
-          label: t("modals.viewer.links.chat"),
-          onClick: actions.startChat,
-        },
+        // An agent the user can add offers Enable, as a plugin does; else
+        // Chat.
+        primary: actions.enable
+          ? {
+              on: false,
+              onClick: actions.enable,
+              pending: actions.enablePending,
+            }
+          : {
+              label: t("modals.viewer.links.chat"),
+              onClick: actions.startChat,
+            },
         overflow: {
           label: catalogCopy("state.menuLabel", { name: agent.name }),
-          items: [actions.pin, actions.stats].filter((item) => item !== null),
+          items: [
+            actions.enable ? actions.chat : null,
+            actions.pin,
+            actions.stats,
+            actions.disable,
+          ].filter((item) => item !== null),
         },
       }}
     >

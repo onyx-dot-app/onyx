@@ -125,7 +125,7 @@ const AGENT: MinimalAgent = {
   is_public: true,
   is_listed: true,
   display_priority: null,
-  is_featured: false,
+  installation_policy: "AVAILABLE",
   builtin_persona: false,
   owner: null,
   owner_group: null,
