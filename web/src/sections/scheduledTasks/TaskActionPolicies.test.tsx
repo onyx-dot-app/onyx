@@ -794,7 +794,11 @@ it("offers to connect the template's integration and adds it to the task", async
   await screen.findByRole("switch", {
     name: "Enable Slack for this automation",
   });
-  expect(screen.queryByTestId("suggested-integration")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(
+      "This automation uses Slack. Connect it so that runs can read from it."
+    )
+  ).not.toBeInTheDocument();
   await expectSaved(user, link(7), link(9));
 });
 
@@ -877,7 +881,12 @@ it("shows no connect row when the template's integration is in the list", async 
     expect(fetchSpy).toHaveBeenCalledWith("/api/integrations")
   );
   await act(async () => {});
-  expect(screen.queryByTestId("suggested-integration")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/This automation uses Slack/)
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Connect Slack" })
+  ).not.toBeInTheDocument();
 });
 
 it("says that the template's integration is not available when the user has none", async () => {
@@ -898,5 +907,36 @@ it("says that the template's integration is not available when the user has none
   ).toBeVisible();
   expect(
     screen.queryByRole("button", { name: /^Connect Google/ })
+  ).not.toBeInTheDocument();
+});
+
+it("shows the template's integration as a row, without the empty state, when the user has none", async () => {
+  mockData = [];
+  mockMembers = [slackMember()];
+  render(<Form suggested={SLACK} />);
+
+  expect(
+    await screen.findByText(
+      "This automation uses Slack. Connect it so that runs can read from it."
+    )
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  expect(
+    screen.queryByText("You have no connected integrations.")
+  ).not.toBeInTheDocument();
+});
+
+it("shows the unavailable template integration as a row, without the empty state", async () => {
+  mockData = [];
+  mockMembers = [];
+  render(<Form suggested={SLACK} />);
+
+  expect(
+    await screen.findByText(
+      "This automation uses Slack, but Slack is not available to you. Ask an admin to set it up."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByText("You have no connected integrations.")
   ).not.toBeInTheDocument();
 });

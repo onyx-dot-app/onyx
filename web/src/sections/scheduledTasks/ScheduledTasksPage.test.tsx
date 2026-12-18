@@ -1,4 +1,10 @@
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
 import ScheduledTasksPage from "@/sections/scheduledTasks/ScheduledTasksPage";
 import { useScheduledTasks } from "@/lib/scheduledTasks/hooks";
@@ -47,25 +53,50 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useScheduledTasks>);
 });
 
-it("lists the user's tasks, then the suggestions", () => {
+it("lists the user's tasks, then the suggestions of one category", () => {
   render(<ScheduledTasksPage />);
 
   const mine = screen.getByRole("region", { name: "Your Automations" });
   expect(mine).toHaveTextContent("Digest");
   expect(mine).toHaveTextContent("Recap");
   expect(mine).toHaveTextContent("Paused");
+  const suggested = screen.getByRole("region", {
+    name: "Suggested Automations",
+  });
   expect(
-    screen.getByRole("region", { name: "Suggested Automations" })
-  ).toHaveTextContent("Industry News");
+    within(suggested).getByRole("button", { name: "Daily Briefings" })
+  ).toHaveAttribute("aria-pressed", "true");
   expect(
-    screen.getByRole("region", { name: "Research and Reporting" })
-  ).toHaveTextContent("Industry News");
-  expect(screen.getByRole("region", { name: "Engineering" })).toHaveTextContent(
-    "Pull Request Review Queue"
-  );
+    within(suggested).getByRole("button", { name: "Engineering" })
+  ).toHaveAttribute("aria-pressed", "false");
+  expect(suggested).toHaveTextContent("Morning Briefing");
+  expect(suggested).not.toHaveTextContent("Pull Request Review Queue");
+  expect(suggested).not.toHaveTextContent("Industry News");
 });
 
-it("filters the tasks and the suggestions by the search", async () => {
+it("shows the suggestions of the category pill that the user picks", async () => {
+  const user = setupUser();
+  render(<ScheduledTasksPage />);
+
+  await user.click(screen.getByRole("button", { name: "Engineering" }));
+
+  const suggested = screen.getByRole("region", {
+    name: "Suggested Automations",
+  });
+  expect(
+    within(suggested).getByRole("button", { name: "Engineering" })
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(suggested).toHaveTextContent("Pull Request Review Queue");
+  expect(suggested).not.toHaveTextContent("Morning Briefing");
+
+  await user.click(
+    screen.getByRole("button", { name: "Research and Reporting" })
+  );
+  expect(suggested).toHaveTextContent("Industry News");
+  expect(suggested).not.toHaveTextContent("Pull Request Review Queue");
+});
+
+it("searches the suggestions of every category", async () => {
   const user = setupUser();
   render(<ScheduledTasksPage />);
 
@@ -74,11 +105,14 @@ it("filters the tasks and the suggestions by the search", async () => {
   expect(
     screen.queryByRole("region", { name: "Your Automations" })
   ).not.toBeInTheDocument();
+  const suggested = screen.getByRole("region", {
+    name: "Suggested Automations",
+  });
+  // Industry News is under Research and Reporting, not the selected pill.
+  expect(suggested).toHaveTextContent("Industry News");
+  expect(suggested).not.toHaveTextContent("Morning Briefing");
   expect(
-    screen.getByRole("region", { name: "Research and Reporting" })
-  ).toHaveTextContent("Industry News");
-  expect(
-    screen.queryByRole("region", { name: "Daily Briefings" })
+    within(suggested).queryByRole("button", { name: "Daily Briefings" })
   ).not.toBeInTheDocument();
 });
 
@@ -88,12 +122,30 @@ it("finds a suggestion by the name of its integration", async () => {
 
   await user.type(screen.getByRole("searchbox"), "hubspot");
 
+  const suggested = screen.getByRole("region", {
+    name: "Suggested Automations",
+  });
+  expect(suggested).toHaveTextContent("Deal Pipeline Review");
+  expect(suggested).not.toHaveTextContent("Pull Request Review Queue");
+});
+
+it("moves to the suggestions of the picked category with the arrow keys", async () => {
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    data: { items: [] },
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  } as unknown as ReturnType<typeof useScheduledTasks>);
+  const user = setupUser();
+  render(<ScheduledTasksPage />);
+
+  await user.click(screen.getByRole("button", { name: "Engineering" }));
+  await user.click(screen.getByRole("searchbox"));
+  await user.keyboard("{ArrowDown}");
+
   expect(
-    screen.getByRole("region", { name: "Customers and Sales" })
-  ).toHaveTextContent("Deal Pipeline Review");
-  expect(
-    screen.queryByRole("region", { name: "Engineering" })
-  ).not.toBeInTheDocument();
+    screen.getByTestId("scheduled-task-template-prReviewQueue")
+  ).toHaveFocus();
 });
 
 it("creates from scratch or with the chat from the New Automation menu", async () => {
