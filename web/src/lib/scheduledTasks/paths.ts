@@ -13,6 +13,13 @@ export function newScheduledTaskFromTemplateHref(
   return `/app/automations/new?template=${templateId}`;
 }
 
+/** The new-task form, filled from a copy of the task. */
+export function duplicateScheduledTaskHref(
+  taskId: string
+): `/app/automations/new?duplicate=${string}` {
+  return `/app/automations/new?duplicate=${encodeURIComponent(taskId)}`;
+}
+
 export type ScheduledTaskPageTab = "runs" | "overview";
 
 export function scheduledTaskHref(

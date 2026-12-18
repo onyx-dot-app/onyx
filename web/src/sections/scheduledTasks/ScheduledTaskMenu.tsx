@@ -9,6 +9,7 @@ import { Button, Dropdown, Text, useCreateModal } from "@opal/components";
 import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import {
+  SvgCopy,
   SvgEdit,
   SvgMoreHorizontal,
   SvgPauseCircle,
@@ -18,7 +19,11 @@ import {
 } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { revalidateScheduledRunViews } from "@/lib/scheduledTasks/hooks";
-import { editScheduledTaskHref } from "@/lib/scheduledTasks/paths";
+import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
+import {
+  duplicateScheduledTaskHref,
+  editScheduledTaskHref,
+} from "@/lib/scheduledTasks/paths";
 import {
   deleteScheduledTask,
   runScheduledTaskNow,
@@ -166,6 +171,7 @@ export default function ScheduledTaskMenu({
 }: ScheduledTaskMenuProps) {
   const t = useTranslations("scheduledTasks.actions");
   const navigation = useNavigation();
+  const { requestNavigation } = useUnsavedChangesNavigation();
   const actions = useScheduledTaskActions(task);
   const label = t("menu", { name: task.name });
   return (
@@ -212,7 +218,21 @@ export default function ScheduledTaskMenu({
               icon: SvgEdit,
               title: t("edit"),
               disabled: actions.demo,
-              onSelect: () => navigation.go(editScheduledTaskHref(task.id)),
+              onSelect: () =>
+                requestNavigation(() =>
+                  navigation.go(editScheduledTaskHref(task.id))
+                ),
+            },
+            {
+              kind: "action",
+              id: "duplicate",
+              icon: SvgCopy,
+              title: t("duplicate"),
+              disabled: actions.demo,
+              onSelect: () =>
+                requestNavigation(() =>
+                  navigation.go(duplicateScheduledTaskHref(task.id))
+                ),
             },
             {
               kind: "group",

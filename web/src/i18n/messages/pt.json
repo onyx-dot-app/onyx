@@ -18072,6 +18072,7 @@
       "pause": "Pausar",
       "resume": "Retomar",
       "edit": "Editar",
+      "duplicate": "Duplicar",
       "delete": "Excluir",
       "menu": "Ações para {name}",
       "toasts": {
@@ -18152,6 +18153,7 @@
       "loadFailed": "Não foi possível carregar esta automação.",
       "save": "Salvar",
       "saveAndRun": "Salvar e executar agora",
+      "copyName": "Cópia de {name}",
       "errors": {
         "nameRequired": "Insira um nome.",
         "promptRequired": "Insira um prompt.",
@@ -18171,7 +18173,8 @@
         "prompt": {
           "label": "Prompt",
           "description": "Cada execução envia esta mensagem para um novo chat.",
-          "placeholder": "Descreva o que fazer em cada execução"
+          "placeholder": "Descreva o que fazer em cada execução",
+          "placeholders": "Substitua {placeholders} pelas suas próprias informações."
         },
         "schedule": {
           "label": "Agendamento",

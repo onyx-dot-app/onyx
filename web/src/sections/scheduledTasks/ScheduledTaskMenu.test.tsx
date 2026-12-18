@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
@@ -6,6 +7,10 @@ import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTas
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
 import { updateScheduledTask } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
+import {
+  UnsavedChangesNavigationProvider,
+  useUnsavedChangesNavigation,
+} from "@/providers/UnsavedChangesNavigationProvider";
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -58,6 +63,28 @@ async function openMenu(status: ScheduledTaskDetail["status"]) {
   return user;
 }
 
+it("asks the open form before Duplicate leaves its unsaved changes", async () => {
+  const guard = jest.fn();
+  function DirtyForm() {
+    const { registerGuard } = useUnsavedChangesNavigation();
+    useEffect(() => registerGuard(guard), [registerGuard]);
+    return null;
+  }
+  window.history.replaceState(null, "", "/app/automations/new");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  render(
+    <UnsavedChangesNavigationProvider>
+      <DirtyForm />
+      <ScheduledTaskMenu task={{ ...task("ACTIVE"), unviewed_run_count: 0 }} />
+    </UnsavedChangesNavigationProvider>
+  );
+  await user.click(screen.getByRole("button", { name: "Actions for Digest" }));
+  await user.click(await screen.findByRole("menuitem", { name: /Duplicate/ }));
+
+  expect(guard).toHaveBeenCalledTimes(1);
+  expect(window.location.search).toBe("");
+});
+
 it("offers Pause for an active task", async () => {
   await openMenu("ACTIVE");
 
@@ -71,6 +98,18 @@ it("offers no Pause or Resume for a completed task", async () => {
     screen.queryByRole("menuitem", { name: /Pause|Resume/ })
   ).not.toBeInTheDocument();
   expect(screen.getByRole("menuitem", { name: /Edit/ })).toBeInTheDocument();
+});
+
+it("opens a copy of a completed task in the new-task form", async () => {
+  const user = await openMenu("COMPLETED");
+
+  await user.click(screen.getByRole("menuitem", { name: /Duplicate/ }));
+
+  await waitFor(() =>
+    expect(window.location.pathname + window.location.search).toBe(
+      "/app/automations/new?duplicate=task"
+    )
+  );
 });
 
 it("says that a resumed task whose rule has ended is completed", async () => {

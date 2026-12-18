@@ -18072,6 +18072,7 @@
       "pause": "일시 중지",
       "resume": "재개",
       "edit": "편집",
+      "duplicate": "복제",
       "delete": "삭제",
       "menu": "{name} 작업",
       "toasts": {
@@ -18152,6 +18153,7 @@
       "loadFailed": "이 자동화를 불러오지 못했습니다.",
       "save": "저장",
       "saveAndRun": "저장하고 지금 실행",
+      "copyName": "{name} 사본",
       "errors": {
         "nameRequired": "이름을 입력하세요.",
         "promptRequired": "프롬프트를 입력하세요.",
@@ -18171,7 +18173,8 @@
         "prompt": {
           "label": "프롬프트",
           "description": "각 실행은 이 메시지를 새 채팅으로 보냅니다.",
-          "placeholder": "각 실행에서 수행할 작업을 설명하세요"
+          "placeholder": "각 실행에서 수행할 작업을 설명하세요",
+          "placeholders": "{placeholders}을(를) 직접 입력한 내용으로 바꾸세요."
         },
         "schedule": {
           "label": "일정",

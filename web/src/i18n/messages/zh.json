@@ -18072,6 +18072,7 @@
       "pause": "暂停",
       "resume": "恢复",
       "edit": "编辑",
+      "duplicate": "复制",
       "delete": "删除",
       "menu": "{name} 的操作",
       "toasts": {
@@ -18152,6 +18153,7 @@
       "loadFailed": "无法加载此自动化。",
       "save": "保存",
       "saveAndRun": "保存并立即运行",
+      "copyName": "{name} 的副本",
       "errors": {
         "nameRequired": "请输入名称。",
         "promptRequired": "请输入提示词。",
@@ -18171,7 +18173,8 @@
         "prompt": {
           "label": "提示词",
           "description": "每次运行都会将此消息发送到新聊天。",
-          "placeholder": "描述每次运行时要做什么"
+          "placeholder": "描述每次运行时要做什么",
+          "placeholders": "请将 {placeholders} 替换为你自己的内容。"
         },
         "schedule": {
           "label": "计划",

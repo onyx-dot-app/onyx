@@ -65,3 +65,24 @@ export function isScheduledTaskTemplateId(
 ): value is ScheduledTaskTemplateId {
   return SCHEDULED_TASK_TEMPLATE_IDS.some((id) => id === value);
 }
+
+// A bracketed phrase with a letter, not a Markdown link (inline, reference
+// or reference definition) or a check box.
+const PLACEHOLDER = /(?<!\])\[([^[\]\n]{2,60})\](?![([])/g;
+const REFERENCE_DEFINITION = /(?:^|\n)[ \t]{0,3}$/;
+const REFERENCE_DESTINATION = /^:[ \t]*\S/;
+const LETTER = /\p{L}/u;
+
+/** The bracketed placeholders, such as `[your industry]`, that the prompt
+ * of a suggestion holds until the user writes their own words. */
+export function promptPlaceholders(prompt: string): string[] {
+  const found = new Set<string>();
+  for (const match of prompt.matchAll(PLACEHOLDER)) {
+    const end = match.index + match[0].length;
+    const definition =
+      REFERENCE_DESTINATION.test(prompt.slice(end)) &&
+      REFERENCE_DEFINITION.test(prompt.slice(0, match.index));
+    if (!definition && LETTER.test(match[1] ?? "")) found.add(match[0]);
+  }
+  return [...found];
+}
