@@ -375,8 +375,9 @@ export class BrowserService {
   // Target IDs of all pages, also popups that are not tabs yet. A page's main frame ID is its target ID.
   private readonly pageTargets = new Set<string>();
   /**
-   * Pages that a guarded write opened, with that write's sites, until their first document commits.
-   * The request of a popup can leave after the write that opened it ends.
+   * Pages that a guarded write opened, or that a page with a record here or in `answeredPages` opened,
+   * with those sites, until their first document commits. The request of a popup can leave after the
+   * write that opened it ends.
    */
   private readonly openingPopups = new Map<string, ReadonlyArray<string>>();
   /**
@@ -487,13 +488,11 @@ export class BrowserService {
       this.pageTargets.add(targetId);
       const chat = this.frameChats.get(targetId);
       if (chat === undefined) return;
-      // An empty list allows no site, so a write or opener with no sites still makes a record.
+      // An empty list allows no site, so a write or opener with no sites still makes a record. An opener
+      // keeps its record after the write or answer that gave it ends, so its later popups inherit it.
       const sources = [
         ...[...this.siteGuards].filter((guard) => guard.tab.chat === chat).map((guard) => guard.origins),
-        ...[openerId, openerFrameId].flatMap((opener) => {
-          const sites = opener === undefined ? undefined : this.openingPopups.get(opener);
-          return sites === undefined ? [] : [sites];
-        }),
+        ...[openerId, openerFrameId].flatMap((opener) => (opener === undefined ? [] : this.siteRecords(opener))),
       ];
       if (sources.length > 0) {
         this.openingPopups.set(targetId, sources.flat());
@@ -1295,6 +1294,11 @@ export class BrowserService {
     return result;
   }
 
+  /** The site lists of the guarded writes or answers that `targetId` keeps after they end. */
+  private siteRecords(targetId: string): Array<ReadonlyArray<string>> {
+    return [this.openingPopups.get(targetId), this.answeredPages.get(targetId)].filter((sites) => sites !== undefined);
+  }
+
   private endOpening(targetId: string) {
     const opening = this.openingPopups.delete(targetId);
     if (this.answeredPages.delete(targetId) || opening) void this.syncBrowserFetch();
@@ -1329,9 +1333,7 @@ export class BrowserService {
     const chat = this.frameChats.get(event.frameId);
     // A page of no known chat is checked against every guarded write.
     const guards = [...this.siteGuards].filter((guard) => chat === undefined || guard.tab.chat === chat);
-    const openings = [this.openingPopups.get(event.frameId), this.answeredPages.get(event.frameId)].filter(
-      (sites) => sites !== undefined,
-    );
+    const openings = this.siteRecords(event.frameId);
     const tab = chat === undefined ? undefined : [...chat.tabs.values()].find((each) => each.targetId === event.frameId);
     const free =
       origin === null ||
@@ -1568,6 +1570,11 @@ export class BrowserService {
     if (guard === null) return this.resolveDialog(tab, accept, promptText);
     for (const each of tab.chat.tabs.values())
       if (each.control.controller === null || !each.viewerFree) this.answeredPages.set(each.targetId, guard.origins);
+    // A popup that is not a tab yet has no viewer.
+    const tabTargets = new Set([...tab.chat.tabs.values()].map((each) => each.targetId));
+    for (const targetId of this.pageTargets)
+      if (this.frameChats.get(targetId) === tab.chat && !tabTargets.has(targetId))
+        this.answeredPages.set(targetId, guard.origins);
     const { cdp, page } = tab;
     let refused = false;
     const onRequested = ({ frameId, url }: { frameId: string; url: string }) => {

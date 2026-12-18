@@ -129,8 +129,11 @@ This component owns:
   record. A dialog answer (`dialog` with `origins`) is a guarded write too,
   but it does not wait in the tab's queue: the action that opened the
   dialog can still hold it. The answer resumes page script, so each page of
-  the chat that a viewer does not hold keeps the answer's sites until its
-  next document commits or an agent write uses it (`answeredPages`). When
+  the chat that a viewer does not hold (also a popup that is not a tab yet)
+  keeps the answer's sites until its next document commits or an agent
+  write uses it (`answeredPages`). A page that a page with either record
+  opens gets that record in `openingPopups`, also after the write or answer
+  ends, so nested popups keep it too. When
   the script asks the dialog's page at once to go to another site, the call
   waits for the refusal and fails with `site_not_allowed`.
   The site of a main frame is its URL's origin; a URL with no origin

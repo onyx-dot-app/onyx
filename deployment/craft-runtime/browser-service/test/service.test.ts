@@ -800,6 +800,85 @@ describe("browser service", () => {
     assert.equal(crossRequests(), before);
   });
 
+  /** Answers `confirmThen` with approved origins and waits for the resumed script to finish its work. */
+  const answerThen = async (then: string) => {
+    const chat = newChat();
+    await confirmThen(chat, then);
+    const before = crossRequests();
+    await ok(service.socketPath, chat, "dialog", { accept: true, origins: [site.url] });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return { chat, crossSent: crossRequests() - before };
+  };
+  const crossTarget = () => JSON.stringify(`${site.crossUrl}/second`);
+
+  test("with origins, a popup that a dialog answer opens later does not load another site", async () => {
+    const { crossSent } = await answerThen(`setTimeout(() => { window.open(${crossTarget()}); }, 300);`);
+    assert.equal(crossSent, 0);
+  });
+
+  test("with origins, a blank popup that a dialog answer opens and moves later does not load another site", async () => {
+    const { crossSent } = await answerThen(
+      `setTimeout(() => { const w = window.open(''); setTimeout(() => { w.location.href = ${crossTarget()}; }, 300); }, 100);`,
+    );
+    assert.equal(crossSent, 0);
+  });
+
+  test("with origins, a nested popup of a dialog answer's popup does not load another site", async () => {
+    const { crossSent } = await answerThen(
+      `setTimeout(() => { const w = window.open(''); setTimeout(() => { w.open(${crossTarget()}); }, 300); }, 100);`,
+    );
+    assert.equal(crossSent, 0);
+  });
+
+  test("with origins, a popup that a dialog answer opens later loads an approved site", async () => {
+    const { chat } = await answerThen(
+      `setTimeout(() => { window.open(${JSON.stringify(`${site.url}/form`)}); }, 300);`,
+    );
+    await waitUntil(async () => {
+      const { tabs } = await ok(service.socketPath, chat, "status", { origins: [site.url] });
+      return (tabs as Array<TabJson>).some((tab) => tab.url === `${site.url}/form`);
+    });
+  });
+
+  test("with origins, a dialog answer that later moves a popup that is not a tab yet is refused", async () => {
+    const { own, context } = await startHookedService();
+    const chat = newChat();
+    const approved = [site.url];
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    // The popup does not become a tab until the test ends.
+    const adopt = Promise.withResolvers<void>();
+    cleanups.unshift(async () => adopt.resolve());
+    const newCDPSession = context.newCDPSession.bind(context);
+    Object.assign(context, {
+      newCDPSession: async (page: Parameters<typeof newCDPSession>[0]) => {
+        await adopt.promise;
+        return newCDPSession(page);
+      },
+    });
+    await ok(own.socketPath, chat, "evaluate", { expression: "(window.w = window.open('/second')) && 1", origins: approved });
+    await waitUntil(async () => {
+      const { value } = await ok(own.socketPath, chat, "evaluate", {
+        expression: "window.w.location.pathname === '/second' && window.w.document.readyState === 'complete'",
+        origins: approved,
+      });
+      return value === true;
+    });
+    await ok(own.socketPath, chat, "evaluate", {
+      expression: `setTimeout(() => { if (confirm('Continue?')) setTimeout(() => {
+        window.w.location.href = ${crossTarget()};
+      }, 300); }, 50); 1`,
+      origins: approved,
+    });
+    await waitUntil(async () => {
+      const { tabs } = await ok(own.socketPath, chat, "status", { origins: approved });
+      return (tabs as Array<TabJson>)[0]?.dialog != null;
+    });
+    const before = crossRequests();
+    await ok(own.socketPath, chat, "dialog", { accept: true, origins: approved });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal(crossRequests(), before);
+  });
+
   test("with origins, a dialog answer that goes to an approved site works", async () => {
     const chat = newChat();
     await confirmThen(chat, `location.href = ${JSON.stringify(`${site.url}/form`)};`);
