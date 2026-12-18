@@ -265,8 +265,8 @@ export type SettingsHeaderProps = (
   actions?: React.ReactNode[];
   stackActionsOnMobile?: boolean;
   /**
-   * A link back to the parent page, above the title. It takes its height
-   * from the space above the title, so the title keeps its place.
+   * A link back to the parent page, at the middle of the space above the
+   * title, so the title keeps its place.
    */
   back?: SettingsHeaderBack;
   /**
@@ -287,9 +287,11 @@ export type SettingsHeaderProps = (
 };
 
 /** The space above a header's title, and the height of its back button
- * (a `md` button), which comes out of that space. */
+ * (a `md` button). The button sits at the middle of that space, with the
+ * rest of it in two equal gaps above and below. */
 const TOP_SPACE_REM = 3.25;
 const BACK_BUTTON_REM = 1.75;
+const BACK_GAP_REM = (TOP_SPACE_REM - BACK_BUTTON_REM) / 2;
 
 /**
  * Header for settings pages. It scrolls with the page: no header is sticky.
@@ -381,9 +383,7 @@ function SettingsHeader({
         ]
       )}
     >
-      {topSpace && (
-        <Spacer rem={back ? TOP_SPACE_REM - BACK_BUTTON_REM : TOP_SPACE_REM} />
-      )}
+      {topSpace && <Spacer rem={back ? BACK_GAP_REM : TOP_SPACE_REM} />}
       {/* The button has 0.25rem of padding of its own, so its text starts
           where the title does. */}
       {back && (
@@ -402,6 +402,7 @@ function SettingsHeader({
           </Button>
         </div>
       )}
+      {topSpace && back && <Spacer rem={BACK_GAP_REM} />}
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
         <div
