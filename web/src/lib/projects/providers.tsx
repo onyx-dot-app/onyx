@@ -948,19 +948,20 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         return result;
       },
       unlinkFileFromProject: async (projectId: number, fileId: string) => {
+        // The list is empty while the details load again, and the page then
+        // shows the last list: a file of that list is removed all the same.
         const file = allCurrentProjectFiles.find((f) => f.id === fileId);
-        if (!file) return;
         setAllCurrentProjectFiles((prev) =>
-          prev.filter((f) => f.id !== file.id)
+          prev.filter((f) => f.id !== fileId)
         );
-        svcUnlinkFileFromProject(projectId, file.id).then(async (result) => {
+        svcUnlinkFileFromProject(projectId, fileId).then(async (result) => {
           if (result.ok) {
             if (currentProjectId === projectId) {
               await refreshCurrentProjectDetails();
             }
             await refreshRecentFiles();
           } else {
-            if (currentProjectId === projectId) {
+            if (file && currentProjectId === projectId) {
               setAllCurrentProjectFiles((prev) => [file, ...prev]);
             }
           }
@@ -1053,7 +1054,14 @@ export function LastProject({ current, children }: LastProjectProps) {
     !projects.isProjectDetailsLoadFailed &&
     !!last.currentProjectDetails;
   const live = current && projects.currentProjectId !== null && !reloads;
-  if (live && last !== projects) setLast(projects);
+  // Files of the last list that the user removed during the reload.
+  const [removedFileIds, setRemovedFileIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  if (live && last !== projects) {
+    setLast(projects);
+    if (removedFileIds.size > 0) setRemovedFileIds(new Set());
+  }
   // Only the details and the files are the last ones. The actions and the
   // rest are the provider's, and a file that an action adds during the
   // reload shows at once.
@@ -1063,14 +1071,18 @@ export function LastProject({ current, children }: LastProjectProps) {
       ...projects,
       currentProjectDetails: last.currentProjectDetails,
       allCurrentProjectFiles: [
-        ...last.allCurrentProjectFiles,
+        ...last.allCurrentProjectFiles.filter((f) => !removedFileIds.has(f.id)),
         ...projects.allCurrentProjectFiles.filter(
           (f) => !lastFileIds.has(f.id)
         ),
       ],
+      unlinkFileFromProject: async (projectId: number, fileId: string) => {
+        setRemovedFileIds((prev) => new Set(prev).add(fileId));
+        await projects.unlinkFileFromProject(projectId, fileId);
+      },
       isProjectDetailsRetained: true,
     };
-  }, [projects, last]);
+  }, [projects, last, removedFileIds]);
   return (
     <ProjectsContext.Provider
       value={live ? projects : reloads ? retained : last}
