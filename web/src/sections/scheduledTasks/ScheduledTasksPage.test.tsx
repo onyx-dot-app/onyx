@@ -99,3 +99,35 @@ it("creates from scratch or with the chat from the New Automation menu", async (
     "Create an automation that "
   );
 });
+
+function cronTask(name: string, cron: string, words: string) {
+  return {
+    ...task(name, "PAUSED"),
+    human_readable_schedule: words,
+    editor_mode: "advanced" as const,
+    editor_state: { mode: "advanced" as const, payload: { cron } },
+  };
+}
+
+it("shows a cron schedule in words, not as cron", () => {
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    data: {
+      items: [
+        cronTask("Weekdays", "0 9 * * 1-5", "server words for weekdays"),
+        cronTask("Quarter hours", "*/15 9-17 * * *", "Every 15 minutes, 9-5"),
+      ],
+    },
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  } as unknown as ReturnType<typeof useScheduledTasks>);
+  render(<ScheduledTasksPage />);
+
+  const mine = screen.getByRole("region", { name: "Your Automations" });
+  // A cron at one time on some weekdays uses the translated wording.
+  expect(mine).toHaveTextContent(/Mon, Tue, Wed, Thu, and Fri at 9:00\sAM/);
+  // Another cron uses the server's description.
+  expect(mine).toHaveTextContent("Every 15 minutes, 9-5");
+  expect(mine).not.toHaveTextContent("0 9 * * 1-5");
+  expect(mine).not.toHaveTextContent("server words for weekdays");
+});
