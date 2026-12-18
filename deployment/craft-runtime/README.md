@@ -119,8 +119,8 @@ It runs on pull requests that change the container backend, and every night.
 
 ### gVisor (runsc)
 
-The `gvisor` job of that workflow runs the image on gVisor (`runsc`, release 20261116.0). It does not block
-pull requests. Results:
+Nightly and manual runs also test the image on gVisor (`runsc`, release 20261116.0).
+The `gvisor` job reports the results of each probe in the job summary.
 
 | Check | runsc | Notes |
 |---|---|---|
