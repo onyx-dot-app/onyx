@@ -34,7 +34,7 @@ from uuid import UUID
 from pydantic import SecretStr
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
-from onyx.cache.interface import CacheBackend
+from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.configs.constants import FileOrigin
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.file_store.models import PresignedRequest as FileStorePresignedRequest
@@ -295,18 +295,19 @@ def _is_virtualenv(daemon: SandboxDaemonClient, session_id: UUID, root: str) -> 
 
 def session_save_lock(
     cache: CacheBackend, session_id: UUID
-) -> AbstractContextManager[bool]:
-    """Non-blocking: yields False when another save of the session runs."""
+) -> AbstractContextManager[CacheLock | None]:
+    """Non-blocking: yields the held lock, or None when another save of the
+    session runs. Pass the lock to `save_session`."""
 
     @contextmanager
-    def held() -> Iterator[bool]:
+    def held() -> Iterator[CacheLock | None]:
         lock = cache.lock(
             SESSION_SAVE_LOCK_PREFIX + str(session_id),
             timeout=SESSION_SAVE_MAX_SECONDS,
         )
         acquired = lock.acquire(blocking=False)
         try:
-            yield acquired
+            yield lock if acquired else None
         finally:
             if acquired and lock.owned():
                 lock.release()
@@ -385,12 +386,14 @@ def save_session(
     sandbox_id: UUID,
     session_id: UUID,
     cancelled: Callable[[], bool] | None = None,
+    *,
+    lock: CacheLock | None = None,
 ) -> SessionSave:
     """Capture, store and commit one session, then delete the old archive.
-    Hold `session_save_lock`. Raises on any failure; the old save stays
-    committed. `cancelled` is checked while the capture and the upload run
-    (SessionSaveCancelledError). A purged session raises SessionPurgedError
-    and keeps no new archive."""
+    Hold `session_save_lock` and pass it as `lock`. Raises on any failure;
+    the old save stays committed. `cancelled` is checked while the capture
+    and the upload run (SessionSaveCancelledError). A purged session raises
+    SessionPurgedError and keeps no new archive."""
     if is_purged(cache, sandbox_id, session_id):
         raise SessionPurgedError(f"session {session_id} was deleted")
     previous = get_session_save(cache, session_id)
@@ -454,6 +457,12 @@ def save_session(
             delay_seconds=SAVE_CLEANUP_DELAY_SECONDS,
             session_id=session_id,
         )
+    if lock is not None and not lock.owned():
+        # The lock expired, so the cleanup task can have acted on this
+        # session's archive rows: they no longer protect this save.
+        if save.file_id is not None:
+            _delete_archive(store, save.file_id, session_id)
+        raise SessionSaveError(f"session {session_id} lost its save lock")
     set_session_save(cache, session_id, save)
     try:
         if save.file_id is not None:
@@ -623,6 +632,7 @@ def save_instance_sessions(
                         sandbox_id,
                         session_id,
                         cancelled,
+                        lock=held,
                     )
             except SessionPurgedError:
                 continue

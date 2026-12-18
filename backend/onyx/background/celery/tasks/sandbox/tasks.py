@@ -85,8 +85,10 @@ def clean_up_sandbox_archives_task(
     """Retry the requested sandbox purges, read the save records of the
     deleted chats, then delete the due session archives. On the `sandbox` queue: a VM purge needs the host agent client
     certificates."""
-    deadline = time.monotonic() + ARCHIVE_CLEANUP_DEADLINE_SECONDS
-    purge_requested_sandboxes(deadline)
+    start = time.monotonic()
+    deadline = start + ARCHIVE_CLEANUP_DEADLINE_SECONDS
+    # The purges get half the time, so the archive deletes always get the rest.
+    purge_requested_sandboxes(start + ARCHIVE_CLEANUP_DEADLINE_SECONDS / 2)
     resolve_session_cleanups(deadline)
     delete_due_archives(deadline)
 

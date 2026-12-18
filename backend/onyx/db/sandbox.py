@@ -189,11 +189,23 @@ def remove_archive_cleanup__no_commit(
 
 
 def postpone_archive_cleanup__no_commit(
-    db_session: Session, file_id: str, delete_after: datetime.datetime
+    db_session: Session,
+    file_id: str,
+    session_id: UUID | None,
+    observed_delete_after: datetime.datetime,
+    delete_after: datetime.datetime,
 ) -> None:
+    """Only the row that the task read: a row written again since keeps its
+    own time."""
     db_session.execute(
         update(SandboxArchiveCleanup)
-        .where(SandboxArchiveCleanup.file_id == file_id)
+        .where(
+            SandboxArchiveCleanup.file_id == file_id,
+            SandboxArchiveCleanup.session_id.is_(None)
+            if session_id is None
+            else SandboxArchiveCleanup.session_id == session_id,
+            SandboxArchiveCleanup.delete_after == observed_delete_after,
+        )
         .values(delete_after=delete_after)
     )
 

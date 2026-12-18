@@ -8,9 +8,13 @@ archive that it replaces, before it commits. A chat delete writes a
 transaction and without the cache. The cleanup task
 (`clean_up_sandbox_archives`) marks these sessions purged, reads the save
 records of these sessions and sandboxes from the cache, writes archive rows
-for them, deletes the due
-archives and retries the due purges, so a failed delete, a lost background
-purge or a cache outage cannot leave a deleted user's archives behind.
+for them, deletes the due archives and retries the due purges, so a failed
+delete, a lost background purge or a cache outage cannot leave a deleted
+user's archives behind.
+
+The task acts on a session's rows only while it holds the session's save
+lock, and a save publishes only while it still holds that lock. So no save
+can upload or publish an archive after the task has decided about its row.
 """
 
 import datetime
@@ -157,7 +161,12 @@ def _schedule_sandbox_archive_deletes(cache: CacheBackend, sandbox_id: UUID) -> 
 def resolve_session_cleanups(deadline: float) -> None:
     """Mark each due deleted chat session purged, then write an archive row
     for its save, until `deadline` (monotonic). A cache that fails keeps the
-    row, which waits `_RETRY_SECONDS`."""
+    row, which waits `_RETRY_SECONDS`. A session whose save runs stays due
+    for the next run: that save can still publish."""
+    from onyx.server.features.sandbox.firecracker.session_saves import (
+        session_save_lock,
+    )
+
     with get_session_with_current_tenant() as db_session:
         due = get_due_session_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
@@ -165,13 +174,15 @@ def resolve_session_cleanups(deadline: float) -> None:
         if time.monotonic() >= deadline:
             return
         try:
-            # As a purge does: a save that commits after the read below finds
-            # the mark and deletes its own archive.
-            mark_purged(cache, session_id=session_id)
-            _schedule_saved_archive_deletes(cache, [session_id])
-            with get_session_with_current_tenant() as db_session:
-                remove_session_cleanup__no_commit(db_session, session_id)
-                db_session.commit()
+            with session_save_lock(cache, session_id) as no_save_runs:
+                if not no_save_runs:
+                    continue
+                # A later save finds the mark when it starts.
+                mark_purged(cache, session_id=session_id)
+                _schedule_saved_archive_deletes(cache, [session_id])
+                with get_session_with_current_tenant() as db_session:
+                    remove_session_cleanup__no_commit(db_session, session_id)
+                    db_session.commit()
         except Exception:
             logger.exception("sandbox_session_cleanup_failed session=%s", session_id)
             try:
@@ -196,12 +207,49 @@ def _delete_stored_archive(file_id: str) -> None:
         store.delete_unrecorded_object(file_id)
 
 
-def _postpone(file_id: str) -> None:
+def _postpone(
+    file_id: str, session_id: UUID | None, delete_after: datetime.datetime
+) -> None:
     with get_session_with_current_tenant() as db_session:
         postpone_archive_cleanup__no_commit(
-            db_session, file_id, _now() + datetime.timedelta(seconds=_RETRY_SECONDS)
+            db_session,
+            file_id,
+            session_id,
+            delete_after,
+            _now() + datetime.timedelta(seconds=_RETRY_SECONDS),
         )
         db_session.commit()
+
+
+def _delete_due_archive(
+    cache: CacheBackend,
+    file_id: str,
+    session_id: UUID | None,
+    delete_after: datetime.datetime,
+) -> None:
+    from onyx.server.features.sandbox.firecracker.session_saves import (
+        session_save_lock,
+    )
+
+    if session_id is None:
+        _delete_stored_archive(file_id)
+        forget_archive(file_id)
+        return
+    with session_save_lock(cache, session_id) as no_save_runs:
+        if not no_save_runs:
+            # The save can still upload or publish this archive. The row
+            # stays due for the next run.
+            return
+        save = get_session_save(cache, session_id)
+        if save is not None and save.file_id == file_id:
+            with get_session_with_current_tenant() as db_session:
+                remove_archive_cleanup__no_commit(
+                    db_session, file_id, session_id, delete_after
+                )
+                db_session.commit()
+            return
+        _delete_stored_archive(file_id)
+        forget_archive(file_id)
 
 
 def delete_due_archives(deadline: float) -> None:
@@ -217,23 +265,11 @@ def delete_due_archives(deadline: float) -> None:
         if time.monotonic() >= deadline:
             return
         try:
-            if session_id is not None:
-                save = get_session_save(cache, session_id)
-                if save is not None and save.file_id == file_id:
-                    # A save that replaces this archive writes its row again
-                    # after the read above, and that row must stay.
-                    with get_session_with_current_tenant() as db_session:
-                        remove_archive_cleanup__no_commit(
-                            db_session, file_id, session_id, delete_after
-                        )
-                        db_session.commit()
-                    continue
-            _delete_stored_archive(file_id)
-            forget_archive(file_id)
+            _delete_due_archive(cache, file_id, session_id, delete_after)
         except Exception:
             logger.exception("sandbox_archive_cleanup_failed file=%s", file_id)
             try:
-                _postpone(file_id)
+                _postpone(file_id, session_id, delete_after)
             except Exception:
                 logger.exception("sandbox_archive_postpone_failed file=%s", file_id)
 
