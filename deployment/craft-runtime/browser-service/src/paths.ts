@@ -231,3 +231,35 @@ export const reserveUniqueFile = async (
   throw new Error("Could not find a free download file name.");
 };
 
+/**
+ * Saves a download as a new file in the chat's downloads folder `dir` and returns its name, which
+ * the viewer then uses to find it. The bytes go only through the opened file: the chat can put a
+ * link where `dir` was. The chat can also move the folder and put another in its place while the
+ * bytes are written, so the name must still find this file at the end; else the file is emptied
+ * and the save fails, and no viewer hears of a name that is missing or names another file.
+ */
+export const saveDownloadFile = async (
+  dir: string,
+  expectedDir: string,
+  suggested: string,
+  source: Parameters<NodeFSP.FileHandle["writeFile"]>[0],
+): Promise<string> => {
+  const reserved = await reserveUniqueFile(dir, suggested, expectedDir);
+  try {
+    await reserved.handle.chmod(0o644);
+    await reserved.handle.writeFile(source);
+    const [mine, found] = await Promise.all([
+      reserved.handle.stat(),
+      NodeFSP.stat(NodePath.join(dir, reserved.name)).catch(() => null),
+    ]);
+    if (found === null || found.dev !== mine.dev || found.ino !== mine.ino)
+      throw new Error("The downloads folder moved while the file was saved.");
+    return reserved.name;
+  } catch (error) {
+    // Emptied through the handle: a removal by path can follow a link that the chat put there.
+    await reserved.handle.truncate(0).catch(() => {});
+    throw error;
+  } finally {
+    await reserved.handle.close().catch(() => {});
+  }
+};

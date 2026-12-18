@@ -19,7 +19,7 @@ import { encodeFrame, encodeJson, KIND_JPEG, KIND_JSON, MAX_FRAME_LENGTH, readMe
 import type { Message } from "./framing.ts";
 import * as BrowserPage from "./page.ts";
 import type { Point, Target } from "./page.ts";
-import { CHAT_ID_PATTERN, chatDir, normalizeUrl, readStagedFiles, reserveUniqueFile, resolveInChat } from "./paths.ts";
+import { CHAT_ID_PATTERN, chatDir, normalizeUrl, readStagedFiles, resolveInChat, saveDownloadFile } from "./paths.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 
 const noop = () => {};
@@ -1148,19 +1148,9 @@ export class BrowserService {
       // The daemon makes the folder in a VM, where the browser cannot write in the chat's directory.
       await NodeFSP.mkdir(dir, { recursive: true });
       const expected = NodePath.join(await NodeFSP.realpath(chatDir(this.sessionsRoot, chat.id)), "downloads");
-      const reserved = await reserveUniqueFile(dir, download.fileName, expected);
-      try {
-        await reserved.handle.chmod(0o644);
-        await reserved.handle.writeFile(NodeFS.createReadStream(temporary));
-      } catch (error) {
-        // Emptied through the handle: a removal by path can follow a link that the chat put there.
-        await reserved.handle.truncate(0).catch(noop);
-        throw error;
-      } finally {
-        await reserved.handle.close().catch(noop);
-      }
-      this.log("download_saved", { chat: chat.id, fileName: reserved.name, size });
-      for (const viewer of chat.viewers) this.send(viewer, { type: "download", fileName: reserved.name });
+      const fileName = await saveDownloadFile(dir, expected, download.fileName, NodeFS.createReadStream(temporary));
+      this.log("download_saved", { chat: chat.id, fileName, size });
+      for (const viewer of chat.viewers) this.send(viewer, { type: "download", fileName });
       return true;
     } catch (error) {
       chat.downloadBytes -= size;
