@@ -240,6 +240,8 @@ const PAGES: Record<string, string> = {
   "/rewrite": `<!doctype html><title>Rewrite</title>
     <button id="go" onclick="this.textContent='clicked'">Go</button>
     <script>setTimeout(()=>history.replaceState(null,'','/rewrite?ready'),300)</script>`,
+  // Blocks its main thread before it has a title, so a title read fails.
+  "/hang": `<!doctype html><script>const end = Date.now() + 3000; while (Date.now() < end) {}</script><title>Hang</title>`,
   "/retitle": `<!doctype html><title>Before</title><script>setTimeout(()=>{document.title='After'},300)</script>`,
   "/alert": `<!doctype html><title>Alert</title><script>setTimeout(()=>alert('hi'),100)</script>`,
   "/download-storm": `<!doctype html><title>Storm</title><script>
@@ -322,6 +324,14 @@ export const startSite = async (): Promise<Site> => {
         "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${"文".repeat(100)}.txt`)}`,
       });
       response.end("long");
+      return;
+    }
+    if (path === "/popup-to") {
+      const to = JSON.stringify(url.searchParams.get("to") ?? "/").replaceAll("<", "\\u003c");
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Popup opener</title>
+        <button id="pop" onclick="window.open(${to.replaceAll('"', "&quot;")}, '_blank')">Open</button>`,
+      );
       return;
     }
     if (path === "/cross-frame") {

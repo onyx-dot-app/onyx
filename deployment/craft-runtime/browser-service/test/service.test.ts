@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import * as NodeChild from "node:child_process";
 import * as NodeCrypto from "node:crypto";
+import { constants as FSConstants } from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -8,9 +9,13 @@ import { after, before, describe, test } from "node:test";
 import { encodeJson, FrameDecoder, MAX_FRAME_LENGTH } from "../src/framing.ts";
 import { HUMAN_CONTROL_MESSAGE } from "../src/errors.ts";
 import { normalizeUrl } from "../src/paths.ts";
-import { prepareProfile, PROFILE_STAMP, SIGN_IN_MARKER } from "../src/profile.ts";
+import { launchContext } from "../src/launch.ts";
+import { prepareProfile, PROFILE_STAMP, SIGN_IN_MARKER, stampProfile } from "../src/profile.ts";
+import { SERVICE_PROTOCOL } from "../src/service.ts";
 import {
   call,
+  chromeArgs,
+  findChrome,
   launchTestContext,
   ok,
   rawSocket,
@@ -92,33 +97,53 @@ describe("framing", () => {
 
 describe("prepareProfile", () => {
   const exists = (path: string) => NodeFSP.access(path).then(() => true, () => false);
-
-  test("a profile saved before the stamp can hold sign-ins, so it gets the marker once", async () => {
-    const profile = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-profile-"));
+  const withProfile = async (run: (profile: string, parent: string) => Promise<void>) => {
+    const parent = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-profile-"));
     try {
-      await NodeFSP.mkdir(NodePath.join(profile, "Default"));
+      await run(NodePath.join(parent, "chrome"), parent);
+    } finally {
+      await NodeFSP.rm(parent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  };
+  /** A Chrome run on the profile; `signIn` sets a cookie, as a sign-in does. */
+  const runChrome = async (profile: string, signIn: boolean) => {
+    const context = await launchContext({ binary: findChrome(), profile, args: chromeArgs });
+    if (signIn) await context.addCookies([{ name: "session", value: "1", url: "https://example.com/" }]);
+    await context.close();
+  };
+
+  test("a profile with data and no stamp can hold sign-ins, so it gets the marker", async () => {
+    await withProfile(async (profile) => {
+      await NodeFSP.mkdir(NodePath.join(profile, "Default"), { recursive: true });
       await NodeFSP.writeFile(NodePath.join(profile, "Default", "Cookies"), "x");
       await prepareProfile(profile);
       assert.equal(await exists(NodePath.join(profile, SIGN_IN_MARKER)), true);
-      assert.equal(await exists(NodePath.join(profile, PROFILE_STAMP)), true);
-    } finally {
-      await NodeFSP.rm(profile, { recursive: true, force: true });
-    }
+    });
   });
 
-  test("a new profile gets the stamp and no marker, and keeps no marker after Chrome writes to it", async () => {
-    const parent = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-profile-"));
-    const profile = NodePath.join(parent, "chrome");
-    try {
-      await prepareProfile(profile);
-      assert.equal(await exists(NodePath.join(profile, PROFILE_STAMP)), true);
-      assert.equal(await exists(NodePath.join(profile, SIGN_IN_MARKER)), false);
-      await NodeFSP.writeFile(NodePath.join(profile, "Local State"), "{}");
+  test("a new profile gets no marker, and keeps none after this service closed Chrome cleanly", async () => {
+    await withProfile(async (profile) => {
       await prepareProfile(profile);
       assert.equal(await exists(NodePath.join(profile, SIGN_IN_MARKER)), false);
-    } finally {
-      await NodeFSP.rm(parent, { recursive: true, force: true });
-    }
+      await runChrome(profile, false);
+      await stampProfile(profile);
+      await prepareProfile(profile);
+      assert.equal(await exists(NodePath.join(profile, SIGN_IN_MARKER)), false);
+      // The stamp goes at start: a service that stops before it closes Chrome leaves none.
+      assert.equal(await exists(NodePath.join(profile, PROFILE_STAMP)), false);
+    });
+  });
+
+  test("a stamped profile that an older service used after the stamp gets the marker", async () => {
+    await withProfile(async (profile) => {
+      await prepareProfile(profile);
+      await runChrome(profile, false);
+      await stampProfile(profile);
+      // An older service restores the save with its stamp, signs in and does not touch the stamp.
+      await runChrome(profile, true);
+      await prepareProfile(profile);
+      assert.equal(await exists(NodePath.join(profile, SIGN_IN_MARKER)), true);
+    });
   });
 });
 
@@ -373,6 +398,93 @@ describe("browser service", () => {
     assert.equal((free.tab as TabJson).url, `${site.crossUrl}/second`);
   });
 
+  test("a protocol hello gets the protocol of the service", async () => {
+    const socket = await rawSocket(service.socketPath);
+    const decoder = new FrameDecoder();
+    const replies: Array<Record<string, unknown>> = [];
+    socket.on("data", (chunk: Buffer) => {
+      for (const message of decoder.push(chunk)) if (message.kind === 1) replies.push(message.value);
+    });
+    const closed = new Promise((resolve) => socket.on("close", resolve));
+    socket.end(encodeJson({ op: "protocol" }));
+    await closed;
+    assert.deepEqual(replies, [{ protocol: SERVICE_PROTOCOL }]);
+  });
+
+  test("a takeover while open makes a new tab stops the tab's request", async () => {
+    const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-service-"));
+    const context = await launchTestContext(dir);
+    let beforeNewPage: (() => Promise<void>) | null = null;
+    const newPage = context.newPage.bind(context);
+    Object.assign(context, {
+      newPage: async () => {
+        const hook = beforeNewPage;
+        beforeNewPage = null;
+        if (hook) await hook();
+        return newPage();
+      },
+    });
+    const own = await startService({ dir, context });
+    cleanups.unshift(() => own.stop());
+    const viewerChat = newChat();
+    await ok(own.socketPath, viewerChat, "open", { url: `${site.url}/form` });
+    const crossHost = new URL(site.crossUrl).host;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
+    const before = crossRequests();
+    // The call was checked before the takeover, so it has neither origins nor anySite.
+    beforeNewPage = () => takeOverOnce(own.socketPath, viewerChat);
+    const opened = await call(own.socketPath, newChat(), "open", { url: `${site.crossUrl}/second`, newTab: true }, { raw: true });
+    assert.equal(errorCode(opened), "site_not_allowed");
+    assert.equal(crossRequests(), before);
+  });
+
+  test("a tab on an approved site does not show the title of the site before it", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.crossUrl}/second` });
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      await viewer.message("control", (m) => m.controller === "agent");
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+      // The new page blocks its main thread, so the service cannot read its title for a time.
+      viewer.send({ type: "navigate", url: `${site.url}/hang` });
+      const approved = { origins: [site.url] };
+      let tab: TabJson | undefined;
+      await waitUntil(async () => {
+        tab = ((await ok(own.socketPath, chat, "status", approved)).tabs as Array<TabJson>)[0];
+        return tab?.url === `${site.url}/hang`;
+      });
+      assert.equal(tab?.title, "");
+    } finally {
+      viewer.close();
+    }
+  });
+
+  test("with origins, a popup that a write opens does not load another site", async () => {
+    const chat = newChat();
+    const approved = [site.url];
+    const crossHost = new URL(site.crossUrl).host;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
+    const opener = (to: string) => `${site.url}/popup-to?to=${encodeURIComponent(to)}`;
+    const tabs = async () => (await ok(service.socketPath, chat, "status", { origins: approved })).tabs as Array<TabJson>;
+    const before = crossRequests();
+
+    await ok(service.socketPath, chat, "open", { url: opener(`${site.crossUrl}/file.txt`), origins: approved });
+    await call(service.socketPath, chat, "act", { action: "click", selector: "#pop", origins: approved });
+    // The popup stays on its error page. Without the check, the file downloads and the popup closes.
+    await waitUntil(async () => crossRequests() > before || (await tabs()).length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(crossRequests(), before);
+
+    // A popup to an approved site loads.
+    await ok(service.socketPath, chat, "open", { url: opener(`${site.url}/second`), origins: approved });
+    await ok(service.socketPath, chat, "act", { action: "click", selector: "#pop", origins: approved });
+    await waitUntil(async () => (await tabs()).some((tab) => tab.url === `${site.url}/second`));
+  });
+
   test("a call that waits in the tab's queue is checked again after a takeover", async () => {
     const own = await startService();
     cleanups.unshift(() => own.stop());
@@ -445,6 +557,10 @@ describe("browser service", () => {
       assert.equal(errorCode(act), "ok");
     } finally {
       viewer.close();
+      // A reader that opens and closes releases a marker write that still waits, so the test can end.
+      await NodeFSP.open(own.signInMarker, FSConstants.O_RDONLY | FSConstants.O_NONBLOCK)
+        .then((handle) => handle.close())
+        .catch(() => {});
     }
   });
 
