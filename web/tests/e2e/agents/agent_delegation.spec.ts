@@ -21,7 +21,7 @@ test("the delegation switch needs a description and keeps its value after save",
       description: "Checks facts in research drafts.",
     });
     await expect(editor.allowDelegationSwitch).toBeEnabled();
-    await editor.allowDelegationSwitch.click();
+    await editor.enableDelegation();
 
     agentId = await editor.create();
 

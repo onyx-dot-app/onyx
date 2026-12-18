@@ -14,9 +14,8 @@ from onyx.agents.runtime import Agent
 from onyx.chat.agent import (
     ChatFeature,
     build_chat_agent,
-    chat_agent_types,
-    chat_subagent_factory,
     delegated_chat_agent,
+    owned_subagents,
 )
 from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.connections import ChatConnections
@@ -64,21 +63,6 @@ _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 def _shipped_definition(agent_type: str | None) -> AgentDefinition | None:
     """The definition that the code ships now for a saved agent type."""
     return None if agent_type is None else built_in_agent_definition(agent_type)
-
-
-def _owned_children[T](
-    build: Callable[..., T], child: DelegatedChild, use_memories: bool, depth: int
-) -> T:
-    """`build` (`chat_subagent_factory` or `chat_agent_types`) at `depth`
-    with the resources of a delegated agent's `child`."""
-    return build(
-        setup=child.setup,
-        llm=child.llm,
-        tools=child.tools,
-        inject_memories=use_memories,
-        depth=depth,
-        attach_tool_hooks=child.attach_tool_hooks,
-    )
 
 
 def _no_delegate(_address: str | None) -> DelegatedChild:
@@ -218,13 +202,20 @@ def restore_chat_agent(
         _, _, llm, tools, attach_tool_hooks = child
         # The root's connections load the root's integrations.
         connections = None
-        subagent_factory = partial(
-            _owned_children,
-            chat_subagent_factory,
-            child,
-            use_memories,
+        owned = partial(
+            owned_subagents,
+            delegate,
+            owner,
+            child.setup.agent_definitions,
+            inject_memories=use_memories,
         )
-        agent_types = partial(_owned_children, chat_agent_types, child, use_memories)
+
+        def subagent_factory(depth: int) -> Callable[[], Agent]:
+            return owned(depth=depth)[0]
+
+        def agent_types(depth: int) -> Sequence[AgentType]:
+            return owned(depth=depth)[1]
+
     context = checkpoint.agent_state
     chat = ChatFeature(
         is_subagent=not is_root,
