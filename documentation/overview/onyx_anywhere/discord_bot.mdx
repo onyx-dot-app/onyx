@@ -40,7 +40,7 @@ Add the Onyx Discord bot to your Discord server so members can ask questions and
 ### Permissions and Self-Hosted Notes
 
 - **Shared document access**: Every Discord member shares the tenant service account's document permissions. Enabling a private Discord channel does not restrict which Onyx documents the bot can cite.
-- **MCP Actions**: The Discord bot can run MCP Actions assigned to its Agent without asking for [approval](/admins/plugins/mcp#approvals-in-chat). Actions with the **Blocked** policy cannot run.
+- **MCP Actions**: The Discord bot cannot show [approval](/admins/plugins/mcp#approvals-in-chat) prompts. Only Actions with the **Allow** policy can run; Actions with the **Ask** or **Blocked** policy cannot run.
 - **Self-hosted deployments**: On Onyx Cloud, use the hosted OnyxBot. Self-hosted deployments configure `DISCORD_BOT_TOKEN` (restart the bot process after changing the token) and must run exactly one Discord bot replica (`replicas: 1`), because a second process regenerates the service API key and causes `401` errors.
 
 ## Setup and Community

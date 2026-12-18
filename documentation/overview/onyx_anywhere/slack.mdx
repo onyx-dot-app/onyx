@@ -37,15 +37,16 @@ For each channel, administrators can configure:
 - Follow-up user or group tags when OnyxBot cannot answer
 - Standard Answers (pre-written replies for common questions, available on Enterprise Edition and Onyx Cloud)
 
-### Document Permissions in Slack
+### Permissions and Action Approvals in Slack
 
 OnyxBot enforces different document access rules depending on where you ask:
 
 - **Public channels**: Searches only indexed documents visible to an anonymous user (public or organization-wide sources), even if the person asking has broader permissions.
 - **Direct messages, slash commands, and ephemeral-reply channels**: Uses the Onyx account matching the sender's Slack email so that user's private document permissions apply.
+- **MCP Actions**: OnyxBot cannot show [approval](/admins/plugins/mcp#approvals-in-chat) prompts in Slack. Only Actions with the **Allow** policy can run; Actions with the **Ask** or **Blocked** policy cannot run.
 
 <Warning>
-  Clicking **Share with Everyone** on an ephemeral reply posts that answer publicly in the channel without re-checking channel members' document permissions. In addition, OnyxBot can run MCP Actions assigned to its Agent without prompting for [approval](/admins/plugins/mcp#approvals-in-chat) (Actions with the **Blocked** policy remain disabled).
+  Clicking **Share with Everyone** on an ephemeral reply posts that answer publicly in the channel without re-checking channel members' document permissions.
 </Warning>
 
 <Note>

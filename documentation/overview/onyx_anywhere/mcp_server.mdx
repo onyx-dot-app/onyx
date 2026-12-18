@@ -94,7 +94,7 @@ To switch accounts, sign out of Onyx in your client and reconnect with the other
 
 ## Use a Personal Access Token Instead
 
-If your client does not support OAuth, create a [Personal Access Token](/developers/overview#personal-access-tokens) in **Settings → 3rd Party Access → Access Tokens**. Grant **Search → Read** (`read:search`) and **Chat → Write** (`write:chat`, which includes `read:chat`). A token with only `read:search` can call every tool except `run_skill` and chat-history metadata queries, and cannot read custom skills. On Onyx Cloud, Personal Access Tokens require a paid subscription.
+If your client does not support OAuth, create a [Personal Access Token](/developers/overview#personal-access-tokens) in **Settings → 3rd Party Access → Access Tokens**. Grant **Search → Read** (`read:search`) and **Chat → Write** (`write:chat`, which includes `read:chat`). A token with only `read:search` can call every tool except `run_skill`, and cannot list or read custom skills. On Onyx Cloud, Personal Access Tokens require a paid subscription.
 
 Export the token without saving it in shell history:
 
