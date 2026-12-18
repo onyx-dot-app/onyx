@@ -474,12 +474,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 raise HarnessSandboxError(f"The browser did not start: {e}") from e
             if protocol != BROWSER_SERVICE_PROTOCOL:
                 raise HarnessSandboxError(_OLDER_BROWSER_IMAGE)
+        # On the instance that was checked: a second placement lookup could
+        # find a successor of an older image and restore the profile there.
         profile = ref.model_copy(update={"session_id": ref.sandbox_id})
-        instance, daemon = self._session_vm(profile)
-        if instance.identity != chat_instance.identity:
-            raise HarnessSandboxError(
-                "The sandbox restarted while the browser started. Run the call again."
-            )
+        instance, daemon = self._set_up_session(chat_instance, profile)
         # Under the profile's setup lock: a clear holds it, so Chrome never
         # starts on a profile that the clear is deleting.
         try:
@@ -520,13 +518,18 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         *,
         timeout_seconds: float,
     ) -> list[str]:
+        """A stop of the turn ends the staging wait with AgentCancelled."""
+        check_cancelled()
+        cancellation = current_cancellation()
         try:
             return instance.daemon.browser_stage_upload(
                 chat_session_id=str(ref.session_id),
                 paths=paths,
                 timeout_seconds=timeout_seconds,
+                on_cancel=None if cancellation is None else cancellation.on_cancel,
             )
         except (HostAgentError, SandboxDaemonError) as e:
+            check_cancelled()
             raise HarnessSandboxError(f"The files cannot go to the browser: {e}") from e
 
     def browser_running(self, ref: HarnessSandboxRef) -> bool:
@@ -603,7 +606,13 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
     ) -> tuple[InstanceT, SandboxDaemonClient]:
         """The running instance and its daemon, with the session's last save
         restored once per instance. Uses no command slot."""
-        instance = self._instance(ref)
+        return self._set_up_session(self._instance(ref), ref)
+
+    def _set_up_session(
+        self, instance: InstanceT, ref: HarnessSandboxRef
+    ) -> tuple[InstanceT, SandboxDaemonClient]:
+        """Restore the session's last save on `instance` once. Raises
+        HarnessSandboxError when the instance stopped meanwhile."""
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
 
         def set_up() -> bool:

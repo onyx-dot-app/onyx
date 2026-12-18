@@ -66,6 +66,7 @@ class _Backend(DaemonHarnessSandbox[RunningInstance]):
         self.transfer = transfer
         self.calls: list[str] = []
         self.stop_error: Exception | None = None
+        self.transfer_generations: list[int] = []
 
     def _egress_proxy_address(self) -> str:
         return "egress.test:8080"
@@ -86,7 +87,8 @@ class _Backend(DaemonHarnessSandbox[RunningInstance]):
     ) -> RunningInstance | None:
         return self._current() if self.running else None
 
-    def _transfer(self, instance: RunningInstance) -> SessionTransfer | None:  # noqa: ARG002
+    def _transfer(self, instance: RunningInstance) -> SessionTransfer | None:
+        self.transfer_generations.append(instance.generation)
         return self.transfer
 
     def _mark_session_set_up(
@@ -211,6 +213,37 @@ def test_an_older_daemon_gets_no_profile_and_no_browser(
     for call in transfer.restore.call_args_list:
         assert call.kwargs["browser_profile"] is False
     backend.daemon.browser_start.assert_not_called()
+
+
+def test_the_profile_is_restored_only_on_the_instance_that_was_checked(
+    cache: FakeCache, ref: HarnessSandboxRef
+) -> None:
+    """A placement that changes after the protocol check can find an older
+    image. The profile restore goes to the checked instance, never to the
+    new one, and the call fails without a browser start."""
+    transfer = MagicMock(spec=SessionTransfer)
+    backend = _Backend(transfer)
+    save = SessionSave(
+        file_id="file", size_bytes=3, sha256="abc", roots=["chrome"], saved_at=1.0
+    )
+    harness_state.set_session_save(cache, ref.sandbox_id, save)
+    older = MagicMock()
+    older.health.return_value.browser_service_protocol = 0
+    checked = backend.daemon
+
+    def replaced_after_the_check() -> None:
+        backend.generation = 2
+        backend.daemon = older
+
+    checked.health.side_effect = lambda: (
+        replaced_after_the_check(),
+        MagicMock(browser_service_protocol=daemon_harness.BROWSER_SERVICE_PROTOCOL),
+    )[1]
+    with pytest.raises(HarnessSandboxError):
+        backend._browser_instance(ref)
+    assert 2 not in backend.transfer_generations
+    checked.browser_start.assert_not_called()
+    older.browser_start.assert_not_called()
 
 
 def test_without_a_transfer_a_session_is_set_up_without_a_restore(

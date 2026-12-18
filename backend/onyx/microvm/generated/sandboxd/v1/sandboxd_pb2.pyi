@@ -1,4 +1,4 @@
-# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 6d7cc9a9381b0c4038d73cde9c7f60b7c41b1982)
+# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 15d65de28dc6de4c8a9ab882ae008aeeed28db6b)
 # at commit 62e7877b91 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 

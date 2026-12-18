@@ -303,7 +303,7 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 		grpc.ReadBufferSize(1<<20), grpc.WriteBufferSize(1<<20))...)
 
 	if br != nil && lc.Spec == "" {
-		bln, err := vsock.Listen(browser.RelayPort)
+		bln, err := vsock.ListenHost(browser.RelayPort)
 		if err != nil {
 			return fmt.Errorf("browser relay port %d: %w", browser.RelayPort, err)
 		}

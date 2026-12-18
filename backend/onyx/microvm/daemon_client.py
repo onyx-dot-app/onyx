@@ -602,7 +602,13 @@ class SandboxDaemonClient:
         return r.service_protocol
 
     def browser_stage_upload(
-        self, *, chat_session_id: str, paths: list[str], timeout_seconds: float
+        self,
+        *,
+        chat_session_id: str,
+        paths: list[str],
+        timeout_seconds: float,
+        on_cancel: Callable[[Callable[[], None]], AbstractContextManager[None]]
+        | None = None,
     ) -> list[str]:
         """Copy chat files (relative to the chat session directory) into a
         folder that only the browser user can open, for an upload in the
@@ -611,15 +617,25 @@ class SandboxDaemonClient:
         fails. Returns the paths of the copies for
         the browser service. Raises INVALID_ARGUMENT for a path that is not
         a regular file in the chat directory and LIMIT_EXCEEDED over 50
-        MiB."""
+        MiB or 20 files. `on_cancel` (for example
+        `CancellationSignal.on_cancel`) registers a callback that ends the
+        call early with a CANCELLED error."""
+        call = self._stub.BrowserStageUpload.future(
+            sandboxd_pb2.BrowserStageUploadRequest(
+                chat_session_id=chat_session_id, paths=paths
+            ),
+            metadata=self._authed(),
+            timeout=timeout_seconds,
+        )
         try:
-            r = self._stub.BrowserStageUpload(
-                sandboxd_pb2.BrowserStageUploadRequest(
-                    chat_session_id=chat_session_id, paths=paths
-                ),
-                metadata=self._authed(),
-                timeout=timeout_seconds,
-            )
+            with on_cancel(call.cancel) if on_cancel is not None else nullcontext():
+                r = call.result()
+        except grpc.FutureCancelledError as e:
+            raise SandboxDaemonError(
+                grpc.StatusCode.CANCELLED,
+                "the upload was cancelled",
+                SandboxDaemonErrorReason.INTERNAL,
+            ) from e
         except grpc.RpcError as e:
             raise sandbox_daemon_error(e) from e
         return list(r.paths)

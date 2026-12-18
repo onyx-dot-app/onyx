@@ -3,6 +3,7 @@ package guestd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -257,6 +258,26 @@ func TestBrowserStageUpload(t *testing.T) {
 	}
 	if _, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: []string{"private.pdf"}}); reason(err) != "LIMIT_EXCEEDED" {
 		t.Fatalf("full stages: %v", err)
+	}
+	if err := os.Remove(filepath.Join(stage, "waiting.bin")); err != nil {
+		t.Fatal(err)
+	}
+	// One upload has at most UploadMaxFiles files, and the waiting stages
+	// leave room for its entries.
+	many := make([]string, browser.UploadMaxFiles+1)
+	for i := range many {
+		many[i] = "private.pdf"
+	}
+	if _, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: many}); reason(err) != "LIMIT_EXCEEDED" {
+		t.Fatalf("too many files: %v", err)
+	}
+	for i := range browser.UploadsMaxEntries {
+		if err := os.WriteFile(filepath.Join(stage, fmt.Sprintf("empty-%d", i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: []string{"private.pdf"}}); reason(err) != "LIMIT_EXCEEDED" {
+		t.Fatalf("too many waiting entries: %v", err)
 	}
 }
 

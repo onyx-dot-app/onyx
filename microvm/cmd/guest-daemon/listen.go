@@ -65,7 +65,7 @@ func listen(c listenConfig) (net.Listener, []grpc.ServerOption, error) {
 	case c.Spec != "":
 		return nil, nil, fmt.Errorf("--listen must be unix:<path> or tcp:<addr>, got %q", c.Spec)
 	default:
-		ln, err := vsock.Listen(uint32(c.Port))
+		ln, err := vsock.ListenHost(uint32(c.Port))
 		return ln, nil, err
 	}
 }

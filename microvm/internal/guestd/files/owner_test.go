@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -294,8 +295,9 @@ func TestBrowserDownloads(t *testing.T) {
 // A chat directory that its owner closed to other users keeps its mode, and
 // the browser start fails: the browser could not save a download there.
 func TestBrowserDownloadsChecksThatTheBrowserCanOpenTheFolder(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("needs root to act as the browser user")
+	// Only Linux can act as another user on one thread (openAsThread).
+	if runtime.GOOS != "linux" || os.Geteuid() != 0 {
+		t.Skip("needs Linux and root to act as the browser user")
 	}
 	tmp := t.TempDir()
 	// The browser user must reach the sessions root, as in the VM.

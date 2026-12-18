@@ -93,11 +93,18 @@ func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploa
 			}
 		}
 	}
+	if n := len(req.GetPaths()); n > browser.UploadMaxFiles {
+		return nil, apiError(pb.ErrorReason_LIMIT_EXCEEDED, "an upload has at most %d files, got %d", browser.UploadMaxFiles, n)
+	}
 	room, release := b.UploadRoom()
 	defer release()
-	if room == 0 {
+	if room.Bytes == 0 {
 		return nil, apiError(pb.ErrorReason_LIMIT_EXCEEDED,
 			"the uploads that wait for the browser hold %d MiB; use them or wait up to 10 minutes", browser.UploadsMaxBytes>>20)
+	}
+	if room.Entries < browser.StageEntries(len(req.GetPaths())) {
+		return nil, apiError(pb.ErrorReason_LIMIT_EXCEEDED,
+			"too many uploaded files wait for the browser; use them or wait up to 10 minutes")
 	}
 	stage, stageDir, remove, err := b.NewUploadStage(chat)
 	if err != nil {
@@ -106,7 +113,7 @@ func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploa
 	defer func() { _ = stage.Close() }()
 	// The daemon reads as the command user: the agent may upload only what
 	// its commands can read.
-	names, err := s.files.CopyOut(chat, req.GetPaths(), room, stage, owner, s.cfg.CommandCredential)
+	names, err := s.files.CopyOut(chat, req.GetPaths(), room.Bytes, stage, owner, s.cfg.CommandCredential)
 	if err != nil {
 		remove()
 		return nil, fileError(err)

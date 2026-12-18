@@ -78,6 +78,33 @@ describe("saveDownloadFile", () => {
 });
 
 describe("readStagedFiles", () => {
+  // A page can check File.type, so audio, video and documents must not go as octet-stream.
+  test("gives each staged file the type of its extension", async () => {
+    const root = await NodeFSP.realpath(await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-stage-")));
+    try {
+      const expected: Record<string, string> = {
+        "clip.webm": "video/webm",
+        "voice.wav": "audio/wav",
+        "song.OGG": "audio/ogg",
+        "memo.m4a": "audio/mp4",
+        "movie.mov": "video/quicktime",
+        "photo.heic": "image/heic",
+        "slides.ppt": "application/vnd.ms-powerpoint",
+        "report.pdf": "application/pdf",
+        "data.unknownext": "application/octet-stream",
+      };
+      const paths = Object.keys(expected).map((name, n) => NodePath.join(root, "chat", "s1", String(n), name));
+      for (const path of paths) {
+        await NodeFSP.mkdir(NodePath.dirname(path), { recursive: true });
+        await NodeFSP.writeFile(path, "x");
+      }
+      const { files } = await readStagedFiles(root, "chat", paths);
+      assert.deepEqual(Object.fromEntries(files.map((file) => [file.name, file.mimeType])), expected);
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  });
+
   // The daemon removes an old stage at any time. An answer opens all its files first, so a removal
   // during its reads takes no file from it.
   test("reads every file of an answer when its stage goes during the reads", async () => {

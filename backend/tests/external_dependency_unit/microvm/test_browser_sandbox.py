@@ -45,6 +45,9 @@ from onyx.microvm.lifecycle import (
 )
 from onyx.microvm.registry import get_sandbox_placement
 from onyx.server.features.sandbox import daemon_harness
+from onyx.server.features.sandbox.firecracker import (
+    harness_sandbox as harness_sandbox_module,
+)
 from onyx.server.features.sandbox.firecracker import harness_state
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
@@ -358,6 +361,67 @@ def test_an_upload_call_stages_on_the_instance_that_serves_it(
     }
 
 
+def test_the_staging_and_the_browser_share_the_call_budget(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,
+    ref: HarnessSandboxRef,
+) -> None:
+    """The dial gets only what the staging left of timeout_seconds: a
+    browser that does not answer fails the call at the budget, not at the
+    budget plus the staging time."""
+    sandbox.write_file(ref, "report.pdf", b"%PDF")
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    node.agent.stage_upload_seconds = 2.0
+    service.release.clear()
+    started = time.monotonic()
+    try:
+        with pytest.raises(HarnessSandboxError, match="did not answer within 3"):
+            sandbox.browser_call(
+                ref,
+                "act",
+                {"action": "upload", "paths": ["report.pdf"]},
+                timeout_seconds=3,
+                upload_paths=["report.pdf"],
+            )
+    finally:
+        service.release.set()
+    assert time.monotonic() - started < 4
+
+
+def test_a_stop_cancels_a_call_while_its_files_are_staged(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,
+    ref: HarnessSandboxRef,
+) -> None:
+    sandbox.write_file(ref, "report.pdf", b"%PDF")
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    hellos = len(service.hellos)
+    node.agent.stage_upload_seconds = 20.0
+    signal = CancellationSignal()
+
+    def cancel_once_staging() -> None:
+        if node.agent.stage_upload_started.wait(10):
+            signal.cancel()
+
+    threading.Thread(target=cancel_once_staging, daemon=True).start()
+    started = time.monotonic()
+    try:
+        with cancellation_scope(signal), pytest.raises(AgentCancelled):
+            sandbox.browser_call(
+                ref,
+                "act",
+                {"action": "upload", "paths": ["report.pdf"]},
+                timeout_seconds=30,
+                upload_paths=["report.pdf"],
+            )
+    finally:
+        node.agent.stage_upload_release.set()
+    assert time.monotonic() - started < 10
+    assert len(service.hellos) == hellos
+
+
 def test_a_call_fails_when_the_vm_instance_changes_during_setup(
     monkeypatch: pytest.MonkeyPatch,
     sandbox: FirecrackerHarnessSandbox,
@@ -365,23 +429,31 @@ def test_a_call_fails_when_the_vm_instance_changes_during_setup(
     service: FakeBrowserService,
     ref: HarnessSandboxRef,
 ) -> None:
-    """The chat session is set up on the instance that serves the call, or
-    the call fails: its downloads go to the chat session directory."""
-    session_vm = sandbox._session_vm
+    """The profile is set up on the instance whose browser protocol was
+    checked, and the call fails when placement moved to another instance
+    meanwhile: no browser starts."""
+    set_up_session = sandbox._set_up_session
 
-    def next_instance_for_the_profile(
-        r: HarnessSandboxRef,
+    def placement_moves_for_the_profile(
+        instance: PlacedInstance, r: HarnessSandboxRef
     ) -> tuple[PlacedInstance, SandboxDaemonClient]:
-        instance, daemon = session_vm(r)
-        if r.session_id != ref.sandbox_id:
-            return instance, daemon
-        placed = instance.placed
-        vm = placed.vm.model_copy(update={"generation": placed.vm.generation + 1})
-        return PlacedInstance(placed.model_copy(update={"vm": vm}), daemon), daemon
+        if r.session_id == ref.sandbox_id:
+            moved = get_sandbox_placement(
+                get_cache_backend(tenant_id=TENANT_ID), ref.sandbox_id
+            )
+            assert moved is not None
+            monkeypatch.setattr(
+                harness_sandbox_module,
+                "get_sandbox_placement",
+                lambda *_: moved.model_copy(
+                    update={"generation": moved.generation + 1}
+                ),
+            )
+        return set_up_session(instance, r)
 
-    monkeypatch.setattr(sandbox, "_session_vm", next_instance_for_the_profile)
+    monkeypatch.setattr(sandbox, "_set_up_session", placement_moves_for_the_profile)
 
-    with pytest.raises(HarnessSandboxError, match="restarted"):
+    with pytest.raises(HarnessSandboxError, match="stopped"):
         sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
     assert node.agent.events == []
     assert service.hellos == []

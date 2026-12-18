@@ -237,6 +237,10 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         self.restores: list[tuple[str, bool]] = []
         # (chat_session_id, paths) of each BrowserStageUpload, in order.
         self.staged_uploads: list[tuple[str, list[str]]] = []
+        # A stage waits this long, or until stage_upload_release is set.
+        self.stage_upload_seconds = 0.0
+        self.stage_upload_release = threading.Event()
+        self.stage_upload_started = threading.Event()
 
     def add_vm(
         self,
@@ -1748,6 +1752,9 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
         request: sandboxd_pb2.BrowserStageUploadRequest,
         context: grpc.ServicerContext,
     ) -> sandboxd_pb2.BrowserStageUploadResponse:
+        self.agent.stage_upload_started.set()
+        if self.agent.stage_upload_seconds:
+            self.agent.stage_upload_release.wait(self.agent.stage_upload_seconds)
         with self.agent.lock:
             sandbox_id, key = self._route(context)
             self._check_key(context, sandbox_id, key)

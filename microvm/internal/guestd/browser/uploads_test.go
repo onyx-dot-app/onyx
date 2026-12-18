@@ -3,6 +3,7 @@ package browser
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -125,8 +126,8 @@ func TestUploadRoomCountsTheWaitingStages(t *testing.T) {
 	b := New(Config{SocketDir: filepath.Join(shortDir(t), "sock")})
 	room, release := b.UploadRoom()
 	release()
-	if room != UploadMaxBytes {
-		t.Fatalf("room %d with no stage, want %d", room, UploadMaxBytes)
+	if room.Bytes != UploadMaxBytes {
+		t.Fatalf("room %d with no stage, want %d", room.Bytes, UploadMaxBytes)
 	}
 	stage, dir, _, err := b.NewUploadStage("chat-1")
 	if err != nil {
@@ -144,21 +145,47 @@ func TestUploadRoomCountsTheWaitingStages(t *testing.T) {
 		}
 	}
 	fill(UploadsMaxBytes - 10)
-	if room, release = b.UploadRoom(); room != 10 {
-		t.Fatalf("room %d, want 10", room)
+	if room, release = b.UploadRoom(); room.Bytes != 10 {
+		t.Fatalf("room %d, want 10", room.Bytes)
 	}
 	release()
 	fill(UploadsMaxBytes + 10)
-	if room, release = b.UploadRoom(); room != 0 {
-		t.Fatalf("room %d with full stages, want 0", room)
+	if room, release = b.UploadRoom(); room.Bytes != 0 {
+		t.Fatalf("room %d with full stages, want 0", room.Bytes)
 	}
 	release()
 	old := time.Now().Add(-2 * stageMaxAge)
 	if err := os.Chtimes(dir, old, old); err != nil {
 		t.Fatal(err)
 	}
-	if room, release = b.UploadRoom(); room != UploadMaxBytes {
-		t.Fatalf("room %d after the old stage went, want %d", room, UploadMaxBytes)
+	if room, release = b.UploadRoom(); room.Bytes != UploadMaxBytes {
+		t.Fatalf("room %d after the old stage went, want %d", room.Bytes, UploadMaxBytes)
 	}
 	release()
+}
+
+// Empty files use no bytes, but each waiting entry uses entry room, so
+// batches of empty files cannot fill the runtime tmpfs with entries.
+func TestUploadRoomCountsTheWaitingEntries(t *testing.T) {
+	b := New(Config{SocketDir: filepath.Join(shortDir(t), "sock")})
+	room, release := b.UploadRoom()
+	release()
+	if room.Entries != UploadsMaxEntries {
+		t.Fatalf("entry room %d with no stage, want %d", room.Entries, UploadsMaxEntries)
+	}
+	stage, dir, _, err := b.NewUploadStage("chat-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stage.Close()
+	for i := range UploadsMaxEntries {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprint(i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	room, release = b.UploadRoom()
+	release()
+	if room.Entries != 0 || room.Bytes != UploadMaxBytes {
+		t.Fatalf("room %+v with only empty files waiting, want no entry room and all bytes", room)
+	}
 }

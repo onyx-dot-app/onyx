@@ -22,6 +22,19 @@ const UploadMaxBytes = 50 << 20
 // the sweep removes it.
 const UploadsMaxBytes = 4 * UploadMaxBytes
 
+// UploadMaxFiles caps the files of one upload, as the API server does.
+const UploadMaxFiles = 20
+
+// UploadsMaxEntries caps the files and directories of all stages that wait
+// in UploadsDir. Empty files use no bytes, so UploadsMaxBytes alone does not
+// limit how many entries wait, and each admission walks all of them.
+const UploadsMaxEntries = 1024
+
+// StageEntries is the number of entries in UploadsDir that a stage of files
+// files can add: its chat folder, its folder, and a folder and a copy for
+// each file.
+func StageEntries(files int) int { return 2 + 2*files }
+
 const (
 	uploadsName = "uploads"
 	// A stage that the service did not take in this time is removed.
@@ -100,33 +113,51 @@ func (b *Browser) NewUploadStage(chat string) (stage *os.Root, dir string, remov
 	return stage, filepath.Join(b.UploadsDir(), chat, name), remove, nil
 }
 
-// UploadRoom returns how many bytes a new stage may hold: UploadMaxBytes, or
-// less when the waiting stages hold more than UploadsMaxBytes minus that.
-// The caller fills the stage and then calls release; until then, no other
-// UploadRoom call returns, so two stages never use the same room.
-func (b *Browser) UploadRoom() (room int64, release func()) {
-	b.filling.Lock()
-	b.removeOldUploadStages()
-	used := b.stagedBytes()
-	return max(0, min(UploadMaxBytes, UploadsMaxBytes-used)), b.filling.Unlock
+// Room is what a new stage may hold.
+type Room struct {
+	// Bytes is UploadMaxBytes, or less when the waiting stages hold more
+	// than UploadsMaxBytes minus that.
+	Bytes int64
+	// Entries is what the waiting stages leave of UploadsMaxEntries.
+	Entries int
 }
 
-// stagedBytes is the size of the files in UploadsDir.
-func (b *Browser) stagedBytes() int64 {
+// UploadRoom returns the room of a new stage. The caller fills the stage and
+// then calls release; until then, no other UploadRoom call returns, so two
+// stages never use the same room.
+func (b *Browser) UploadRoom() (room Room, release func()) {
+	b.filling.Lock()
+	b.removeOldUploadStages()
+	bytes, entries := b.stagedUsage()
+	return Room{
+		Bytes:   max(0, min(UploadMaxBytes, UploadsMaxBytes-bytes)),
+		Entries: max(0, UploadsMaxEntries-entries),
+	}, b.filling.Unlock
+}
+
+// stagedUsage is the size of the files in UploadsDir and the number of its
+// entries. It stops counting at UploadsMaxEntries.
+func (b *Browser) stagedUsage() (total int64, entries int) {
 	b.stages.Lock()
 	defer b.stages.Unlock()
 	sock, err := os.OpenRoot(b.cfg.SocketDir)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	defer func() { _ = sock.Close() }()
 	up, err := sock.OpenRoot(uploadsName)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	defer func() { _ = up.Close() }()
-	var total int64
-	_ = fs.WalkDir(up.FS(), ".", func(_ string, d fs.DirEntry, err error) error {
+	_ = fs.WalkDir(up.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if p == "." {
+			return nil
+		}
+		entries++
+		if entries >= UploadsMaxEntries {
+			return fs.SkipAll
+		}
 		if err == nil && d.Type().IsRegular() {
 			if fi, err := d.Info(); err == nil {
 				total += fi.Size()
@@ -134,7 +165,7 @@ func (b *Browser) stagedBytes() int64 {
 		}
 		return nil
 	})
-	return total
+	return total, entries
 }
 
 // SweepUploadStages removes the stages older than stageMaxAge every

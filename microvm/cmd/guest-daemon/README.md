@@ -121,7 +121,7 @@ agent, every call also carries `x-sandbox-id`.
 
 | Call | What it does |
 |---|---|
-| `Health` | Answers before Init, with no key. Initialized and key-set flags, version, guest time, generation, running count, and `browser_service_protocol`: the protocol that `BrowserStart` would report (0 with no browser or no relay, and from a daemon older than the field). The API server checks it before it restores the browser profile or starts the browser, so an older image never gets the saved sign-ins. |
+| `Health` | Answers before Init, with no key. Initialized and key-set flags, version, guest time, generation, running count, and `browser_service_protocol`: the protocol that `BrowserStart` would report (0 with no browser or no relay, and from a daemon older than the field). The API server checks it before it restores the browser profile or starts the browser, and restores the profile on that same VM instance, so an older image does not get the saved sign-ins from that API server (one exception: see the service protocol under Browser). |
 | `SetKey` | Node agent only (the pass-through refuses it). Installs the per-VM key once, and keeps the egress CA (`egress_ca_pem`) for `Init`; a repeat call with the same key can replace the CA. Before it, every call but `Health` fails with `KEY_NOT_SET`. |
 | `Init` | Needs the key. Sets `CLOCK_REALTIME`, adds the entropy with `RNDADDENTROPY` (credited) and `RNDRESEEDCRNG`, runs attach, grows `--grow-fs` mounts (`EXT4_IOC_RESIZE_FS`) after a device size check, installs the `SetKey` egress CA, resets the egress relay, stores env and sessions. Other calls fail with `NOT_INITIALIZED` until it succeeds. |
 | `Run` | Starts a command and streams `started`, output chunks (with byte offsets) and the result. |
@@ -227,6 +227,9 @@ Browser (`internal/guestd/browser`):
   not written yet.
 - The daemon makes `/run/onyx-browser` (mode 0700, owned by the browser user) and removes a stale socket
   before the start. Command users other than root cannot open the directory.
+- The daemon accepts vsock connections on its API port and on 3011 only from the host (CID 2). A
+  guest process that dials a guest port through vsock loopback gets a closed connection, so no
+  command reaches the daemon API or the browser service through vsock.
 - The daemon listens on vsock 3011 and relays each connection to the socket, with
   the egress relay code (`internal/egressrelay`) and no idle timeout: a viewer can get no bytes for
   minutes. If no service runs, the connection closes. There is no relay with `--listen`.
@@ -255,13 +258,17 @@ Browser (`internal/guestd/browser`):
   The daemon looks each minute and deletes a copy that waits more than 10 minutes. The service opens
   all files of an answer before it reads one, so a deletion during the reads takes no file from it.
   The copies that wait share the runtime tmpfs: a new stage may hold only what the waiting stages
-  leave of 200 MiB (`UploadsMaxBytes`), and with no room the call fails with `LIMIT_EXCEEDED`.
+  leave of 200 MiB (`UploadsMaxBytes`) and of 1024 files and folders (`UploadsMaxEntries`; empty
+  files use no bytes), and with no room the call fails with `LIMIT_EXCEEDED`. One call stages at
+  most 20 files (`UploadMaxFiles`, `LIMIT_EXCEEDED`).
 - The protocol of the relayed service (`ServiceProtocol`) is 2. The API server refuses a VM whose
   daemon reports another one (`Health` and `BrowserStart`) with "an older image; it updates after the
   sandbox restarts". A rollout does not replace running VMs, and the idle stop stops only idle VMs
   with session saves on. So when the protocol changes, stop or drain the VMs of the older image
   before browser calls go to the new API server, or users get no browser until their sandbox
-  restarts.
+  restarts. The API server checks `Health` once per VM instance: a browser-started marker that an
+  older API server wrote for a running VM skips the check, and that VM keeps the profile that it
+  already has until `BrowserStart` refuses its protocol. Draining the older VMs also removes these.
 - All chats in the VM belong to one user and share one profile. The service keeps the tabs of each chat
   apart.
 - The wire format (length-prefixed JSON and JPEG frames) is the service's: see

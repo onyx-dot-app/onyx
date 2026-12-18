@@ -176,3 +176,59 @@ func TestConnectDoneWaitsForPeer(t *testing.T) {
 		t.Fatalf("connected socket: done=%v err=%v, want true, nil", done, err)
 	}
 }
+
+type fakeListener struct {
+	conns chan net.Conn
+}
+
+func (f *fakeListener) Accept() (net.Conn, error) {
+	c, ok := <-f.conns
+	if !ok {
+		return nil, net.ErrClosed
+	}
+	return c, nil
+}
+func (f *fakeListener) Close() error   { return nil }
+func (f *fakeListener) Addr() net.Addr { return Addr{} }
+
+type addrConn struct {
+	net.Conn
+	remote net.Addr
+}
+
+func (c addrConn) RemoteAddr() net.Addr { return c.remote }
+
+// A guest process that dials a guest port through vsock loopback (CID 1 or
+// the guest's own CID) gets a closed connection: only the host may call.
+func TestHostOnlyClosesGuestConnections(t *testing.T) {
+	f := &fakeListener{conns: make(chan net.Conn, 4)}
+	var peers []net.Conn
+	for _, remote := range []net.Addr{
+		Addr{CID: unix.VMADDR_CID_LOCAL, Port: 1},
+		Addr{CID: 3, Port: 2},
+		&net.TCPAddr{},
+		Addr{CID: unix.VMADDR_CID_HOST, Port: 4},
+	} {
+		ours, theirs := net.Pipe()
+		peers = append(peers, theirs)
+		f.conns <- addrConn{Conn: ours, remote: remote}
+	}
+	close(f.conns)
+	ln := HostOnly(f)
+	c, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RemoteAddr().(Addr); got.CID != unix.VMADDR_CID_HOST || got.Port != 4 {
+		t.Fatalf("accepted %v, want the host", got)
+	}
+	for i, p := range peers[:3] {
+		_ = p.SetReadDeadline(time.Now().Add(time.Second))
+		if _, err := p.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+			t.Fatalf("guest connection %d: %v, want closed", i, err)
+		}
+	}
+	if _, err := ln.Accept(); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("after the last connection: %v", err)
+	}
+}
