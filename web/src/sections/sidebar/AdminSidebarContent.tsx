@@ -1,6 +1,6 @@
 "use client";
 
-import { useNavigation, useUrlPathname } from "@opal/navigation";
+import { useNavigation, usePathname } from "@opal/navigation";
 import React, { useCallback, useMemo } from "react";
 import { useAdminNavLabels } from "@/lib/adminNavLabels";
 import type { Route } from "next";
@@ -48,7 +48,7 @@ export default function AdminSidebarContent() {
   const playgroundT = useTranslations("common.playground");
   const plans = usePlans();
   const navigation = useNavigation();
-  const pathname = useUrlPathname();
+  const pathname = usePathname();
   const { adminCapabilities } = useUser();
   const settings = useSettings();
   const tier = settings?.tier;

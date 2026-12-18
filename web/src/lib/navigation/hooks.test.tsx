@@ -1,4 +1,10 @@
-import { fireEvent, render, renderHook, screen } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from "@tests/setup/test-utils";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
@@ -101,7 +107,7 @@ describe("going to a new session while a sent chat's URL is not rendered yet", (
   test("leaves a rendered chat to the page", () => {
     mockParams = new URLSearchParams("chatId=sent-chat");
     const { result } = renderHook(() => useAppPosition());
-    result.current.openNewSession();
+    act(() => result.current.openNewSession());
     expect(useChatSessionStore.getState().currentSessionId).toBe("sent-chat");
   });
 });

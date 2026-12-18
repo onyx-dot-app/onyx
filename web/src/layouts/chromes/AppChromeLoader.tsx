@@ -1,7 +1,7 @@
 "use client";
 
 import { PageLoader } from "@opal/loaders";
-import { useUrlPathname } from "@opal/navigation";
+import { usePathname } from "@opal/navigation";
 import { AdminChromeLoader } from "@/layouts/chromes/AdminChromeLoader";
 import {
   AutomationsLoading,
@@ -9,7 +9,7 @@ import {
   CustomizeListLoading,
   customizeListTab,
 } from "@/layouts/chromes/AppPagesLoading";
-import { useShownAppPosition } from "@/lib/navigation/hooks";
+import { useAppPosition } from "@/lib/navigation/hooks";
 import AgentsCatalogLoading from "@/views/AgentsCatalogPage/loading";
 import AgentEditorLoading from "@/views/AgentEditorPage/loading";
 import SettingsPagesLoading from "@/views/settings/loading";
@@ -33,8 +33,8 @@ interface AppChromeLoaderProps {
 }
 
 export function AppChromeLoader({ chatFrame = false }: AppChromeLoaderProps) {
-  const position = useShownAppPosition();
-  const pathname = useUrlPathname();
+  const position = useAppPosition();
+  const pathname = usePathname();
   if (pathname.startsWith("/admin/") || pathname.startsWith("/ee/admin/"))
     return <AdminChromeLoader />;
   if (pathname === "/app/agents") return <AgentsCatalogLoading />;

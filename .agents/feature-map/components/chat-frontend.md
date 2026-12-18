@@ -922,31 +922,30 @@ does not survive it. Navigation goes through
 `web/lib/opal/src/navigation/hooks.ts:Navigation.go`: it writes the URL with the
 history API first, so the tabs follow the click, then asks Next to render a new
 route, with `PendingRoute` showing the URL's loader meanwhile. The loader starts
-in the click's frame (`useRouteRendering` reads the `useUrl` URL), so the page
-being left never stays on screen. Within `/app`,
+in the click's frame, so the page being left never stays on screen, and that
+page keeps the URL that it had until its route is the URL's again. Within `/app`,
 `web/src/lib/navigation/hooks.ts:AppPosition` changes only the query, which
 `AppPage` renders itself, so writing the URL is the whole switch; in-app links
 use its `linkTo*` props. `AppPage` mounts in `AppChrome` (`KeptAppPage`), not
 in `/app`'s page, and the Chat sidebar stays mounted too: on another window both
 are hidden, and `@opal/navigation`'s `KeptPage` gives the hidden chat the URL it
 last showed, so it does not reset and the Chat tab shows it again without a new
-render. Which kept page and which sidebar window show follows
-`@opal/navigation`'s `useUrl`, which `go` updates in the click itself; Next's
-`usePathname` and `useSearchParams` follow in a transition, so code that pairs a
-window with a URL reads both from the same source
-(`lib/sidebar/hooks.ts:useRecordWindowPlace`). A sidebar chat row sits in
+render. There is one URL, the one that the click wrote:
+`@opal/navigation`'s `usePathname`, `useSearchParams` and `useUrl` all read it
+in the click's frame, and so does `useAppPosition`. So the rail, the sidebar,
+a selected tab and a title follow a click with no choice to make. The route
+that Next has rendered (`useRoutePathname`) is only for code that decides what
+is mounted (`layouts/chromes/AppShell.tsx`), and a lint rule bans it elsewhere.
+A URL in the admin panel is the `admin` position, so the app's chrome shows no
+chat header for it. A sidebar chat row sits in
 `CurrentUrl`, so it reads a new URL only while it is the current chat. Hiding
 a kept page does not stop what acts outside its own box (a modal, a menu, a
 portal, the right panel slot, a document hotkey such as `ChatFind`'s Cmd/Ctrl+F,
 an effect that calls `go`, which a hidden page aims at the shown page's URL):
 wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
-`ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A shown
-`KeptPage` has the `useUrl` URL, so a chat switch renders in the click's frame.
-What stays around the kept page reads a URL a moment later than the page, so
-it must not leave the page empty or move it after it shows: the chrome's header
-reads `useShownAppPosition`, and `lib/projects/providers.tsx:LastProject` gives
-a project's page its last project until the provider has it again. `KeptPage`
-also clears Next's development-only URL context, which Next's hooks read first.
+`ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A chat switch renders in the click's frame.
+`lib/projects/providers.tsx:LastProject` gives a project's page its last
+project while the provider loads the same one again.
 In that frame, `useChatSessionController` makes a chat the store has loaded the
 current one (`subscribeUrl`). For another chat, a sidebar row requests its page
 when the pointer rests on it or presses it (`lib/chat/prefetch.ts`), and the

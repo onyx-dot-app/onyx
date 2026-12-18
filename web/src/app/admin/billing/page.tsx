@@ -1,7 +1,7 @@
 "use client";
 
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
 import { SettingsLayouts, toast, Section } from "@opal/layouts";
@@ -161,6 +161,16 @@ export default function BillingPage() {
     }
   }, [hasStripeError, showLicenseActivationInput]);
 
+  // The return flow removes its own parameters from the URL, which runs its
+  // effect again. Only a page that is gone stops the flow.
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
   useEffect(() => {
     const sessionId = searchParams.get("session_id");
     const portalReturn = searchParams.get("portal_return");
@@ -170,7 +180,7 @@ export default function BillingPage() {
 
     navigation.go("/admin/billing", { replace: true, scroll: false });
 
-    let cancelled = false;
+    const isCancelled = () => unmountedRef.current;
 
     const handleBillingReturn = async () => {
       if (!NEXT_PUBLIC_CLOUD_ENABLED) {
@@ -179,11 +189,11 @@ export default function BillingPage() {
         // (redirect and webhook fire nearly simultaneously).
         let lastError: Error | null = null;
         for (let attempt = 0; attempt < 3; attempt++) {
-          if (cancelled) return;
+          if (isCancelled()) return;
           try {
             // After checkout, exchange session_id for license; after portal, re-sync license
             await claimLicense(sessionId ?? undefined);
-            if (cancelled) return;
+            if (isCancelled()) return;
             refreshLicense();
             // Refresh settings so EE-gated UI (e.g. sidebar) updates immediately.
             navigation.refresh();
@@ -199,7 +209,7 @@ export default function BillingPage() {
             }
           }
         }
-        if (cancelled) return;
+        if (isCancelled()) return;
         if (lastError) {
           console.error(
             "Failed to sync license after billing return:",
@@ -214,15 +224,15 @@ export default function BillingPage() {
           changeView("plans");
         }
       }
-      if (!cancelled) refreshBilling();
+      if (!isCancelled()) refreshBilling();
 
       // Auto-retry the trial upgrade if the user just came back from the
       // add-payment-method portal flow. This avoids making them click
       // "Upgrade now" a second time once their card is on file.
-      if (!cancelled && retryUpgrade && NEXT_PUBLIC_CLOUD_ENABLED) {
+      if (!isCancelled() && retryUpgrade && NEXT_PUBLIC_CLOUD_ENABLED) {
         try {
           await endTrial();
-          if (!cancelled) {
+          if (!isCancelled()) {
             refreshBilling();
             navigation.refresh();
             mutate(SWR_KEYS.settings);
@@ -250,10 +260,6 @@ export default function BillingPage() {
       }
     };
     handleBillingReturn();
-
-    return () => {
-      cancelled = true;
-    };
     // changeView intentionally omitted: it only calls stable state setters and the
     // effect runs at most once (when session_id/portal_return params are present).
   }, [searchParams, navigation, refreshBilling, refreshLicense]);

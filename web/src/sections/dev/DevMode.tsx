@@ -6,7 +6,7 @@ import { Section } from "@opal/layouts";
 import { Button, Text } from "@opal/components";
 import { SvgTerminal, SvgDevKit, SvgX } from "@opal/icons";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { useUrlPathname, useSearchParams } from "@opal/navigation";
+import { usePathname, useSearchParams } from "@opal/navigation";
 import { SeedContext, useExamples } from "@/lib/dev/hooks";
 import { Permission } from "@/lib/types";
 import { customizeTabHref } from "@/lib/customize/paths";
@@ -73,7 +73,7 @@ function previewUser(actual: ReturnType<typeof useUser>, view: View) {
 
 export function DevMode({ children }: { children: ReactNode }) {
   const actual = useUser();
-  const path = useUrlPathname();
+  const path = usePathname();
   const params = useSearchParams();
   const showReplay =
     path === "/app" &&
