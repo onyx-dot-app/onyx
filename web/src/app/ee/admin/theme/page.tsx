@@ -244,7 +244,8 @@ export default function ThemePage() {
     system_announcement_show_as_popup: Yup.boolean().nullable(),
   });
 
-  if (!bannerLoaded) {
+  // The form seeds its values once, so it also waits for the settings.
+  if (!bannerLoaded || settings.isLoading) {
     return (
       <SettingsLayouts.Loading
         icon={route.icon}
