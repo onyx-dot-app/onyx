@@ -65,7 +65,7 @@ function getExpirationState(
       (expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
     );
 
-    if (daysRemaining <= 0 || isLicenseExpired(license)) {
+    if (isLicenseExpired(license)) {
       const gracePeriodEnd = license.grace_period_end
         ? new Date(license.grace_period_end)
         : new Date(
@@ -417,6 +417,7 @@ function SeatsCard({
   };
 
   const handleConfirm = async () => {
+    if (disabled) return;
     if (newSeatCount === totalSeats) {
       setIsEditing(false);
       return;
@@ -450,7 +451,8 @@ function SeatsCard({
   const nextBillingDate = formatDateShort(billing?.current_period_end, locale);
   const seatCount = Math.abs(seatDifference);
 
-  if (isEditing) {
+  // A license can expire while the editor is open.
+  if (isEditing && !disabled) {
     return (
       <Presence>
         <Card padding={0} gap={0} alignItems="stretch">

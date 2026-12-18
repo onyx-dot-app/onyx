@@ -19,6 +19,7 @@ Auth levels by endpoint:
 - /seats/update: Valid license required
 """
 
+import asyncio
 from typing import Literal
 
 import httpx
@@ -42,6 +43,7 @@ from onyx.utils.logger import setup_logger
 
 BILLING_INFO_CACHE_KEY = "proxy:billing-information:v1"
 BILLING_INFO_CACHE_TTL_SEC = 300
+_SNAPSHOT_DROP_TIMEOUT_SEC = 2.0
 
 logger = setup_logger()
 
@@ -236,7 +238,7 @@ async def proxy_create_checkout_session(
     Auth: A signed license that names a tenant. An expired one is OK (for
     renewals). The control plane decides if that tenant may still buy.
     """
-    if license_payload is None or not license_payload.tenant_id:
+    if license_payload is None or not license_payload.tenant_id.strip():
         raise OnyxError(OnyxErrorCode.UNAUTHORIZED, SELF_SERVE_CLOSED_DETAIL)
 
     body: dict = {
@@ -301,8 +303,17 @@ async def proxy_claim_license(
             OnyxErrorCode.BAD_GATEWAY, "Control plane returned incomplete license data"
         )
 
-    # The claimed license can carry a new subscription.
-    _drop_billing_snapshot(tenant_id)
+    # The claimed license can carry a new subscription. The claim is used up,
+    # so a slow cache must not keep the license from the caller.
+    try:
+        await asyncio.wait_for(
+            asyncio.to_thread(_drop_billing_snapshot, tenant_id),
+            timeout=_SNAPSHOT_DROP_TIMEOUT_SEC,
+        )
+    except TimeoutError:
+        logger.warning(
+            "Billing info cache invalidation timed out for tenant %s", tenant_id
+        )
 
     return ClaimLicenseResponse(
         tenant_id=tenant_id,

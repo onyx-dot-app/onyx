@@ -150,13 +150,13 @@ function setState(state: {
     data: billingFailed ? undefined : state.billing,
     isLoading: false,
     error: billingFailed ? state.billing : undefined,
-    refresh: jest.fn(),
+    refresh: jest.fn().mockResolvedValue(undefined),
   });
   mockUseLicense.mockReturnValue({
     data: state.license,
     isLoading: false,
     error: undefined,
-    refresh: jest.fn(),
+    refresh: jest.fn().mockResolvedValue(undefined),
   });
 }
 
@@ -447,5 +447,19 @@ describe("BillingPage states", () => {
     ).toBeInTheDocument();
     expectNoCheckout();
     sessionStorage.clear();
+  });
+
+  it("shows no expiry banner when the server says the license is active", () => {
+    setState({
+      cloud: false,
+      billing: makeBilling(),
+      // A browser clock that runs ahead reads this date as past.
+      license: makeLicense({ status: "active", expires_at: isoInDays(-1) }),
+    });
+
+    render(<BillingPage />);
+
+    expect(screen.getByText("Manage Plan")).toBeInTheDocument();
+    expect(screen.queryByText(/expired/i)).not.toBeInTheDocument();
   });
 });
