@@ -122,12 +122,17 @@ class BudgetWindow(BaseModel):
             buckets[bucket.window_start] += (
                 bucket.tokens if self.unit == BudgetUnit.TOKENS else bucket.cost_cents
             )
-        return sum_limit_usage(
-            list(buckets.items()),
-            now,
-            self.period,
-            self.usage_reset_at,
-            self.usage_baseline,
+        # Usage is stored to 6 decimals; adding per-model subtotals as floats
+        # can land a hair under a budget it reached exactly.
+        return round(
+            sum_limit_usage(
+                list(buckets.items()),
+                now,
+                self.period,
+                self.usage_reset_at,
+                self.usage_baseline,
+            ),
+            6,
         )
 
 
