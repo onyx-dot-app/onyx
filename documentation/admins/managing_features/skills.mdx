@@ -104,7 +104,7 @@ The marketplace filter in the table bar (**All marketplaces**) shows the plugins
 
 - the Skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
 - the commands in `commands/`, each as a Skill with the name `command-<file name>`,
-- the command hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`, for the events that Onyx runs. See [Plugin hooks](/overview/core_features/plugins#plugin-hooks),
+- the command hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`, for the events that Onyx runs. See [Plugin hooks](/overview/core_features/plugin_hooks),
 - the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.
 
 Onyx keeps agents, LSP servers, output styles and the other parts in the stored bundle, but does not use them. A plugin with no Skill, command, hook that Onyx runs or MCP server is refused, with the reason in the upload dialog.
@@ -210,7 +210,7 @@ The **Plugin Hooks** setting controls which plugins' hooks run. Open **Admin Pan
 
 The setting also applies to `preset` hooks, which set tool arguments on the server. When a preset hook sets a value that you rely on, such as a widget visitor's ID, choose **Only organization plugins**. Then only the published version of a plugin that the organization installs sets tool arguments. A published version is a version that an Admin approved, a version from a company marketplace, or a version that a user with `manage:plugins` published. See [Control who publishes](#control-who-publishes).
 
-If Onyx cannot read the setting, no plugin hook runs. See [Plugin hooks](/overview/core_features/plugins#plugin-hooks) for what hooks do.
+If Onyx cannot read the setting, no plugin hook runs. See [Plugin hooks](/overview/core_features/plugin_hooks) for what hooks do.
 
 ### Set the default access
 

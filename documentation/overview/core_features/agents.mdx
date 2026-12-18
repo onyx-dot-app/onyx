@@ -153,7 +153,7 @@ Header values follow these rules:
 - If a request omits a required header and the chat has no saved value for it, calls to that action fail.
 - If a later request omits a header that an earlier request sent, Onyx reuses the saved value. Incognito chats that keep no conversation content save no header values.
 - The model never chooses or sees the override value.
-- A chat saves only the headers read by its Agent's overrides and by the [preset hooks](/overview/core_features/plugins#preset-hooks) of the user's plugins. Onyx saves no other headers.
+- A chat saves only the headers read by its Agent's overrides and by the [preset hooks](/overview/core_features/plugin_hooks#preset-hooks) of the user's plugins. Onyx saves no other headers.
 - A queued message uses only the headers sent with that request and replaces any saved values. Include all required headers with each queued request.
 - Resumed turns (such as turns after an approval) use the chat's saved header values. In incognito chats that keep no content, these turns have no saved values, so overridden calls fail.
 - Slack bots and automations send no request headers, so header-based overrides fail there. Fixed values work everywhere.
