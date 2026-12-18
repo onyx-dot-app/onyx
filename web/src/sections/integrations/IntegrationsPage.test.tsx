@@ -1513,19 +1513,27 @@ test("a requested server opens the setup page of its catalog entry, or else the 
       },
     ],
   });
-  render(<IntegrationsPage />);
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  await user.click(
-    await screen.findByRole("button", {
-      name: `${copy.requested.title} (2)`,
-    })
-  );
+  const openRequested = async () => {
+    const view = render(<IntegrationsPage />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: `${copy.requested.title} (2)`,
+      })
+    );
+    return view;
+  };
 
+  const first = await openRequested();
   await user.click(screen.getByRole("row", { name: "Set up Notion" }));
   expect(`${window.location.pathname}${window.location.search}`).toBe(
     "/admin/integrations/new?catalog=notion"
   );
 
+  // The click left the list, so the second row starts from the list again.
+  first.unmount();
+  window.history.replaceState(null, "", "/admin/integrations");
+  await openRequested();
   await user.click(screen.getByRole("row", { name: "Set up airtable" }));
   expect(window.location.pathname).toBe("/admin/integrations/new");
   expect(new URLSearchParams(window.location.search).get("server_url")).toBe(

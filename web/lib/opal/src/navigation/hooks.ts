@@ -143,7 +143,11 @@ function useUrlFrom<T extends string | number | boolean>(
   const snapshot = () =>
     select(
       heldUrl ??
-        (ahead !== null && ahead.from === nextUrl ? ahead.url : nextUrl)
+        // The browser's URL must still be the one that was written: a URL
+        // that something else wrote since is Next's to show.
+        (ahead !== null && ahead.from === nextUrl && ahead.url === readUrl()
+          ? ahead.url
+          : nextUrl)
     );
   return useSyncExternalStore(
     heldUrl === null ? subscribeUrl : subscribeNothing,
