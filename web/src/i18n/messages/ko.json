@@ -16,20 +16,9 @@
     "adminData": "관리 데이터",
     "populate": "{name} 예시 추가",
     "actions": {
-      "run": "실행",
       "retry": "다시 시도",
       "cancel": "취소",
-      "approve": "승인",
-      "reject": "거부",
-      "resume": "계속",
-      "pause": "일시 중지",
-      "sync": "동기화",
-      "revoke": "철회",
-      "install": "설치",
-      "update": "업데이트",
-      "remove": "제거",
-      "restore": "복원",
-      "submit": "제출"
+      "sync": "동기화"
     },
     "local": {
       "title": "로컬 연동",

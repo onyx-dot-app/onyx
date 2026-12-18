@@ -23,23 +23,16 @@ function review(skill: Skill, state: string): Skill {
   const version = skill.current_version_number;
   if (!version) return skill;
   const restricted = state === "Restricted";
-  const published = state === "Published";
   return {
     ...skill,
-    is_personal: !published,
-    public_permission: published ? "VIEWER" : null,
+    is_personal: true,
+    public_permission: null,
     user_permission: restricted ? "VIEWER" : "OWNER",
     content_locked: restricted,
-    publish_action: restricted || published ? "off" : "review",
-    published_version_number: published ? version : null,
+    publish_action: restricted ? "off" : "review",
+    published_version_number: null,
     pending_version_number: state === "Pending review" ? version : null,
-    denied_review:
-      state === "Changes requested"
-        ? {
-            version_number: version,
-            reason: "Include a worked example before publishing.",
-          }
-        : null,
+    denied_review: null,
   };
 }
 

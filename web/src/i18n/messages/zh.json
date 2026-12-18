@@ -16,20 +16,9 @@
     "adminData": "管理数据",
     "populate": "添加示例{name}",
     "actions": {
-      "run": "运行",
       "retry": "重试",
       "cancel": "取消",
-      "approve": "批准",
-      "reject": "拒绝",
-      "resume": "继续",
-      "pause": "暂停",
-      "sync": "同步",
-      "revoke": "撤销",
-      "install": "安装",
-      "update": "更新",
-      "remove": "移除",
-      "restore": "恢复",
-      "submit": "提交"
+      "sync": "同步"
     },
     "local": {
       "title": "本地集成",

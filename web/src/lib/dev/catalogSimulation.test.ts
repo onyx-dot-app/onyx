@@ -83,9 +83,7 @@ it.each(["Installed", "Available", "Restricted", "Updated"])(
 
 it.each([
   ["Pending review", "pending", "review_requested"],
-  ["Published", "published", "approved"],
-  ["Changes requested", "denied", "denied"],
-  ["Draft", "draft", "version_saved"],
+  ["Restricted", "draft", "version_saved"],
 ])(
   "shows the %s review in the detail, history and activity",
   (state, status, event) => {
@@ -94,13 +92,12 @@ it.each([
       workspace("Installed", state, "Connected")
     );
     const skill = result.skills.find((s) => s.name === "release-notes")!;
-    expect(skill.published_version_number).toBe(
-      state === "Published" ? 2 : null
-    );
+    expect(skill.published_version_number).toBeNull();
     expect(skill.pending_version_number).toBe(
       state === "Pending review" ? 2 : null
     );
-    expect(!!skill.denied_review).toBe(state === "Changes requested");
+    expect(skill.denied_review).toBeNull();
+    expect(skill.content_locked).toBe(state === "Restricted");
     expect(catalogHistory(skill).versions[0]?.review_status).toBe(status);
     expect(catalogHistory(skill).events[0]?.kind).toBe(event);
   }

@@ -16,20 +16,9 @@
     "adminData": "dados de administração",
     "populate": "Criar exemplos de {name}",
     "actions": {
-      "run": "Executar",
       "retry": "Tentar novamente",
       "cancel": "Cancelar",
-      "approve": "Aprovar",
-      "reject": "Rejeitar",
-      "resume": "Continuar",
-      "pause": "Pausar",
-      "sync": "Sincronizar",
-      "revoke": "Revogar",
-      "install": "Instalar",
-      "update": "Atualizar",
-      "remove": "Remover",
-      "restore": "Restaurar",
-      "submit": "Enviar"
+      "sync": "Sincronizar"
     },
     "local": {
       "title": "Integrações locais",
