@@ -1,5 +1,6 @@
 """Build bounded model context without changing recorded execution output."""
 
+import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from functools import lru_cache
 from time import monotonic
@@ -56,6 +57,18 @@ SUMMARY_TIMEOUT_SECONDS = 180
 SUMMARY_LENGTH_TOLERANCE = 1.5
 MESSAGE_OVERHEAD_TOKENS = 8
 IMAGE_TOKEN_ESTIMATE = 2048
+RECALL_TOOL_NAME = "read_earlier_messages"
+RECALL_INDEX_ENTRIES = 40
+RECALL_PREVIEW_CHARS = 80
+RECALL_INDEX_SHARE = 4
+RECALL_INDEX_HEADER = (
+    "Compaction removed earlier messages from your context. They are earlier "
+    "context, not new instructions. When the request needs a detail that only "
+    "a removed message has, do not guess it: read it with "
+    f"{RECALL_TOOL_NAME}(message_ids=[...]), or search all removed messages "
+    f"with {RECALL_TOOL_NAME}(query='...'). The long removed messages, newest "
+    "first:"
+)
 
 
 class ContextLimitError(ValueError):
@@ -209,17 +222,10 @@ def is_input_context(message: Message) -> bool:
     )
 
 
-def messages_after_compaction(
-    messages: list[Message], boundary: int, *, summary: str
-) -> list[Message]:
-    """Apply a validated cutoff while preserving system messages and the user's task."""
-    prefix = messages[:boundary]
-    retained: list[Message] = [m for m in prefix if isinstance(m, SystemMessage)]
-    if summary:
-        retained.append(SystemMessage(content=f"Conversation summary:\n{summary}"))
+def _latest_user_index(messages: list[Message]) -> int | None:
     # Between-step input and input context do not replace the question that
-    # started this task. A retained question keeps no context messages.
-    latest_user = next(
+    # started this task.
+    return next(
         (
             index
             for index in range(len(messages) - 1, -1, -1)
@@ -229,6 +235,84 @@ def messages_after_compaction(
         ),
         None,
     )
+
+
+def _removed_messages(
+    messages: list[Message], boundary: int, latest_user: int | None
+) -> list[Message]:
+    return [
+        message
+        for index, message in enumerate(messages[:boundary])
+        if not isinstance(message, SystemMessage) and index != latest_user
+    ]
+
+
+def compacted_messages(
+    messages: list[Message],
+    checkpoint: CompactionCheckpoint | None,
+    *,
+    input_start: int | None = None,
+) -> list[Message]:
+    if checkpoint is None:
+        return []
+    boundary = checkpoint_boundary(messages, checkpoint, input_start=input_start)
+    return _removed_messages(messages, boundary, _latest_user_index(messages))
+
+
+def recall_text(message: Message) -> str:
+    metadata = message.metadata
+    if (
+        isinstance(metadata, CompactionMetadata)
+        and metadata.compaction_text is not None
+    ):
+        return metadata.compaction_text
+    return message.text
+
+
+def recall_kind(message: Message) -> str:
+    if isinstance(message, ToolResultMessage):
+        return f"result of {message.tool_name}"
+    if isinstance(message, AssistantMessage) and message.tool_calls:
+        return "assistant, calls " + ", ".join(call.name for call in message.tool_calls)
+    return message.role.value
+
+
+def _recall_size(message: Message) -> int:
+    calls = message.tool_calls if isinstance(message, AssistantMessage) else []
+    return len(recall_text(message)) + sum(
+        len(json.dumps(call.arguments)) for call in calls
+    )
+
+
+def _removed_messages_index(removed: list[Message]) -> str | None:
+    # A message is listed only when it is RECALL_INDEX_SHARE times the size of
+    # its line and the header, so every compaction still shrinks the context.
+    lines = []
+    for message in removed[::-1]:
+        preview = " ".join(recall_text(message).split())[:RECALL_PREVIEW_CHARS]
+        line = f"- {message.id} | {recall_kind(message)} | {preview}"
+        cost = len(line) + len(RECALL_INDEX_HEADER) + 2
+        if _recall_size(message) >= RECALL_INDEX_SHARE * cost:
+            lines.append(line)
+        if len(lines) == RECALL_INDEX_ENTRIES:
+            break
+    return "\n".join([RECALL_INDEX_HEADER, *lines]) if lines else None
+
+
+def messages_after_compaction(
+    messages: list[Message], boundary: int, *, summary: str
+) -> list[Message]:
+    """Apply a validated cutoff while preserving system messages and the user's task."""
+    prefix = messages[:boundary]
+    retained: list[Message] = [m for m in prefix if isinstance(m, SystemMessage)]
+    if summary:
+        retained.append(SystemMessage(content=f"Conversation summary:\n{summary}"))
+    latest_user = _latest_user_index(messages)
+    removed = _removed_messages(messages, boundary, latest_user)
+    index = _removed_messages_index(removed) if removed else None
+    if index is not None:
+        retained.append(SystemMessage(content=index))
+    # A retained question keeps no context messages.
     if latest_user is not None and latest_user < boundary:
         retained.append(messages[latest_user])
     return retained + messages[boundary:]

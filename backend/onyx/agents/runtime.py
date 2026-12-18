@@ -21,6 +21,7 @@ from onyx.agents.compaction import (
     cached_request_tokens,
     checkpoint_covers_any,
     compact_history,
+    compacted_messages,
     context_budget,
     count_tokens,
     history_boundaries,
@@ -2403,19 +2404,19 @@ def _execute_tools(run: Run) -> bool:
         *messages_from_steps(run._state.steps[: progress.step_index]),
         *run._state.steps[progress.step_index].input_messages,
     ]
+    input_start = len(run._history.messages) if run._state.input_messages else None
     batch = ToolBatch(
         run,
         tools=run._step_tools,
         progress=progress,
         record=run._state.steps[progress.step_index],
         history=working_messages(
-            recorded,
-            run._state.checkpoint,
-            input_start=len(run._history.messages)
-            if run._state.input_messages
-            else None,
+            recorded, run._state.checkpoint, input_start=input_start
         ),
         recorded=recorded,
+        compacted=compacted_messages(
+            recorded, run._state.checkpoint, input_start=input_start
+        ),
     )
     if not batch.execute():
         return False

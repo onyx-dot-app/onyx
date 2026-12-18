@@ -13,6 +13,7 @@ from pydantic import JsonValue
 from onyx.agents.compaction import (
     IMAGE_TOKEN_ESTIMATE,
     MESSAGE_OVERHEAD_TOKENS,
+    RECALL_INDEX_HEADER,
     SUMMARY_TIMEOUT_SECONDS,
     CheckpointMismatchError,
     ContextLimitError,
@@ -23,6 +24,7 @@ from onyx.agents.compaction import (
     count_tokens,
     history_boundaries,
     message_tokens,
+    messages_after_compaction,
     request_tokens,
     working_messages,
 )
@@ -184,6 +186,17 @@ class ContextModel(LLM):
             yield GenerationErrorEvent(error_message="Too much context")
             raise
         yield from message_events(message)
+
+
+def _without_index(messages: list[Message]) -> list[Message]:
+    return [
+        message
+        for message in messages
+        if not (
+            isinstance(message, SystemMessage)
+            and message.text.startswith(RECALL_INDEX_HEADER)
+        )
+    ]
 
 
 def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
@@ -466,8 +479,9 @@ def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
     )
     remaining = working_messages(reloaded, restored_checkpoint)
     assert remaining[0].text == f"Conversation summary:\n{checkpoint.summary}"
+    assert remaining[1].text.startswith(RECALL_INDEX_HEADER)
     assert remaining[-1].text == "Next question"
-    assert [message.id for message in remaining[1:]] == ["chat:2", "chat:3"]
+    assert [message.id for message in remaining[2:]] == ["chat:2", "chat:3"]
 
 
 def test_compaction_rejects_missing_cutoff_identity_before_model_work() -> None:
@@ -1649,7 +1663,7 @@ def test_failed_summary_truncates_old_turns_without_changing_history(
     run.result()
     assert model.summaries
     request = model.generations[-1]
-    assert request.messages == [history[0], *history[5:]]
+    assert _without_index(request.messages) == [history[0], *history[5:]]
     assert request_tokens(request) <= context_budget(model).input_limit
     assert agent.state.messages[:-1] == history
     checkpoint = run.snapshot().checkpoint
@@ -1682,7 +1696,8 @@ def test_truncation_preserves_the_user_task_before_an_agent_result() -> None:
             ),
         ),
     ]
-    expected = [source[0], source[1], source[3]]
+    expected = messages_after_compaction(source, 3, summary="")
+    assert _without_index(expected) == [source[0], source[1], source[3]]
     input_limit = request_tokens(GenerationRequest(messages=expected))
     checkpoint, request, size = _truncate_context(
         CancellationSignal(),
@@ -1756,7 +1771,10 @@ def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() ->
     assert checkpoint.covered_through_message_id == "work"
     assert any(skill_text in summary.messages[0].text for summary in model.summaries)
     assert [
-        message.text for message in working_messages(history, checkpoint, input_start=0)
+        message.text
+        for message in _without_index(
+            working_messages(history, checkpoint, input_start=0)
+        )
     ] == [
         f"Conversation summary:\n{checkpoint.summary}",
         TASK,
@@ -1796,7 +1814,8 @@ def test_truncation_validates_boundaries_once_across_candidates() -> None:
         return list(messages)
 
     prepared = PreparedStep(assemble_messages=assemble)
-    expected = [history[0], history[3], *history[6:]]
+    expected = messages_after_compaction(history, 6, summary="")
+    assert _without_index(expected) == [history[0], history[3], *history[6:]]
     input_limit = request_tokens(GenerationRequest(messages=expected))
     boundary_scan = Mock(wraps=history_boundaries)
     with (
@@ -1866,7 +1885,7 @@ def test_summary_batches_share_deadline_and_fall_back_to_truncation(
         time_limit / 2,
     ]
     assert len(model.generations) == 1
-    assert model.generations[0].messages == [history[-1]]
+    assert _without_index(model.generations[0].messages) == [history[-1]]
     checkpoint = run.snapshot().checkpoint
     assert checkpoint is not None and checkpoint.summary == ""
     assert checkpoint.covered_through_message_id == history[-2].id
@@ -2122,3 +2141,111 @@ def test_compaction_retains_the_user_task_instead_of_an_agent_result(
         messages[0],
         *messages[covered_index + 1 :],
     ]
+
+
+def test_tools_receive_the_messages_that_compaction_removed() -> None:
+    model = ContextModel(tool_rounds=5)
+    invocations: list[ToolInvocation] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        invocations.append(invocation)
+        return ToolResult(content="Evidence [1] 東京 " * 180)
+
+    agent = Agent(
+        model,
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        state=AgentState(messages=[UserMessage(content=TASK)]),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="lookup", description="Search", parameters={}
+                ),
+                execute=execute,
+            )
+        ],
+    )
+    run = agent.start(max_steps=6)
+    run.result()
+    assert run.wait_for_idle(2)
+    assert model.summaries
+    assert not invocations[0].compacted_messages
+    compacted = [
+        invocation for invocation in invocations if invocation.compacted_messages
+    ]
+    assert compacted
+    recorded_ids = [message.id for message in agent.state.messages]
+    for invocation in compacted:
+        visible = {message.id for message in invocation.messages}
+        removed_ids = [message.id for message in invocation.compacted_messages]
+        assert removed_ids == [
+            message_id for message_id in recorded_ids if message_id in removed_ids
+        ]
+        assert not visible & set(removed_ids)
+        index = next(
+            message.text
+            for message in invocation.messages
+            if message.text.startswith(RECALL_INDEX_HEADER)
+        )
+        assert f"- {removed_ids[-1]} |" in index
+
+
+def test_index_lists_long_removed_messages_newest_first() -> None:
+    history: list[Message] = [
+        SystemMessage(id="system", content="Keep the system instructions."),
+        UserMessage(id="old-question", content="Old question " * 300),
+        AssistantMessage(
+            id="old-call",
+            content=[ToolCall(id="old", name="lookup", arguments={"q": "x"})],
+        ),
+        ToolResultMessage(
+            id="old-result",
+            tool_call_id="old",
+            tool_name="lookup",
+            content="Old evidence\nwith lines " * 200,
+        ),
+        AssistantMessage(id="old-answer", content=[TextContent(text="Old answer")]),
+        UserMessage(id="task", content=TASK),
+    ]
+    messages = messages_after_compaction(history, 5, summary="Summary")
+    assert [message.text for message in messages[:2]] == [
+        "Keep the system instructions.",
+        "Conversation summary:\nSummary",
+    ]
+    assert messages[2].text.splitlines() == [
+        RECALL_INDEX_HEADER,
+        "- old-result | result of lookup | "
+        + " ".join(("Old evidence with lines " * 4).split())[:80],
+        "- old-question | user | " + ("Old question " * 7).strip()[:80],
+    ]
+    assert messages[3:] == [history[5]]
+
+    short: list[Message] = [
+        UserMessage(id="question", content="Hi"),
+        AssistantMessage(id="answer", content=[TextContent(text="Hello")]),
+        UserMessage(id="task", content=TASK),
+    ]
+    assert messages_after_compaction(short, 2, summary="") == [short[2]]
+
+
+def test_a_later_compaction_of_short_messages_does_not_grow_the_context() -> None:
+    # Stored messages have UUID IDs, which cost more tokens than short text.
+    ids = [f"6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5{n}" for n in range(5)]
+    history: list[Message] = [
+        UserMessage(id=ids[0], content="Evidence " * 2000),
+        AssistantMessage(id=ids[1], content=[TextContent(text="Noted.")]),
+        UserMessage(id=ids[2], content="What was it?"),
+        AssistantMessage(id=ids[3], content=[TextContent(text="It was there.")]),
+        UserMessage(id=ids[4], content=TASK),
+    ]
+
+    def tokens(boundary: int) -> int:
+        return sum(
+            message_tokens(message)
+            for message in messages_after_compaction(history, boundary, summary="S")
+        )
+
+    assert (
+        RECALL_INDEX_HEADER
+        in messages_after_compaction(history, 2, summary="S")[1].text
+    )
+    assert tokens(4) < tokens(2)

@@ -41,6 +41,7 @@ class ToolRank(IntEnum):
     MEMORY_APPEND = auto()
     MEMORY_DELETE = auto()
     MEMORY = auto()
+    READ_EARLIER_MESSAGES = auto()
     KNOWLEDGE_GRAPH = auto()
     SKILLS_LIST = auto()
     SKILLS_READ = auto()

@@ -754,6 +754,18 @@ if its cutoff message is absent. Changes to message content do not invalidate th
 A summary records what the agent knew when it was created. It does not refresh when a
 previously pending file becomes available; rereading requires an available file-access tool.
 
+After the summary, a second system message lists the long messages that the checkpoint removed,
+newest first: ID, kind and an 80-character preview. Removed messages are every message before
+the cutoff except system messages and the retained user task. A message is listed only when it
+is four times the size of its line and the list header, and the list holds at most 40 entries.
+So each compaction makes the context smaller, also a later one that removes only short messages.
+There is no list when no removed message is long enough. The list depends only on the checkpoint and the recorded history,
+so it stays the same, and keeps the prompt cache, until the next compaction.
+`ToolInvocation.compacted_messages` gives tools the removed messages. Chat's
+`read_earlier_messages` tool (`tools/tool_implementations/recall/recall_tool.py`) reads and
+searches them. It is a DEFERRED code mode function in every chat, so the tools do not change when
+a chat compacts. The list tells the model that it can call it.
+
 Applications can attach `CompactionMetadata` to a message to provide replacement `compaction_text` for batch summaries.
 The summary request that extends the step's cacheable prefix sees the content as the model does.
 Generation and recorded history keep the original content. Chat uses this for attachment names and IDs instead of full file text.

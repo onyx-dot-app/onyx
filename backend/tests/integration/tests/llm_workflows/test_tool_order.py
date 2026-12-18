@@ -231,6 +231,7 @@ def test_the_model_reads_the_tools_in_rank_order(
                 *family.memory,
                 *family.deferred_memory,
                 *family.past_chats,
+                "read_earlier_messages",
                 *family.skills,
                 *family.skill_authoring,
                 *family.agents,
@@ -266,6 +267,7 @@ def test_the_model_reads_the_tools_in_rank_order(
         for function in [
             *family.deferred_memory,
             *family.past_chats,
+            "read_earlier_messages",
             *family.deferred_connectors,
             *family.scheduled_tasks,
         ]:

@@ -138,6 +138,9 @@ from onyx.tools.tool_implementations.connectors.connector_tools import (
 from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
 from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
+from onyx.tools.tool_implementations.recall.recall_tool import (
+    ReadEarlierMessagesTool,
+)
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserBackend,
     BrowserSwitchTool,
@@ -1323,6 +1326,9 @@ def construct_chat_tools(
                 )
                 for tool in PAST_CHAT_TOOLS[llm.config.tool_family]
             ]
+        # The same in every chat, so the tools do not change when the chat
+        # compacts.
+        tools.append(ReadEarlierMessagesTool())
         # The prompt lists the chat's files inside its budget; above it, this
         # tool does.
         if not session_files_fit_in_prompt(setup.session_files):

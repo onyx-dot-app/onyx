@@ -298,6 +298,7 @@ class ToolInvocation:
         update: ToolUpdate,
         messages: Sequence[Message] = (),
         recorded_results: Sequence[ToolResultMessage] = (),
+        compacted_messages: Sequence[Message] = (),
         agents: AgentControl | None = None,
         trace_metadata: Mapping[str, JsonValue] | None = None,
         nested_calls: NestedCallGate | None = None,
@@ -334,6 +335,7 @@ class ToolInvocation:
         # step's completed results in call order. For state derived from the
         # whole conversation. Read only.
         self.recorded_results = recorded_results
+        self.compacted_messages = compacted_messages
         # Attributes of the call's tracing span.
         self.trace_metadata = trace_metadata
         # Decides the calls that the tool makes for the model, such as a
