@@ -53,7 +53,13 @@ export default function AgentProgress({ progress }: AgentProgressProps) {
           <Text font="main-ui-body" color="text-02">
             ·
           </Text>
-          <Section alignItems="stretch" height="fit" grow={1} basis={0}>
+          <Section
+            alignItems="stretch"
+            height="fit"
+            grow={1}
+            basis={0}
+            minWidth={4}
+          >
             <Text
               as="p"
               font="main-ui-body"
