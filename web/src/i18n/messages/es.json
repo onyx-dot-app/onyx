@@ -69,6 +69,13 @@
     "kept": "Chats editados conservados: {count}.",
     "seedFailed": "No se pudieron actualizar los chats de prueba.",
     "stored": "Los chats de prueba se guardan en la base de datos local hasta que los borres.",
+    "resetAll": "Restablecer todos los ejemplos",
+    "resetScope": "Restablecer ejemplos de {name}",
+    "clearHelp": "Eliminar estos ejemplos y conservar los registros editados.",
+    "resetHelp": "Volver a crear estos ejemplos con el ajuste «{preset}» y conservar los registros editados.",
+    "includeRenamed": "Incluir chats de ejemplo renombrados",
+    "renameHelp": "Solo se incluyen chats privados sin otros cambios.",
+    "confirm": "Confirmar",
     "reset": "Borrar ejemplos"
   },
   "mcpOAuth": {

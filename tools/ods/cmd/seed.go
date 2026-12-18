@@ -36,7 +36,7 @@ func NewSeedCommand() *cobra.Command {
 func newSeedScopeCommand(scope, short string, aliases ...string) *cobra.Command {
 	presets := []string{"populated", "large", "degraded", "restricted", "empty"}
 	var user, preset string
-	var clear, status bool
+	var clear, reset, status, includeModified bool
 	cmd := &cobra.Command{
 		Use:     scope + " --user EMAIL",
 		Short:   short,
@@ -50,6 +50,9 @@ func newSeedScopeCommand(scope, short string, aliases ...string) *cobra.Command 
 			if !slices.Contains(presets, preset) {
 				return fmt.Errorf("--preset must be one of %s", strings.Join(presets, ", "))
 			}
+			if includeModified && ((!reset && !clear) || (scope != "chats" && scope != "all")) {
+				return fmt.Errorf("--include-modified requires --clear or --reset on chats or all")
+			}
 			target, err := resolveRuntimeTarget()
 			if err != nil {
 				return err
@@ -60,6 +63,8 @@ func newSeedScopeCommand(scope, short string, aliases ...string) *cobra.Command 
 			action := "seed"
 			if clear {
 				action = "clear"
+			} else if reset {
+				action = "reset"
 			} else if status {
 				action = "status"
 			}
@@ -72,14 +77,16 @@ func newSeedScopeCommand(scope, short string, aliases ...string) *cobra.Command 
 				return err
 			}
 			defer release()
-			return runWorkspaceSeed(cmd, target, env, user, scope, preset, action)
+			return runWorkspaceSeed(cmd, target, env, user, scope, preset, action, includeModified)
 		},
 	}
 	cmd.Flags().StringVar(&user, "user", "", "Email of an existing local user")
 	cmd.Flags().StringVar(&preset, "preset", "populated", "Example preset ("+strings.Join(presets, ", ")+")")
 	cmd.Flags().BoolVar(&status, "status", false, "Report examples as JSON without making changes")
 	cmd.Flags().BoolVar(&clear, "clear", false, "Clear examples in this scope")
-	cmd.MarkFlagsMutuallyExclusive("status", "clear")
+	cmd.Flags().BoolVar(&reset, "reset", false, "Rebuild examples in this scope with the selected preset")
+	cmd.Flags().BoolVar(&includeModified, "include-modified", false, "Also discard title changes on otherwise unchanged private gallery chats")
+	cmd.MarkFlagsMutuallyExclusive("status", "clear", "reset")
 	return cmd
 }
 
@@ -166,15 +173,12 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 	return release, nil
 }
 
-func runWorkspaceSeed(cmd *cobra.Command, target devstack.Target, env []string, user, scope, preset, action string) error {
-	args := []string{"run", "--frozen", "python", "-m"}
-	if scope == "chats" && preset == "populated" {
-		// Preserve the existing chat gallery's JSON response for scripts.
-		args = append(args, "scripts.chat_history_seeding", "--user="+user)
-	} else {
-		args = append(args, "onyx.db.seeding.workspace", "--user="+user, "--scope="+scope, "--preset="+preset)
+func runWorkspaceSeed(cmd *cobra.Command, target devstack.Target, env []string, user, scope, preset, action string, includeModified bool) error {
+	args := []string{"run", "--frozen", "python", "-m", "onyx.db.seeding.workspace", "--user=" + user, "--scope=" + scope, "--preset=" + preset, "--action=" + action}
+	if includeModified {
+		args = append(args, "--include-modified")
 	}
-	seed := exec.CommandContext(cmd.Context(), "uv", append(args, "--action="+action)...)
+	seed := exec.CommandContext(cmd.Context(), "uv", args...)
 	seed.Dir = filepath.Join(target.Root, "backend")
 	seed.Env = env
 	seed.Stdout = cmd.OutOrStdout()

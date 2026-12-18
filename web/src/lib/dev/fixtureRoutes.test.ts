@@ -113,13 +113,24 @@ it.each(skills.filter((item) => item.plugin))(
         size: entry.uncompressedSize,
       }))
     ).toEqual(files);
+    for (const child of plugin.plugin?.skills ?? []) {
+      expect(entries.map((entry) => entry.filename)).toContain(
+        `skills/${child.name}/SKILL.md`
+      );
+    }
     const manifest = entries.find(
       (entry) => entry.filename === ".claude-plugin/plugin.json"
     );
     if (!manifest || manifest.directory) throw new Error("Missing manifest");
     const text = await manifest.getData(new TextWriter());
     await archive.close();
-    const { name, version } = JSON.parse(text);
+    const { name, version, mcpServers } = JSON.parse(text);
+    for (const need of plugin.plugin?.needs ?? []) {
+      expect(mcpServers[need.name]).toEqual({
+        type: need.transport === "streamable_http" ? "http" : need.transport,
+        url: need.url ?? undefined,
+      });
+    }
     expect(version).toBe(plugin.plugin?.manifest?.version);
     expect(name).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     expect(name).toBe(plugin.name.toLowerCase().replaceAll(" ", "-"));
@@ -205,4 +216,34 @@ it("shows connected actions with effective policies and reverse plugin usage", a
       ).json()
     ).actions
   ).toEqual(actions);
+});
+
+it("exports plugin hooks in the bundle importer format", async () => {
+  const plugin = skills.find(({ name }) => name === "Engineering toolkit")!;
+  const { text } = await fixtureResponse(
+    SWR_KEYS.pluginVersionFile(
+      plugin.id,
+      plugin.current_version_id!,
+      "hooks/hooks.json"
+    ),
+    "GET"
+  ).json();
+  expect(JSON.parse(text)).toEqual({
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [
+            {
+              type: "command",
+              command: "printf 'Checking build inputs'",
+              timeout: 5,
+              onFailure: "block",
+            },
+          ],
+        },
+      ],
+      Notification: [{ hooks: [{ type: "prompt" }] }],
+    },
+  });
 });

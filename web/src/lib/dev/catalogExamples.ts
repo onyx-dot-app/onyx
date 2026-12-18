@@ -1,3 +1,5 @@
+import type { WorkspaceSeedState } from "@onyx-ai/shared/api";
+import { recordedTask } from "./runs";
 import type { FullAgent } from "@/lib/agents/types";
 import type {
   ScheduledTaskDetail,
@@ -537,11 +539,13 @@ function schedule(now: number, cadence: Cadence) {
 }
 
 export function automations(
-  now: number
+  now: number,
+  workspace?: WorkspaceSeedState,
+  scheduleTime = now
 ): (ScheduledTaskDetail & { unviewed_run_count: number })[] {
   const time = (hours: number) => new Date(now + hours * 3600000).toISOString();
   return tasks.map(([name, prompt, status, run, cadence, problems = []], i) => {
-    const { next, ...settings } = schedule(now, cadence);
+    const { next, ...settings } = schedule(scheduleTime, cadence);
     const active = status === "ACTIVE";
     const finished =
       run === "SUCCEEDED" ||
@@ -550,7 +554,7 @@ export function automations(
       run === "CANCELLED";
     const unread =
       (active && run === "SUCCEEDED") || run === "AWAITING_APPROVAL";
-    return {
+    const task: ScheduledTaskDetail & { unviewed_run_count: number } = {
       id: `dev-task-${i}`,
       name,
       prompt,
@@ -600,6 +604,7 @@ export function automations(
       created_at: time(-120),
       updated_at: time(-12),
     };
+    return workspace ? recordedTask(task, workspace, next) : task;
   });
 }
 const bundledSkills = [
@@ -868,7 +873,7 @@ export const skills: SkillEditableDetail[] = library.map(
                 unused_parts: entry?.unused ?? [],
               },
               skills: Object.entries(children).map(([path, description]) => ({
-                path,
+                path: `skills/${path}`,
                 name: path,
                 description,
               })),

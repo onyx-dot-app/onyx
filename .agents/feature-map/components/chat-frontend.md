@@ -1661,7 +1661,10 @@ sends the current eligible selection. A preference does not restrict which avail
 **Development workspace.** On a local single-tenant development server,
 the panel reads and posts to `/api/chat/dev/workspace`. The panel and
 `ods seed` use `backend/onyx/db/seeding/workspace.py` to manage examples
-for one account. The gallery stores chats. The scenario and catalog modules
+for one account. Seed repairs missing examples. Reset rebuilds the selected
+scope and clear removes tracked examples. Both preserve edits by default.
+The optional title reset only applies to otherwise unchanged private
+gallery chats. The gallery stores chats. The scenario and catalog modules
 store projects, private agents, skills, plugins and disabled integrations.
 `backend/onyx/server/query_and_chat/dev_examples.py` rebuilds simulated tool
 steps when the owner opens a gallery chat. The chat-only endpoint at

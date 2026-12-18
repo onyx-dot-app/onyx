@@ -91,19 +91,21 @@ def test_no_worker_queue_or_credentials_and_scoped_cleanup(local: Session) -> No
         DemoCommand(id="plugin", action="remove"),
         DemoCommand(id="plugin", action="install"),
     ]:
-        updated = workspace.change_workspace(db, user, command)
+        updated = workspace.change_workspace(
+            db, user, command.model_copy(update={"revision": seeded.revision})
+        )
         assert _worker_rows(db) == before
         assert not updated.runs
     assert "Read 2 documents" in next(
         r.detail for r in updated.records if r.id == "connector-1"
     )
     result = workspace.change_workspace(
-        db, user, DemoCommand(id="dev-task-1", action="run")
+        db, user, DemoCommand(id="dev-task-1", action="run", revision=seeded.revision)
     )
     assert len(result.runs) == 1
     report = result.runs[0]
     assert report.task_id == "dev-task-1"
-    assert report.chat_session_id in result.mock_chats
+    assert not result.mock_chats
     assert "Northwind" in report.summary
     assert _worker_rows(db) == before
     with pytest.raises(ValueError):
@@ -176,7 +178,11 @@ def test_workspace_api_only_accepts_bounded_commands(local: Session) -> None:
                 json={"scope": scope, "preset": "populated", "action": "seed"},
             )
             assert response.status_code == 200, response.text
-            command = {"id": key, "action": action}
+            command = {
+                "id": key,
+                "action": action,
+                "revision": response.json()["revision"],
+            }
             for extra in [
                 {"url": "https://example.invalid"},
                 {"prompt": "test"},
@@ -223,6 +229,7 @@ def test_mock_chat_keeps_followups_on_clear(local: Session) -> None:
         local, user, WorkspaceSeedRequest(scope="chats", action="clear", preset="empty")
     )
     assert not result.mock_chats
+    assert result.retained["chats"] == [str(first)]
     assert not local.get_one(ChatSession, first).deleted
     assert local.get_one(ChatSession, second).deleted
     assert _worker_rows(local) == before
@@ -319,3 +326,119 @@ def test_automations_own_their_saved_reports(local: Session) -> None:
         local.get_one(ChatSession, id_).deleted for id_ in seeded.run_chats.values()
     )
     assert _worker_rows(local) == before
+
+
+def test_seed_repairs_one_report_and_reset_rebuilds_scope(local: Session) -> None:
+    user = create_test_user(local, "repair-reports")
+    before = _worker_rows(local)
+    seed = WorkspaceSeedRequest(scope="automations", action="seed", preset="populated")
+    initial = workspace.change_workspace(local, user, seed)
+    task, missing = next(iter(initial.run_chats.items()))
+    local.get_one(ChatSession, missing).deleted = True
+    local.flush()
+    repaired = workspace.change_workspace(local, user, seed)
+    assert repaired.run_chats[task] != missing
+    assert repaired.run_chats == {**initial.run_chats, task: repaired.run_chats[task]}
+    assert workspace.change_workspace(local, user, seed) == repaired
+
+    paused = workspace.change_workspace(
+        local, user, DemoCommand(id=task, action="pause", revision=repaired.revision)
+    )
+    assert workspace.change_workspace(local, user, seed) == paused
+    reset = workspace.change_workspace(
+        local, user, seed.model_copy(update={"action": "reset"})
+    )
+    with pytest.raises(ValueError, match="changed"):
+        workspace.change_workspace(
+            local, user, DemoCommand(id=task, action="run", revision=repaired.revision)
+        )
+    assert reset.records == initial.records
+    assert reset.run_chats.keys() == initial.run_chats.keys()
+    assert all(
+        local.get_one(ChatSession, key).deleted for key in repaired.run_chats.values()
+    )
+    assert _worker_rows(local) == before
+
+
+def test_opt_in_only_discards_gallery_title_edits(local: Session) -> None:
+    from onyx.db.enums import ChatSessionSharedStatus
+
+    user = create_test_user(local, "reset-gallery")
+    seed = WorkspaceSeedRequest(scope="chats", action="seed", preset="populated")
+    original = workspace.change_workspace(local, user, seed)
+    renamed, shared, configured = [
+        local.get_one(ChatSession, id_) for id_ in original.gallery.ids[:3]
+    ]
+    title = renamed.description
+    renamed.description = shared.description = configured.description = "My title"
+    shared.shared_status = ChatSessionSharedStatus.PUBLIC
+    configured.use_chrome = True
+    local.flush()
+    clear = seed.model_copy(update={"action": "clear"})
+    assert workspace.change_workspace(local, user, clear).gallery.kept == 3
+    reset = WorkspaceSeedRequest(
+        scope="chats", preset="populated", action="reset", include_modified=True
+    )
+    restored = workspace.change_workspace(local, user, reset)
+    assert restored.gallery.kept == 2
+    assert local.get_one(ChatSession, renamed.id).description == title
+    renamed.description = "New title"
+    local.flush()
+    clear = reset.model_copy(update={"action": "clear"})
+    cleared = workspace.change_workspace(local, user, clear)
+    assert set(cleared.gallery.ids) == {shared.id, configured.id}
+    assert workspace.change_workspace(local, user, clear) == cleared
+    assert (
+        workspace.change_workspace(local, user, seed).gallery.ids
+        == original.gallery.ids
+    )
+
+
+def test_clear_distinguishes_retained_records_from_deleted(local: Session) -> None:
+    from onyx.db.models import Integration, UserProject
+
+    user = create_test_user(local, "retained")
+    seed = WorkspaceSeedRequest(scope="all", action="seed", preset="populated")
+    initial = workspace.change_workspace(local, user, seed)
+    integration = local.get_one(Integration, int(initial.ids["integrations"][0]))
+    integration.name = "Keep this example"
+    project = local.get_one(UserProject, int(initial.ids["projects"][0]))
+    project.name = "Keep this project"
+    local.flush()
+    cleared = workspace.change_workspace(
+        local, user, seed.model_copy(update={"action": "clear"})
+    )
+    assert cleared.retained["integrations"] == [str(integration.id)]
+    assert cleared.retained["projects"] == [str(project.id)]
+    assert initial.ids["project_chats"][0] in cleared.retained["chats"]
+    assert not any(cleared.ids.values())
+
+
+def test_clear_and_replace_require_the_original_grant(local: Session) -> None:
+    from onyx.error_handling.exceptions import OnyxError
+
+    user = create_test_user(local, "scoped-clear")
+    seed = WorkspaceSeedRequest(scope="all", action="seed", preset="populated")
+    initial = workspace.change_workspace(local, user, seed)
+    for update in ({"action": "clear"}, {"action": "reset"}, {"preset": "restricted"}):
+        with pytest.raises(OnyxError):
+            workspace.change_workspace(
+                local, user, seed.model_copy(update=update), allowed=set()
+            )
+        assert workspace.workspace_status(local, user) == initial
+
+
+def test_service_account_cannot_access_demo_workspace(local: Session) -> None:
+    from onyx.db.enums import AccountType
+    from onyx.error_handling.exceptions import OnyxError
+
+    user = create_test_user(
+        local,
+        "service",
+        account_type=AccountType.SERVICE_ACCOUNT,
+        assign_default_group=False,
+    )
+    with pytest.raises(OnyxError):
+        workspace.workspace_status(local, user)
+    with pytest.raises(OnyxError):
+        workspace.change_workspace(local, user, DemoCommand(id="chat", action="create"))

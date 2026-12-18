@@ -87,6 +87,7 @@ from onyx.db.models import (
 )
 from onyx.db.models import SearchDoc as DBSearchDoc
 from onyx.db.persona import get_best_persona_id_for_user
+from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.file_types import PDF_MIME_TYPE
@@ -749,10 +750,11 @@ def duplicate_chat_session_for_user_from_slack(
         )
     except ValueError:
         chat_session = None
-    if chat_session is None or chat_session.user_id not in (
-        None,
-        user.id,
-        UUID(ANONYMOUS_USER_UUID),
+    # The copy can use a live model, so it cannot inherit a local-only transcript.
+    if (
+        chat_session is None
+        or is_mock_chat_id(chat_session.id)
+        or chat_session.user_id not in (None, user.id, UUID(ANONYMOUS_USER_UUID))
     ):
         raise OnyxError(
             OnyxErrorCode.SESSION_NOT_FOUND, "Invalid Chat Session ID provided"

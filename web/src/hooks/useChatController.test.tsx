@@ -2017,7 +2017,9 @@ test.each([null, "session", mockSessionId])(
         restoreInputBar,
       })
     );
+    const onAccepted = jest.fn();
     const draft = {
+      onAccepted,
       message: "Local message",
       mentions: [],
       currentMessageFiles: [],
@@ -2032,6 +2034,7 @@ test.each([null, "session", mockSessionId])(
 
     expect(createChatSession).not.toHaveBeenCalled();
     expect(llmManager.persistOverrides).not.toHaveBeenCalled();
+    expect(onAccepted).toHaveBeenCalledTimes(storeId === mockSessionId ? 1 : 0);
     if (storeId === mockSessionId) {
       expect(sendMessage).toHaveBeenCalledTimes(1);
       expect(jest.mocked(sendMessage).mock.calls[0]?.[0]).toMatchObject({

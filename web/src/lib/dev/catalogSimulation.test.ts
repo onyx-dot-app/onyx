@@ -21,6 +21,7 @@ function workspace(
     profiles: {},
     ids: {},
     runs: [],
+    revision: null,
     run_chats: {},
     mock_chats: [],
     gallery: { ids: [], total: 0, kept: 0 },

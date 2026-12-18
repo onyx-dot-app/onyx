@@ -126,6 +126,7 @@ class DemoRecord(BaseModel):
 
 
 class WorkspaceSeedState(BaseModel):
+    revision: UUID | None = None
     profiles: dict[str, SeedPreset]
     ids: dict[str, list[str]]
     run_chats: dict[str, UUID]
@@ -133,16 +134,19 @@ class WorkspaceSeedState(BaseModel):
     mock_chats: list[UUID]
     runs: list[MockRun]
     gallery: SeedState
+    retained: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class WorkspaceSeedRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scope: SeedScope | Literal["all"]
     preset: SeedPreset
-    action: Literal["seed", "clear"]
+    action: Literal["seed", "clear", "reset"]
+    include_modified: bool = Field(default=False, strict=True)
 
 
 class DemoCommand(BaseModel):
+    revision: UUID | None = None
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=100)
     action: Literal["create", "run", "pause", "resume", "sync", "install", "remove"]

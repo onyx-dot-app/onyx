@@ -1,13 +1,13 @@
 import { agents, integrations, automations, skills } from "./catalogExamples";
 import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
-import type { WorkspaceSeedState, DemoCommand } from "@onyx-ai/shared/api";
+import type { WorkspaceCommand } from "./workspace";
+import type { WorkspaceSeedState } from "@onyx-ai/shared/api";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { chatExamples } from "./chatExamples";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Agent } from "@/lib/agents/types";
 import type { Project } from "@/lib/projects/types";
 import { recordedCatalog } from "./catalogSimulation";
-import { recordedTask } from "./runs";
 import type {
   ScheduledTaskDetail,
   ScheduledTaskListItem,
@@ -39,7 +39,7 @@ type SeedRows = Partial<SeedData> & {
     typeof useMarketplaceExamples
   >["marketplaceDemo"];
   workspace?: WorkspaceSeedState;
-  executeDemo?: (change: DemoCommand) => Promise<void>;
+  executeDemo?: (change: WorkspaceCommand) => Promise<void>;
 };
 export const SeedContext = createContext<SeedRows>({});
 export function useSeedRows<T>(
@@ -55,8 +55,17 @@ export function useSeeds() {
   return useContext(SeedContext);
 }
 
-function useAutomationExamples(enabled: boolean, now: number) {
-  const [rows, setRows] = useState(() => automations(now));
+function useAutomationExamples(
+  enabled: boolean,
+  now: number,
+  workspace?: WorkspaceSeedState
+) {
+  // Advance the schedule clock without changing the historical run timestamps.
+  const [scheduleTime, setScheduleTime] = useState(now);
+  const rows = useMemo(
+    () => automations(now, workspace, scheduleTime),
+    [now, workspace, scheduleTime]
+  );
   useEffect(() => {
     if (!enabled) return;
     const next = Math.min(
@@ -66,22 +75,7 @@ function useAutomationExamples(enabled: boolean, now: number) {
     );
     if (!Number.isFinite(next)) return;
     const timer = window.setTimeout(
-      () => {
-        const current = Date.now();
-        const upcoming = new Map(
-          automations(current).map(({ id, next_run_at, next_runs }) => [
-            id,
-            { next_run_at, next_runs },
-          ])
-        );
-        setRows(
-          rows.map((row) =>
-            row.next_run_at && Date.parse(row.next_run_at) <= current
-              ? { ...row, ...upcoming.get(row.id) }
-              : row
-          )
-        );
-      },
+      () => setScheduleTime(Date.now()),
       Math.max(0, next - Date.now())
     );
     return () => window.clearTimeout(timer);
@@ -104,7 +98,11 @@ export function useExamples(
         : local,
     [workspace, local]
   );
-  const tasks = useAutomationExamples(enabled.includes("automations"), now);
+  const tasks = useAutomationExamples(
+    enabled.includes("automations"),
+    now,
+    workspace
+  );
   const catalog = useMemo(() => {
     const { projects } = chatExamples(now, id ?? "");
     return {
@@ -126,9 +124,7 @@ export function useExamples(
     () => ({
       ...catalog,
       ...recordedCatalog({ ...catalog, plugins }, workspace),
-      automations: workspace
-        ? tasks.map((task) => recordedTask(task, workspace))
-        : tasks,
+      automations: tasks,
     }),
     [catalog, plugins, tasks, workspace]
   );

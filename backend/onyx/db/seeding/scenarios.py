@@ -108,6 +108,7 @@ class _Tracked(BaseModel):
     id: int
     digest: str
     chats: list[UUID] = []
+    chat_digests: dict[UUID, str] = {}
 
 
 class _State(BaseModel):
@@ -139,6 +140,20 @@ def _save(db: Session, user: User, state: _State) -> None:
     db.flush()
 
 
+def _agent_ids(db: Session, user: User, state: _State) -> list[int]:
+    return list(
+        db.scalars(
+            select(Persona.id)
+            .where(
+                Persona.user_id == user.id,
+                Persona.deleted.is_(False),
+                Persona.id.in_([item.id for item in state.agents]),
+            )
+            .order_by(Persona.id)
+        )
+    )
+
+
 def scenario_ids(db: Session, user: User) -> dict[str, list[str]]:
     state = _state(db, user)
     return {
@@ -153,18 +168,7 @@ def scenario_ids(db: Session, user: User) -> dict[str, list[str]]:
                 .order_by(UserProject.id)
             )
         ],
-        "agents": [
-            str(key)
-            for key in db.scalars(
-                select(Persona.id)
-                .where(
-                    Persona.user_id == user.id,
-                    Persona.deleted.is_(False),
-                    Persona.id.in_([item.id for item in state.agents]),
-                )
-                .order_by(Persona.id)
-            )
-        ],
+        "agents": [str(key) for key in _agent_ids(db, user, state)],
     }
 
 
@@ -203,16 +207,18 @@ def _digest(db: Session, row: UserProject | Persona) -> str:
                 (User__PinnedPersona, User__PinnedPersona.persona_id == row.id),
             ],
         )
-    sessions = select(ChatSession.id).where(ChatSession.project_id == row.id)
-    messages = select(ChatMessage.id).where(ChatMessage.chat_session_id.in_(sessions))
+    return snapshot_rows(db, [(UserProject, UserProject.id == row.id)])
+
+
+def chat_snapshot(db: Session, chat_id: UUID) -> str:
+    messages = select(ChatMessage.id).where(ChatMessage.chat_session_id == chat_id)
     return snapshot_rows(
         db,
         [
-            (UserProject, UserProject.id == row.id),
-            (ChatSession, ChatSession.project_id == row.id),
-            (ChatMessage, ChatMessage.chat_session_id.in_(sessions)),
-            (ChatInput, ChatInput.recipient_session_id.in_(sessions)),
+            (ChatSession, ChatSession.id == chat_id),
+            (ChatMessage, ChatMessage.chat_session_id == chat_id),
             (ChatMessageFeedback, ChatMessageFeedback.chat_message_id.in_(messages)),
+            (ChatInput, ChatInput.recipient_session_id == chat_id),
         ],
     )
 
@@ -223,11 +229,17 @@ def apply_scenarios(
     state = _state(db, user)
     count = 24 if preset == "large" else len(_SCENARIOS)
     now = datetime.now(timezone.utc)
-    if "agents" in collections and not state.agents:
+    if "agents" in collections:
+        live = set(_agent_ids(db, user, state))
+        previous_agents = state.agents
+        state.agents = []
         search = db.scalar(select(Tool).where(Tool.in_code_tool_id == SEARCH_TOOL_ID))
         integration = first_demo_integration_id(db, user)
         for i in range(count):
             example = _SCENARIOS[i % len(_SCENARIOS)]
+            if i < len(previous_agents) and previous_agents[i].id in live:
+                state.agents.append(previous_agents[i])
+                continue
             agent = Persona(
                 user_id=user.id,
                 name=example.agent
@@ -253,17 +265,47 @@ def apply_scenarios(
                 )
                 db.flush()
             state.agents.append(_Tracked(id=agent.id, digest=_digest(db, agent)))
-    if "projects" in collections and not state.projects:
+    if "projects" in collections:
+        projects = {
+            row.id: row
+            for row in db.scalars(
+                select(UserProject)
+                .where(
+                    UserProject.user_id == user.id,
+                    UserProject.id.in_([item.id for item in state.projects]),
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        }
+        previous_projects = state.projects
+        state.projects = []
         for i in range(count):
             example = _SCENARIOS[i % len(_SCENARIOS)]
-            name = (
-                example.project if i < len(_SCENARIOS) else f"{example.project} {i + 1}"
-            )
-            project = create_user_project__no_commit(name, user.id, db)
-            project.instructions = example.instructions
-            db.flush()
-            chats = []
+            item = previous_projects[i] if i < len(previous_projects) else None
+            project = projects.get(item.id) if item else None
+            if item is None or project is None:
+                name = (
+                    example.project
+                    if i < len(_SCENARIOS)
+                    else f"{example.project} {i + 1}"
+                )
+                project = create_user_project__no_commit(name, user.id, db)
+                project.instructions = example.instructions
+                db.flush()
+                item = _Tracked(id=project.id, digest=_digest(db, project))
+            state.projects.append(item)
+            live_chats = {
+                chat.id
+                for chat in project.chat_sessions
+                if not chat.deleted and chat.user_id == user.id
+            }
+            previous_chats = item.chats
+            item.chats = []
             for j, turn in enumerate(example.chats):
+                if j < len(previous_chats) and previous_chats[j] in live_chats:
+                    item.chats.append(previous_chats[j])
+                    continue
                 chat = create_chat_session__no_commit(
                     db, turn.name, user.id, DEFAULT_PERSONA_ID, project_id=project.id
                 )
@@ -274,36 +316,57 @@ def apply_scenarios(
                 chat_history_seeding._write_chat(
                     db, chat, turn, now - timedelta(hours=2 * i + j + 1)
                 )
-                chats.append(chat.id)
-            db.flush()
-            state.projects.append(
-                _Tracked(id=project.id, chats=chats, digest=_digest(db, project))
-            )
+                db.flush()
+                item.chats.append(chat.id)
+                item.chat_digests[chat.id] = chat_snapshot(db, chat.id)
     _save(db, user, state)
 
 
-def clear_scenarios(db: Session, user: User, collections: set[str]) -> None:
+def _project_unchanged(db: Session, project: UserProject, item: _Tracked) -> bool:
+    if any(chat.user_id != project.user_id for chat in project.chat_sessions):
+        return False
+    if _digest(db, project) == item.digest:
+        return all(
+            chat.id in item.chat_digests
+            and (
+                chat.deleted or chat_snapshot(db, chat.id) == item.chat_digests[chat.id]
+            )
+            for chat in project.chat_sessions
+        )
+    if item.chat_digests:
+        return False
+    # Workspaces seeded before per-chat repair used one digest for the whole project.
+    sessions = select(ChatSession.id).where(ChatSession.project_id == project.id)
+    messages = select(ChatMessage.id).where(ChatMessage.chat_session_id.in_(sessions))
+    return item.digest == snapshot_rows(
+        db,
+        [
+            (UserProject, UserProject.id == project.id),
+            (ChatSession, ChatSession.project_id == project.id),
+            (ChatMessage, ChatMessage.chat_session_id.in_(sessions)),
+            (ChatInput, ChatInput.recipient_session_id.in_(sessions)),
+            (ChatMessageFeedback, ChatMessageFeedback.chat_message_id.in_(messages)),
+        ],
+    )
+
+
+def clear_scenarios(
+    db: Session, user: User, collections: set[str]
+) -> dict[str, list[str]]:
     state = _state(db, user)
     if "projects" in collections:
         for item in state.projects:
             project = db.get(
                 UserProject, item.id, with_for_update=True, populate_existing=True
             )
-            if (
-                project is None
-                or project.user_id != user.id
-                or _digest(db, project) != item.digest
-            ):
+            if project is None or project.user_id != user.id or project.user_files:
                 continue
-            if project.user_files or any(
-                chat.user_id != user.id for chat in project.chat_sessions
-            ):
+            if not _project_unchanged(db, project, item):
                 continue
             for chat in project.chat_sessions:
                 chat.deleted = True
             db.delete(project)
             db.flush()
-        state.projects.clear()
     clear_agents = "agents" in collections
     if clear_agents or "integrations" in collections:
         for item in state.agents:
@@ -344,6 +407,14 @@ def clear_scenarios(db: Session, user: User, collections: set[str]) -> None:
                 db.flush()
                 # A later agent clear must recognize this intentional change.
                 item.digest = _digest(db, agent)
-        if clear_agents:
-            state.agents.clear()
+    db.flush()
+    retained = {}
+    if "projects" in collections:
+        retained["projects"] = scenario_ids(db, user)["projects"]
+        retained["chats"] = [str(key) for key in scenario_chat_ids(db, user)]
+        state.projects.clear()
+    if clear_agents:
+        retained["agents"] = [str(key) for key in _agent_ids(db, user, state)]
+        state.agents.clear()
     _save(db, user, state)
+    return {scope: keys for scope, keys in retained.items() if keys}

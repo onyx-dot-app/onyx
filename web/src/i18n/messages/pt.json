@@ -69,6 +69,13 @@
     "kept": "Conversas editadas mantidas: {count}.",
     "seedFailed": "Não foi possível atualizar as conversas de demonstração.",
     "stored": "As conversas de demonstração ficam no banco de dados local até você excluí-las.",
+    "resetAll": "Redefinir todos os exemplos",
+    "resetScope": "Redefinir exemplos de {name}",
+    "clearHelp": "Remover estes exemplos e manter os registros editados.",
+    "resetHelp": "Recriar estes exemplos com a predefinição {preset} e manter os registros editados.",
+    "includeRenamed": "Incluir conversas de exemplo renomeadas",
+    "renameHelp": "Apenas conversas privadas sem outras alterações.",
+    "confirm": "Confirmar",
     "reset": "Excluir exemplos"
   },
   "mcpOAuth": {

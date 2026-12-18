@@ -93,3 +93,76 @@ def test_status_drops_deleted_or_moved_examples(
     assert str(agent.id) not in scenarios.scenario_ids(db, owner)["agents"]
     scenarios.clear_scenarios(db, owner, {"projects", "agents"})
     assert not chat.deleted
+
+
+def test_reseed_repairs_missing_slots_without_adopting_edits(
+    db_session: Session, owner: User
+) -> None:
+    db = db_session
+    scopes = {"projects", "agents"}
+    scenarios.apply_scenarios(db, owner, scopes, "populated")
+    ids = scenarios.scenario_ids(db, owner)
+    chats = scenarios.scenario_chat_ids(db, owner)
+    db.delete(db.get_one(UserProject, int(ids["projects"][3])))
+    db.get_one(Persona, int(ids["agents"][1])).deleted = True
+    db.get_one(ChatSession, chats[0]).deleted = True
+    edited = db.get_one(ChatSession, chats[1])
+    edited.description = "My own title"
+    moved = db.get_one(ChatSession, chats[2])
+    moved.project_id = None
+    db.get_one(ChatSession, chats[4]).deleted = True
+    db.flush()
+    scenarios.apply_scenarios(db, owner, scopes, "populated")
+    repaired = scenarios.scenario_ids(db, owner)
+    repaired_chats = scenarios.scenario_chat_ids(db, owner)
+    assert scenarios.scenario_counts(db, owner) == {"projects": 4, "agents": 4}
+    assert len(repaired_chats) == 6
+    assert repaired_chats[1::2] == chats[1::2]
+    assert moved.id not in repaired_chats
+    assert edited.description == "My own title"
+    assert {db.get_one(Persona, int(key)).name for key in repaired["agents"]} == {
+        sample.agent for sample in scenarios._SCENARIOS
+    }
+    scenarios.apply_scenarios(db, owner, scopes, "populated")
+    assert scenarios.scenario_ids(db, owner) == repaired
+    assert scenarios.scenario_chat_ids(db, owner) == repaired_chats
+    scenarios.clear_scenarios(db, owner, scopes)
+    db.expire_all()
+    assert not moved.deleted and moved.project_id is None
+    assert not edited.deleted and edited.description == "My own title"
+    assert db.get_one(ChatSession, repaired_chats[4]).deleted
+    assert db.get(UserProject, int(ids["projects"][2])) is None
+
+
+def test_clear_preserves_edits_in_original_project_snapshots(
+    db_session: Session, owner: User
+) -> None:
+    from onyx.db.models import ChatInput, ChatMessage, ChatMessageFeedback
+
+    db = db_session
+    scenarios.apply_scenarios(db, owner, {"projects"}, "populated")
+    state = scenarios._state(db, owner)
+    for item in state.projects:
+        chats = select(ChatSession.id).where(ChatSession.project_id == item.id)
+        messages = select(ChatMessage.id).where(ChatMessage.chat_session_id.in_(chats))
+        item.digest = scenarios.snapshot_rows(
+            db,
+            [
+                (UserProject, UserProject.id == item.id),
+                (ChatSession, ChatSession.project_id == item.id),
+                (ChatMessage, ChatMessage.chat_session_id.in_(chats)),
+                (ChatInput, ChatInput.recipient_session_id.in_(chats)),
+                (
+                    ChatMessageFeedback,
+                    ChatMessageFeedback.chat_message_id.in_(messages),
+                ),
+            ],
+        )
+        item.chat_digests.clear()
+    scenarios._save(db, owner, state)
+    edited = state.projects[0]
+    db.get_one(ChatSession, edited.chats[0]).description = "Personal title"
+    db.flush()
+    scenarios.apply_scenarios(db, owner, {"projects"}, "populated")
+    kept = scenarios.clear_scenarios(db, owner, {"projects"})
+    assert kept["projects"] == [str(edited.id)]

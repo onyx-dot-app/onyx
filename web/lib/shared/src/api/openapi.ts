@@ -28373,6 +28373,11 @@ export interface components {
         };
         /** DemoCommand */
         DemoCommand: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
             /** Id */
             id: string;
             /**
@@ -28473,10 +28478,20 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "seed" | "clear";
+            action: "seed" | "clear" | "reset";
+            /**
+             * Include Modified
+             * @default false
+             */
+            include_modified: boolean;
         };
         /** WorkspaceSeedState */
         WorkspaceSeedState: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
             /** Profiles */
             profiles: {
                 [key: string]: "populated" | "large" | "degraded" | "restricted" | "empty";
@@ -28496,6 +28511,10 @@ export interface components {
             /** Runs */
             runs: components["schemas"]["MockRun"][];
             gallery: components["schemas"]["SeedState"];
+            /** Retained */
+            retained?: {
+                [key: string]: string[];
+            };
         };
     };
     responses: never;

@@ -9,6 +9,7 @@ import WorkspaceControls, { destinationAfterChange } from "./WorkspaceControls";
 const empty: WorkspaceSeedState = {
   profiles: {},
   ids: {},
+  revision: null,
   run_chats: {},
   mock_chats: [],
   records: [],
@@ -130,15 +131,27 @@ it("keeps destructive workspace actions out of the current page controls", async
     await user.click(
       screen.getByRole("button", { name: "Clear demo automations" })
     );
+    expect(change).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
     expect(change).toHaveBeenCalledWith(
-      { scope: "automations", action: "clear", preset: "populated" },
+      {
+        scope: "automations",
+        include_modified: false,
+        action: "clear",
+        preset: "populated",
+      },
       expect.any(Function)
     );
     await user.click(screen.getByRole("button", { name: "Standard" }));
     await user.click(await screen.findByRole("option", { name: "Degraded" }));
     await user.click(screen.getByRole("button", { name: "Seed automations" }));
     expect(change).toHaveBeenCalledWith(
-      { scope: "automations", action: "seed", preset: "degraded" },
+      {
+        scope: "automations",
+        include_modified: false,
+        action: "seed",
+        preset: "degraded",
+      },
       expect.any(Function)
     );
     await user.click(screen.getByRole("button", { name: "Local workspace" }));
@@ -147,6 +160,73 @@ it("keeps destructive workspace actions out of the current page controls", async
     window.history.replaceState(null, "", "/");
   }
 });
+
+it("repairs and resets an active scope independently", async () => {
+  const user = setupUser();
+  const change = jest.fn().mockResolvedValue(undefined);
+  window.history.replaceState(null, "", "/app/automations");
+  try {
+    render(<WorkspaceControls state={seeded} saving={false} change={change} />);
+    await user.click(screen.getByRole("button", { name: "Seed automations" }));
+    expect(change).toHaveBeenCalledWith(
+      {
+        scope: "automations",
+        include_modified: false,
+        action: "seed",
+        preset: "populated",
+      },
+      expect.any(Function)
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Reset demo automations" })
+    );
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(change).toHaveBeenLastCalledWith(
+      {
+        scope: "automations",
+        include_modified: false,
+        action: "reset",
+        preset: "populated",
+      },
+      expect.any(Function)
+    );
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+it.each<[string, string]>([
+  ["Clear all demos", "clear"],
+  ["Reset all demos", "reset"],
+])(
+  "asks before %s and clears the opt-in after cancel",
+  async (title, action) => {
+    const user = setupUser();
+    const change = jest.fn().mockResolvedValue(undefined);
+    const state = {
+      ...empty,
+      gallery: { ids: ["renamed"], total: 1, kept: 1 },
+    };
+    render(<WorkspaceControls state={state} saving={false} change={change} />);
+    const open = async () => {
+      await user.click(screen.getByRole("button", { name: "Local workspace" }));
+      await user.click(await screen.findByText(title));
+      expect(screen.getByText("Chats")).toBeVisible();
+      expect(screen.getByRole("checkbox")).not.toBeChecked();
+      await user.click(screen.getByRole("checkbox"));
+    };
+    await open();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(change).not.toHaveBeenCalled();
+    await open();
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(change).toHaveBeenCalledWith(
+      { scope: "all", action, preset: "populated", include_modified: true },
+      expect.any(Function)
+    );
+  }
+);
 
 it("shows the actual mock model report before fixture history", () => {
   const run = {
@@ -166,4 +246,20 @@ it("shows the actual mock model report before fixture history", () => {
   expect(
     history.filter((r) => r.chat_session_id === "local-chat")
   ).toHaveLength(1);
+});
+
+it("stays on edited details when cleanup stops tracking them", () => {
+  const kept = {
+    ...empty,
+    retained: { integrations: ["21"], chats: ["report", "project-chat"] },
+  };
+  for (const path of [
+    "/app/customize/integrations/21",
+    "/app?chatId=report",
+    "/app?chatId=project-chat",
+  ]) {
+    expect(
+      destinationAfterChange(new URL(path, "http://localhost"), seeded, kept)
+    ).toBeUndefined();
+  }
 });

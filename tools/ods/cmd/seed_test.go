@@ -13,7 +13,7 @@ import (
 )
 
 func TestSeedChats(t *testing.T) {
-	for _, action := range []string{"seed", "status", "clear"} {
+	for _, action := range []string{"seed", "status", "clear", "reset"} {
 		t.Run(action, func(t *testing.T) {
 			root, calls, env := devtoolBackendRepo(t, "")
 			writeFile(t, filepath.Join(root, ".vscode", ".env"), "FROM_FILE=checkout\nSHELL_WINS=file\n")
@@ -30,7 +30,7 @@ func TestSeedChats(t *testing.T) {
 			}
 			want := []devtoolCall{{
 				Dir:  filepath.Join(root, "backend"),
-				Args: []string{"run", "--frozen", "python", "-m", "scripts.chat_history_seeding", "--user=wenxi@onyx.app", "--action=" + action},
+				Args: []string{"run", "--frozen", "python", "-m", "onyx.db.seeding.workspace", "--user=wenxi@onyx.app", "--scope=chats", "--preset=populated", "--action=" + action},
 			}}
 			if got := devtoolCalls(t, calls); !reflect.DeepEqual(got, want) {
 				t.Fatalf("got %q, want %q", got, want)
@@ -49,6 +49,7 @@ func TestSeedWorkspaceScopes(t *testing.T) {
 	devtoolFakeTool(t, filepath.Dir(calls), "uv", `printf '%s\n' '{"total":3}'`)
 	for _, tc := range []struct{ scope, preset, action string }{
 		{"all", "", "status"},
+		{"all", "large", "reset"},
 		{"chats", "large", "seed"},
 		{"projects", "populated", "seed"},
 		{"agents", "restricted", "seed"},
@@ -69,6 +70,9 @@ func TestSeedWorkspaceScopes(t *testing.T) {
 			}
 			cmd := NewSeedCommand()
 			var out strings.Builder
+			if tc.action == "reset" {
+				args = append(args, "--include-modified")
+			}
 			cmd.SetOut(&out)
 			cmd.SetArgs(args)
 			if err := cmd.Execute(); err != nil {
@@ -89,6 +93,9 @@ func TestSeedWorkspaceScopes(t *testing.T) {
 				Dir:  filepath.Join(root, "backend"),
 				Args: []string{"run", "--frozen", "python", "-m", "onyx.db.seeding.workspace", "--user=wenxi@onyx.app", "--scope=" + scope, "--preset=" + preset, "--action=" + tc.action},
 			}
+			if tc.action == "reset" {
+				want.Args = append(want.Args, "--include-modified")
+			}
 			got := devtoolCalls(t, calls)
 			if len(got) == 0 || !reflect.DeepEqual(got[len(got)-1], want) {
 				t.Fatalf("expected last invocation %q, got %q", want, got)
@@ -103,6 +110,9 @@ func TestSeedRejectsInvalidArguments(t *testing.T) {
 		want string
 	}{
 		{[]string{"chats"}, "--user"},
+		{[]string{"all", "--user", "wenxi@onyx.app", "--reset", "--clear"}, "none of the others"},
+		{[]string{"all", "--user", "wenxi@onyx.app", "--include-modified"}, "--include-modified"},
+		{[]string{"skills", "--user", "wenxi@onyx.app", "--clear", "--include-modified"}, "--include-modified"},
 		{[]string{"all", "--user", "wenxi@onyx.app", "--preset", "unknown"}, "--preset"},
 		{[]string{"agents", "--user", "wenxi@onyx.app", "--clear", "--status"}, "none of the others"},
 		{[]string{"unknown", "--user", "wenxi@onyx.app"}, "unknown command"},

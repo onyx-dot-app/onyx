@@ -640,9 +640,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       if (multiModel.isMultiModelActive) {
         foldSidebarForMultiModel();
       }
-      resetInputBar();
       onSubmit({
         ...composed,
+        onAccepted: resetInputBar,
         currentMessageFiles,
         selectedModels: multiModel.isMultiModelActive
           ? multiModel.selectedModels
@@ -748,9 +748,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       // If we're in an existing chat session, always use chat mode
       // (appMode only applies to new sessions)
       if (currentChatSessionId) {
-        resetInputBar();
         onSubmit({
           ...composed,
+          onAccepted: resetInputBar,
           currentMessageFiles,
           selectedModels: multiModel.isMultiModelActive
             ? multiModel.selectedModels

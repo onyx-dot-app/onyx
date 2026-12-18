@@ -283,19 +283,93 @@ export function demoRepository(input: string) {
     ?.repository;
 }
 
+export function normalizeDemoSource(
+  source: MarketplaceSource
+): MarketplaceSource {
+  const ref = source.ref?.trim();
+  return {
+    repository: demoRepository(source.repository) ?? source.repository,
+    folder: source.folder?.trim().replace(/^\/+|\/+$/g, "") || null,
+    ref: ref && ref !== "main" ? ref : null,
+  };
+}
+
+function sameDemoSource(a: MarketplaceSource, b: MarketplaceSource) {
+  return (
+    a.repository === b.repository && a.folder === b.folder && a.ref === b.ref
+  );
+}
+
+// The hundreds digit identifies a copy. Odd copies are personal, even copies belong to the company.
+// This also lets the read-only file routes resolve the copy without session state.
+function copyId(id: string, slot: number) {
+  return id.slice(0, -3) + slot + id.slice(-2);
+}
+
+export function marketplaceInstance(
+  template: MarketplaceDetail,
+  source: MarketplaceSource,
+  scope: MarketplaceDetail["scope"],
+  installed: MarketplaceDetail[]
+) {
+  if (scope === template.scope && sameDemoSource(template, source))
+    return template;
+  for (let slot = scope === "personal" ? 1 : 2; slot <= 9; slot += 2) {
+    const id = copyId(template.id, slot);
+    if (installed.some((row) => row.id === id)) continue;
+    return {
+      ...template,
+      id,
+      plugins: template.plugins.map((plugin) => ({
+        ...plugin,
+        id: copyId(plugin.id, slot),
+      })),
+      entries: template.entries.map((entry) => ({
+        ...entry,
+        plugin_id: entry.plugin_id && copyId(entry.plugin_id, slot),
+      })),
+    };
+  }
+  throw new Error("Remove another copy of this demo repository first.");
+}
+
+export function marketplacePluginCopy<T extends Skill>(
+  catalog: T[],
+  id: string
+): T | undefined {
+  const slot = Number(id.at(-3));
+  if (!slot) return catalog.find((item) => item.id === id);
+  const plugin = catalog.find((item) => copyId(item.id, slot) === id);
+  if (!plugin?.marketplace) return;
+  const personal = slot % 2 === 1;
+  return {
+    ...plugin,
+    id,
+    is_personal: personal,
+    marketplace: {
+      ...plugin.marketplace,
+      id: copyId(plugin.marketplace.id, slot),
+      personal,
+    },
+    current_version_id: "dev-version-" + id.slice(-3),
+    published_version_number: personal ? null : plugin.current_version_number,
+    public_permission: personal ? null : "VIEWER",
+  };
+}
+
 export function marketplacePreviewExample(
   source: MarketplaceSource,
   template: MarketplaceDetail,
   installed: MarketplaceDetail[],
   plugins: Skill[]
 ): MarketplacePreview {
-  const existing = installed.find((row) => row.id === template.id);
+  const normalized = normalizeDemoSource(source);
+  const existing = installed.filter((row) => sameDemoSource(row, normalized));
   const failed =
-    source.ref === "missing" ||
+    normalized.ref === "missing" ||
     (template.last_error && !template.last_synced_at);
   return {
-    ...source,
-    repository: template.repository,
+    ...normalized,
     name: failed ? null : template.name,
     status: failed ? "failed" : "complete",
     revision:
@@ -304,8 +378,8 @@ export function marketplacePreviewExample(
     reason: failed
       ? (template.last_error ?? "No marketplace manifest found at this ref.")
       : null,
-    added_personal: existing?.scope === "personal",
-    added_company: existing?.scope === "company",
+    added_personal: existing.some((row) => row.scope === "personal"),
+    added_company: existing.some((row) => row.scope === "company"),
     entries: failed
       ? []
       : template.entries.map((entry, index) => {

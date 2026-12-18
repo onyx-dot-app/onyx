@@ -26,6 +26,7 @@ import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { customizeTabHref } from "@/lib/customize/paths";
 import { LocalIntegrations } from "./LocalIntegrations";
+import useChatSessions from "@/hooks/useChatSessions";
 import { useWorkspace } from "@/lib/dev/workspace";
 import WorkspaceControls from "./WorkspaceControls";
 import { SeedControls } from "./Seeds";
@@ -104,6 +105,7 @@ export function DevMode({ children }: { children: ReactNode }) {
   const view = preview && preview.id === id ? preview.view : "actual";
   const context = previewUser(actual, view);
   const workspace = useWorkspace(id);
+  const { refreshChatSessions } = useChatSessions();
   const navigation = useNavigation();
   const chatId = params.get(SEARCH_PARAM_NAMES.CHAT_ID);
   const mock = showReplay && isMockChatId(chatId);
@@ -114,6 +116,7 @@ export function DevMode({ children }: { children: ReactNode }) {
         if (created)
           navigation.go(`/app?${SEARCH_PARAM_NAMES.CHAT_ID}=${created}`);
       });
+      await refreshChatSessions();
     } catch {
       toast.error(t("seedFailed"));
     }
@@ -266,6 +269,7 @@ export function DevMode({ children }: { children: ReactNode }) {
               {workspace.data ? (
                 <WorkspaceControls
                   state={workspace.data}
+                  reseedMarketplaces={examples.rows.marketplaceDemo?.reseed}
                   change={workspace.change}
                   saving={workspace.saving}
                 />

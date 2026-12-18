@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import LinkValue, Permission
+from onyx.db.integration import delete_integration__no_commit
 from onyx.db.models import (
     Integration,
     KVStore,
@@ -174,6 +175,13 @@ def test_edits_survive_clear(db: Session, owner: User) -> None:
     assert db.get(Plugin, plugin.id) == plugin
     assert db.get(Integration, integration.id) == integration
 
+    catalog.apply_catalog(db, owner, ALL, "restricted")
+    assert catalog.catalog_counts(db, owner) == dict.fromkeys(ALL, 5)
+    catalog.clear_catalog(db, owner, ALL)
+    assert db.get_one(Plugin, plugin.id).name == "custom-toolkit"
+    assert db.get_one(Integration, integration.id).description == "Custom instructions"
+    assert db.get(Persona__Tool, (DEFAULT_PERSONA_ID, tool_id))
+
 
 def test_replace_presets(db: Session, owner: User) -> None:
     catalog.apply_catalog(db, owner, ALL, "degraded")
@@ -249,3 +257,54 @@ def test_scoped_clear_keeps_edited_demo_links(
     assert db.get(Persona__Integration, key) is not None
     assert db.get(Integration, key[1])
     assert not agent.deleted
+
+
+def test_reseed_repairs_only_missing_catalog_entries(db: Session, owner: User) -> None:
+    catalog.apply_catalog(db, owner, ALL, "populated")
+    db.commit()
+    before = catalog.catalog_ids(db, owner)
+    removed = {}
+    for scope in ("skills", "plugins"):
+        plugin = db.get_one(Plugin, UUID(before[scope][2]))
+        removed[scope] = plugin.name
+        delete_skill(plugin, db)
+    integration = db.get_one(Integration, int(before["integrations"][2]))
+    removed["integrations"] = integration.name
+    delete_integration__no_commit(integration, db)
+    preserved = db.get_one(Plugin, UUID(before["skills"][0]))
+    preserved.name = "my-edits"
+    db.commit()
+
+    catalog.apply_catalog(db, owner, ALL, "populated")
+    db.commit()
+    repaired = catalog.catalog_ids(db, owner)
+    for scope in ALL:
+        assert len(repaired[scope]) == len(before[scope])
+        assert set(before[scope]) - set(repaired[scope]) == {before[scope][2]}
+        (new_id,) = set(repaired[scope]) - set(before[scope])
+        replacement = (
+            db.get_one(Integration, int(new_id))
+            if scope == "integrations"
+            else db.get_one(Plugin, UUID(new_id))
+        )
+        assert replacement.name == removed[scope]
+    catalog.apply_catalog(db, owner, ALL, "populated")
+    assert catalog.catalog_ids(db, owner) == repaired
+    catalog.clear_catalog(db, owner, ALL)
+    assert db.get_one(Plugin, preserved.id).name == "my-edits"
+    assert not any(catalog.catalog_counts(db, owner).values())
+
+
+def test_clear_original_catalog_map(db: Session, owner: User) -> None:
+    catalog.apply_catalog(db, owner, {"skills"}, "populated")
+    ids = catalog.catalog_ids(db, owner)["skills"]
+    state = db.get_one(KVStore, f"dev/catalog/{owner.id}/skills")
+    state.value = {
+        "preset": "populated",
+        **dict(catalog._Catalog.model_validate(state.value).entries),
+    }
+    db.commit()
+    catalog.clear_catalog(db, owner, {"skills"})
+    assert not db.scalar(
+        select(Plugin.id).where(Plugin.id.in_([UUID(key) for key in ids]))
+    )

@@ -8,6 +8,8 @@ import type {
 import { errorHandlingFetcher, errorHandlingFetchWith } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
+export type WorkspaceCommand = Omit<DemoCommand, "revision">;
+
 export function useWorkspace(userId: string | undefined) {
   const { data, mutate, isLoading } = useSWR<WorkspaceSeedState>(
     userId ? [SWR_KEYS.devWorkspace, userId] : null,
@@ -18,7 +20,7 @@ export function useWorkspace(userId: string | undefined) {
   const [saving, setSaving] = useState(false);
   const change = useCallback(
     async (
-      body: WorkspaceSeedRequest | DemoCommand,
+      body: WorkspaceSeedRequest | WorkspaceCommand,
       beforeCommit?: (next: WorkspaceSeedState) => void
     ) => {
       if (pending.current)
@@ -31,7 +33,11 @@ export function useWorkspace(userId: string | undefined) {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
+            body: JSON.stringify(
+              "id" in body
+                ? { ...body, revision: data?.revision ?? null }
+                : body
+            ),
           }
         );
         let update: Promise<WorkspaceSeedState | undefined> | undefined;
@@ -45,7 +51,7 @@ export function useWorkspace(userId: string | undefined) {
         setSaving(false);
       }
     },
-    [mutate]
+    [mutate, data?.revision]
   );
   return { data, change, saving, isLoading };
 }

@@ -1,9 +1,11 @@
+import { marketplacePluginCopy } from "./marketplaceExamples";
 import { catalogHistory } from "./catalogSimulation";
 import { recordedRuns } from "./runs";
 import type {
   AdminIntegrationDetail,
   FileChange,
   MemberIntegrationDetail,
+  PluginHook,
 } from "@onyx-ai/shared/api";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 import type { LLMProviderResponse } from "@/lib/languageModels/types";
@@ -27,6 +29,28 @@ function download(name: string, content: string, type = "text/plain") {
   });
 }
 
+function bundleHooks(records: PluginHook[]) {
+  const events = Map.groupBy(records, (hook) => hook.event);
+  return Object.fromEntries(
+    Array.from(events, ([event, entries]) => {
+      const groups = Map.groupBy(entries, (hook) => hook.matcher ?? undefined);
+      return [
+        event,
+        Array.from(groups, ([matcher, hooks]) => ({
+          matcher,
+          hooks: hooks.map((hook) => ({
+            type: hook.type,
+            command: hook.command ?? undefined,
+            arguments: hook.arguments ?? undefined,
+            timeout: hook.timeout_seconds ?? undefined,
+            onFailure: hook.block_on_failure ? "block" : undefined,
+          })),
+        })),
+      ];
+    })
+  );
+}
+
 function versionFiles(skill: SkillEditableDetail) {
   const files = new Map<string, string>();
   const markdown = (name: string, description: string, instructions: string) =>
@@ -36,14 +60,23 @@ function versionFiles(skill: SkillEditableDetail) {
       "README.md",
       `# ${skill.name}\n\n${skill.instructions_markdown}\n`
     );
+    const mcpServers = Object.fromEntries(
+      skill.plugin.needs.map(({ name, transport, url }) => [
+        name,
+        {
+          type: transport === "streamable_http" ? "http" : transport,
+          url: url ?? undefined,
+        },
+      ])
+    );
     files.set(
       ".claude-plugin/plugin.json",
-      JSON.stringify(skill.plugin.manifest, null, 2)
+      JSON.stringify({ ...skill.plugin.manifest, mcpServers }, null, 2)
     );
     if (skill.plugin.hooks.length)
       files.set(
         "hooks/hooks.json",
-        JSON.stringify({ hooks: skill.plugin.hooks }, null, 2)
+        JSON.stringify({ hooks: bundleHooks(skill.plugin.hooks) }, null, 2)
       );
     for (const child of skill.plugin.skills) {
       files.set(
@@ -321,8 +354,11 @@ export function fixtureResponse(url: string, method: string) {
     if (path === SWR_KEYS.chatScheduledTaskActionPolicies(task.id))
       return json([]);
   }
-  for (const skill of skills) {
-    if (!path.startsWith(SWR_KEYS.userSkill(skill.id))) continue;
+  const prefix = SWR_KEYS.userSkill("");
+  const pluginId =
+    path.startsWith(prefix) && path.slice(prefix.length).split("/")[0];
+  const skill = pluginId && marketplacePluginCopy(skills, pluginId);
+  if (skill) {
     if (
       path === SWR_KEYS.userSkillPreview(skill.id) &&
       searchParams.has("path")

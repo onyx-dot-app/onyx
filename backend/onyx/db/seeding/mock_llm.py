@@ -19,6 +19,8 @@ from onyx.llm.models import (
     UserMessage,
     apply_generation_event,
 )
+from onyx.tracing.flows import LLMFlow
+from onyx.tracing.llm_utils import llm_generation_span
 
 _CHUNK_SIZE = 16
 _MAX_CHARS = 4096
@@ -122,13 +124,19 @@ class DemoLLM(LLM):
             ):
                 raise LLMTimeoutError("Demo response deadline exceeded.")
 
-        check()
-        yield GenerationStartEvent()
-        answer = self._answer or _sample(request)
-        for offset in range(0, len(answer), _CHUNK_SIZE):
+        context = context or GenerationContext()
+        with llm_generation_span(
+            self,
+            context.flow or LLMFlow.CHAT_RESPONSE,
+            content_mode=context.content_mode,
+        ):
             check()
-            yield TextDeltaEvent(
-                content_index=0, text=answer[offset : offset + _CHUNK_SIZE]
-            )
-        check()
-        yield GenerationDoneEvent(stop_reason="stop")
+            yield GenerationStartEvent()
+            answer = self._answer or _sample(request)
+            for offset in range(0, len(answer), _CHUNK_SIZE):
+                check()
+                yield TextDeltaEvent(
+                    content_index=0, text=answer[offset : offset + _CHUNK_SIZE]
+                )
+            check()
+            yield GenerationDoneEvent(stop_reason="stop")

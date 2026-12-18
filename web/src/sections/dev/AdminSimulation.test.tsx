@@ -24,6 +24,7 @@ const records: DemoRecord[] = routes.map(([id, category]) => ({
 const workspace: WorkspaceSeedState = {
   profiles: { admin: "populated" },
   ids: {},
+  revision: null,
   run_chats: {},
   mock_chats: [],
   records: [

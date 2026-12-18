@@ -69,6 +69,13 @@
     "kept": "{count} bearbeitete Chats wurden behalten.",
     "seedFailed": "Demo-Chats konnten nicht aktualisiert werden.",
     "stored": "Demo-Chats bleiben bis zum Löschen in der lokalen Datenbank.",
+    "resetAll": "Alle Beispiele zurücksetzen",
+    "resetScope": "Beispiele für {name} zurücksetzen",
+    "clearHelp": "Diese Beispiele entfernen und bearbeitete Einträge behalten.",
+    "resetHelp": "Diese Beispiele mit der Vorlage „{preset}“ neu erstellen und bearbeitete Einträge behalten.",
+    "includeRenamed": "Umbenannte Beispielchats einbeziehen",
+    "renameHelp": "Gilt nur für private Chats ohne weitere Änderungen.",
+    "confirm": "Bestätigen",
     "reset": "Alle Demos löschen"
   },
   "mcpOAuth": {

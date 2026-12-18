@@ -69,6 +69,13 @@
     "kept": "已保留 {count} 个修改过的聊天。",
     "seedFailed": "无法更新演示聊天。",
     "stored": "演示聊天会保存在本地数据库中，直到清除为止。",
+    "resetAll": "重置所有示例",
+    "resetScope": "重置{name}示例",
+    "clearHelp": "删除这些示例并保留已编辑的记录。",
+    "resetHelp": "使用“{preset}”预设重新创建这些示例，保留已编辑的记录。",
+    "includeRenamed": "包括重命名的示例对话",
+    "renameHelp": "仅包括除名称外未做其他更改的私密对话。",
+    "confirm": "确认",
     "reset": "清除所有示例"
   },
   "mcpOAuth": {

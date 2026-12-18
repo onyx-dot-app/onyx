@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from typing import cast
 from uuid import UUID, uuid4
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import ColumnElement, Table, Text, delete, func, select
 from sqlalchemy.orm import Session
 
@@ -345,46 +345,62 @@ def _key(user: User, collection: str) -> str:
     return f"dev/catalog/{user.id}/{collection}"
 
 
-def _records(db: Session, user: User, collection: str) -> dict[str, str]:
+class _Catalog(BaseModel):
+    preset: str | None = None
+    # JSONB sorts object keys. Keep the example index even after a row is deleted.
+    entries: list[tuple[str, str]] = []
+
+
+def _records(db: Session, user: User, collection: str) -> _Catalog:
     row = db.get(KVStore, _key(user, collection))
-    return TypeAdapter(dict[str, str]).validate_python(row.value) if row else {}
+    if not row:
+        return _Catalog()
+    if isinstance(row.value, dict) and "entries" not in row.value:
+        # Existing dev workspaces stored ID-to-digest maps.
+        records = TypeAdapter(dict[str, str]).validate_python(row.value)
+        return _Catalog(preset=records.pop("preset"), entries=list(records.items()))
+    return _Catalog.model_validate(row.value)
+
+
+def _live_ids(db: Session, user: User, collection: str, records: _Catalog) -> list[str]:
+    keys = [key for key, _ in records.entries]
+    if not keys:
+        return []
+    if collection == "integrations":
+        ids = {
+            str(key)
+            for key in db.scalars(
+                select(Integration.id).where(
+                    Integration.id.in_([int(k) for k in keys]),
+                    Integration.owner_user_id == user.id,
+                )
+            )
+        }
+    else:
+        ids = {
+            str(key)
+            for key in db.scalars(
+                select(Plugin.id).where(
+                    Plugin.id.in_([UUID(k) for k in keys]),
+                    Plugin.author_user_id == user.id,
+                )
+            )
+        }
+    return [key for key in keys if key in ids]
 
 
 def catalog_ids(db: Session, user: User) -> dict[str, list[str]]:
-    result: dict[str, list[str]] = {}
-    for collection in _COLLECTIONS:
-        keys = _records(db, user, collection)
-        keys.pop("preset", None)
-        if collection == "integrations":
-            result[collection] = [
-                str(key)
-                for key in db.scalars(
-                    select(Integration.id)
-                    .where(
-                        Integration.id.in_([int(k) for k in keys]),
-                        Integration.owner_user_id == user.id,
-                    )
-                    .order_by(Integration.id)
-                )
-            ]
-        else:
-            result[collection] = [
-                str(key)
-                for key in db.scalars(
-                    select(Plugin.id)
-                    .where(
-                        Plugin.id.in_([UUID(k) for k in keys]),
-                        Plugin.author_user_id == user.id,
-                    )
-                    .order_by(Plugin.id)
-                )
-            ]
-    return result
+    return {
+        collection: _live_ids(db, user, collection, _records(db, user, collection))
+        for collection in _COLLECTIONS
+    }
 
 
 def can_detach_demo_link(db: Session, user: User, link: Persona__Integration) -> bool:
     # The integration snapshot predates its link to the generated agent.
-    digest = _records(db, user, "integrations").get(str(link.integration_id))
+    digest = dict(_records(db, user, "integrations").entries).get(
+        str(link.integration_id)
+    )
     if not digest:
         return False
     integration = lock_integration(link.integration_id, db)
@@ -404,15 +420,17 @@ def catalog_counts(db: Session, user: User) -> dict[str, int]:
     return {key: len(ids) for key, ids in catalog_ids(db, user).items()}
 
 
-def clear_catalog(db: Session, user: User, collections: set[str]) -> None:
+def clear_catalog(
+    db: Session, user: User, collections: set[str]
+) -> dict[str, list[str]]:
+    retained: dict[str, list[str]] = {}
     if not LOCAL_SEEDING:
         raise ValueError("Catalog examples require a local development database.")
     for collection in _COLLECTIONS:
         if collection not in collections:
             continue
         records = _records(db, user, collection)
-        records.pop("preset", None)
-        for key, digest in records.items():
+        for key, digest in records.entries:
             if collection == "integrations":
                 integration = lock_integration(int(key), db)
                 if (
@@ -429,7 +447,11 @@ def clear_catalog(db: Session, user: User, collections: set[str]) -> None:
                     and _snapshot(db, plugin) == digest
                 ):
                     delete_skill(plugin, db)
+        db.flush()
+        if kept := _live_ids(db, user, collection, records):
+            retained[collection] = kept
         db.execute(delete(KVStore).where(KVStore.key == _key(user, collection)))
+    return retained
 
 
 def apply_catalog(db: Session, user: User, collections: set[str], preset: str) -> None:
@@ -439,17 +461,26 @@ def apply_catalog(db: Session, user: User, collections: set[str], preset: str) -
         if collection not in collections:
             continue
         records = _records(db, user, collection)
-        if records.get("preset") == preset:
+        if records.preset != preset:
+            if records.entries:
+                clear_catalog(db, user, {collection})
+            records = _Catalog(preset=preset)
+        active = set(_live_ids(db, user, collection, records))
+        count = len(_TOPICS) * (5 if preset == "large" else 1)
+        if len(active) == count:
             continue
-        if records:
-            clear_catalog(db, user, {collection})
-        records = {"preset": preset}
-        for index in range(len(_TOPICS) * (5 if preset == "large" else 1)):
+        updated = _Catalog(preset=preset)
+        for index in range(count):
+            if index < len(records.entries) and records.entries[index][0] in active:
+                updated.entries.append(records.entries[index])
+                continue
             item = (
                 _integration(db, user, index, preset)
                 if collection == "integrations"
                 else _plugin(db, user, index, collection == "plugins", preset)
             )
-            records[str(item.id)] = _snapshot(db, item)
-        db.add(KVStore(key=_key(user, collection), value=records))
+            updated.entries.append((str(item.id), _snapshot(db, item)))
+        db.merge(
+            KVStore(key=_key(user, collection), value=updated.model_dump(mode="json"))
+        )
     db.flush()

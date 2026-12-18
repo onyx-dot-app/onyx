@@ -1354,6 +1354,7 @@ test("a shared chat shows its own chat without the owner's controls", async () =
 
 test("replay waits for speech but accepts a stopped read-aloud with a retained node", () => {
   const slot = document.createElement("div");
+  const scrollToTurn = jest.fn();
   function chat() {
     return (
       <ChatToolsSlot.Provider value={slot}>
@@ -1361,7 +1362,7 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
           {...props}
           example={false}
           previewDocument={jest.fn()}
-          scrollToTurn={jest.fn()}
+          scrollToTurn={scrollToTurn}
         />
       </ChatToolsSlot.Provider>
     );
@@ -1380,11 +1381,15 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
     ] as const) {
       mockSpeech = { activeMessageNodeId: 2, [flag]: true };
       view.rerender(chat());
-      expect(replay()).toBeDisabled();
+      expect(replay()).toHaveAttribute("aria-disabled", "true");
+      act(() => replay().click());
+      expect(scrollToTurn).not.toHaveBeenCalled();
       mockSpeech = { activeMessageNodeId: 2 };
       view.rerender(chat());
-      expect(replay()).toBeEnabled();
+      expect(replay()).not.toHaveAttribute("aria-disabled", "true");
     }
+    act(() => replay().click());
+    expect(scrollToTurn).toHaveBeenCalledTimes(1);
   } finally {
     mockSpeech = {};
   }

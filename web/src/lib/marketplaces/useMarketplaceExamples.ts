@@ -5,6 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import {
   demoRepository,
   marketplaceExamples,
+  marketplaceInstance,
+  marketplacePluginCopy,
+  normalizeDemoSource,
   marketplacePreviewExample,
   workshopRepository,
 } from "@/lib/dev/marketplaceExamples";
@@ -60,30 +63,30 @@ export function useMarketplaceExamples(
   }, [session, state.edits]);
 
   return useMemo(() => {
-    const marketplaces = templates.flatMap((template) => {
-      const row = state.edits.has(template.id)
-        ? state.edits.get(template.id)
-        : template.repository === workshopRepository
+    const rows = new Map(
+      templates
+        .filter((row) => row.repository !== workshopRepository)
+        .map((row) => [row.id, row])
+    );
+    for (const [id, row] of state.edits) {
+      if (row) rows.set(id, row);
+      else rows.delete(id);
+    }
+    const marketplaces = Array.from(rows.values(), (row) => ({
+      ...row,
+      can_manage: row.scope === "personal" || canManage,
+    }));
+    const plugins = catalog.filter((plugin) => !plugin.marketplace);
+    for (const row of marketplaces) {
+      for (const { id } of row.plugins) {
+        const plugin = marketplacePluginCopy(catalog, id);
+        if (!plugin?.marketplace) continue;
+        const personal = row.scope === "personal";
+        const policy = personal
           ? null
-          : template;
-      return row
-        ? [{ ...row, can_manage: row.scope === "personal" || canManage }]
-        : [];
-    });
-    const plugins = catalog.flatMap((plugin) => {
-      if (!plugin.marketplace) return [plugin];
-      const row = marketplaces.find(
-        (item) => item.id === plugin.marketplace?.id
-      );
-      if (!row) return [];
-      const personal = row.scope === "personal";
-      const policy = personal
-        ? null
-        : (plugin.installation_policy ?? row.default_installation_policy);
-      return [
-        {
+          : (plugin.installation_policy ?? row.default_installation_policy);
+        plugins.push({
           ...plugin,
-          marketplace: { ...plugin.marketplace, personal },
           is_personal: personal,
           default_installation_policy: row.default_installation_policy,
           enabled: personal || policy === "REQUIRED" || policy === "DEFAULT",
@@ -93,9 +96,9 @@ export function useMarketplaceExamples(
             policy === "NOT_AVAILABLE"
               ? "Disabled in the organization library."
               : null,
-        },
-      ];
-    });
+        });
+      }
+    }
     function save(id: string, row: MarketplaceDetail | null) {
       setState((current) =>
         current.session === session
@@ -112,7 +115,7 @@ export function useMarketplaceExamples(
       const repository = demoRepository(source.repository);
       const template = templates.find((item) => item.repository === repository);
       if (!template) throw new Error("Unknown example repository.");
-      if (source.ref === "rate-limited") {
+      if (source.ref?.trim() === "rate-limited") {
         const info = {
           error_code: "RATE_LIMITED",
           detail: "GitHub's API rate limit has been reached.",
@@ -124,6 +127,15 @@ export function useMarketplaceExamples(
     }
     const marketplaceDemo = enabled
       ? {
+          reseed(reset: boolean) {
+            setState((current) => {
+              if (current.session !== session) return current;
+              const edits = new Map(current.edits);
+              if (reset) edits.clear();
+              else for (const [id, row] of edits) if (!row) edits.delete(id);
+              return { session, edits };
+            });
+          },
           preview(source: MarketplaceSource) {
             return marketplacePreviewExample(
               source,
@@ -149,9 +161,16 @@ export function useMarketplaceExamples(
               (preview.added_personal && request.scope === "personal")
             )
               throw new Error("This marketplace has already been added.");
+            const source = normalizeDemoSource(request);
             const row: MarketplaceDetail = {
-              ...template,
+              ...marketplaceInstance(
+                template,
+                source,
+                request.scope,
+                marketplaces
+              ),
               ...request,
+              ...source,
               name: template.name,
               can_manage: true,
               created_at: new Date().toISOString(),

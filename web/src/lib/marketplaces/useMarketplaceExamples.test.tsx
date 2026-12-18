@@ -1,3 +1,5 @@
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { fixtureResponse } from "@/lib/dev/fixtureRoutes";
 import { act, renderHook } from "@testing-library/react";
 import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
 import { skills } from "@/lib/dev/catalogExamples";
@@ -75,4 +77,105 @@ it("keeps demo previews, sync, default access, login and removal private to the 
   } finally {
     jest.useRealTimers();
   }
+});
+
+it("matches normalized source fields and never overwrites a different ref", () => {
+  const { result } = renderHook(() =>
+    useMarketplaceExamples(skills, now, true, true, "admin")
+  );
+  const demo = () => result.current.marketplaceDemo!;
+  const source = {
+    repository: "https://github.com/DEMO-STUDIO/field-guides.git",
+    folder: "/",
+    ref: "main",
+  };
+  expect(demo().preview(source).added_company).toBe(true);
+  expect(demo().preview({ ...source, folder: "other" }).added_company).toBe(
+    false
+  );
+  const branch = { ...source, ref: "release/2026" };
+  expect(demo().preview(branch).added_company).toBe(false);
+  act(() => {
+    demo().create({
+      ...branch,
+      name: "Field guides",
+      scope: "company",
+      default_installation_policy: "AVAILABLE",
+    });
+  });
+  expect(demo().preview(branch).added_company).toBe(true);
+  expect(demo().preview(source).added_company).toBe(true);
+  expect(
+    result.current.marketplaces.filter(
+      (row) => row.repository === "demo-studio/field-guides"
+    )
+  ).toHaveLength(2);
+});
+
+it("preserves personal and company plugin links across removal, repair and reset", async () => {
+  const { result } = renderHook(() =>
+    useMarketplaceExamples(skills, now, true, true, "admin")
+  );
+  const demo = () => result.current.marketplaceDemo!;
+  const source = {
+    repository: "demo-author/notebook",
+    ref: "workshop",
+    folder: " /collections/personal/ ",
+  };
+  const personal = result.current.marketplaces.find(
+    (row) => row.repository === source.repository
+  )!;
+  const request = {
+    ...source,
+    name: "Field guides",
+    scope: "company",
+    default_installation_policy: "AVAILABLE",
+  } as const;
+  expect(() => demo().create({ ...request, scope: "personal" })).toThrow(
+    "already been added"
+  );
+  act(() => {
+    demo().create(request);
+  });
+  const company = result.current.marketplaces.find(
+    (row) => row.repository === source.repository && row.scope === "company"
+  )!;
+  expect(company.id).not.toBe(personal.id);
+  expect(demo().preview(source)).toMatchObject({
+    added_personal: true,
+    added_company: true,
+  });
+  expect(company.plugins[0]!.id).not.toBe(personal.plugins[0]!.id);
+  for (const row of [company, personal]) {
+    const id = row.plugins[0]!.id;
+    expect(row.entries[0]?.plugin_id).toBe(id);
+    expect(
+      result.current.plugins.find((plugin) => plugin.id === id)?.marketplace?.id
+    ).toBe(row.id);
+    expect(
+      await fixtureResponse(SWR_KEYS.userSkill(id), "GET").json()
+    ).toMatchObject({ id, marketplace: { id: row.id } });
+  }
+  act(() => {
+    demo().remove(personal.id);
+    demo().access(company.id, "REQUIRED");
+  });
+  expect(demo().preview(source)).toMatchObject({
+    added_personal: false,
+    added_company: true,
+  });
+  act(() => demo().reseed(false));
+  expect(demo().preview(source)).toMatchObject({
+    added_personal: true,
+    added_company: true,
+  });
+  expect(
+    result.current.marketplaces.find((row) => row.id === company.id)
+      ?.default_installation_policy
+  ).toBe("REQUIRED");
+  act(() => demo().reseed(true));
+  expect(demo().preview(source)).toMatchObject({
+    added_personal: true,
+    added_company: false,
+  });
 });

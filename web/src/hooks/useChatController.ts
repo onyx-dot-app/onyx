@@ -130,6 +130,8 @@ export interface OnSubmitProps extends ComposedMessage {
    * gives the text back here instead of to the composer.
    */
   returnTo?: (unsent: UnsentMessage) => void;
+  /** Clear the composer only after the synchronous submission checks pass. */
+  onAccepted?: () => void;
 }
 
 interface RegenerationRequest {
@@ -352,6 +354,7 @@ export default function useChatController({
       additionalContext,
       selectedModels,
       returnTo,
+      onAccepted,
     }: OnSubmitProps) => {
       const submissionStore = useChatSessionStore.getState();
       const urlId = new URLSearchParams(window.location.search).get(
@@ -385,6 +388,7 @@ export default function useChatController({
         returnTo?.({ message, mentions, files: currentMessageFiles });
         return;
       }
+      onAccepted?.();
       const newSessionAtSubmit = getNewSessionNavigation();
       const stillOnComposer = () =>
         getNewSessionNavigation() === newSessionAtSubmit;
@@ -799,7 +803,8 @@ export default function useChatController({
       if (isNewSession && stillOnComposer()) {
         handleNewSessionNavigation(currChatSessionId);
       }
-      if (stillOnComposer() && !messageToResend && !returnTo) resetInputBar();
+      if (stillOnComposer() && !messageToResend && !returnTo && !onAccepted)
+        resetInputBar();
       // The server saved nothing for this turn: drop its nodes, restore the
       // links of the node they hung from, and give the text back for a retry.
       // Other live changes, such as a preference pick, stay.

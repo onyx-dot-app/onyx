@@ -69,6 +69,13 @@
     "kept": "Discussions modifiées conservées : {count}.",
     "seedFailed": "Impossible de mettre à jour les discussions de démo.",
     "stored": "Les discussions de démo restent dans la base locale jusqu’à leur suppression.",
+    "resetAll": "Réinitialiser tous les exemples",
+    "resetScope": "Réinitialiser les exemples de {name}",
+    "clearHelp": "Supprimer ces exemples et conserver les données modifiées.",
+    "resetHelp": "Recréer ces exemples avec le préréglage « {preset} » et conserver les données modifiées.",
+    "includeRenamed": "Inclure les discussions de démo renommées",
+    "renameHelp": "Uniquement les discussions privées sans autre modification.",
+    "confirm": "Confirmer",
     "reset": "Effacer les exemples"
   },
   "mcpOAuth": {

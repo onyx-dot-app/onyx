@@ -7,15 +7,15 @@ import type {
 } from "@/lib/scheduledTasks/types";
 
 type ExampleTask = ScheduledTaskDetail & ScheduledTaskListItem;
-const outcomes: Record<string, ScheduledRunStatus> = {
-  Queued: "QUEUED",
-  Running: "RUNNING",
-  "Awaiting approval": "AWAITING_APPROVAL",
-  Succeeded: "SUCCEEDED",
-  Rejected: "CANCELLED",
-  Cancelled: "CANCELLED",
-  Failed: "FAILED",
-};
+const outcomes = new Map<string, ScheduledRunStatus>([
+  ["Queued", "QUEUED"],
+  ["Running", "RUNNING"],
+  ["Awaiting approval", "AWAITING_APPROVAL"],
+  ["Succeeded", "SUCCEEDED"],
+  ["Rejected", "CANCELLED"],
+  ["Cancelled", "CANCELLED"],
+  ["Failed", "FAILED"],
+]);
 
 function report(run: MockRun): ScheduledRunSummary {
   return {
@@ -36,39 +36,41 @@ function report(run: MockRun): ScheduledRunSummary {
 
 export function recordedTask(
   task: ExampleTask,
-  workspace: WorkspaceSeedState
+  workspace: WorkspaceSeedState,
+  nextRun = task.next_run_at
 ): ExampleTask {
   const example = workspace.records.find(
     (row) => row.scope === "automations" && row.id === task.id
   );
   if (!example) return task;
   const paused = example.state === "Paused" || example.state === "Restricted";
-  const latest = workspace.runs?.find((run) => run.task_id === task.id);
-  if (latest)
-    return {
-      ...task,
-      status: paused
-        ? "PAUSED"
-        : task.status === "COMPLETED"
-          ? "COMPLETED"
-          : "ACTIVE",
-      last_run: report(latest),
-      unviewed_run_count: 0,
-      next_run_at: paused ? null : task.next_run_at,
-    };
-  const status = outcomes[example.state];
-  if (!status)
-    return {
-      ...task,
-      status: paused ? "PAUSED" : "ACTIVE",
-      next_run_at: paused ? null : task.next_run_at,
-    };
-  const finished = ["FAILED", "SUCCEEDED", "CANCELLED"].includes(status);
-  const started = task.last_run?.started_at ?? task.updated_at;
+  const status =
+    task.status === "COMPLETED" ? "COMPLETED" : paused ? "PAUSED" : "ACTIVE";
+  const next = status === "ACTIVE" ? nextRun : null;
+  const latest = workspace.runs.find((run) => run.task_id === task.id);
+  return {
+    ...task,
+    status,
+    next_run_at: next,
+    next_runs: next ? [next] : [],
+    last_run: latest
+      ? report(latest)
+      : seededRun(task, example, workspace.run_chats[task.id]),
+    unviewed_run_count: latest ? 0 : task.unviewed_run_count,
+  };
+}
+
+function seededRun(
+  task: ExampleTask,
+  example: WorkspaceSeedState["records"][number],
+  chatId: string | undefined
+): ExampleTask["last_run"] {
   const prior = task.last_run;
+  const status = outcomes.get(example.state) ?? prior?.status;
+  if (!status) return null;
+  const finished = ["FAILED", "SUCCEEDED", "CANCELLED"].includes(status);
+  const started = prior?.started_at ?? task.updated_at;
   const index = Number(task.id.split("-").at(-1));
-  const chat =
-    status === "SUCCEEDED" ? (workspace.run_chats[task.id] ?? null) : null;
   const next =
     prior?.status === status
       ? prior
@@ -85,12 +87,8 @@ export function recordedTask(
           viewed_revision: null,
         };
   return {
-    ...task,
-    status:
-      task.status === "COMPLETED" && status === "SUCCEEDED"
-        ? "COMPLETED"
-        : "ACTIVE",
-    last_run: { ...next, chat_session_id: chat },
+    ...next,
+    chat_session_id: status === "SUCCEEDED" ? (chatId ?? null) : null,
   };
 }
 

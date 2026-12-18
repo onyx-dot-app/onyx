@@ -69,6 +69,13 @@
     "kept": "Kept {count} edited chats.",
     "seedFailed": "Could not update demo chats.",
     "stored": "Demo chats stay in your local database until cleared.",
+    "resetAll": "Reset all demos",
+    "resetScope": "Reset demo {name}",
+    "clearHelp": "Remove these examples and keep edited records.",
+    "resetHelp": "Recreate these examples with the {preset} preset. Keep edited records.",
+    "includeRenamed": "Include renamed demo chats",
+    "renameHelp": "Only private chats with no other changes qualify.",
+    "confirm": "Confirm",
     "reset": "Clear all demos"
   },
   "mcpOAuth": {

@@ -69,6 +69,13 @@
     "kept": "수정한 채팅 {count}개를 유지했습니다.",
     "seedFailed": "데모 채팅을 업데이트할 수 없습니다.",
     "stored": "데모 채팅은 지울 때까지 로컬 데이터베이스에 저장됩니다.",
+    "resetAll": "모든 예시 초기화",
+    "resetScope": "{name} 예시 초기화",
+    "clearHelp": "이 예시를 삭제하고 수정된 항목은 유지합니다.",
+    "resetHelp": "{preset} 설정으로 예시를 다시 만들고 수정된 항목은 유지합니다.",
+    "includeRenamed": "이름을 바꾼 예시 채팅 포함",
+    "renameHelp": "이름 외에 변경 사항이 없는 비공개 채팅만 해당합니다.",
+    "confirm": "확인",
     "reset": "모든 예시 삭제"
   },
   "mcpOAuth": {

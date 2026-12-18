@@ -215,8 +215,17 @@ ods seed all --user wenxi@onyx.app --status
 ods seed chats --user wenxi@onyx.app --status
 ```
 
-Omit `--status` to seed examples. Use `--clear` to remove examples in the
-selected scope. Refresh the browser after changes.
+Omit `--status` to seed examples. Run the same command again to restore
+missing examples and keep existing ones. Use `--reset` to rebuild a scope
+with the selected preset, or `--clear` to remove it. Changing a preset also
+rebuilds the selected scope. Refresh the browser after CLI changes.
+
+Clear and reset keep records you edited, shared, or used elsewhere. To
+discard title changes on private gallery chats, add `--include-modified`
+to `--clear` or `--reset` for `chats` or `all`. This option still protects chats
+with new messages, feedback, or settings changes. In Dev mode, open the
+workspace menu to reset or clear all demos. Review the affected categories
+and confirm. Local integration services have a separate teardown action.
 
 - Choose `all` or one scope from `chats`, `projects`, `agents`, `automations`,
   `skills`, `integrations`, `plugins`, and `admin`. The `plugins` scope includes

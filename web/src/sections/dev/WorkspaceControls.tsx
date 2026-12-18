@@ -1,8 +1,14 @@
 import { useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import { Button, Dropdown, Divider, LineItemButton } from "@opal/components";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import {
+  Button,
+  Dropdown,
+  Divider,
+  InputCheckbox,
+  Text,
+} from "@opal/components";
+import { ContentAction, InputHorizontal, Section, toast } from "@opal/layouts";
 import {
   SvgPlus,
   SvgTrash,
@@ -45,6 +51,9 @@ const icons = {
   skills: SvgBookOpen,
   automations: SvgCalendar,
 };
+// SAFETY: This local literal has exactly the enumerable keys listed above.
+const collections = Object.keys(icons) as (keyof typeof icons)[];
+type Scope = WorkspaceSeedRequest["scope"];
 type Preset = WorkspaceSeedRequest["preset"];
 const presets = [
   "populated",
@@ -74,8 +83,10 @@ export function destinationAfterChange(
   const chat = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
   const tracksChat = (state: WorkspaceSeedState, id: string) =>
     Object.values(state.run_chats).includes(id) ||
+    state.runs.some((run) => run.chat_session_id === id) ||
     state.mock_chats.includes(id) ||
     state.ids.project_chats?.includes(id);
+  if (chat && after.retained?.chats?.includes(chat)) return;
   if (chat && tracksChat(before, chat) && !tracksChat(after, chat))
     return "/app";
   const key =
@@ -104,7 +115,7 @@ export function destinationAfterChange(
           .find(
             (part) => isFixtureId(part) || before.ids[scope]?.includes(part)
           );
-  if (!target) return;
+  if (!target || after.retained?.[scope]?.includes(target)) return;
   if (
     (before.ids[scope]?.includes(target) &&
       !after.ids[scope]?.includes(target)) ||
@@ -120,11 +131,15 @@ export default function WorkspaceControls({
   state,
   change,
   saving,
+  reseedMarketplaces,
 }: Pick<ReturnType<typeof useWorkspace>, "change" | "saving"> & {
   state: WorkspaceSeedState;
+  reseedMarketplaces?: (reset: boolean) => void;
 }) {
   const t = useTranslations("devMode");
+  const locale = useLocale();
   const [preset, setPreset] = useState<Preset>("populated");
+  const [pending, setPending] = useState<WorkspaceSeedRequest | null>(null);
   const path = usePathname();
   const params = useSearchParams();
   const nav = useNavigation();
@@ -136,21 +151,45 @@ export default function WorkspaceControls({
   );
   if (path.startsWith("/admin") || path.startsWith("/ee/admin"))
     relevant.push("admin");
-  async function apply(scope: WorkspaceSeedRequest["scope"], clear: boolean) {
+  const name = (scope: keyof typeof icons) =>
+    t(scope === "admin" ? "adminData" : scope);
+  const titleFor = (scope: keyof typeof icons) => {
+    const label = name(scope);
+    return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
+  };
+  const count = (scope: keyof typeof icons) =>
+    scope === "chats"
+      ? state.gallery.ids.length + state.mock_chats.length
+      : (state.ids[scope]?.length ?? 0);
+  const populated = (scope: keyof typeof icons) =>
+    !!state.profiles[scope] || count(scope) > 0;
+  function confirm(scope: Scope, action: "clear" | "reset") {
+    setPending({ scope, action, preset, include_modified: false });
+  }
+  async function apply(request: WorkspaceSeedRequest) {
     try {
-      await change(
-        { scope, action: clear ? "clear" : "seed", preset },
-        (next) => {
-          const dest = destinationAfterChange(
-            new URL(window.location.href),
-            state,
-            next
+      await change(request, (next) => {
+        if (
+          (request.scope === "plugins" || request.scope === "all") &&
+          next.profiles.plugins
+        ) {
+          reseedMarketplaces?.(
+            request.action === "reset" ||
+              state.profiles.plugins !== next.profiles.plugins
           );
-          if (dest) nav.go(dest, { replace: true });
-          if (next.gallery.kept)
-            toast.info(t("kept", { count: next.gallery.kept }));
         }
-      );
+        const dest = destinationAfterChange(
+          new URL(window.location.href),
+          state,
+          next
+        );
+        if (dest) nav.go(dest, { replace: true });
+        if (
+          (request.scope === "all" || request.scope === "chats") &&
+          next.gallery.kept
+        )
+          toast.info(t("kept", { count: next.gallery.kept }));
+      });
     } catch {
       toast.error(t("seedFailed"));
       return;
@@ -165,7 +204,97 @@ export default function WorkspaceControls({
     await Promise.allSettled([
       refreshChatSessions(),
       ...affected.map((key) => mutate(key)),
+      ...(request.scope === "agents" || request.scope === "all"
+        ? [
+            mutate(
+              (key) =>
+                typeof key === "string" &&
+                [SWR_KEYS.adminAgents, SWR_KEYS.adminPersona].some(
+                  (path) => key === path || key.startsWith(path + "?")
+                )
+            ),
+          ]
+        : []),
     ]);
+  }
+  if (pending) {
+    const clear = pending.action === "clear";
+    const affected =
+      pending.scope !== "all"
+        ? [pending.scope]
+        : clear
+          ? collections.filter(populated)
+          : collections;
+    const title =
+      pending.scope === "all"
+        ? t(clear ? "reset" : "resetAll")
+        : t(clear ? "clear" : "resetScope", { name: name(pending.scope) });
+    return (
+      <>
+        <Divider />
+        <ContentAction
+          title={title}
+          font="main-content-emphasis"
+          description={
+            clear
+              ? t("clearHelp")
+              : t("resetHelp", { preset: t(pending.preset) })
+          }
+        />
+        {affected.map((scope) => (
+          <ContentAction
+            key={scope}
+            icon={icons[scope]}
+            title={titleFor(scope)}
+            font="main-ui-body"
+            padding={1}
+            rightChildren={
+              count(scope) > 0 ? (
+                <Text font="secondary-body" color="text-03">
+                  {String(count(scope))}
+                </Text>
+              ) : null
+            }
+          />
+        ))}
+        {affected.includes("chats") && state.gallery.ids.length > 0 && (
+          <InputHorizontal
+            withLabel
+            title={t("includeRenamed")}
+            description={t("renameHelp")}
+          >
+            <InputCheckbox
+              aria-label={t("includeRenamed")}
+              checked={pending.include_modified}
+              onCheckedChange={(checked) =>
+                setPending({ ...pending, include_modified: checked })
+              }
+            />
+          </InputHorizontal>
+        )}
+        <Section
+          flexDirection="row"
+          justifyContent="end"
+          height="fit"
+          padding={2}
+          gap={1}
+        >
+          <Button prominence="tertiary" onClick={() => setPending(null)}>
+            {t("actions.cancel")}
+          </Button>
+          <Button
+            variant={clear ? "danger" : "action"}
+            disabled={saving}
+            onClick={() => {
+              setPending(null);
+              void apply(pending);
+            }}
+          >
+            {t("confirm")}
+          </Button>
+        </Section>
+      </>
+    );
   }
   return (
     <>
@@ -218,7 +347,24 @@ export default function WorkspaceControls({
                     title: t("all"),
                     icon: SvgPlus,
                     disabled: saving || preset === "empty",
-                    onSelect: () => apply("all", false),
+                    onSelect: () =>
+                      apply({
+                        scope: "all",
+                        action: "seed",
+                        preset,
+                        include_modified: false,
+                      }),
+                  },
+                  {
+                    kind: "action",
+                    id: "reset",
+                    title: t("resetAll"),
+                    icon: SvgRefreshCw,
+                    disabled:
+                      saving ||
+                      preset === "empty" ||
+                      !collections.some(populated),
+                    onSelect: () => confirm("all", "reset"),
                   },
                   {
                     kind: "action",
@@ -226,11 +372,8 @@ export default function WorkspaceControls({
                     title: t("reset"),
                     icon: SvgTrash,
                     danger: true,
-                    disabled:
-                      saving ||
-                      (!Object.keys(state.profiles).length &&
-                        !state.mock_chats.length),
-                    onSelect: () => apply("all", true),
+                    disabled: saving || !collections.some(populated),
+                    onSelect: () => confirm("all", "clear"),
                   },
                 ]}
               />
@@ -239,31 +382,58 @@ export default function WorkspaceControls({
         }
       />
       {relevant.map((scope) => {
-        const active = state.profiles[scope];
-        const name = t(scope === "admin" ? "adminData" : scope);
-        const clear = preset === "empty" || active === preset;
+        const label = { name: name(scope) };
+        const active = populated(scope);
         return (
-          <LineItemButton
+          <ContentAction
             key={scope}
             icon={icons[scope]}
-            title={t(clear ? "clear" : "populate", { name })}
+            title={titleFor(scope)}
             font="main-ui-body"
-            disabled={
-              saving ||
-              (clear &&
-                !active &&
-                !(scope === "chats" && state.mock_chats.length))
-            }
             rightChildren={
-              clear ? (
-                <SvgTrash className="size-4 stroke-text-03" />
-              ) : active ? (
-                <SvgRefreshCw className="size-4 stroke-text-03" />
-              ) : (
-                <SvgPlus className="size-4 stroke-text-03" />
-              )
+              <Section width="fit" height="fit" flexDirection="row" gap={0}>
+                {preset !== "empty" && (
+                  <Button
+                    icon={SvgPlus}
+                    size="md"
+                    prominence="tertiary"
+                    disabled={saving}
+                    aria-label={t("populate", label)}
+                    tooltip={t("populate", label)}
+                    onClick={() =>
+                      apply({
+                        scope,
+                        action: "seed",
+                        preset,
+                        include_modified: false,
+                      })
+                    }
+                  />
+                )}
+                {active && preset !== "empty" && (
+                  <Button
+                    icon={SvgRefreshCw}
+                    size="md"
+                    prominence="tertiary"
+                    disabled={saving}
+                    aria-label={t("resetScope", label)}
+                    tooltip={t("resetScope", label)}
+                    onClick={() => confirm(scope, "reset")}
+                  />
+                )}
+                {(active || preset === "empty") && (
+                  <Button
+                    icon={SvgTrash}
+                    size="md"
+                    prominence="tertiary"
+                    disabled={saving || !active}
+                    aria-label={t("clear", label)}
+                    tooltip={t("clear", label)}
+                    onClick={() => confirm(scope, "clear")}
+                  />
+                )}
+              </Section>
             }
-            onClick={() => apply(scope, clear)}
           />
         );
       })}
