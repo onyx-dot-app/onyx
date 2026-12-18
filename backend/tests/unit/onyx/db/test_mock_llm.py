@@ -3,6 +3,8 @@ from unittest.mock import patch
 import pytest
 
 from onyx.agents.runtime import Agent
+from onyx.chat.models import PromptMetadata
+from onyx.chat.prompt_utils import prepare_prompt
 from onyx.db.seeding import environment
 from onyx.db.seeding.mock_llm import DemoLLM
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
@@ -78,3 +80,25 @@ def test_prompt_samples_do_not_echo_arbitrary_input(
     assert expected in response.text
     assert "<example>" not in response.text
     assert not response.tool_calls
+
+
+@pytest.mark.parametrize("formatted", [False, True])
+def test_demo_uses_latest_user_query_before_reminder(
+    monkeypatch: pytest.MonkeyPatch, formatted: bool
+) -> None:
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
+    model = DemoLLM()
+    messages = prepare_prompt(
+        [UserMessage(content="Show code"), UserMessage(content="Show a table")],
+        system_prompt=None,
+        custom_agent_prompt=None,
+        reminder_message=UserMessage(
+            content="Respond with Markdown", metadata=PromptMetadata(is_reminder=True)
+        ),
+        context_files=None,
+        token_counter=len,
+        search_passage_cache={},
+        llm_config=model.config if formatted else None,
+    )
+    response = model.invoke(GenerationRequest(messages=messages))
+    assert "| Area |" in response.text

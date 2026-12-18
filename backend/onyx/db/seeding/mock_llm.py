@@ -3,6 +3,7 @@
 import re
 from itertools import product
 
+from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.db.seeding import environment
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLMConfig
@@ -13,20 +14,25 @@ from onyx.llm.models import (
     TextContent,
     UserMessage,
 )
+from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
 
 _CHUNK_SIZE = 16
 _MAX_CHARS = 4096
 
 
 def _sample(request: GenerationRequest) -> str:
-    prompt = next(
-        (
-            message.text
-            for message in reversed(request.messages)
-            if isinstance(message, UserMessage)
-        ),
-        "",
-    )
+    prompt = ""
+    for message in reversed(request.messages):
+        if not isinstance(message, UserMessage) or prompt_metadata(message).is_reminder:
+            continue
+        # Prompt formatting replaces reminder metadata with a tagged user message.
+        text = message.text
+        if text.startswith(f"{SYSTEM_REMINDER_TAG_OPEN}\n") and text.endswith(
+            f"\n{SYSTEM_REMINDER_TAG_CLOSE}"
+        ):
+            continue
+        prompt = text
+        break
     words = set(re.findall(r"\w+", prompt.casefold()))
     if "table" in words:
         return (
