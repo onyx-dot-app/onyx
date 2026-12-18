@@ -1066,12 +1066,16 @@ export function LastProject({ current, children }: LastProjectProps) {
   // rest are the provider's, and a file that an action adds during the
   // reload shows at once.
   const retained = useMemo(() => {
-    const lastFileIds = new Set(last.allCurrentProjectFiles.map((f) => f.id));
+    const lastFiles = last.allCurrentProjectFiles.filter(
+      (f) => !removedFileIds.has(f.id)
+    );
+    // A removed file that the user adds again is a live file, so it shows.
+    const lastFileIds = new Set(lastFiles.map((f) => f.id));
     return {
       ...projects,
       currentProjectDetails: last.currentProjectDetails,
       allCurrentProjectFiles: [
-        ...last.allCurrentProjectFiles.filter((f) => !removedFileIds.has(f.id)),
+        ...lastFiles,
         ...projects.allCurrentProjectFiles.filter(
           (f) => !lastFileIds.has(f.id)
         ),
