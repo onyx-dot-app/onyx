@@ -584,11 +584,6 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else (None, None)
             )
-            saved_options = parked_options or chat_session.tool_options
-            if server_started and saved_options is not None:
-                new_msg_req = new_msg_req.model_copy(
-                    update={"tool_options": saved_options}
-                )
             if parked_options is not None:
                 filters = parked_options.internal_search_filters
                 require_document_set_access(
@@ -624,11 +619,6 @@ def prepare_chat_turn(
                         )
                     }
                 )
-            # The agent's knowledge is the only search scope of a restricted
-            # key: request filters (document sets included) and tool choices
-            # do not apply.
-            if search_only:
-                new_msg_req = new_msg_req.model_copy(update={"tool_options": None})
             chat_history, parent_message = load_message_branch(
                 chat_session.id,
                 new_msg_req.parent_message_id,
@@ -655,6 +645,23 @@ def prepare_chat_turn(
                     and parent_message.message_type == MessageType.USER
                     else new_msg_req.mentions
                 )
+            # The chat's saved tool choices are the chat agent's; another
+            # agent's turn that the server starts keeps all of its own tools.
+            # A parked run keeps the options its checkpoint saved.
+            saved_options = parked_options or (
+                chat_session.tool_options
+                if agent_id is None or agent_id == chat_session.persona_id
+                else None
+            )
+            if server_started and saved_options is not None:
+                new_msg_req = new_msg_req.model_copy(
+                    update={"tool_options": saved_options}
+                )
+            # The agent's knowledge is the only search scope of a restricted
+            # key: request filters (document sets included) and tool choices
+            # do not apply.
+            if search_only:
+                new_msg_req = new_msg_req.model_copy(update={"tool_options": None})
             stream_id: int | None = None
             if resumed_response_id is not None:
                 if parent_message.id != resumed_response_id or len(chat_history) < 2:
