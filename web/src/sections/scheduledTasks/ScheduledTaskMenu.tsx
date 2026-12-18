@@ -107,9 +107,12 @@ export function useScheduledTaskActions(
             </Button>
           }
         >
-          <Section alignItems="start" gap={2}>
-            <Text font="main-ui-body" color="text-03">
+          <Section alignItems="start" gap={0}>
+            <Text as="p" font="main-ui-body" color="text-03">
               {t("confirmDelete.description")}
+            </Text>
+            <Text as="p" font="main-ui-body" color="text-03">
+              {t("confirmDelete.kept")}
             </Text>
           </Section>
         </ConfirmationModalLayout>
