@@ -148,8 +148,12 @@ function StickyBoxItem({
     resizeObserver.observe(element);
     if (element.parentElement) resizeObserver.observe(element.parentElement);
     if (root) resizeObserver.observe(root);
+    // With no scroll parent the viewport is the scroller, and no observed
+    // element changes size with it.
+    if (!root) window.addEventListener("resize", measure);
     return () => {
       scrollTarget.removeEventListener("scroll", update);
+      if (!root) window.removeEventListener("resize", measure);
       resizeObserver.disconnect();
     };
   }, [active, shadow, stick, inset]);
