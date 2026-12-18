@@ -67,4 +67,3 @@ def test_pre_inside_table_strips_newlines() -> None:
     html = "<table><tr><td><pre>cell 1\ncell 2</pre></td></tr></table>"
 
     assert parse_html_page_basic(html) == "cell 1 cell 2"
-
