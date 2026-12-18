@@ -213,6 +213,15 @@ def direct_tools_for_scripted_chats() -> Generator[None, None, None]:
         yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def litellm_imported() -> None:
+    """A deployment imports LiteLLM at its first model call. A scripted chat
+    makes none, so the first background turn that reads a prompt cache
+    setting imports it: thousands of modules, which take more than 30 seconds
+    on a loaded machine, inside a test's wait for that turn."""
+    import onyx.llm.litellm_singleton  # noqa: F401
+
+
 @pytest.fixture(params=[False, True], ids=["direct", "code_mode"])
 def code_mode(request: pytest.FixtureRequest) -> Generator[bool, None, None]:
     """Run the test with CODE_MODE_ENABLED off and on, for chat flows whose
