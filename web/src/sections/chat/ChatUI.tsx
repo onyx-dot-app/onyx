@@ -35,7 +35,12 @@ import {
   useLoadingError,
   useUncaughtError,
 } from "@/app/app/stores/useChatSessionStore";
-import { useChatSessionStatus, useWaitingToolRequests } from "@/lib/chat/hooks";
+import AgentProgress from "@/sections/chat/AgentProgress";
+import {
+  useAgentWaitProgress,
+  useChatSessionStatus,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import WindowedRow, {
   ESTIMATED_ROW_HEIGHT_PX,
 } from "@/lib/chatScroll/components/WindowedRow";
@@ -194,8 +199,13 @@ const ChatUI = React.memo(function ChatUI({
   const currentSessionId = useChatSessionStore(
     (state) => state.currentSessionId
   );
-  const { data: sessionStatus } = useChatSessionStatus(
-    shared || source ? null : currentSessionId
+  const sessionId = shared || source ? null : currentSessionId;
+  const { data: sessionStatus } = useChatSessionStatus(sessionId);
+  const progress = useAgentWaitProgress(
+    sessionId,
+    messages,
+    sessionStatus,
+    chatState === "streaming"
   );
   const waitingToolRequests = useWaitingToolRequests();
   const turnInProgress =
@@ -427,7 +437,7 @@ const ChatUI = React.memo(function ChatUI({
       const previousMessage = i !== 0 ? messages[i - 1] : null;
       const continued = messages[i + 1]?.type === "agent_results";
       const isLatest = i === messages.length - 1;
-      const pendingFooter = isLatest && turnInProgress;
+      const pendingFooter = isLatest && (turnInProgress || progress !== null);
 
       if (previousMessage?.type === "user" && multiModelResponses) {
         return null;
@@ -462,6 +472,11 @@ const ChatUI = React.memo(function ChatUI({
         <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
+              activeWait={
+                isLatest && progress && "start" in progress
+                  ? progress.start
+                  : undefined
+              }
               rawPackets={message.packets}
               packetCount={message.packetCount}
               restoredPacketCount={message.restoredPacketCount}
@@ -495,6 +510,7 @@ const ChatUI = React.memo(function ChatUI({
               disableTTS={message.type === "error"}
             />
           )}
+          {isLatest && progress && <AgentProgress progress={progress} />}
           {message.type === "error" && (
             <ErrorBanner
               resubmit={

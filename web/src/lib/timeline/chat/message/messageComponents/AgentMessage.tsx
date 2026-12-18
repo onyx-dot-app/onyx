@@ -86,6 +86,8 @@ export type RegenerationFactory = (regenerationRequest: {
 }) => () => Promise<void>;
 
 export interface AgentMessageProps {
+  /** The live progress row replaces this wait step until the agents return. */
+  activeWait?: Packet;
   rawPackets: Packet[];
   restoredPacketCount?: number;
   packetCount?: number; // Tracked separately for React memo comparison (avoids reading from mutated array)
@@ -140,6 +142,7 @@ function arePropsEqual(
     // The array is mutated in place, so reading .length from prev and next would return same value
     prev.packetCount === next.packetCount &&
     prev.rawPackets === next.rawPackets &&
+    prev.activeWait === next.activeWait &&
     prev.restoredPacketCount === next.restoredPacketCount &&
     prev.chatState.isReplay === next.chatState.isReplay &&
     prev.chatState.agent?.id === next.chatState.agent?.id &&
@@ -162,6 +165,7 @@ function arePropsEqual(
 }
 
 const AgentMessage = React.memo(function AgentMessage({
+  activeWait,
   rawPackets,
   packetCount,
   restoredPacketCount: replayPacketCount = 0,
@@ -333,6 +337,7 @@ const AgentMessage = React.memo(function AgentMessage({
     }
     let index = 0;
     for (const group of pacedTurnGroups) {
+      if (activeWait && group.steps[0]?.packets.includes(activeWait)) continue;
       // Timeline turns are renumbered; compare the packet turn of the step.
       const packetTurn = parseToolKey(group.steps[0]!.groupKey).turn_index;
       while (
@@ -365,6 +370,7 @@ const AgentMessage = React.memo(function AgentMessage({
     }
     return sections;
   }, [
+    activeWait,
     pacedDisplayGroups,
     pacedTurnGroups,
     interimDisplayGroups,

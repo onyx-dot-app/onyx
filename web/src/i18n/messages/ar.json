@@ -13127,6 +13127,15 @@
             "failed": "تعذّر انتظار الوكلاء الفرعيين"
           }
         },
+        "agentProgress": {
+          "researching": "جارٍ البحث",
+          "waiting": "في انتظار الوكلاء",
+          "reviewing": "جارٍ مراجعة النتائج",
+          "report": "جارٍ كتابة التقرير",
+          "writing": "جارٍ كتابة الإجابة",
+          "finished": "اكتمل {count, number} من {total, number}",
+          "activity": "{name} · {activity}"
+        },
         "agentGroup": {
           "title": "{count, plural, one {وكيل فرعي واحد} other {# وكلاء فرعيون}}",
           "summary": {

@@ -1038,6 +1038,74 @@ test.each([
   }
 );
 
+test.each(["wait_agent", "wait_agents"])(
+  "%s shows progress only for agents the root awaits, then restores actions",
+  async (toolName) => {
+    const placement = { turn_index: 1, tab_index: 0 };
+    const answer = savedAnswer(2, "Checking sources", "Test model", false);
+    answer.packets.splice(
+      -1,
+      0,
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: toolName,
+          display_name: "Wait for agents",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_ARGS,
+          tool_name: toolName,
+          tool_args: { targets: ["/root/alpha", "/root/beta"] },
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } }
+    );
+    useChatSessionStore.getState().updateSessionMessageTree(
+      "session",
+      new Map([
+        [1, question],
+        [2, answer],
+      ])
+    );
+    let working = true;
+    fetchMock.mockRestore();
+    fetchMock = mockFetch({
+      [SWR_KEYS.chatSessionStatus("session")]: {
+        ...IDLE_STATUS,
+        latest_response_id: 2,
+        has_active_subagents: true,
+      },
+      [SWR_KEYS.chatSessionAgents("session")]: () => [
+        { id: "1", path: "/root/alpha", status: "complete" },
+        {
+          id: "2",
+          path: "/root/beta",
+          status: working ? "running" : "complete",
+        },
+        { id: "3", path: "/root/independent", status: "running" },
+      ],
+    });
+    let mutate: ScopedMutator | undefined;
+    function Harness() {
+      mutate = useSWRConfig().mutate;
+      return <ChatUI {...props} />;
+    }
+    render(<Harness />);
+    expect(await screen.findByText("1 of 2 finished")).toBeVisible();
+    expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+    working = false;
+    await act(async () => {
+      await mutate?.([SWR_KEYS.chatSessionAgents("session"), true, 2]);
+    });
+    expect(await screen.findByTestId("AgentMessage/toolbar")).toBeVisible();
+    expect(screen.queryByText("1 of 2 finished")).toBeNull();
+  }
+);
+
 test("the latest answer hides its footer while chatState is not input", async () => {
   const tree = new Map<number, Message>([
     [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],

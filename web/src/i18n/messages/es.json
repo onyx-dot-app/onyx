@@ -13127,6 +13127,15 @@
             "failed": "No se pudo esperar a los subagentes"
           }
         },
+        "agentProgress": {
+          "researching": "Investigando",
+          "waiting": "Esperando a los agentes",
+          "reviewing": "Revisando resultados",
+          "report": "Redactando el informe",
+          "writing": "Redactando la respuesta",
+          "finished": "{count, number} de {total, number} han terminado",
+          "activity": "{name} · {activity}"
+        },
         "agentGroup": {
           "title": "{count, plural, one {# subagente} other {# subagentes}}",
           "summary": {

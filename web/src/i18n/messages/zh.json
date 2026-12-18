@@ -13127,6 +13127,15 @@
             "failed": "无法等待子代理"
           }
         },
+        "agentProgress": {
+          "researching": "正在研究",
+          "waiting": "正在等待智能体",
+          "reviewing": "正在查看结果",
+          "report": "正在撰写报告",
+          "writing": "正在撰写回答",
+          "finished": "已完成 {count, number}/{total, number}",
+          "activity": "{name} · {activity}"
+        },
         "agentGroup": {
           "title": "{count, plural, other {# 个子智能体}}",
           "summary": {

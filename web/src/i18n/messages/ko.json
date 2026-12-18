@@ -13127,6 +13127,15 @@
             "failed": "하위 에이전트를 기다릴 수 없음"
           }
         },
+        "agentProgress": {
+          "researching": "조사 중",
+          "waiting": "에이전트 대기 중",
+          "reviewing": "결과 검토 중",
+          "report": "보고서 작성 중",
+          "writing": "답변 작성 중",
+          "finished": "{total, number}개 중 {count, number}개 완료",
+          "activity": "{name} · {activity}"
+        },
         "agentGroup": {
           "title": "{count, plural, other {서브에이전트 #개}}",
           "summary": {
