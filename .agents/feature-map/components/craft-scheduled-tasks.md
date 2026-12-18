@@ -20,7 +20,7 @@ A user opens the Automations window of the app rail (`/app/automations`; the old
 `ScheduledTasksSidebarContent` lists the tasks under Explore Automations;
 `ScheduledTasksPage` lists them with search, the last run status and time
 (`sections/scheduledTasks/StatusBadges.tsx:LastRunBadge`, with the Dropped and Stopped early
-states of the run history) and the unviewed dot; the sidebar mutes paused and
+states of the run history), without the unviewed dot; the sidebar mutes paused and
 completed tasks), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
@@ -86,7 +86,7 @@ approval notification is dismissed when the run stops waiting. Reject skips the 
 turn finishes. A Stop in the chat cancels a running run, not a parked one.
 
 A blue dot marks runs the owner has not opened: on each run, on each task row
-in the sidebar and on the list page, and on the Scheduled tab of the rail, which polls
+in the sidebar (not on the list page cards), and on the Scheduled tab of the rail, which polls
 `GET /scheduled-tasks/unviewed-count` every 30 seconds. It counts unopened
 runs of every task the user owns
 (`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat

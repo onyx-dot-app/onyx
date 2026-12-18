@@ -137,7 +137,7 @@ it("shows a cron schedule in words, not as cron", () => {
   expect(mine).not.toHaveTextContent("server words for weekdays");
 });
 
-it("shows how the last run went and marks new results", () => {
+it("shows how the last run went, with the new-results dot only in the sidebar", () => {
   const failed: ScheduledTaskListItem = {
     ...task("Digest", "ACTIVE"),
     last_run: {
@@ -166,7 +166,9 @@ it("shows how the last run went and marks new results", () => {
 
   const mine = screen.getByRole("region", { name: "Your Automations" });
   expect(mine).toHaveTextContent("Failed · 2h ago");
-  expect(screen.getAllByRole("img", { name: "New results" })).toHaveLength(1);
+  expect(
+    screen.queryByRole("img", { name: "New results" })
+  ).not.toBeInTheDocument();
 });
 
 it("shows a run in progress on the task row", () => {
