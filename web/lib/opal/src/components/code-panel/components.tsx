@@ -39,11 +39,6 @@ interface CodePanelProps {
    */
   bare?: boolean;
   /**
-   * Corner radius. `md` (8px) sits inside a 12px card with 4px of padding;
-   * `lg` (12px) stands on its own, e.g. in answer text. @default "md"
-   */
-  rounding?: "md" | "lg";
-  /**
    * `bordered` is a bordered panel with a filled title row. `muted` is a
    * white card with no border, a plain title row and the code on a tinted
    * well, for code in answer text. @default "bordered"
@@ -63,18 +58,8 @@ interface CodePanelHeaderProps {
   rightChildren?: React.ReactNode;
   /** Adds a copy button at the end of the row, which copies this text. */
   copyText?: string;
-  /**
-   * Size of the header's buttons: `xs` (20px) in a card, `sm` (24px) or
-   * `md` (28px) in a panel that stands on its own. @default "xs"
-   */
-  controlSize?: "xs" | "sm" | "md";
   /** An icon before the title. Shown only in a `muted` panel. */
   icon?: IconFunctionComponent;
-  /**
-   * The title's text style in a `muted` panel: `secondary-body` for a title
-   * between the blocks of a step. @default "main-ui-muted"
-   */
-  titleFont?: "main-ui-muted" | "secondary-body";
 }
 
 interface CodePanelLinesProps {
@@ -109,8 +94,6 @@ interface CodePanelColumnsProps {
 interface CodePanelOutputProps {
   /** The output text, or styled nodes made with `richNodes()`. */
   children?: string | RichNodes;
-  /** Adds a copy button at the top end, which copies this text. */
-  copyText?: string;
   /** Error output: red text on a red tint. @default false */
   error?: boolean;
   /**
@@ -128,8 +111,6 @@ interface CodePanelOutputProps {
 interface CodePanelContentProps {
   /** Any content, such as links or a progress indicator. */
   children: React.ReactNode;
-  /** Adds a copy button at the top end, which copies this text. */
-  copyText?: string;
 }
 
 interface CodePanelFooterProps {
@@ -167,7 +148,6 @@ const CodePanelVariantContext =
 function CodePanelRoot({
   children,
   bare = false,
-  rounding = "md",
   variant = "bordered",
   codeFont = "secondary-mono",
 }: CodePanelProps) {
@@ -176,7 +156,6 @@ function CodePanelRoot({
       <div
         className="opal-code-panel"
         data-bare={bare || undefined}
-        data-rounding={rounding}
         data-variant={variant}
         data-code-font={codeFont}
       >
@@ -191,11 +170,11 @@ function CodePanelHeader({
   title,
   rightChildren,
   copyText,
-  controlSize = "xs",
   icon: Icon,
-  titleFont = "main-ui-muted",
 }: CodePanelHeaderProps) {
   const muted = useContext(CodePanelVariantContext) === "muted";
+  // 20px buttons in a card; 28px in a muted panel, which stands on its own.
+  const controlSize = muted ? "md" : "xs";
   return (
     <div className="opal-code-panel-header">
       <Section
@@ -220,7 +199,7 @@ function CodePanelHeader({
               )}
               <Text
                 as="p"
-                font={titleFont}
+                font="main-ui-muted"
                 color="text-03"
                 maxLines={1}
                 overflowTooltip
@@ -371,7 +350,6 @@ function CodePanelColumns({ children }: CodePanelColumnsProps) {
 /** Output under the code, or error output. */
 function CodePanelOutput({
   children,
-  copyText,
   error = false,
   loading = false,
   follow = false,
@@ -386,41 +364,35 @@ function CodePanelOutput({
     }
   }, [children, follow]);
   return (
-    <Copyable copyText={copyText}>
-      <div
-        ref={ref}
-        dir="ltr"
-        className="opal-code-panel-output"
-        data-error={error}
-        onScroll={(event) => {
-          const output = event.currentTarget;
-          atBottom.current =
-            output.scrollHeight - output.scrollTop - output.clientHeight < 8;
-        }}
-      >
-        {loading ? (
-          <LineLoader width="2/3" />
-        ) : (
-          <Text
-            as="p"
-            font="secondary-mono"
-            color={error ? "status-error-05" : "text-03"}
-          >
-            {children}
-          </Text>
-        )}
-      </div>
-    </Copyable>
+    <div
+      ref={ref}
+      dir="ltr"
+      className="opal-code-panel-output"
+      data-error={error}
+      onScroll={(event) => {
+        const output = event.currentTarget;
+        atBottom.current =
+          output.scrollHeight - output.scrollTop - output.clientHeight < 8;
+      }}
+    >
+      {loading ? (
+        <LineLoader width="2/3" />
+      ) : (
+        <Text
+          as="p"
+          font="secondary-mono"
+          color={error ? "status-error-05" : "text-03"}
+        >
+          {children}
+        </Text>
+      )}
+    </div>
   );
 }
 
 /** A padded row for content that is not code or output, such as links. */
-function CodePanelContent({ children, copyText }: CodePanelContentProps) {
-  return (
-    <Copyable copyText={copyText}>
-      <div className="opal-code-panel-content">{children}</div>
-    </Copyable>
-  );
+function CodePanelContent({ children }: CodePanelContentProps) {
+  return <div className="opal-code-panel-content">{children}</div>;
 }
 
 /** A closing row, such as "12 more lines" and a button to show them. */

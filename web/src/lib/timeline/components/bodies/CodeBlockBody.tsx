@@ -107,7 +107,6 @@ export function CodeBlockBody({
           title={fileName ?? language ?? UNTAGGED_LANGUAGE}
           icon={SvgCode}
           copyText={code}
-          controlSize="md"
           rightChildren={
             <>
               {controls}

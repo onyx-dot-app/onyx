@@ -7,19 +7,6 @@
   @apply bg-background-tint-00;
   direction: ltr;
 }
-.opal-code-panel[data-rounding="lg"] {
-  @apply rounded-12;
-}
-/* On its own, the title and the code start 10px inside the edge, as a step
-   card's icon does, and the buttons end 4px inside it, on the step chevrons'
-   rail. The 0.5px border is taken out of each, and the title's 2px Text
-   padding out of the header. */
-.opal-code-panel[data-rounding="lg"] .opal-code-panel-header {
-  padding-inline: calc(0.5rem - 0.5px) calc(0.25rem - 0.5px);
-}
-.opal-code-panel[data-rounding="lg"] .opal-code-panel-lines td:first-child {
-  padding-inline-start: calc(0.625rem - 0.5px);
-}
 
 /* muted: a white 12px card with 4px of padding and no border. The title row
    has no fill and 4px under its buttons, as the card has above them; the code
