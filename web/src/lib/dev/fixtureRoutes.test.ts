@@ -155,16 +155,16 @@ it("omits comparison text when the requested version is already published", asyn
   ).toEqual([]);
 });
 
-it.each(["Engineering toolkit", "release-notes"])(
+it.each(["Engineering toolkit", "release-notes", "customer-briefing"])(
   "compares current and previous files for %s",
   async (name) => {
-    const { id, enabled } = skills.find((skill) => skill.name === name)!;
+    const { id } = skills.find((skill) => skill.name === name)!;
     const [current, previous] = await fixtureResponse(
       SWR_KEYS.pluginVersions(id),
       "GET"
     ).json();
     expect(current.id).not.toEqual(previous.id);
-    expect(current.user_runs).toBe(enabled);
+    expect(current.user_runs).toBe(true);
     expect(previous.user_runs).toBe(false);
     const diff = async (version: string, base: string) =>
       fixtureResponse(
@@ -246,4 +246,37 @@ it("exports plugin hooks in the bundle importer format", async () => {
       Notification: [{ hooks: [{ type: "prompt" }] }],
     },
   });
+});
+
+it.each(skills.filter((skill) => skill.plugin))(
+  "keeps the manifest in every $name version consistent with its files",
+  async (plugin) => {
+    const versions = await fixtureResponse(
+      SWR_KEYS.pluginVersions(plugin.id),
+      "GET"
+    ).json();
+    expect(versions).toHaveLength(2);
+    for (const version of versions) {
+      const { text } = await fixtureResponse(
+        SWR_KEYS.pluginVersionFile(
+          plugin.id,
+          version.id,
+          ".claude-plugin/plugin.json"
+        ),
+        "GET"
+      ).json();
+      expect(JSON.parse(text).version).toBe(version.manifest_version);
+      if (version.is_current)
+        expect(version.manifest_version).toBe(plugin.plugin?.manifest?.version);
+    }
+  }
+);
+
+it("leaves installation to persisted plugins", () => {
+  for (const skill of skills) {
+    expect(skill.can_toggle).toBe(false);
+    expect(
+      fixtureResponse(SWR_KEYS.userSkill(skill.id) + "/enabled", "PUT").status
+    ).toBe(409);
+  }
 });

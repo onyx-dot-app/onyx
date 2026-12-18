@@ -66,7 +66,7 @@ export function AdminSimulation({ pathname }: { pathname: string }) {
         </Text>
         {open && connectors && (
           <Text font="secondary-body" color="text-03">
-            {t("safe")}
+            {t("connectorSync")}
           </Text>
         )}
       </Section>

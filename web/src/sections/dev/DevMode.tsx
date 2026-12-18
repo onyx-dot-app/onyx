@@ -1,6 +1,6 @@
 "use client";
 
-import { isMockChatId } from "@/lib/dev/fixtureIds";
+import { chatModeAt } from "@/lib/dev/chatPolicy";
 import { createContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ContentAction, Section, toast } from "@opal/layouts";
@@ -29,7 +29,6 @@ import { LocalIntegrations } from "./LocalIntegrations";
 import useChatSessions from "@/hooks/useChatSessions";
 import { useWorkspace } from "@/lib/dev/workspace";
 import WorkspaceControls from "./WorkspaceControls";
-import { SeedControls } from "./Seeds";
 import { UserContext, useUser } from "@/providers/UserProvider";
 
 export const ChatToolsSlot = createContext<HTMLDivElement | null>(null);
@@ -107,8 +106,8 @@ export function DevMode({ children }: { children: ReactNode }) {
   const workspace = useWorkspace(id);
   const { refreshChatSessions } = useChatSessions();
   const navigation = useNavigation();
-  const chatId = params.get(SEARCH_PARAM_NAMES.CHAT_ID);
-  const mock = showReplay && isMockChatId(chatId);
+  const mode = showReplay ? chatModeAt(params) : null;
+  const mock = mode === "mock";
   async function newMockChat() {
     try {
       await workspace.change({ id: "chat", action: "create" }, (next) => {
@@ -121,12 +120,17 @@ export function DevMode({ children }: { children: ReactNode }) {
       toast.error(t("seedFailed"));
     }
   }
-  const examples = useExamples(
+  const examples = useExamples({
     id,
-    hasPermission(context.permissions, Permission.MANAGE_PLUGINS),
-    workspace.data,
-    workspace.data ? workspace.change : undefined
-  );
+    canManagePlugins: hasPermission(
+      context.permissions,
+      Permission.MANAGE_PLUGINS
+    ),
+    workspace: workspace.data,
+    executeDemo: workspace.data ? workspace.change : undefined,
+    workspaceLoading: workspace.isLoading,
+    workspaceFailed: workspace.failed,
+  });
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
       if (
@@ -145,7 +149,7 @@ export function DevMode({ children }: { children: ReactNode }) {
 
   return (
     <UserContext.Provider value={context}>
-      <SeedContext.Provider value={examples.rows}>
+      <SeedContext.Provider value={examples}>
         <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
       </SeedContext.Provider>
       {id && (
@@ -185,7 +189,13 @@ export function DevMode({ children }: { children: ReactNode }) {
             >
               <ContentAction
                 title={t("title")}
-                badge={mock ? { title: t("mock"), color: "info" } : undefined}
+                badge={
+                  mock
+                    ? { title: t("mock"), color: "info" }
+                    : mode === "live"
+                      ? { title: t("liveModel"), color: "warning" }
+                      : undefined
+                }
                 font="main-content-emphasis"
                 rightChildren={
                   <Section height="fit" width="fit" flexDirection="row" gap={1}>
@@ -246,6 +256,18 @@ export function DevMode({ children }: { children: ReactNode }) {
                   </Text>
                 </Section>
               )}
+              {mode === "live" && (
+                <Section height="fit" padding={2} alignItems="start">
+                  <Text
+                    as="p"
+                    font="secondary-body"
+                    color="text-03"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {t("live")}
+                  </Text>
+                </Section>
+              )}
               {showReplay && workspace.data && (
                 <LineItemButton
                   icon={SvgMessageCircle}
@@ -258,23 +280,32 @@ export function DevMode({ children }: { children: ReactNode }) {
               )}
               {showReplay && <div ref={setSlot} className="empty:hidden" />}
               {path === customizeTabHref("integrations") && (
-                <LocalIntegrations
-                  onRegistered={() =>
-                    examples.setEnabled((rows) =>
-                      rows.filter((row) => row !== "integrations")
-                    )
-                  }
-                />
+                <LocalIntegrations />
               )}
-              {workspace.data ? (
+              {workspace.failed && (
+                <Section height="fit" gap={1} padding={2}>
+                  <Text font="secondary-body" color="text-03">
+                    {t("workspaceFailed")}
+                  </Text>
+                  <Button
+                    size="sm"
+                    prominence="secondary"
+                    disabled={workspace.isValidating}
+                    onClick={() =>
+                      void workspace.retry().catch(() => undefined)
+                    }
+                  >
+                    {t("actions.retry")}
+                  </Button>
+                </Section>
+              )}
+              {workspace.data && (
                 <WorkspaceControls
                   state={workspace.data}
-                  reseedMarketplaces={examples.rows.marketplaceDemo?.reseed}
+                  reseedMarketplaces={examples.marketplaceDemo?.reseed}
                   change={workspace.change}
                   saving={workspace.saving}
                 />
-              ) : (
-                !workspace.isLoading && <SeedControls {...examples} />
               )}
             </Section>
           </Popover.Content>

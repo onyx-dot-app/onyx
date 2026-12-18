@@ -1,16 +1,16 @@
 import { marketplacePluginCopy } from "./marketplaceExamples";
-import { catalogHistory } from "./catalogSimulation";
-import { recordedRuns } from "./runs";
 import type {
   AdminIntegrationDetail,
   FileChange,
   MemberIntegrationDetail,
   PluginHook,
+  PluginActivityEvent,
+  SkillVersionResponse,
 } from "@onyx-ai/shared/api";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 import type { LLMProviderResponse } from "@/lib/languageModels/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { agents, automations, integrations, skills } from "./catalogExamples";
+import { agents, integrations, skills } from "./catalogExamples";
 import { chatExamples, projectFiles } from "./chatExamples";
 
 function json<T>(value: T, init?: ResponseInit) {
@@ -122,12 +122,68 @@ function versionResponse(
     current_version_id: version,
     current_version_number: number,
     updated_at: at,
+    author_email: by_email,
   } = skill;
   if (!version || !number || !at) return;
-  const { versions, events } = catalogHistory(skill);
+  const previousId = version.replace("dev-version-", "dev-version-1000");
+  const versions: SkillVersionResponse[] = [version, previousId].map(
+    (id, index) => ({
+      id,
+      version_number: number - index,
+      created_at: index ? (skill.created_at ?? at) : at,
+      created_by_email: by_email,
+      is_current: !index,
+      // As in get_version_user_runs, access selects a version independently of installation.
+      user_runs: !index,
+      review_status:
+        skill.published_version_number === number - index
+          ? "published"
+          : skill.denied_review?.version_number === number - index
+            ? "denied"
+            : skill.pending_version_number === number - index
+              ? "pending"
+              : "draft",
+      manifest_version: skill.plugin?.manifest
+        ? index
+          ? "1.0.0"
+          : skill.plugin.manifest.version
+        : null,
+    })
+  );
+  if (path === SWR_KEYS.pluginVersions(id)) return json(versions);
+  if (path === SWR_KEYS.pluginActivity(id)) {
+    const events = versions.flatMap<PluginActivityEvent>((row) => {
+      const {
+        id,
+        version_number,
+        created_at: at,
+        created_by_email: by_email,
+        review_status,
+      } = row;
+      const saved = { at, version_number, by_email };
+      const activity: PluginActivityEvent[] = [
+        { ...saved, id, kind: "version_saved" },
+      ];
+      if (review_status !== "draft")
+        activity.unshift({
+          ...saved,
+          id: id + "-request",
+          kind: "review_requested",
+        });
+      if (review_status === "published" || review_status === "denied")
+        activity.unshift({
+          ...saved,
+          id: id + "-decision",
+          kind: review_status === "denied" ? "denied" : "approved",
+          by_email: "reviewer@example.invalid",
+          reason: skill.denied_review?.reason,
+        });
+      return activity;
+    });
+    return json(events);
+  }
   const prior = versions[1];
   if (!prior) return;
-  const previousId = prior.id;
   const previous: SkillEditableDetail = {
     ...skill,
     current_version_id: previousId,
@@ -144,8 +200,6 @@ function versionResponse(
     },
   };
   const history = [skill, previous];
-  if (path === SWR_KEYS.pluginVersions(id)) return json(versions);
-  if (path === SWR_KEYS.pluginActivity(id)) return json(events);
   const selected =
     path.startsWith(SWR_KEYS.pluginVersion(id, previousId) + "/") ||
     path === SWR_KEYS.pluginVersion(id, previousId)
@@ -340,20 +394,8 @@ export function fixtureResponse(url: string, method: string) {
     if (path === SWR_KEYS.agent(agent.id)) return json(agent);
     if (path === SWR_KEYS.agentIntegrationIds(agent.id)) return json([]);
   }
-  for (const task of automations(now)) {
-    if (path === SWR_KEYS.chatScheduledTask(task.id)) return json(task);
-    if (path === SWR_KEYS.chatScheduledTaskRuns(task.id))
-      return json({
-        items: recordedRuns(task).filter(
-          (run) =>
-            !searchParams.has("unviewed") ||
-            run.viewed_revision !== run.revision
-        ),
-        next_cursor: null,
-      });
-    if (path === SWR_KEYS.chatScheduledTaskActionPolicies(task.id))
-      return json([]);
-  }
+  if (/^\/api\/scheduled-tasks\/dev-task-\d+\/action-policies$/.test(path))
+    return json([]);
   const prefix = SWR_KEYS.userSkill("");
   const pluginId =
     path.startsWith(prefix) && path.slice(prefix.length).split("/")[0];

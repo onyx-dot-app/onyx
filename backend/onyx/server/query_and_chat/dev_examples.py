@@ -1,7 +1,6 @@
 """Development-only presentation for seeded chats. No tool is executed."""
 
 from datetime import datetime
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -13,23 +12,19 @@ from onyx.context.search.models import SavedSearchDoc
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
+from onyx.db.seeding import environment
 from onyx.db.seeding.chat_history_seeding import (
-    LOCAL_SEEDING,
     answer_time,
-    dev_chat_history,
-    dev_chat_status,
     examples_by_id,
 )
 from onyx.db.seeding.models import (
     DemoCommand,
-    SeedState,
     Turn,
     WorkspaceSeedRequest,
     WorkspaceSeedState,
 )
 from onyx.db.seeding.workspace import (
     change_workspace,
-    require_demo_user,
     workspace_status,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -48,7 +43,7 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 
 router = APIRouter(prefix="/dev", include_in_schema=False)
-if LOCAL_SEEDING:
+if environment.LOCAL_SEEDING:
     from onyx.server.query_and_chat.dev_integrations import (
         router as integrations_router,
     )
@@ -87,25 +82,6 @@ def update_workspace(
         )
     except ValueError as exc:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(exc)) from exc
-
-
-@router.get("/chats")
-def chat_seed_status(
-    user: User = Depends(require_permission(Permission.WRITE_CHAT)),
-    db_session: Session = Depends(get_session),
-) -> SeedState:
-    require_demo_user(user)
-    return dev_chat_status(db_session, user.id)
-
-
-@router.post("/chats/{action}")
-def change_chat_seed(
-    action: Literal["seed", "clear"],
-    user: User = Depends(require_permission(Permission.WRITE_CHAT)),
-    db_session: Session = Depends(get_session),
-) -> SeedState:
-    require_demo_user(user)
-    return dev_chat_history(db_session, user.id, action)
 
 
 def example_packets(turn: Turn, text: str) -> list[Packet]:

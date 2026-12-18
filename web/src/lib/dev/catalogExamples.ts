@@ -1,18 +1,9 @@
-import type { WorkspaceSeedState } from "@onyx-ai/shared/api";
-import { recordedTask } from "./runs";
 import type { FullAgent } from "@/lib/agents/types";
-import type {
-  ScheduledTaskDetail,
-  ScheduledTaskRunStatus,
-  ScheduledTaskStatus,
-  TaskIntegrationProblem,
-  EditorState,
-} from "@/lib/scheduledTasks/taskTypes";
 import type {
   MemberIntegration,
   IntegrationStateReason,
 } from "@/lib/integrations/types";
-import { marketplacePlugins } from "./marketplaceExamples";
+import { exampleInstallation, marketplacePlugins } from "./marketplaceExamples";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 
 const agentExamples = [
@@ -360,257 +351,6 @@ const connections: MemberIntegration[] = integrationExamples.map(
   }
 );
 
-function problem(
-  kind: TaskIntegrationProblem["kind"],
-  reason: IntegrationStateReason
-): TaskIntegrationProblem {
-  const integration = connections.find(
-    (item) => item.access.reason === reason
-  )!;
-  return { kind, integration_id: integration.id, name: integration.name };
-}
-
-type Cadence =
-  | "daily"
-  | "monday"
-  | "once"
-  | "quarterHour"
-  | "hourly"
-  | "friday"
-  | "threeDays";
-type TaskExample = [
-  name: string,
-  prompt: string,
-  status: ScheduledTaskStatus,
-  run: ScheduledTaskRunStatus | null,
-  cadence: Cadence,
-  problems?: TaskIntegrationProblem[],
-];
-const tasks: TaskExample[] = [
-  [
-    "Morning digest",
-    "Summarize overnight activity and list urgent follow-ups.",
-    "ACTIVE",
-    "SUCCEEDED",
-    "daily",
-  ],
-  [
-    "Weekly pipeline review",
-    "Compare open deals against last Monday and flag changes.",
-    "ACTIVE",
-    "FAILED",
-    "monday",
-  ],
-  [
-    "Support queue recap",
-    "Group new tickets by severity and highlight owners.",
-    "PAUSED",
-    "SKIPPED",
-    "daily",
-    [problem("needs_sign_in", "sign_in_expired")],
-  ],
-  [
-    "Launch retrospective",
-    "Collect launch feedback and summarize open questions.",
-    "COMPLETED",
-    "SUCCEEDED",
-    "once",
-  ],
-  [
-    "Design handoff",
-    "List new review requests with links to the latest drafts.",
-    "ACTIVE",
-    null,
-    "daily",
-  ],
-  [
-    "Alert monitor",
-    "Summarize new alerts and group duplicate events.",
-    "ACTIVE",
-    "RUNNING",
-    "quarterHour",
-  ],
-  [
-    "Invoice audit",
-    "Check recent invoices for missing tax codes.",
-    "ACTIVE",
-    "QUEUED",
-    "hourly",
-  ],
-  [
-    "Status report",
-    "Draft this week's status report for approval.",
-    "ACTIVE",
-    "AWAITING_APPROVAL",
-    "friday",
-  ],
-  [
-    "Backlog cleanup",
-    "Find stale issues and suggest labels.",
-    "PAUSED",
-    "CANCELLED",
-    "threeDays",
-  ],
-  [
-    "Contract renewal reminder",
-    "List contracts expiring in the next month.",
-    "PAUSED",
-    null,
-    "daily",
-    [
-      problem("needs_admin", "missing_client"),
-      problem("no_access", "no_access"),
-      {
-        kind: "removed",
-        name: "Legacy archive",
-        removed_id: 9860000400,
-        integration_id: null,
-      },
-    ],
-  ],
-];
-
-function schedule(now: number, cadence: Cadence) {
-  const date = new Date(now);
-  date.setUTCHours(9, 0, 0, 0);
-  if (date.getTime() <= now) date.setUTCDate(date.getUTCDate() + 1);
-  let editor: EditorState | null = {
-    mode: "daily_weekly",
-    payload: { time_of_day: "09:00", weekdays: [0, 1, 2, 3, 4, 5, 6] },
-  };
-  let description = "Every day at 09:00";
-  let rule = "FREQ=DAILY";
-  let cron: string | null = "0 9 * * *";
-  if (cadence === "monday") {
-    date.setUTCDate(date.getUTCDate() + ((8 - date.getUTCDay()) % 7));
-    editor = {
-      mode: "daily_weekly",
-      payload: { time_of_day: "09:00", weekdays: [1] },
-    };
-    description = "Mondays at 09:00";
-    rule = "FREQ=WEEKLY;BYDAY=MO";
-    cron = "0 9 * * 1";
-  } else if (cadence === "once") {
-    date.setUTCDate(date.getUTCDate() - 1);
-    rule = "FREQ=DAILY;COUNT=1";
-    editor = null;
-    cron = null;
-    description = "Once at 09:00";
-  } else if (cadence === "quarterHour" || cadence === "hourly") {
-    const minutes = cadence === "quarterHour" ? 15 : 60;
-    date.setTime((Math.floor(now / (60000 * minutes)) + 1) * 60000 * minutes);
-    editor = {
-      mode: "interval",
-      payload:
-        cadence === "quarterHour"
-          ? { unit: "minutes", every: 15 }
-          : { unit: "hours", every: 1 },
-    };
-    description = cadence === "quarterHour" ? "Every 15 minutes" : "Every hour";
-    rule =
-      cadence === "quarterHour" ? "FREQ=MINUTELY;INTERVAL=15" : "FREQ=HOURLY";
-    cron = cadence === "quarterHour" ? "*/15 * * * *" : "0 * * * *";
-  } else if (cadence === "friday") {
-    date.setUTCDate(date.getUTCDate() + ((12 - date.getUTCDay()) % 7));
-    cron = "0 9 * * 5";
-    editor = { mode: "advanced", payload: { cron } };
-    description = "Fridays at 09:00";
-    rule = "FREQ=WEEKLY;BYDAY=FR";
-  } else if (cadence === "threeDays") {
-    editor = {
-      mode: "interval",
-      payload: { unit: "days", every: 3, time_of_day: "09:00" },
-    };
-    description = "Every three days at 09:00";
-    rule = "FREQ=DAILY;INTERVAL=3";
-    cron = null;
-  }
-  const start = new Date(date);
-  if (cadence !== "once") start.setUTCDate(start.getUTCDate() - 7);
-  return {
-    human_readable_schedule: description,
-    rrule: `DTSTART:${start.toISOString().slice(0, 19).replace(/[-:]/g, "")}\nRRULE:${rule}`,
-    timezone: "UTC",
-    cron_expression: cron,
-    editor_mode: editor?.mode ?? "advanced",
-    editor_state: editor,
-    next: date.toISOString(),
-  };
-}
-
-export function automations(
-  now: number,
-  workspace?: WorkspaceSeedState,
-  scheduleTime = now
-): (ScheduledTaskDetail & { unviewed_run_count: number })[] {
-  const time = (hours: number) => new Date(now + hours * 3600000).toISOString();
-  return tasks.map(
-    ([name, prompt, status, base, cadence, problems = []], i) => {
-      const run =
-        workspace?.profiles.automations === "degraded" ? "FAILED" : base;
-      const { next, ...settings } = schedule(scheduleTime, cadence);
-      const active = status === "ACTIVE";
-      const finished =
-        run === "SUCCEEDED" ||
-        run === "FAILED" ||
-        run === "SKIPPED" ||
-        run === "CANCELLED";
-      const unread =
-        (active && run === "SUCCEEDED") || run === "AWAITING_APPROVAL";
-      const task: ScheduledTaskDetail & { unviewed_run_count: number } = {
-        id: `dev-task-${i}`,
-        name,
-        prompt,
-        ...settings,
-        status,
-        next_run_at: active ? next : null,
-        next_runs: active ? [next] : [],
-        last_run:
-          run === null
-            ? null
-            : {
-                id: `dev-run-${i}`,
-                status: run,
-                trigger_source:
-                  run === "FAILED" || run === "QUEUED"
-                    ? "MANUAL_RUN_NOW"
-                    : "SCHEDULED",
-                started_at: time(finished ? -4 - i : -0.02),
-                finished_at: finished ? time(-3.98 - i) : null,
-                chat_session_id: null,
-                summary:
-                  run === "FAILED"
-                    ? "The source could not be reached."
-                    : run === "SUCCEEDED"
-                      ? "Review complete. Three items need follow-up."
-                      : null,
-                skip_reason:
-                  run === "SKIPPED"
-                    ? "Sign in to Northwind CRM to continue."
-                    : null,
-                error_class: run === "FAILED" ? "ConnectionError" : null,
-                revision: 1,
-                viewed_revision: unread ? null : 1,
-              },
-        unviewed_run_count: unread ? 1 : 0,
-        integration_problems: problems,
-        integrations: problems.flatMap(({ integration_id }) =>
-          integration_id === null
-            ? []
-            : [
-                {
-                  integration_id,
-                  action_settings: { default: "inherit" as const, actions: {} },
-                },
-              ]
-        ),
-        created_at: time(-120),
-        updated_at: time(-12),
-      };
-      return workspace ? recordedTask(task, workspace, next) : task;
-    }
-  );
-}
 const bundledSkills = [
   {
     "interview-guide":
@@ -782,10 +522,11 @@ export const skills: SkillEditableDetail[] = library.map(
     i
   ) => {
     const marketplace = entry?.marketplace ?? null;
-    const effective = policy ?? entry?.defaultPolicy;
     const personal = marketplace?.personal ?? policy === "AVAILABLE";
-    const required = effective === "REQUIRED";
-    const unavailable = effective === "NOT_AVAILABLE";
+    const installation = exampleInstallation(
+      personal,
+      policy ?? entry?.defaultPolicy ?? null
+    );
     const pending = !entry && policy === null;
     return {
       source: "custom",
@@ -794,20 +535,14 @@ export const skills: SkillEditableDetail[] = library.map(
       description,
       instructions_markdown,
       files: [],
-      is_available: !unavailable,
-      unavailable_reason: unavailable
-        ? "Disabled in the organization library."
-        : null,
+      ...installation,
       is_valid: true,
-      is_personal: personal,
-      enabled: required || personal || effective === "DEFAULT",
       can_toggle: false,
       installation_policy: policy,
       default_installation_policy: pending
         ? "AVAILABLE"
         : (entry?.defaultPolicy ?? null),
       can_delete: false,
-      required_for_user: required,
       author_user_id: null,
       author_email: "team@example.com",
       owner: null,
@@ -913,7 +648,7 @@ export const skills: SkillEditableDetail[] = library.map(
             }
           : null,
       marketplace,
-      content_locked: !!marketplace || required,
+      content_locked: !!marketplace || installation.required_for_user,
     };
   }
 );

@@ -212,6 +212,12 @@ export const marketplacePlugins = catalogs.flatMap((catalog, index) =>
   }))
 );
 
+export function demoRevision(ref: string | null) {
+  return ref && /^[a-f0-9]{40}$/i.test(ref)
+    ? ref
+    : "f27428b6c736f25530d9a5bec57527e3279ca819";
+}
+
 export function marketplaceExamples(
   skills: Skill[],
   now: number,
@@ -253,11 +259,7 @@ export function marketplaceExamples(
       created_at: daysAgo(120),
       last_synced_at: synced === null ? null : daysAgo(synced),
       last_synced_revision:
-        synced === null
-          ? null
-          : catalog.ref?.length === 40
-            ? catalog.ref
-            : "f27428b6c736f25530d9a5bec57527e3279ca819",
+        synced === null ? null : demoRevision(catalog.ref ?? null),
       last_error: catalog.error ?? null,
       syncing: catalog.syncing ?? false,
       login_user:
@@ -283,9 +285,7 @@ export function demoRepository(input: string) {
     ?.repository;
 }
 
-export function normalizeDemoSource(
-  source: MarketplaceSource
-): MarketplaceSource {
+function normalizeDemoSource(source: MarketplaceSource): MarketplaceSource {
   const ref = source.ref?.trim();
   return {
     repository: demoRepository(source.repository) ?? source.repository,
@@ -333,25 +333,52 @@ export function marketplaceInstance(
   throw new Error("Remove another copy of this demo repository first.");
 }
 
+export function exampleInstallation(
+  personal: boolean,
+  policy: SkillInstallationPolicy | null
+) {
+  const required = policy === "REQUIRED";
+  const unavailable = policy === "NOT_AVAILABLE";
+  return {
+    is_personal: personal,
+    enabled: personal || required || policy === "DEFAULT",
+    required_for_user: required,
+    is_available: !unavailable,
+    unavailable_reason: unavailable
+      ? "Disabled in the organization library."
+      : null,
+  };
+}
+
 export function marketplacePluginCopy<T extends Skill>(
   catalog: T[],
-  id: string
+  id: string,
+  defaultPolicy?: MarketplaceDetail["default_installation_policy"]
 ): T | undefined {
   const slot = Number(id.at(-3));
-  if (!slot) return catalog.find((item) => item.id === id);
-  const plugin = catalog.find((item) => copyId(item.id, slot) === id);
-  if (!plugin?.marketplace) return;
-  const personal = slot % 2 === 1;
+  const plugin = catalog.find(
+    (item) => (slot ? copyId(item.id, slot) : item.id) === id
+  );
+  if (!plugin?.marketplace) return slot ? undefined : plugin;
+  const personal = slot ? slot % 2 === 1 : plugin.marketplace.personal;
+  const inherited = personal
+    ? null
+    : (defaultPolicy ?? plugin.default_installation_policy ?? "AVAILABLE");
+  const policy = personal ? null : (plugin.installation_policy ?? inherited);
   return {
     ...plugin,
     id,
-    is_personal: personal,
+    ...exampleInstallation(personal, policy),
+    default_installation_policy: inherited,
+    installation_policy: personal ? null : plugin.installation_policy,
     marketplace: {
       ...plugin.marketplace,
       id: copyId(plugin.marketplace.id, slot),
       personal,
     },
-    current_version_id: "dev-version-" + id.slice(-3),
+    current_version_id: slot
+      ? "dev-version-" + id.slice(-3)
+      : plugin.current_version_id,
     published_version_number: personal ? null : plugin.current_version_number,
     public_permission: personal ? null : "VIEWER",
   };
@@ -372,9 +399,7 @@ export function marketplacePreviewExample(
     ...normalized,
     name: failed ? null : template.name,
     status: failed ? "failed" : "complete",
-    revision:
-      template.last_synced_revision ??
-      "f27428b6c736f25530d9a5bec57527e3279ca819",
+    revision: demoRevision(normalized.ref),
     reason: failed
       ? (template.last_error ?? "No marketplace manifest found at this ref.")
       : null,

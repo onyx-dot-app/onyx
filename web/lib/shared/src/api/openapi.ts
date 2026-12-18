@@ -28371,6 +28371,53 @@ export interface components {
                 [key: string]: string | string[];
             } | null;
         };
+        /** DemoAutomation */
+        DemoAutomation: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
+            /** Human Readable Schedule */
+            human_readable_schedule: string;
+            /** Rrule */
+            rrule: string;
+            /** Timezone */
+            timezone: string;
+            /** Cron Expression */
+            cron_expression: string | null;
+            /**
+             * Editor Mode
+             * @enum {string}
+             */
+            editor_mode: "interval" | "daily_weekly" | "advanced";
+            editor_state: components["schemas"]["EditorState"] | null;
+            status: components["schemas"]["ScheduledTaskStatus"];
+            /** Next Run At */
+            next_run_at: string | null;
+            last_run: components["schemas"]["RunSummary"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Next Runs */
+            next_runs: string[];
+            /** Integration Problems */
+            integration_problems: components["schemas"]["TaskIntegrationProblem"][];
+            /** Integrations */
+            integrations: components["schemas"]["IntegrationLinkConfiguration-Output"][];
+            /** Unviewed Run Count */
+            unviewed_run_count: number;
+            /** History */
+            history: components["schemas"]["RunSummary"][];
+        };
         /** DemoCommand */
         DemoCommand: {
             /**
@@ -28384,7 +28431,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "create" | "run" | "pause" | "resume" | "sync" | "install" | "remove";
+            action: "create" | "run" | "pause" | "resume" | "sync";
         };
         /** DemoRecord */
         DemoRecord: {
@@ -28492,6 +28539,8 @@ export interface components {
         };
         /** WorkspaceSeedState */
         WorkspaceSeedState: {
+            /** Automations */
+            automations?: components["schemas"]["DemoAutomation"][];
             /**
              * Revision
              * @default null
@@ -29619,6 +29668,7 @@ export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionRequest = compone
 export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionResponse = components['schemas']['ee__onyx__server__tenants__proxy__CreateCustomerPortalSessionResponse'];
 export type OnyxDocumentIndexOpensearchModelsSearchResult = components['schemas']['onyx__document_index__opensearch__models__SearchResult'];
 export type OnyxServerFeaturesSearchModelsSearchResult = components['schemas']['onyx__server__features__search__models__SearchResult'];
+export type DemoAutomation = components['schemas']['DemoAutomation'];
 export type DemoCommand = components['schemas']['DemoCommand'];
 export type DemoRecord = components['schemas']['DemoRecord'];
 export type LocalEndpoint = components['schemas']['LocalEndpoint'];

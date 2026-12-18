@@ -209,6 +209,8 @@ export function DevChatTools({
     <LineItemButton
       font="main-ui-body"
       title={t("latest")}
+      aria-label={t("latest")}
+      description={t("replayHelp")}
       icon={SvgPlay}
       disabled={!last?.packets.length || !idle}
       onClick={start}

@@ -233,6 +233,13 @@ an image model, the first one selected takes the role, unless
 serve chat: a first provider's typed model, whose capabilities the client does
 not know.
 
+**Local models.** `llm/local.py:LocalLLM` turns a callback's assistant message
+into generation events. The dev workspace's `DemoLLM` and runtime tests'
+`FakeModelClient` share this path. Both use the same cancellation and deadline
+scope as `LitellmLLM`. To test provider translation, use `ScriptedLLM` in
+`backend/tests/unit/onyx/agents/fakes.py` for raw deltas or the `mock_llm`
+fixture in `backend/tests/integration/conftest.py` for HTTP requests.
+
 **The wrapper.** `llm/multi_llm.py:LitellmLLM` has two layers. `invoke_raw` and
 `stream_raw` return provider chunks (`ModelResponseStream`). `invoke` and
 `stream` add the event layer (`GenerationEvent`, see `backend/onyx/llm/README.md`)

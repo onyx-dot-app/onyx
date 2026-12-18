@@ -7,6 +7,8 @@ import uvicorn
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from onyx.file_store.models import FileDescriptor
+from onyx.scheduled_tasks.models import RunSummary, ScheduledTaskDetail
+from onyx.scheduled_tasks.schedule import EditorMode
 
 
 class Turn(BaseModel):
@@ -125,7 +127,14 @@ class DemoRecord(BaseModel):
     state: str
 
 
+class DemoAutomation(ScheduledTaskDetail):
+    editor_mode: EditorMode
+    unviewed_run_count: int
+    history: list[RunSummary]
+
+
 class WorkspaceSeedState(BaseModel):
+    automations: list[DemoAutomation] = Field(default_factory=list)
     revision: UUID | None = None
     profiles: dict[str, SeedPreset]
     ids: dict[str, list[str]]
@@ -150,4 +159,4 @@ class DemoCommand(BaseModel):
     revision: UUID | None = None
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=100)
-    action: Literal["create", "run", "pause", "resume", "sync", "install", "remove"]
+    action: Literal["create", "run", "pause", "resume", "sync"]

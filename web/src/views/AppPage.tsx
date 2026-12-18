@@ -1,6 +1,6 @@
 "use client";
 
-import { isFixtureId, isMockChatId } from "@/lib/dev/fixtureIds";
+import { chatMode, chatModels } from "@/lib/dev/chatPolicy";
 import {
   redirect,
   useNavigation,
@@ -277,15 +277,21 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  const mockChat = isMockChatId(currentChatSessionId);
+  const mode = chatMode(
+    currentChatSessionId,
+    currentProjectId,
+    activeAgent?.id
+  );
   const configuredManager = useLlmManager(
     currentChatSession ?? undefined,
     activeAgent
   );
 
-  const llmManager = mockChat
-    ? { ...configuredManager, hasAnyProvider: true, isLoadingProviders: false }
-    : configuredManager;
+  const { llmManager, multiModel } = chatModels(
+    mode,
+    configuredManager,
+    useMultiModelChat(configuredManager)
+  );
 
   const {
     showOnboarding,
@@ -462,11 +468,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     autoScrollPreference || currentChatState === "input";
   const isStreaming = currentChatState === "streaming";
 
-  const models = useMultiModelChat(llmManager);
-  const multiModel = mockChat
-    ? { ...models, isMultiModelActive: false, selectedModels: [] }
-    : models;
-
   const { wideChat } = useWideChat();
 
   // The wide width applies only in a conversation. The new-session view keeps
@@ -553,7 +554,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     onSubmit,
   });
 
-  const queue = mockChat ? { ...sessionQueue, enabled: false } : sessionQueue;
+  const queue =
+    mode !== "live" ? { ...sessionQueue, enabled: false } : sessionQueue;
 
   // Not while another window shows over this page, which is kept hidden, and
   // not while a chat that failed to load hides the input.
@@ -913,7 +915,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     noProvider ||
     onboardingLocksInput ||
     playgroundReadOnly ||
-    (mockChat && loadedChatId !== currentChatSessionId);
+    (mode === "mock" && loadedChatId !== currentChatSessionId);
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
@@ -947,9 +949,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   if (!isReady) return <PageLoader />;
 
-  const example =
-    process.env.NODE_ENV === "development" &&
-    [currentChatSessionId, currentProjectId, activeAgent?.id].some(isFixtureId);
+  const example = mode === "example";
   const transcriptProps = {
     activeAgent: activeAgent!,
     llmManager,
@@ -1211,7 +1211,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   </Fade>
                 }
                 composerTop={
-                  mockChat ? (
+                  mode === "mock" ? (
                     <Badge
                       size={6}
                       title={tDev("mock")}

@@ -3,7 +3,7 @@
 import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useSkillVersions } from "@/lib/dev/useCatalogDetail";
+import { useSkillVersions } from "@/lib/plugins/hooks";
 import { IconLoader } from "@opal/loaders";
 import { Button, MessageCard, Text, type TableColumn } from "@opal/components";
 import { Content, Section } from "@opal/layouts";

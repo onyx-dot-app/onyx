@@ -35,9 +35,8 @@ from onyx.llm.api_surfaces import (
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
-    cancellation_scope,
     check_cancelled,
-    current_cancellation,
+    generation_scope,
     isolated_context,
 )
 from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
@@ -370,36 +369,6 @@ def _event_with_request_params(
     )
 
 
-class _DeadlineCancellationSignal(CancellationSignal):
-    def __init__(self, parent: CancellationSignal, timeout: float) -> None:
-        super().__init__()
-        self.parent = parent
-        self.deadline = time.monotonic() + timeout
-
-    def check(self) -> None:
-        self.parent.check()
-        if time.monotonic() >= self.deadline:
-            raise LLMTimeoutError("Model generation exceeded its total timeout")
-        super().check()
-
-
-@contextmanager
-def _generation_scope(context: GenerationContext) -> Iterator[CancellationSignal]:
-    parent = context.cancellation or current_cancellation() or CancellationSignal()
-    if context.total_timeout_s is None:
-        with cancellation_scope(parent):
-            parent.check()
-            yield parent
-        return
-    signal = _DeadlineCancellationSignal(parent, context.total_timeout_s)
-    with (
-        parent.on_cancel(lambda: signal.cancel(parent.reason or "requested")),
-        cancellation_scope(signal),
-    ):
-        parent.check()
-        yield signal
-
-
 @contextmanager
 def _provider_scope(
     context: GenerationContext, llm: LLM
@@ -408,7 +377,7 @@ def _provider_scope(
     from openai import APIError
 
     try:
-        with _generation_scope(context) as signal:
+        with generation_scope(context) as signal:
             yield signal
     except ContextWindowExceededError as error:
         raise LLMContextLimitError("Model input exceeds its context limit") from error

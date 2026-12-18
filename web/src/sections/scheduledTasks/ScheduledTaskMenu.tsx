@@ -40,9 +40,8 @@ export function useScheduledTaskActions(
   const enabled =
     !!executeDemo &&
     workspace?.profiles.automations !== "restricted" &&
-    workspace?.records.some(
-      (row) => row.scope === "automations" && row.id === task?.id
-    );
+    !!task &&
+    workspace?.ids.automations?.includes(task.id);
   const toggleAction = task?.status === "ACTIVE" ? "pause" : "resume";
   const canRun = !demo || !!enabled;
   const canToggle = canRun;

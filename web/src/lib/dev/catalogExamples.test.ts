@@ -1,4 +1,4 @@
-import { agents, automations, integrations, skills } from "./catalogExamples";
+import { agents, integrations, skills } from "./catalogExamples";
 import { INTEGRATION_STATE_REASONS } from "@/lib/integrations/types";
 
 it("covers every agent access level with each sharing status that permits it", () => {
@@ -12,55 +12,6 @@ it("covers every agent access level with each sharing status that permits it", (
     for (const agent of rows) {
       expect(agent.is_public).toBe(visibility === "PUBLIC");
       expect(agent.group_shares.length > 0).toBe(visibility === "SHARED");
-    }
-  }
-});
-
-it.each([
-  "2026-03-01T08:59:59Z",
-  "2026-03-02T09:00:00Z",
-  "2026-12-31T23:59:59Z",
-])("covers task and run states with future schedules at %s", (date) => {
-  const now = Date.parse(date);
-  const tasks = automations(now);
-  expect(new Set(tasks.map((t) => t.status))).toEqual(
-    new Set(["ACTIVE", "PAUSED", "COMPLETED"])
-  );
-  expect(new Set(tasks.map((t) => t.last_run?.status))).toEqual(
-    new Set([
-      undefined,
-      "SUCCEEDED",
-      "RUNNING",
-      "QUEUED",
-      "FAILED",
-      "CANCELLED",
-      "AWAITING_APPROVAL",
-      "SKIPPED",
-    ])
-  );
-  expect(new Set(tasks.map((t) => t.last_run?.trigger_source))).toEqual(
-    new Set([undefined, "SCHEDULED", "MANUAL_RUN_NOW"])
-  );
-  expect(new Set(tasks.map((t) => t.editor_state?.mode))).toEqual(
-    new Set([undefined, "advanced", "interval", "daily_weekly"])
-  );
-  expect(
-    new Set(tasks.flatMap((t) => t.integration_problems.map((p) => p.kind)))
-  ).toEqual(new Set(["no_access", "removed", "needs_admin", "needs_sign_in"]));
-  for (const task of tasks) {
-    if (task.status === "ACTIVE") {
-      expect(Date.parse(task.next_run_at!)).toBeGreaterThan(now);
-      expect(task.next_runs[0]).toBe(task.next_run_at);
-    } else {
-      expect(task.next_run_at).toBeNull();
-      expect(task.next_runs).toEqual([]);
-    }
-    if (task.last_run) {
-      expect(task.last_run.finished_at === null).toBe(
-        ["RUNNING", "QUEUED", "AWAITING_APPROVAL"].includes(
-          task.last_run.status
-        )
-      );
     }
   }
 });
@@ -133,42 +84,4 @@ it("covers each plugin connection state and links needs to the right integration
       ).toMatchObject({ name: need.name, access: { state: need.state } });
     }
   }
-});
-
-it("keeps the schedule separate from the outcome of the last run", () => {
-  const now = Date.parse("2026-11-02T08:59:00Z");
-  const workspace = {
-    profiles: { automations: "populated" as const },
-    revision: null,
-    ids: {},
-    run_chats: {},
-    runs: [],
-    mock_chats: [],
-    gallery: { ids: [], total: 0, kept: 0 },
-    records: [
-      {
-        scope: "automations" as const,
-        category: "Automations",
-        id: "dev-task-8",
-        title: "Backlog cleanup",
-        detail: "Review the backlog.",
-        state: "Cancelled",
-      },
-    ],
-  };
-  expect(automations(now, workspace)[8]).toMatchObject({
-    status: "PAUSED",
-    next_run_at: null,
-    last_run: { status: "CANCELLED" },
-  });
-  workspace.records[0]!.state = "Ready";
-  expect(
-    automations(now, {
-      ...workspace,
-      profiles: { automations: "degraded" },
-    })[8]
-  ).toMatchObject({
-    status: "ACTIVE",
-    last_run: { status: "FAILED" },
-  });
 });

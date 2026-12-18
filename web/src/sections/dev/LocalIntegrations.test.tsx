@@ -34,7 +34,6 @@ afterEach(() => jest.restoreAllMocks());
 
 it("launches and tears down services explicitly, refreshes integrations and copies provider URLs", async () => {
   const user = setupUser();
-  const registered = jest.fn();
   let running = false;
   mockFetch({
     [url]: () => (running ? active : inactive),
@@ -52,7 +51,7 @@ it("launches and tears down services explicitly, refreshes integrations and copi
   render(
     <>
       <List />
-      <LocalIntegrations onRegistered={registered} />
+      <LocalIntegrations />
     </>
   );
   await screen.findByText("Empty workspace");
@@ -60,7 +59,6 @@ it("launches and tears down services explicitly, refreshes integrations and copi
     await screen.findByRole("button", { name: "Launch local integrations" })
   );
   await screen.findByText("Registered service");
-  expect(registered).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole("button", { name: "Provider URLs (1)" }));
   await user.click(
     await screen.findByRole("button", { name: "Copy URL for Atlas issues" })
@@ -71,22 +69,19 @@ it("launches and tears down services explicitly, refreshes integrations and copi
   );
   await screen.findByText("Empty workspace");
   expect(screen.queryByText(provider.name)).not.toBeInTheDocument();
-  expect(registered).toHaveBeenCalledTimes(1);
 });
 
 it("keeps service controls available if the workspace blocks registration", async () => {
   const user = setupUser();
-  const registered = jest.fn();
   mockFetch({
     [url]: inactive,
     ["POST " + url + "/launch"]: { ...active, registered: false },
   });
-  render(<LocalIntegrations onRegistered={registered} />);
+  render(<LocalIntegrations />);
   await user.click(
     await screen.findByRole("button", { name: "Launch local integrations" })
   );
   await screen.findByText(/Workspace policy blocks automatic registration/);
-  expect(registered).not.toHaveBeenCalled();
   expect(
     screen.getByRole("button", { name: "Tear down local integrations" })
   ).toBeInTheDocument();
@@ -97,12 +92,9 @@ it.each([401, 403, 404])(
   async (status) => {
     const onError = jest.fn();
     mockFetch({ [url]: new Response(null, { status }) });
-    const { container } = render(
-      <LocalIntegrations onRegistered={jest.fn()} />,
-      {
-        swrConfig: { onError, fallback: { [url]: active } },
-      }
-    );
+    const { container } = render(<LocalIntegrations />, {
+      swrConfig: { onError, fallback: { [url]: active } },
+    });
     await waitFor(() => expect(onError).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   }
@@ -115,7 +107,7 @@ it("retains cached teardown and URL controls and retries a failed status refresh
     .mockReturnValueOnce(new Response(null, { status: 503 }))
     .mockReturnValue(inactive);
   mockFetch({ [url]: status });
-  render(<LocalIntegrations onRegistered={jest.fn()} />, {
+  render(<LocalIntegrations />, {
     swrConfig: { fallback: { [url]: active } },
   });
   const retry = await screen.findByRole("button", {
@@ -141,7 +133,7 @@ it("offers recovery without guessing the service state on an initial network fai
     .mockRejectedValueOnce(new TypeError("Offline"))
     .mockReturnValue(active);
   mockFetch({ [url]: status });
-  render(<LocalIntegrations onRegistered={jest.fn()} />);
+  render(<LocalIntegrations />);
   const retry = await screen.findByRole("button", {
     name: "Retry status check",
   });
@@ -161,7 +153,7 @@ it("offers teardown for registrations left behind by a stopped API worker", asyn
       .mockReturnValue(inactive),
     ["POST " + url + "/teardown"]: inactive,
   });
-  render(<LocalIntegrations onRegistered={jest.fn()} />);
+  render(<LocalIntegrations />);
   await user.click(
     await screen.findByRole("button", { name: "Tear down local integrations" })
   );
@@ -170,7 +162,6 @@ it("offers teardown for registrations left behind by a stopped API worker", asyn
 
 it("ignores a delayed launch after the reopened panel tears down the services", async () => {
   const user = setupUser();
-  const registered = jest.fn();
   const launch = deferred<typeof active>();
   let running = false;
   mockFetch({
@@ -184,7 +175,7 @@ it("ignores a delayed launch after the reopened panel tears down the services", 
       return inactive;
     },
   });
-  const panel = <LocalIntegrations onRegistered={registered} />;
+  const panel = <LocalIntegrations />;
   const { rerender } = render(panel);
   const start = { name: "Launch local integrations" };
   await user.click(await screen.findByRole("button", start));
@@ -196,7 +187,6 @@ it("ignores a delayed launch after the reopened panel tears down the services", 
   await screen.findByRole("button", start);
   await act(async () => launch.resolve(active));
   expect(screen.getByRole("button", start)).toBeEnabled();
-  expect(registered).not.toHaveBeenCalled();
 });
 
 it("checks launch access again after the owner tears down existing services", async () => {
@@ -209,7 +199,7 @@ it("checks launch access again after the owner tears down existing services", as
       return inactive;
     },
   });
-  const { container } = render(<LocalIntegrations onRegistered={jest.fn()} />);
+  const { container } = render(<LocalIntegrations />);
   await user.click(
     await screen.findByRole("button", { name: "Tear down local integrations" })
   );
@@ -227,22 +217,25 @@ it("shows workspace fixtures only while the local providers are unregistered", a
     },
   });
   function Examples() {
-    const { rows } = useExamples("dev", false, {
-      revision: null,
-      profiles: { integrations: "populated" },
-      ids: {},
-      records: [],
-      run_chats: {},
-      mock_chats: [],
-      runs: [],
-      gallery: { ids: [], total: 0, kept: 0 },
+    const rows = useExamples({
+      id: "dev",
+      workspace: {
+        revision: null,
+        profiles: { integrations: "populated" },
+        ids: {},
+        records: [],
+        run_chats: {},
+        mock_chats: [],
+        runs: [],
+        gallery: { ids: [], total: 0, kept: 0 },
+      },
     });
     return <>{rows.integrations?.map((row) => row.name).join(", ")}</>;
   }
   render(
     <>
       <Examples />
-      <LocalIntegrations onRegistered={jest.fn()} />
+      <LocalIntegrations />
     </>
   );
   const teardown = await screen.findByRole("button", {

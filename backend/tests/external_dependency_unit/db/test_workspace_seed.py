@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
@@ -24,19 +25,19 @@ from onyx.db.models import (
     ScheduledTaskRun,
     TargetedReindexJob,
 )
-from onyx.db.seeding import catalog, chat_history_seeding, workspace
+from onyx.db.seeding import environment, workspace
 from onyx.db.seeding.models import DemoCommand, WorkspaceSeedRequest
 from onyx.error_handling.exceptions import OnyxError
-from tests.external_dependency_unit.conftest import create_test_user
+from tests.external_dependency_unit.conftest import MakeTestUser, create_test_user
 
 
 @pytest.fixture
 def local(db_session: Session) -> Generator[Session]:
     with (
         Session(db_session.connection(), join_transaction_mode="rollback_only") as db,
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", True),
-        patch.object(catalog, "LOCAL_SEEDING", True),
+        patch.object(environment, "LOCAL_SEEDING", True),
         patch.object(workspace, "has_global_permission", return_value=True),
+        patch.object(workspace, "datetime") as clock,
         patch(
             "celery.Celery.send_task", side_effect=AssertionError("Dispatched a worker")
         ),
@@ -46,6 +47,8 @@ def local(db_session: Session) -> Generator[Session]:
         patch("litellm.completion", side_effect=AssertionError("Called an LLM")),
         patch("litellm.acompletion", side_effect=AssertionError("Called an LLM")),
     ):
+        # Keep next-run previews stable during repeated seed and status calls.
+        clock.now.return_value = datetime(2026, 12, 31, 23, 59, tzinfo=timezone.utc)
         yield db
 
 
@@ -89,8 +92,6 @@ def test_no_worker_queue_or_credentials_and_scoped_cleanup(local: Session) -> No
         DemoCommand(id="connector-1", action="sync"),
         DemoCommand(id="dev-task-1", action="pause"),
         DemoCommand(id="dev-task-1", action="resume"),
-        DemoCommand(id="plugin", action="remove"),
-        DemoCommand(id="plugin", action="install"),
     ]:
         updated = workspace.change_workspace(
             db, user, command.model_copy(update={"revision": seeded.revision})
@@ -145,7 +146,7 @@ def test_demo_presets_never_schedule_work(local: Session) -> None:
 def test_workspace_rejects_nonlocal_database(local: Session) -> None:
     user = create_test_user(local, "guard")
     with (
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", False),
+        patch.object(environment, "LOCAL_SEEDING", False),
         pytest.raises(ValueError, match="local"),
     ):
         workspace.change_workspace(
@@ -243,65 +244,70 @@ def test_deleted_mock_chats_free_workspace_capacity(local: Session) -> None:
     assert deleted not in repaired.mock_chats
 
 
-def test_mock_chat_keeps_followups_on_clear(local: Session) -> None:
-    from onyx.db.seeding.mock_turn import mock_followup
-    from onyx.server.query_and_chat.models import SendMessageRequest
-
-    user = create_test_user(local, "mock-workspace")
-    before = _worker_rows(local)
-    create = DemoCommand(id="chat", action="create")
-    first = workspace.change_workspace(local, user, create).mock_chats[0]
-    second = workspace.change_workspace(local, user, create).mock_chats[0]
-    assert first != second
-    mock_followup(
-        local, user, SendMessageRequest(chat_session_id=first, message="Show a table")
-    )
-    local.flush()
-    result = workspace.change_workspace(
-        local, user, WorkspaceSeedRequest(scope="chats", action="clear", preset="empty")
-    )
-    assert not result.mock_chats
-    assert result.retained["chats"] == [str(first)]
-    assert not local.get_one(ChatSession, first).deleted
-    assert local.get_one(ChatSession, second).deleted
-    assert _worker_rows(local) == before
-
-
-def test_model_stream_through_chat_api(local: Session) -> None:
+@pytest.mark.usefixtures("tenant_context")
+def test_model_stream_through_chat_api(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
     import json
-    from contextlib import nullcontext
+    from uuid import uuid4
 
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     from onyx.auth.users import current_chat_accessible_user
+    from onyx.chat.execution import chat_turn_work
     from onyx.db.chat import get_selected_branch
+    from onyx.hooks.executor import HookSkipped
     from onyx.server.query_and_chat import chat_backend
+    from onyx.skills.models import ActivePluginHook, PluginHook
+    from onyx.tracing.framework.provider import SynchronousMultiTracingProcessor
 
-    user = create_test_user(local, "mock-stream")
-    before = _worker_rows(local)
-    result = workspace.change_workspace(
-        local, user, DemoCommand(id="chat", action="create")
+    blocker = ActivePluginHook(
+        plugin_id=uuid4(),
+        version_id=uuid4(),
+        plugin_name="guard",
+        bundle_file_id="guard",
+        hook=PluginHook(
+            event="UserPromptSubmit",
+            type="command",
+            command="exit 2",
+            block_on_failure=True,
+        ),
     )
-    chat_id = result.mock_chats[0]
+    user = make_test_user("mock-stream")
+    before = _worker_rows(db_session)
     app = FastAPI()
     app.include_router(chat_backend.router)
     app.dependency_overrides[current_chat_accessible_user] = lambda: user
     app.dependency_overrides[chat_backend.check_token_rate_limits] = lambda: None
     app.dependency_overrides[chat_backend.check_api_key_usage] = lambda: None
     with (
-        patch.object(
-            chat_backend,
-            "get_session_with_current_tenant",
-            return_value=nullcontext(local),
-        ),
-        patch.object(
-            chat_backend,
-            "handle_stream_message_objects",
-            side_effect=AssertionError("entered the live chat pipeline"),
-        ),
+        patch.object(environment, "LOCAL_SEEDING", True),
+        patch.object(workspace, "has_global_permission", return_value=True),
+        patch(
+            "onyx.chat.process_message.get_llm_for_persona",
+            side_effect=AssertionError("provider"),
+        ) as provider,
+        patch(
+            "celery.Celery.send_task", side_effect=AssertionError("worker")
+        ) as worker,
+        patch(
+            "onyx.chat.process_message.execute_hook", return_value=HookSkipped()
+        ) as query_hook,
+        patch(
+            "onyx.chat.execution.active_plugin_hooks", return_value=[blocker]
+        ) as plugin_hooks,
+        patch.object(SynchronousMultiTracingProcessor, "on_trace_start") as trace_start,
+        patch.object(SynchronousMultiTracingProcessor, "on_span_start") as span_start,
         TestClient(app) as client,
     ):
+        create = DemoCommand(id="chat", action="create")
+        chat_id = workspace.change_workspace(db_session, user, create).mock_chats[0]
+        other = workspace.change_workspace(db_session, user, create).mock_chats[0]
+        assert chat_id != other
+        db_session.commit()
+        first, _ = get_selected_branch(db_session, chat_id)
+        assert first
         response = client.post(
             "/chat/send-chat-message",
             json={
@@ -312,18 +318,46 @@ def test_model_stream_through_chat_api(local: Session) -> None:
                 "accepts_follow_ups": True,
             },
         )
+        assert chat_turn_work.wait_idle(timeout=30)
+        provider.assert_not_called()
+        worker.assert_not_called()
+        query_hook.assert_not_called()
+        plugin_hooks.assert_not_called()
+        trace_start.assert_not_called()
+        span_start.assert_not_called()
         assert response.status_code == 200, response.text
         packets = [json.loads(line) for line in response.iter_lines() if line]
-        assert packets[-1]["obj"]["type"] == "stop", packets
-        saved, _ = get_selected_branch(local, chat_id)
+        assert packets[-1].get("obj", {}).get("type") == "stop", response.text
+        db_session.expire_all()
+        saved, _ = get_selected_branch(db_session, chat_id)
         assert saved and "Release readiness" in saved.message
+        assert (
+            saved.parent_message and saved.parent_message.parent_message_id == first.id
+        )
+        assert saved.response_items
+        deltas = [
+            packet["obj"]["content"]
+            for packet in packets
+            if packet.get("obj", {}).get("type") == "message_delta"
+        ]
+        assert len(deltas) > 1
+        assert "".join(deltas) == saved.message
         assert packets[0]["reserved_assistant_message_id"] == saved.id
-        assert _worker_rows(local) == before
+        assert _worker_rows(db_session) == before
+        result = workspace.change_workspace(
+            db_session,
+            user,
+            WorkspaceSeedRequest(scope="chats", action="clear", preset="empty"),
+        )
+        assert not result.mock_chats
+        assert result.retained["chats"] == [str(chat_id)]
+        assert not db_session.get_one(ChatSession, chat_id).deleted
+        assert db_session.get_one(ChatSession, other).deleted
 
 
 def test_automations_own_their_saved_reports(local: Session) -> None:
     from onyx.db.chat import get_selected_branch
-    from onyx.db.seeding.simulation import automation_answer
+    from onyx.db.seeding.automations import AUTOMATIONS
 
     user = create_test_user(local, "standalone-reports")
     before = _worker_rows(local)
@@ -337,7 +371,7 @@ def test_automations_own_their_saved_reports(local: Session) -> None:
     assert len(seeded.run_chats) == len(seeded.ids["automations"]) > 0
     for task_id, chat_id in seeded.run_chats.items():
         saved, _ = get_selected_branch(local, chat_id)
-        assert saved and saved.message == automation_answer(task_id)
+        assert saved and saved.message == AUTOMATIONS[task_id].answer
     assert workspace.change_workspace(local, user, request) == seeded
     for scope in ("projects", "chats"):
         cleared = workspace.change_workspace(
@@ -527,3 +561,140 @@ def test_confirmations_track_repairs_even_when_counts_do_not_change(
     with pytest.raises(OnyxError, match="changed"):
         workspace.change_workspace(local, user, stale)
     assert workspace.workspace_status(local, user) == repaired
+
+
+def test_automation_views_share_schedule_and_history(local: Session) -> None:
+    from onyx.db.enums import ScheduledTaskRunStatus, ScheduledTaskStatus
+    from onyx.server.features.scheduled_tasks.models import TaskIntegrationProblemKind
+
+    user = create_test_user(local, "automation-views")
+    before = _worker_rows(local)
+    seed = WorkspaceSeedRequest(scope="automations", action="seed", preset="large")
+    state = workspace.change_workspace(local, user, seed)
+    tasks = state.automations
+    assert {task.status for task in tasks} == set(ScheduledTaskStatus)
+    assert {task.last_run.status for task in tasks if task.last_run} == set(
+        ScheduledTaskRunStatus
+    )
+    assert {
+        task.editor_state.mode if task.editor_state else None for task in tasks
+    } == {"advanced", "daily_weekly", "interval", None}
+    assert {issue.kind for task in tasks for issue in task.integration_problems} == set(
+        TaskIntegrationProblemKind
+    )
+    for task in tasks:
+        if task.last_run:
+            assert (
+                len(task.history)
+                == len({run.id for run in task.history})
+                == (1 if task.status == ScheduledTaskStatus.COMPLETED else 41)
+            )
+            assert task.last_run == task.history[0]
+            for run in task.history:
+                assert run.status.is_terminal() == (run.finished_at is not None)
+                assert run.chat_session_id == (
+                    str(state.run_chats[task.id])
+                    if run.status == ScheduledTaskRunStatus.SUCCEEDED
+                    else None
+                )
+        else:
+            assert not task.history
+    task = next(
+        task
+        for task in tasks
+        if task.last_run and task.last_run.status == ScheduledTaskRunStatus.CANCELLED
+    )
+    assert task.status == ScheduledTaskStatus.PAUSED
+    resumed = workspace.change_workspace(
+        local, user, DemoCommand(id=task.id, action="resume", revision=state.revision)
+    )
+    active = next(row for row in resumed.automations if row.id == task.id)
+    assert active.status == ScheduledTaskStatus.ACTIVE
+    assert active.history == task.history
+    ran = workspace.change_workspace(
+        local, user, DemoCommand(id=task.id, action="run", revision=resumed.revision)
+    )
+    updated = next(row for row in ran.automations if row.id == task.id)
+    assert updated.history[1:] == active.history
+    assert updated.last_run == updated.history[0]
+    assert updated.last_run.chat_session_id == str(ran.runs[0].chat_session_id)
+    assert _worker_rows(local) == before
+
+
+def test_saved_automation_choices_survive_reload_and_report_repair(
+    local: Session,
+) -> None:
+    from onyx.db.enums import ScheduledTaskStatus
+    from onyx.db.models import KVStore
+    from onyx.db.seeding.automations import AUTOMATIONS
+    from onyx.db.seeding.models import DemoRecord
+
+    user = create_test_user(local, "saved-automations")
+    before = _worker_rows(local)
+    seed = WorkspaceSeedRequest(scope="automations", action="seed", preset="populated")
+    initial = workspace.change_workspace(local, user, seed)
+    key = f"dev/workspace/{user.id}"
+    stored = local.get_one(KVStore, key)
+    # The workspace persisted task choices in records before it exposed schedules.
+    choices = {"dev-task-0": "Paused", "dev-task-2": "Ready"}
+    original = workspace._Preview.model_validate(stored.value)
+    original.records = [
+        DemoRecord(
+            scope="automations",
+            category="Automations",
+            id=task_id,
+            title=task.name,
+            detail=task.prompt,
+            state=choices.get(task_id, ""),
+        )
+        for task_id, task in AUTOMATIONS.items()
+    ]
+    fields = {"revision", "profiles", "runs", "run_chats", "snapshots", "records"}
+    stored.value = original.model_dump(mode="json", include=fields)
+    local.commit()
+    restored = workspace.workspace_status(local, user)
+    tasks = {row.id: row for row in restored.automations}
+    assert list(tasks) == restored.ids["automations"]
+    assert tasks["dev-task-0"].status == ScheduledTaskStatus.PAUSED
+    assert tasks["dev-task-2"].status == ScheduledTaskStatus.ACTIVE
+    assert restored.run_chats == initial.run_chats
+    assert restored.automations[0].updated_at == initial.automations[0].updated_at
+    assert workspace.change_workspace(local, user, seed) == restored
+    changed = workspace.change_workspace(
+        local,
+        user,
+        DemoCommand(id="dev-task-0", action="resume", revision=restored.revision),
+    )
+    assert changed.automations[0].status == ScheduledTaskStatus.ACTIVE
+    stored = local.get_one(KVStore, key)
+    saved = workspace._Preview.model_validate(stored.value)
+    assert next(row.state for row in saved.records if row.id == "dev-task-0") == "Ready"
+    # A write from an older checkout retains only its known fields.
+    stored.value = saved.model_dump(mode="json", include=fields)
+    local.commit()
+    assert workspace.workspace_status(local, user) == changed
+
+    workspace.change_workspace(
+        local, user, seed.model_copy(update={"scope": "admin", "action": "reset"})
+    )
+    for chat in restored.run_chats.values():
+        local.get_one(ChatSession, chat).deleted = True
+    local.flush()
+    missing = workspace.workspace_status(local, user)
+    assert not missing.run_chats
+    assert all(
+        run.chat_session_id is None
+        for task in missing.automations
+        for run in task.history
+    )
+    repaired = workspace.change_workspace(local, user, seed)
+    assert [row.updated_at for row in repaired.automations] == [
+        row.updated_at for row in restored.automations
+    ]
+    assert [row.status for row in repaired.automations] == [
+        row.status for row in changed.automations
+    ]
+    assert not set(repaired.run_chats.values()).intersection(
+        restored.run_chats.values()
+    )
+    assert _worker_rows(local) == before

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMode, PluginReviewStatus
+from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, PluginReviewStatus
 from onyx.db.integration import delete_integration__no_commit, lock_integration
 from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.models import (
@@ -46,12 +46,13 @@ from onyx.db.plugin import (
     lock_plugin,
     set_plugin_preferences__no_commit,
 )
+from onyx.db.seeding import environment
 from onyx.db.seeding.catalog_bundles import BUNDLE_PREFIX
-from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
 from onyx.db.seeding.snapshots import snapshot_rows
 from onyx.db.skill import delete_skill
 from onyx.integrations.service import create_integration__no_commit
 from onyx.server.features.integrations.models import (
+    CredentialField,
     GraphQLConfigInput,
     IntegrationAvailability,
     IntegrationCreate,
@@ -249,7 +250,18 @@ def _integration(db: Session, user: User, index: int, preset: str) -> Integratio
             name=f"Demo · {source}"
             + (f" {index // len(_TOPICS) + 1}" if index >= len(_TOPICS) else ""),
             description=description,
-            auth_mode=IntegrationAuthMode.NONE,
+            # Installing a plugin automatically enables any no-auth integrations
+            # it needs. Leave this example disconnected until an explicit sign-in.
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"X-Onyx-Example": "{demo_value}"},
+            credential_fields=[
+                CredentialField(
+                    key="demo_value",
+                    label="Demo value (use dummy text only)",
+                    secret=True,
+                )
+            ],
             state=IntegrationAvailability.OFF,
             config=config,
         ),
@@ -402,7 +414,7 @@ def clear_catalog(
     db: Session, user: User, collections: set[str]
 ) -> dict[str, list[str]]:
     retained: dict[str, list[str]] = {}
-    if not LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Catalog examples require a local development database.")
     for collection in _COLLECTIONS:
         if collection not in collections:
@@ -461,7 +473,7 @@ def _repair_slots(
 
 
 def apply_catalog(db: Session, user: User, collections: set[str], preset: str) -> None:
-    if not LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Catalog examples require a local development database.")
     for collection in _COLLECTIONS:
         if collection not in collections:

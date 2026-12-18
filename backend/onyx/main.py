@@ -66,7 +66,7 @@ from onyx.db.engine.async_sql_engine import (
 )
 from onyx.db.engine.connection_warmup import warm_up_connections
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
+from onyx.db.seeding import environment
 from onyx.db.sso_provider import seed_saml_provider_from_conf_dir
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
@@ -688,7 +688,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
 
     include_router_with_global_prefix_prepended(application, password_router)
     include_router_with_global_prefix_prepended(application, chat_router)
-    if LOCAL_SEEDING:
+    if environment.LOCAL_SEEDING:
         include_router_with_global_prefix_prepended(
             application, dev_chat_router, prefix="/chat"
         )

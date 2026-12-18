@@ -3,7 +3,9 @@ from unittest.mock import patch
 import pytest
 
 from onyx.agents.runtime import Agent
-from onyx.db.seeding import chat_history_seeding
+from onyx.chat.models import PromptMetadata
+from onyx.chat.prompt_utils import prepare_prompt
+from onyx.db.seeding import environment
 from onyx.db.seeding.mock_llm import DemoLLM
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.interfaces import GenerationContext
@@ -13,7 +15,7 @@ from onyx.tracing.flows import LLMFlow
 
 @pytest.fixture
 def model(monkeypatch: pytest.MonkeyPatch) -> DemoLLM:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", True)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
     return DemoLLM("## Release notes\n\n• Ready for review. ✅")
 
 
@@ -53,7 +55,7 @@ def test_cancellation_stops_the_stream(model: DemoLLM) -> None:
 
 
 def test_non_local_demos_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", False)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", False)
     with pytest.raises(ValueError, match="local"):
         DemoLLM("An answer")
 
@@ -71,10 +73,32 @@ def test_non_local_demos_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_prompt_samples_do_not_echo_arbitrary_input(
     keyword: str, expected: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", True)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
     response = DemoLLM().invoke(
         GenerationRequest(messages=[UserMessage(content=f"Show {keyword} <example>")])
     )
     assert expected in response.text
     assert "<example>" not in response.text
     assert not response.tool_calls
+
+
+@pytest.mark.parametrize("formatted", [False, True])
+def test_demo_uses_latest_user_query_before_reminder(
+    monkeypatch: pytest.MonkeyPatch, formatted: bool
+) -> None:
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
+    model = DemoLLM()
+    messages = prepare_prompt(
+        [UserMessage(content="Show code"), UserMessage(content="Show a table")],
+        system_prompt=None,
+        custom_agent_prompt=None,
+        reminder_message=UserMessage(
+            content="Respond with Markdown", metadata=PromptMetadata(is_reminder=True)
+        ),
+        context_files=None,
+        token_counter=len,
+        search_passage_cache={},
+        llm_config=model.config if formatted else None,
+    )
+    response = model.invoke(GenerationRequest(messages=messages))
+    assert "| Area |" in response.text

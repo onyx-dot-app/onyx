@@ -1,8 +1,6 @@
 import type { WorkspaceSeedState } from "@onyx-ai/shared/api";
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { SeedContext } from "@/lib/dev/hooks";
-import { automations } from "@/lib/dev/catalogExamples";
-import { recordedRuns, recordedTask } from "@/lib/dev/runs";
 import { useScheduledTaskActions } from "@/sections/scheduledTasks/ScheduledTaskMenu";
 import WorkspaceControls, { destinationAfterChange } from "./WorkspaceControls";
 
@@ -16,7 +14,11 @@ const empty: WorkspaceSeedState = {
   runs: [],
   gallery: { ids: [], total: 0, kept: 0 },
 };
-const task = automations(1_800_000_000_000)[0]!;
+const task = {
+  id: "dev-task-0",
+  name: "Morning digest",
+  status: "ACTIVE" as const,
+};
 const seeded: WorkspaceSeedState = {
   ...empty,
   profiles: {
@@ -26,21 +28,12 @@ const seeded: WorkspaceSeedState = {
     automations: "populated",
   },
   ids: {
+    automations: [task.id],
     integrations: ["21"],
     projects: ["7"],
     project_chats: ["project-chat"],
   },
   run_chats: { "dev-task-1": "other", [task.id]: "report" },
-  records: [
-    {
-      scope: "automations",
-      id: task.id,
-      state: "Succeeded",
-      category: "Automations",
-      title: task.name,
-      detail: "Recorded",
-    },
-  ],
 };
 
 it.each([
@@ -96,19 +89,6 @@ it("never sends demo actions to the scheduler, even before hydration", async () 
   } finally {
     fetch.mockRestore();
   }
-});
-
-it("links only successful demo runs to saved reports and bounds large histories", () => {
-  const runs = recordedRuns(recordedTask(task, seeded), seeded.run_chats, true);
-  expect(runs).toHaveLength(41);
-  expect(new Set(runs.map((row) => row.id)).size).toBe(runs.length);
-  for (const row of runs)
-    expect(row.chat_session_id).toBe(
-      row.status === "SUCCEEDED" ? "report" : null
-    );
-  expect(recordedRuns(task).every((row) => row.chat_session_id === null)).toBe(
-    true
-  );
 });
 
 jest.mock("next/navigation", () => ({
@@ -239,26 +219,6 @@ it.each<[string, string]>([
     );
   }
 );
-
-it("shows the actual mock model report before fixture history", () => {
-  const run = {
-    task_id: task.id,
-    chat_session_id: "local-chat",
-    started_at: task.created_at,
-    finished_at: task.updated_at,
-    summary: "Local response",
-  };
-  const updated = recordedTask(task, { ...seeded, runs: [run] });
-  const history = recordedRuns(updated, {}, false, [run]);
-  expect(history[0]).toMatchObject({
-    chat_session_id: "local-chat",
-    summary: "Local response",
-    trigger_source: "MANUAL_RUN_NOW",
-  });
-  expect(
-    history.filter((r) => r.chat_session_id === "local-chat")
-  ).toHaveLength(1);
-});
 
 it("stays on edited details when cleanup stops tracking them", () => {
   const kept = {

@@ -3,7 +3,9 @@ export function isMockChatId(id: string | null | undefined) {
   return (
     process.env.NODE_ENV !== "production" &&
     !!id &&
-    /^4f4e5958-[0-9a-f]{4}-8/i.test(id)
+    /^4f4e5958-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      id
+    )
   );
 }
 

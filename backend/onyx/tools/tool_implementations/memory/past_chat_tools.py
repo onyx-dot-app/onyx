@@ -293,6 +293,7 @@ class RecentChatsTool(_ClaudePastChatTool):
                 after=after,
                 exclude_incognito=True,
                 include_scheduled_runs=True,
+                for_model=True,
             )
             chats = RecentChats(
                 chats=[

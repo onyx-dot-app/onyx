@@ -1,5 +1,5 @@
 "use client";
-import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
+import { pendingExample, useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import {
   useCallback,
@@ -497,16 +497,22 @@ export function useOwnsPrivateIntegration(
 
 export function useMemberIntegrations(
   enabled = true,
-  { includeExamples = false } = {}
+  {
+    includeExamples = false,
+    detailId,
+  }: { includeExamples?: boolean; detailId?: number } = {}
 ) {
   const result = useSWR<MemberIntegration[], Error>(
     enabled ? SWR_KEYS.integrations : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-  const examples = useSeeds().integrations;
+  const context = useSeeds();
+  const examples = context.integrations;
   const seeds = enabled && includeExamples ? examples : undefined;
   const data = useSeedRows(seeds ? result.data : undefined, seeds);
+  const pending = pendingExample(context, detailId);
+  if (pending) return { ...result, ...pending };
   return seeds ? { ...result, data } : result;
 }
 

@@ -2,7 +2,7 @@
 
 from io import BytesIO
 
-from onyx.db.seeding import chat_history_seeding
+from onyx.db.seeding import environment
 from onyx.file_processing.extract_file_text import extract_result_from_text_file
 
 _DOCUMENTS = {
@@ -31,7 +31,7 @@ CONNECTOR_TITLES = tuple(_DOCUMENTS)
 
 
 def sync_example(title: str) -> str:
-    if not chat_history_seeding.LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Connector demos require a local development database.")
     name, _, suffix = title.rpartition(" ")
     documents = _DOCUMENTS.get(name if suffix.isdecimal() else title)
