@@ -18009,8 +18009,7 @@
       },
       "confirmDelete": {
         "title": "Delete *{name}*",
-        "description": "This automation will stop running.",
-        "kept": "Chats of its past runs are kept.",
+        "description": "This automation will stop running. Chats of its past runs are kept.",
         "submit": "Delete"
       }
     },

@@ -18009,8 +18009,7 @@
       },
       "confirmDelete": {
         "title": "Supprimer *{name}*",
-        "description": "L’automatisation ne s’exécute plus.",
-        "kept": "Les chats de ses exécutions passées sont conservés.",
+        "description": "L’automatisation ne s’exécute plus. Les chats de ses exécutions passées sont conservés.",
         "submit": "Supprimer"
       }
     },
