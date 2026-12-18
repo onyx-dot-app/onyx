@@ -54,6 +54,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.serving import build_content_disposition
 from onyx.microvm.agent_client import HostAgentError
 from onyx.microvm.browser_protocol import (
+    BROWSER_UPLOAD_MAX_BYTES,
     BrowserFrame,
     FrameKind,
     view_hello,
@@ -97,7 +98,6 @@ _MAX_VIEWER_MESSAGE_BYTES = 1 << 20
 _UNAVAILABLE = "The browser is not available."
 _MAX_CLOSE_REASON_BYTES = 123
 BROWSER_UPLOAD_MAX_FILES = 20
-BROWSER_UPLOAD_MAX_BYTES = 100 << 20
 _UPLOAD_TIMEOUT_SECONDS = 600.0
 # The browser saves downloads in this directory of the chat session
 # directory, up to this many bytes per chat (the browser service's budget).
@@ -371,19 +371,25 @@ def upload_chat_browser_files(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> BrowserUploadResponse:
     """Write files for the browser's file chooser into the chat session
-    directory; returns their session-relative paths."""
+    directory, and stage copies that the browser can read; returns their
+    paths for the `fileChooser` answer. The files hold at most
+    BROWSER_UPLOAD_MAX_BYTES in all, the browser's own cap, checked before
+    anything is written."""
     ref = _browser_ref(chat_session_id, user)
     if not files or len(files) > BROWSER_UPLOAD_MAX_FILES:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             f"Upload 1 to {BROWSER_UPLOAD_MAX_FILES} files at a time.",
         )
-    for upload in files:
-        if upload.size is None or upload.size > BROWSER_UPLOAD_MAX_BYTES:
-            raise OnyxError(
-                OnyxErrorCode.PAYLOAD_TOO_LARGE,
-                f"Each file must be at most {BROWSER_UPLOAD_MAX_BYTES >> 20} MiB.",
-            )
+    sizes = [upload.size for upload in files]
+    if (
+        any(size is None for size in sizes)
+        or sum(size or 0 for size in sizes) > BROWSER_UPLOAD_MAX_BYTES
+    ):
+        raise OnyxError(
+            OnyxErrorCode.PAYLOAD_TOO_LARGE,
+            f"The files must be at most {BROWSER_UPLOAD_MAX_BYTES >> 20} MiB in all.",
+        )
     sandbox = get_harness_sandbox()
     paths: list[str] = []
     with _sandbox_errors_as_onyx_errors():
@@ -395,7 +401,10 @@ def upload_chat_browser_files(
                 ref, path, upload.file, timeout_seconds=_UPLOAD_TIMEOUT_SECONDS
             )
             paths.append(path)
-    return BrowserUploadResponse(paths=paths)
+        staged = sandbox.browser_stage_upload(
+            ref, paths, timeout_seconds=_UPLOAD_TIMEOUT_SECONDS
+        )
+    return BrowserUploadResponse(paths=staged)
 
 
 @router.post("/sessions/{chat_session_id}/browser/clear")

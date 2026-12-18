@@ -90,7 +90,8 @@ const safeFileName = (suggested: string) => {
 /** Where an open file really is, whatever links its path went through. */
 const realPathOf = (handle: NodeFSP.FileHandle) => NodeFSP.realpath(`/proc/self/fd/${handle.fd}`);
 
-// Playwright sends an upload's files to Chrome in one message.
+// Playwright sends an upload's files to Chrome in one message. The guest daemon
+// (browser.UploadMaxBytes) and the API server (BROWSER_UPLOAD_MAX_BYTES) use the same cap.
 export const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
 
 const MIME_TYPES: Record<string, string> = {
@@ -120,49 +121,61 @@ const MIME_TYPES: Record<string, string> = {
 
 export type UploadFile = { readonly name: string; readonly mimeType: string; readonly buffer: Buffer };
 
+const stagedOutside = (path: string) =>
+  new OperationError(
+    "invalid_argument",
+    `${path.slice(0, MAX_ECHO_CHARS)} is not a file that the sandbox staged for an upload. Pass the chat's file paths.`,
+  );
+
 /**
- * Reads chat files for an upload. The chat's commands can put a link where a checked path was, for
- * example to the browser profile, so each file is opened once, checked where it really is, and read
- * only through that handle.
+ * Reads the files of an upload. The browser user never opens a chat file: the guest daemon copies
+ * the chat's files into its own folder in `uploadsRoot` (BrowserStageUpload), and passes their
+ * paths. Each one is used once, so the stage folders are deleted after the read.
  */
-export const readChatFiles = async (
-  root: string,
-  chat: string,
-  relatives: ReadonlyArray<string>,
+export const readStagedFiles = async (
+  uploadsRoot: string,
+  paths: ReadonlyArray<string>,
 ): Promise<Array<UploadFile>> => {
-  const realBase = await NodeFSP.realpath(chatDir(root, chat));
+  const realRoot = await NodeFSP.realpath(uploadsRoot).catch(() => uploadsRoot);
+  const stages = new Set<string>();
   const files: Array<UploadFile> = [];
   let total = 0;
-  for (const relative of relatives) {
-    const full = await resolveInChat(root, chat, relative);
-    // O_NONBLOCK: a FIFO in place of the file must not block the open.
-    const handle = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK).catch(
-      (error: unknown) => {
-        if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
-        throw new OperationError(
-          "invalid_argument",
-          `The browser cannot read ${relative.slice(0, MAX_ECHO_CHARS)}. Make it readable first, for example: chmod a+r ${relative.slice(0, MAX_ECHO_CHARS)}`,
-        );
-      },
-    );
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || !isWithin(realBase, await realPathOf(handle))) throw outside(relative);
-      total += stat.size;
-      if (total > UPLOAD_MAX_BYTES)
-        throw new OperationError("invalid_argument", `One upload may hold at most ${UPLOAD_MAX_BYTES >> 20} MiB.`);
-      // At most the checked size: a file that grows meanwhile is cut.
-      const buffer = Buffer.alloc(stat.size);
-      const { bytesRead } = await handle.read(buffer, 0, stat.size, 0);
-      const name = NodePath.basename(full);
-      files.push({
-        name,
-        mimeType: MIME_TYPES[NodePath.extname(name).toLowerCase()] ?? "application/octet-stream",
-        buffer: buffer.subarray(0, bytesRead),
+  try {
+    for (const path of paths) {
+      const relative = NodePath.isAbsolute(path) ? NodePath.relative(realRoot, path) : "";
+      if (relative === "" || relative.startsWith("..") || NodePath.isAbsolute(relative)) throw stagedOutside(path);
+      stages.add(NodePath.join(realRoot, relative.split(NodePath.sep)[0] ?? ""));
+      // O_NOFOLLOW and O_NONBLOCK: a link or a FIFO in place of the file fails.
+      const handle = await NodeFSP.open(
+        path,
+        NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK | NodeFS.constants.O_NOFOLLOW,
+      ).catch((error: unknown) => {
+        if (isMissing(error))
+          throw new OperationError("invalid_argument", `${path.slice(0, MAX_ECHO_CHARS)} is gone: each staged file is used once.`);
+        if ((error as NodeJS.ErrnoException).code === "ELOOP") throw stagedOutside(path);
+        throw error;
       });
-    } finally {
-      await handle.close();
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile() || !isWithin(realRoot, await realPathOf(handle))) throw stagedOutside(path);
+        total += stat.size;
+        if (total > UPLOAD_MAX_BYTES)
+          throw new OperationError("invalid_argument", `One upload may hold at most ${UPLOAD_MAX_BYTES >> 20} MiB.`);
+        // At most the checked size: a file that grows meanwhile is cut.
+        const buffer = Buffer.alloc(stat.size);
+        const { bytesRead } = await handle.read(buffer, 0, stat.size, 0);
+        const name = NodePath.basename(path);
+        files.push({
+          name,
+          mimeType: MIME_TYPES[NodePath.extname(name).toLowerCase()] ?? "application/octet-stream",
+          buffer: buffer.subarray(0, bytesRead),
+        });
+      } finally {
+        await handle.close();
+      }
     }
+  } finally {
+    for (const stage of stages) await NodeFSP.rm(stage, { recursive: true, force: true }).catch(() => {});
   }
   return files;
 };
@@ -217,3 +230,4 @@ export const reserveUniqueFile = async (
   }
   throw new Error("Could not find a free download file name.");
 };
+

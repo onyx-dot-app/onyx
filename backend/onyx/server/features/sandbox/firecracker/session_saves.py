@@ -182,9 +182,13 @@ class SessionTransfer(abc.ABC):
         runs, and keeps nothing then."""
 
     @abc.abstractmethod
-    def restore(self, *, session_id: UUID, save: SessionSave) -> None:
+    def restore(
+        self, *, session_id: UUID, save: SessionSave, browser_profile: bool
+    ) -> None:
         """Replace the save's roots in the session directory with the
-        archive of `save` (it has a file ID)."""
+        archive of `save` (it has a file ID). `browser_profile`: the session
+        holds the browser profile, which the daemon keeps private to the
+        browser user from the time it appears."""
 
 
 class SessionArchiveStore(ArchiveStorage):
@@ -342,7 +346,9 @@ class AgentSessionTransfer(SessionTransfer):
             roots=capture.roots,
         )
 
-    def restore(self, *, session_id: UUID, save: SessionSave) -> None:
+    def restore(
+        self, *, session_id: UUID, save: SessionSave, browser_profile: bool
+    ) -> None:
         if save.file_id is None:
             raise RuntimeError("Bug: a restore of a save without an archive")
         self._agent.restore_session(
@@ -352,6 +358,7 @@ class AgentSessionTransfer(SessionTransfer):
             size_bytes=save.size_bytes,
             sha256=save.sha256,
             roots=save.roots,
+            browser_profile=browser_profile,
         )
 
 
@@ -509,14 +516,18 @@ def delete_session_archives(
 
 
 def restore_session(
-    cache: CacheBackend, transfer: SessionTransfer, session_id: UUID
+    cache: CacheBackend,
+    transfer: SessionTransfer,
+    session_id: UUID,
+    *,
+    browser_profile: bool = False,
 ) -> None:
     """Restore a session's last save into the transfer's instance, if it has
-    one."""
+    one. `browser_profile`: the session holds the browser profile."""
     save = get_session_save(cache, session_id)
     if save is None or save.file_id is None:
         return
-    transfer.restore(session_id=session_id, save=save)
+    transfer.restore(session_id=session_id, save=save, browser_profile=browser_profile)
     logger.info(
         "sandbox_fc_session_restored session=%s bytes=%d", session_id, save.size_bytes
     )

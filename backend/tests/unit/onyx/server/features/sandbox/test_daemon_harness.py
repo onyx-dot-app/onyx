@@ -157,7 +157,9 @@ def test_a_session_is_restored_once_per_instance(
 
     backend.stat_files(ref, ["a"])
     backend.stat_files(ref, ["a"])
-    transfer.restore.assert_called_once_with(session_id=ref.session_id, save=save)
+    transfer.restore.assert_called_once_with(
+        session_id=ref.session_id, save=save, browser_profile=False
+    )
     assert backend.calls.count("mark") == 1
 
     backend.generation = 2
@@ -166,6 +168,24 @@ def test_a_session_is_restored_once_per_instance(
     assert harness_state.sessions_on_instance(cache, ref.sandbox_id, (1, 2)) == [
         ref.session_id
     ]
+
+
+def test_the_browser_profile_is_restored_private_to_the_browser(
+    cache: FakeCache, ref: HarnessSandboxRef
+) -> None:
+    """The daemon makes the profile session private before it extracts, so
+    no command opens a restored profile file before the browser takes it."""
+    transfer = MagicMock(spec=SessionTransfer)
+    backend = _Backend(transfer)
+    save = SessionSave(
+        file_id="file", size_bytes=3, sha256="abc", roots=["chrome"], saved_at=1.0
+    )
+    harness_state.set_session_save(cache, ref.sandbox_id, save)
+    backend.daemon.browser_start.return_value = daemon_harness.BROWSER_SERVICE_PROTOCOL
+    backend._browser_instance(ref)
+    transfer.restore.assert_called_once_with(
+        session_id=ref.sandbox_id, save=save, browser_profile=True
+    )
 
 
 def test_without_a_transfer_a_session_is_set_up_without_a_restore(

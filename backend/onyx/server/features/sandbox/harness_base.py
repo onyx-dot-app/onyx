@@ -586,6 +586,17 @@ class HarnessSandbox(abc.ABC):
         current signal ends the call and raises AgentCancelled."""
 
     @abc.abstractmethod
+    def browser_stage_upload(
+        self, ref: HarnessSandboxRef, paths: list[str], *, timeout_seconds: float
+    ) -> list[str]:
+        """Copy chat files (relative to the chat session directory) into a
+        folder that only the browser can open, and return the paths that an
+        upload in the browser service takes. The files may be readable only
+        by the command user; a path that leaves the chat directory fails.
+        At most BROWSER_UPLOAD_MAX_BYTES in all. Starts the sandbox and the
+        browser if needed. Raises HarnessSandboxError."""
+
+    @abc.abstractmethod
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:
         """Start the sandbox and the browser if needed, and open a live view
         connection. Raises when the browser cannot be reached."""

@@ -65,6 +65,8 @@ export type BrowserServerMessage =
   | ({ type: "pointer" } & BrowserPointer)
   | ({ type: "fileChooser" } & BrowserFileChooser)
   | { type: "fileChooserClosed"; id: string }
+  // The page did not take the answer; the picker stays open
+  | { type: "fileChooserFailed"; id: string; message: string }
   | ({ type: "download" } & BrowserDownload)
   | { type: "error"; message: string };
 

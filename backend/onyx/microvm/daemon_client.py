@@ -600,6 +600,28 @@ class SandboxDaemonClient:
             raise sandbox_daemon_error(e) from e
         return r.service_protocol
 
+    def browser_stage_upload(
+        self, *, chat_session_id: str, paths: list[str], timeout_seconds: float
+    ) -> list[str]:
+        """Copy chat files (relative to the chat session directory) into a
+        folder that only the browser user can open, for an upload in the
+        browser. The daemon reads them as root, so a file that only the
+        command user can read goes too. Returns the paths of the copies for
+        the browser service. Raises INVALID_ARGUMENT for a path that is not
+        a regular file in the chat directory and LIMIT_EXCEEDED over 50
+        MiB."""
+        try:
+            r = self._stub.BrowserStageUpload(
+                sandboxd_pb2.BrowserStageUploadRequest(
+                    chat_session_id=chat_session_id, paths=paths
+                ),
+                metadata=self._authed(),
+                timeout=timeout_seconds,
+            )
+        except grpc.RpcError as e:
+            raise sandbox_daemon_error(e) from e
+        return list(r.paths)
+
     def browser_stop(self) -> None:
         """Stop the browser service, then close Chrome cleanly so that it
         writes its cookies to the profile."""
@@ -752,16 +774,22 @@ class SandboxDaemonClient:
         size_bytes: int,
         sha256: str,
         roots: list[str],
+        browser_profile: bool = False,
     ) -> list[str]:
         """Replace the session's capture roots with an archive from
         capture_session, streamed from the seekable file `data`. The daemon
         checks size and SHA-256 before it changes a file. Returns the roots
-        it replaced."""
+        it replaced. `browser_profile`: the session holds the browser
+        profile, which the daemon keeps private to the browser user."""
         size, chunks = _write_content(data)
         if size != size_bytes:
             raise ValueError(f"archive is {size} bytes, not {size_bytes}")
         header = sandboxd_pb2.RestoreSessionHeader(
-            session_id=session_id, size_bytes=size_bytes, sha256=sha256, roots=roots
+            session_id=session_id,
+            size_bytes=size_bytes,
+            sha256=sha256,
+            roots=roots,
+            browser_profile=browser_profile,
         )
 
         def requests() -> Iterator[sandboxd_pb2.RestoreSessionRequest]:

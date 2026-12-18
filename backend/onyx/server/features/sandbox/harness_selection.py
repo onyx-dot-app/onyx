@@ -311,6 +311,13 @@ class SelectingHarnessSandbox(HarnessSandbox):
             ref, method, params, timeout_seconds=timeout_seconds
         )
 
+    def browser_stage_upload(
+        self, ref: HarnessSandboxRef, paths: list[str], *, timeout_seconds: float
+    ) -> list[str]:
+        return self.backend_for(ref).browser_stage_upload(
+            ref, paths, timeout_seconds=timeout_seconds
+        )
+
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:
         return await self.backend_for(ref).open_browser_stream(ref)
 

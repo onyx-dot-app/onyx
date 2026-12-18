@@ -40,6 +40,7 @@ test("main.ts launches Chrome with no DevTools port, removes old download folder
         ONYX_BROWSER_ARGS: JSON.stringify(chromeArgs),
         ONYX_BROWSER_SOCKET: socketPath,
         ONYX_SESSIONS_ROOT: dir,
+        ONYX_BROWSER_UPLOADS: NodePath.join(dir, "uploads"),
         TMPDIR: dir,
       },
       stdio: ["ignore", "ignore", "pipe"],

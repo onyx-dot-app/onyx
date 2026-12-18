@@ -233,6 +233,10 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         self.events: list[str] = []
         # The chat_session_id of each BrowserStart, in order.
         self.browser_chats: list[str] = []
+        # (session_id, browser_profile) of each RestoreSession, in order.
+        self.restores: list[tuple[str, bool]] = []
+        # (chat_session_id, paths) of each BrowserStageUpload, in order.
+        self.staged_uploads: list[tuple[str, list[str]]] = []
 
     def add_vm(
         self,
@@ -643,6 +647,7 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 abort_with_reason(
                     context, HostAgentErrorReason.ARCHIVE_MISMATCH, "other archive"
                 )
+            self.restores.append((request.session_id, request.browser_profile))
             archived = _unzip(archive)
             members = {
                 p.removeprefix(f"{TOP_FILES_ROOT}/"): d for p, d in archived.items()
@@ -1735,6 +1740,30 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             self.agent.browser_chats.append(request.chat_session_id)
             return sandboxd_pb2.BrowserStartResponse(
                 service_protocol=self.agent.browser_service_protocol
+            )
+
+    def BrowserStageUpload(  # noqa: N802
+        self,
+        request: sandboxd_pb2.BrowserStageUploadRequest,
+        context: grpc.ServicerContext,
+    ) -> sandboxd_pb2.BrowserStageUploadResponse:
+        with self.agent.lock:
+            sandbox_id, key = self._route(context)
+            self._check_key(context, sandbox_id, key)
+            paths = list(request.paths)
+            self.agent.staged_uploads.append((request.chat_session_id, paths))
+            if any(
+                (sandbox_id, request.chat_session_id, p) not in self.agent.files
+                for p in paths
+            ):
+                abort_daemon(
+                    context, SandboxDaemonErrorReason.INVALID_ARGUMENT, "no file"
+                )
+            return sandboxd_pb2.BrowserStageUploadResponse(
+                paths=[
+                    f"/run/onyx-browser/uploads/s/{i}/{p.rsplit('/', 1)[-1]}"
+                    for i, p in enumerate(paths)
+                ]
             )
 
     def BrowserStop(  # noqa: N802

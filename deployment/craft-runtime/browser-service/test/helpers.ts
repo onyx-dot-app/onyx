@@ -40,6 +40,7 @@ export const launchTestContext = async (dir: string): Promise<BrowserContext> =>
 export type Service = {
   readonly socketPath: string;
   readonly sessionsRoot: string;
+  readonly uploadsRoot: string;
   readonly context: BrowserContext;
   readonly events: Array<{ readonly event: string; readonly chat: unknown }>;
   readonly stop: () => Promise<void>;
@@ -51,13 +52,16 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
   const socketPath = NodePath.join(dir, "service.sock");
   const sessionsRoot = NodePath.join(dir, "sessions");
   const downloadDir = NodePath.join(dir, "downloads");
+  const uploadsRoot = NodePath.join(dir, "uploads");
   await NodeFSP.mkdir(sessionsRoot, { recursive: true });
+  await NodeFSP.mkdir(uploadsRoot, { recursive: true });
   await NodeFSP.mkdir(downloadDir, { recursive: true });
   const context = options.context ?? (await launchTestContext(dir));
   const events: Service["events"] = [];
   const service = new BrowserService({
     context,
     sessionsRoot,
+    uploadsRoot,
     downloadDir,
     log: (event, fields) => events.push({ event, chat: fields?.chat }),
   });
@@ -67,6 +71,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
   return {
     socketPath,
     sessionsRoot,
+    uploadsRoot,
     context,
     events,
     stop: async () => {

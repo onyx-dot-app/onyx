@@ -23,6 +23,20 @@ type TabJson = { id: string; url: string; title: string; controller: string };
 
 const newChat = () => NodeCrypto.randomUUID();
 
+// The guest daemon copies an upload's chat files into a new folder of the uploads root
+// (BrowserStageUpload) and passes the paths of the copies.
+const stage = async (uploadsRoot: string, files: Record<string, string>): Promise<Array<string>> => {
+  const dir = NodePath.join(uploadsRoot, NodeCrypto.randomUUID());
+  const paths: Array<string> = [];
+  for (const [name, content] of Object.entries(files)) {
+    const path = NodePath.join(dir, String(paths.length), name);
+    await NodeFSP.mkdir(NodePath.dirname(path), { recursive: true });
+    await NodeFSP.writeFile(path, content);
+    paths.push(path);
+  }
+  return paths;
+};
+
 const refFor = (text: string, label: string) => {
   const line = text.split("\n").find((each) => each.includes(label) && each.includes("[ref="));
   const ref = line ? /\[ref=([^\]]+)\]/.exec(line)?.[1] : undefined;
@@ -436,9 +450,7 @@ describe("browser service", () => {
 
   test("the file chooser goes to the controlling viewer", async () => {
     const chat = newChat();
-    const uploads = NodePath.join(service.sessionsRoot, chat, "browser-uploads");
-    await NodeFSP.mkdir(uploads, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(uploads, "notes.txt"), "hello");
+    const [notes] = await stage(service.uploadsRoot, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -449,9 +461,11 @@ describe("browser service", () => {
       clickAt(viewer, center.x, center.y);
       const chooser = await viewer.message("fileChooser");
       assert.equal(chooser.multiple, false);
+      // A refused answer names the picker, which stays open, so the viewer can pick again.
       viewer.send({ type: "fileChooser", id: chooser.id, paths: ["../escape.txt"] });
-      await viewer.message("error");
-      viewer.send({ type: "fileChooser", id: chooser.id, paths: ["browser-uploads/notes.txt"] });
+      const failed = await viewer.message("fileChooserFailed", (m) => m.id === chooser.id);
+      assert.match(String(failed.message), /not a file that the sandbox staged/);
+      viewer.send({ type: "fileChooser", id: chooser.id, paths: [notes] });
       await viewer.message("fileChooserClosed", (m) => m.id === chooser.id);
       await ok(service.socketPath, chat, "waitFor", { text: "picked notes.txt", timeoutMs: 5_000 });
     } finally {
@@ -461,9 +475,7 @@ describe("browser service", () => {
 
   test("a file chooser answer sent before a release does not set files", async () => {
     const chat = newChat();
-    const uploads = NodePath.join(service.sessionsRoot, chat, "browser-uploads");
-    await NodeFSP.mkdir(uploads, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(uploads, "notes.txt"), "hello");
+    const [notes] = await stage(service.uploadsRoot, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -474,10 +486,10 @@ describe("browser service", () => {
       clickAt(viewer, center.x, center.y);
       const chooser = await viewer.message("fileChooser");
       viewer.sendAll([
-        { type: "fileChooser", id: chooser.id, paths: ["browser-uploads/notes.txt"] },
+        { type: "fileChooser", id: chooser.id, paths: [notes] },
         { type: "releaseControl" },
       ]);
-      await viewer.message("error");
+      await viewer.message("fileChooserFailed", (m) => m.id === chooser.id);
       const text = await ok(service.socketPath, chat, "evaluate", {
         expression: "document.getElementById('picked').textContent",
       });
@@ -489,9 +501,7 @@ describe("browser service", () => {
 
   test("a file chooser closes on a new document but stays on a history rewrite", async () => {
     const chat = newChat();
-    const uploads = NodePath.join(service.sessionsRoot, chat, "browser-uploads");
-    await NodeFSP.mkdir(uploads, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(uploads, "notes.txt"), "hello");
+    const [notes] = await stage(service.uploadsRoot, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload-rewrite` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -503,7 +513,7 @@ describe("browser service", () => {
       const first = await viewer.message("fileChooser");
       await viewer.message("tabs", (m) => (m.tabs as Array<TabJson>)[0]?.url.endsWith("?rewritten") ?? false);
       assert.ok(!viewer.messages.some((m) => m.type === "fileChooserClosed" && m.id === first.id));
-      viewer.send({ type: "fileChooser", id: first.id, paths: ["browser-uploads/notes.txt"] });
+      viewer.send({ type: "fileChooser", id: first.id, paths: [notes] });
       await viewer.message("fileChooserClosed", (m) => m.id === first.id);
       await ok(service.socketPath, chat, "waitFor", { text: "picked notes.txt", timeoutMs: 5_000 });
 
@@ -516,45 +526,40 @@ describe("browser service", () => {
     }
   });
 
-  test("agent upload sets files from the chat session dir", async () => {
+  test("agent upload sets the files that the daemon staged, once", async () => {
     const chat = newChat();
-    const dir = NodePath.join(service.sessionsRoot, chat);
-    await NodeFSP.mkdir(dir, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(dir, "data.csv"), "a,b");
+    const paths = await stage(service.uploadsRoot, { "data.csv": "a,b" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
-    const result = await ok(service.socketPath, chat, "act", {
-      action: "upload",
-      selector: "#file",
-      paths: ["data.csv"],
-    });
+    const result = await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
     assert.equal(result.message, "Uploaded 1 file.");
     await ok(service.socketPath, chat, "waitFor", { text: "picked data.csv" });
+    // The service deletes the stage folder when it takes the files.
+    assert.ok(!(await NodeFSP.readdir(service.uploadsRoot)).includes(NodePath.basename(NodePath.dirname(NodePath.dirname(paths[0]!)))));
+    const again = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
+    assert.equal(again.ok ? "ok" : again.error.code, "invalid_argument");
   });
 
-  // The chat's commands can swap a file for a link, for example to the browser profile, after the
-  // check. Chrome gets the checked bytes, never the path.
+  // Chrome gets the checked bytes, never the path: a link in its place later reaches nothing.
   test("an upload sends the bytes that it checked, within the size limit", async () => {
     const chat = newChat();
-    const dir = NodePath.join(service.sessionsRoot, chat);
     const outside = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-outside-"));
     try {
-      await NodeFSP.mkdir(dir, { recursive: true });
       await NodeFSP.writeFile(NodePath.join(outside, "Cookies"), "secret");
-      await NodeFSP.writeFile(NodePath.join(dir, "data.csv"), "a,b");
+      const paths = await stage(service.uploadsRoot, { "data.csv": "a,b" });
       await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
-      await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: ["data.csv"] });
-      await NodeFSP.rm(NodePath.join(dir, "data.csv"));
-      await NodeFSP.symlink(NodePath.join(outside, "Cookies"), NodePath.join(dir, "data.csv"));
+      await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
+      await NodeFSP.mkdir(NodePath.dirname(paths[0]!), { recursive: true });
+      await NodeFSP.symlink(NodePath.join(outside, "Cookies"), paths[0]!);
       const read = await ok(service.socketPath, chat, "evaluate", {
         expression:
           "(async () => { const f = document.getElementById('file').files[0]; return f.type + ' ' + await f.text().catch((e) => e.name); })()",
       });
       assert.equal(read.value, "text/csv a,b");
 
-      await NodeFSP.writeFile(NodePath.join(dir, "big.bin"), "");
-      await NodeFSP.truncate(NodePath.join(dir, "big.bin"), 50 * 1024 * 1024 + 1);
-      const big = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: ["big.bin"] });
-      assert.equal(big.ok ? "ok" : big.error.code, "invalid_argument");
+      const [big] = await stage(service.uploadsRoot, { "big.bin": "" });
+      await NodeFSP.truncate(big!, 50 * 1024 * 1024 + 1);
+      const refused = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [big] });
+      assert.equal(refused.ok ? "ok" : refused.error.code, "invalid_argument");
     } finally {
       await NodeFSP.rm(outside, { recursive: true, force: true });
     }
@@ -789,10 +794,8 @@ describe("browser service", () => {
 
   test("an agent upload by selector closes the pending file chooser", async () => {
     const chat = newChat();
-    const dir = NodePath.join(service.sessionsRoot, chat);
-    await NodeFSP.mkdir(dir, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(dir, "a.csv"), "a");
-    await NodeFSP.writeFile(NodePath.join(dir, "b.csv"), "b");
+    const a = await stage(service.uploadsRoot, { "a.csv": "a" });
+    const b = await stage(service.uploadsRoot, { "b.csv": "b" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -804,9 +807,9 @@ describe("browser service", () => {
       const chooser = await viewer.message("fileChooser");
       viewer.send({ type: "releaseControl" });
       await viewer.message("control", (m) => m.controller === "agent");
-      await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: ["a.csv"] });
+      await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: a });
       await viewer.message("fileChooserClosed", (m) => m.id === chooser.id);
-      const untargeted = await call(service.socketPath, chat, "act", { action: "upload", paths: ["b.csv"] });
+      const untargeted = await call(service.socketPath, chat, "act", { action: "upload", paths: b });
       assert.equal(untargeted.ok, false);
       await ok(service.socketPath, chat, "waitFor", { text: "picked a.csv" });
     } finally {
@@ -814,17 +817,26 @@ describe("browser service", () => {
     }
   });
 
-  test("a path through a symlink cannot leave the chat session dir", async () => {
+  // The browser never opens a chat file, and a link never takes an upload out of the uploads root.
+  test("an upload takes only regular files that the daemon staged", async () => {
     const chat = newChat();
     const dir = NodePath.join(service.sessionsRoot, chat);
     const outside = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-outside-"));
     try {
       await NodeFSP.writeFile(NodePath.join(outside, "secret.txt"), "secret");
       await NodeFSP.mkdir(dir, { recursive: true });
-      await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(dir, "link.txt"));
-      await NodeFSP.symlink(outside, NodePath.join(dir, "out"));
+      await NodeFSP.writeFile(NodePath.join(dir, "data.csv"), "a,b");
+      const stageDir = NodePath.join(service.uploadsRoot, NodeCrypto.randomUUID());
+      await NodeFSP.mkdir(stageDir);
+      await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(stageDir, "link.txt"));
+      await NodeFSP.symlink(outside, NodePath.join(stageDir, "out"));
       await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
-      for (const path of ["link.txt", "out/secret.txt"]) {
+      for (const path of [
+        "data.csv",
+        NodePath.join(dir, "data.csv"),
+        NodePath.join(stageDir, "link.txt"),
+        NodePath.join(stageDir, "out", "secret.txt"),
+      ]) {
         const reply = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [path] });
         assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
       }

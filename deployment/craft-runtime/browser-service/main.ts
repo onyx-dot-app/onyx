@@ -30,6 +30,7 @@ const main = async () => {
   const profile = required("ONYX_BROWSER_PROFILE");
   const socketPath = required("ONYX_BROWSER_SOCKET");
   const sessionsRoot = required("ONYX_SESSIONS_ROOT");
+  const uploadsRoot = required("ONYX_BROWSER_UPLOADS");
   const args = JSON.parse(process.env.ONYX_BROWSER_ARGS ?? "[]") as Array<string>;
 
   // One page must never take the process down; log and keep serving.
@@ -55,7 +56,7 @@ const main = async () => {
     if (stat?.isDirectory() && stat.uid === process.getuid?.()) await NodeFSP.rm(path, { recursive: true, force: true });
   }
   const downloadDir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), downloadPrefix));
-  const service = new BrowserService({ context, sessionsRoot, downloadDir, log });
+  const service = new BrowserService({ context, sessionsRoot, uploadsRoot, downloadDir, log });
   await service.start();
 
   await NodeFSP.rm(socketPath, { force: true });

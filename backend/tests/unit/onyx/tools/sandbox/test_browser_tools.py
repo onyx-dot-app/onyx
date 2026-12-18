@@ -90,9 +90,16 @@ def test_every_browser_tool_has_a_strict_definition_and_browser_open_guides_use(
     assert "sign in" in description
 
 
-def test_act_sends_the_service_params_with_session_paths() -> None:
+def test_act_uploads_copies_that_the_daemon_staged_from_session_paths() -> None:
+    """The browser user cannot read the chat's files, so an upload sends the
+    service the copies that the daemon made for it."""
     turn, sandbox = _turn({"tab": {"id": "t1"}})
     ref = turn.start_call.return_value
+    staged = [
+        "/run/onyx-browser/uploads/s/0/a.pdf",
+        "/run/onyx-browser/uploads/s/1/c.png",
+    ]
+    sandbox.browser_stage_upload.return_value = staged
     result = BrowserActTool(SandboxBrowser(turn))._run(
         _invocation(
             {
@@ -106,6 +113,9 @@ def test_act_sends_the_service_params_with_session_paths() -> None:
         MagicMock(),
     )
 
+    sandbox.browser_stage_upload.assert_called_once()
+    stage_args, _ = sandbox.browser_stage_upload.call_args
+    assert stage_args == (ref, ["a.pdf", "b/c.png"])
     sandbox.browser_call.assert_called_once()
     args, kwargs = sandbox.browser_call.call_args
     assert args == (
@@ -114,7 +124,7 @@ def test_act_sends_the_service_params_with_session_paths() -> None:
         {
             "action": "upload",
             "ref": "e2_5",
-            "paths": ["a.pdf", "b/c.png"],
+            "paths": staged,
             "timeoutMs": 30_000,
         },
     )

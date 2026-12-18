@@ -494,6 +494,19 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         )
         return instance
 
+    def browser_stage_upload(
+        self, ref: HarnessSandboxRef, paths: list[str], *, timeout_seconds: float
+    ) -> list[str]:
+        instance = self._browser_instance(ref)
+        try:
+            return instance.daemon.browser_stage_upload(
+                chat_session_id=str(ref.session_id),
+                paths=paths,
+                timeout_seconds=timeout_seconds,
+            )
+        except (HostAgentError, SandboxDaemonError) as e:
+            raise HarnessSandboxError(f"The files cannot go to the browser: {e}") from e
+
     def browser_running(self, ref: HarnessSandboxRef) -> bool:
         """Also requires the chat's session on the instance: a chat that has
         pages in the browser set it up there, so a view of it restores
@@ -585,7 +598,14 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             if transfer is not None:
                 try:
                     with tenant_scope(ref.tenant_id):
-                        restore_session(tenant_cache, transfer, ref.session_id)
+                        restore_session(
+                            tenant_cache,
+                            transfer,
+                            ref.session_id,
+                            # The browser profile is the session named by
+                            # the sandbox ID.
+                            browser_profile=ref.session_id == ref.sandbox_id,
+                        )
                 except (HostAgentError, SandboxDaemonError) as e:
                     raise SessionSaveError(
                         f"could not restore the saved files of this session: {e}"

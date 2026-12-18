@@ -53,6 +53,14 @@ import type {
   BrowserViewport,
 } from "@/lib/chat/browser/types";
 
+/** The open file picker. After an answer it waits for the service:
+ * `fileChooserClosed` ends it, `fileChooserFailed` gives the error and lets
+ * the viewer pick again. */
+export interface BrowserFileChooserState extends BrowserFileChooser {
+  sending: boolean;
+  error: string | null;
+}
+
 /** What the viewer knows of the chat's browser. */
 interface BrowserViewState {
   connection: BrowserConnectionState;
@@ -61,7 +69,7 @@ interface BrowserViewState {
   viewport: BrowserViewport | null;
   // Who drives the selected tab; null until the service says
   control: BrowserViewerControl | null;
-  fileChooser: BrowserFileChooser | null;
+  fileChooser: BrowserFileChooserState | null;
   agentPointer: { tab: string | null; pointer: BrowserPointer } | null;
 }
 
@@ -109,7 +117,10 @@ function browserViewReducer(
       return state;
     case "answeredFileChooser":
       return state.fileChooser?.id === action.id
-        ? { ...state, fileChooser: null }
+        ? {
+            ...state,
+            fileChooser: { ...state.fileChooser, sending: true, error: null },
+          }
         : state;
     case "clear":
       return INITIAL_BROWSER_VIEW;
@@ -155,11 +166,24 @@ function browserViewReducer(
               id: message.id,
               multiple: message.multiple,
               origin: message.origin,
+              sending: false,
+              error: null,
             },
           };
         case "fileChooserClosed":
           return state.fileChooser?.id === message.id
             ? { ...state, fileChooser: null }
+            : state;
+        case "fileChooserFailed":
+          return state.fileChooser?.id === message.id
+            ? {
+                ...state,
+                fileChooser: {
+                  ...state.fileChooser,
+                  sending: false,
+                  error: message.message,
+                },
+              }
             : state;
         case "pointer":
           return {

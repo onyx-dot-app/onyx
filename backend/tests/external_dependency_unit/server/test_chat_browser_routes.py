@@ -12,6 +12,7 @@ import queue
 import threading
 from collections.abc import AsyncGenerator, Generator, Iterator
 from types import SimpleNamespace
+from typing import IO
 from uuid import UUID, uuid4
 
 import pytest
@@ -34,6 +35,7 @@ from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.microvm.browser_protocol import (
+    BROWSER_UPLOAD_MAX_BYTES,
     BrowserFrame,
     FrameKind,
     json_frame,
@@ -89,6 +91,7 @@ class FakeSandbox:
         self.opened: list[HarnessSandboxRef] = []
         self.files: dict[str, bytes] = {}
         self.reads: list[tuple[str, int]] = []
+        self.staged: list[list[str]] = []
         self.running = True
 
     def browser_running(self, ref: HarnessSandboxRef) -> bool:  # noqa: ARG002
@@ -102,6 +105,26 @@ class FakeSandbox:
 
     def renew_browser_view(self, ref: HarnessSandboxRef) -> None:  # noqa: ARG002
         self.renewed.set()
+
+    def write_file(
+        self,
+        ref: HarnessSandboxRef,  # noqa: ARG002
+        path: str,
+        data: IO[bytes],
+        *,
+        timeout_seconds: float,  # noqa: ARG002
+    ) -> None:
+        self.files[path] = data.read()
+
+    def browser_stage_upload(
+        self,
+        ref: HarnessSandboxRef,  # noqa: ARG002
+        paths: list[str],
+        *,
+        timeout_seconds: float,  # noqa: ARG002
+    ) -> list[str]:
+        self.staged.append(paths)
+        return [f"/run/onyx-browser/uploads/s/{i}/x" for i in range(len(paths))]
 
     def stream_file(
         self,
@@ -540,6 +563,40 @@ def test_an_upload_to_another_users_chat_is_refused_before_its_size_checks(
             uuid4(), files, User(id=uuid4(), email="viewer@example.com")
         )
     assert refused.value.error_code is OnyxErrorCode.NOT_FOUND
+
+
+def test_an_upload_over_the_browser_cap_in_all_is_refused_before_a_write(
+    client: TestClient,  # noqa: ARG001 - patches _browser_ref
+    sandbox: FakeSandbox,
+    ref: HarnessSandboxRef,
+    viewer: User,
+) -> None:
+    """The browser takes at most BROWSER_UPLOAD_MAX_BYTES in all, so the
+    route refuses a larger set before it writes, and the viewer can pick
+    other files."""
+    half = BROWSER_UPLOAD_MAX_BYTES // 2 + 1
+    files = [
+        UploadFile(io.BytesIO(b""), size=half, filename=f"f{i}.bin") for i in range(2)
+    ]
+    with pytest.raises(OnyxError) as refused:
+        chat_browser.upload_chat_browser_files(ref.session_id, files, viewer)
+    assert refused.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
+    assert sandbox.files == {}
+    assert sandbox.staged == []
+
+
+def test_an_upload_returns_the_copies_that_the_daemon_staged_for_the_browser(
+    client: TestClient,  # noqa: ARG001 - patches _browser_ref
+    sandbox: FakeSandbox,
+    ref: HarnessSandboxRef,
+    viewer: User,
+) -> None:
+    files = [UploadFile(io.BytesIO(b"pdf"), size=3, filename="a.pdf")]
+    response = chat_browser.upload_chat_browser_files(ref.session_id, files, viewer)
+    [written] = sandbox.files
+    assert sandbox.files[written] == b"pdf"
+    assert sandbox.staged == [[written]]
+    assert response.paths == ["/run/onyx-browser/uploads/s/0/x"]
 
 
 def test_an_unknown_chat_closes_with_4404(

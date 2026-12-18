@@ -301,6 +301,40 @@ def test_a_call_restores_the_profile_starts_the_browser_and_returns_the_result(
     assert ref.sandbox_id in placement
 
 
+def test_the_next_vm_restores_the_profile_private_to_the_browser(
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    """Only the profile restore asks the daemon to keep the session private
+    to the browser user from the time it appears."""
+    _saved_profile(tenant_cache, sandbox, node, ref)
+    node.agent.restores.clear()
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    assert (str(ref.sandbox_id), True) in node.agent.restores
+    assert all(
+        not profile
+        for session, profile in node.agent.restores
+        if session != str(ref.sandbox_id)
+    )
+
+
+def test_an_upload_is_staged_by_the_daemon_for_the_browser(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    sandbox.write_file(ref, "report.pdf", b"%PDF")
+    staged = sandbox.browser_stage_upload(ref, ["report.pdf"], timeout_seconds=10)
+    assert staged == ["/run/onyx-browser/uploads/s/0/report.pdf"]
+    assert node.agent.staged_uploads == [(str(ref.session_id), ["report.pdf"])]
+    with pytest.raises(HarnessSandboxError, match="cannot go to the browser"):
+        sandbox.browser_stage_upload(ref, ["missing.pdf"], timeout_seconds=10)
+
+
 def test_a_call_fails_when_the_vm_instance_changes_during_setup(
     monkeypatch: pytest.MonkeyPatch,
     sandbox: FirecrackerHarnessSandbox,

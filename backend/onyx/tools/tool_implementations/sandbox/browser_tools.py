@@ -133,6 +133,17 @@ class SandboxBrowser(BrowserBackend):
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             params = _with_session_paths(ref, params)
+            paths = params.get("paths")
+            if isinstance(paths, list):
+                # The browser user may not read the chat's files: the daemon
+                # copies them to a folder that only the browser can open.
+                params["paths"] = list[JsonValue](
+                    self._turn.sandbox.browser_stage_upload(
+                        ref,
+                        [str(path) for path in paths],
+                        timeout_seconds=timeout_seconds,
+                    )
+                )
             screenshot_path = params.pop("screenshotPath", None)
             if not isinstance(screenshot_path, str):
                 return self._turn.sandbox.browser_call(

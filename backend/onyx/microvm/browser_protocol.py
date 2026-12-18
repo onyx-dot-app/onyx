@@ -22,6 +22,10 @@ BROWSER_SERVICE_PORT = 3011
 # reports the one the daemon relays (0: none).
 BROWSER_SERVICE_PROTOCOL = 2
 MAX_FRAME_BYTES = 16 << 20
+# One upload's files in all: Playwright gives them to Chrome in one
+# message. The guest daemon (browser.UploadMaxBytes) and the service
+# (UPLOAD_MAX_BYTES) use the same cap.
+BROWSER_UPLOAD_MAX_BYTES = 50 << 20
 _HEADER = struct.Struct(">I")
 
 

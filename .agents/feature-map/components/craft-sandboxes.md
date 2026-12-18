@@ -67,8 +67,12 @@ This component owns:
   writes nothing in a chat's directory except `downloads/`, which
   `BrowserStart(chat_session_id)` makes with the browser user's group: a
   snapshot returns its screenshot as data and the API server writes it
-  (`SandboxBrowser.call`), and an upload gives Chrome the bytes of a file
-  that the service opened and checked once (at most 50 MiB). The daemon
+  (`SandboxBrowser.call`). The browser never opens a chat file: for an
+  upload the API server calls `BrowserStageUpload`, and the daemon (root)
+  copies the chat files into a folder that only the browser user can open
+  (at most 50 MiB in all, the same cap in the daemon, the service and the
+  file chooser route). The profile session is private to the browser user
+  from the time it appears, also on a restore (`browser_profile`). The daemon
   relays vsock port 3011 to the service. The API server reaches the service
   through the node agent's `Dial`, in the service's length-prefixed frames:
   one exchange per agent browser call (`HarnessSandbox.browser_call`), and
