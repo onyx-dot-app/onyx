@@ -1695,6 +1695,13 @@ does not support tools. Local turns bypass query hooks, plugin hooks and
 trace export. Memory, recent chats and history searches for the model
 exclude local reports. The owner's sidebar search still finds them.
 
+**Visual guides.** The chat tools slot holds a Visual guides switch and a
+secondary panel with six switches. Guides start off. The main switch first enables Edge rails
+(card, chat bubble, and header), Content rails (content, indent, and action),
+Text lines & padding (baseline, cap height, and padding), and Icon boxes.
+Radius and Spacing are optional. Selections persist in browser storage.
+Alt+Shift+G turns all guides on or off.
+
 **Demo automations.** `backend/onyx/db/seeding/automations.py` builds task
 details and run history with the scheduler's recurrence and editor helpers.
 The workspace stores status changes and saved reports. It never registers

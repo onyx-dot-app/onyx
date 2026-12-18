@@ -1,5 +1,28 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "가장자리 안내선",
+      "contentRails": "콘텐츠 안내선",
+      "textLinesAndPadding": "텍스트 기준선 및 여백",
+      "title": "시각 가이드",
+      "configure": "시각 가이드 설정",
+      "radius": "모서리 반경",
+      "spacing": "간격",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "카드 안내선",
+      "flow": "채팅 말풍선 안내선",
+      "content": "콘텐츠 안내선",
+      "indent": "들여쓰기 수준",
+      "action": "작업 안내선",
+      "header": "헤더 구분선",
+      "textLines": "텍스트 기준선",
+      "textPadding": "텍스트 여백",
+      "iconBoxes": "아이콘 상자",
+      "allOn": "모두 켜기",
+      "allOff": "모두 끄기",
+      "indentLevel": "들여쓰기 {level}"
+    },
     "viewAs": "역할 미리보기",
     "demoData": "데모 데이터",
     "workspaceFailed": "데모 작업 공간을 불러올 수 없습니다.",

@@ -1,5 +1,28 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "Guías de bordes",
+      "contentRails": "Guías de contenido",
+      "textLinesAndPadding": "Líneas y relleno de texto",
+      "title": "Guías visuales",
+      "configure": "Configurar guías visuales",
+      "radius": "Radio",
+      "spacing": "Espaciado",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "Guía de tarjeta",
+      "flow": "Guía de burbuja de chat",
+      "content": "Guía de contenido",
+      "indent": "Niveles de sangría",
+      "action": "Guía de acciones",
+      "header": "Línea de encabezado",
+      "textLines": "Líneas de texto",
+      "textPadding": "Relleno de texto",
+      "iconBoxes": "Recuadros de iconos",
+      "allOn": "Activar todo",
+      "allOff": "Desactivar todo",
+      "indentLevel": "Sangría {level}"
+    },
     "viewAs": "Ver como",
     "demoData": "Datos de prueba",
     "workspaceFailed": "No se pudo cargar el espacio de demostración.",

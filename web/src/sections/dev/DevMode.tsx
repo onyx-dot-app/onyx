@@ -30,6 +30,8 @@ import useChatSessions from "@/hooks/useChatSessions";
 import { useWorkspace } from "@/lib/dev/workspace";
 import WorkspaceControls from "./WorkspaceControls";
 import { UserContext, useUser } from "@/providers/UserProvider";
+import { ChatAlignmentGuides } from "@/sections/dev/ChatAlignmentGuides";
+import "./dev-mode.css";
 
 export const ChatToolsSlot = createContext<HTMLDivElement | null>(null);
 
@@ -98,6 +100,7 @@ export function DevMode({ children }: { children: ReactNode }) {
     !params.has(SEARCH_PARAM_NAMES.SUBAGENT_ID);
   const t = useTranslations("devMode");
   const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [preview, setPreview] = useState<{ id: string; view: View }>();
   const id = actual.user?.id;
@@ -152,6 +155,7 @@ export function DevMode({ children }: { children: ReactNode }) {
       <SeedContext.Provider value={examples}>
         <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
       </SeedContext.Provider>
+      {id && showReplay && <ChatAlignmentGuides slot={slot} panel={panel} />}
       {id && (
         <Popover open={open} onOpenChange={setOpen}>
           <Section
@@ -172,6 +176,8 @@ export function DevMode({ children }: { children: ReactNode }) {
             </Popover.Trigger>
           </Section>
           <Popover.Content
+            ref={setPanel}
+            data-dev-mode-panel
             side="top"
             align="end"
             sideOffset={8}
