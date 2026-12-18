@@ -515,6 +515,13 @@ module.exports = (phase) => {
                   process.env.MCP_INTERNAL_URL || "http://127.0.0.1:8090"
                 }/.well-known/oauth-protected-resource/:path*`,
               },
+              // A deployment's reverse proxy sends /scim to the API server.
+              {
+                source: "/scim/:path*",
+                destination: `${
+                  process.env.INTERNAL_URL || "http://localhost:8080"
+                }/scim/:path*`,
+              },
               ...(await nextConfig.rewrites()),
             ];
           },

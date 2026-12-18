@@ -7145,6 +7145,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "SCIM 기본 URL 복사"
+          },
+          "description": "ID 제공자의 SCIM 설정에 이 URL을 입력하세요.",
+          "title": "SCIM 기본 URL"
+        },
         "connected": {
           "label": "연결됨"
         },

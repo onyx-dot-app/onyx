@@ -7145,6 +7145,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "复制 SCIM 基础 URL"
+          },
+          "description": "在身份提供商的 SCIM 设置中输入此 URL。",
+          "title": "SCIM 基础 URL"
+        },
         "connected": {
           "label": "已连接"
         },

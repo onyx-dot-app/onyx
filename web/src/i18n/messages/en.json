@@ -7145,6 +7145,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "Copy SCIM base URL"
+          },
+          "description": "Enter this URL in the SCIM settings of your identity provider.",
+          "title": "SCIM Base URL"
+        },
         "connected": {
           "label": "Connected"
         },
