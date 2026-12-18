@@ -25,7 +25,7 @@ The task runs at the next match of the cron, then completes.
 For "every N minutes", "every hour" or "weekdays at 9am" requests:
   "*/30 * * * *" (every 30 minutes), "0 * * * *" (hourly), "0 9 * * 1-5" (weekdays at 9:00)
 
-A recurring task runs at each match until the user pauses or deletes it. To stop it on its own, set until (the last date with a run) or count (the number of runs), not both. Every task is saved and keeps running across sessions.
+A recurring task runs at each match until the user pauses or deletes it. To stop it on its own, set until (the last date with a run) or count (the number of scheduled run times), not both. Every task is saved and keeps running across sessions.
 
 {_APPROVAL_FACTS}"""
 
@@ -48,11 +48,14 @@ CRON_CREATE_RECURRING_DESCRIPTION = (
 )
 CRON_CREATE_UNTIL_DESCRIPTION = (
     "Optional, recurring only: the last date with a run, YYYY-MM-DD in the "
-    "user's local time. Leave it out to run until the user stops the task."
+    "user's local time. Without until and count, the task runs until the "
+    "user stops it."
 )
 CRON_CREATE_COUNT_DESCRIPTION = (
-    "Optional, recurring only: the number of runs, after which the task "
-    "completes. Leave it out to run until the user stops the task."
+    "Optional, recurring only: the number of scheduled run times, after "
+    "which the task completes. A run time that is skipped because the "
+    "previous run is still running counts too. Without until and count, the "
+    "task runs until the user stops it."
 )
 CRON_CREATE_DURABLE_DESCRIPTION = (
     "Accepted for compatibility: every task is saved and survives restarts."
