@@ -14,7 +14,7 @@ import (
 )
 
 var testKey = Key{
-	ImageRef: "onyxdotapp/sandbox:v5.1.0", FirecrackerVersion: "v1.17.0", CPUModel: "Intel Xeon 6975P-C",
+	ImageRef: "onyxdotapp/craft-runtime:v5.1.0", FirecrackerVersion: "v1.17.0", CPUModel: "Intel Xeon 6975P-C",
 	HostKernel: "6.18.56", GuestKernelSHA256: strings.Repeat("1", 64), CAFingerprint: strings.Repeat("c", 64),
 	VCPUs: 2, MemMiB: 4096, ScratchGiB: 1,
 }

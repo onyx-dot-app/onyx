@@ -5,10 +5,13 @@ work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 export CRAFT_SMOKE_DIR="$work_dir"
 
-for tool in python pip node npm npx uv uvx gh git curl rg jq zip unzip zstd \
+for tool in sh awk grep cp stat mktemp python pip node npm npx uv uvx gh git curl rg jq zip unzip zstd \
     agent-browser Xvfb xvfb-run certutil soffice pdftoppm pdfinfo fc-match; do
     command -v "$tool" >/dev/null
 done
+# The Helm preflight script checks for reflink support on the node.
+cp --reflink=auto /etc/hosts "$work_dir/hosts"
+stat -f "$work_dir" >/dev/null
 for removed in onyx-cli opencode bun iptables gosu corepack; do
     if command -v "$removed" >/dev/null; then
         echo "Unexpected legacy tool: $removed" >&2

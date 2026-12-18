@@ -1,5 +1,5 @@
-# Generated from microvm/proto/hostagent/v1/hostagent.proto (blob 3f767080aa7f5e729cbf9f81c604a083d41917a3)
-# at commit acf98e8375 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/hostagent/v1/hostagent.proto (blob e81c22a12adeff7aec3396ebe4ea9e3797cf7063)
+# at commit 9239bb7979 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import timestamp_pb2 as _timestamp_pb2

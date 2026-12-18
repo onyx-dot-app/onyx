@@ -85,6 +85,12 @@ target "runtime" {
   }
 }
 
+target "os" {
+  inherits = ["runtime"]
+  target   = "audit"
+  tags     = ["onyx-sandbox-os:audit"]
+}
+
 target "container" {
   inherits = ["runtime"]
   target   = "container"

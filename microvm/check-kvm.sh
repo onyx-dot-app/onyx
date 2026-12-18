@@ -6,7 +6,7 @@
 #
 #   ARTIFACTS_DIR  firecracker, jailer and vmlinux (the /craft-fc tree of
 #                  onyxdotapp/craft-fc-artifacts).
-#   SOURCE_IMAGE   onyxdotapp/sandbox:<tag>, the source of the root drives.
+#   SOURCE_IMAGE   onyxdotapp/craft-runtime:<tag>, the source of the root drives.
 #
 # smoke: TestCoreKVM, TestDialKVM, TestRestartKVM, TestLoopStoreKVM (kit root
 #        drive only).

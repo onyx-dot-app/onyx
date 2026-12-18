@@ -26,7 +26,7 @@
 #
 # Host tools: Docker, GNU tar, e2fsprogs, OpenSSL, Python 3.9 or later.
 #
-# The sandbox image itself does not change. The pod runtime keeps using it.
+# Pod and Docker sandboxes use the separate container target.
 # The build fetches zstd and xvfb with apt (network at build time only).
 set -euo pipefail
 

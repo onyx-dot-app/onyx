@@ -48,8 +48,10 @@ jobs:
         run: |
           docker buildx imagetools create -t onyxdotapp/onyx-model-server:beta onyxdotapp/onyx-model-server:${VERSION}
 
-      - name: Pull, Tag and Push Sandbox Image
+      - name: Promote sandbox runtime and container
         env:
           VERSION: ${{ github.event.inputs.version }}
         run: |
-          docker buildx imagetools create -t onyxdotapp/sandbox:beta onyxdotapp/sandbox:${VERSION}
+          for suffix in "" "-container"; do
+            docker buildx imagetools create -t "onyxdotapp/craft-runtime:beta${suffix}" "onyxdotapp/craft-runtime:${VERSION}${suffix}"
+          done

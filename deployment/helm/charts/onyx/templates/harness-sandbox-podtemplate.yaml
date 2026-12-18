@@ -10,7 +10,7 @@ restartPolicy and the proxy hostAlias.
 {{- $harness := .Values.harnessSandbox | default dict }}
 {{- $sandboxNs := $cm.SANDBOX_NAMESPACE | default "onyx-sandboxes" }}
 {{- $image := include "onyx.harnessSandboxImage" . }}
-{{- $pullPolicy := ($harness.image | default dict).pullPolicy | default .Values.global.pullPolicy }}
+{{- $pullPolicy := include "onyx.harnessSandboxImagePullPolicy" . }}
 {{- $proxyPort := include "onyx.sandboxProxyPort" . }}
 {{- $proxyHost := include "onyx.sandboxProxyHost" . }}
 {{- $caConfigMap := (index $cm "SANDBOX_PROXY_CA_CONFIGMAP") | default "sandbox-proxy-ca-bundle" }}

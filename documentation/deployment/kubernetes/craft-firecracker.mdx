@@ -334,6 +334,8 @@ The host agent connects to the sandbox proxy host (`configMap.SANDBOX_PROXY_HOST
       -l app.kubernetes.io/component=craft-fc-preflight | grep -E 'RESULT|FAIL|WARN'
     ```
 
+    The preflight check uses the sandbox container image from `harnessSandbox.image`. If you mirror images, include the `-container` tag even on Firecracker-only clusters. To use a separate image, set `craft.firecrackerPreflight.image` to its full reference. The image must include POSIX `sh`, `awk`, `grep`, and GNU coreutils.
+
     Each KVM node must print `RESULT: PASS`. A `WARN filesystem` line on an ext4 node is expected: the host agent makes its XFS loop store there. A `WARN kernel` line is expected on a host kernel that Onyx does not test, for example 6.12 on GKE COS nodes and 6.8 on AKS Ubuntu 24.04 nodes. The preflight check is on by default and does not stop the install when a node fails. To turn it off, set `craft.firecrackerPreflight.enabled: false` and upgrade.
   </Step>
   <Step title="Check the host agent">

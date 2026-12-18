@@ -2074,8 +2074,8 @@ craft:
   # Firecracker".
   firecrackerPreflight:
     enabled: true
-    # Image with POSIX sh, awk, grep and GNU coreutils. Empty = the sandbox
-    # image. The first preflight pod pulls it.
+    # Image with POSIX sh, awk, grep and GNU coreutils. Defaults to
+    # harnessSandbox.image, even when sandbox pods are off.
     image: ""
     # Extended resource of a KVM device plugin (for example
     # "devices.kubevirt.io/kvm"). Set it to run the check unprivileged.

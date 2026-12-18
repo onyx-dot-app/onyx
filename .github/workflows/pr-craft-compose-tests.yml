@@ -11,14 +11,13 @@ on:
       - "backend/onyx/sandbox_proxy/**"
       - "backend/onyx/configs/sandbox_configs.py"
       - "backend/onyx/server/features/sandbox/docker/**"
-      - "backend/onyx/server/features/sandbox/image/Dockerfile"
-      - "backend/onyx/server/features/sandbox/image/firewall-init.sh"
+      - "deployment/craft-runtime/**"
       - "backend/onyx/server/features/sandbox/labels.py"
       - "backend/tests/unit/sandbox_proxy/**"
       - "backend/tests/external_dependency_unit/sandbox_proxy/**"
       - "deployment/docker_compose/docker-compose.yml"
       - "deployment/docker_compose/docker-compose.sandbox.yml"
-      - "backend/tests/unit/onyx/server/features/craft/sandbox/test_harness_compose_overlay.py"
+      - "backend/tests/unit/onyx/server/features/sandbox/container/test_harness_compose_overlay.py"
       - "deployment/docker_compose/env.template"
       - "deployment/docker_compose/install.sh"
       - ".github/workflows/pr-craft-compose-tests.yml"
@@ -105,7 +104,7 @@ jobs:
             -xvs \
             --durations=8 \
             backend/tests/unit/sandbox_proxy/ \
-            backend/tests/unit/onyx/server/features/craft/sandbox/test_harness_compose_overlay.py
+            backend/tests/unit/onyx/server/features/sandbox/container/test_harness_compose_overlay.py
 
       - name: Run DockerEventsLookup external-dep tests
         shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"

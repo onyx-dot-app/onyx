@@ -46,6 +46,25 @@ def _pod_spec(extra_args: list[str] | None = None) -> dict[str, Any]:
     return _by_kind(docs, "DaemonSet")["spec"]["template"]["spec"]
 
 
+def test_preflight_uses_the_harness_image_unless_overridden() -> None:
+    args = ["--set-string", "global.version=v6.1.2"]
+    assert (
+        _pod_spec(args)["containers"][0]["image"]
+        == "onyxdotapp/craft-runtime:v6.1.2-container"
+    )
+    args.extend(
+        [
+            "--set",
+            "harnessSandbox.image.repository=mirror/runtime",
+            "--set",
+            "harnessSandbox.image.tag=custom",
+        ]
+    )
+    assert _pod_spec(args)["containers"][0]["image"] == "mirror/runtime:custom"
+    args.extend(["--set", "craft.firecrackerPreflight.image=mirror/check:1"])
+    assert _pod_spec(args)["containers"][0]["image"] == "mirror/check:1"
+
+
 def test_preflight_renders_by_default() -> None:
     assert _by_kind(_render([]), "DaemonSet")
 
