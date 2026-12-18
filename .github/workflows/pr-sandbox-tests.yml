@@ -27,11 +27,12 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      compose: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.compose }}
-      rootfs: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.rootfs }}
-      host: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.host }}
-      container: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.container }}
-      smoke: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.smoke }}
+      # A ready parent needs its own verdict even if its child later closes.
+      compose: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.compose }}
+      rootfs: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.rootfs }}
+      host: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.host }}
+      container: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.container }}
+      smoke: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.smoke }}
       full: ${{ steps.stack.outputs.skip_reason != '' && 'false' || steps.filter.outputs.full }}
     steps:
       - name: Checkout code
@@ -164,7 +165,8 @@ jobs:
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      statuses: write
     steps:
       - name: Check selected sandbox suites
         env:
@@ -177,3 +179,23 @@ jobs:
                ($selected[.key] == "true" and .value.result == "success") or
                ($selected[.key] == "false" and .value.result == "skipped")))
           ' <<< "$RESULTS"
+      - name: Record tested base
+        if: >-
+          github.event_name == 'pull_request' &&
+          !github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.actor != 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          DESCRIPTION="${BASE_SHA} ${BASE_REF}"
+          gh api --method POST "repos/${REPO}/statuses/${HEAD_SHA}" \
+            -f state=success \
+            -f context=ci/tested-base/sandbox \
+            -f description="${DESCRIPTION:0:140}" \
+            -f target_url="${RUN_URL}"

@@ -4,6 +4,9 @@ description: >-
   pull_request event only. Accepts the verdict when the base it was computed
   against landed in the target branch, directly or through a parent PR.
 inputs:
+  allow-descendant:
+    description: "Accept a queued descendant's passing run for a PR that skipped its own tests"
+    default: "true"
   context:
     description: "Commit status context the pull_request run recorded (for example ci/tested-base/integration)"
     required: true
@@ -14,6 +17,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        ALLOW_DESCENDANT: ${{ inputs.allow-descendant }}
         CONTEXT: ${{ inputs.context }}
         REPO: ${{ github.repository }}
         MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}

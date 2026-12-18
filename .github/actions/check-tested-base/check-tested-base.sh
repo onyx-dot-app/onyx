@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Merge-queue guard for a required check whose real verdict comes from the
-# pull_request event only (`required`, `playwright-required`).
+# pull_request event only (`required`, `playwright-required`, `sandbox-required`).
 #
 # The pull_request run records the base it tested against as a commit status
 # on the PR head (context = CONTEXT, description = "<base sha> <base ref>").
@@ -12,7 +12,7 @@
 # strict up-to-date policy). It rejects a base that never landed: an abandoned
 # parent branch, or a release branch after a retarget to main.
 #
-# A PR with an open child PR skips the suite and records no verdict (see
+# Suites that allow a descendant skip a PR with a ready child and record no verdict (see
 # .github/actions/stack-position). Its verdict then comes from an open
 # descendant whose passing run tested a head that contains this PR's head.
 # That run tested the PR only together with the PRs up to the descendant, so
@@ -20,7 +20,8 @@
 # only with every open PR of its stack (gh stack merge), and only descendants
 # in that stack count: the top PR of the stack runs the suite itself.
 #
-# Needs contents:read, pull-requests:write, and statuses:read. The only write
+# The sandbox check requires its own verdict and uses read-only permissions.
+# Other suites need contents:read, pull-requests:write and statuses:read. The only write
 # is dequeue_stack: when a stack cannot merge, it takes the stack out of the
 # merge queue. GitHub acts on a stack only through the stack tip's entry, so
 # without this a stack whose tip never builds stays in the queue and blocks it.
@@ -369,6 +370,11 @@ own_record="$(verdict_on "${HEAD_SHA}")"
 if [[ -n "${own_record}" ]] && base_landed "${own_record}"; then
   echo "${CONTEXT} for PR #${PR_NUMBER} accepted."
   exit 0
+fi
+
+if [[ "${ALLOW_DESCENDANT:-true}" == false ]]; then
+  echo "::error::PR #${PR_NUMBER} needs its own passing ${CONTEXT} verdict against a valid base. Update the PR and run its checks again."
+  exit 1
 fi
 
 # Open descendants of this PR, nearest first, as "number<TAB>head sha<TAB>chain",
