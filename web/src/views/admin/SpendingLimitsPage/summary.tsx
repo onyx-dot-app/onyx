@@ -1,92 +1,97 @@
 "use client";
 
-import { Fragment } from "react";
+import type { SelectOption } from "@opal/components";
 import { useFormatter, useTranslations } from "next-intl";
 import {
-  LimitAction,
-  type Period,
-  type SpendingLimitCard,
+  spendingLimitModelIds,
+  type SpendingLimit,
 } from "@/lib/spendingLimits/types";
 
 const CENTS_PER_DOLLAR = 100;
 const TOKENS_PER_THOUSAND = 1000;
+/** Model names a label lists before it counts the rest. */
+const NAMED_MODELS = 2;
 
-/** The budgets of one limit, in the units the API stores. */
-export interface LimitAmounts {
-  period: Period;
-  costCents: number | null;
-  tokenThousands: number | null;
+export function limitModels(
+  ids: readonly number[],
+  saved: SpendingLimit | null,
+  modelOptions: SelectOption[]
+): SelectOption[] {
+  const savedModels = saved ? spendingLimitModelIds(saved) : [];
+  return ids.map((id) => {
+    const value = String(id);
+    return (
+      modelOptions.find((option) => option.value === value) ?? {
+        value,
+        title:
+          saved?.model_names?.[savedModels.indexOf(id)] ??
+          (saved?.model_configuration_id === id ? saved.model_name : null) ??
+          value,
+      }
+    );
+  });
 }
 
-/** The all-models blocking limits a card's one-line summary names. */
-export function cardSummaryLimits(card: SpendingLimitCard): LimitAmounts[] {
-  return card.limits
-    .filter(
-      (limit) =>
-        limit.action === LimitAction.BLOCK &&
-        limit.model_configuration_id === null
-    )
-    .map((limit) => ({
-      period: limit.period,
-      costCents: limit.cost_budget_cents,
-      tokenThousands: limit.token_budget,
-    }));
+interface ModelsLabel {
+  title: string;
+  /** Every model name, when the title leaves some out. */
+  full?: string;
 }
 
-/** Classes for the amounts inside a Text. A nested Text would add its own
- *  inline padding around each amount. */
-export const EMPHASIS = {
-  title: "font-main-ui-action text-text-04",
-  titleInactive: "font-main-ui-action text-text-02",
-  secondary: "font-secondary-action text-text-03",
-} as const;
-type Emphasis = (typeof EMPHASIS)[keyof typeof EMPHASIS];
+/** "All Models", "A and B", or "A, B and 8 more models". */
+export function useModelsLabel(modelOptions: SelectOption[]) {
+  const t = useTranslations("admin.spendingLimits.card");
+  const format = useFormatter();
+  return function label(limit: SpendingLimit): ModelsLabel {
+    const ids = spendingLimitModelIds(limit);
+    if (ids.length === 0) return { title: t("allModels") };
+    const names = limitModels(ids, limit, modelOptions).map((m) => m.title);
+    if (names.length <= NAMED_MODELS) return { title: format.list(names) };
+    return {
+      title: t("someModels", {
+        models: names.slice(0, NAMED_MODELS).join(", "),
+        count: names.length - NAMED_MODELS,
+      }),
+      full: format.list(names),
+    };
+  };
+}
 
-/** Renders limits as "$200 or 100K tokens / week • …", with the amounts set
- *  in `emphasis` and the rest inheriting the surrounding Text. */
+/** Renders a limit as "$200 or 100K tokens / week", with the amounts in
+ *  bold. A nested Text would pad each amount, so they are spans. */
 export function useLimitSummary() {
   const t = useTranslations("admin.spendingLimits.card.summary");
   const format = useFormatter();
-
-  return function summarize(
-    limits: LimitAmounts[],
-    emphasis: Emphasis
-  ): React.ReactNode {
-    const b = (chunks: React.ReactNode) => (
-      <span className={emphasis}>{chunks}</span>
-    );
-    return limits.map((limit, index) => {
-      const values = {
+  return function summarize(limit: SpendingLimit): React.ReactNode {
+    const cost = limit.cost_budget_cents;
+    const tokens = limit.token_budget;
+    return t.rich(
+      cost !== null && tokens !== null
+        ? "both"
+        : cost !== null
+          ? "cost"
+          : "tokens",
+      {
         cost:
-          limit.costCents === null
+          cost === null
             ? ""
-            : format.number(limit.costCents / CENTS_PER_DOLLAR, {
+            : format.number(cost / CENTS_PER_DOLLAR, {
                 style: "currency",
                 currency: "USD",
                 maximumFractionDigits: 2,
                 minimumFractionDigits: 0,
               }),
         tokens:
-          limit.tokenThousands === null
+          tokens === null
             ? ""
-            : format.number(limit.tokenThousands * TOKENS_PER_THOUSAND, {
+            : format.number(tokens * TOKENS_PER_THOUSAND, {
                 notation: "compact",
               }),
         period: t(`period.${limit.period}`),
-        b,
-      };
-      const key =
-        limit.costCents !== null && limit.tokenThousands !== null
-          ? "both"
-          : limit.costCents !== null
-            ? "cost"
-            : "tokens";
-      return (
-        <Fragment key={index}>
-          {index > 0 && t("separator")}
-          {t.rich(key, values)}
-        </Fragment>
-      );
-    });
+        b: (chunks) => (
+          <span className="font-secondary-action text-text-03">{chunks}</span>
+        ),
+      }
+    );
   };
 }

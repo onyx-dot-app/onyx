@@ -15,7 +15,7 @@ from ee.onyx.db.token_limit import (
     delete_group_token_rate_limits,
     fetch_card_token_rate_limits,
     fetch_groups_with_token_rate_limits,
-    fetch_model_configuration_names,
+    fetch_model_configuration_labels,
     fetch_token_rate_limit,
     replace_card_token_rate_limits,
     reset_token_rate_limit_usage,
@@ -76,17 +76,22 @@ router = APIRouter(
 )
 
 
-def _model_names(
+def _model_labels(
     db_session: Session, limits: Sequence[TokenRateLimit]
-) -> dict[int, str]:
-    return fetch_model_configuration_names(
+) -> dict[int, tuple[str, str]]:
+    return fetch_model_configuration_labels(
         db_session,
-        {
-            limit.model_configuration_id
-            for limit in limits
-            if limit.model_configuration_id is not None
-        },
+        {model_id for limit in limits for model_id in limit.model_ids},
     )
+
+
+def _qualified_model_names(
+    labels: dict[int, tuple[str, str]], model_ids: tuple[int, ...]
+) -> list[str]:
+    return [
+        " · ".join(labels[model_id]) if model_id in labels else str(model_id)
+        for model_id in model_ids
+    ]
 
 
 def _pool_usage(
@@ -96,7 +101,7 @@ def _pool_usage(
     usage = get_pool_usage_buckets_since(
         db_session,
         get_limit_usage_start(now, limit.period, limit.usage_reset_at),
-        limit.model_configuration_id,
+        limit.model_ids or None,
         limit.user_group_id,
     )
     baseline = usage_baseline(limit, fetch_pool_usage_baselines(db_session, [limit]))
@@ -120,18 +125,21 @@ def _card(
     enabled_limits = [limit for limit in all_limits if limit.enabled]
     enabled = bool(enabled_limits) or not all_limits
     limits = enabled_limits if enabled else all_limits
-    names = _model_names(db_session, limits)
+    names = _model_labels(db_session, limits)
     now = datetime.now(timezone.utc)
     is_pool = scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP)
     views: list[SpendingLimitView] = []
     for limit in limits:
         view = SpendingLimitView(
             id=limit.id,
+            model_configuration_ids=list(limit.model_ids),
+            model_names=_qualified_model_names(names, limit.model_ids),
             period=limit.period,
             model_configuration_id=limit.model_configuration_id,
             model_name=(
-                names.get(limit.model_configuration_id)
+                names[limit.model_configuration_id][0]
                 if limit.model_configuration_id is not None
+                and limit.model_configuration_id in names
                 else None
             ),
             token_budget=limit.token_budget,
@@ -146,45 +154,17 @@ def _card(
     return SpendingLimitCard(enabled=enabled, limits=views)
 
 
-def _group_limits(
-    db_session: Session, group_id: int, group_name: str, member_count: int
-) -> GroupSpendingLimits:
-    return GroupSpendingLimits(
-        user_group_id=group_id,
-        group_name=group_name,
-        member_count=member_count,
-        pool=_card(db_session, TokenRateLimitScope.USER_GROUP, group_id),
-        per_member=_card(db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id),
-    )
-
-
 def _replace_card(
     db_session: Session,
     scope: TokenRateLimitScope,
     user_group_id: int | None,
     card: SpendingLimitCardRequest,
-) -> None:
-    requested_models = {
-        limit.model_configuration_id
-        for limit in card.limits
-        if limit.model_configuration_id is not None
-    }
-    missing = requested_models - set(
-        fetch_model_configuration_names(db_session, requested_models)
-    )
-    if missing:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT,
-            f"Unknown model configuration ids: {sorted(missing)}",
-        )
+) -> SpendingLimitCard:
     replace_card_token_rate_limits(
-        db_session,
-        scope,
-        user_group_id,
-        card.enabled,
-        card.limits,
+        db_session, scope, user_group_id, card.enabled, card.limits
     )
     invalidate_any_rate_limit_exists_cache()
+    return _card(db_session, scope, user_group_id)
 
 
 def _authorize_group_write(user: User, db_session: Session, group_id: int) -> None:
@@ -216,7 +196,15 @@ def get_spending_limits(
         # TODO(evan-onyx): each group card runs its own row and usage queries;
         # batch them across groups if group counts grow.
         groups=[
-            _group_limits(db_session, group.id, group.name, group.member_count)
+            GroupSpendingLimits(
+                user_group_id=group.id,
+                group_name=group.name,
+                member_count=group.member_count,
+                pool=_card(db_session, TokenRateLimitScope.USER_GROUP, group.id),
+                per_member=_card(
+                    db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group.id
+                ),
+            )
             for group in fetch_groups_with_token_rate_limits(db_session)
         ],
     )
@@ -248,8 +236,7 @@ def put_workspace_pool(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
-    _replace_card(db_session, TokenRateLimitScope.GLOBAL, None, card)
-    return _card(db_session, TokenRateLimitScope.GLOBAL)
+    return _replace_card(db_session, TokenRateLimitScope.GLOBAL, None, card)
 
 
 @router.put("/workspace/per-user")
@@ -258,8 +245,7 @@ def put_workspace_per_user(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
-    _replace_card(db_session, TokenRateLimitScope.USER, None, card)
-    return _card(db_session, TokenRateLimitScope.USER)
+    return _replace_card(db_session, TokenRateLimitScope.USER, None, card)
 
 
 @router.put("/groups/{group_id}/pool")
@@ -272,8 +258,7 @@ def put_group_pool(
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
     _authorize_group_write(user, db_session, group_id)
-    _replace_card(db_session, TokenRateLimitScope.USER_GROUP, group_id, card)
-    return _card(db_session, TokenRateLimitScope.USER_GROUP, group_id)
+    return _replace_card(db_session, TokenRateLimitScope.USER_GROUP, group_id, card)
 
 
 # Full admin only: a group allowance beats the workspace per-user default in
@@ -286,8 +271,9 @@ def put_group_per_member(
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
     assert_group_config_is_editable(db_session, group_id, "set spending limits on")
-    _replace_card(db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id, card)
-    return _card(db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id)
+    return _replace_card(
+        db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id, card
+    )
 
 
 # Full admin only: it also removes per-member allowances (see above). A scoped
@@ -353,34 +339,6 @@ Effective limits
 """
 
 
-class _Names:
-    def __init__(self, models: dict[int, str], groups: dict[int, str]) -> None:
-        self.models = models
-        self.groups = groups
-
-    def effective(
-        self,
-        window: BudgetWindow,
-        scope: TokenRateLimitScope,
-        model_configuration_id: int | None,
-    ) -> EffectiveSpendingLimit:
-        group_id = window.user_group_id
-        return EffectiveSpendingLimit(
-            model_configuration_id=model_configuration_id,
-            model_name=(
-                self.models.get(model_configuration_id)
-                if model_configuration_id is not None
-                else None
-            ),
-            period=window.period,
-            unit=window.unit,
-            budget=window.budget,
-            scope=scope,
-            user_group_id=group_id,
-            group_name=self.groups.get(group_id) if group_id is not None else None,
-        )
-
-
 @router.get("/users/{user_id}/effective")
 def get_effective_spending_limits(
     user_id: UUID,
@@ -401,44 +359,55 @@ def get_effective_spending_limits(
         if limit.action == TokenRateLimitAction.BLOCK
         and (not shared or limit.scope == TokenRateLimitScope.GLOBAL)
     ]
-    names = _Names(
-        _model_names(db_session, limits),
-        {
-            group.id: group.name
-            for group in fetch_groups_with_token_rate_limits(db_session)
-        },
-    )
+    labels = _model_labels(db_session, limits)
+    groups = {
+        group.id: group.name
+        for group in fetch_groups_with_token_rate_limits(db_session)
+    }
 
-    defaults: dict[int | None, list[TokenRateLimit]] = defaultdict(list)
-    members: dict[int | None, dict[int, list[TokenRateLimit]]] = defaultdict(dict)
-    pools: list[EffectiveSpendingLimit] = []
+    def effective(
+        window: BudgetWindow, scope: TokenRateLimitScope
+    ) -> EffectiveSpendingLimit:
+        ids = window.model_ids
+        model_id = ids[0] if len(ids) == 1 else None
+        group_id = window.user_group_id
+        return EffectiveSpendingLimit(
+            model_configuration_ids=list(ids),
+            model_names=_qualified_model_names(labels, ids),
+            model_configuration_id=model_id,
+            model_name=labels[model_id][0]
+            if model_id is not None and model_id in labels
+            else None,
+            period=window.period,
+            unit=window.unit,
+            budget=window.budget,
+            scope=scope,
+            user_group_id=group_id,
+            group_name=groups.get(group_id) if group_id is not None else None,
+        )
+
+    defaults = []
+    members: dict[int, list[TokenRateLimit]] = defaultdict(list)
+    pools = []
     for limit in limits:
-        model_id = limit.model_configuration_id
         if limit.scope == TokenRateLimitScope.USER:
-            defaults[model_id].append(limit)
+            defaults.append(limit)
         elif limit.scope == TokenRateLimitScope.USER_GROUP_MEMBER:
-            group_id = cast(int, limit.user_group_id)  # set for group scopes
-            members[model_id].setdefault(group_id, []).append(limit)
+            members[cast(int, limit.user_group_id)].append(limit)
         else:
             pools.extend(
-                names.effective(window, limit.scope, model_id)
+                effective(window, limit.scope)
                 for window in budget_windows([limit], limit.user_group_id)
             )
 
     allowances = [
-        names.effective(
+        effective(
             window,
-            (
-                TokenRateLimitScope.USER_GROUP_MEMBER
-                if window.user_group_id is not None
-                else TokenRateLimitScope.USER
-            ),
-            model_id,
+            TokenRateLimitScope.USER_GROUP_MEMBER
+            if window.user_group_id is not None
+            else TokenRateLimitScope.USER,
         )
-        for model_id in defaults.keys() | members.keys()
-        for window in resolve_member_allowance(
-            defaults.get(model_id, []), members.get(model_id, {})
-        )
+        for window in resolve_member_allowance(defaults, members)
     ]
     return EffectiveSpendingLimitsResponse(
         user_id=str(user_id), allowances=allowances, pools=pools

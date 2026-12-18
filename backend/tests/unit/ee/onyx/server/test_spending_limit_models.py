@@ -93,12 +93,18 @@ def test_percentage_is_only_for_alert_only_limits() -> None:
         )
 
 
-def test_card_rejects_two_limits_for_one_bucket() -> None:
-    limit = {"period": "DAILY", "cost_budget_cents": 100}
+@pytest.mark.parametrize("ids", [[], [4, 7]])
+def test_card_rejects_two_limits_for_one_bucket(ids: list[int]) -> None:
+    first = SpendingLimitRequest(
+        period=TokenRateLimitPeriod.DAILY,
+        cost_budget_cents=100,
+        model_configuration_ids=ids,
+    )
+    second = SpendingLimitRequest(
+        period=first.period, token_budget=5, model_configuration_ids=ids[::-1]
+    )
     with pytest.raises(ValidationError, match="only one limit of each kind"):
-        SpendingLimitCardRequest.model_validate(
-            {"enabled": True, "limits": [limit, {**limit, "token_budget": 5}]}
-        )
+        SpendingLimitCardRequest(enabled=True, limits=[first, second])
 
 
 def test_token_rate_limit_uses_current_utc_day() -> None:
@@ -113,3 +119,14 @@ def test_token_rate_limit_uses_current_utc_day() -> None:
     assert not _is_rate_limited(
         [limit], [TokenUsageBucket(window_start=previous_day, tokens=1_000)]
     )
+
+
+@pytest.mark.parametrize("ids", [[], [4], [4, 7]])
+def test_card_response_can_be_sent_back_as_a_request(ids: list[int]) -> None:
+    request = SpendingLimitRequest(
+        period=TokenRateLimitPeriod.DAILY,
+        token_budget=10,
+        model_configuration_id=ids[0] if len(ids) == 1 else None,
+        model_configuration_ids=ids,
+    )
+    assert request.model_ids == tuple(ids)

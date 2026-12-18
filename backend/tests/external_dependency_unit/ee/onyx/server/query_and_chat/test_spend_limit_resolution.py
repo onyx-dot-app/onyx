@@ -12,6 +12,11 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
+from ee.onyx.db.token_limit import (
+    replace_card_token_rate_limits,
+    reset_token_rate_limit_usage,
+)
+from ee.onyx.server.spending_limits.models import SpendingLimitRequest
 from onyx.configs.constants import (
     TokenRateLimitAction,
     TokenRateLimitPeriod,
@@ -126,8 +131,9 @@ def _limit(
     *,
     group_id: int | None = None,
     model_configuration_id: int | None = None,
+    model_configuration_ids: list[int] | None = None,
     action: TokenRateLimitAction = TokenRateLimitAction.BLOCK,
-) -> None:
+) -> TokenRateLimit:
     limit = TokenRateLimit(
         enabled=True,
         cost_budget_cents=cost_cents,
@@ -135,11 +141,13 @@ def _limit(
         scope=scope,
         user_group_id=group_id,
         model_configuration_id=model_configuration_id,
+        model_configuration_ids=model_configuration_ids,
         action=action,
     )
     db_session.add(limit)
     db_session.commit()
     created.limit_ids.append(limit.id)
+    return limit
 
 
 def _spend(
@@ -324,3 +332,64 @@ def test_alert_only_limits_never_block_or_win(
     # The alert row's larger value does not lift the group's block limit.
     _spend(db_session, user, 5)
     assert _blocked_scope(user) == member
+
+
+@pytest.mark.parametrize("scope", list(TokenRateLimitScope))
+def test_shared_model_budget_sums_only_selected_configurations(
+    db_session: Session, created: _Created, scope: TokenRateLimitScope
+) -> None:
+    user = _user(db_session, created)
+    group_id = None
+    if scope in (TokenRateLimitScope.USER_GROUP, TokenRateLimitScope.USER_GROUP_MEMBER):
+        group_id = _group(db_session, created, user)
+    first, second, other = [_model(db_session, created) for _ in range(3)]
+    limit = _limit(
+        db_session,
+        created,
+        scope,
+        DAILY,
+        100,
+        group_id=group_id,
+        model_configuration_ids=[first, second],
+    )
+
+    _spend(db_session, user, 500, other)
+    _spend(db_session, user, 40, first)
+    assert _blocked_scope(user, second) is None
+
+    _spend(db_session, user, 60, second)
+    assert _blocked_scope(user, first) == scope
+    assert _blocked_scope(user, second) == scope
+    assert _blocked_scope(user, other) is None
+
+    reset_token_rate_limit_usage(db_session, limit, datetime.now(timezone.utc))
+    _spend(db_session, user, 50, second)
+    assert _blocked_scope(user, first) is None
+    _spend(db_session, user, 50, first)
+    assert _blocked_scope(user, second) == scope
+
+
+def test_legacy_replace_cannot_broaden_shared_budget(
+    db_session: Session, created: _Created
+) -> None:
+    group = _group(db_session, created)
+    models = [_model(db_session, created), _model(db_session, created)]
+    scope = TokenRateLimitScope.USER_GROUP
+    limit_id = _limit(
+        db_session,
+        created,
+        scope,
+        DAILY,
+        100,
+        group_id=group,
+        model_configuration_ids=models,
+    ).id
+    legacy = SpendingLimitRequest(period=DAILY, cost_budget_cents=100)
+    with pytest.raises(OnyxError) as error:
+        replace_card_token_rate_limits(db_session, scope, group, True, [legacy])
+    assert error.value.error_code == OnyxErrorCode.CONFLICT
+
+    db_session.rollback()
+    saved_limit = db_session.get(TokenRateLimit, limit_id)
+    assert saved_limit is not None
+    assert saved_limit.model_ids == tuple(models)
