@@ -1742,8 +1742,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             # now, so the call asks as Ask does.
             if approved is not None:
                 return approved
-            if self._approval_mode is not ApprovalMode.INTERACTIVE:
-                return cannot_ask_result(call.name)
+        # A request that asks, such as a sandbox browser site check, cannot
+        # wait for a person in a run that has none.
+        if self._approval_mode is not ApprovalMode.INTERACTIVE:
+            return cannot_ask_result(call.name)
         pending = open_tool_approval(
             tenant_id=self.tenant_id,
             chat_session_id=self.chat_session_id,
