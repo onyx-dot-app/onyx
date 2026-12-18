@@ -449,6 +449,10 @@ message RestoreSessionRequest {
   string sha256 = 8;
   repeated string roots = 9;
   ArchiveLimits limits = 10;
+  // Passed to the guest daemon's RestoreSessionHeader.browser_profile: the
+  // session holds the browser profile, which the daemon keeps private to
+  // the browser user from the time it appears.
+  bool browser_profile = 11;
 }
 
 message RestoreSessionResponse {

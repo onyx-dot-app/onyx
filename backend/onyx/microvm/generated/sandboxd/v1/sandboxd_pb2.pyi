@@ -1,5 +1,5 @@
 # Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 00497fb5eebd3257debffb275300fa80c1f7b936)
-# at commit 4186ebfa3e by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# at commit a8bad86bf4 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import duration_pb2 as _duration_pb2

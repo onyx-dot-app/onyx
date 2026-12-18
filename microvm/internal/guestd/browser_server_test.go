@@ -3,6 +3,7 @@ package guestd
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -212,5 +213,50 @@ func TestBrowserStageUpload(t *testing.T) {
 	}
 	if _, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: []string{"big.bin"}}); reason(err) != "LIMIT_EXCEEDED" {
 		t.Fatalf("over the cap: %v", err)
+	}
+}
+
+// A restore of the profile session makes it private to the browser user
+// before it writes a file.
+func TestRestoreSessionBrowserProfile(t *testing.T) {
+	h, sessions := browserHarness(t, browsertest.ModeServe, true)
+	c := h.initialized()
+	ctx := keyed(context.Background())
+	if err := os.MkdirAll(filepath.Join(sessions, "chat-1", "attachments"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sessions, "chat-1", "attachments", "Cookies"), []byte("c"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := c.CaptureSession(ctx, &pb.CaptureSessionRequest{SessionId: "chat-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var archive []byte
+	for {
+		m, err := cs.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		archive = append(archive, m.GetData()...)
+	}
+	rr, err := c.RestoreSession(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = rr.Send(&pb.RestoreSessionRequest{Part: &pb.RestoreSessionRequest_Header{Header: &pb.RestoreSessionHeader{
+		SessionId: "sbx-1", SizeBytes: int64(len(archive)), Sha256: hexSum(archive), BrowserProfile: true,
+	}}})
+	_ = rr.Send(&pb.RestoreSessionRequest{Part: &pb.RestoreSessionRequest_Data{Data: archive}})
+	if _, err := rr.CloseAndRecv(); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]os.FileMode{"sbx-1": 0o700, "sbx-1/attachments/Cookies": 0o600} {
+		if fi, err := os.Stat(filepath.Join(sessions, p)); err != nil || fi.Mode().Perm() != want {
+			t.Fatalf("%s: %v %v, want %v", p, fi, err, want)
+		}
 	}
 }
