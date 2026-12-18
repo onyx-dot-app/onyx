@@ -85,6 +85,10 @@ export class AgentEditorPage {
     }
   }
 
+  async enableDelegation(): Promise<void> {
+    await this.allowDelegationSwitch.click();
+  }
+
   async clearDescription(): Promise<void> {
     await this.descriptionInput.fill("");
   }

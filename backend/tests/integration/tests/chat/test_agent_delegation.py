@@ -336,6 +336,51 @@ def test_a_delegated_agents_helper_continues_on_the_agents_model(
         } == {"/root/helper": agent.id, "/root/helper/sub": agent.id}
 
 
+def test_a_delegated_agent_cannot_start_a_helper_after_access_ends(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    basic_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    agent = _agent(admin_user)
+    nonce, task, chore = uuid4().hex, f"Plan. {uuid4().hex}", f"Do. {uuid4().hex}"
+    spawn, spawn_helper = _spawn(agent, task), _spawn(None, chore, "sub")
+    mock_llm.conversation(
+        nonce,
+        Reply(tool_calls=[spawn]),
+        Reply(text="Asked.", conditions=RequestConditions(has_results_for=[spawn.id])),
+        Reply(text="Noted.", required=False),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    mock_llm.conversation(
+        task,
+        Reply(tool_calls=[spawn_helper], pause_after_first_chunk=task),
+        Reply(
+            text="Stopped.",
+            conditions=RequestConditions(has_results_for=[spawn_helper.id]),
+        ),
+        conditions=RequestConditions(prompt_contains=[task]),
+    )
+    mock_llm.conversation(
+        chore,
+        Reply(text="Done.", required=False),
+        conditions=RequestConditions(prompt_contains=[chore]),
+    )
+    chat = ChatSessionManager.create(user_performing_action=basic_user)
+    _send(basic_user, chat.id, f"Start. {nonce}")
+    mock_llm.wait_for_requests(
+        task, 1, timeout=WAIT_TIMEOUT_S, failure_message="The agent did not start"
+    )
+    PersonaManager.edit(agent, admin_user, is_public=False)
+    mock_llm.release_gate(task)
+    mock_llm.wait_for_requests(
+        task, 2, timeout=WAIT_TIMEOUT_S, failure_message="The agent did not continue"
+    )
+    result = mock_llm.requests_in(task)[-1].tool_result(spawn_helper.id) or ""
+    assert UNAVAILABLE in result
+    assert mock_llm.requests_in(chore) == []
+
+
 @pytest.mark.parametrize(
     "how", ["deleted", "access lost", "lost at start", "lost in the turn"]
 )

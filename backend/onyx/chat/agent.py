@@ -1136,9 +1136,12 @@ def build_chat_agent(
     connections: ChatConnections | None = None,
     has_unread_agent_result: Callable[[], bool] | None = None,
     delegate: DelegateBuilder | None = None,
+    owned: tuple[DelegateBuilder, str] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
     `definition`: as `ChatFeature` takes it. Only a root gets `delegate`.
+    `owned`: the builder and address of the delegated agent that owns this
+    agent, whose children it builds again (`owned_subagents`).
 
     `with_subagents` adds the agent tools. Only callers that deliver follow-up
     responses, such as the web chat, enable them. `depth` counts levels below
@@ -1149,8 +1152,15 @@ def build_chat_agent(
         with_subagents = False
         question_tool = None
         schedule_tools = None
-    feature = ChatFeature(
-        create_subagent=chat_subagent_factory(
+    if owned is not None:
+        create_subagent, agent_types = owned_subagents(
+            *owned,
+            setup.agent_definitions,
+            inject_memories=inject_memories,
+            depth=depth + 1,
+        )
+    else:
+        create_subagent = chat_subagent_factory(
             setup=setup,
             llm=llm,
             tools=tools,
@@ -1159,9 +1169,7 @@ def build_chat_agent(
             attach_tool_hooks=attach_tool_hooks,
             connections=connections,
         )
-        if with_subagents
-        else None,
-        agent_types=chat_agent_types(
+        agent_types = chat_agent_types(
             setup=setup,
             llm=llm,
             tools=tools,
@@ -1171,8 +1179,9 @@ def build_chat_agent(
             connections=connections,
             delegate=delegate,
         )
-        if with_subagents
-        else (),
+    feature = ChatFeature(
+        create_subagent=create_subagent if with_subagents else None,
+        agent_types=agent_types if with_subagents else (),
         definition=definition,
         chat_session_id=setup.chat_session_id,
         can_spawn=depth < MAX_CHILD_DEPTH,
@@ -1329,4 +1338,35 @@ def delegated_chat_agent(
         depth=depth,
         attach_tool_hooks=child.attach_tool_hooks,
         definition=definition,
+        owned=(delegate, owner) if owner is not None else None,
     )[0]
+
+
+def owned_subagents(
+    delegate: DelegateBuilder,
+    owner: str,
+    definitions: Sequence[AgentDefinition],
+    *,
+    inject_memories: bool,
+    depth: int,
+) -> tuple[Callable[[], Agent], tuple[AgentType, ...]]:
+    """The untyped and typed children at `depth` of an agent that the
+    delegated agent `owner` owns. Each start builds the owner again, so it
+    checks the user's access and reads the agent's current settings."""
+
+    def child(role: str | None) -> Callable[[], Agent]:
+        return partial(
+            delegated_chat_agent,
+            delegate,
+            owner,
+            AgentState(),
+            None,
+            None,
+            inject_memories=inject_memories,
+            depth=depth,
+            role=role,
+        )
+
+    return child(None), tuple(
+        AgentType(definition, child(definition.address)) for definition in definitions
+    )
