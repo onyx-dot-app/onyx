@@ -128,6 +128,25 @@ def get_model_price_per_million(
     )
 
 
+def has_effective_price(
+    model: str,
+    provider: str | None,
+    db_session: Session,
+    model_configuration_id: int,
+) -> bool:
+    """Whether usage of the model records a non-zero cost, so a cost budget on
+    it can be reached: an admin override or catalog rate above zero, or, for a
+    model the catalog does not price, the deployment's default rates."""
+    price = get_model_price_per_million(
+        model, provider, db_session, model_configuration_id
+    )
+    if price.input_per_mtok is None and price.output_per_mtok is None:
+        return (
+            DEFAULT_LLM_INPUT_COST_PER_MTOK > 0 or DEFAULT_LLM_OUTPUT_COST_PER_MTOK > 0
+        )
+    return (price.input_per_mtok or 0) > 0 or (price.output_per_mtok or 0) > 0
+
+
 def _image_cost_cents(model: str, provider: str | None, image_count: int) -> float:
     """Per-image pricing comes from the catalog (litellm-derived `image`/`image_input`
     cost fields, USD per image); models without one bill the configured flat rate."""

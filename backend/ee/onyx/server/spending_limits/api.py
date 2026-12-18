@@ -1,6 +1,7 @@
 """Admin API for spending limits, shaped like the admin page's cards: the
 workspace pool, the workspace per-user default, and each group's pool and
-per-member allowance. A PUT replaces every limit on one card."""
+per-member allowance. Limits are created, changed and deleted one at a time;
+a card is only turned on or off as a whole."""
 
 from collections import defaultdict
 from collections.abc import Sequence
@@ -12,27 +13,33 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.token_limit import (
+    create_token_rate_limit,
     delete_group_token_rate_limits,
+    delete_token_rate_limit,
     fetch_card_token_rate_limits,
     fetch_groups_with_token_rate_limits,
     fetch_model_configuration_labels,
     fetch_token_rate_limit,
-    replace_card_token_rate_limits,
+    fetch_unpriced_model_ids,
     reset_token_rate_limit_usage,
+    set_card_enabled,
+    update_token_rate_limit,
 )
 from ee.onyx.server.query_and_chat.token_limit import is_shared_spend_principal
 from ee.onyx.server.spending_limits.models import (
     EffectiveSpendingLimit,
     EffectiveSpendingLimitsResponse,
-    GroupSpendingLimitCards,
     GroupSpendingLimits,
+    GroupSpendingLimitsResponse,
     SpendingLimitCard,
-    SpendingLimitCardRequest,
+    SpendingLimitCardUpdate,
+    SpendingLimitRequest,
     SpendingLimitsResponse,
     SpendingLimitView,
 )
 from onyx.auth.permissions import require_permission
 from onyx.auth.scoped_permissions import (
+    assert_global,
     assert_manages_group,
     assert_within_scope,
 )
@@ -130,16 +137,11 @@ def _card(
     is_pool = scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP)
     views: list[SpendingLimitView] = []
     for limit in limits:
-        single = limit.model_ids[0] if len(limit.model_ids) == 1 else None
         view = SpendingLimitView(
             id=limit.id,
             model_configuration_ids=list(limit.model_ids),
             model_names=_qualified_model_names(names, limit.model_ids),
             period=limit.period,
-            model_configuration_id=single,
-            model_name=(
-                names[single][0] if single is not None and single in names else None
-            ),
             token_budget=limit.token_budget,
             cost_budget_cents=limit.cost_budget_cents,
             action=limit.action,
@@ -150,19 +152,6 @@ def _card(
             view.used_tokens, view.used_cost_cents = _pool_usage(db_session, limit, now)
         views.append(view)
     return SpendingLimitCard(enabled=enabled, limits=views)
-
-
-def _replace_card(
-    db_session: Session,
-    scope: TokenRateLimitScope,
-    user_group_id: int | None,
-    card: SpendingLimitCardRequest,
-) -> SpendingLimitCard:
-    replace_card_token_rate_limits(
-        db_session, scope, user_group_id, card.enabled, card.limits
-    )
-    invalidate_any_rate_limit_exists_cache()
-    return _card(db_session, scope, user_group_id)
 
 
 def _authorize_group_write(user: User, db_session: Session, group_id: int) -> None:
@@ -205,6 +194,7 @@ def get_spending_limits(
             )
             for group in fetch_groups_with_token_rate_limits(db_session)
         ],
+        unpriced_model_configuration_ids=fetch_unpriced_model_ids(db_session),
     )
 
 
@@ -215,67 +205,194 @@ def get_group_spending_limits(
         require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
     ),
     db_session: Session = Depends(get_session),
-) -> GroupSpendingLimitCards:
+) -> GroupSpendingLimitsResponse:
     assert_manages_group(user, db_session, group_id=group_id)
-    return GroupSpendingLimitCards(
+    return GroupSpendingLimitsResponse(
         pool=_card(db_session, TokenRateLimitScope.USER_GROUP, group_id),
         per_member=_card(db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id),
+        unpriced_model_configuration_ids=fetch_unpriced_model_ids(db_session),
     )
 
 
 """
-Write
+Write: one limit at a time, by id; a card's on/off on the card.
 """
 
 
-@router.put("/workspace/pool")
-def put_workspace_pool(
-    card: SpendingLimitCardRequest,
+def _authorize_limit(user: User, db_session: Session, limit: TokenRateLimit) -> None:
+    """A group manager may change their group's pool. Every other card needs a
+    full admin: a per-member allowance applies to the manager too."""
+    if limit.scope == TokenRateLimitScope.USER_GROUP and limit.user_group_id:
+        _authorize_group_write(user, db_session, limit.user_group_id)
+    else:
+        assert_global(user, permission=Permission.FULL_ADMIN_PANEL_ACCESS)
+
+
+def _limit_or_404(db_session: Session, limit_id: int) -> TokenRateLimit:
+    limit = fetch_token_rate_limit(db_session, limit_id)
+    if limit is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
+    return limit
+
+
+def _created(
+    db_session: Session,
+    scope: TokenRateLimitScope,
+    user_group_id: int | None,
+    request: SpendingLimitRequest,
+) -> SpendingLimitCard:
+    create_token_rate_limit(db_session, scope, user_group_id, request)
+    invalidate_any_rate_limit_exists_cache()
+    return _card(db_session, scope, user_group_id)
+
+
+def _toggled(
+    db_session: Session,
+    scope: TokenRateLimitScope,
+    user_group_id: int | None,
+    update: SpendingLimitCardUpdate,
+) -> SpendingLimitCard:
+    set_card_enabled(db_session, scope, user_group_id, update.enabled)
+    invalidate_any_rate_limit_exists_cache()
+    return _card(db_session, scope, user_group_id)
+
+
+@router.post("/workspace/pool/limits")
+def create_workspace_pool_limit(
+    request: SpendingLimitRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
-    return _replace_card(db_session, TokenRateLimitScope.GLOBAL, None, card)
+    return _created(db_session, TokenRateLimitScope.GLOBAL, None, request)
 
 
-@router.put("/workspace/per-user")
-def put_workspace_per_user(
-    card: SpendingLimitCardRequest,
+@router.post("/workspace/per-user/limits")
+def create_workspace_per_user_limit(
+    request: SpendingLimitRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
-    return _replace_card(db_session, TokenRateLimitScope.USER, None, card)
+    return _created(db_session, TokenRateLimitScope.USER, None, request)
 
 
-@router.put("/groups/{group_id}/pool")
-def put_group_pool(
+@router.post("/groups/{group_id}/pool/limits")
+def create_group_pool_limit(
     group_id: int,
-    card: SpendingLimitCardRequest,
+    request: SpendingLimitRequest,
     user: User = Depends(
         require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
     ),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
     _authorize_group_write(user, db_session, group_id)
-    return _replace_card(db_session, TokenRateLimitScope.USER_GROUP, group_id, card)
+    return _created(db_session, TokenRateLimitScope.USER_GROUP, group_id, request)
 
 
-# Full admin only: a group allowance beats the workspace per-user default in
-# both directions, so a scoped manager could lift their own limit with it.
-@router.put("/groups/{group_id}/per-member")
-def put_group_per_member(
+@router.post("/groups/{group_id}/per-member/limits")
+def create_group_per_member_limit(
     group_id: int,
-    card: SpendingLimitCardRequest,
+    request: SpendingLimitRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
     assert_group_config_is_editable(db_session, group_id, "set spending limits on")
-    return _replace_card(
-        db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id, card
+    return _created(
+        db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id, request
     )
 
 
-# Full admin only: it also removes per-member allowances (see above). A scoped
-# manager clears their group's pool with an empty pool PUT.
+@router.patch("/limits/{limit_id}")
+def update_spending_limit(
+    limit_id: int,
+    request: SpendingLimitRequest,
+    user: User = Depends(
+        require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
+    ),
+    db_session: Session = Depends(get_session),
+) -> SpendingLimitCard:
+    limit = _limit_or_404(db_session, limit_id)
+    _authorize_limit(user, db_session, limit)
+    limit = update_token_rate_limit(db_session, limit_id, request)
+    invalidate_any_rate_limit_exists_cache()
+    return _card(db_session, limit.scope, limit.user_group_id)
+
+
+@router.delete("/limits/{limit_id}")
+def delete_spending_limit(
+    limit_id: int,
+    user: User = Depends(
+        require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
+    ),
+    db_session: Session = Depends(get_session),
+) -> SpendingLimitCard:
+    limit = _limit_or_404(db_session, limit_id)
+    _authorize_limit(user, db_session, limit)
+    scope, group_id = limit.scope, limit.user_group_id
+    delete_token_rate_limit(db_session, limit_id)
+    invalidate_any_rate_limit_exists_cache()
+    return _card(db_session, scope, group_id)
+
+
+@router.post("/limits/{limit_id}/reset-usage")
+def reset_spending_limit_usage(
+    limit_id: int,
+    user: User = Depends(
+        require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
+    ),
+    db_session: Session = Depends(get_session),
+) -> SpendingLimitCard:
+    """Count one limit's usage from now until its next reset. Usage rows stay,
+    so history and exports are unchanged."""
+    limit = _limit_or_404(db_session, limit_id)
+    _authorize_limit(user, db_session, limit)
+    scope, group_id = limit.scope, limit.user_group_id
+    reset_token_rate_limit_usage(db_session, limit, datetime.now(timezone.utc))
+    return _card(db_session, scope, group_id)
+
+
+@router.patch("/workspace/pool")
+def update_workspace_pool(
+    update: SpendingLimitCardUpdate,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SpendingLimitCard:
+    return _toggled(db_session, TokenRateLimitScope.GLOBAL, None, update)
+
+
+@router.patch("/workspace/per-user")
+def update_workspace_per_user(
+    update: SpendingLimitCardUpdate,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SpendingLimitCard:
+    return _toggled(db_session, TokenRateLimitScope.USER, None, update)
+
+
+@router.patch("/groups/{group_id}/pool")
+def update_group_pool(
+    group_id: int,
+    update: SpendingLimitCardUpdate,
+    user: User = Depends(
+        require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
+    ),
+    db_session: Session = Depends(get_session),
+) -> SpendingLimitCard:
+    _authorize_group_write(user, db_session, group_id)
+    return _toggled(db_session, TokenRateLimitScope.USER_GROUP, group_id, update)
+
+
+@router.patch("/groups/{group_id}/per-member")
+def update_group_per_member(
+    group_id: int,
+    update: SpendingLimitCardUpdate,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SpendingLimitCard:
+    assert_group_config_is_editable(db_session, group_id, "set spending limits on")
+    return _toggled(db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id, update)
+
+
+# Full admin only: it also removes per-member allowances.
 @router.delete("/groups/{group_id}")
 def delete_group_spending_limits(
     group_id: int,
@@ -285,51 +402,6 @@ def delete_group_spending_limits(
     assert_group_config_is_editable(db_session, group_id, "set spending limits on")
     delete_group_token_rate_limits(db_session, group_id)
     invalidate_any_rate_limit_exists_cache()
-
-
-def _reset_usage(db_session: Session, limit: TokenRateLimit) -> SpendingLimitCard:
-    scope, group_id = limit.scope, limit.user_group_id
-    reset_token_rate_limit_usage(db_session, limit, datetime.now(timezone.utc))
-    return _card(db_session, scope, group_id)
-
-
-@router.post("/groups/{group_id}/pool/limits/{limit_id}/reset-usage")
-def reset_group_pool_limit_usage(
-    group_id: int,
-    limit_id: int,
-    user: User = Depends(
-        require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
-    ),
-    db_session: Session = Depends(get_session),
-) -> SpendingLimitCard:
-    """Count one group pool limit's usage from now until its next reset.
-    Usage rows stay, so history and exports are unchanged."""
-    _authorize_group_write(user, db_session, group_id)
-    limit = fetch_token_rate_limit(db_session, limit_id)
-    if (
-        limit is None
-        or limit.scope != TokenRateLimitScope.USER_GROUP
-        or limit.user_group_id != group_id
-    ):
-        raise OnyxError(
-            OnyxErrorCode.NOT_FOUND,
-            f"Spending limit {limit_id} not found in group {group_id}'s pool",
-        )
-    return _reset_usage(db_session, limit)
-
-
-@router.post("/limits/{limit_id}/reset-usage")
-def reset_spending_limit_usage(
-    limit_id: int,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> SpendingLimitCard:
-    """Count any limit's usage from now until its next reset. Group managers
-    use the group pool route."""
-    limit = fetch_token_rate_limit(db_session, limit_id)
-    if limit is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
-    return _reset_usage(db_session, limit)
 
 
 """
@@ -367,15 +439,10 @@ def get_effective_spending_limits(
         window: BudgetWindow, scope: TokenRateLimitScope
     ) -> EffectiveSpendingLimit:
         ids = window.model_ids
-        model_id = ids[0] if len(ids) == 1 else None
         group_id = window.user_group_id
         return EffectiveSpendingLimit(
             model_configuration_ids=list(ids),
             model_names=_qualified_model_names(labels, ids),
-            model_configuration_id=model_id,
-            model_name=labels[model_id][0]
-            if model_id is not None and model_id in labels
-            else None,
             period=window.period,
             unit=window.unit,
             budget=window.budget,

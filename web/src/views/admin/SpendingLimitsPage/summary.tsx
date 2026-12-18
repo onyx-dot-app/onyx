@@ -23,10 +23,7 @@ export function limitModels(
     return (
       modelOptions.find((option) => option.value === value) ?? {
         value,
-        title:
-          saved?.model_names?.[savedModels.indexOf(id)] ??
-          (saved?.model_configuration_id === id ? saved.model_name : null) ??
-          value,
+        title: saved?.model_names?.[savedModels.indexOf(id)] ?? value,
       }
     );
   });

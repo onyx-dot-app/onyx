@@ -1,4 +1,7 @@
-import type { SpendingLimitView } from "@onyx-ai/shared/api";
+import type {
+  GroupSpendingLimitsResponse,
+  SpendingLimitView,
+} from "@onyx-ai/shared/api";
 
 export enum Period {
   DAILY = "DAILY",
@@ -14,24 +17,26 @@ export enum LimitAction {
 }
 
 export type {
-  GroupSpendingLimitCards,
   GroupSpendingLimits,
+  GroupSpendingLimitsResponse,
   SpendingLimitCard,
+  SpendingLimitCardUpdate,
   SpendingLimitRequest,
   SpendingLimitsResponse,
   SpendingLimitView as SpendingLimit,
 } from "@onyx-ai/shared/api";
 
-export function spendingLimitModelIds(
+/** A group's two cards, as both the admin listing and the group's own
+ *  route return them. */
+export type GroupSpendingLimitCards = Pick<
+  GroupSpendingLimitsResponse,
+  "pool" | "per_member"
+>;
+
+/** Empty for a limit on all models. */
+export const spendingLimitModelIds = (
   limit: SpendingLimitView
-): readonly number[] {
-  return (
-    limit.model_configuration_ids ??
-    (limit.model_configuration_id === null
-      ? []
-      : [limit.model_configuration_id])
-  );
-}
+): readonly number[] => limit.model_configuration_ids ?? [];
 
 export type CardPath =
   | "workspace/pool"

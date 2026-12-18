@@ -23,7 +23,7 @@ import {
   SvgUnplug,
 } from "@opal/icons";
 import { richNodes } from "@opal/utils";
-import { saveSpendingLimitCard } from "@/lib/spendingLimits/svc";
+import { setSpendingLimitCardEnabled } from "@/lib/spendingLimits/svc";
 import {
   LimitAction,
   PERIODS,
@@ -32,7 +32,6 @@ import {
   type SpendingLimit,
   type SpendingLimitCard,
 } from "@/lib/spendingLimits/types";
-import { toRequest } from "@/views/admin/SpendingLimitsPage/draft";
 import LimitModal from "@/views/admin/SpendingLimitsPage/LimitModal";
 import {
   useLimitSummary,
@@ -89,6 +88,8 @@ interface LimitCardProps {
   icon: IconFunctionComponent;
   parts: LimitCardPart[];
   modelOptions: SelectOption[];
+  /** Models Onyx has no price for; see LimitModal. */
+  unpricedModelIds: readonly number[];
   onSaved: () => void;
   /** Shows an Add Limit button in the header. */
   onAdd?: () => void;
@@ -102,6 +103,7 @@ export default function LimitCard({
   icon,
   parts,
   modelOptions,
+  unpricedModelIds,
   onSaved,
   onAdd,
   "data-testid": testId,
@@ -120,11 +122,7 @@ export default function LimitCard({
   async function setEnabled(part: LimitCardPart, enabled: boolean) {
     setSaving(true);
     try {
-      await saveSpendingLimitCard(
-        part.path,
-        enabled,
-        part.card.limits.map(toRequest)
-      );
+      await setSpendingLimitCardEnabled(part.path, enabled);
       toast.success(t("card.saved"));
       onSaved();
     } catch (error) {
@@ -332,6 +330,7 @@ export default function LimitCard({
             showUsage: editingPart.showUsage,
           }}
           modelOptions={modelOptions}
+          unpricedModelIds={unpricedModelIds}
           onClose={() => setEditing(null)}
           onSaved={onSaved}
         />

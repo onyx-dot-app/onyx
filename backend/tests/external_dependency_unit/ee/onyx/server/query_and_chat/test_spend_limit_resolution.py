@@ -14,10 +14,8 @@ from sqlalchemy.orm import Session
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
 from ee.onyx.db.token_limit import (
-    replace_card_token_rate_limits,
     reset_token_rate_limit_usage,
 )
-from ee.onyx.server.spending_limits.models import SpendingLimitRequest
 from onyx.configs.constants import (
     TokenRateLimitAction,
     TokenRateLimitPeriod,
@@ -380,32 +378,6 @@ def test_shared_model_budget_sums_only_selected_configurations(
     assert _blocked_scope(user, first) is None
     _spend(db_session, user, 50, first)
     assert _blocked_scope(user, second) == scope
-
-
-def test_legacy_replace_cannot_broaden_shared_budget(
-    db_session: Session, created: _Created
-) -> None:
-    group = _group(db_session, created)
-    models = [_model(db_session, created), _model(db_session, created)]
-    scope = TokenRateLimitScope.USER_GROUP
-    limit_id = _limit(
-        db_session,
-        created,
-        scope,
-        DAILY,
-        100,
-        group_id=group,
-        model_configuration_ids=models,
-    ).id
-    legacy = SpendingLimitRequest(period=DAILY, cost_budget_cents=100)
-    with pytest.raises(OnyxError) as error:
-        replace_card_token_rate_limits(db_session, scope, group, True, [legacy])
-    assert error.value.error_code == OnyxErrorCode.CONFLICT
-
-    db_session.rollback()
-    saved_limit = db_session.get(TokenRateLimit, limit_id)
-    assert saved_limit is not None
-    assert saved_limit.model_ids == tuple(models)
 
 
 def test_deleting_a_model_shrinks_its_limits_and_drops_a_limit_left_empty(
