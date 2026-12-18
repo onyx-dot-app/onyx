@@ -305,6 +305,18 @@ describe("the pages of From your marketplaces", () => {
     ).not.toBeInTheDocument();
     // The heading names the marketplace, so the rows do not.
     expect(screen.queryByText(/^From \w+\/skills$/)).not.toBeInTheDocument();
+
+    // Show all keeps the search, so it opens all the matching rows.
+    await user().type(screen.getByRole("searchbox"), "acme");
+    expect(
+      within(screen.getByRole("region", { name: "acme-skills" })).getByRole(
+        "link",
+        { name: placement.showAll }
+      )
+    ).toHaveAttribute(
+      "href",
+      "/app/customize/skills?section=marketplaces&marketplace=m-acme&q=acme"
+    );
   });
 
   test("a marketplace's page lists all its rows 12 to a page, with search, under a trail back up", async () => {

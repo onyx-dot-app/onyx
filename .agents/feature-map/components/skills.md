@@ -17,9 +17,11 @@
   `sections/customize/CustomizeSkillsPage.tsx`; Craft is not needed, and
   `/craft/v1/skills*` redirect here with their query). The sections are
   Your skills (what is on for the user: Required, On by default, added, the
-  built-ins that chat offers, and what the user created, on or off), From
-  your organization (the Organization library, company and personal
-  marketplaces, and what others shared with the user, not added) and From
+  built-ins that chat offers, and what the user created, on or off, by
+  ownership: an author's off library skill stays here), From your
+  organization (the Organization library and what others shared with the
+  user, not added), From your marketplaces (company and personal
+  marketplaces, not added; each row names its marketplace) and From
   Onyx (`lib/customize/placement.ts:placeItem`, over the rows of
   `lib/customize/skills.ts:listSkills`; the built-ins come from
   `GET /api/plugins/chat-skills`: deep-research

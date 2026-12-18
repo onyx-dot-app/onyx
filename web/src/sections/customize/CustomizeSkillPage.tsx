@@ -483,7 +483,12 @@ export default function CustomizeSkillPage({
           }),
           tryInChat:
             from === "customize" && chatName && placement?.active
-              ? { onClick: () => navigation.go(skillChatHref(chatName)) }
+              ? {
+                  onClick: () =>
+                    unsaved.requestLeave(() =>
+                      navigation.go(skillChatHref(chatName))
+                    ),
+                }
               : undefined,
           overflow:
             from === "customize" && overflow.length > 0

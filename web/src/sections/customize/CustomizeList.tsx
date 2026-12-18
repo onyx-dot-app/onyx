@@ -508,7 +508,9 @@ export function CustomizeCatalog({
             title={marketplaceTitle(marketplace)}
             showAll={
               own.length > SECTION_PREVIEW
-                ? `${marketplacesHref}&marketplace=${encodeURIComponent(marketplace.id)}`
+                ? `${marketplacesHref}&marketplace=${encodeURIComponent(marketplace.id)}${
+                    searching ? `&q=${encodeURIComponent(query)}` : ""
+                  }`
                 : undefined
             }
           >

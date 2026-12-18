@@ -967,8 +967,44 @@ test("a retry still removes a file from an upload that already went up", async (
   await waitFor(() => expect(removals).toBe(2));
 });
 
-test("leaving edits by a tab asks first", async () => {
-  ownerRoutes({});
+test.each<[string, (user: ReturnType<typeof setupUser>) => Promise<void>]>([
+  [
+    "a tab",
+    (user) => user.click(screen.getByRole("tab", { name: copy.tabs.overview })),
+  ],
+  [
+    "Try in chat",
+    async (user) => {
+      await user.click(
+        screen.getByRole("button", {
+          name: messages.customize.catalog.state.menuLabel.replace(
+            "{name}",
+            "report-writer"
+          ),
+        })
+      );
+      await user.click(
+        await screen.findByRole("menuitem", {
+          name: messages.customize.detail.header.tryInChat,
+        })
+      );
+    },
+  ],
+])("leaving edits by %s asks first", async (_, leave) => {
+  ownerRoutes({
+    "/api/plugins/chat-skills": [
+      {
+        name: "report-writer",
+        source: null,
+        description: "",
+        short_description: null,
+        version_id: "version-2",
+        path: null,
+        built_in_skill_id: null,
+        plugin_id: "custom-1",
+      },
+    ],
+  });
   window.history.replaceState(
     null,
     "",
@@ -976,7 +1012,7 @@ test("leaving edits by a tab asks first", async () => {
   );
   render(<CustomizeSkillPage skillId="custom-1" />);
   const user = await editDescription("Changed.");
-  await user.click(screen.getByRole("tab", { name: copy.tabs.overview }));
+  await leave(user);
 
   expect(await screen.findByRole("dialog")).toBeVisible();
   expect(window.location.search).toBe("?edit=1");

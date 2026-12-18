@@ -121,7 +121,11 @@ function placeSkill(skill: Skill, isPlugin: boolean): Placement | null {
           removable: false,
         };
   const source = skillSource(skill);
-  const created = source.kind === "you";
+  // Ownership, not the source line, keeps an author's item in Your …: an
+  // org library item they published reads From your organization. Synced
+  // marketplace items are not created by the user.
+  const created =
+    skill.user_permission === "OWNER" && source.kind !== "marketplace";
   const invalid = skill.is_valid === false;
   const unmet =
     isPlugin && skill.enabled
@@ -133,7 +137,9 @@ function placeSkill(skill: Skill, isPlugin: boolean): Placement | null {
     ...(skill.required_for_user ? [{ kind: "required" as const }] : []),
     // The list carries no share details; a skill that is not personal is
     // shared with someone.
-    ...(created && !skill.is_personal ? [{ kind: "shared" as const }] : []),
+    ...(source.kind === "you" && !skill.is_personal
+      ? [{ kind: "shared" as const }]
+      : []),
     ...(created && !skill.enabled ? [{ kind: "off" as const }] : []),
     ...(created && skill.pending_version_number !== null
       ? [{ kind: "waitingForReview" as const }]
@@ -147,7 +153,7 @@ function placeSkill(skill: Skill, isPlugin: boolean): Placement | null {
   if (skill.required_for_user || skill.enabled || created)
     return {
       section: "yours",
-      active: skill.required_for_user || skill.enabled,
+      active: (skill.required_for_user || skill.enabled) && !invalid,
       needsYou,
       source,
       notes,
@@ -249,7 +255,10 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
           active: false,
           needsYou: true,
           source,
-          notes: [{ kind: "adminMustFinishSetup" }],
+          notes: [
+            ...(access.required ? [{ kind: "required" as const }] : []),
+            { kind: "adminMustFinishSetup" },
+          ],
           primary: null,
           removable: false,
         }

@@ -86,9 +86,20 @@ describe("skills and plugins", () => {
       },
     ],
     [
-      "the owner of an org library skill still reads From your organization",
-      { ...ORG, ...CREATED },
-      { source: { kind: "organization" } },
+      "the owner of an org library skill that is off reads From your organization, Not active in Your skills",
+      { ...ORG, ...CREATED, enabled: false },
+      {
+        section: "yours",
+        active: false,
+        source: { kind: "organization" },
+        notes: [{ kind: "off" }],
+        primary: "enable",
+      },
+    ],
+    [
+      "an enabled skill whose version has errors is Not active in Your skills",
+      { ...ORG, is_valid: false },
+      { section: "yours", active: false, notes: [{ kind: "hasErrors" }] },
     ],
     [
       "a created skill that is off is Not active in Your skills with Add",
@@ -263,7 +274,7 @@ describe("integrations", () => {
       },
     ],
     [
-      "an unfinished org setup that is Required shows",
+      "an unfinished org setup that is Required shows, still Required",
       {
         ...MISSING_CLIENT,
         required: true,
@@ -271,7 +282,10 @@ describe("integrations", () => {
         user_choice: null,
       },
       {},
-      ADMIN_MUST_FINISH,
+      {
+        ...ADMIN_MUST_FINISH,
+        notes: [{ kind: "required" }, { kind: "adminMustFinishSetup" }],
+      },
     ],
     [
       "an unfinished org setup the user had before shows",

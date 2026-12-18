@@ -1965,13 +1965,24 @@ describe("the Contents of a plugin's skill", () => {
     ).toBeVisible();
   });
 
-  test("an earlier version shows that version's SKILL.md and the skill's own files", async () => {
+  test("an earlier version shows that version's SKILL.md, under its own name, and the skill's own files", async () => {
     openContents(
-      `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan&tab=contents&version=${NEWER_OLD}`
+      `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan&tab=contents&version=${NEWER_OLD}`,
+      {
+        [`/api/plugins/${PLUGIN_ID}/versions/${NEWER_OLD}/file?path=skills%2Fplan%2FSKILL.md`]:
+          {
+            text: "--- \nname: old-plan\ndescription: Plan v1.\n---\n\nThe first plan.",
+          },
+      }
     );
     expect(await screen.findByText("The first plan.")).toBeVisible();
     expect(screen.getByText("notes.md")).toBeVisible();
     expect(screen.queryByText("Write the plan first.")).not.toBeInTheDocument();
+    await setupUser().click(
+      screen.getByRole("button", { name: "Raw markdown" })
+    );
+    expect(await screen.findByText(/name: "old-plan"/)).toBeVisible();
+    expect(screen.getByText(/description: "Plan v1\."/)).toBeVisible();
   });
 
   test("a version the list does not hold shows an error, never the current contents under its URL", async () => {

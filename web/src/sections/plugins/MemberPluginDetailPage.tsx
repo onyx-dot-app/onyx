@@ -448,6 +448,8 @@ function PluginSkillContents({
   const contents =
     readId && version.data && skillMdText !== null && parsed
       ? {
+          // A version can name the skill differently at the same path.
+          name: (parsed.ok && parsed.name) || skill.name,
           description: parsed.ok ? parsed.description : "",
           instructions: parsed.ok ? parsed.instructions : skillMdText,
           files: version.data.files
@@ -459,6 +461,7 @@ function PluginSkillContents({
             .map((file) => ({ ...file, path: file.path.slice(folder.length) })),
         }
       : preview.data && {
+          name: skill.name,
           description: skill.description,
           instructions: preview.data.instructions_markdown,
           files: preview.data.files,
@@ -486,7 +489,7 @@ function PluginSkillContents({
         {changeNote}
       </Text>
       <SkillContentsTab
-        name={skill.name}
+        name={contents.name}
         description={contents.description}
         versionNumber={null}
         instructions={contents.instructions}
