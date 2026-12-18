@@ -49,7 +49,8 @@ const LLMStep = memo(
     const { appName } = useSettings();
     const navigation = useNavigation();
     const adminPanelLink = navigation.linkTo(ADMIN_ROUTES.AI_PROVIDERS.path);
-    const { llmProviderOptions, isLoading } = useLLMProviderOptions();
+    const { llmProviderOptions, isLoading: isLoadingOptions } =
+      useLLMProviderOptions();
     // The onboarding subset, in its order; the rest are in the admin panel.
     const onboardingProviders = ONBOARDING_LLM_PROVIDERS.flatMap((name) => {
       const descriptor = llmProviderOptions?.find(
@@ -67,8 +68,13 @@ const LLMStep = memo(
     // modal as Connect, on this page, in edit mode. The modal needs the full
     // provider (every model), which loads on demand.
     const { mutate } = useSWRConfig();
-    const { llmProviders: savedProviders, refetch: refetchProviders } =
-      useAdminLanguageModels({ revalidateIfStale: true });
+    const {
+      llmProviders: savedProviders,
+      isLoading: isLoadingSaved,
+      refetch: refetchProviders,
+    } = useAdminLanguageModels({ revalidateIfStale: true });
+    // A card is Connect or Connected only when the saved providers are known.
+    const isLoading = isLoadingOptions || isLoadingSaved;
     // This step connects chat models: a voice or decision row of the same
     // type is not a chat connection.
     const configuredProviders = savedProviders?.filter(isChatProvider);

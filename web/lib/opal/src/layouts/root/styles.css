@@ -22,7 +22,10 @@ html:has(.opal-root-layout) body {
    the very end of the main area, such as the chat input bar. The area then
    clips 1.25rem lower, under the footer, so a shadow there is not cut. The
    page's own box does not move. */
-.opal-root-layout__main:has(> [data-bleed-bottom], > * > [data-bleed-bottom]) {
+.opal-root-layout__main:has(
+  > [data-bleed-bottom],
+  > :not(.hidden) > [data-bleed-bottom]
+) {
   margin-bottom: -1.25rem;
   padding-bottom: 1.25rem;
 }

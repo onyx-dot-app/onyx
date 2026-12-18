@@ -546,7 +546,7 @@ export default function CustomModal({
       </InputPadder>
 
       <InputDivider />
-      <DisplayNameField required />
+      <DisplayNameField required={!isOnboarding} />
 
       <InputDivider />
       <ModelConfigurationList />
