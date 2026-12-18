@@ -9809,63 +9809,47 @@
       },
       "workspace": {
         "title": "Limites do espaço de trabalho",
-        "description": "Aplicam-se a todos os usuários e contas desta organização.",
         "pool": {
           "title": "Orçamento compartilhado",
-          "description": "Limite compartilhado entre todos por período de redefinição. Defina um limite de custo ou de tokens, ou ambos.",
-          "empty": "Sem limite global do espaço de trabalho",
-          "target": "Limite global do espaço de trabalho",
+          "description": "Limite compartilhado entre todos por período de redefinição. Defina um limite de custo ou um limite de tokens.",
           "emptyDescription": "Limite compartilhado entre todos por período de redefinição."
         },
         "perUser": {
           "title": "Limite por usuário",
-          "description": "Limite individual para cada usuário da organização. Defina um limite de custo ou de tokens, ou ambos.",
-          "empty": "Sem limite por usuário",
-          "target": "Limite global por usuário",
+          "description": "Limite individual para cada usuário da organização. Defina um limite de custo ou um limite de tokens.",
           "emptyDescription": "Limite individual para cada usuário da organização."
-        }
+        },
+        "empty": "Nenhum limite do espaço de trabalho",
+        "emptyDescription": "Clique em Adicionar limite para definir um orçamento para todo o espaço de trabalho."
       },
       "groups": {
         "title": "Limites de grupo",
-        "description": "Aplicam-se a determinados grupos desta organização.",
-        "add": {
-          "label": "Adicionar limite de grupo"
-        },
         "picker": {
-          "placeholder": "Selecione um grupo",
-          "limitSet": "Limite definido:"
+          "placeholder": "Selecione um grupo"
         },
         "members": "{count, plural, one {# membro} other {# membros}}",
-        "empty": "Defina limites de custo/tokens para o uso do espaço de trabalho, dos usuários e dos grupos.",
+        "empty": "Nenhum limite de grupo",
         "pool": {
           "title": "Orçamento compartilhado do grupo",
-          "description": "Limite compartilhado para todos neste grupo. Defina um limite de custo ou de tokens, ou ambos.",
-          "empty": "Sem orçamento compartilhado do grupo",
-          "target": "Limite de grupo",
-          "emptyDescription": "Limite compartilhado para todos neste grupo.",
-          "members": "{count, plural, one {# membro} other {# membros}}"
+          "description": "Limite compartilhado para todos neste grupo. Defina um limite de custo ou um limite de tokens."
         },
         "perMember": {
           "title": "Limite por membro",
-          "description": "Limite individual para cada membro deste grupo. Defina um limite de custo ou de tokens, ou ambos.",
-          "adminOnly": "Só um administrador pode alterar limites por membro, porque eles podem elevar um membro acima do limite do espaço de trabalho.",
-          "empty": "Sem limite por membro",
-          "target": "Limite de grupo por membro",
-          "emptyDescription": "Limite individual para cada membro deste grupo.",
-          "members": "Limite por membro • {count, plural, one {# membro} other {# membros}}"
+          "description": "Limite individual para cada membro deste grupo. Defina um limite de custo ou um limite de tokens.",
+          "adminOnly": "Só um administrador pode alterar limites por membro, porque eles podem elevar um membro acima do limite do espaço de trabalho."
         },
         "kind": {
           "placeholder": "Selecione um tipo de limite"
         },
         "new": {
-          "title": "Novo limite de grupo",
           "pool": {
-            "description": "Limite compartilhado para todos em um grupo específico. Defina um limite de custo ou de tokens, ou ambos."
+            "description": "Limite compartilhado para todos em um grupo específico. Defina um limite de custo ou um limite de tokens."
           },
           "perMember": {
-            "description": "Limite individual para cada membro de um grupo específico. Defina um limite de custo ou de tokens, ou ambos."
+            "description": "Limite individual para cada membro de um grupo específico. Defina um limite de custo ou um limite de tokens."
           }
-        }
+        },
+        "emptyDescription": "Clique em Adicionar limite para definir um limite para um grupo."
       },
       "groupPage": {
         "title": "Limites de gastos",
@@ -9873,26 +9857,11 @@
       },
       "card": {
         "addLimit": "Adicionar limite",
-        "addModelBudget": "Adicionar orçamento de modelo",
-        "modelBudget": {
-          "title": "Orçamento de modelo",
-          "description": "Limite os gastos com modelos específicos. Eles também contam para o orçamento compartilhado."
-        },
         "cancel": "Cancelar",
-        "save": "Salvar alterações",
         "saved": "Limites de gastos salvos",
         "saveFailed": "Não foi possível salvar os limites de gastos: {error}",
         "create": "Criar limite",
         "reenable": "Reativar",
-        "disable": {
-          "tooltip": "Desativar todos os limites"
-        },
-        "expand": {
-          "tooltip": "Gerenciar"
-        },
-        "collapse": {
-          "tooltip": "Recolher"
-        },
         "summary": {
           "both": "<b>{cost}</b> ou <b>{tokens}</b> tokens / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9903,25 +9872,36 @@
             "MONTHLY": "mês"
           },
           "separator": " • ",
-          "target": "{target} • {count, plural, one {# orçamento de modelo} other {# orçamentos de modelo}}",
-          "nextReset": "Próxima redefinição: {at}",
-          "inactive": "Limite inativo",
-          "used": "<b>{percent}%</b> usado",
-          "prefix": "{name} - "
-        }
+          "used": "{percent}% usado"
+        },
+        "allModels": "Todos os modelos",
+        "someModels": "{models} e {count, plural, one {mais # modelo} other {mais # modelos}}",
+        "menu": "Mais ações",
+        "turnOff": {
+          "title": "Desativar {name}",
+          "description": "Mantenha os limites, mas pare de aplicá-los."
+        },
+        "turnOn": {
+          "title": "Ativar {name}"
+        },
+        "inactive": "Desativados. Esses limites não bloqueiam o uso.",
+        "editLimit": "Editar limite: {models}",
+        "off": "Desativado",
+        "allLimits": "Limites"
       },
       "alerts": {
-        "title": "Alertas",
         "description": "Limites só de alerta definidos pela API. Eles não bloqueiam o uso e continuam inalterados ao salvar aqui.",
-        "row": "{model}, {period}: {target}",
-        "allModels": "Todos os modelos",
         "percent": "{percent}% do limite",
-        "tokens": "{tokens} tokens"
+        "rowDescription": "Alerta em {target} / {period}",
+        "badge": "Alerta"
       },
       "row": {
         "model": {
-          "title": "Modelo",
-          "placeholder": "Pesquisar modelos…"
+          "title": "Modelos",
+          "placeholder": "Pesquisar modelos…",
+          "description": "Deixe vazio para limitar todos os modelos.",
+          "allModels": "Todos os modelos",
+          "placeholderMore": "Adicionar um modelo…"
         },
         "period": {
           "title": "Período de reinício",
@@ -9949,50 +9929,61 @@
           "done": "Uso redefinido. Este limite conta a partir de agora até a próxima redefinição.",
           "failed": "Não foi possível redefinir o uso: {error}"
         },
-        "remove": {
-          "tooltip": "Remover limite"
-        },
         "cost": {
           "title": "Limite de custo",
           "placeholder": "Sem limite de custo",
-          "suffix": "USD"
+          "suffix": "USD",
+          "locked": "Limpe o limite de tokens para definir um limite de custo."
         },
         "tokens": {
           "title": "Limite de tokens",
           "placeholder": "Sem limite de tokens",
           "suffix": "mil",
-          "unit": "tokens"
-        },
-        "usage": {
-          "spent": "<mono>{amount}</mono> gastos",
-          "tokens": "<mono>{tokens}</mono> tokens usados",
-          "percent": "{percent}%",
-          "blocked": {
-            "all": "O uso ficará bloqueado até a próxima redefinição.",
-            "model": "O uso do modelo ficará bloqueado até a próxima redefinição."
-          }
+          "unit": "tokens",
+          "locked": "Limpe o limite de custo para definir um limite de tokens."
         },
         "whenReached": {
-          "title": "Quando este limite for atingido",
           "blockAll": {
-            "title": "Bloquear todo o uso ao atingir o limite",
             "description": "O uso de todos os modelos, incluindo chat, pesquisa, bot e chamadas de API, para até a próxima redefinição."
           },
           "blockModel": {
-            "title": "Bloquear o uso do modelo no limite",
-            "description": "O uso deste modelo, incluindo chat, bot e chamadas de API, para até a próxima redefinição.",
-            "summary": "Bloquear o uso do modelo no limite"
+            "description": "O uso dos modelos selecionados no chat, nos bots e na API para até a próxima redefinição."
           }
         },
         "errors": {
           "budgetOutOfRange": "Defina um custo de pelo menos US$ 0,01 e no máximo 1 trilhão de tokens.",
-          "budgetRequired": "Defina um limite de custo, de tokens ou ambos.",
-          "duplicate": "Outro limite já usa este período.",
-          "modelRequired": "Escolha um modelo."
-        },
-        "edit": {
-          "tooltip": "Editar"
+          "budgetRequired": "Defina um limite de custo ou um limite de tokens.",
+          "duplicate": "Já existe um limite para esses modelos e esse período de redefinição."
         }
+      },
+      "users": {
+        "title": "Limites de usuário",
+        "empty": "Nenhum limite de usuário",
+        "emptyDescription": "Clique em Adicionar limite para definir um limite para cada usuário."
+      },
+      "addMenu": {
+        "workspace": {
+          "title": "Limite do espaço de trabalho",
+          "description": "Um orçamento compartilhado para todos no espaço de trabalho."
+        },
+        "groups": {
+          "title": "Limite de grupo",
+          "description": "Um orçamento compartilhado ou por membro para um grupo.",
+          "noGroups": "Crie um grupo primeiro para adicionar um limite de grupo."
+        },
+        "users": {
+          "title": "Limite de usuário",
+          "description": "Um orçamento que se aplica a cada usuário separadamente."
+        }
+      },
+      "modal": {
+        "editTitle": "Editar limite",
+        "delete": "Excluir limite",
+        "deleted": "Limite excluído",
+        "save": "Salvar",
+        "spent": "Gasto",
+        "tokensUsed": "Tokens usados",
+        "usage": "Uso neste período"
       }
     },
     "integrations": {

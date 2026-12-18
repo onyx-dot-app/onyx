@@ -149,6 +149,8 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
    * from a single provider always render flat.
    */
   grouped?: boolean;
+  /** Show the provider beside each model name. */
+  showProviderName?: boolean;
   /**
    * A first row, "Global Default", that stands for null, for pickers
    * where nothing chosen falls back to the workspace default. The row is
@@ -203,6 +205,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   nullable,
   grouped = true,
   capabilities = DEFAULT_CAPABILITIES,
+  showProviderName,
   globalDefault,
   emitNullWhenEmpty,
   autoOption,
@@ -232,9 +235,10 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       buildModelSelectOptions(providers, {
         grouped,
         providerNames,
+        showProviderName,
         capabilities,
       }),
-    [providers, grouped, providerNames, capabilities]
+    [providers, grouped, providerNames, capabilities, showProviderName]
   );
   // Each row shows its model's capabilities as badges.
   const capabilitiesByValue = useMemo(() => {

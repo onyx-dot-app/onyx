@@ -7,9 +7,11 @@
   budget among the user's groups, else the workspace default (USER). Only the
   user's own usage counts against it.
 
-A check on one model reads only that model's limits and usage."""
+A check on one model reads the limits that include it and counts usage of each limit’s model selection."""
 
+from collections import defaultdict
 from datetime import datetime, timezone
+from functools import partial
 from uuid import UUID
 
 from onyx.configs.constants import TokenRateLimitScope
@@ -29,15 +31,18 @@ from onyx.db.user_usage import (
 )
 from onyx.server.query_and_chat.token_limit import (
     BudgetUnit,
+    BudgetWindow,
     WindowUsage,
     _user_is_rate_limited_by_global,
     budget_windows,
+    check_budget_windows,
     exhausted_windows,
     fetch_member_allowance,
     latest_reset,
     raise_rate_limited,
     token_buckets,
     usage_cutoff,
+    windows_by_model_filter,
 )
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
@@ -74,23 +79,13 @@ Per-user allowance
 def _user_is_rate_limited(user_id: UUID, model_configuration_id: int | None) -> None:
     with get_session_with_current_tenant() as db_session:
         windows = fetch_member_allowance(db_session, user_id, model_configuration_id)
-        if not windows:
-            return
+        exhausted = check_budget_windows(
+            windows,
+            datetime.now(timezone.utc),
+            partial(get_user_token_buckets_since, db_session, str(user_id)),
+            partial(get_user_cost_cents_buckets_since, db_session, str(user_id)),
+        )
 
-        now = datetime.now(timezone.utc)
-        usage = WindowUsage()
-        if token_cutoff := usage_cutoff(now, windows, BudgetUnit.TOKENS):
-            usage.tokens = token_buckets(
-                get_user_token_buckets_since(
-                    db_session, str(user_id), token_cutoff, model_configuration_id
-                )
-            )
-        if cost_cutoff := usage_cutoff(now, windows, BudgetUnit.COST):
-            usage.cost_cents = get_user_cost_cents_buckets_since(
-                db_session, str(user_id), cost_cutoff, model_configuration_id
-            )
-
-    exhausted = exhausted_windows(windows, usage)
     if reset := latest_reset(exhausted):
         from_group = any(window.user_group_id is not None for window, _ in exhausted)
         raise_rate_limited(
@@ -101,6 +96,9 @@ def _user_is_rate_limited(user_id: UUID, model_configuration_id: int | None) -> 
             ),
             reset,
             model_configuration_id,
+            shared_model_budget=any(
+                len(window.model_ids) > 1 for window, _ in exhausted
+            ),
         )
 
 
@@ -120,36 +118,41 @@ def _user_is_rate_limited_by_group(
             db_session,
             [limit for limits in limits_by_group.values() for limit in limits],
         )
-        windows_by_group = {
-            group_id: windows
-            for group_id, limits in limits_by_group.items()
-            if (windows := budget_windows(limits, group_id, baselines))
-        }
-        if not windows_by_group:
-            return
-
-        all_windows = [w for windows in windows_by_group.values() for w in windows]
-        group_ids = list(windows_by_group)
+        windows = [
+            window
+            for group, limits in limits_by_group.items()
+            for window in budget_windows(limits, group, baselines)
+        ]
         now = datetime.now(timezone.utc)
-        usage_by_group = {group_id: WindowUsage() for group_id in group_ids}
-        if token_cutoff := usage_cutoff(now, all_windows, BudgetUnit.TOKENS):
-            for group_id, buckets in get_group_token_buckets_since(
-                db_session, group_ids, token_cutoff, model_configuration_id
-            ).items():
-                usage_by_group[group_id].tokens = token_buckets(buckets)
-        if cost_cutoff := usage_cutoff(now, all_windows, BudgetUnit.COST):
-            for group_id, cost_buckets in get_group_cost_cents_buckets_since(
-                db_session, group_ids, cost_cutoff, model_configuration_id
-            ).items():
-                usage_by_group[group_id].cost_cents = cost_buckets
+        resets: dict[int, datetime] = {}
+        shared_model_budget = False
+        for models, budgets in windows_by_model_filter(windows).items():
+            groups: dict[int, list[BudgetWindow]] = defaultdict(list)
+            for window in budgets:
+                if window.user_group_id is not None:
+                    groups[window.user_group_id].append(window)
+            usage = {group: WindowUsage() for group in groups}
+            if cutoff := usage_cutoff(now, budgets, BudgetUnit.TOKENS):
+                for group, tokens in get_group_token_buckets_since(
+                    db_session, list(groups), cutoff, models
+                ).items():
+                    usage[group].tokens = token_buckets(tokens)
+            if cutoff := usage_cutoff(now, budgets, BudgetUnit.COST):
+                for group, cost in get_group_cost_cents_buckets_since(
+                    db_session, list(groups), cutoff, models
+                ).items():
+                    usage[group].cost_cents = cost
+            for group, group_budgets in groups.items():
+                if reset := latest_reset(
+                    exhausted_windows(group_budgets, usage[group], now)
+                ):
+                    resets[group] = max(resets.get(group, reset), reset)
+                    shared_model_budget |= isinstance(models, tuple)
 
-    group_resets: list[datetime] = []
-    for group_id, windows in windows_by_group.items():
-        reset = latest_reset(exhausted_windows(windows, usage_by_group[group_id]))
-        if reset is None:
-            return
-        group_resets.append(reset)
-
-    raise_rate_limited(
-        TokenRateLimitScope.USER_GROUP, min(group_resets), model_configuration_id
-    )
+    if resets and all(window.user_group_id in resets for window in windows):
+        raise_rate_limited(
+            TokenRateLimitScope.USER_GROUP,
+            min(resets.values()),
+            model_configuration_id,
+            shared_model_budget=shared_model_budget,
+        )

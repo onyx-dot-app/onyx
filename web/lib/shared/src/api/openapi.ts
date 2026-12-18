@@ -17200,6 +17200,10 @@ export interface components {
             model_configuration_id: number | null;
             /** Model Name */
             model_name: string | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Model Names */
+            model_names?: string[];
             period: components["schemas"]["TokenRateLimitPeriod"];
             unit: components["schemas"]["BudgetUnit"];
             /** Budget */
@@ -25482,6 +25486,8 @@ export interface components {
             period: components["schemas"]["TokenRateLimitPeriod"];
             /** Model Configuration Id */
             model_configuration_id?: number | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[] | null;
             /** Token Budget */
             token_budget?: number | null;
             /** Cost Budget Cents */
@@ -25500,6 +25506,10 @@ export interface components {
             model_configuration_id: number | null;
             /** Model Name */
             model_name: string | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Model Names */
+            model_names?: string[];
             /** Token Budget */
             token_budget: number | null;
             /** Cost Budget Cents */

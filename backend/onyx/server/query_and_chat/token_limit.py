@@ -5,9 +5,11 @@ Two entry points share one strategy: `check_token_rate_limits` checks the
 all-models limits before a request runs, and `check_model_spend_limits` checks
 the limits on one model once the request has picked it."""
 
-from collections.abc import Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from enum import Enum
+from functools import partial
 from math import ceil
 from threading import RLock
 from uuid import UUID
@@ -35,6 +37,7 @@ from onyx.db.token_limit import (
     usage_baseline,
 )
 from onyx.db.user_usage import (
+    ModelFilter,
     TokenUsageBucket,
     get_limit_usage_start,
     get_period_window_reset,
@@ -105,6 +108,7 @@ class BudgetWindow(BaseModel):
     unit: BudgetUnit
     budget: float
     user_group_id: int | None = None
+    model_ids: tuple[int, ...] = ()
     # The source row's usage reset; see TokenRateLimit.usage_reset_at.
     usage_reset_at: datetime | None = None
     usage_baseline: float = 0.0
@@ -141,6 +145,7 @@ def budget_windows(
                     unit=BudgetUnit.TOKENS,
                     budget=limit.token_budget * TOKEN_BUDGET_UNIT,
                     user_group_id=user_group_id,
+                    model_ids=limit.model_ids,
                     usage_reset_at=limit.usage_reset_at,
                     usage_baseline=baseline.tokens,
                 )
@@ -152,6 +157,7 @@ def budget_windows(
                     unit=BudgetUnit.COST,
                     budget=limit.cost_budget_cents,
                     user_group_id=user_group_id,
+                    model_ids=limit.model_ids,
                     usage_reset_at=limit.usage_reset_at,
                     usage_baseline=baseline.cost_cents,
                 )
@@ -167,15 +173,17 @@ def resolve_member_allowance(
     """The user's budget for each (period, unit): the largest among their
     groups that set it, else the workspace default. A group that doesn't set a
     bucket has no say in it."""
-    allowance: dict[tuple[TokenRateLimitPeriod, BudgetUnit], BudgetWindow] = {}
+    allowance: dict[
+        tuple[tuple[int, ...], TokenRateLimitPeriod, BudgetUnit], BudgetWindow
+    ] = {}
     for group_id, limits in member_limits_by_group.items():
         for window in budget_windows(limits, group_id, user_baselines):
-            key = (window.period, window.unit)
+            key = (window.model_ids, window.period, window.unit)
             current = allowance.get(key)
             if current is None or window.budget > current.budget:
                 allowance[key] = window
     for window in budget_windows(default_limits, None, user_baselines):
-        allowance.setdefault((window.period, window.unit), window)
+        allowance.setdefault((window.model_ids, window.period, window.unit), window)
     return list(allowance.values())
 
 
@@ -208,6 +216,17 @@ def fetch_member_allowance(
     )
 
 
+def windows_by_model_filter(
+    windows: Sequence[BudgetWindow],
+) -> dict[ModelFilter, list[BudgetWindow]]:
+    grouped: dict[ModelFilter, list[BudgetWindow]] = defaultdict(list)
+    for window in windows:
+        ids = window.model_ids
+        model_filter = ids[0] if len(ids) == 1 else ids or None
+        grouped[model_filter].append(window)
+    return dict(grouped)
+
+
 def usage_cutoff(
     now: datetime, windows: Sequence[BudgetWindow], unit: BudgetUnit
 ) -> datetime | None:
@@ -222,16 +241,34 @@ def token_buckets(usage: Sequence[TokenUsageBucket]) -> list[tuple[datetime, flo
 
 
 def exhausted_windows(
-    windows: Sequence[BudgetWindow], usage: WindowUsage
+    windows: Sequence[BudgetWindow], usage: WindowUsage, now: datetime | None = None
 ) -> list[tuple[BudgetWindow, datetime]]:
     """Each window whose current calendar period has used up its budget, with
     the time that period resets."""
-    now = datetime.now(timezone.utc)
+    if now is None:
+        now = datetime.now(timezone.utc)
     exhausted: list[tuple[BudgetWindow, datetime]] = []
     for window in windows:
         buckets = usage.tokens if window.unit == BudgetUnit.TOKENS else usage.cost_cents
         if window.used(buckets, now) >= window.budget:
             exhausted.append((window, get_period_window_reset(now, window.period)))
+    return exhausted
+
+
+def check_budget_windows(
+    windows: Sequence[BudgetWindow],
+    now: datetime,
+    fetch_tokens: Callable[[datetime, ModelFilter], list[TokenUsageBucket]],
+    fetch_cost: Callable[[datetime, ModelFilter], list[tuple[datetime, float]]],
+) -> list[tuple[BudgetWindow, datetime]]:
+    exhausted = []
+    for models, budgets in windows_by_model_filter(windows).items():
+        usage = WindowUsage()
+        if cutoff := usage_cutoff(now, budgets, BudgetUnit.TOKENS):
+            usage.tokens = token_buckets(fetch_tokens(cutoff, models))
+        if cutoff := usage_cutoff(now, budgets, BudgetUnit.COST):
+            usage.cost_cents = fetch_cost(cutoff, models)
+        exhausted.extend(exhausted_windows(budgets, usage, now))
     return exhausted
 
 
@@ -283,24 +320,22 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
         windows = budget_windows(
             limits, None, fetch_pool_usage_baselines(db_session, limits)
         )
-        if not windows:
-            return
+        exhausted = check_budget_windows(
+            windows,
+            datetime.now(timezone.utc),
+            partial(get_total_token_buckets_since, db_session),
+            partial(get_total_cost_cents_buckets_since, db_session),
+        )
 
-        now = datetime.now(timezone.utc)
-        usage = WindowUsage()
-        if token_cutoff := usage_cutoff(now, windows, BudgetUnit.TOKENS):
-            usage.tokens = token_buckets(
-                get_total_token_buckets_since(
-                    db_session, token_cutoff, model_configuration_id
-                )
-            )
-        if cost_cutoff := usage_cutoff(now, windows, BudgetUnit.COST):
-            usage.cost_cents = get_total_cost_cents_buckets_since(
-                db_session, cost_cutoff, model_configuration_id
-            )
-
-    if reset := latest_reset(exhausted_windows(windows, usage)):
-        raise_rate_limited(TokenRateLimitScope.GLOBAL, reset, model_configuration_id)
+    if reset := latest_reset(exhausted):
+        raise_rate_limited(
+            TokenRateLimitScope.GLOBAL,
+            reset,
+            model_configuration_id,
+            shared_model_budget=any(
+                len(window.model_ids) > 1 for window, _ in exhausted
+            ),
+        )
 
 
 """
@@ -329,9 +364,11 @@ def raise_rate_limited(
     scope: TokenRateLimitScope,
     reset_at: datetime,
     model_configuration_id: int | None = None,
+    *,
+    shared_model_budget: bool = False,
 ) -> None:
     """Raise a structured 429 with the next relevant budget reset. A limit on
-    one model names it in `extra.model`."""
+    selected models names the requested model in `extra.model`."""
     retry_after_seconds = max(
         1, ceil((reset_at - datetime.now(timezone.utc)).total_seconds())
     )
@@ -345,7 +382,11 @@ def raise_rate_limited(
     if model_configuration_id is not None:
         model = _model_label(model_configuration_id)
         extra["model"] = model
-        message = f"You've reached the {model} budget for {subject}."
+        if shared_model_budget:
+            extra["shared_model_budget"] = True
+            message = f"You've reached a shared model budget for {subject}."
+        else:
+            message = f"You've reached the {model} budget for {subject}."
     raise OnyxError(
         OnyxErrorCode.RATE_LIMITED,
         message,

@@ -3,7 +3,7 @@ from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import Select, exists, func, or_, select
+from sqlalchemy import Select, and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -99,13 +99,22 @@ def commit_token_rate_limit(db_session: Session) -> None:
         ) from e
 
 
+_ALL_MODELS = and_(
+    TokenRateLimit.model_configuration_id.is_(None),
+    TokenRateLimit.model_configuration_ids.is_(None),
+)
+
+
 def _enforced_limits_query(
     scope: TokenRateLimitScope, model_configuration_id: int | None
 ) -> Select[tuple[TokenRateLimit]]:
     model_filter = (
-        TokenRateLimit.model_configuration_id.is_(None)
+        _ALL_MODELS
         if model_configuration_id is None
-        else TokenRateLimit.model_configuration_id == model_configuration_id
+        else or_(
+            TokenRateLimit.model_configuration_id == model_configuration_id,
+            TokenRateLimit.model_configuration_ids.contains([model_configuration_id]),
+        )
     )
     return select(TokenRateLimit).where(
         TokenRateLimit.scope == scope,
@@ -172,18 +181,14 @@ def fetch_token_rate_limits_applying_to_user(
 def enforced_token_rate_limit_exists(db_session: Session, is_model_limit: bool) -> bool:
     """True when an enabled BLOCK limit exists in any scope: on a model, or
     for False, on all models."""
-    model_filter = (
-        TokenRateLimit.model_configuration_id.is_not(None)
-        if is_model_limit
-        else TokenRateLimit.model_configuration_id.is_(None)
-    )
-    return (
+    return bool(
         db_session.scalar(
-            select(TokenRateLimit.id).where(
-                TokenRateLimit.enabled.is_(True),
-                TokenRateLimit.action == TokenRateLimitAction.BLOCK,
-                model_filter,
+            select(
+                exists().where(
+                    TokenRateLimit.enabled.is_(True),
+                    TokenRateLimit.action == TokenRateLimitAction.BLOCK,
+                    ~_ALL_MODELS if is_model_limit else _ALL_MODELS,
+                )
             )
         )
-        is not None
     )

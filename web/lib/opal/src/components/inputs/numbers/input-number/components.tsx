@@ -241,6 +241,7 @@ export default function InputNumber({
 
     // Allow empty input while typing (fallback applied on blur)
     if (rawValue === "") {
+      if (allowEmpty) onChange(null);
       return;
     }
 

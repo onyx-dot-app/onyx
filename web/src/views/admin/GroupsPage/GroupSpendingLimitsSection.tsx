@@ -1,9 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Collapsible, Text } from "@opal/components";
 import { Disabled } from "@opal/core";
-import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
 import { PageLoader } from "@opal/loaders";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -14,11 +14,11 @@ import {
 import { Permission } from "@/lib/types";
 import { usePlans } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
+import LimitModal from "@/views/admin/SpendingLimitsPage/LimitModal";
 import {
+  GroupCard,
   GroupCardKind,
-  GroupLimitCard,
 } from "@/views/admin/SpendingLimitsPage/GroupLimitCards";
-import { withCardModels } from "@/views/admin/SpendingLimitsPage/modelOptions";
 import { usePlaygroundRestriction } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import { PlaygroundRestrictedNotice } from "@/sections/admin/PlaygroundRestrictedPage";
@@ -49,7 +49,8 @@ export default function GroupSpendingLimitsSection({
   );
   const live = !disabled && restriction.known && !restriction.restricted;
   const { data, error, mutate } = useGroupSpendingLimits(live ? groupId : null);
-  const baseModelOptions = useModelOptions();
+  const modelOptions = useModelOptions();
+  const [adding, setAdding] = useState(false);
 
   if (restriction.restricted) {
     return (
@@ -72,31 +73,39 @@ export default function GroupSpendingLimitsSection({
       return <Text color="status-error-05">{t("page.loadFailed")}</Text>;
     }
     if (!data) return <PageLoader />;
-    const modelOptions = withCardModels(baseModelOptions, [
-      data.pool,
-      data.per_member,
-    ]);
+    const hasLimits =
+      data.pool.limits.length > 0 || data.per_member.limits.length > 0;
     return (
-      <Section gap={2} alignItems="stretch" height="auto">
-        <GroupLimitCard
-          kind={GroupCardKind.POOL}
+      <>
+        <GroupCard
           groupId={groupId}
-          group={null}
-          card={data.pool}
+          cards={data}
+          title={t("groups.title")}
+          description={
+            hasLimits ? t("groupPage.description") : t("groups.empty")
+          }
+          canEditPerMember={isAdmin}
           modelOptions={modelOptions}
-          canEdit
           onSaved={() => void mutate()}
+          onAdd={() => setAdding(true)}
         />
-        <GroupLimitCard
-          kind={GroupCardKind.PER_MEMBER}
-          groupId={groupId}
-          group={null}
-          card={data.per_member}
-          modelOptions={modelOptions}
-          canEdit={isAdmin}
-          onSaved={() => void mutate()}
-        />
-      </Section>
+        {adding && (
+          <LimitModal
+            target={{
+              kind: "group",
+              groups: [],
+              cardsOf: () => data,
+              groupId,
+              kinds: isAdmin
+                ? Object.values(GroupCardKind)
+                : [GroupCardKind.POOL],
+            }}
+            modelOptions={modelOptions}
+            onClose={() => setAdding(false)}
+            onSaved={() => void mutate()}
+          />
+        )}
+      </>
     );
   }
 

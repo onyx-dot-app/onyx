@@ -7565,6 +7565,20 @@ class TokenRateLimit(Base):
     model_configuration_id: Mapped[int | None] = mapped_column(
         ForeignKey("model_configuration.id", ondelete="CASCADE"), nullable=True
     )
+    # Multi-model budgets keep the selected IDs for historical usage even if
+    # a provider configuration is later removed.
+    model_configuration_ids: Mapped[list[int] | None] = mapped_column(
+        postgresql.ARRAY(Integer), nullable=True
+    )
+
+    @property
+    def model_ids(self) -> tuple[int, ...]:
+        if self.model_configuration_ids:
+            return tuple(self.model_configuration_ids)
+        if self.model_configuration_id is not None:
+            return (self.model_configuration_id,)
+        return ()
+
     action: Mapped[TokenRateLimitAction] = mapped_column(
         Enum(TokenRateLimitAction, native_enum=False),
         nullable=False,
@@ -7598,12 +7612,19 @@ class TokenRateLimit(Base):
             "(scope IN ('USER_GROUP', 'USER_GROUP_MEMBER')) = (user_group_id IS NOT NULL)",
             name="ck_token_rate_limit_group",
         ),
+        CheckConstraint(
+            "model_configuration_ids IS NULL OR "
+            "(model_configuration_id IS NULL AND cardinality(model_configuration_ids) > 1)",
+            name="ck_token_rate_limit_shared_models",
+        ),
         # Nullable key columns are coalesced: Postgres before 15 has no NULLS NOT DISTINCT.
         Index(
             "uq_token_rate_limit_bucket",
             "scope",
             text("COALESCE(user_group_id, 0)"),
-            text("COALESCE(model_configuration_id, 0)"),
+            text(
+                "COALESCE(model_configuration_ids, ARRAY[COALESCE(model_configuration_id, 0)])"
+            ),
             "period",
             "action",
             text("COALESCE(threshold_percent, 0)"),

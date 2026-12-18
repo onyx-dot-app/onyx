@@ -9809,63 +9809,47 @@
       },
       "workspace": {
         "title": "Arbeitsbereichslimits",
-        "description": "Gelten für alle Benutzer und Konten in dieser Organisation.",
         "pool": {
           "title": "Gemeinsames Budget",
-          "description": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "empty": "Kein globales Workspace-Limit",
-          "target": "Globales Workspace-Limit",
+          "description": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum. Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
           "emptyDescription": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum."
         },
         "perUser": {
           "title": "Limit pro Benutzer",
-          "description": "Eigenes Limit für jeden Benutzer der Organisation. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "empty": "Kein Limit pro Benutzer",
-          "target": "Globales Limit pro Benutzer",
+          "description": "Eigenes Limit für jeden Benutzer der Organisation. Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
           "emptyDescription": "Eigenes Limit für jeden Benutzer der Organisation."
-        }
+        },
+        "empty": "Kein Arbeitsbereichslimit",
+        "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein Budget für alle im Arbeitsbereich festzulegen."
       },
       "groups": {
         "title": "Gruppenlimits",
-        "description": "Gelten für bestimmte Gruppen in dieser Organisation.",
-        "add": {
-          "label": "Gruppenlimit hinzufügen"
-        },
         "picker": {
-          "placeholder": "Gruppe auswählen",
-          "limitSet": "Limit festgelegt:"
+          "placeholder": "Gruppe auswählen"
         },
         "members": "{count, plural, one {# Mitglied} other {# Mitglieder}}",
-        "empty": "Legen Sie Kosten-/Tokenlimits für die Nutzung von Arbeitsbereich, Benutzern und Gruppen fest.",
+        "empty": "Keine Gruppenlimits",
         "pool": {
           "title": "Gemeinsames Gruppenbudget",
-          "description": "Gemeinsames Limit für alle in dieser Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "empty": "Kein gemeinsames Gruppenbudget",
-          "target": "Gruppenlimit",
-          "emptyDescription": "Gemeinsames Limit für alle in dieser Gruppe.",
-          "members": "{count, plural, one {# Mitglied} other {# Mitglieder}}"
+          "description": "Gemeinsames Limit für alle in dieser Gruppe. Legen Sie ein Kostenlimit oder ein Tokenlimit fest."
         },
         "perMember": {
           "title": "Limit pro Mitglied",
-          "description": "Eigenes Limit für jedes Mitglied dieser Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "adminOnly": "Nur ein Administrator kann Limits pro Mitglied ändern, da sie ein Mitglied über das Arbeitsbereichslimit heben können.",
-          "empty": "Kein Limit pro Mitglied",
-          "target": "Gruppenlimit pro Mitglied",
-          "emptyDescription": "Eigenes Limit für jedes Mitglied dieser Gruppe.",
-          "members": "Limit pro Mitglied • {count, plural, one {# Mitglied} other {# Mitglieder}}"
+          "description": "Eigenes Limit für jedes Mitglied dieser Gruppe. Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
+          "adminOnly": "Nur ein Administrator kann Limits pro Mitglied ändern, da sie ein Mitglied über das Arbeitsbereichslimit heben können."
         },
         "kind": {
           "placeholder": "Limittyp auswählen"
         },
         "new": {
-          "title": "Neues Gruppenlimit",
           "pool": {
-            "description": "Gemeinsames Limit für alle in einer bestimmten Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides."
+            "description": "Gemeinsames Limit für alle in einer bestimmten Gruppe. Legen Sie ein Kostenlimit oder ein Tokenlimit fest."
           },
           "perMember": {
-            "description": "Eigenes Limit für jedes Mitglied einer bestimmten Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides."
+            "description": "Eigenes Limit für jedes Mitglied einer bestimmten Gruppe. Legen Sie ein Kostenlimit oder ein Tokenlimit fest."
           }
-        }
+        },
+        "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein Limit für eine Gruppe festzulegen."
       },
       "groupPage": {
         "title": "Ausgabenlimits",
@@ -9873,26 +9857,11 @@
       },
       "card": {
         "addLimit": "Limit hinzufügen",
-        "addModelBudget": "Modellbudget hinzufügen",
-        "modelBudget": {
-          "title": "Modellbudget",
-          "description": "Begrenzen Sie die Ausgaben für bestimmte Modelle. Diese zählen auch zum gemeinsamen Budget."
-        },
         "cancel": "Abbrechen",
-        "save": "Änderungen speichern",
         "saved": "Ausgabenlimits gespeichert",
         "saveFailed": "Ausgabenlimits konnten nicht gespeichert werden: {error}",
         "create": "Limit erstellen",
         "reenable": "Wieder aktivieren",
-        "disable": {
-          "tooltip": "Alle Limits deaktivieren"
-        },
-        "expand": {
-          "tooltip": "Verwalten"
-        },
-        "collapse": {
-          "tooltip": "Einklappen"
-        },
         "summary": {
           "both": "<b>{cost}</b> oder <b>{tokens}</b> Tokens / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9903,25 +9872,36 @@
             "MONTHLY": "Monat"
           },
           "separator": " • ",
-          "target": "{target} • {count, plural, one {# Modellbudget} other {# Modellbudgets}}",
-          "nextReset": "Nächste Zurücksetzung: {at}",
-          "inactive": "Inaktives Limit",
-          "used": "<b>{percent} %</b> verbraucht",
-          "prefix": "{name} - "
-        }
+          "used": "{percent} % verbraucht"
+        },
+        "allModels": "Alle Modelle",
+        "someModels": "{models} und {count, plural, one {# weiteres Modell} other {# weitere Modelle}}",
+        "menu": "Weitere Aktionen",
+        "turnOff": {
+          "title": "{name} ausschalten",
+          "description": "Die Limits bleiben erhalten, werden aber nicht mehr angewendet."
+        },
+        "turnOn": {
+          "title": "{name} einschalten"
+        },
+        "inactive": "Aus. Diese Limits blockieren keine Nutzung.",
+        "editLimit": "Limit bearbeiten: {models}",
+        "off": "Aus",
+        "allLimits": "Limits"
       },
       "alerts": {
-        "title": "Warnungen",
         "description": "Reine Warnlimits, die über die API festgelegt wurden. Sie blockieren die Nutzung nicht und bleiben beim Speichern hier unverändert.",
-        "row": "{model}, {period}: {target}",
-        "allModels": "Alle Modelle",
         "percent": "{percent} % des Limits",
-        "tokens": "{tokens} Token"
+        "rowDescription": "Warnung bei {target} / {period}",
+        "badge": "Warnung"
       },
       "row": {
         "model": {
-          "title": "Modell",
-          "placeholder": "Modelle suchen…"
+          "title": "Modelle",
+          "placeholder": "Modelle suchen…",
+          "description": "Leer lassen, um alle Modelle zu begrenzen.",
+          "allModels": "Alle Modelle",
+          "placeholderMore": "Modell hinzufügen…"
         },
         "period": {
           "title": "Zurücksetzungszeitraum",
@@ -9949,50 +9929,61 @@
           "done": "Nutzung zurückgesetzt. Dieses Limit zählt ab jetzt bis zur nächsten Zurücksetzung.",
           "failed": "Nutzung konnte nicht zurückgesetzt werden: {error}"
         },
-        "remove": {
-          "tooltip": "Limit entfernen"
-        },
         "cost": {
           "title": "Kostenlimit",
           "placeholder": "Kein Kostenlimit",
-          "suffix": "USD"
+          "suffix": "USD",
+          "locked": "Löschen Sie das Tokenlimit, um ein Kostenlimit festzulegen."
         },
         "tokens": {
           "title": "Tokenlimit",
           "placeholder": "Kein Tokenlimit",
           "suffix": "Tsd.",
-          "unit": "Tokens"
-        },
-        "usage": {
-          "spent": "<mono>{amount}</mono> ausgegeben",
-          "tokens": "<mono>{tokens}</mono> Tokens verbraucht",
-          "percent": "{percent} %",
-          "blocked": {
-            "all": "Die Nutzung wird bis zum nächsten Zurücksetzen gesperrt.",
-            "model": "Die Modellnutzung wird bis zum nächsten Zurücksetzen gesperrt."
-          }
+          "unit": "Tokens",
+          "locked": "Löschen Sie das Kostenlimit, um ein Tokenlimit festzulegen."
         },
         "whenReached": {
-          "title": "Wenn dieses Limit erreicht ist",
           "blockAll": {
-            "title": "Alle Nutzung beim Limit blockieren",
             "description": "Die Nutzung aller Modelle, einschließlich Chat, Suche, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen."
           },
           "blockModel": {
-            "title": "Modellnutzung beim Limit blockieren",
-            "description": "Die Nutzung dieses Modells, einschließlich Chat, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen.",
-            "summary": "Modellnutzung beim Limit blockieren"
+            "description": "Die Nutzung der ausgewählten Modelle, einschließlich Chat, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen."
           }
         },
         "errors": {
           "budgetOutOfRange": "Legen Sie Kosten von mindestens 0,01 $ und höchstens 1 Billion Tokens fest.",
-          "budgetRequired": "Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "duplicate": "Ein anderes Limit verwendet diesen Zeitraum bereits.",
-          "modelRequired": "Wählen Sie ein Modell."
-        },
-        "edit": {
-          "tooltip": "Bearbeiten"
+          "budgetRequired": "Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
+          "duplicate": "Für diese Modelle und diesen Rücksetzzeitraum gibt es bereits ein Limit."
         }
+      },
+      "users": {
+        "title": "Benutzerlimits",
+        "empty": "Keine Benutzerlimits",
+        "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein Limit für jeden Benutzer festzulegen."
+      },
+      "addMenu": {
+        "workspace": {
+          "title": "Workspace-Limit",
+          "description": "Ein gemeinsames Budget für alle im Workspace."
+        },
+        "groups": {
+          "title": "Gruppenlimit",
+          "description": "Ein gemeinsames Budget oder ein Budget pro Mitglied für eine Gruppe.",
+          "noGroups": "Erstellen Sie zuerst eine Gruppe, um ein Gruppenlimit hinzuzufügen."
+        },
+        "users": {
+          "title": "Benutzerlimit",
+          "description": "Ein Budget, das für jeden Benutzer einzeln gilt."
+        }
+      },
+      "modal": {
+        "editTitle": "Limit bearbeiten",
+        "delete": "Limit löschen",
+        "deleted": "Limit gelöscht",
+        "save": "Speichern",
+        "spent": "Ausgegeben",
+        "tokensUsed": "Verbrauchte Tokens",
+        "usage": "Nutzung in diesem Zeitraum"
       }
     },
     "integrations": {

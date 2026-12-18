@@ -17,13 +17,13 @@ limits are CE.
 - **A user over a token or cost budget** sees the message fail with a "Usage
   limit reached" banner. The banner names the scope that tripped (your account,
   your group allowance, your user group or your organization) and when the
-  budget resets. A limit on one model also says other models are still
-  available. It has no retry button, because a retry trips the same budget.
+  budget resets. A single-model refusal also says other models are still
+  available. The banner has no retry button, because a retry trips the same budget.
 - **An Enterprise admin** sets budgets at Admin > Spending Limits: cost or
-  thousands of tokens per day, week or month, on all models or one model, for
-  the workspace pool, each user, a group's pool or each member of a group. A
-  group manager edits their group's pool on the group page; per-member limits
-  are admin-only. A CE workspace has no such page. On the playground the page,
+  thousands of tokens per day, week or month. A budget applies to all models
+  or to a selection of configured models. The Workspace Limits and Group
+  Limits tabs show the cards for their scopes. A group manager edits their
+  group's pool on the group page. Admins set per-member limits. A CE workspace has no such page. On the playground the page,
   the group page's budgets and `POST /admin/usage/reset` are locked
   (`PlaygroundRestrictedFeature.SPENDING_LIMITS`): Onyx sets the playground's
   limits, and the Usage page notes that Onyx pays for its models.
@@ -85,7 +85,7 @@ which one you are touching before you change it.
 
 | Mechanism | Limits | Scope | Storage | Entry point |
 |---|---|---|---|---|
-| Token and cost budgets | LLM tokens or cents in a period, on all models or one, set by an admin | GLOBAL, USER, USER_GROUP, USER_GROUP_MEMBER | `user_usage` daily rollup | `check_token_rate_limits`, `check_model_spend_limits` |
+| Token and cost budgets | LLM tokens or cents in a period, on all models or selected models, set by an admin | GLOBAL, USER, USER_GROUP, USER_GROUP_MEMBER | `user_usage` daily rollup | `check_token_rate_limits`, `check_model_spend_limits` |
 | Tenant usage limits | Weekly LLM cost, indexed chunks, API calls, non-streaming calls, set by the Onyx control plane | Tenant, trial or paid | `tenant_usage_counter`, one row per usage type per period | `check_usage_and_raise`, `check_llm_cost_limit_for_provider` |
 | API key and PAT call cap | One tenant usage limit, counted per request | Tenant | `tenant_usage_counter` row for `api_calls` | `check_api_key_usage` |
 | HTTP rate limits | Requests to the auth and OAuth provider routers, to chat feedback, and to the playground's Talk to sales leads | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_user_scoped_rate_limiters` (feedback, Talk to sales) |
@@ -112,9 +112,12 @@ indexing pipeline (`check_global_token_rate_limits`, GLOBAL scope, no user).
 
 **Token and cost budgets.** Each `token_rate_limit` row sets a token budget, a
 cost budget or both, for one period: a UTC calendar day, a week from Monday, or
-a calendar month (`TokenRateLimitPeriod`). A row applies to all models, or to
-one `model_configuration_id`. Only enabled `BLOCK` rows are enforced;
-`ALERT_ONLY` rows are stored for a future notification feature. The four scopes
+a calendar month (`TokenRateLimitPeriod`). An all-models row has no model IDs.
+A model budget counts usage for its selected configuration IDs. Each ID
+identifies a model on one provider. A single model uses `model_configuration_id`,
+and a shared model budget stores a sorted set in `model_configuration_ids`.
+Enforcement reads enabled `BLOCK` rows. The database stores `ALERT_ONLY`
+rows for a future notification feature. The four scopes
 combine like this
 (`backend/ee/onyx/server/query_and_chat/token_limit.py`):
 
@@ -123,13 +126,14 @@ combine like this
   of their groups with an applicable pool has room. Group pools never block
   across groups.
 - **USER_GROUP_MEMBER** and **USER**, the per-user allowance: for each
-  (period, unit) the largest group value among the user's groups wins, and the
-  workspace default (USER) fills each pair no group sets
+  (model selection, period, unit) the largest group value among the user's
+  groups wins, and the workspace default (USER) fills each bucket no group sets
   (`resolve_member_allowance`). Only the user's own usage counts.
 
 There are two entry points. `check_token_rate_limits` checks the all-models
-rows before a request runs. `check_model_spend_limits` checks the rows for one
-model, and runs where the user's chosen model is known: chat turns
+rows before a request runs. `check_model_spend_limits` checks each budget
+that includes the chosen model. It sums usage across that budget's selection.
+It runs where the user's chosen model is known: chat turns
 (`backend/onyx/chat/process_message.py:_select_models`), chat naming when it
 runs the chat's own model, the AI Gateway and the public search API. A chat override must name a configured model
 (`backend/onyx/llm/factory.py:_resolve_provider_and_model`), so every chat call
@@ -145,9 +149,14 @@ until then does not trip a budget that clears later.
 **Spending limit admin API.** `/admin/spending-limits`
 (`backend/ee/onyx/server/spending_limits/api.py`) is shaped like the admin
 page's cards: the workspace pool, the workspace per-user default, and each
-group's pool and per-member allowance. A `PUT` replaces every row on one card in
-one transaction, so the page sends the rows it can't edit (ALERT_ONLY) back
-unchanged. The replace locks the card first: the `user_group` row (`NOT_FOUND`
+group's pool and per-member allowance. Writes accept a
+`model_configuration_ids` list or the legacy singular field. Responses include
+the selected IDs and their labels. Duplicate budgets match on the exact model
+selection, period, action and threshold. A `PUT` replaces every row on one card
+in one transaction, so the page sends the rows it can't edit (ALERT_ONLY) back
+unchanged. If the card holds a shared model budget, rows in a replacement
+must all include `model_configuration_ids`. This prevents legacy clients from
+saving a shared limit as an all-models limit. The replace locks the card first: the `user_group` row (`NOT_FOUND`
 when the group does not exist), or an advisory lock for a workspace card. A
 card with any enabled row reads as enabled and lists only its enabled rows. A scoped `MANAGE_USER_GROUPS` holder can read their group's cards
 and edit its pool. Everything else needs full admin, including a group's
@@ -179,7 +188,8 @@ through `POST /groups/{group_id}/pool/limits/{limit_id}/reset-usage`; every
 other limit resets through the admin-only
 `POST /limits/{limit_id}/reset-usage`. The reset takes the card lock, and a
 card replace keeps a current reset and its baselines on the new row for the
-same bucket (`backend/ee/onyx/db/token_limit.py:replace_card_token_rate_limits`).
+same bucket, which includes the full model selection
+(`backend/ee/onyx/db/token_limit.py:replace_card_token_rate_limits`).
 
 **Tenant usage limits.** These are synchronous counters on `tenant_usage_counter`,
 one row per usage type per period (`backend/onyx/db/usage.py`). An add is one
@@ -484,9 +494,9 @@ rejected signup attempt still counts.
 3. `rate-limited-shape` **The 429 shape is a client contract.**
    `backend/onyx/server/query_and_chat/token_limit.py:raise_rate_limited` sends `OnyxErrorCode.RATE_LIMITED` with `scope`,
    `reset_at` and `retry_after_seconds` in the body (passed as `OnyxError`
-   `extra`) and a `Retry-After` header. A limit on one model adds `model`, the
-   model's display name. The chat client
-   (`web/src/app/app/services/lib.tsx`) matches `error_code` and turns it
+   `extra`) and a `Retry-After` header. A model budget adds `model`, the requested
+   model's display name. A shared model budget also sets `shared_model_budget`.
+   The chat client (`web/src/app/app/services/lib.tsx`) matches `error_code` and turns it
    into a usage banner with no retry. If you change the code or drop `reset_at`,
    it shows an opaque error. The HTTP limiters do not use this shape:
    `fastapi_limiter` sends a plain 429 with no `error_code`.
@@ -621,9 +631,9 @@ rejected signup attempt still counts.
   wins.** A user in several groups should not be stopped by one team's pool while
   another team pays for them, and a group exists to lift its members' limits.
   The costs, documented for admins: joining a group can add a limit for a
-  (period, unit) the user had none for, a group must set a pair to lift the
-  workspace default for it, and a group made for one user can't lower that
-  user below a more generous group they are in.
+  (model selection, period, unit) the user had none for. A group must set that
+  bucket to lift the workspace default. If the user is in several groups,
+  the group with the highest limit sets the user's budget.
 - **Budgets read a rollup, not a live counter.** Budgets reuse the usage data
   that tracing already records. The cost of this choice is the short lag in
   [[#budgets-lag-usage]].

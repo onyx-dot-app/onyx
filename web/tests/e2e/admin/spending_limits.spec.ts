@@ -31,8 +31,7 @@ test.describe("spending limits block chat @exclusive", () => {
   }) => {
     const limits = new AdminSpendingLimitsPage(page);
     await limits.goto();
-    await limits.addTokenLimit(PER_USER_CARD, 1);
-    await limits.save(PER_USER_CARD);
+    await limits.createTokenLimit(PER_USER_CARD, 1);
     await limits.reload();
     await limits.expectTokenLimit(PER_USER_CARD, 1);
 

@@ -42,8 +42,7 @@ export function useModelOptions(): SelectOption[] {
       )
       .map((model) => ({
         value: String(model.id),
-        title: modelTitle(model),
-        description: provider.name ?? provider.provider,
+        title: `${modelTitle(model)} · ${provider.name || provider.provider}`,
         icon: getModelIcon(provider.provider, model.name),
       }))
   );

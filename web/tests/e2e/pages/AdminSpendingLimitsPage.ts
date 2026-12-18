@@ -15,43 +15,64 @@ export class AdminSpendingLimitsPage {
 
   async goto(): Promise<void> {
     await this.page.goto("/admin/spending-limits");
-    await expect(this.card("workspace/pool")).toBeVisible();
+    await expect(this.addButton()).toBeVisible();
   }
 
   async reload(): Promise<void> {
     await this.page.reload();
-    await expect(this.card("workspace/pool")).toBeVisible();
+    await expect(this.addButton()).toBeVisible();
+  }
+
+  addButton(): Locator {
+    return this.page.getByRole("button", { name: "Add Limit" });
   }
 
   card(path: string): Locator {
     return this.page.getByTestId(`spending-limit-card-${path}`);
   }
 
-  /** Opens a folded card that has limits. */
-  async expand(path: string): Promise<void> {
-    await this.card(path).getByRole("button", { name: "Manage" }).click();
+  /** Selects the tab that holds a workspace card. */
+  async openTab(path: "workspace/pool" | "workspace/per-user"): Promise<void> {
+    await this.page
+      .getByRole("button", {
+        name: path === "workspace/pool" ? "Workspace Limits" : "User Limits",
+      })
+      .click();
   }
 
-  /** Starts an empty card with one all-models limit and fills its token
-   *  budget, in thousands of tokens. */
-  async addTokenLimit(path: string, thousands: number): Promise<void> {
-    const card = this.card(path);
-    await card.getByRole("button", { name: "Add Limit" }).click();
-    await card
-      .getByPlaceholder("No token limit")
-      .last()
-      .fill(String(thousands));
+  /** Opens the card's all-models limit in the edit modal. */
+  async openAllModelsLimit(path: string): Promise<void> {
+    await this.card(path)
+      .getByRole("button", { name: "Edit limit: All Models" })
+      .click();
   }
 
-  async save(path: string): Promise<void> {
-    await this.card(path).getByRole("button", { name: "Save Updates" }).click();
+  /** Creates an all-models limit with this token budget, in thousands of
+   *  tokens, through the Add Limit menu and modal. */
+  async createTokenLimit(
+    path: "workspace/pool" | "workspace/per-user",
+    thousands: number
+  ): Promise<void> {
+    await this.addButton().click();
+    await this.page
+      .getByRole("menuitem", {
+        name: path === "workspace/pool" ? /Workspace Limit/ : /User Limit/,
+      })
+      .click();
+    const dialog = this.page.getByRole("dialog");
+    await dialog.getByPlaceholder("No token limit").fill(String(thousands));
+    await dialog.getByRole("button", { name: "Create Limit" }).click();
     await expect(this.page.getByText("Spending limits saved")).toBeVisible();
   }
 
-  async expectTokenLimit(path: string, thousands: number): Promise<void> {
-    await this.expand(path);
+  async expectTokenLimit(
+    path: "workspace/pool" | "workspace/per-user",
+    thousands: number
+  ): Promise<void> {
+    await this.openTab(path);
+    await this.openAllModelsLimit(path);
     await expect(
-      this.card(path).getByPlaceholder("No token limit")
+      this.page.getByRole("dialog").getByPlaceholder("No token limit")
     ).toHaveValue(String(thousands));
   }
 }
