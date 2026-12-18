@@ -10019,9 +10019,10 @@
           }
         },
         "errors": {
-          "budgetOutOfRange": "비용은 0.01달러 이상, 토큰은 1조 개 이하로 설정하세요.",
           "budgetRequired": "비용 한도 또는 토큰 한도 중 하나를 설정하세요.",
-          "duplicate": "이 모델 조합과 초기화 주기에 이미 한도가 있습니다."
+          "duplicate": "이 모델 조합과 초기화 주기에 이미 한도가 있습니다.",
+          "costOutOfRange": "비용은 0.01달러 이상으로 설정하세요.",
+          "tokensOutOfRange": "토큰 한도는 1K에서 1조 토큰 사이로 설정하세요."
         }
       },
       "users": {

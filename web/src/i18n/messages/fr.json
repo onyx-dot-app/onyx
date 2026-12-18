@@ -10019,9 +10019,10 @@
           }
         },
         "errors": {
-          "budgetOutOfRange": "Définissez un coût d'au moins 0,01 $ et au plus 1 000 milliards de jetons.",
           "budgetRequired": "Définissez une limite de coût ou une limite de jetons.",
-          "duplicate": "Une limite existe déjà pour ces modèles et cette période de réinitialisation."
+          "duplicate": "Une limite existe déjà pour ces modèles et cette période de réinitialisation.",
+          "costOutOfRange": "Définissez un coût d'au moins 0,01 $.",
+          "tokensOutOfRange": "Définissez une limite de jetons de 1K à 1 000 milliards de jetons."
         }
       },
       "users": {

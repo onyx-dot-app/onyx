@@ -10019,9 +10019,10 @@
           }
         },
         "errors": {
-          "budgetOutOfRange": "Legen Sie Kosten von mindestens 0,01 $ und höchstens 1 Billion Tokens fest.",
           "budgetRequired": "Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
-          "duplicate": "Für diese Modelle und diesen Rücksetzzeitraum gibt es bereits ein Limit."
+          "duplicate": "Für diese Modelle und diesen Rücksetzzeitraum gibt es bereits ein Limit.",
+          "costOutOfRange": "Legen Sie Kosten von mindestens 0,01 $ fest.",
+          "tokensOutOfRange": "Legen Sie ein Tokenlimit von 1K bis 1 Billion Tokens fest."
         }
       },
       "users": {
