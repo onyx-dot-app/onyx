@@ -1,7 +1,7 @@
 "use client";
 
 import type { UserFileDeleteResult } from "@onyx-ai/shared/api";
-import { useSearchParams } from "@opal/navigation";
+import { useUrlQuery } from "@opal/navigation";
 import {
   createContext,
   useCallback,
@@ -161,8 +161,13 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const [recentFiles, setRecentFiles] = useState<ProjectFile[]>([]);
   const [currentProjectDetails, setCurrentProjectDetails] =
     useState<ProjectDetails | null>(null);
-  const searchParams = useSearchParams();
-  const currentProjectIdRaw = searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID);
+  // The URL as the click wrote it, so the project is known in the frame that
+  // the page changes to its project view.
+  const query = useUrlQuery();
+  const currentProjectIdRaw = useMemo(
+    () => new URLSearchParams(query).get(SEARCH_PARAM_NAMES.PROJECT_ID),
+    [query]
+  );
   const currentProjectId = currentProjectIdRaw
     ? Number.parseInt(currentProjectIdRaw)
     : null;

@@ -7,7 +7,7 @@ import { SvgClock } from "@opal/icons";
 import { Hoverable } from "@opal/core";
 import { Section, SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
-import { useNavigation, usePathname } from "@opal/navigation";
+import { useNavigation, useUrlPathname } from "@opal/navigation";
 import { useScheduledRunTaskId } from "@/lib/sidebar/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { useScheduledTasks } from "@/lib/scheduledTasks/hooks";
@@ -70,7 +70,7 @@ function TaskRow({ task, selected }: TaskRowProps) {
 export default function ScheduledTasksSidebarContent() {
   const t = useTranslations("scheduledTasks.home");
   const navigation = useNavigation();
-  const pathname = usePathname();
+  const pathname = useUrlPathname();
   const runTaskId = useScheduledRunTaskId();
   const { data, error, isLoading, mutate } = useScheduledTasks();
   const tasks = data?.items ?? [];

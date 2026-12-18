@@ -140,6 +140,9 @@ interface HeaderProps {
 function Header({ titleSlotRef }: HeaderProps) {
   const t = useTranslations("chat.appChrome");
   const appPosition = useShownAppPosition();
+  // The URL names a page outside /app, such as the admin panel, whose loader
+  // shows now: a chat's header over it would move that page when it goes.
+  const leavesApp = !useUrlPathname().startsWith(CHAT_PATH);
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
@@ -246,12 +249,13 @@ function Header({ titleSlotRef }: HeaderProps) {
         )}
       </shareModal.Provider>
 
-      {(appPosition.isChat() ||
+      {(((appPosition.isChat() ||
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
+        appPosition.isSharedChat()) &&
+        !leavesApp) ||
         isMobile ||
-        appPosition.isSharedChat() ||
         hasHeaderEnd) && (
         <RootLayout.Header>
           <div
@@ -578,14 +582,13 @@ function RoutedPages({ children }: { children: ReactNode }) {
 
 function KeptAppPage() {
   const onChat = useOnOwnChat();
-  const searchParams = useSearchParams();
-  const firstMessage = searchParams.get("firstMessage") ?? undefined;
-  // The first mount waits for Next's URL: the page reads its chat from it.
-  const rendered =
-    usePathname() === CHAT_PATH &&
-    !searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
-  const [visited, setVisited] = useState(rendered);
-  if (rendered && !visited) setVisited(true);
+  // The URL as `go` wrote it, which `KeptPage` gives the page too: the first
+  // mount does not wait for Next, so the page shows in the click's frame.
+  const query = useUrlQuery();
+  const firstMessage =
+    new URLSearchParams(query).get("firstMessage") ?? undefined;
+  const [visited, setVisited] = useState(onChat);
+  if (onChat && !visited) setVisited(true);
   if (!visited) return null;
   return (
     <KeptPage shown={onChat}>

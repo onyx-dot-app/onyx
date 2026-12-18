@@ -40,7 +40,7 @@ const ONBOARDING_BOTTOM_CLASS = {
 
 // The glide of the composer between two layouts: it leaves its place and
 // comes to rest gently.
-const GLIDE_MS = 220;
+const GLIDE_MS = 280;
 const GLIDE: KeyframeAnimationOptions = {
   duration: GLIDE_MS,
   easing: "ease-in-out",

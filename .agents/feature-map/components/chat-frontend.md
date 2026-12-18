@@ -921,7 +921,9 @@ from the server again when the user opens it, so state kept only in the store
 does not survive it. Navigation goes through
 `web/lib/opal/src/navigation/hooks.ts:Navigation.go`: it writes the URL with the
 history API first, so the tabs follow the click, then asks Next to render a new
-route, with `PendingRoute` showing the URL's loader meanwhile. Within `/app`,
+route, with `PendingRoute` showing the URL's loader meanwhile. The loader starts
+in the click's frame (`useRouteRendering` reads the `useUrl` URL), so the page
+being left never stays on screen. Within `/app`,
 `web/src/lib/navigation/hooks.ts:AppPosition` changes only the query, which
 `AppPage` renders itself, so writing the URL is the whole switch; in-app links
 use its `linkTo*` props. `AppPage` mounts in `AppChrome` (`KeptAppPage`), not
@@ -964,7 +966,14 @@ case. `AppChrome`'s `PendingRoute` loader is
 `web/src/layouts/chromes/AppChromeLoader.tsx:AppChromeLoader`, which picks the
 URL's page loader (the agents catalog, the agent editor, the page loader, or
 blank for a view of `/app`). `/app/loading.tsx` re-exports it, so the same
-loader shows while Next commits the route.
+loader shows while Next commits the route. `AdminChrome`'s loader is
+`web/src/layouts/chromes/AdminChromeLoader.tsx:AdminChromeLoader`: a page with
+an entry in `ADMIN_ROUTES` shows its header at once over the page loader, with
+the description, divider and width from `lib/adminNavLabels.tsx:useAdminRouteFrame`.
+Keep that hook in step with the page's own header. A page gives
+`SettingsLayouts.Root` its `loading` state, so the header shows at once and the
+body arrives behind the page loader; it does not return a loader of its own
+from inside the body.
 
 **The message tree.** `app/app/services/messageTree.ts` mirrors the server tree:
 nodes keyed by `nodeId`, each with `latestChildNodeId`.
@@ -1681,9 +1690,14 @@ maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
 that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
-Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
-`AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
-and admin pages. Open, the rail's top corner is the close button, and the
+Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebarContent`). `AppSidebar` holds each window's
+content, the admin pages included, under one `SidebarLayouts.Root` with `AppRail` as its `rail`.
+The root layout mounts it one time, in `layouts/chromes/AppShell.tsx`, above the app's chrome and
+`AdminChrome`, for a rendered path under `/app`, `/admin` or `/ee/admin`
+(`lib/sidebar/utils.ts:hasSidebar`). So the sidebar follows a click at once, before the next
+chrome mounts, and a rail button stays the same element between the app and the admin panel. The
+shell also holds `ProjectsProvider` and `RequiredIntegrationGate`, which is off in the admin
+panel. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
 whitelabel logo and name stay side by side (a `logo_only` style shows no name,
 and `name_only` no mark, so its folded corner is always the open button). Under the rail, that logo links to the shown window's home, also in a peek; in Admin it returns to Chats, where the Chats tab goes (`lib/sidebar/hooks.ts:useRailLink`, which the rail tabs use too). `lib/sidebar/hooks.ts:useWindowHomes` is the one table of window homes: the open window's rail tab and the New Session tab use it too, while another window's rail tab returns to that window's last page. Chats' home also clears a new session's query. Fold (⌘⇧S or the button) hides the

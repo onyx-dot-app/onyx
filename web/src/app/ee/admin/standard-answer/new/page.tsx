@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { StandardAnswerCreationForm } from "@/app/ee/admin/standard-answer/StandardAnswerCreationForm";
 import { useStandardAnswerCategories } from "@/app/ee/admin/standard-answer/hooks";
 import { ErrorCallout } from "@/components/ErrorCallout";
-import { PageLoader } from "@opal/loaders";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
@@ -12,15 +11,8 @@ const route = ADMIN_ROUTES.STANDARD_ANSWERS;
 
 function Body() {
   const t = useTranslations("admin.standardAnswers");
-  const {
-    data: standardAnswerCategories,
-    isLoading,
-    error,
-  } = useStandardAnswerCategories();
-
-  if (isLoading) {
-    return <PageLoader />;
-  }
+  const { data: standardAnswerCategories, error } =
+    useStandardAnswerCategories();
 
   if (error || !standardAnswerCategories) {
     return (
@@ -40,8 +32,9 @@ function Body() {
 
 export default function Page() {
   const t = useTranslations("admin.standardAnswers");
+  const { isLoading } = useStandardAnswerCategories();
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={isLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={t("newStandardAnswer.label")}

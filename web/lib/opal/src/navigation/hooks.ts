@@ -488,7 +488,10 @@ export function useRenderedPathname(base: string): string {
  * `base` renders (e.g. the chrome), so the rendered segments are read below it.
  */
 export function useRouteRendering(base: string): boolean {
-  const pathname = usePathname();
+  // The URL at once after `go`, not Next's: Next gives the new pathname only
+  // with the route's first render, which can be seconds after the click, and
+  // the page being left would show until then.
+  const pathname = useUrlPathname();
   const renderedPathname = useRenderedPathname(base);
   // Segments may come decoded while the URL keeps `%31`, so compare both
   // decoded, segment by segment.

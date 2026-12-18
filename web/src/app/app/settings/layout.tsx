@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { usePathname } from "@opal/navigation";
 import { SettingsLayouts } from "@opal/layouts";
 import { SvgSliders } from "@opal/icons";
 
@@ -10,14 +11,17 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
   const t = useTranslations("settings.layout");
+  const pathname = usePathname();
   return (
-    <SettingsLayouts.Root width="lg">
+    <SettingsLayouts.Root>
       <SettingsLayouts.Header
         icon={SvgSliders}
         title={t("header.title")}
         divider
       />
-      <SettingsLayouts.Body>{children}</SettingsLayouts.Body>
+      {/* The layout stays mounted from one page to the next, so the body
+          would animate in only one time. A key per page plays it again. */}
+      <SettingsLayouts.Body key={pathname}>{children}</SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );
 }
