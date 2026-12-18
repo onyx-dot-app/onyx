@@ -912,14 +912,15 @@ class SharepointConnector(
         fail_on_error: bool = False,
     ) -> Generator[FetchedDriveItem, None, None]:
         """Yield items and hierarchy context lazily for all drives in a site.
-        ``fail_on_error`` raises where the walk would skip a site or drive."""
+        ``fail_on_error`` raises where the walk would skip a drive that may
+        still exist. A site that Graph refuses for good is skipped either way."""
         try:
             drives = self._list_drives_for_site(site_descriptor.url)
         # The site read and its drive listing run together here, before any
         # item is yielded, so a refusal of either is the whole site, never a
         # partial one.
         except MicrosoftGraphError as e:
-            if fail_on_error or not e.is_permanent_refusal:
+            if not e.is_permanent_refusal:
                 raise
             logger.warning(
                 "Skipping site %s, Graph refused it for good: %s",
@@ -1432,8 +1433,11 @@ class SharepointConnector(
                     raise
                 except Exception as e:
                     # Prune deletes every page a listing omits, so it fails
-                    # instead. Perm sync skips the site and goes on.
-                    if fail_on_error:
+                    # unless Graph refused the pages for good. Perm sync skips
+                    # the site and goes on.
+                    if fail_on_error and not (
+                        isinstance(e, MicrosoftGraphError) and e.is_permanent_refusal
+                    ):
                         raise
                     if isinstance(e, MicrosoftGraphError):
                         logger.warning(

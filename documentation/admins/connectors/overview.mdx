@@ -111,9 +111,7 @@ The **Schedule** section of the Connector form has optional indexing settings.
 
 **Refresh Every**: How often Onyx pulls new and updated documents from the source. The default is 30 minutes. Admins can change the default for new connectors in **Index Settings**.
 
-**Prune Every**: How often Onyx checks the source and deletes documents that no longer exist. The default is 7 days.
-A prune deletes nothing when the Connector reports that it cannot read a part of the source, such as a site or a table.
-The prune run then fails and shows the reason.
+**Prune Every**: How often Onyx checks the source and deletes documents that no longer exist. The default is 7 days. A prune deletes nothing when the Connector reports that it cannot read a part of the source, such as a site or a table. The prune run then fails and shows the reason. A SharePoint site that Microsoft refuses for good, for example because it was unshared, is not an error: the prune removes its documents.
 
 **Index Documents After**: Documents with a last-updated date before this date are not indexed. By default there is no start date, so the first indexing attempt reads the source's entire history. On a large source that first attempt can take days. Set a start date when you create the connector if you only need recent content, or want the connector searchable sooner.
 

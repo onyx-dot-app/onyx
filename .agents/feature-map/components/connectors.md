@@ -273,7 +273,9 @@ downloaded file with
    [[google-drive]] raises when a requested target is visible to no user.
    SharePoint and Airtable pass `fail_on_error=True` on their prune listings,
    so a site, drive, page set, base or table that perm sync or indexing skips
-   aborts the prune instead. The file connector's prune listing
+   aborts the prune instead. SharePoint still skips a site or page set that
+   Graph refuses for good (403, 404, 423): it was unshared or locked, so the
+   prune deletes its documents. The file connector's prune listing
    (`connectors/file/connector.py:LocalFileConnector.retrieve_all_slim_docs`) keeps the id
    of a file that failed to process, and raises when the zip metadata that
    sets document ids is unreadable.
