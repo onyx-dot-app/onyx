@@ -26,7 +26,13 @@ import {
 } from "./helpers.ts";
 import type { Service, Site } from "./helpers.ts";
 
-type TabJson = { id: string; url: string; title: string; controller: string };
+type TabJson = {
+  id: string;
+  url: string;
+  title: string;
+  controller: string;
+  dialog?: { type: string; message: string; origin: string | null } | null;
+};
 
 const newChat = () => NodeCrypto.randomUUID();
 
@@ -566,7 +572,14 @@ describe("browser service", () => {
       origins: approved,
       expression: `(async () => {
         const w = window.open('/second');
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await new Promise((resolve) => {
+          const timer = setInterval(() => {
+            if (w.location.pathname === '/second' && w.document.readyState === 'complete') {
+              clearInterval(timer);
+              resolve();
+            }
+          }, 20);
+        });
         w.location.href = ${cross};
         await new Promise((resolve) => setTimeout(resolve, 1500));
         return 1;
@@ -591,12 +604,13 @@ describe("browser service", () => {
 
   /**
    * A service whose CDP sessions run a hook once before they send a method. A hook key is
-   * `page:<method>` for a tab's session or `browser:<method>` for the browser session.
+   * `page:<method>` for a tab's session or `browser:<method>` for the browser session. A hook gets the
+   * method's params and can set itself again.
    */
   const startHookedService = async () => {
     const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-service-"));
     const context = await launchTestContext(dir);
-    const hooks = new Map<string, () => Promise<unknown>>();
+    const hooks = new Map<string, (params: unknown) => Promise<unknown>>();
     const hook = <S extends object>(kind: string, session: S): S => {
       const send = (session as unknown as { send: (method: string, params?: unknown) => Promise<unknown> }).send.bind(
         session,
@@ -606,7 +620,7 @@ describe("browser service", () => {
           const run = hooks.get(`${kind}:${method}`);
           if (run) {
             hooks.delete(`${kind}:${method}`);
-            await run();
+            await run(params);
           }
           return send(method, params);
         },
@@ -642,6 +656,142 @@ describe("browser service", () => {
     await ok(own.socketPath, chat, "snapshot", { screenshot: true, origins: approved });
   });
 
+  test("with origins, a dialog in a blank popup shows its site and can be answered", async () => {
+    const chat = newChat();
+    const approved = [site.url];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    const popup = await openBlankPopup(service.socketPath, chat, {
+      expression: "(window.w = window.open('')) && 1",
+      origins: approved,
+    });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: "setTimeout(() => window.w.alert('from popup'), 50); 1",
+      origins: approved,
+    });
+    let shown: TabJson | undefined;
+    await waitUntil(async () => {
+      const { tabs } = await ok(service.socketPath, chat, "status", { origins: approved });
+      shown = (tabs as Array<TabJson>).find((tab) => tab.id === popup.id);
+      return shown?.dialog != null;
+    });
+    // The site check cannot run a page script while the dialog is open.
+    assert.deepEqual(shown?.dialog, { type: "alert", message: "from popup", origin: site.url });
+    const answered = await ok(service.socketPath, chat, "dialog", { tab: popup.id, accept: true, origins: approved });
+    assert.equal((answered.tab as TabJson).dialog, null);
+  });
+
+  test("a takeover while a guarded write runs keeps the write's sites until it ends", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    const approved = [site.url];
+    const crossHost = new URL(site.crossUrl).host;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      await viewer.message("control", (m) => m.controller === "agent");
+      const before = crossRequests();
+      const cross = JSON.stringify(`${site.crossUrl}/second`);
+      const write = call(own.socketPath, chat, "evaluate", {
+        origins: approved,
+        expression: `new Promise((resolve) => setTimeout(() => {
+          location.href = ${cross};
+          setTimeout(() => resolve(1), 1000);
+        }, 1000))`,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+      assert.equal(errorCode(await write), "site_not_allowed");
+      assert.equal(crossRequests(), before);
+      // After the write, the viewer goes to any site.
+      viewer.send({ type: "navigate", url: `${site.crossUrl}/second` });
+      await waitUntil(async () => {
+        const { tabs } = await ok(own.socketPath, chat, "status");
+        return (tabs as Array<TabJson>).some((tab) => tab.url === `${site.crossUrl}/second`);
+      });
+    } finally {
+      viewer.close();
+    }
+  });
+
+  test("a takeover of a popup while its guarded write runs keeps the write's sites until it ends", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    const approved = [site.url];
+    const crossHost = new URL(site.crossUrl).host;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
+    const opened = await ok(own.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    const openerId = (opened.tab as TabJson).id;
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      const before = crossRequests();
+      const cross = JSON.stringify(`${site.crossUrl}/second`);
+      const write = call(own.socketPath, chat, "evaluate", {
+        origins: approved,
+        expression: `(async () => {
+          const w = window.open('/second');
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          w.location.href = ${cross};
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          return 1;
+        })()`,
+      });
+      const tabs = await viewer.message("tabs", (m) => (m.tabs as Array<TabJson>).length === 2);
+      const popupId = (tabs.tabs as Array<TabJson>).find((tab) => tab.id !== openerId)?.id;
+      assert.ok(popupId);
+      viewer.send({ type: "selectTab", tab: popupId });
+      await viewer.message("tabs", (m) => m.selected === popupId);
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+      assert.equal(errorCode(await write), "site_not_allowed");
+      assert.equal(crossRequests(), before);
+    } finally {
+      viewer.close();
+    }
+  });
+
+  test("with origins, a wait does not hold on a page of another site", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    const approved = { origins: [site.url] };
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/download-page`, ...approved });
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      await viewer.message("control", (m) => m.controller === "agent");
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+      const navigate = async (url: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        viewer.send({ type: "navigate", url });
+      };
+      // The text shows on the other site only.
+      const [refused] = await Promise.all([
+        call(own.socketPath, chat, "waitFor", { text: "Second", timeoutMs: 5000, ...approved }),
+        navigate(`${site.crossUrl}/second`),
+      ]);
+      assert.equal(errorCode(refused), "site_not_allowed");
+      // A wait across a load of an approved page still holds.
+      viewer.send({ type: "navigate", url: `${site.url}/download-page` });
+      await waitUntil(async () => {
+        const { tabs } = await ok(own.socketPath, chat, "status");
+        return (tabs as Array<TabJson>)[0]?.url === `${site.url}/download-page`;
+      });
+      await Promise.all([
+        ok(own.socketPath, chat, "waitFor", { text: "Second", timeoutMs: 5000, ...approved }),
+        navigate(`${site.url}/second`),
+      ]);
+    } finally {
+      viewer.close();
+    }
+  });
+
   test("a guarded write fails when the browser cannot start its site check, and the next one tries again", async () => {
     const { own, hooks } = await startHookedService();
     const chat = newChat();
@@ -666,6 +816,102 @@ describe("browser service", () => {
     assert.equal(errorCode(reply), "timeout");
     await new Promise((resolve) => setTimeout(resolve, 1000));
     assert.equal((await ok(own.socketPath, chat, "evaluate", { expression: "window.keys" })).value, 0);
+  });
+
+  test("a write to a guarded popup that cannot start its own check keeps the popup's check", async () => {
+    const { own, hooks } = await startHookedService();
+    const chat = newChat();
+    const approved = [site.url];
+    const crossHost = new URL(site.crossUrl).host;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
+    const opened = await ok(own.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    const openerId = (opened.tab as TabJson).id;
+    const popup = await openBlankPopup(own.socketPath, chat, {
+      expression: "(window.w = window.open('')) && 1",
+      origins: approved,
+    });
+    hooks.set("page:Fetch.enable", () => Promise.reject(new Error("injected failure")));
+    const failed = await call(own.socketPath, chat, "evaluate", {
+      tab: popup.id,
+      expression: "1",
+      origins: [site.url, site.crossUrl],
+    });
+    assert.notEqual(errorCode(failed), "ok");
+    const before = crossRequests();
+    // A call with no origins, as before a takeover, from the popup's opener.
+    await ok(own.socketPath, chat, "evaluate", {
+      tab: openerId,
+      expression: `(window.w.location.href = ${JSON.stringify(`${site.crossUrl}/second`)}) && 1`,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal(crossRequests(), before);
+  });
+
+  /** A blank popup whose tab session gets no page context events, so its site check reads the page. */
+  const openUntrackedBlankPopup = async (
+    own: Service,
+    hooks: Map<string, (params: unknown) => Promise<unknown>>,
+    chat: string,
+    expression: string,
+  ) => {
+    hooks.set("page:Runtime.enable", () => Promise.reject(new Error("injected failure")));
+    const popup = await openBlankPopup(own.socketPath, chat, { expression });
+    assert.ok(own.events.some(({ event }) => event === "runtime_enable_failed"));
+    return popup;
+  };
+
+  /** Runs `run` once before the site check reads the page's origin. */
+  const beforeSiteRead = (hooks: Map<string, (params: unknown) => Promise<unknown>>, run: () => Promise<unknown>) => {
+    const hook = async (params: unknown) => {
+      if ((params as { worldName?: string }).worldName === "onyx-site-check") await run();
+      else hooks.set("page:Page.createIsolatedWorld", hook);
+    };
+    hooks.set("page:Page.createIsolatedWorld", hook);
+  };
+
+  test("a guarded write whose site lookup uses up its time does not act", async () => {
+    const { own, hooks } = await startHookedService();
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/second` });
+    const popup = await openUntrackedBlankPopup(
+      own,
+      hooks,
+      chat,
+      "(window.w = window.open('')) && w.eval(\"window.keys = 0; addEventListener('keydown', () => window.keys++)\") === undefined && 1",
+    );
+    beforeSiteRead(hooks, () => new Promise((resolve) => setTimeout(resolve, 800)));
+    const reply = await call(own.socketPath, chat, "act", {
+      tab: popup.id,
+      action: "press",
+      key: "a",
+      origins: [site.url],
+      timeoutMs: 300,
+    });
+    assert.equal(errorCode(reply), "timeout");
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal((await ok(own.socketPath, chat, "evaluate", { tab: popup.id, expression: "window.keys" })).value, 0);
+  });
+
+  test("with origins, status shows no content of a document that the tab left during the site lookup", async () => {
+    const { own, context, hooks } = await startHookedService();
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.crossUrl}/second` });
+    const popup = await openUntrackedBlankPopup(
+      own,
+      hooks,
+      chat,
+      "(window.w = window.open('')) && (w.document.title = 'Secret') && 1",
+    );
+    // The blank popup acts as the opener's site, which is not approved. It loads an approved page
+    // while the service looks up its site.
+    beforeSiteRead(hooks, async () => {
+      const page = context.pages().find((candidate) => candidate.url() === "about:blank");
+      assert.ok(page);
+      await page.goto(`${site.url}/second`);
+    });
+    const { tabs } = await ok(own.socketPath, chat, "status", { origins: [site.url] });
+    const shown = (tabs as Array<TabJson>).find((tab) => tab.id === popup.id);
+    assert.notEqual(shown?.title, "Secret");
   });
 
   test("a call that waits in the tab's queue is checked again after a takeover", async () => {

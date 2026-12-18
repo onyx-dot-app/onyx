@@ -108,15 +108,27 @@ This component owns:
   main frame requests no document from another site (CDP `Fetch`, since
   Playwright routes do not see redirects), so a redirect stops before its
   request, the call is refused and the tab shows Chrome's error page. A
+  takeover during the write does not lift the check: viewer input waits
+  behind the write, so the check ends when the write ends. A
   popup that the write opens gets the same check (browser-wide `Fetch` on
-  the browser session) while the write runs and after it until the popup's
-  first document commits, so a popup to an unapproved site sends no request
-  and saves no download. A takeover of the popup, or the next agent write to
-  it, drops that check. The site of a main frame is its URL's origin; a URL
-  with no origin (about:blank, data:) uses the document's own origin, read as
-  `self.origin` in an isolated world, so a blank popup counts as its opener's
-  site and a new blank tab as no site. A snapshot with `origins` is refused
-  when the main frame loads another document while it reads. A
+  the browser session) while the write runs and after it until the popup
+  commits a document with a URL other than about:blank, so a popup to an
+  unapproved site sends no request and saves no download. After the write
+  ends, a takeover of the popup or the next agent write to it drops that
+  check. A takeover while the write runs ends it when the write ends, and
+  the viewer's input in the popup waits until then. The next agent write
+  replaces it only after its own check is on, so a failed setup keeps it.
+  The site of a main frame is its URL's origin; a URL with no origin
+  (about:blank, data:) uses the origin that Chrome gives the main frame's
+  page context (`Runtime.executionContextCreated`), so a blank popup counts
+  as its opener's site and a new blank tab as no site, and a dialog in a
+  blank popup can be answered (no page script runs while a dialog is
+  open). Without that event the service reads `self.origin` in an isolated
+  world, within the call's time. A snapshot with `origins` is refused
+  when the main frame loads another document while it reads, a wait holds
+  only when its condition holds on one document of an approved site, and
+  status reads the tab's URL, title and dialog after the site lookup and
+  shows no content when the document changed meanwhile. A
   new main-frame document clears the tab's title, so a tab on an approved
   site never shows the title of the site before it. Subresources, frames and the live view
   between agent calls are not blocked. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`

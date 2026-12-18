@@ -149,6 +149,11 @@ type Tab = {
   title: string;
   /** Counts the main frame's documents, so a title read of an earlier document is dropped. */
   document: number;
+  /**
+   * The origin that Chrome gives the main frame's page context, so no page script runs to read it
+   * (a script cannot run while a dialog is open). undefined while it is not known.
+   */
+  contextOrigin: { readonly contextId: number; readonly origin: string | null } | undefined;
   titleWatch: { readonly contextId: number; readonly title: string } | null;
   agentUsed: boolean;
   closing: boolean;
@@ -286,6 +291,12 @@ const optStrings = (params: Record<string, unknown>, key: string): Array<string>
 
 const remainingMs = (deadlineMs: number) => Math.max(1, Math.floor(deadlineMs - performance.now()));
 
+/** A positive remainingMs does not say that the call has time left; this does. */
+const assertTimeLeft = (deadlineMs: number) => {
+  if (performance.now() >= deadlineMs)
+    throw new DOMException("This browser request expired before it could start.", "TimeoutError");
+};
+
 const timeoutOf = (params: Record<string, unknown>) => {
   const value = optNumber(params, "timeoutMs");
   if (value === undefined) return BrowserPage.DEFAULT_TIMEOUT_MS;
@@ -328,11 +339,22 @@ const checkOrigin = (gate: SiteGate, origin: string | null) => {
   );
 };
 
-/** An agent write with origins that runs on `tab`; `blocked` is the first site that it stopped. */
-type SiteGuard = { readonly tab: Tab; readonly origins: ReadonlyArray<string>; blocked: string | null };
+/**
+ * An agent write with origins that runs on `tab`; `blocked` is the first site that it stopped. `ended`
+ * resolves when the write ends.
+ */
+type SiteGuard = {
+  readonly tab: Tab;
+  readonly origins: ReadonlyArray<string>;
+  blocked: string | null;
+  readonly ended: PromiseWithResolvers<void>;
+};
 
-/** A popup that a guarded write opened. `loaded` is set when its first document commits. */
-type PopupGuard = { readonly guard: SiteGuard; loaded: boolean };
+/**
+ * A popup that a guarded write opened. `endsWithWrite` is set when the popup's first document commits
+ * or a viewer takes control of it: the check then ends when the write ends.
+ */
+type PopupGuard = { readonly guard: SiteGuard; endsWithWrite: boolean };
 
 export class BrowserService {
   private readonly context: BrowserContext;
@@ -400,10 +422,16 @@ export class BrowserService {
     const run = viewer.selecting.then(() => {
       if (viewer.closed || tab.closing || viewer.selected !== tab) return null;
       const taking = tab.control.take(viewer.id);
-      // The user navigates freely, also in a popup that a guarded write opened.
-      this.unguardPopup(tab.targetId);
       this.broadcastControl(tab);
-      return { taking };
+      // The user navigates freely, also in a popup that a guarded write opened. While that write runs,
+      // its check stays and the user's input waits, as it does behind an agent action in the tab.
+      const popup = this.popupGuards.get(tab.targetId);
+      if (popup === undefined || !this.siteGuards.has(popup.guard)) {
+        this.unguardPopup(tab.targetId);
+        return { taking };
+      }
+      popup.endsWithWrite = true;
+      return { taking: Promise.all([taking, tab.control.human(viewer.id, () => popup.guard.ended.promise)]) };
     });
     viewer.selecting = run.then(noop, noop);
     const taken = await run;
@@ -436,7 +464,7 @@ export class BrowserService {
       if (targetInfo.url === "" || targetInfo.url === "about:blank") return;
       const popup = this.popupGuards.get(targetInfo.targetId);
       if (!popup) return;
-      popup.loaded = true;
+      popup.endsWithWrite = true;
       if (!this.siteGuards.has(popup.guard)) this.unguardPopup(targetInfo.targetId);
     });
     session.on("Target.targetDestroyed", ({ targetId }) => {
@@ -579,26 +607,42 @@ export class BrowserService {
   private async freshTabJson(tab: Tab, origins?: ReadonlyArray<string>): Promise<TabJson> {
     await this.refreshTitle(tab);
     if (tab.dialog) await Promise.race([tab.dialogOpened.promise, sleepUntil(Date.now() + STATUS_READ_MS)]);
-    const json = this.tabJson(tab);
-    if (origins === undefined) return json;
+    if (origins === undefined) return this.tabJson(tab);
+    const document = tab.document;
     // A page whose site the browser cannot read shows no content.
     const origin = await this.siteOf(tab).catch(() => "about:blank");
-    if (origin === null || origins.includes(origin)) return json;
-    return { ...json, url: origin, title: "", dialog: json.dialog && { ...json.dialog, message: "" } };
+    // Read after the site, so a document that commits during the lookup shows no content.
+    const json = this.tabJson(tab);
+    if (tab.document === document && (origin === null || origins.includes(origin))) return json;
+    return {
+      ...json,
+      url: origin ?? "about:blank",
+      title: "",
+      dialog: json.dialog && { ...json.dialog, message: "" },
+    };
   }
 
   /**
    * The site that the tab's main frame acts as. A URL with an origin gives it, also for a sandboxed
    * page (opaque origin, but the content of its site). A URL with no origin (about:blank, data:) gives
-   * the document's own origin, which an about:blank popup inherits from its opener; CDP's
-   * securityOrigin comes from the URL too. null is a page of no site, such as a new blank tab.
+   * the document's own origin, which an about:blank popup inherits from its opener; CDP's frame
+   * securityOrigin comes from the URL too, but the page context's origin does not. null is a page of
+   * no site, such as a new blank tab.
    */
-  private async siteOf(tab: Tab): Promise<string | null> {
-    return originOf(tab.page.url()) ?? (await this.documentOrigin(tab));
+  private async siteOf(tab: Tab, budgetMs = ORIGIN_READ_MS): Promise<string | null> {
+    const fromUrl = originOf(tab.page.url());
+    if (fromUrl !== null) return fromUrl;
+    if (tab.contextOrigin !== undefined) return tab.contextOrigin.origin;
+    if (tab.dialog)
+      throw new OperationError(
+        "failed",
+        "The browser cannot read the site of the page while its dialog is open. Ask the user to answer the dialog in the live view.",
+      );
+    return this.documentOrigin(tab, budgetMs);
   }
 
   /** `self.origin` in a world of its own, so the page cannot change what it reads. */
-  private async documentOrigin(tab: Tab): Promise<string | null> {
+  private async documentOrigin(tab: Tab, budgetMs: number): Promise<string | null> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
       // A main frame's ID is its target's ID.
@@ -613,20 +657,32 @@ export class BrowserService {
       });
       return typeof result.value === "string" ? result.value : undefined;
     };
+    let callTimeOver = false;
     const value = await Promise.race([
       read().catch(() => undefined),
       new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), ORIGIN_READ_MS);
+        timer = setTimeout(() => {
+          callTimeOver = budgetMs < ORIGIN_READ_MS;
+          resolve(undefined);
+        }, Math.min(ORIGIN_READ_MS, budgetMs));
       }),
     ]).finally(() => clearTimeout(timer));
+    if (callTimeOver) throw new DOMException("This browser request expired before it could start.", "TimeoutError");
     if (value === undefined)
       throw new OperationError("failed", "The browser could not read the site of the page. Call again.");
     return originOf(value);
   }
 
-  /** The tab's main frame must be on one of the gate's origins. */
-  private async checkSite(gate: SiteGate, tab: Tab) {
-    checkOrigin(gate, gate.origins === undefined ? null : await this.siteOf(tab));
+  /**
+   * The tab's main frame must be on one of the gate's origins. With `deadlineMs`, the lookup uses only
+   * the rest of the call's time, and the call stops with a timeout when that time is over: the reply of
+   * a timed-out call does not stop browser work, and an action such as press has no timeout of its own.
+   */
+  private async checkSite(gate: SiteGate, tab: Tab, deadlineMs?: number) {
+    if (gate.origins === undefined) return checkOrigin(gate, null);
+    const budgetMs = deadlineMs === undefined ? ORIGIN_READ_MS : deadlineMs - performance.now();
+    checkOrigin(gate, await this.siteOf(tab, budgetMs));
+    if (deadlineMs !== undefined) assertTimeLeft(deadlineMs);
   }
 
   private async refreshTitle(tab: Tab) {
@@ -735,6 +791,7 @@ export class BrowserService {
       loading: false,
       title: "",
       document: 0,
+      contextOrigin: undefined,
       titleWatch: null,
       agentUsed,
       closing: false,
@@ -766,6 +823,21 @@ export class BrowserService {
     tab.targetId = targetInfo.targetId;
     this.frameChats.set(targetInfo.targetId, chat);
     await cdp.send("Page.enable");
+    cdp.on("Runtime.executionContextCreated", ({ context }) => {
+      const aux = asRecord(context.auxData);
+      if (aux?.isDefault === true && aux.frameId === tab.targetId)
+        tab.contextOrigin = { contextId: context.id, origin: originOf(context.origin) };
+    });
+    cdp.on("Runtime.executionContextDestroyed", ({ executionContextId }) => {
+      if (tab.contextOrigin?.contextId === executionContextId) tab.contextOrigin = undefined;
+    });
+    cdp.on("Runtime.executionContextsCleared", () => {
+      tab.contextOrigin = undefined;
+    });
+    // Without it, the site check reads the origin with a page script.
+    await cdp
+      .send("Runtime.enable")
+      .catch((error: unknown) => this.log("runtime_enable_failed", { chat: chat.id, tab: tab.id, error: String(error) }));
     page.setDefaultTimeout(BrowserPage.DEFAULT_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(BrowserPage.DEFAULT_TIMEOUT_MS);
     await page
@@ -800,8 +872,8 @@ export class BrowserService {
       this.scheduleTabs(chat);
     });
     // Playwright's dialog event has no frame, and it can arrive before or after this one.
-    cdp.on("Page.javascriptDialogOpening", ({ url }) => {
-      tab.dialogOrigin = originOf(url);
+    cdp.on("Page.javascriptDialogOpening", ({ url, frameId }) => {
+      tab.dialogOrigin = originOf(url) ?? (frameId === tab.targetId ? (tab.contextOrigin?.origin ?? null) : null);
       tab.dialogOpened.resolve();
       if (tab.dialog) this.scheduleTabs(chat);
     });
@@ -1003,7 +1075,7 @@ export class BrowserService {
       case "act": {
         const tab = this.resolveTab(chat, params);
         const message = await this.agentWrite(tab, gate, deadlineMs, async () => {
-          await this.checkSite(gate, tab);
+          await this.checkSite(gate, tab, deadlineMs);
           return this.act(tab, params, deadlineMs);
         });
         return {
@@ -1016,7 +1088,7 @@ export class BrowserService {
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
         const value = await this.agentWrite(tab, gate, deadlineMs, async () => {
-          await this.checkSite(gate, tab);
+          await this.checkSite(gate, tab, deadlineMs);
           return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
         });
         return { value };
@@ -1030,9 +1102,21 @@ export class BrowserService {
         };
         if (!hasTarget(input) && input.text === undefined && input.urlIncludes === undefined)
           throw invalid("Pass ref, selector, text or urlIncludes.");
+        // A condition counts only when it holds on one document of an allowed site: the tab can load
+        // another site while the call waits.
+        const startCheck =
+          origins === undefined
+            ? undefined
+            : () => {
+                const document = tab.document;
+                return async () => {
+                  await this.checkSite(gate, tab);
+                  return tab.document === document;
+                };
+              };
         await this.agentRead(tab, deadlineMs, async () => {
           await this.checkSite(gate, tab);
-          return BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) });
+          return BrowserPage.waitFor(tab.page, { ...input, startCheck, timeoutMs: remainingMs(deadlineMs) });
         });
         return { tab: await this.freshTabJson(tab, origins) };
       }
@@ -1103,8 +1187,6 @@ export class BrowserService {
         tab.agentUsed = true;
         this.broadcastControl(tab);
       }
-      // This call's sites replace those of the write that opened the tab.
-      this.unguardPopup(tab.targetId);
       return this.withSiteGuard(tab, gate, deadlineMs, run);
     }, deadlineMs);
   }
@@ -1112,19 +1194,25 @@ export class BrowserService {
   /**
    * With `origins`, the main frame requests no document from another site while `run` runs, so a
    * redirect stops before it reaches that site. A popup that the write opens gets the same check while
-   * the write runs, and after it until the popup's first document commits. Only agent calls pass
-   * origins: the live view moves freely between them. Playwright routes do not see redirects, so this
-   * uses the Fetch domain.
+   * the write runs, and after it until the popup's first document commits. The check stays until the
+   * write ends, also when a viewer takes control meanwhile: viewer input waits behind the write. Only
+   * agent calls pass origins: the live view moves freely between them. Playwright routes do not see
+   * redirects, so this uses the Fetch domain.
+   *
+   * This call's sites replace those of the write that opened the tab, but only once its own check is
+   * on, so a failed setup keeps the earlier check.
    */
   private async withSiteGuard<A>(tab: Tab, gate: SiteGate, deadlineMs: number, run: () => Promise<A>): Promise<A> {
     const { origins } = gate;
-    if (origins === undefined) return run();
+    if (origins === undefined) {
+      this.unguardPopup(tab.targetId);
+      return run();
+    }
     const { frameTree } = await tab.cdp.send("Page.getFrameTree");
-    const guard: SiteGuard = { tab, origins, blocked: null };
+    const guard: SiteGuard = { tab, origins, blocked: null, ended: Promise.withResolvers() };
     const onPaused = (event: { requestId: string; frameId: string; request: { url: string } }) => {
       const origin = event.frameId === frameTree.frame.id ? originOf(event.request.url) : null;
-      // A user who takes control during the call navigates freely.
-      if (origin === null || origins.includes(origin) || tab.control.controller !== null) {
+      if (origin === null || origins.includes(origin)) {
         void tab.cdp.send("Fetch.continueRequest", { requestId: event.requestId }).catch(noop);
         return;
       }
@@ -1140,9 +1228,9 @@ export class BrowserService {
       if (!this.browserFetchOn)
         throw new OperationError("failed", "The browser could not start its site check. Call again.");
       await tab.cdp.send("Fetch.enable", documentRequests());
+      this.unguardPopup(tab.targetId);
       // The setup can use the rest of the call's time, and an action such as press has no timeout of its own.
-      if (performance.now() >= deadlineMs)
-        throw new DOMException("This browser request expired before it could start.", "TimeoutError");
+      assertTimeLeft(deadlineMs);
       result = await run();
     } catch (cause) {
       if (guard.blocked !== null) checkOrigin(gate, guard.blocked);
@@ -1150,10 +1238,11 @@ export class BrowserService {
     } finally {
       this.siteGuards.delete(guard);
       for (const [targetId, popup] of this.popupGuards)
-        if (popup.guard === guard && popup.loaded) this.popupGuards.delete(targetId);
+        if (popup.guard === guard && popup.endsWithWrite) this.popupGuards.delete(targetId);
       tab.cdp.off("Fetch.requestPaused", onPaused);
       await tab.cdp.send("Fetch.disable").catch(noop);
       void this.syncBrowserFetch();
+      guard.ended.resolve();
     }
     if (guard.blocked !== null) checkOrigin(gate, guard.blocked);
     return result;
@@ -1167,7 +1256,7 @@ export class BrowserService {
         this.popupGuards.get(opener)?.guard ??
         [...this.siteGuards].find(({ tab }) => tab.targetId === opener || tab.frames.has(opener));
       if (!guard) continue;
-      this.popupGuards.set(targetId, { guard, loaded: false });
+      this.popupGuards.set(targetId, { guard, endsWithWrite: false });
       void this.syncBrowserFetch();
       return;
     }
