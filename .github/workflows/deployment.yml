@@ -2016,11 +2016,10 @@ jobs:
           key="$(mktemp)"
           trap 'rm -f "${key}"' EXIT
           printf '%s\n' "${DEPLOY_KEY}" > "${key}"
-          move_tag() {
-            GIT_SSH_COMMAND="ssh -i ${key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
-              git push --force "git@github.com:${GITHUB_REPOSITORY}.git" "${COMMIT}:refs/tags/edge"
-          }
-          publish_images "$plan" move_tag
+          # The lease requires the original tag object ID even for annotated tags.
+          old_ref="$(git rev-parse -q --verify refs/tags/edge || true)"
+          GIT_SSH_COMMAND="ssh -i ${key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+            publish_images "$plan" "git@github.com:${GITHUB_REPOSITORY}.git" "$old_ref" "$COMMIT"
           echo "edge is now ${COMMIT} (${TAG})."
 
   publish-sandbox-runtime:

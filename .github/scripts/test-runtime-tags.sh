@@ -2,7 +2,8 @@
 # Exercise the promotion workflow with a local registry stub.
 set -euo pipefail
 writes="$(mktemp)"
-trap 'rm -f "$writes"' EXIT
+pointer="$(mktemp)"
+trap 'rm -f "$writes" "$pointer"' EXIT
 export writes
 
 docker() {
@@ -100,16 +101,36 @@ for suffix in -container ""; do
   grep -Fqx "buildx imagetools create --prefer-index=false -t $tag$suffix registry.example.org:5000/cache/runtime@sha256:test$suffix" "$writes"
 done
 
-# Exercise the same ten writes as edge, including a failed Git tag move.
-for scenario in missing_edge edge_git_failure edge_success; do
+# Simulate a remote that accepts the push but loses its acknowledgment.
+export pointer
+git() {
+  case "$1" in
+    push)
+      [[ "$2" == --force-with-lease=refs/tags/edge:old && "$4" == new:refs/tags/edge ]] || return 1
+      case "$scenario" in
+        edge_success) echo new > "$pointer"; return 0 ;;
+        edge_lost_ack) echo new > "$pointer" ;;
+        edge_changed) echo other > "$pointer" ;;
+      esac
+      return 1
+      ;;
+    ls-remote)
+      [[ "$scenario" != edge_unreadable ]] || return 1
+      printf '%s\trefs/tags/edge\n' "$(cat "$pointer")"
+      ;;
+    *) return 2 ;;
+  esac
+}
+export -f git
+for scenario in edge_lost_ack missing_edge edge_git_failure edge_changed edge_unreadable edge_success; do
   export scenario
+  echo old > "$pointer"
   : > "$writes"
   status=0
   output=$(bash -euo pipefail -c '
     source .github/scripts/runtime-tags.sh
     plan="$(resolve_release edge v1)"
-    move_tag() { [[ "$scenario" == edge_success ]]; }
-    publish_images "$plan" move_tag
+    publish_images "$plan" remote old new
   ') || status=$?
   case "$scenario" in
     missing_edge)
@@ -119,7 +140,12 @@ for scenario in missing_edge edge_git_failure edge_success; do
       [[ $status != 0 && $(wc -l < "$writes") -eq 20 ]] || exit 1
       [[ $(grep -c '@sha256:edge' "$writes") -eq 10 ]] || exit 1
       ;;
-    edge_success) [[ $status == 0 && $(wc -l < "$writes") -eq 10 ]] || exit 1 ;;
+    edge_changed|edge_unreadable)
+      [[ $status != 0 && $(wc -l < "$writes") -eq 10 && "$output" == *"Check refs/tags/edge"* ]] || exit 1
+      ;;
+    edge_success|edge_lost_ack)
+      [[ $status == 0 && $(cat "$pointer") == new && $(wc -l < "$writes") -eq 10 ]] || exit 1
+      ;;
   esac
 done
 

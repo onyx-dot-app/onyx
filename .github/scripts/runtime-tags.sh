@@ -87,7 +87,7 @@ publish_images() (
   # Each row contains the destination tag and either a pinned digest or
   # a checked local image. Keep the rollback state inside this subshell.
   plan="$1"
-  finalize="${2:-}"
+  edge_remote="${2:-}"
   targets=() sources=() previous=()
   while read -r target source; do
     [[ -n "$target" && -n "$source" ]] || exit 1
@@ -95,7 +95,7 @@ publish_images() (
     sources+=("$source")
     old="$(current_digest "$target")"
     # The Git edge tag must always have a complete rollback set.
-    if [[ -z "$old" && -n "$finalize" ]]; then
+    if [[ -z "$old" && -n "$edge_remote" ]]; then
       echo "::error::Missing rollback digest for $target"
       exit 1
     fi
@@ -128,9 +128,28 @@ publish_images() (
       docker push "$target"
     fi
   done
-  # Edge moves its Git tag only after all registry writes succeed.
-  if [[ -n "$finalize" ]]; then retry "$finalize"; fi
+  # Once Git can accept the push, a local error can no longer prove that
+  # rollback is safe. Only restore after confirming the old ref remotely.
   trap - EXIT
+  [[ -n "$edge_remote" ]] || exit 0
+  old_ref="$3"
+  new_ref="$4"
+  ref=refs/tags/edge
+  if retry git push "--force-with-lease=$ref:$old_ref" "$edge_remote" "$new_ref:$ref"; then
+    exit 0
+  fi
+  if remote="$(git ls-remote --refs "$edge_remote" "$ref")"; then
+    if [[ "$remote" == "$new_ref"$'\t'"$ref" ]]; then
+      echo "The remote accepted $ref at $new_ref."
+      exit 0
+    fi
+    if [[ "$remote" == "$old_ref"$'\t'"$ref" || ( -z "$old_ref" && -z "$remote" ) ]]; then
+      echo "::error::$ref did not move. Restoring the previous images."
+      restore_images
+    fi
+  fi
+  echo "::error::Check refs/tags/edge before retrying. Could not confirm $old_ref or $new_ref. Leaving the promoted images in place."
+  exit 1
 )
 
 publish_runtime() {

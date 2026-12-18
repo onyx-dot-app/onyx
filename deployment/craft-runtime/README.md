@@ -279,7 +279,10 @@ This leaves both runtime tags unchanged. Run the default promotion once the chec
 
 Edge and manual promotions resolve all requested images by digest before they change any tags.
 Docker Hub updates one tag at a time. The publisher saves the previous digests and restores the tags it tried to change if a write fails.
-Edge also restores the images if the Git tag update fails. It requires all ten destination tags to exist before it starts.
+Edge requires all ten destination tags to exist before it starts.
+If the Git push reports a failure, the publisher reads the remote `edge` tag.
+It keeps the new images if the tag moved to the selected commit and restores the old images if the tag stayed at its previous value.
+If the tag points elsewhere or GitHub cannot return it, the job fails and leaves the promoted images in place. Check the remote tag before retrying.
 After an interrupted first publication, rerun the publisher for that version to complete the pair.
 For Firecracker recovery, select a previously published root drive or rebuild from a pinned runtime tag.
 The retired OpenCode image lacks the runtime checks that the VM build requires.
