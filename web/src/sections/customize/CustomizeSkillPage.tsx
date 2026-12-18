@@ -1,5 +1,6 @@
 "use client";
 
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
@@ -34,7 +35,6 @@ import {
 import type {
   SkillEditableDetail,
   SkillPreview,
-  SkillVersion,
   SkillVersionPreview,
 } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -135,7 +135,7 @@ export default function CustomizeSkillPage({
   );
   // A viewer gets the version they run and the earlier ones, read-only.
   const versioned = canEdit || (listed?.source === "custom" && !isPlugin);
-  const versions = useSWR<SkillVersion[]>(
+  const versions = useSWR<SkillVersionResponse[]>(
     versioned ? SWR_KEYS.pluginVersions(skillId) : null,
     errorHandlingFetcher
   );

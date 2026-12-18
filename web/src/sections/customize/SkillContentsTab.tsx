@@ -1,6 +1,9 @@
 "use client";
 
-import type { SkillBundleFile } from "@onyx-ai/shared/api";
+import type {
+  SkillBundleFile,
+  SkillVersionResponse,
+} from "@onyx-ai/shared/api";
 import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, MessageCard, Text } from "@opal/components";
@@ -20,7 +23,7 @@ import {
 import type { PreparedSkillFilesUpload } from "@/lib/skills/bundleUpload";
 import { useSkillLimitCopy } from "@/lib/skills/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { SkillEditableDetail, SkillVersion } from "@/lib/skills/types";
+import type { SkillEditableDetail } from "@/lib/skills/types";
 import { type InstructionsDisplayMode } from "@/sections/skills/InstructionsDisplayModeToggle";
 import SkillVersionPicker from "@/sections/skills/SkillVersionPicker";
 import useSkillVersionActions from "@/sections/skills/useSkillVersionActions";
@@ -32,7 +35,7 @@ import SkillBundleEditor, {
 /** The versions of the tab's picker, for an editor and a reader alike. */
 interface SkillContentsVersions {
   /** Every version the user may read, for the picker. */
-  versions?: readonly SkillVersion[];
+  versions?: readonly SkillVersionResponse[];
   /** The version on show: another one is read-only; null shows the base
    * one, the current one for an editor and the one a reader runs. */
   shownVersionId: string | null;
@@ -40,7 +43,7 @@ interface SkillContentsVersions {
   onVersionChange: (versionId: string | null) => void;
   /** The versions failed to load: the tab offers Retry. */
   versionsFailed: boolean;
-  refreshVersions: () => Promise<SkillVersion[] | undefined>;
+  refreshVersions: () => Promise<SkillVersionResponse[] | undefined>;
 }
 
 /** What an editor of the skill gets: Edit and Save version, the version
@@ -244,9 +247,9 @@ export default function SkillContentsTab({
   // A reader's picker marks the version they run, apart from the current
   // and the published one where those differ.
   const viewLabels = {
-    details: (version: SkillVersion) =>
+    details: (version: SkillVersionResponse) =>
       [
-        version.manifest_version,
+        version.manifest_version ?? null,
         version.created_by_email ?? versionsCopy("unknownAuthor"),
         format.dateTime(new Date(version.created_at), {
           dateStyle: "medium",
@@ -255,7 +258,7 @@ export default function SkillContentsTab({
       ]
         .filter((part): part is string => part !== null)
         .join(" · "),
-    badges: (version: SkillVersion) => [
+    badges: (version: SkillVersionResponse) => [
       ...(version.id === view?.runsVersionId
         ? [{ title: versionsCopy("yoursBadge"), color: "success" as const }]
         : []),

@@ -1,14 +1,14 @@
 "use client";
 
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown } from "@opal/components";
 import { SvgChevronDown } from "@opal/icons";
-import type { SkillVersion } from "@/lib/skills/types";
 import type { SkillVersionActions } from "@/sections/skills/useSkillVersionActions";
 
 interface SkillVersionPickerProps {
-  versions: readonly SkillVersion[];
-  shown: Pick<SkillVersion, "id" | "version_number">;
+  versions: readonly SkillVersionResponse[];
+  shown: Pick<SkillVersionResponse, "id" | "version_number">;
   /** The current version, which the button marks. */
   currentVersionId: string | null;
   /** A reader's version, which the button marks when it is not the current

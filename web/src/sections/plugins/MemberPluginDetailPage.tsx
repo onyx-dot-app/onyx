@@ -4,6 +4,7 @@ import PagedList from "@/sections/customize/PagedList";
 import type {
   PluginSkillSummary,
   SkillFileResponse,
+  SkillVersionResponse,
 } from "@onyx-ai/shared/api";
 import {
   canManageSkill,
@@ -63,7 +64,6 @@ import type {
   CustomSkill,
   Skill,
   SkillPreview,
-  SkillVersion,
   SkillVersionPreview,
 } from "@/lib/skills/types";
 import { parseSkillMarkdown } from "@/lib/customize/skillMarkdown";
@@ -266,7 +266,7 @@ function SkillRows({ pluginId, skills, onOpenSkill }: SkillRowsProps) {
 interface FilesTabProps {
   skill: CustomSkill;
   /** The plugin's current version, which the tab opens on. */
-  current: Pick<SkillVersion, "id" | "version_number">;
+  current: Pick<SkillVersionResponse, "id" | "version_number">;
 }
 
 /** The files of one version of the plugin, for a user who can edit it: the
@@ -279,7 +279,7 @@ function FilesTab({ skill, current }: FilesTabProps) {
     data: versions,
     error: versionsError,
     mutate: refreshVersions,
-  } = useSWR<SkillVersion[], Error>(
+  } = useSWR<SkillVersionResponse[], Error>(
     SWR_KEYS.pluginVersions(skill.id),
     errorHandlingFetcher
   );
@@ -411,7 +411,7 @@ function PluginSkillContents({
   onVersionChange,
 }: PluginSkillContentsProps) {
   const t = useTranslations("plugins.member.detail.skills");
-  const versions = useSWR<SkillVersion[], Error>(
+  const versions = useSWR<SkillVersionResponse[], Error>(
     versioned ? SWR_KEYS.pluginVersions(pluginId) : null,
     errorHandlingFetcher
   );

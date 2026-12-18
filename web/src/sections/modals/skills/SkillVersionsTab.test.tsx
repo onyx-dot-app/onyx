@@ -1,3 +1,4 @@
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { FetchError } from "@/lib/fetcher";
 import {
   render,
@@ -7,7 +8,6 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
-import type { SkillVersion } from "@/lib/skills/types";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
 import messages from "@/i18n/messages/en.json";
 
@@ -43,7 +43,9 @@ jest.mock("@opal/layouts", () => ({
   },
 }));
 
-function version(overrides: Partial<SkillVersion> = {}): SkillVersion {
+function version(
+  overrides: Partial<SkillVersionResponse> = {}
+): SkillVersionResponse {
   return {
     id: "version-1",
     version_number: 1,
@@ -57,7 +59,7 @@ function version(overrides: Partial<SkillVersion> = {}): SkillVersion {
   };
 }
 
-const VERSIONS: SkillVersion[] = [
+const VERSIONS: SkillVersionResponse[] = [
   version({ id: "version-3", version_number: 3, is_current: true }),
   version({ id: "version-2", version_number: 2 }),
   version({ id: "version-1", version_number: 1 }),

@@ -1,5 +1,6 @@
 "use client";
 
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
@@ -15,7 +16,7 @@ import {
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { downloadPluginVersion } from "@/lib/skills/api";
-import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
+import type { CustomSkill } from "@/lib/skills/types";
 import AdminTable from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import VersionFilesModal from "@/sections/modals/skills/VersionFilesModal";
@@ -30,10 +31,10 @@ interface SkillVersionsTabProps {
 }
 
 interface ShownFiles {
-  version: SkillVersion;
+  version: SkillVersionResponse;
   /** The version that was current at the click, to show what `version`
    * changes from it. A later save does not move an open comparison. */
-  compareWith?: SkillVersion;
+  compareWith?: SkillVersionResponse;
 }
 
 /** A plugin's versions with the plugin.json version, author and save time:
@@ -54,7 +55,7 @@ export default function SkillVersionsTab({
     error,
     isLoading,
     mutate: refreshVersions,
-  } = useSWR<SkillVersion[], Error>(
+  } = useSWR<SkillVersionResponse[], Error>(
     SWR_KEYS.pluginVersions(skill.id),
     errorHandlingFetcher
   );
@@ -70,7 +71,7 @@ export default function SkillVersionsTab({
   const locked = skill.content_locked;
 
   const current = versions.find((version) => actions.isCurrent(version));
-  const columns: TableColumn<SkillVersion>[] = [
+  const columns: TableColumn<SkillVersionResponse>[] = [
     {
       kind: "data",
       field: "version_number",
@@ -91,7 +92,7 @@ export default function SkillVersionsTab({
       weight: 18,
       truncate: true,
       cell: (manifestVersion) =>
-        manifestVersion !== null && (
+        manifestVersion && (
           <Text
             font="main-ui-body"
             color="text-03"

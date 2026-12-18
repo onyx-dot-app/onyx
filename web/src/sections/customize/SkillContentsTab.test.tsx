@@ -1,3 +1,4 @@
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useState } from "react";
 import {
   deferred,
@@ -12,7 +13,7 @@ import {
 import { toast } from "@opal/layouts";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { FetchError } from "@/lib/fetcher";
-import type { SkillEditableDetail, SkillVersion } from "@/lib/skills/types";
+import type { SkillEditableDetail } from "@/lib/skills/types";
 import messages from "@/i18n/messages/en.json";
 
 const mockFetch = jest.fn();
@@ -492,7 +493,7 @@ describe("SkillContentsTab partial save", () => {
   });
 });
 
-const versions: SkillVersion[] = [
+const versions: SkillVersionResponse[] = [
   {
     id: "v1",
     version_number: 2,
