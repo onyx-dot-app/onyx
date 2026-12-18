@@ -13,6 +13,7 @@ import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 
 from onyx.configs.app_configs import S3_ENDPOINT_URL, S3_LEGACY_ENDPOINT_URL
+from onyx.configs.constants import FileOrigin
 from onyx.file_store import legacy_copy
 from onyx.file_store.file_store import (
     LEGACY_OUT_OF_SYNC_PREFIX,
@@ -356,11 +357,12 @@ def test_a_failed_legacy_delete_is_never_copied_back(
 
     for _ in range(2):
         stats = run_pass(source, target, [BUCKET], workers=4)
-        assert (stats.failed, stats.unreferenced) == (0, 1)
+        assert (stats.failed, stats.unreferenced) == (0, 0)
 
-    # MinIO keeps its stale copy, which no file record points at.
-    assert object_exists(source, key)
+    # The delete's marker makes the replay delete the stale MinIO copy.
+    assert not object_exists(source, key)
     assert not object_exists(target, key)
+    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
 
 
 def test_a_copied_file_deleted_during_an_outage_stays_deleted(
@@ -554,6 +556,8 @@ def test_a_delete_removes_a_copy_a_replay_writes_during_it(
     assert replays == [0]
     assert not object_exists(source, key)
     assert not object_exists(target, key)
+    # The delete's own marker goes on the next pass.
+    assert run_pass(source, target, [BUCKET], workers=4).failed == 0
     assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
 
 
@@ -660,6 +664,98 @@ def test_a_delete_marks_a_file_saved_again_before_its_last_minio_delete(
 
     assert source.get_object(Bucket=BUCKET, Key=key)["Body"].read() == b"saved again"
     assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+
+class _DeleteStopped(Exception):
+    """The deleting process stops."""
+
+
+def test_a_delete_that_stops_after_its_last_minio_delete_keeps_a_save_again(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """A save of the same ID writes both stores after the delete's object
+    store delete, and the delete's second MinIO delete removes that MinIO
+    copy. The delete stops before its check, so only the marker that it
+    wrote first makes the replay write the copy again."""
+    old_release, new_release = stores
+    file_id = save(new_release, b"delete me")
+    key = new_release.read_file_record(file_id).object_key
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    legacy = new_release._get_legacy_s3_client()
+    assert legacy is not None
+    real_delete = legacy.delete_object
+    deletes: list[int] = []
+
+    def save_then_stop_at_the_second_delete(**kwargs: Any) -> Any:
+        deletes.append(1)
+        if len(deletes) < 2:
+            return real_delete(**kwargs)
+        target.put_object(Bucket=BUCKET, Key=key, Body=b"saved again")
+        source.put_object(Bucket=BUCKET, Key=key, Body=b"saved again")
+        real_delete(**kwargs)
+        raise _DeleteStopped()
+
+    with (
+        patch.object(
+            legacy, "delete_object", side_effect=save_then_stop_at_the_second_delete
+        ),
+        pytest.raises(_DeleteStopped),
+    ):
+        new_release.delete_file(file_id, strict=True)
+    assert not object_exists(source, key)
+
+    assert run_pass(source, target, [BUCKET], workers=4).failed == 0
+
+    assert source.get_object(Bucket=BUCKET, Key=key)["Body"].read() == b"saved again"
+    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+
+def test_a_failed_check_after_a_delete_keeps_the_delete(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """Both copies are gone when the check for a save of the same ID fails.
+    The file record stays deleted, and the marker lets the replay check
+    again."""
+    old_release, new_release = stores
+    file_id = save(new_release, b"delete me")
+    key = new_release.read_file_record(file_id).object_key
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    outage = ClientError({"Error": {"Code": "503"}}, "HeadObject")
+
+    with patch.object(new_release, "_stat_object", side_effect=outage):
+        new_release.delete_file(file_id, strict=True)
+
+    assert not new_release.has_file(
+        file_id, FileOrigin.OTHER, "application/octet-stream"
+    )
+    assert not object_exists(source, key)
+    assert not object_exists(target, key)
+    assert object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+    assert run_pass(source, target, [BUCKET], workers=4).failed == 0
+    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+
+def test_a_replay_keeps_an_older_release_save_of_a_deleted_file(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """The replay finds the object gone from the object store. Before it
+    acts, an older release saves the same ID into MinIO only, without the
+    dual-write mark. That save stays readable."""
+    old_release, new_release = stores
+    file_id, key = write_during_outage(new_release, b"MinIO was down")
+    new_release.delete_file(file_id)
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    real_get = target.get_object
+
+    def older_release_saves_then_get(**kwargs: Any) -> Any:
+        if kwargs["Key"] == key:
+            source.put_object(Bucket=BUCKET, Key=key, Body=b"older release")
+        return real_get(**kwargs)
+
+    with patch.object(target, "get_object", side_effect=older_release_saves_then_get):
+        assert run_pass(source, target, [BUCKET], workers=4).failed == 0
+
+    assert source.get_object(Bucket=BUCKET, Key=key)["Body"].read() == b"older release"
 
 
 def test_a_key_that_stays_out_of_sync_counts_as_failed(

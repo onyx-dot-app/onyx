@@ -231,9 +231,9 @@ def test_a_delete_minio_rejects_still_removes_the_file(
     assert not new_release.has_file(
         file_id, FileOrigin.OTHER, "application/octet-stream"
     )
-    # The legacy object stays, and no marker asks for it to be deleted later.
+    # The legacy object stays, and a marker asks the replay to delete it.
     assert object_exists(source, key)
-    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+    assert object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
 
 
 def test_a_miss_before_the_legacy_bucket_exists_reads_as_missing(

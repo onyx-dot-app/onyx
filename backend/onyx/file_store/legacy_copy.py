@@ -298,8 +298,14 @@ def _delete_replayed_copy(
     when the object is back: a save of the same key after the missing-object
     check can write its MinIO copy before this delete. save_file writes the
     object store first, so the check after the delete finds that save, and
-    the replay must mirror the object again."""
-    source.delete_object(Bucket=bucket, Key=key)
+    the replay must mirror the object again.
+
+    Only a copy with the dual-write mark goes: this release wrote it. An
+    older release writes MinIO only and without the mark, so its save stays
+    readable, and the forward copy takes it."""
+    source_head = _head(source, bucket, key)
+    if source_head is not None and DUAL_WRITE_METADATA_KEY in source_head["Metadata"]:
+        source.delete_object(Bucket=bucket, Key=key)
     return _head(target, bucket, key) is None
 
 

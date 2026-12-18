@@ -938,15 +938,22 @@ class S3BackedFileStore(PresignableFileStore):
             logger.warning(
                 "Object %s is not in the file store; deleting its record", key
             )
-        self._delete_legacy_object(bucket, key, strict=strict)
+        if self._get_legacy_write_client() is None:
+            return
         # A save of the same key after the object store delete can write its
-        # MinIO copy before the second legacy delete. save_file writes the
-        # object store first, so the object shows here, and the replay
-        # writes the MinIO copy again.
-        if (
-            self._get_legacy_write_client() is not None
-            and self._stat_object(bucket, key) is not None
-        ):
+        # MinIO copy before the second legacy delete. The marker goes first,
+        # so the replay writes that copy again even if this delete stops. The
+        # replay drops the marker of a deleted object.
+        self._mark_legacy_out_of_sync(bucket, key)
+        self._delete_legacy_object(bucket, key, strict=strict)
+        try:
+            # save_file writes the object store first, so such a save shows.
+            reappeared = self._stat_object(bucket, key) is not None
+        except Exception:
+            logger.warning("Failed to check %s after its delete", key, exc_info=True)
+            reappeared = True
+        if reappeared:
+            # The replay can have dropped the first marker before the save.
             self._mark_legacy_out_of_sync(bucket, key)
 
     def _mark_legacy_out_of_sync(self, bucket: str, key: str) -> None:
