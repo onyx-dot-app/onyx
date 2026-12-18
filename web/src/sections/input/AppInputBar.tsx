@@ -923,6 +923,10 @@ const AppInputBar = React.memo(function AppInputBar({
   // answers the agent's questions.
   const hasPendingInput =
     responding && Boolean(message.trim()) && !questionWaits && !editing;
+  // The main button sends the text then, so Stop has its own button.
+  const showStop =
+    canStopGeneration &&
+    (hasPendingInput || (questionWaits && Boolean(message.trim())));
   const canSubmitPending =
     !isSearchMode && userText.route(currentMessageFiles.length > 0) === "queue";
 
@@ -1362,19 +1366,30 @@ const AppInputBar = React.memo(function AppInputBar({
         </div>
 
         {/* The main button sends the text, so Stop stays here. */}
-        {canStopGeneration &&
-          (hasPendingInput || (questionWaits && Boolean(message.trim()))) && (
-            <Button
-              prominence="tertiary"
-              icon={SvgStop}
-              aria-label={t("baseInputBar.stopButton.ariaLabel")}
-              tooltip={t("baseInputBar.stopButton.ariaLabel")}
-              onClick={() => {
-                stopTTS({ manual: true });
-                stopGenerating();
-              }}
-            />
+        {/* The slot opens and closes with the button, and takes the row's
+            gap with it: the controls beside it move, and do not jump. */}
+        <div
+          className={cn(
+            "grid transition-[grid-template-columns,margin] duration-200 ease-out motion-reduce:transition-none",
+            showStop ? "grid-cols-[1fr]" : "grid-cols-[0fr] -ms-1"
           )}
+        >
+          <div className="min-w-0 overflow-hidden">
+            <Presence show={showStop} from="end" width="fit">
+              <Button
+                variant="danger"
+                prominence="secondary"
+                icon={SvgStop}
+                aria-label={t("baseInputBar.stopButton.ariaLabel")}
+                tooltip={t("baseInputBar.stopButton.ariaLabel")}
+                onClick={() => {
+                  stopTTS({ manual: true });
+                  stopGenerating();
+                }}
+              />
+            </Presence>
+          </div>
+        </div>
         <Button
           disabled={
             chatState === "cancelling" ||

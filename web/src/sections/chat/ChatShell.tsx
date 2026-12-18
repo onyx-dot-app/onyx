@@ -1,6 +1,12 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslations } from "next-intl";
 import { Button, Presence } from "@opal/components";
 import { SvgChevronDown } from "@opal/icons";
@@ -34,10 +40,19 @@ const ONBOARDING_BOTTOM_CLASS = {
 
 // The glide of the composer between two layouts: it leaves its place and
 // comes to rest gently.
+const GLIDE_MS = 220;
 const GLIDE: KeyframeAnimationOptions = {
-  duration: 280,
+  duration: GLIDE_MS,
   easing: "ease-in-out",
 };
+// What a new layout brings in shows after the glide, so the composer does
+// not cross it. A glide shorter than this crosses nothing.
+const REVEAL_MIN_DISTANCE = 24;
+const REVEAL_MS = 150;
+// On a cell: its content that is not on its way out waits, unseen, while the
+// shell glides. `!important` wins over the content's own entry animation.
+const HELD_WHILE_GLIDING =
+  "[[data-gliding]>&>*:not([data-presence-phase=leaving])]:opacity-0!";
 
 function translateY(element: HTMLElement): number {
   const transform = getComputedStyle(element).transform;
@@ -78,10 +93,13 @@ export interface ChatShellProps {
    *  first in the composer's column: over the model selector's row, which
    *  separates it from what goes out. */
   ingress?: ReactNode;
-  /** The row over the input bar: the greeting and the model selector. It is
-   *  the composer's own, so it moves with it. The shell sets its distance
-   *  from what is below it: 1.5rem on a page with no chat yet, 0.25rem in a
-   *  chat or a project. */
+  /** The greeting, 1.5rem over the composer in every layout: it moves
+   *  with the input bar and at its speed. */
+  greeting?: ReactNode;
+  /** The model selector's row over the input bar. It is the composer's
+   *  own, so it moves with it. The shell sets its distance from what is
+   *  below it: 1.5rem on a page with no chat yet, 0.25rem in a chat or a
+   *  project. */
   composerTop?: ReactNode;
   /** In the composer's column, above the composer and its spacers. */
   composerHeader?: ReactNode;
@@ -112,6 +130,7 @@ export default function ChatShell({
   transcript,
   top,
   ingress,
+  greeting,
   composerTop,
   composerHeader,
   composer,
@@ -133,6 +152,7 @@ export default function ChatShell({
   const layout = flexLayout ? `onboarding-${onboarding}` : rows;
 
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   // The input bar's lower edge: the point that glides. The row's own edges
@@ -147,6 +167,26 @@ export default function ChatShell({
   const topRowEdge = useRef<number | null>(null);
   const glides = useRef<Animation[]>([]);
   const hasTopRow = !!composerTop;
+
+  // The greeting and the selector are on one line with no chat yet, in
+  // boxes of their own: the greeting keeps clear of the selector's width.
+  const [selector, setSelector] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    if (!selector || typeof ResizeObserver === "undefined") {
+      shell.style.removeProperty("--app-selector-width");
+      return;
+    }
+    const observer = new ResizeObserver(() =>
+      shell.style.setProperty(
+        "--app-selector-width",
+        `${selector.offsetWidth}px`
+      )
+    );
+    observer.observe(selector);
+    return () => observer.disconnect();
+  }, [selector]);
 
   useLayoutEffect(() => {
     const shell = shellRef.current;
@@ -173,7 +213,7 @@ export default function ChatShell({
       );
     // Moves each part to its new place in the layout, and glides there from
     // where the part is drawn now, mid-glide or at rest.
-    const settle = (glide: boolean) => {
+    const settle = (glide: boolean, reveal = false) => {
       // The page is kept, hidden, while a shared chat shows. Nothing has a
       // place then: each part keeps its last one, and the page comes back
       // with no glide.
@@ -198,15 +238,35 @@ export default function ChatShell({
       if (Math.abs(distance) < 1 && Math.abs(topRowDistance) < 1) return;
       for (const running of glides.current) running.cancel();
       glides.current = [];
+      shell.removeAttribute("data-gliding");
       if (Math.abs(distance) >= 1) {
         glides.current.push(glideFrom(composerRow, distance));
         if (bottomRef.current)
           glides.current.push(glideFrom(bottomRef.current, distance));
+        if (reveal && Math.abs(distance) >= REVEAL_MIN_DISTANCE) {
+          const composerGlide = glides.current[0];
+          shell.setAttribute("data-gliding", "");
+          const show = () => {
+            // A newer glide holds the content now.
+            if (glides.current[0] !== composerGlide) return;
+            shell.removeAttribute("data-gliding");
+            for (const cell of [transcriptRef.current, topRef.current]) {
+              for (const incoming of cell?.children ?? []) {
+                if (incoming.getAttribute("data-presence-phase") !== "leaving")
+                  incoming.animate([{ opacity: 0 }, { opacity: 1 }], REVEAL_MS);
+              }
+            }
+          };
+          composerGlide?.finished.then(show, show);
+        }
       }
       if (topRow && Math.abs(topRowDistance) >= 1)
         glides.current.push(glideFrom(topRow, topRowDistance));
     };
-    settle(true);
+    settle(true, true);
+    // The new layout's content can take its size a moment after the layout
+    // changes: that glide is still the layout's own.
+    const layoutChangedAt = performance.now();
 
     let shellHeight = shell.clientHeight;
     const observer = new ResizeObserver(() => {
@@ -218,8 +278,12 @@ export default function ChatShell({
       if (!sameShell) {
         for (const running of glides.current) running.cancel();
         glides.current = [];
+        shell.removeAttribute("data-gliding");
       }
-      settle(layout === "project" && sameShell);
+      settle(
+        layout === "project" && sameShell,
+        performance.now() - layoutChangedAt < GLIDE_MS
+      );
     });
     observer.observe(shell);
     observer.observe(composerRow);
@@ -252,6 +316,7 @@ export default function ChatShell({
       )}
     >
       <Section
+        ref={transcriptRef}
         justifyContent="start"
         height="auto"
         gap={0}
@@ -259,6 +324,7 @@ export default function ChatShell({
           // Only its content takes the pointer: with no chat, the cell lies
           // over the page.
           "row-start-1 -row-end-1 col-start-1 min-h-0 overflow-hidden relative pointer-events-none *:pointer-events-auto *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
+          HELD_WHILE_GLIDING,
           flexLayout && "hidden"
         )}
       >
@@ -274,6 +340,7 @@ export default function ChatShell({
           // As the chat's cell: in a chat this cell is empty, and it lies
           // over the messages.
           "row-start-1 col-start-1 min-h-0 overflow-hidden relative pointer-events-none *:pointer-events-auto *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
+          HELD_WHILE_GLIDING,
           flexLayout && "grow shrink-0 basis-auto"
         )}
       >
@@ -308,22 +375,41 @@ export default function ChatShell({
           )}
         >
           {ingress}
-          {composerTop && (
-            <div
-              ref={topRowRef}
-              className={cn(
-                flexLayout
-                  ? // It keeps its height, and tall steps scroll below it.
-                    "shrink-0 pb-6"
-                  : rows === "welcome"
-                    ? // Out of the flow: the bar, not the row with it, is in
-                      // the middle of the page.
+          {flexLayout ? (
+            // In the flow: the steps are below this row, and tall steps
+            // scroll below it.
+            <Section
+              flexDirection="row"
+              justifyContent="between"
+              alignItems="end"
+              height="auto"
+              gap={0}
+              className="shrink-0"
+            >
+              <div className="*:pb-6">{greeting}</div>
+              {composerTop && (
+                <div ref={topRowRef} className="pb-6">
+                  <div ref={setSelector}>{composerTop}</div>
+                </div>
+              )}
+            </Section>
+          ) : (
+            composerTop && (
+              <div
+                ref={topRowRef}
+                className={cn(
+                  rows === "welcome"
+                    ? // Out of the flow: the bar, not the row with it, is
+                      // in the middle of the page.
                       "absolute bottom-full inset-x-0 pb-6"
                     : "pb-1"
-              )}
-            >
-              {composerTop}
-            </div>
+                )}
+              >
+                <Section flexDirection="row" justifyContent="end" height="auto">
+                  <div ref={setSelector}>{composerTop}</div>
+                </Section>
+              </div>
+            )
           )}
           <div className="absolute -top-11 self-center">
             <Presence show={!!jumpToLatest?.show} width="fit">
@@ -346,7 +432,12 @@ export default function ChatShell({
 
           {composerHeader}
 
-          <div className={cn(flexLayout && "shrink-0")}>
+          <div className={cn("relative", flexLayout && "shrink-0")}>
+            {!flexLayout && (
+              <div className="absolute bottom-full start-0 pb-6 max-w-[calc(100%-var(--app-selector-width,0px)-1rem)]">
+                {greeting}
+              </div>
+            )}
             {composerTopSpace && <div className="h-[14px]" />}
             {composer}
             <div ref={anchorRef} />
@@ -361,7 +452,8 @@ export default function ChatShell({
         height="auto"
         gap={0}
         className={cn(
-          "row-start-3 col-start-1 min-h-0",
+          // What leaves keeps no room: what comes in has its place at once.
+          "row-start-3 col-start-1 min-h-0 relative *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
           SIDE_GUTTER,
           flexLayout && onboarding
             ? cn("overflow-y-auto", ONBOARDING_BOTTOM_CLASS[onboarding])

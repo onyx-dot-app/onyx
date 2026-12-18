@@ -89,7 +89,7 @@ import {
   ProjectContextPanel,
   ProjectChatSessionList,
 } from "@/lib/projects/components";
-import { useProjectsContext } from "@/lib/projects/providers";
+import { LastProject, useProjectsContext } from "@/lib/projects/providers";
 import type {
   ComposedMessage,
   MessageEdit,
@@ -317,6 +317,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
   const { hasBackground } = useAppBackground();
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const [describedAgent, setDescribedAgent] = useState(activeAgent);
   const jumpToLatestReason = useJumpToLatestReason(showScrollButton);
 
   useEffect(() => {
@@ -901,6 +902,14 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // project's page and the chat, so it stays in place when the first message
   // starts the chat.
   const showGreeting = isWelcomeFocus && !onboardingPending;
+  // The description leaves with the agent it described: the next page's
+  // agent can have none.
+  const showAgentDescription =
+    (appPosition.isNewSession() || appPosition.isAgent()) &&
+    !isPlainChat &&
+    !onboardingPending;
+  if (showAgentDescription && describedAgent !== activeAgent)
+    setDescribedAgent(activeAgent);
   const showModelSelector =
     !!activeAgent &&
     (appPosition.isChat()
@@ -1140,18 +1149,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   </>
                 }
                 top={
-                  appPosition.isProject() && (
-                    <Presence from="none">
-                      <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
+                  <Presence show={appPosition.isProject()} from="none">
+                    <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
+                      <LastProject current={appPosition.isProject()}>
                         <ProjectContextPanel
                           projectTokenCount={projectContextTokenCount}
                           agentId={activeAgent?.id}
                           hasAnyProvider={llmManager.hasAnyProvider}
                           setPresentingDocument={setPresentingDocument}
                         />
-                      </div>
-                    </Presence>
-                  )
+                      </LastProject>
+                    </div>
+                  </Presence>
                 }
                 ingress={
                   appPosition.isChat() &&
@@ -1165,33 +1174,24 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     </>
                   )
                 }
+                greeting={
+                  <Fade show={showGreeting}>
+                    <WelcomeMessage
+                      agent={activeAgent}
+                      isDefaultAgent={isPlainChat}
+                    />
+                  </Fade>
+                }
                 composerTop={
-                  (showGreeting || showModelSelector) && (
-                    <Section
-                      flexDirection="row"
-                      justifyContent="between"
-                      alignItems="end"
-                    >
-                      <Fade show={showGreeting}>
-                        <WelcomeMessage
-                          agent={activeAgent}
-                          isDefaultAgent={isPlainChat}
-                        />
-                      </Fade>
-                      {showModelSelector && (
-                        // At the inline end with or without the greeting
-                        <div className="ms-auto">
-                          <MultiModelSelector
-                            selectedModels={multiModel.selectedModels}
-                            onAdd={multiModel.addModel}
-                            onRemove={multiModel.removeModel}
-                            onReplace={multiModel.replaceModel}
-                            temperatureManager={llmManager}
-                            reasoningManager={llmManager}
-                          />
-                        </div>
-                      )}
-                    </Section>
+                  showModelSelector && (
+                    <MultiModelSelector
+                      selectedModels={multiModel.selectedModels}
+                      onAdd={multiModel.addModel}
+                      onRemove={multiModel.removeModel}
+                      onReplace={multiModel.replaceModel}
+                      temperatureManager={llmManager}
+                      reasoningManager={llmManager}
+                    />
                   )
                 }
                 composerHeader={
@@ -1256,20 +1256,26 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 }
                 bottom={
                   <>
-                    {(appPosition.isNewSession() || appPosition.isAgent()) &&
-                      !isPlainChat &&
-                      !onboardingPending && (
-                        <>
-                          <Spacer rem={1} />
-                          <AgentDescription agent={activeAgent} />
-                          <Spacer rem={1.5} />
-                        </>
-                      )}
-                    {appPosition.isProject() && (
+                    <Presence show={showAgentDescription} from="none">
+                      <Spacer rem={1} />
+                      <AgentDescription
+                        agent={
+                          showAgentDescription ? activeAgent : describedAgent
+                        }
+                      />
+                      <Spacer rem={1.5} />
+                    </Presence>
+                    <Presence
+                      show={appPosition.isProject()}
+                      from="none"
+                      height="full"
+                    >
                       <div className="w-full max-w-(--app-page-main-content-width) h-full overflow-y-auto overscroll-y-none mx-auto">
-                        <ProjectChatSessionList />
+                        <LastProject current={appPosition.isProject()}>
+                          <ProjectChatSessionList />
+                        </LastProject>
                       </div>
-                    )}
+                    </Presence>
 
                     <Fade
                       show={
