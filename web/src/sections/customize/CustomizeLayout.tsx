@@ -130,7 +130,15 @@ export default function CustomizeLayout({
       <SettingsLayouts.Body paddingTop={onQueryChange ? 6 : 2}>
         {/* The arrow keys move between the items in here. It has a box, so
             the pointer reaches it and ends keyboard mode. */}
-        <Section ref={gridRef} gap={8} alignItems="stretch" height="auto">
+        <Section
+          // Only a page with the search field has key navigation. On an
+          // admin page the keyboard mode would come from the table's own
+          // search and stop the pointer.
+          ref={onQueryChange ? gridRef : undefined}
+          gap={8}
+          alignItems="stretch"
+          height="auto"
+        >
           {children}
         </Section>
       </SettingsLayouts.Body>
