@@ -314,6 +314,21 @@ class TestCostBudgetReset:
         limit = _cost_limit(100.0, TokenRateLimitScope.USER)
         assert _budget_reset([limit], _recent_cost_buckets(100.0)) is not None
 
+    def test_model_subtotals_that_reach_the_budget_exactly_trigger(self) -> None:
+        # As floats, 0.7 + 0.1 + 0.1 + 0.1 is 0.9999999999999999.
+        limit = _cost_limit(1.0, TokenRateLimitScope.USER)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        usage = [
+            ModelUsageBucket(
+                window_start=now,
+                model_configuration_id=model_id,
+                tokens=0,
+                cost_cents=cost,
+            )
+            for model_id, cost in enumerate((0.7, 0.1, 0.1, 0.1))
+        ]
+        assert _budget_reset([limit], usage) is not None
+
     def test_row_without_cost_budget_is_exempt(self) -> None:
         # token-only row (cost_budget_cents is None) is never cost-limited
         limit = _cost_limit(None, TokenRateLimitScope.USER)

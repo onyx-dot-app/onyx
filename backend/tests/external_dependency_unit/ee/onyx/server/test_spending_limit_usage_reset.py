@@ -14,7 +14,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
-from ee.onyx.db.token_limit import update_token_rate_limit
+from ee.onyx.db.token_limit import (
+    reset_token_rate_limit_usage,
+    update_token_rate_limit,
+)
 from ee.onyx.server.spending_limits.api import (
     _card,
     reset_spending_limit_usage,
@@ -22,7 +25,7 @@ from ee.onyx.server.spending_limits.api import (
 from ee.onyx.server.spending_limits.models import SpendingLimitRequest
 from onyx.auth.permissions import _TOKEN_ALLOWED
 from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
-from onyx.db.enums import Permission
+from onyx.db.enums import Permission, SystemUsageAttribution
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
     TokenRateLimit,
@@ -32,6 +35,8 @@ from onyx.db.models import (
     UserGroup,
     UserUsage,
 )
+from onyx.db.system_usage import record_system_usage
+from onyx.db.token_limit import fetch_pool_usage_baselines
 from onyx.db.user_usage import (
     get_usage_bucket_start,
     record_user_usage,
@@ -39,6 +44,10 @@ from onyx.db.user_usage import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.query_and_chat.token_limit import (
+    budget_windows,
+    check_budget_windows,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
@@ -321,6 +330,49 @@ def test_a_new_amount_keeps_the_reset_and_a_new_period_drops_it(
     assert _card_limit(db_session, _POOL, group_id)[WEEKLY].usage_reset_at is None
     assert _baselines(db_session, pool_id) == {}
     assert _baselines(db_session, member_id) == {}
+
+
+def test_a_workspace_reset_also_clears_usage_with_no_user(
+    db_session: Session, created: _Created
+) -> None:
+    """System usage has no user but counts toward the workspace pool."""
+    limit_id = _limit(db_session, created, TokenRateLimitScope.GLOBAL, None)
+    limit = db_session.get(TokenRateLimit, limit_id)
+    assert limit is not None
+    limit.cost_budget_cents = 500_000
+    db_session.commit()
+    record_system_usage(
+        db_session=db_session,
+        attribution=SystemUsageAttribution.UNATTRIBUTED,
+        usage=LLMUsageRecord(
+            model=_MODEL_NAME,
+            flow=LLMFlow.CHAT_RESPONSE.value,
+            provider="spend-limit-usage-reset-provider",
+            model_configuration_id=None,
+            input_tokens=1,
+            output_tokens=1,
+            cache_read_tokens=0,
+            cost_cents=1_000_000,
+            window_start=get_usage_bucket_start(datetime.now(timezone.utc)),
+        ),
+    )
+    db_session.commit()
+
+    def exhausted() -> bool:
+        db_session.expire_all()
+        limits = db_session.scalars(
+            select(TokenRateLimit).where(TokenRateLimit.id == limit_id)
+        ).all()
+        windows = budget_windows(
+            limits, None, fetch_pool_usage_baselines(db_session, limits)
+        )
+        now = datetime.now(timezone.utc)
+        return bool(check_budget_windows(db_session, windows, now))
+
+    assert exhausted()
+    reset_token_rate_limit_usage(db_session, limit_id, datetime.now(timezone.utc))
+    assert not exhausted()
+    assert None in _baselines(db_session, limit_id)
 
 
 def test_a_manager_resets_only_their_own_pool(

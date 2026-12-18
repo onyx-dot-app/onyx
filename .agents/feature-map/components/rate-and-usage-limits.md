@@ -544,11 +544,14 @@ rejected signup attempt still counts.
    for many callers, such as every Slack user with no Onyx account, so a per-user
    budget would throttle them as one. A PAT resolves to its owner and gets all
    three scopes.
-9. `cost-and-token-scans-separate` **Cost and token budgets do not widen each
-   other's scans.** A cost-only budget skips the token query, and a long cost
-   window does not extend the token cutoff
-   (`backend/onyx/server/query_and_chat/token_limit.py:_user_is_rate_limited_by_global`).
-   Both kinds reset at the end of their calendar period
+9. `one-usage-query-per-check` **Each check reads usage once, for every
+   budget.** `usage_scope` takes the earliest period start and the union of the
+   models over all budgets of the check, both units, and one
+   `get_model_usage_buckets_since` query returns tokens and cents per day and
+   model. Each budget sums its own models and unit, rounded to the 6 decimals
+   usage is stored to
+   (`backend/onyx/server/query_and_chat/token_limit.py:BudgetWindow.used`).
+   Every budget resets at the end of its calendar period
    (`backend/onyx/db/user_usage.py:get_period_window_reset`).
 10. `cost-cap-managed-keys-only` **The cloud cost cap applies only to
     providers on Onyx's credentials.**
