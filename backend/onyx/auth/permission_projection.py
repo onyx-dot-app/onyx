@@ -48,7 +48,7 @@ class PersonaPermissions(TypedDict):
     view_stats: bool
     delete: bool
     publish: bool
-    feature: bool
+    set_policy: bool
     list: bool
     reorder: bool
 
@@ -74,7 +74,7 @@ def persona_permissions(
     ADD_AGENTS. ``delete`` ANDs ``holds_add_agents``: its route gates on ADD_AGENTS at GATE 1
     (allow_scope), so an owner lacking it is 403'd there. ``view_stats`` needs
     READ_AGENT_ANALYTICS plus ownership — a global MANAGE_AGENTS holder implies both.
-    ``feature``/``list`` need global MANAGE_AGENTS (which implies ADD_AGENTS) and ``reorder`` full
+    ``set_policy``/``list`` need global MANAGE_AGENTS (which implies ADD_AGENTS) and ``reorder`` full
     admin."""
     result: PersonaPermissions = {
         "edit": can_edit,
@@ -82,7 +82,7 @@ def persona_permissions(
         "view_stats": can_view_stats,
         "delete": can_delete and holds_add_agents,
         "publish": can_delete,
-        "feature": is_manage_agents_admin,
+        "set_policy": is_manage_agents_admin,
         "list": is_manage_agents_admin,
         "reorder": is_full_admin,
     }

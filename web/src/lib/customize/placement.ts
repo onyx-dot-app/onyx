@@ -3,6 +3,7 @@ import type { MemberIntegration } from "@/lib/integrations/types";
 import { needUnmet } from "@/lib/plugins/needs";
 import { skillOrigin } from "@/lib/customize/sources";
 import type { Skill } from "@/lib/skills/types";
+import type { AgentUserState } from "@onyx-ai/shared/api";
 import type { MinimalAgent } from "@/lib/agents/types";
 
 /** The sections of a Customize tab, in order. */
@@ -40,8 +41,6 @@ type PlacementNote =
         | "required"
         | "alwaysOn"
         | "off"
-        /** An agent of the user's that is not in their sidebar. */
-        | "notPinned"
         | "shared"
         | "waitingForReview"
         | "hasErrors"
@@ -54,14 +53,9 @@ type PlacementNote =
   /** A plugin that is on but needs integrations the user has not connected. */
   | { kind: "needs"; names: string[] };
 
-/** The one action a row offers the user. Enable, Connect and Pin show as a
- * "+" in the From sections; Reconnect and Finish setup are labeled buttons. */
-type PlacementAction =
-  | "enable"
-  | "connect"
-  | "pin"
-  | "reconnect"
-  | "finishSetup";
+/** The one action a row offers the user. Enable and Connect show as a "+"
+ * in the From sections; Reconnect and Finish setup are labeled buttons. */
+type PlacementAction = "enable" | "connect" | "reconnect" | "finishSetup";
 
 export interface Placement {
   section: PlacementSection;
@@ -72,8 +66,8 @@ export interface Placement {
   source: PlacementSource;
   notes: PlacementNote[];
   primary: PlacementAction | null;
-  /** The user can turn it off for themself: Disable for a skill or plugin,
-   * Disconnect for an integration. */
+  /** The user can turn it off for themself: Disable for a skill, plugin or
+   * agent, Disconnect for an integration. */
   removable: boolean;
 }
 
@@ -82,8 +76,14 @@ type PlacementItem =
   | { kind: "skill"; skill: Skill }
   | { kind: "plugin"; skill: Skill }
   | { kind: "integration"; integration: MemberIntegration }
-  /** `mine`: the user owns it. `pinned`: it is in the user's sidebar. */
-  | { kind: "agent"; agent: MinimalAgent; mine: boolean; pinned: boolean };
+  /** `mine`: the user owns it. `state`: how the user gets it; none when the
+   * user cannot add it, as an admin who sees another user's private agent. */
+  | {
+      kind: "agent";
+      agent: MinimalAgent;
+      mine: boolean;
+      state: AgentUserState | undefined;
+    };
 
 /** The organization's item, also for its owner: its library's, or a
  * company marketplace's. */
@@ -300,15 +300,16 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
   };
 }
 
-/** An agent: a pin adds it, as Enable adds a skill. Your agents holds the
- * pinned agents and the user's own, an unpinned own one Not active; From
- * your organization holds the others with an owner, From Onyx those with
- * none. */
+/** An agent, placed as a plugin is: Your agents holds the agents that are
+ * on for the user and the user's own, an own one that is off Not active;
+ * From your organization holds the others that the user can add with an
+ * owner, From Onyx those with none. */
 function placeAgent(
   agent: MinimalAgent,
   mine: boolean,
-  pinned: boolean
-): Placement {
+  state: AgentUserState | undefined
+): Placement | null {
+  if (!state && !mine) return null;
   const source: PlacementSource = mine
     ? { kind: "you" }
     : agent.owner
@@ -316,16 +317,24 @@ function placeAgent(
       : agent.owner_group
         ? { kind: "organization" }
         : { kind: "onyx" };
+  const active = state?.active ?? false;
+  const canToggle = state?.can_toggle ?? false;
+  const required = state?.installation_policy === "REQUIRED";
+  const notes: PlacementNote[] = [
+    ...(required ? [{ kind: "required" as const }] : []),
+    ...(mine && agent.is_public ? [{ kind: "shared" as const }] : []),
+    ...(mine && !active ? [{ kind: "off" as const }] : []),
+  ];
   const section: PlacementSection =
-    mine || pinned ? "yours" : source.kind === "onyx" ? "onyx" : "organization";
+    mine || active ? "yours" : source.kind === "onyx" ? "onyx" : "organization";
   return {
     section,
-    active: pinned,
+    active,
     needsYou: false,
     source,
-    notes: mine && !pinned ? [{ kind: "notPinned" }] : [],
-    primary: pinned ? null : "pin",
-    removable: pinned,
+    notes,
+    primary: !active && canToggle ? "enable" : null,
+    removable: active && canToggle,
   };
 }
 
@@ -344,7 +353,7 @@ function placeAgent(
  *   are not API items of a tab, so the Integrations tab places them there. */
 export function placeItem(item: PlacementItem): Placement | null {
   if (item.kind === "agent")
-    return placeAgent(item.agent, item.mine, item.pinned);
+    return placeAgent(item.agent, item.mine, item.state);
   return item.kind === "integration"
     ? placeIntegration(item.integration)
     : placeSkill(item.skill, item.kind === "plugin");

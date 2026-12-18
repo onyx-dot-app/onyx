@@ -7,7 +7,7 @@ import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgPlus } from "@opal/icons";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import type { IconProps } from "@opal/types";
-import { useAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
+import { useAgent, useAgentStates, useAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import { agentHref } from "@/lib/customize/paths";
@@ -53,16 +53,14 @@ export default function CustomizeAgentsPage() {
   const { user, isAdmin, permissions } = useUser();
   const canCreate = hasPermission(permissions, Permission.ADD_AGENTS);
   const { agents, isLoading, error } = useAgents({ includeExamples: true });
-  const { pinnedAgents } = usePinnedAgents();
+  const { states, isLoading: statesLoading } = useAgentStates();
   const [query, setQuery] = useCatalogQuery("agents");
-  // Featured agents lead their section; newer agents come first.
+  // Newer agents come first.
   const items = useMemo(
     () =>
       agents
         .filter((agent) => !agent.builtin_persona)
-        .sort(
-          (a, b) => Number(b.is_featured) - Number(a.is_featured) || b.id - a.id
-        ),
+        .sort((a, b) => b.id - a.id),
     [agents]
   );
 
@@ -73,13 +71,12 @@ export default function CustomizeAgentsPage() {
     return <AgentEditor key={openId} agentId={openId} />;
   if (params.id) return <CustomizeAgentPage key={openId} agentId={openId} />;
 
-  const pinnedIds = new Set(pinnedAgents.map((agent) => agent.id));
   const rows = items.flatMap((agent): PlacedCard[] => {
     const placement = placeItem({
       kind: "agent",
       agent,
       mine: checkUserOwnsAgent(user, agent),
-      pinned: pinnedIds.has(agent.id),
+      state: states.get(agent.id),
     });
     if (!placement) return [];
     return [
@@ -95,9 +92,6 @@ export default function CustomizeAgentsPage() {
           icon: (props: IconProps) => <AgentAvatar agent={agent} {...props} />,
           title: agent.name,
           description: agent.description,
-          badge: agent.is_featured
-            ? agentsCopy("modals.viewer.featured.label")
-            : undefined,
           // A guest cannot open an agent's page (it needs sign-in), so the
           // card opens a chat with the agent, as it did before.
           href: user?.is_anonymous_user
@@ -145,7 +139,7 @@ export default function CustomizeAgentsPage() {
       }
       adminLink={isAdmin}
       controls={create}
-      loading={isLoading}
+      loading={isLoading || statesLoading}
       // A failed refresh keeps the agents already shown.
       error={error && agents.length === 0 ? t("loadFailed") : false}
     />

@@ -518,7 +518,7 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
         out_scope, owned_out_of_scope, owned_group_ids + [unmanaged.id]
     )
 
-    # concrete: an in-scope manager can edit/share but not view_stats/delete/feature/reorder
+    # concrete: an in-scope manager can edit/share but not view_stats/delete/set_policy/reorder
     in_scope_editable = is_persona_editable_by_user(db_session, persona.id, in_scope)
     mgr_map = persona_permissions(
         can_edit=can_edit_persona(
@@ -538,7 +538,7 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
     )
     assert mgr_map["edit"] is True and mgr_map["share"] is True
     assert mgr_map["view_stats"] is False
-    assert not any(mgr_map[a] for a in ("delete", "publish", "feature", "reorder"))
+    assert not any(mgr_map[a] for a in ("delete", "publish", "set_policy", "reorder"))
 
 
 def test_persona_scope_guard_rereads_groups_after_concurrent_reassign(

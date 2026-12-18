@@ -1,4 +1,7 @@
-import type { PersonaAvatarRequest } from "@onyx-ai/shared/api";
+import type {
+  AgentInstallationPolicyRequest,
+  PersonaAvatarRequest,
+} from "@onyx-ai/shared/api";
 import {
   AgentUpsertParameters,
   AgentUpsertRequest,
@@ -29,7 +32,6 @@ function buildAgentUpsertRequest(
     remove_image: params.remove_image,
     search_start_date: params.search_start_date,
     datetime_aware: params.datetime_aware,
-    is_featured: params.is_featured ?? false,
     default_model_configuration_id:
       params.default_model_configuration_id ?? null,
     starter_messages: params.starter_messages ?? null,
@@ -270,44 +272,39 @@ export async function removeSelfFromAgentShares(
   }
 }
 
-/**
- * Sets the agent's featured status. Admin-only endpoint.
- * Returns an error string on failure, null on success.
- */
-export async function updateAgentFeaturedStatus(
+/** Sets the organization setting of an agent and the settings of groups.
+ * Agent managers only. Throws on failure. */
+export async function setAgentInstallationPolicy(
   agentId: number,
-  isFeatured: boolean
-): Promise<string | null> {
-  try {
-    const res = await fetch(`/api/admin/persona/${agentId}/featured`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ is_featured: isFeatured }),
-    });
-    if (res.ok) return null;
-    return (
-      ((await res.json()) as { detail?: string }).detail ?? "Unknown error"
-    );
-  } catch {
-    return "Network error. Please check your connection and try again.";
-  }
-}
-
-/** Flips the agent's featured status. Admin-only. Throws on failure. */
-export async function toggleAgentFeatured(
-  agentId: number,
-  currentlyFeatured: boolean
+  request: AgentInstallationPolicyRequest
 ): Promise<void> {
-  const res = await fetch(`/api/admin/persona/${agentId}/featured`, {
+  const res = await fetch(`/api/admin/persona/${agentId}/installation-policy`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_featured: !currentlyFeatured }),
+    body: JSON.stringify(request),
     credentials: "include",
   });
   if (!res.ok) {
     throw new Error(
-      await parseErrorDetail(res, "Failed to toggle featured status")
+      await parseErrorDetail(res, "Failed to save the access policy")
     );
+  }
+}
+
+/** Adds the agent for the user, or disables it. Disable also unpins it.
+ * Throws on failure. */
+export async function setAgentEnabled(
+  agentId: number,
+  enabled: boolean
+): Promise<void> {
+  const res = await fetch(`/api/persona/${agentId}/preference`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Failed to update the agent"));
   }
 }
 

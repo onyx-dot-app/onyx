@@ -8,7 +8,6 @@ import {
   Button,
   Divider,
   InputTypeInTag,
-  MessageCard,
   Tooltip,
   useCreateModal,
 } from "@opal/components";
@@ -333,8 +332,8 @@ export default function AgentEditorPage({
   // global token — which is exactly what the projection stamps for `feature`.
   const canShare = !existingAgent || can(existingAgent, "share");
   const canDelete = can(existingAgent, "delete");
-  const canUpdateFeaturedStatus = existingAgent
-    ? can(existingAgent, "feature")
+  const canManageListing = existingAgent
+    ? can(existingAgent, "list")
     : hasPermission(permissions, Permission.MANAGE_AGENTS);
   const {
     vectorDbEnabled,
@@ -495,7 +494,6 @@ export default function AgentEditorPage({
     // exists; applied via the share endpoint right after create
     shared_draft: null as ShareDraftState | null,
     label_ids: existingAgent?.labels?.map((l) => l.id) ?? [],
-    is_featured: existingAgent?.is_featured ?? false,
   };
 
   const validationSchema = Yup.object().shape({
@@ -599,7 +597,6 @@ export default function AgentEditorPage({
         icon_name: values.icon_name,
         search_start_date: values.knowledge_cutoff_date || null,
         label_ids: values.label_ids,
-        is_featured: values.is_featured,
 
         user_file_ids: values.enable_knowledge ? values.user_file_ids : [],
         hierarchy_node_ids: values.enable_knowledge
@@ -1171,37 +1168,6 @@ export default function AgentEditorPage({
                             </Button>
                           </InputHorizontal>
                         )}
-                        {canUpdateFeaturedStatus && (
-                          <>
-                            <InputHorizontal
-                              withLabel="is_featured"
-                              title={t("editor.share.feature.title")}
-                              description={t(
-                                "editor.share.feature.description"
-                              )}
-                            >
-                              <InputSwitchField name="is_featured" />
-                            </InputHorizontal>
-                            {values.is_featured &&
-                              sharingStatus === "PRIVATE" && (
-                                <MessageCard
-                                  title={t(
-                                    "editor.share.feature.privateNotice.title"
-                                  )}
-                                />
-                              )}
-                            {values.is_featured &&
-                              existingAgent &&
-                              !existingAgent.is_listed && (
-                                <MessageCard
-                                  variant="warning"
-                                  title={t(
-                                    "editor.share.feature.unlistedWarning.title"
-                                  )}
-                                />
-                              )}
-                          </>
-                        )}
                         <Section gap={1} alignItems="stretch">
                           <InputTypeInTag
                             tags={(allLabels ?? [])
@@ -1391,7 +1357,7 @@ export default function AgentEditorPage({
                             title={t("editor.dangerZone.title")}
                             description={t("editor.dangerZone.description")}
                           >
-                            {canUpdateFeaturedStatus && (
+                            {canManageListing && (
                               <InputHorizontal
                                 title={
                                   existingAgent.is_listed

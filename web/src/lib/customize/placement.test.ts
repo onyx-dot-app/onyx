@@ -1,3 +1,4 @@
+import type { AgentUserState } from "@onyx-ai/shared/api";
 import {
   needsYouFirst,
   placeItem,
@@ -422,67 +423,100 @@ describe("local examples", () => {
 describe("agents", () => {
   const [example] = agents;
   if (!example) throw new Error("The local examples have no agent.");
-  const base: MinimalAgent = { ...example, owner: null, owner_group: null };
-  const place = (over: Partial<MinimalAgent>, mine: boolean, pinned: boolean) =>
-    placeItem({ kind: "agent", agent: { ...base, ...over }, mine, pinned });
+  const base: MinimalAgent = {
+    ...example,
+    owner: null,
+    owner_group: null,
+    is_public: false,
+  };
+  const state = (
+    installation_policy: AgentUserState["installation_policy"],
+    active: boolean
+  ): AgentUserState => ({
+    persona_id: base.id,
+    installation_policy,
+    active,
+    can_toggle: installation_policy !== "REQUIRED",
+  });
+  const place = (
+    over: Partial<MinimalAgent>,
+    mine: boolean,
+    userState: AgentUserState | undefined
+  ) =>
+    placeItem({
+      kind: "agent",
+      agent: { ...base, ...over },
+      mine,
+      state: userState,
+    });
 
-  test.each<[string, Partial<MinimalAgent>, boolean, boolean, object]>([
+  test.each<
+    [string, Partial<MinimalAgent>, boolean, AgentUserState | undefined, object]
+  >([
     [
-      "a pinned agent of the user's is in Your agents, active",
+      "an added agent of the user's is in Your agents, active, with Disable",
       { owner: own },
       true,
-      true,
+      state("AVAILABLE", true),
       {
         section: "yours",
         active: true,
         source: { kind: "you" },
+        notes: [],
         primary: null,
+        removable: true,
       },
     ],
     [
-      "an unpinned agent of the user's is in Your agents, not active, Not pinned, with Pin",
-      { owner: own },
+      "an own agent that is off stays in Your agents, Off, with Enable",
+      { owner: own, is_public: true },
       true,
-      false,
+      state("AVAILABLE", false),
       {
         section: "yours",
         active: false,
-        source: { kind: "you" },
-        notes: [{ kind: "notPinned" }],
-        primary: "pin",
+        notes: [{ kind: "shared" }, { kind: "off" }],
+        primary: "enable",
+        removable: false,
       },
     ],
     [
-      "a colleague's shared agent is From your organization, with Pin",
+      "a colleague's agent that is not added is From your organization, with Enable",
       { owner: colleague },
       false,
-      false,
+      state("AVAILABLE", false),
       {
         notes: [],
         section: "organization",
         source: { kind: "sharedBy", name: colleague.email },
-        primary: "pin",
+        primary: "enable",
       },
     ],
     [
-      "a group's agent is From your organization",
+      "a Required agent is in Your agents and cannot be disabled",
       { owner_group: { id: 3, name: "Support" } },
       false,
-      false,
-      { section: "organization", source: { kind: "organization" } },
+      state("REQUIRED", true),
+      {
+        section: "yours",
+        source: { kind: "organization" },
+        notes: [{ kind: "required" }],
+        primary: null,
+        removable: false,
+      },
     ],
     [
-      "an agent with no owner is From Onyx",
+      "an On by default agent the user turned off goes back to its section",
       {},
       false,
-      false,
-      { section: "onyx", source: { kind: "onyx" }, primary: "pin" },
+      state("DEFAULT", false),
+      { section: "onyx", source: { kind: "onyx" }, primary: "enable" },
     ],
     [
-      "a pinned agent from Onyx moves to Your agents and keeps its source",
+      "an added agent from Onyx moves to Your agents and keeps its source",
       {},
       false,
-      true,
+      state("AVAILABLE", true),
       {
         section: "yours",
         active: true,
@@ -490,7 +524,11 @@ describe("agents", () => {
         primary: null,
       },
     ],
-  ])("%s", (_name, over, mine, pinned, expected) => {
-    expect(place(over, mine, pinned)).toMatchObject(expected);
+  ])("%s", (_name, over, mine, userState, expected) => {
+    expect(place(over, mine, userState)).toMatchObject(expected);
+  });
+
+  test("an agent the user cannot add is hidden", () => {
+    expect(place({ owner: colleague }, false, undefined)).toBeNull();
   });
 });

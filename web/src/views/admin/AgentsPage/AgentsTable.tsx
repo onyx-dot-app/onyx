@@ -59,6 +59,7 @@ function buildDisplayPriorityMap(
 
 export default function AgentsTable() {
   const t = useTranslations("admin.agents");
+  const policyCopy = useTranslations("skills.installationPolicy");
   const [searchTerm, setSearchTerm] = useState("");
 
   const { agents, isLoading, refresh } = useAdminAgents();
@@ -101,8 +102,8 @@ export default function AgentsTable() {
           description={
             !row.is_listed
               ? t("table.access.unlisted.label")
-              : row.is_featured
-                ? t("table.access.featured.label")
+              : row.is_public && row.installation_policy !== "AVAILABLE"
+                ? policyCopy(`${row.installation_policy}.label`)
                 : undefined
           }
         />
@@ -171,7 +172,7 @@ export default function AgentsTable() {
         cell: (row) => <AgentRowActions agent={row} onMutate={refresh} />,
       },
     ];
-  }, [refresh, t]);
+  }, [refresh, t, policyCopy]);
 
   const nonBuiltinAgents = useMemo(
     () => agents.filter((p) => !p.builtin_persona).sort(compareAgentOrder),

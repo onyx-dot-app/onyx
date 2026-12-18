@@ -622,26 +622,6 @@
         "description": "Nenhum agente corresponde à pesquisa atual.",
         "title": "Nenhum agente encontrado"
       },
-      "featuredModal": {
-        "addBody": {
-          "description": "Os agentes em destaque aparecem no topo da lista de explorar agentes e são fixados automaticamente na barra lateral para novos usuários com acesso. Use isso para destacar agentes recomendados em toda a sua organização."
-        },
-        "addHeader": {
-          "title": "Destacar {name}"
-        },
-        "featureButton": {
-          "label": "Destacar"
-        },
-        "removeBody": {
-          "description": "Isso remove {name} da seção de destaque no topo da lista de explorar agentes. Novos usuários não verão mais o agente fixado na barra lateral, mas as fixações existentes não são afetadas."
-        },
-        "removeHeader": {
-          "title": "Remover {name} do destaque"
-        },
-        "unfeatureButton": {
-          "label": "Remover destaque"
-        }
-      },
       "header": {
         "description": "Personalize o comportamento e o conhecimento da IA com agentes. Gerencie os agentes da sua organização.",
         "title": "Agentes"
@@ -676,12 +656,6 @@
         "relistAgentButton": {
           "label": "Listar agente novamente"
         },
-        "removeFeaturedButton": {
-          "label": "Remover destaque"
-        },
-        "setFeaturedButton": {
-          "label": "Definir como destaque"
-        },
         "shareItem": {
           "title": "Compartilhar"
         },
@@ -700,9 +674,6 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "Destaque"
-          },
           "private": {
             "label": "Privado"
           },
@@ -10638,6 +10609,9 @@
       },
       "viewStats": {
         "tooltip": "Ver estatísticas do agente"
+      },
+      "enableFailed": {
+        "message": "Não foi possível atualizar o agente. Tente novamente."
       }
     },
     "editor": {
@@ -10782,16 +10756,6 @@
         "uploading": "Aguarde os arquivos terminarem de ser enviados."
       },
       "share": {
-        "feature": {
-          "description": "Mostre este agente no topo da lista de exploração de agentes e fixe-o automaticamente na barra lateral para novos usuários com acesso.",
-          "privateNotice": {
-            "title": "Este agente é privado e será destacado apenas para você."
-          },
-          "title": "Destacar este agente",
-          "unlistedWarning": {
-            "title": "Este agente não está listado e não será mostrado na lista de destaques."
-          }
-        },
         "labels": {
           "description": "Adicione rótulos e categorias para ajudar as pessoas a descobrir melhor este agente.",
           "placeholder": "Adicionar rótulos..."
@@ -11054,6 +11018,13 @@
         },
         "organizationAccess": {
           "title": "Todos na organização"
+        },
+        "policy": {
+          "title": "Disponibilidade",
+          "description": "Escolha como os membros recebem este agente.",
+          "groupSection": "Disponibilidade para {name}",
+          "sameAsEveryone": "Igual para todos",
+          "saveFailed": "Não foi possível salvar a disponibilidade. Tente novamente."
         }
       },
       "viewer": {
@@ -11066,9 +11037,6 @@
         "defaultModel": {
           "description": "Este modelo será usado pelo {appName} por padrão nos seus chats.",
           "title": "Modelo padrão"
-        },
-        "featured": {
-          "label": "Destaque"
         },
         "instructions": {
           "title": "Instruções"
@@ -17776,7 +17744,6 @@
         },
         "notes": {
           "off": "Desativado",
-          "notPinned": "Não fixado",
           "shared": "Compartilhado",
           "waitingForReview": "Aguardando revisão",
           "signInExpired": "Login expirado",
@@ -17787,7 +17754,6 @@
         },
         "actions": {
           "enableName": "Ativar {name}",
-          "pinName": "Fixar {name}",
           "enable": "Ativar",
           "connect": "Conectar {name}",
           "reconnect": "Reconectar",
@@ -17802,7 +17768,7 @@
           "managePlugin": "Gerenciar plugin",
           "viewPlugin": "Ver plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {Sua organização exige este skill.} plugin {Sua organização exige este plugin.} other {Sua organização exige esta integração.}}"
+        "requiredByOrganization": "{kind, select, skill {Sua organização exige este skill.} plugin {Sua organização exige este plugin.} agent {Sua organização exige este agente.} other {Sua organização exige esta integração.}}"
       }
     },
     "adminSource": {

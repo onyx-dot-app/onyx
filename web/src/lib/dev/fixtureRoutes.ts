@@ -377,8 +377,7 @@ export function fixtureResponse(url: string, method: string) {
           0
         ),
       });
-    if (path === base + "/details")
-      return json({ project, files, persona_id_to_is_featured: {} });
+    if (path === base + "/details") return json({ project, files });
     if (path === listing) return json(files);
   }
   for (const agent of agents) {

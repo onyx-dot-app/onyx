@@ -23,7 +23,7 @@ const agent = {
   name: "Support agent",
   description: "Answers support questions",
   is_public: true,
-  is_featured: false,
+  installation_policy: "AVAILABLE",
   builtin_persona: false,
   owner: { id: "user-1", email: "owner@example.com" },
   owner_group: null,
