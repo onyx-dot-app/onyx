@@ -43,6 +43,7 @@ from onyx.server.features.sandbox.firecracker.archive_cleanup import (
     schedule_archive_deletes,
 )
 from onyx.server.features.sandbox.firecracker.harness_state import (
+    PURGED_SESSION_PREFIX,
     SAVED_SESSIONS_PREFIX,
     SESSION_SAVE_PREFIX,
     add_id,
@@ -60,6 +61,7 @@ from onyx.server.features.sandbox.firecracker.session_saves import (
     SAVE_CLEANUP_DELAY_SECONDS,
     SESSION_SAVE_MAX_SECONDS,
     FileStoreArchiveStore,
+    SessionPurgedError,
     delete_session_archives,
     save_session,
     session_save_lock,
@@ -510,6 +512,31 @@ def test_a_chat_delete_whose_purge_is_lost_leaves_no_archive(
 
     assert not _has_file(store, file_id)
     assert _cleanup_row(db_session, file_id) is None
+
+
+def test_a_save_that_commits_after_the_chat_cleanup_read_leaves_no_archive(
+    db_session: Session,
+    store: PresignableFileStore,
+    save_keys: list[str],
+    harness_on: None,  # noqa: ARG001
+) -> None:
+    """The purge after the chat delete is lost, and a save of the chat runs
+    past the time when the task reads the save record. The task marks the
+    session purged before it reads, so the save deletes its own archive."""
+    user = make_user(db_session, standard_account=True)
+    chat_id = create_chat_session(db_session, None, user.id, None).id
+    old, new = _save_archive(store), _save_archive(store)
+    _put_save(save_keys, chat_id, old)
+    save_keys.append(PURGED_SESSION_PREFIX + str(chat_id))
+    delete_chat_session(user.id, chat_id, db_session, hard_delete=True)
+    _make_due(db_session)
+
+    with pytest.raises(SessionPurgedError):
+        _save_new_archive_during(store, uuid4(), chat_id, new, _run_cleanup_task)
+    _run_cleanup_task()
+
+    assert not _has_file(store, old)
+    assert not _has_file(store, new)
 
 
 def test_deletes_commit_while_the_cache_fails_and_the_task_finishes_them(

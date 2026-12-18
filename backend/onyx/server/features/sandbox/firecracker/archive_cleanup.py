@@ -6,8 +6,9 @@ archive that it replaces, before it commits. A chat delete writes a
 `sandbox_session_cleanup` row for each chat, and a user delete writes a
 `sandbox_purge_request` row for each of the user's sandboxes, in the delete
 transaction and without the cache. The cleanup task
-(`clean_up_sandbox_archives`) reads the save records of these sessions and
-sandboxes from the cache, writes archive rows for them, deletes the due
+(`clean_up_sandbox_archives`) marks these sessions purged, reads the save
+records of these sessions and sandboxes from the cache, writes archive rows
+for them, deletes the due
 archives and retries the due purges, so a failed delete, a lost background
 purge or a cache outage cannot leave a deleted user's archives behind.
 """
@@ -42,6 +43,7 @@ from onyx.server.features.sandbox.firecracker.harness_state import (
     SESSION_INSTANCES_PREFIX,
     get_ids,
     get_session_save,
+    mark_purged,
 )
 from onyx.server.features.sandbox.firecracker.models import SessionInstanceTable
 from onyx.utils.logger import setup_logger
@@ -153,9 +155,9 @@ def _schedule_sandbox_archive_deletes(cache: CacheBackend, sandbox_id: UUID) -> 
 
 
 def resolve_session_cleanups(deadline: float) -> None:
-    """Write archive rows for the due deleted chat sessions, until
-    `deadline` (monotonic). A cache that fails keeps the row, which waits
-    `_RETRY_SECONDS`."""
+    """Mark each due deleted chat session purged, then write an archive row
+    for its save, until `deadline` (monotonic). A cache that fails keeps the
+    row, which waits `_RETRY_SECONDS`."""
     with get_session_with_current_tenant() as db_session:
         due = get_due_session_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
@@ -163,6 +165,9 @@ def resolve_session_cleanups(deadline: float) -> None:
         if time.monotonic() >= deadline:
             return
         try:
+            # As a purge does: a save that commits after the read below finds
+            # the mark and deletes its own archive.
+            mark_purged(cache, session_id=session_id)
             _schedule_saved_archive_deletes(cache, [session_id])
             with get_session_with_current_tenant() as db_session:
                 remove_session_cleanup__no_commit(db_session, session_id)

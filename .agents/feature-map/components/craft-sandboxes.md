@@ -505,7 +505,11 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   keeps the row; `S3BackedFileStore` deletes the MinIO copy before and
   after the object store copy, and the legacy write replay
   (`legacy_copy._resync_key`) deletes its MinIO copy when the object is
-  gone after its put, so a replay cannot bring back a deleted archive.
+  gone after its put, so a replay cannot bring back a deleted archive. A
+  replay that stops after its put leaves its marker, and the next replay
+  checks the object store for a MinIO copy that carries the dual-write mark
+  even when it is newer than the marker; only an unmarked newer copy (an
+  older release's write) skips the check.
   Both check the object store again after their MinIO delete: when a save
   of the same ID wrote it since, the replay mirrors it again and the store
   marks the key for the replay.
@@ -517,8 +521,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `purge_harness_sandboxes` removes. `clean_up_sandbox_archives_task` (beat
   `clean-up-sandbox-archives`, every 15 min, `sandbox` queue, 600 s budget)
   runs the purge requests older than 15 min (each try first adds archive
-  rows for the sandbox's save records), then adds archive rows for the due
-  session rows' save records, then deletes the due archives
+  rows for the sandbox's save records), then marks each due session row's
+  session purged (`mark_purged`, so a save that commits later drops its own
+  archive) and adds archive rows for its save record, then deletes the due archives
   (`delete_unrecorded_object`, legacy MinIO copy included, for an upload
   without a file record). A failed row or a cache that fails moves one hour
   forward. A due row whose session's save still names its archive is
