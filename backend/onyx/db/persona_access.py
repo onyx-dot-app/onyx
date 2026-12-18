@@ -24,7 +24,6 @@ The write functions flush and never commit.
 from collections.abc import Iterable, Mapping
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, and_, case, delete, func, or_, select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -55,6 +54,7 @@ from onyx.db.plugin_access import (
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.features.persona.models import UserPersonaState
 
 # An agent's access comes from sharing, so its settings stop at Available: a
 # private agent is the agent form of Not available.
@@ -71,23 +71,6 @@ def check_agent_installation_policy(policy: PluginInstallationPolicy) -> None:
             OnyxErrorCode.INVALID_INPUT,
             "An agent cannot be Not available. Make the agent private instead.",
         )
-
-
-class UserPersonaState(BaseModel):
-    """One agent that one user can use, as that user gets it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    user_id: UUID
-    persona_id: int
-    installation_policy: PluginInstallationPolicy
-    # The user's saved choice: True added, False disabled, None never chose.
-    choice: bool | None
-    active: bool
-
-    @property
-    def can_toggle(self) -> bool:
-        return self.installation_policy != PluginInstallationPolicy.REQUIRED
 
 
 def _user_persona_pairs(
