@@ -8,6 +8,7 @@ import { SvgTerminal, SvgDevKit, SvgX } from "@opal/icons";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useUrlPathname, useSearchParams } from "@opal/navigation";
 import { SeedContext, useExamples } from "@/lib/dev/hooks";
+import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { customizeTabHref } from "@/lib/customize/paths";
 import { LocalIntegrations } from "./LocalIntegrations";
@@ -86,7 +87,10 @@ export function DevMode({ children }: { children: ReactNode }) {
   const id = actual.user?.id;
   const view = preview && preview.id === id ? preview.view : "actual";
   const context = previewUser(actual, view);
-  const examples = useExamples(id);
+  const examples = useExamples(
+    id,
+    hasPermission(context.permissions, Permission.MANAGE_PLUGINS)
+  );
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
       if (

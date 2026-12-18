@@ -10,6 +10,7 @@ import type {
   MemberIntegration,
   IntegrationStateReason,
 } from "@/lib/integrations/types";
+import { marketplacePlugins } from "./marketplaceExamples";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 
 const agentExamples = [
@@ -651,6 +652,7 @@ type LibraryExample = [
   policy: SkillEditableDetail["installation_policy"],
   children?: Record<string, string>,
   needs?: NonNullable<SkillEditableDetail["plugin"]>["needs"],
+  entry?: (typeof marketplacePlugins)[number],
 ];
 const library: LibraryExample[] = [
   [
@@ -737,6 +739,18 @@ const library: LibraryExample[] = [
     {},
     [pluginNeed("not_supported", "Desktop archive")],
   ],
+  ...marketplacePlugins.map(
+    (entry): LibraryExample => [
+      entry.name,
+      entry.instructions,
+      `# ${entry.name}\n\n${entry.instructions}\n\nSource: ${entry.marketplace.name}`,
+      "plugin",
+      entry.policy,
+      { [entry.name]: entry.instructions },
+      [],
+      entry,
+    ]
+  ),
 ];
 
 export const skills: SkillEditableDetail[] = library.map(
@@ -749,16 +763,19 @@ export const skills: SkillEditableDetail[] = library.map(
       policy,
       children = {},
       needs = [],
+      entry,
     ],
     i
   ) => {
-    const personal = policy === "AVAILABLE";
-    const required = policy === "REQUIRED";
-    const unavailable = policy === "NOT_AVAILABLE";
-    const pending = policy === null;
+    const marketplace = entry?.marketplace ?? null;
+    const effective = policy ?? entry?.defaultPolicy;
+    const personal = marketplace?.personal ?? policy === "AVAILABLE";
+    const required = effective === "REQUIRED";
+    const unavailable = effective === "NOT_AVAILABLE";
+    const pending = !entry && policy === null;
     return {
       source: "custom",
-      id: `00000000-0000-0000-0000-00001986000${i}`,
+      id: `00000000-0000-0000-0000-000019860${String(i).padStart(3, "0")}`,
       name,
       description,
       instructions_markdown,
@@ -769,10 +786,12 @@ export const skills: SkillEditableDetail[] = library.map(
         : null,
       is_valid: true,
       is_personal: personal,
-      enabled: required || personal || policy === "DEFAULT",
+      enabled: required || personal || effective === "DEFAULT",
       can_toggle: false,
       installation_policy: policy,
-      default_installation_policy: pending ? "AVAILABLE" : null,
+      default_installation_policy: pending
+        ? "AVAILABLE"
+        : (entry?.defaultPolicy ?? null),
       can_delete: false,
       required_for_user: required,
       author_user_id: null,
@@ -802,19 +821,26 @@ export const skills: SkillEditableDetail[] = library.map(
           ]
         : [],
       public_permission: personal || pending ? null : "VIEWER",
-      user_permission: personal ? "OWNER" : pending ? "EDITOR" : "VIEWER",
+      user_permission: marketplace
+        ? "VIEWER"
+        : personal
+          ? "OWNER"
+          : pending
+            ? "EDITOR"
+            : "VIEWER",
       member_visible: true,
       current_version_id: `dev-version-${i}`,
       current_version_number: 2,
       published_version_number: personal || pending ? null : 2,
       pending_version_number: pending ? 2 : null,
-      denied_review: personal
-        ? {
-            version_number: 2,
-            reason: "Include a worked example before publishing.",
-          }
-        : null,
-      publish_action: personal || pending ? "review" : "off",
+      denied_review:
+        personal && !marketplace
+          ? {
+              version_number: 2,
+              reason: "Include a worked example before publishing.",
+            }
+          : null,
+      publish_action: !marketplace && (personal || pending) ? "review" : "off",
       kind,
       available_count: needs.filter((need) => need.state === "connected")
         .length,
@@ -831,10 +857,10 @@ export const skills: SkillEditableDetail[] = library.map(
                 version: "1.2.0",
                 author: { name: "Studio", email: null, url: null },
                 homepage: null,
-                repository: null,
+                repository: marketplace?.repository ?? null,
                 license: null,
                 keywords: [],
-                unused_parts: [],
+                unused_parts: entry?.unused ?? [],
               },
               skills: Object.entries(children).map(([path, description]) => ({
                 path,
@@ -845,8 +871,8 @@ export const skills: SkillEditableDetail[] = library.map(
               hooks: [],
             }
           : null,
-      marketplace: null,
-      content_locked: required,
+      marketplace,
+      content_locked: !!marketplace || required,
     };
   }
 );

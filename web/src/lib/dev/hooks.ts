@@ -1,4 +1,6 @@
 import { agents, integrations, automations, skills } from "./catalogExamples";
+import { marketplaceExamples } from "./marketplaceExamples";
+import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { chatExamples } from "./chatExamples";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Agent } from "@/lib/agents/types";
@@ -17,7 +19,8 @@ interface SeedData {
 }
 
 export type Collection = keyof SeedData;
-export const SeedContext = createContext<Partial<SeedData>>({});
+type SeedRows = Partial<SeedData> & { marketplaces?: MarketplaceDetail[] };
+export const SeedContext = createContext<SeedRows>({});
 export function useSeedRows<T>(
   data: T[] | undefined,
   examples: T[] | undefined
@@ -65,7 +68,7 @@ function useAutomationExamples(enabled: boolean, now: number) {
   return rows;
 }
 
-export function useExamples(id: string | undefined) {
+export function useExamples(id: string | undefined, canManagePlugins = false) {
   const [enabled, setEnabled] = useState<Collection[]>([]);
   const [now] = useState(Date.now);
   const tasks = useAutomationExamples(enabled.includes("automations"), now);
@@ -83,9 +86,16 @@ export function useExamples(id: string | undefined) {
     () => ({ ...catalog, automations: tasks }),
     [catalog, tasks]
   );
-  const rows = useMemo(
-    () => Object.fromEntries(enabled.map((key) => [key, data[key]])),
-    [enabled, data]
+  const marketplaces = useMemo(
+    () => marketplaceExamples(catalog.plugins, now, canManagePlugins),
+    [catalog.plugins, now, canManagePlugins]
   );
-  return { data, enabled, setEnabled, rows };
+  const rows = useMemo<SeedRows>(
+    () => ({
+      ...Object.fromEntries(enabled.map((key) => [key, data[key]])),
+      marketplaces: enabled.includes("plugins") ? marketplaces : undefined,
+    }),
+    [enabled, data, marketplaces]
+  );
+  return { data, enabled, setEnabled, rows, marketplaces };
 }

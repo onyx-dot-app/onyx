@@ -101,7 +101,9 @@ it("serves each bundled skill's own instructions and rejects unknown children", 
         .status
     ).toBe(404);
   }
-  expect(instructions.size).toBe(7);
+  expect(instructions.size).toBe(
+    skills.flatMap((s) => s.plugin?.skills ?? []).length
+  );
 });
 
 it.each(["skills", "plugins", "integrations"])(

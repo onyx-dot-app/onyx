@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 import { useEffect, useRef } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
@@ -56,6 +57,7 @@ export function useMarketplaceTitle(): (
 }
 
 export function useMarketplaces(enabled = true) {
+  const examples = useSeeds().marketplaces;
   const refreshPluginLists = useRefreshPluginLists();
   const { data, error, isLoading, mutate } = useSWR<MarketplaceList, Error>(
     enabled ? SWR_KEYS.marketplaces : null,
@@ -86,7 +88,10 @@ export function useMarketplaces(enabled = true) {
       refreshPluginLists();
   }, [data, refreshPluginLists]);
   return {
-    marketplaces: data?.marketplaces,
+    marketplaces: useSeedRows(
+      data?.marketplaces,
+      enabled ? examples : undefined
+    ),
     error,
     isLoading,
     refresh: mutate,
@@ -96,8 +101,11 @@ export function useMarketplaces(enabled = true) {
 export type MarketplacesState = ReturnType<typeof useMarketplaces>;
 
 export function useMarketplace(marketplaceId: string | null) {
+  const example = useSeeds().marketplaces?.find(
+    (row) => row.id === marketplaceId
+  );
   const { data, error, isLoading, mutate } = useSWR<MarketplaceDetail, Error>(
-    marketplaceId ? SWR_KEYS.marketplace(marketplaceId) : null,
+    marketplaceId && !example ? SWR_KEYS.marketplace(marketplaceId) : null,
     errorHandlingFetcher,
     {
       refreshInterval: (latest) =>
@@ -107,7 +115,7 @@ export function useMarketplace(marketplaceId: string | null) {
       onErrorRetry: skipRetryOnAuthError,
     }
   );
-  return { marketplace: data, error, isLoading, refresh: mutate };
+  return { marketplace: example ?? data, error, isLoading, refresh: mutate };
 }
 
 export function useMarketplaceAdded(): (

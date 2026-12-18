@@ -1,0 +1,251 @@
+import type {
+  MarketplaceDetail,
+  MarketplaceEntry,
+  SkillMarketplace,
+} from "@/lib/marketplaces/types";
+import type { Skill, SkillInstallationPolicy } from "@/lib/skills/types";
+import type { PluginUnusedPart } from "@/lib/plugins/types";
+
+interface Catalog {
+  name: string;
+  repository: string;
+  folder?: string;
+  ref?: string;
+  policy: SkillInstallationPolicy | null;
+  syncedDaysAgo: number | null;
+  syncing?: boolean;
+  error?: string;
+  plugins: [
+    name: string,
+    instructions: string,
+    policy?: SkillInstallationPolicy,
+    unused?: PluginUnusedPart[],
+  ][];
+  rejected?: MarketplaceEntry[];
+}
+
+const catalogs: Catalog[] = [
+  {
+    name: "Field guides",
+    repository: "demo-studio/field-guides",
+    policy: "DEFAULT",
+    syncedDaysAgo: 1,
+    plugins: [
+      [
+        "Incident review",
+        "Build an incident timeline and assign each follow-up to an owner.",
+        "DEFAULT",
+        ["agents", "commands"],
+      ],
+      [
+        "Launch readiness",
+        "Check the launch plan for dependencies, missing owners and rollback criteria.",
+        "REQUIRED",
+      ],
+      [
+        "Customer briefing",
+        "Turn account notes into a briefing with open questions and recent decisions.",
+        "AVAILABLE",
+      ],
+      [
+        "Budget review",
+        "Compare planned and actual spend and flag unexplained differences.",
+        "NOT_AVAILABLE",
+      ],
+      [
+        "Hiring rubric",
+        "Map interview evidence to each requirement in the role description.",
+      ],
+      [
+        "Support handoff",
+        "Summarize the issue, reproduction steps and outstanding customer requests.",
+      ],
+      [
+        "Experiment plan",
+        "Define a hypothesis, a success metric and a stopping rule.",
+      ],
+      [
+        "Migration planner",
+        "Inventory dependencies and order the migration steps by risk.",
+      ],
+      [
+        "Design critique",
+        "Review a design for consistency, accessibility and missing states.",
+      ],
+      [
+        "API changelog",
+        "List breaking API changes with a migration example for each.",
+      ],
+      [
+        "Capacity forecast",
+        "Project capacity from weekly usage and flag likely bottlenecks.",
+      ],
+      [
+        "Roadmap digest",
+        "Group roadmap changes by audience and highlight revised dates.",
+      ],
+    ],
+    rejected: [
+      {
+        key: "external-script",
+        path: "plugins/external-script",
+        status: "blocked",
+        reason: "The plugin path points outside the repository.",
+        reason_code: null,
+        unused_parts: [],
+        plugin_id: null,
+      },
+      {
+        key: "terminal-themes",
+        path: "plugins/terminal-themes",
+        status: "not_supported",
+        reason: null,
+        reason_code: "skills_and_mcp_only",
+        unused_parts: ["themes"],
+        plugin_id: null,
+      },
+    ],
+  },
+  {
+    name: "Field guides",
+    repository: "demo-author/notebook",
+    folder: "collections/personal",
+    ref: "workshop",
+    policy: null,
+    syncedDaysAgo: 0,
+    plugins: [
+      [
+        "Reading journal",
+        "Compare the author's claims with the cited sources and list unanswered questions.",
+      ],
+    ],
+  },
+  {
+    name: "Operations",
+    repository: "demo-studio/operations",
+    ref: "release/2026",
+    policy: "REQUIRED",
+    syncedDaysAgo: 42,
+    error:
+      "Repository access was revoked. The last successful sync is still available.",
+    plugins: [
+      [
+        "Shift handoff",
+        "List active incidents, pending alerts and the next person on call.",
+      ],
+    ],
+  },
+  {
+    name: "Partner tools",
+    repository: "demo-studio/partners",
+    policy: "NOT_AVAILABLE",
+    syncedDaysAgo: null,
+    error: "No marketplace manifest found in the selected folder.",
+    folder: "partners",
+    plugins: [],
+  },
+  {
+    name: "Studio experiments",
+    repository: "demo-author/experiments",
+    policy: null,
+    syncedDaysAgo: null,
+    syncing: true,
+    plugins: [],
+  },
+  {
+    name: "Community picks",
+    repository: "demo-studio/community",
+    policy: "AVAILABLE",
+    syncedDaysAgo: null,
+    plugins: [],
+  },
+  {
+    name: "Design archive",
+    repository: "demo-studio/design",
+    ref: "4a0e6bf27bb90a9230fe7e2d4bf25bbe87a3bfad",
+    policy: "AVAILABLE",
+    syncedDaysAgo: 90,
+    plugins: [],
+  },
+];
+
+function source(catalog: Catalog, index: number): SkillMarketplace {
+  return {
+    id: `00000000-0000-0000-0000-000019861${String(index).padStart(3, "0")}`,
+    kind: "github",
+    personal: catalog.policy === null,
+    name: catalog.name,
+    repository: catalog.repository,
+  };
+}
+
+export const marketplacePlugins = catalogs.flatMap((catalog, index) =>
+  catalog.plugins.map(([name, instructions, policy, unused = []]) => ({
+    name: name.toLowerCase().replaceAll(" ", "-"),
+    instructions,
+    unused,
+    policy: policy ?? null,
+    defaultPolicy: catalog.policy,
+    marketplace: source(catalog, index),
+  }))
+);
+
+export function marketplaceExamples(
+  skills: Skill[],
+  now: number,
+  canManagePlugins: boolean
+): MarketplaceDetail[] {
+  const daysAgo = (days: number) =>
+    new Date(now - days * 86400000).toISOString();
+  return catalogs.map((catalog, index) => {
+    const { id, personal } = source(catalog, index);
+    const plugins = skills
+      .filter((skill) => skill.marketplace?.id === id)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const entries = plugins.map((skill): MarketplaceEntry => {
+      const manifest = skill.plugin?.manifest;
+      if (!manifest) throw new Error("Marketplace plugin missing its manifest");
+      const key = skill.name;
+      const unused = manifest.unused_parts;
+      return {
+        key,
+        path: `plugins/${key}`,
+        plugin_id: skill.id,
+        status: "ok",
+        reason: null,
+        reason_code: unused.length ? "skills_and_mcp_only" : null,
+        unused_parts: unused,
+      };
+    });
+    const synced = catalog.syncedDaysAgo;
+    const canManage = personal || canManagePlugins;
+    return {
+      id,
+      name: catalog.name,
+      repository: catalog.repository,
+      scope: personal ? "personal" : "company",
+      folder: catalog.folder ?? null,
+      ref: catalog.ref ?? null,
+      can_manage: canManage,
+      default_installation_policy: catalog.policy,
+      created_at: daysAgo(120),
+      last_synced_at: synced === null ? null : daysAgo(synced),
+      last_synced_revision:
+        synced === null
+          ? null
+          : catalog.ref?.length === 40
+            ? catalog.ref
+            : "f27428b6c736f25530d9a5bec57527e3279ca819",
+      last_error: catalog.error ?? null,
+      syncing: catalog.syncing ?? false,
+      login_user:
+        !personal && synced !== null
+          ? { id: "demo-maintainer", email: "maintainer@example.invalid" }
+          : null,
+      login_has_github: !personal && synced !== null && !catalog.error,
+      plugin_count: plugins.length,
+      plugins: plugins.map(({ id, name }) => ({ id, name })),
+      entries: [...entries, ...(catalog.rejected ?? [])],
+    };
+  });
+}
