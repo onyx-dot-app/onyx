@@ -441,12 +441,18 @@ def _rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
     from litellm.exceptions import RateLimitError
 
     cause = rate_limit.__cause__
-    delay = parse_retry_after_seconds(
-        cause.response.headers.get("retry-after")
-        if isinstance(cause, RateLimitError)
-        and isinstance(cause.response, httpx.Response)
-        else None
-    )
+    retry_after: str | None = None
+    if isinstance(cause, RateLimitError):
+        if isinstance(cause.response, httpx.Response):
+            retry_after = cause.response.headers.get("retry-after")
+        # Some LiteLLM mappings (Anthropic) raise without the provider
+        # response and set its headers on this attribute only.
+        provider_headers = getattr(  # ods: ignore[getattr]
+            cause, "litellm_response_headers", None
+        )
+        if retry_after is None and isinstance(provider_headers, Mapping):
+            retry_after = httpx.Headers(provider_headers).get("retry-after")
+    delay = parse_retry_after_seconds(retry_after)
     if delay is None:
         delay = RATE_LIMIT_BACKOFF_BASE_S * 2**attempt
     return min(delay, RATE_LIMIT_BACKOFF_MAX_S)
