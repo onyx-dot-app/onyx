@@ -9984,11 +9984,7 @@
         "save": "Guardar",
         "spent": "Gastado",
         "tokensUsed": "Tokens usados",
-        "usage": "Uso en este periodo",
-        "deleteConfirm": {
-          "title": "¿Eliminar este límite?",
-          "description": "Onyx deja de aplicarlo de inmediato. No puedes deshacerlo."
-        }
+        "usage": "Uso en este periodo"
       }
     },
     "integrations": {

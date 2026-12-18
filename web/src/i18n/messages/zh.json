@@ -9984,11 +9984,7 @@
         "save": "保存",
         "spent": "已花费",
         "tokensUsed": "已用令牌",
-        "usage": "本周期用量",
-        "deleteConfirm": {
-          "title": "删除此限额？",
-          "description": "Onyx 会立即停止执行该限额。此操作无法撤销。"
-        }
+        "usage": "本周期用量"
       }
     },
     "integrations": {

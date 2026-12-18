@@ -12,16 +12,9 @@ import {
   Modal,
   Tag,
   Text,
-  useCreateModal,
   type SelectOption,
 } from "@opal/components";
-import {
-  ConfirmationModalLayout,
-  InputErrorText,
-  InputVertical,
-  Section,
-  toast,
-} from "@opal/layouts";
+import { InputErrorText, InputVertical, Section, toast } from "@opal/layouts";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgTrash } from "@opal/icons";
 import {
@@ -114,7 +107,6 @@ export default function LimitModal({
   const [busy, setBusy] = useState(false);
   // State updates land after the click, so a fast second click needs a ref.
   const inFlight = useRef(false);
-  const confirmDelete = useCreateModal();
 
   let path: CardPath | null = null;
   let card = EMPTY_CARD;
@@ -224,294 +216,273 @@ export default function LimitModal({
       : null;
 
   return (
-    <>
-      <Modal open onOpenChange={(open) => !open && onClose()}>
-        <Modal.Content width="md">
-          <Modal.Header
-            icon={isGroup ? KIND_ICON[groupKind] : target.icon}
-            title={
-              limitId !== undefined ? t("modal.editTitle") : t("card.addLimit")
-            }
-            description={
-              isGroup
-                ? t(`groups.new.${groupKind}.description`)
-                : target.description
-            }
-            onClose={onClose}
-          />
-          <Modal.Body twoTone={false} padding={2} gap={2} alignItems="stretch">
-            {isGroup && (
-              <Section
-                flexDirection="row"
-                alignItems="start"
-                gap={1}
-                height="auto"
-              >
-                {target.groupId === undefined && (
-                  <InputSingleSelect
-                    value={groupId === undefined ? "" : String(groupId)}
-                    onValueChange={(v) =>
-                      setGroupId(v === "" ? undefined : Number(v))
-                    }
-                    placeholder={t("groups.picker.placeholder")}
-                    options={target.groups.map((group) => ({
-                      value: String(group.id),
-                      title: group.name,
-                      description: t("groups.members", {
-                        count: group.memberCount,
-                      }),
-                    }))}
-                    search
-                  />
-                )}
+    <Modal open onOpenChange={(open) => !open && onClose()}>
+      <Modal.Content width="md">
+        <Modal.Header
+          icon={isGroup ? KIND_ICON[groupKind] : target.icon}
+          title={
+            limitId !== undefined ? t("modal.editTitle") : t("card.addLimit")
+          }
+          description={
+            isGroup
+              ? t(`groups.new.${groupKind}.description`)
+              : target.description
+          }
+          onClose={onClose}
+        />
+        <Modal.Body twoTone={false} padding={2} gap={2} alignItems="stretch">
+          {isGroup && (
+            <Section
+              flexDirection="row"
+              alignItems="start"
+              gap={1}
+              height="auto"
+            >
+              {target.groupId === undefined && (
                 <InputSingleSelect
-                  value={groupKind}
-                  onValueChange={(v) => {
-                    const picked = target.kinds.find((kind) => kind === v);
-                    if (picked) setGroupKind(picked);
-                  }}
-                  defaultOption={target.kinds[0]}
-                  placeholder={t("groups.kind.placeholder")}
-                  options={target.kinds.map((kind) => ({
-                    value: kind,
-                    title: t(`groups.${kind}.title`),
-                    description: t(`groups.${kind}.description`),
-                    icon: KIND_ICON[kind],
-                  }))}
-                />
-              </Section>
-            )}
-            <InputVertical
-              title={t("row.model.title")}
-              subDescription={t("row.model.description")}
-            >
-              <Section alignItems="stretch" gap={1} height="auto">
-                <SimpleModelSelector
-                  providers={pickable}
-                  value={null}
-                  showProviderName
-                  grouped={!hide_provider_grouping}
-                  modelPaging={modelPaging}
-                  placeholder={t(
-                    ids.length === 0
-                      ? "row.model.allModels"
-                      : "row.model.placeholderMore"
-                  )}
-                  aria-label={t("row.model.placeholder")}
-                  disabled={busy}
-                  onChange={(id) =>
-                    update({ modelConfigurationIds: [...ids, id] })
+                  value={groupId === undefined ? "" : String(groupId)}
+                  onValueChange={(v) =>
+                    setGroupId(v === "" ? undefined : Number(v))
                   }
+                  placeholder={t("groups.picker.placeholder")}
+                  options={target.groups.map((group) => ({
+                    value: String(group.id),
+                    title: group.name,
+                    description: t("groups.members", {
+                      count: group.memberCount,
+                    }),
+                  }))}
+                  search
                 />
-                {ids.length > 0 && (
-                  <Section
-                    flexDirection="row"
-                    justifyContent="start"
-                    gap={0.5}
-                    height="auto"
-                    wrap
-                  >
-                    {limitModels(ids, row.saved, modelOptions).map((model) => (
-                      <Tag
-                        key={model.value}
-                        title={model.title}
-                        icon={model.icon}
-                        disabled={busy}
-                        onRemove={() =>
-                          update({
-                            modelConfigurationIds: ids.filter(
-                              (id) => String(id) !== model.value
-                            ),
-                          })
-                        }
-                      />
-                    ))}
-                  </Section>
-                )}
-              </Section>
-            </InputVertical>
-            <InputVertical
-              title={t("row.period.title")}
-              subDescription={t(`row.period.options.${row.period}.helper`)}
-            >
+              )}
               <InputSingleSelect
-                value={row.period}
+                value={groupKind}
                 onValueChange={(v) => {
-                  const period = PERIODS.find((p) => p === v);
-                  if (period) update({ period });
+                  const picked = target.kinds.find((kind) => kind === v);
+                  if (picked) setGroupKind(picked);
                 }}
-                defaultOption={row.period}
-                placeholder={t("row.period.title")}
-                options={PERIODS.map((period) => ({
-                  value: period,
-                  title: t(`row.period.options.${period}.title`),
-                  description: t(`row.period.options.${period}.description`),
+                defaultOption={target.kinds[0]}
+                placeholder={t("groups.kind.placeholder")}
+                options={target.kinds.map((kind) => ({
+                  value: kind,
+                  title: t(`groups.${kind}.title`),
+                  description: t(`groups.${kind}.description`),
+                  icon: KIND_ICON[kind],
                 }))}
-                disabled={busy}
               />
-            </InputVertical>
-            {shownError === "duplicate" && (
-              <InputErrorText>{t("row.errors.duplicate")}</InputErrorText>
-            )}
-            <Section gap={1} alignItems="stretch" height="auto">
-              <Section
-                flexDirection="row"
-                wrap
-                alignItems="start"
-                gap={1}
-                height="auto"
-              >
-                {/* A limit uses one budget kind; a saved limit with both stays editable. */}
+            </Section>
+          )}
+          <InputVertical
+            title={t("row.model.title")}
+            subDescription={t("row.model.description")}
+          >
+            <Section alignItems="stretch" gap={1} height="auto">
+              <SimpleModelSelector
+                providers={pickable}
+                value={null}
+                showProviderName
+                grouped={!hide_provider_grouping}
+                modelPaging={modelPaging}
+                placeholder={t(
+                  ids.length === 0
+                    ? "row.model.allModels"
+                    : "row.model.placeholderMore"
+                )}
+                aria-label={t("row.model.placeholder")}
+                disabled={busy}
+                onChange={(id) =>
+                  update({ modelConfigurationIds: [...ids, id] })
+                }
+              />
+              {ids.length > 0 && (
                 <Section
-                  width="auto"
+                  flexDirection="row"
+                  justifyContent="start"
+                  gap={0.5}
                   height="auto"
-                  alignItems="stretch"
-                  className="min-w-60 flex-1"
+                  wrap
                 >
-                  <InputVertical
-                    title={t("row.cost.title")}
-                    disabled={
-                      row.costDollars === null && row.tokenThousands !== null
-                    }
-                    disabledTooltip={t("row.cost.locked")}
-                  >
-                    <InputCurrency
-                      value={row.costDollars}
-                      onChange={(costDollars) => update({ costDollars })}
-                      placeholder={t("row.cost.placeholder")}
-                      suffix={t("row.cost.suffix")}
+                  {limitModels(ids, row.saved, modelOptions).map((model) => (
+                    <Tag
+                      key={model.value}
+                      title={model.title}
+                      icon={model.icon}
                       disabled={busy}
-                    />
-                  </InputVertical>
-                </Section>
-                <Section
-                  width="auto"
-                  height="auto"
-                  alignItems="stretch"
-                  className="min-w-60 flex-1"
-                >
-                  <InputVertical
-                    title={t("row.tokens.title")}
-                    disabled={
-                      row.tokenThousands === null && row.costDollars !== null
-                    }
-                    disabledTooltip={t("row.tokens.locked")}
-                  >
-                    <InputNumber
-                      value={row.tokenThousands}
-                      onChange={(tokenThousands) => update({ tokenThousands })}
-                      min={1}
-                      max={MAX_TOKEN_BUDGET_THOUSANDS}
-                      nullOnClear
-                      plain
-                      valueSuffix={t("row.tokens.suffix")}
-                      suffix={
-                        row.tokenThousands === null
-                          ? undefined
-                          : t("row.tokens.unit")
+                      onRemove={() =>
+                        update({
+                          modelConfigurationIds: ids.filter(
+                            (id) => String(id) !== model.value
+                          ),
+                        })
                       }
-                      placeholder={t("row.tokens.placeholder")}
-                      disabled={busy}
                     />
-                  </InputVertical>
+                  ))}
                 </Section>
-              </Section>
-              {shownError && shownError !== "duplicate" ? (
-                <InputErrorText>{t(`row.errors.${shownError}`)}</InputErrorText>
-              ) : (
-                <Text font="secondary-body" color="text-03">
-                  {t(
-                    ids.length > 0
-                      ? "row.whenReached.blockModel.description"
-                      : "row.whenReached.blockAll.description"
-                  )}
-                </Text>
               )}
             </Section>
-            {usageLines && (
-              <Divider title={t("modal.usage")} foldable>
-                <Section gap={1} alignItems="stretch" height="auto">
-                  {usageLines.map(([label, value]) => (
-                    <Section
-                      key={label}
-                      flexDirection="row"
-                      justifyContent="between"
-                      gap={1}
-                      height="auto"
-                    >
-                      <Text font="secondary-body" color="text-03">
-                        {label}
-                      </Text>
-                      <Text font="secondary-action" color="text-04">
-                        {value}
-                      </Text>
-                    </Section>
-                  ))}
-                  <Section gap={0} alignItems="start" height="auto">
-                    <Button
-                      prominence="secondary"
-                      size="md"
-                      disabled={busy}
-                      onClick={() => void resetUsage()}
-                    >
-                      {t("row.resetUsage.label")}
-                    </Button>
-                  </Section>
-                </Section>
-              </Divider>
-            )}
-          </Modal.Body>
-          <Modal.Footer>
-            <BasicModalFooter
-              left={
-                limitId !== undefined && (
-                  <Button
-                    icon={SvgTrash}
-                    prominence="tertiary"
-                    variant="danger"
-                    disabled={busy}
-                    onClick={() => confirmDelete.toggle(true)}
-                  >
-                    {t("modal.delete")}
-                  </Button>
-                )
-              }
-              cancel={
-                <Button prominence="secondary" onClick={onClose}>
-                  {t("card.cancel")}
-                </Button>
-              }
-              submit={
-                <Button
-                  disabled={path === null || error !== undefined || busy}
-                  onClick={() => void save()}
-                >
-                  {limitId !== undefined ? t("modal.save") : t("card.create")}
-                </Button>
-              }
-            />
-          </Modal.Footer>
-        </Modal.Content>
-      </Modal>
-      <confirmDelete.Provider>
-        <ConfirmationModalLayout
-          icon={SvgTrash}
-          title={t("modal.deleteConfirm.title")}
-          description={t("modal.deleteConfirm.description")}
-          onClose={() => confirmDelete.toggle(false)}
-          twoTone={false}
-          cancelLabel={t("card.cancel")}
-          submit={
-            <Button
-              variant="danger"
+          </InputVertical>
+          <InputVertical
+            title={t("row.period.title")}
+            subDescription={t(`row.period.options.${row.period}.helper`)}
+          >
+            <InputSingleSelect
+              value={row.period}
+              onValueChange={(v) => {
+                const period = PERIODS.find((p) => p === v);
+                if (period) update({ period });
+              }}
+              defaultOption={row.period}
+              placeholder={t("row.period.title")}
+              options={PERIODS.map((period) => ({
+                value: period,
+                title: t(`row.period.options.${period}.title`),
+                description: t(`row.period.options.${period}.description`),
+              }))}
               disabled={busy}
-              onClick={() => void remove()}
+            />
+          </InputVertical>
+          {shownError === "duplicate" && (
+            <InputErrorText>{t("row.errors.duplicate")}</InputErrorText>
+          )}
+          <Section gap={1} alignItems="stretch" height="auto">
+            <Section
+              flexDirection="row"
+              wrap
+              alignItems="start"
+              gap={1}
+              height="auto"
             >
-              {t("modal.delete")}
-            </Button>
-          }
-        />
-      </confirmDelete.Provider>
-    </>
+              {/* A limit uses one budget kind; a saved limit with both stays editable. */}
+              <Section
+                width="auto"
+                height="auto"
+                alignItems="stretch"
+                className="min-w-60 flex-1"
+              >
+                <InputVertical
+                  title={t("row.cost.title")}
+                  disabled={
+                    row.costDollars === null && row.tokenThousands !== null
+                  }
+                  disabledTooltip={t("row.cost.locked")}
+                >
+                  <InputCurrency
+                    value={row.costDollars}
+                    onChange={(costDollars) => update({ costDollars })}
+                    placeholder={t("row.cost.placeholder")}
+                    suffix={t("row.cost.suffix")}
+                    disabled={busy}
+                  />
+                </InputVertical>
+              </Section>
+              <Section
+                width="auto"
+                height="auto"
+                alignItems="stretch"
+                className="min-w-60 flex-1"
+              >
+                <InputVertical
+                  title={t("row.tokens.title")}
+                  disabled={
+                    row.tokenThousands === null && row.costDollars !== null
+                  }
+                  disabledTooltip={t("row.tokens.locked")}
+                >
+                  <InputNumber
+                    value={row.tokenThousands}
+                    onChange={(tokenThousands) => update({ tokenThousands })}
+                    min={1}
+                    max={MAX_TOKEN_BUDGET_THOUSANDS}
+                    nullOnClear
+                    plain
+                    valueSuffix={t("row.tokens.suffix")}
+                    suffix={
+                      row.tokenThousands === null
+                        ? undefined
+                        : t("row.tokens.unit")
+                    }
+                    placeholder={t("row.tokens.placeholder")}
+                    disabled={busy}
+                  />
+                </InputVertical>
+              </Section>
+            </Section>
+            {shownError && shownError !== "duplicate" ? (
+              <InputErrorText>{t(`row.errors.${shownError}`)}</InputErrorText>
+            ) : (
+              <Text font="secondary-body" color="text-03">
+                {t(
+                  ids.length > 0
+                    ? "row.whenReached.blockModel.description"
+                    : "row.whenReached.blockAll.description"
+                )}
+              </Text>
+            )}
+          </Section>
+          {usageLines && (
+            <Divider title={t("modal.usage")} foldable>
+              <Section gap={1} alignItems="stretch" height="auto">
+                {usageLines.map(([label, value]) => (
+                  <Section
+                    key={label}
+                    flexDirection="row"
+                    justifyContent="between"
+                    gap={1}
+                    height="auto"
+                  >
+                    <Text font="secondary-body" color="text-03">
+                      {label}
+                    </Text>
+                    <Text font="secondary-action" color="text-04">
+                      {value}
+                    </Text>
+                  </Section>
+                ))}
+                <Section gap={0} alignItems="start" height="auto">
+                  <Button
+                    prominence="secondary"
+                    size="md"
+                    disabled={busy}
+                    onClick={() => void resetUsage()}
+                  >
+                    {t("row.resetUsage.label")}
+                  </Button>
+                </Section>
+              </Section>
+            </Divider>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <BasicModalFooter
+            left={
+              limitId !== undefined && (
+                <Button
+                  icon={SvgTrash}
+                  prominence="tertiary"
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
+                  {t("modal.delete")}
+                </Button>
+              )
+            }
+            cancel={
+              <Button prominence="secondary" onClick={onClose}>
+                {t("card.cancel")}
+              </Button>
+            }
+            submit={
+              <Button
+                disabled={path === null || error !== undefined || busy}
+                onClick={() => void save()}
+              >
+                {limitId !== undefined ? t("modal.save") : t("card.create")}
+              </Button>
+            }
+          />
+        </Modal.Footer>
+      </Modal.Content>
+    </Modal>
   );
 }
