@@ -583,7 +583,8 @@ def list_plugin_activity(
 ) -> list[PluginActivityEvent]:
     """What the version and review request rows of a plugin record, newest
     first: each saved version, each request to publish, and each approval or
-    denial. A publish with no review leaves no row, so it is not listed.
+    denial. A publish with no review leaves no row, so it is not listed; a
+    publish over a denial leaves an approval by the publisher.
     Without ``with_deciders`` a decision does not name the admin who made it."""
     events = [
         PluginActivityEvent(
@@ -1317,6 +1318,22 @@ def publish_or_request_review__no_commit(
         )
     if action == "publish" or actor is None:
         publish_version__no_commit(plugin, version_id, db_session)
+        # A publish over a denial is the actor's approval of the version, so
+        # that ``version_held_back`` no longer hides it.
+        if actor is not None and db_session.scalar(
+            select(version_held_back()).where(PluginVersion.id == version_id)
+        ):
+            db_session.add(
+                PluginReviewRequest(
+                    plugin_id=plugin.id,
+                    version_id=version_id,
+                    status=PluginReviewStatus.APPROVED,
+                    requested_by_user_id=actor.id,
+                    decided_by_user_id=actor.id,
+                    decided_at=func.now(),
+                )
+            )
+            db_session.flush()
         return
     end_pending_review__no_commit(
         plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session

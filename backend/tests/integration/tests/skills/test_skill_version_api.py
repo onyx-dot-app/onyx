@@ -272,6 +272,35 @@ def test_a_denied_version_stays_hidden_after_a_newer_publish(
         assert response.json()["detail"] == "Skill version not found."
 
 
+@pytest.mark.usefixtures("open_publishing_after")
+def test_a_denied_version_that_an_admin_publishes_stays_readable(
+    owner: DATestUser, admin_user: DATestUser
+) -> None:
+    """An admin's direct publish overrides the denial of its version."""
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    org_member = UserManager.create(name=f"versions_member_{uuid4().hex[:8]}")
+    skill = SkillManager.create_custom(owner)
+    SkillManager.publish(skill.id, owner)
+    SkillManager.set_publishing(PluginPublishingPolicy.REQUIRES_REVIEW, admin_user)
+    SkillManager.patch_custom(skill, owner, SkillPatchRequest(description="Two"))
+    SkillManager.publish(skill.id, owner)
+    denied = SkillManager.list_versions(skill.id, owner)[0]
+    SkillManager.review(skill.id, denied.id, "deny", admin_user, reason="No")
+    SkillManager.publish(skill.id, admin_user)
+    SkillManager.patch_custom(skill, owner, SkillPatchRequest(description="Three"))
+    SkillManager.publish(skill.id, admin_user)
+
+    history = SkillManager.list_versions(skill.id, org_member)
+    assert [version.version_number for version in history] == [3, 2, 1]
+    assert history[0].user_runs
+    assert (
+        SkillManager.preview_version(skill.id, denied.id, org_member).description
+        == "Two"
+    )
+    with SkillManager.download_version(skill.id, denied.id, org_member) as bundle:
+        assert "SKILL.md" in bundle.namelist()
+
+
 def test_users_who_cannot_view_the_skill_get_its_not_found(
     owner: DATestUser,
 ) -> None:
