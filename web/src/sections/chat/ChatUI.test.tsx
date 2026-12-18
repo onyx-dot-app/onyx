@@ -1140,6 +1140,93 @@ test.each(["wait_agent", "wait_agents"])(
   }
 );
 
+test("an unawaited follow-up keeps named wait progress open while awaited agents run", async () => {
+  const placement = { turn_index: 1, tab_index: 0 };
+  const waitAnswer = savedAnswer(2, "Starting research", "Test model", false);
+  waitAnswer.packets.splice(
+    -1,
+    0,
+    {
+      placement,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "wait_agents",
+        display_name: "Wait for agents",
+      },
+    },
+    {
+      placement,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_ARGS,
+        tool_name: "wait_agents",
+        tool_args: { targets: ["/root/alpha", "/root/gamma"] },
+      },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } }
+  );
+  const agentResults: Message = {
+    ...question,
+    nodeId: 3,
+    messageId: 3,
+    type: "agent_results",
+    message: "",
+    parentNodeId: 2,
+    childrenNodeIds: [4],
+    latestChildNodeId: 4,
+  };
+  const interimFollowUp: Message = {
+    ...savedAnswer(4, "Beta update", "Test model", false),
+    parentNodeId: 3,
+  };
+  useChatSessionStore.getState().updateSessionMessageTree(
+    "session",
+    new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+      [2, { ...waitAnswer, childrenNodeIds: [3], latestChildNodeId: 3 }],
+      [3, agentResults],
+      [4, interimFollowUp],
+    ])
+  );
+
+  let gammaRunning = true;
+  fetchMock.mockRestore();
+  fetchMock = mockFetch({
+    [SWR_KEYS.chatSessionStatus("session")]: () => ({
+      ...IDLE_STATUS,
+      latest_response_id: 4,
+      has_active_subagents: gammaRunning,
+    }),
+    [SWR_KEYS.chatSessionAgents("session")]: () => [
+      { id: "1", path: "/root/alpha", status: "complete" },
+      { id: "2", path: "/root/beta", status: "complete" },
+      {
+        id: "3",
+        path: "/root/gamma",
+        status: gammaRunning ? "running" : "complete",
+      },
+    ],
+  });
+
+  let mutate: ScopedMutator | undefined;
+  function Harness() {
+    mutate = useSWRConfig().mutate;
+    return <ChatUI {...props} />;
+  }
+  render(<Harness />);
+
+  expect(await screen.findByText("1 of 2 finished")).toBeVisible();
+  expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+
+  gammaRunning = false;
+  await act(async () => {
+    await mutate?.(SWR_KEYS.chatSessionStatus("session"));
+    await mutate?.([SWR_KEYS.chatSessionAgents("session"), false, 4]);
+  });
+
+  expect(await screen.findByTestId("AgentMessage/toolbar")).toBeVisible();
+  expect(screen.queryByText("1 of 2 finished")).toBeNull();
+});
+
 test("the latest answer hides its footer while chatState is not input", async () => {
   const tree = new Map<number, Message>([
     [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],

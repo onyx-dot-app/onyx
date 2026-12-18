@@ -203,7 +203,7 @@ const ChatUI = React.memo(function ChatUI({
   const { data: sessionStatus } = useChatSessionStatus(sessionId);
   const progress = useAgentWaitProgress(
     chatState === "input" ? sessionId : null,
-    messages.at(-1),
+    messages,
     sessionStatus
   );
   const waitingToolRequests = useWaitingToolRequests();
