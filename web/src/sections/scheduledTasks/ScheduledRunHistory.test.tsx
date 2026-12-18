@@ -331,7 +331,7 @@ it("marks a run that no worker ran as dropped, with its reason", async () => {
   ).toBeInTheDocument();
   expect(
     screen.getByText(
-      "Dropped: the worker stopped before the run started. Use Run once to try again."
+      "Dropped: the run got no response in 15 minutes. Use Run once to try again."
     )
   ).toBeInTheDocument();
 });
