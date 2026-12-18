@@ -17104,7 +17104,7 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "필수",
-        "description": "설치되어 항상 켜져 있습니다. 구성원이 끌 수 없습니다."
+        "description": "모든 멤버에게 켜져 있습니다. 멤버가 끌 수 없습니다."
       },
       "DEFAULT": {
         "label": "기본적으로 켜짐",
@@ -17157,7 +17157,7 @@
       "private": "소유자만",
       "shared": "사용자 또는 그룹과 공유됨",
       "open": "{name} 열기",
-      "menu": "{name} 추가 작업",
+      "menu": "{name}에 대한 추가 작업",
       "share": "공유",
       "delete": "삭제",
       "select": "{name} 선택",

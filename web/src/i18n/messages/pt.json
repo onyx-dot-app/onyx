@@ -17104,7 +17104,7 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "Obrigatório",
-        "description": "Instalado e sempre ativo. Os membros não podem desativá-lo."
+        "description": "Ativado para todos os membros. Os membros não podem desativá-lo."
       },
       "DEFAULT": {
         "label": "Ativado por padrão",

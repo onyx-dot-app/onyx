@@ -17104,7 +17104,7 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "Required",
-        "description": "Installed and always on. Members can't turn it off."
+        "description": "On for every member. Members can't turn it off."
       },
       "DEFAULT": {
         "label": "On by default",

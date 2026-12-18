@@ -17104,7 +17104,7 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "必需",
-        "description": "已安装且始终开启。成员无法关闭。"
+        "description": "对所有成员开启。成员无法将其关闭。"
       },
       "DEFAULT": {
         "label": "默认开启",
@@ -17157,7 +17157,7 @@
       "private": "仅所有者",
       "shared": "与用户或群组共享",
       "open": "打开 {name}",
-      "menu": "{name} 的更多操作",
+      "menu": "针对 {name} 的更多操作",
       "share": "共享",
       "delete": "删除",
       "select": "选择 {name}",
@@ -17266,7 +17266,7 @@
           "label": "断开连接",
           "ariaLabel": "断开 {name}"
         },
-        "menuLabel": "{name} 的更多操作",
+        "menuLabel": "针对 {name} 的更多操作",
         "redirectRefused": "浏览器阻止了 {name} 的登录标签页。请允许此网站的弹出窗口，然后重试。",
         "disconnectConfirm": {
           "title": "断开 {name}？",
@@ -17907,7 +17907,7 @@
       "pluginMatches": "{count, plural, other {有 # 个插件包含匹配的技能。}}",
       "state": {
         "required": "必需",
-        "menuLabel": "{name} 的更多操作",
+        "menuLabel": "针对 {name} 的更多操作",
         "alwaysOn": "始终开启"
       },
       "placement": {

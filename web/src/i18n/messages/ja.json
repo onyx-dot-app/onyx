@@ -17104,7 +17104,7 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "必須",
-        "description": "インストール済みで常にオンです。メンバーはオフにできません。"
+        "description": "すべてのメンバーでオンです。メンバーはオフにできません。"
       },
       "DEFAULT": {
         "label": "デフォルトでオン",
@@ -17157,7 +17157,7 @@
       "private": "所有者のみ",
       "shared": "ユーザーまたはグループと共有",
       "open": "{name} を開く",
-      "menu": "{name} のその他の操作",
+      "menu": "{name} のその他のアクション",
       "share": "共有",
       "delete": "削除",
       "select": "{name} を選択",
@@ -17266,7 +17266,7 @@
           "label": "接続を解除",
           "ariaLabel": "{name} の接続を解除"
         },
-        "menuLabel": "{name} のその他の操作",
+        "menuLabel": "{name} のその他のアクション",
         "redirectRefused": "ブラウザーが {name} のサインインタブをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。",
         "disconnectConfirm": {
           "title": "{name} を切断しますか？",
@@ -17907,7 +17907,7 @@
       "pluginMatches": "{count, plural, other {一致するスキルを含むプラグインが # 件あります。}}",
       "state": {
         "required": "必須",
-        "menuLabel": "{name} のその他の操作",
+        "menuLabel": "{name} のその他のアクション",
         "alwaysOn": "常にオン"
       },
       "placement": {
