@@ -1298,37 +1298,30 @@ export function useSendChatMessageFromURL({
   }, [pendingMessage, onSubmit]);
 }
 
-function latestTurnWait(messages: readonly Message[]) {
-  for (let i = messages.length - 1; i >= 0; i -= 2) {
-    const message = messages[i];
-    if (
-      message?.type !== "assistant" ||
-      (message.responseStatus && message.responseStatus !== "complete")
-    )
-      return null;
-    const wait = terminalAgentWait(message.packets);
-    if (wait && (i === messages.length - 1 || wait.targets.size > 0)) {
-      return { wait, fromLatest: i === messages.length - 1 };
-    }
-    if (messages[i - 1]?.type !== "agent_results") return null;
-  }
-  return null;
-}
-
 /** Only the latest root's explicit wait holds its footer. A named wait
- * can finish while other agents on the same branch keep working, and can
- * outlive an unawaited follow-up from an unselected agent. */
+ * can finish while other agents on the same branch keep working. */
 export function useAgentWaitProgress(
   sessionId: string | null,
-  messages: readonly Message[],
+  response: Message | undefined,
   status: ChatSessionStatus | undefined
 ) {
-  const latest = messages.at(-1);
-  const activeWait = useMemo(
-    () => (sessionId ? latestTurnWait(messages) : null),
-    [sessionId, messages, latest?.packetCount, latest?.responseStatus]
+  const packets = response?.packets;
+  const wait = useMemo(
+    () =>
+      sessionId &&
+      packets &&
+      response?.type === "assistant" &&
+      (!response.responseStatus || response.responseStatus === "complete")
+        ? terminalAgentWait(packets)
+        : null,
+    [
+      sessionId,
+      packets,
+      response?.packetCount,
+      response?.type,
+      response?.responseStatus,
+    ]
   );
-  const wait = activeWait?.wait ?? null;
   const { agents, loaded } = useChatSubagents(wait ? sessionId : null);
   if (!wait) return null;
   const selected = agents.filter((agent) =>
@@ -1344,7 +1337,7 @@ export function useAgentWaitProgress(
     status?.has_active_subagents && (!loaded || !agents.some(isLiveSubagent));
   if (!live.length && !settling) return null;
   return {
-    start: activeWait?.fromLatest ? wait.start : undefined,
+    start: wait.start,
     research: wait.research,
     selected,
     live,
