@@ -66,6 +66,19 @@ function bucket(ids: readonly number[], period: string): string {
 const savedBucket = (limit: SpendingLimit) =>
   bucket(spendingLimitModelIds(limit), limit.period);
 
+/** The card's current copy of a saved limit. Every save replaces the card's
+ *  rows with new ids, so a limit is found by id, then by its models and
+ *  period. */
+export function findSaved(
+  limits: SpendingLimit[],
+  saved: SpendingLimit
+): SpendingLimit | undefined {
+  return (
+    limits.find((l) => l.id === saved.id) ??
+    limits.find((l) => isBlock(l) && savedBucket(l) === savedBucket(saved))
+  );
+}
+
 /** Whether the draft keeps its saved models and period, so the saved usage
  *  and reset still apply. */
 export function keepsSavedBucket(draft: DraftLimit): boolean {

@@ -7,9 +7,15 @@ interface HarnessProps {
   min?: number;
   initial?: number | null;
   allowEmpty?: boolean;
+  nullOnClear?: boolean;
 }
 
-function Harness({ min, initial = null, allowEmpty }: HarnessProps) {
+function Harness({
+  min,
+  initial = null,
+  allowEmpty,
+  nullOnClear,
+}: HarnessProps) {
   const [value, setValue] = useState<number | null>(initial);
   return (
     <>
@@ -19,6 +25,7 @@ function Harness({ min, initial = null, allowEmpty }: HarnessProps) {
         onChange={setValue}
         min={min}
         allowEmpty={allowEmpty}
+        nullOnClear={nullOnClear}
       />
       <output data-testid="value">{String(value)}</output>
     </>
@@ -45,15 +52,25 @@ it("ignores a minus sign when min is not negative", async () => {
   expect(screen.getByTestId("value")).toHaveTextContent("5");
 });
 
-it("reports null as soon as the field is cleared", async () => {
+it("commits null when a cleared field loses focus", async () => {
   const user = userEvent.setup();
   render(<Harness initial={5} />);
 
   await user.clear(screen.getByRole("textbox"));
-  expect(screen.getByTestId("value")).toHaveTextContent("null");
-
   await user.tab();
 
+  expect(screen.getByTestId("value")).toHaveTextContent("null");
+});
+
+it("keeps the value while a cleared field has focus, unless nullOnClear is set", async () => {
+  const user = userEvent.setup();
+  const { unmount } = render(<Harness initial={5} />);
+  await user.clear(screen.getByRole("textbox"));
+  expect(screen.getByTestId("value")).toHaveTextContent("5");
+  unmount();
+
+  render(<Harness initial={5} nullOnClear />);
+  await user.clear(screen.getByRole("textbox"));
   expect(screen.getByTestId("value")).toHaveTextContent("null");
 });
 

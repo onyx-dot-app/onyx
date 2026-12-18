@@ -96,6 +96,9 @@ export interface InputNumberProps {
   id?: string;
   /** Whether leaving the field blank commits `null`. When false, a blank field settles to `defaultValue`, or gets its value back if there is none. */
   allowEmpty?: boolean;
+  /** With `allowEmpty`, report `null` as soon as the field is cleared, not on
+   *  blur. For a field another control reacts to while the user types. */
+  nullOnClear?: boolean;
   /** A plain type-in field: no stepper buttons, the value in mono and the unit in `text-02`. */
   plain?: boolean;
 }
@@ -129,6 +132,7 @@ export default function InputNumber({
   valueSuffix,
   id,
   allowEmpty = true,
+  nullOnClear = false,
   plain = false,
 }: InputNumberProps) {
   const variant: InputNumberVariant = useInputDisabled(false)
@@ -241,7 +245,7 @@ export default function InputNumber({
 
     // Allow empty input while typing (fallback applied on blur)
     if (rawValue === "") {
-      if (allowEmpty) onChange(null);
+      if (allowEmpty && nullOnClear) onChange(null);
       return;
     }
 
