@@ -48,9 +48,9 @@ def is_zero_width_char(c: str) -> bool:
 
 ESCAPE_SEQUENCE_RE = re.compile(
     r"""
-    ( \\U........      # 8-digit hex escapes
-    | \\u....          # 4-digit hex escapes
-    | \\x..            # 2-digit hex escapes
+    ( \\U[0-9a-fA-F]{8}  # 8-digit hex escapes
+    | \\u[0-9a-fA-F]{4}  # 4-digit hex escapes
+    | \\x[0-9a-fA-F]{2}  # 2-digit hex escapes
     | \\[0-7]{1,3}     # Octal escapes
     | \\N\{[^}]+\}     # Unicode characters by name
     | \\[\\'"abfnrtv]  # Single-character escapes
@@ -87,7 +87,13 @@ _INVALID_UNICODE_CHARS_RE = re.compile(
 
 def decode_escapes(s: str) -> str:
     def decode_match(match: re.Match) -> str:
-        return codecs.decode(match.group(0), "unicode-escape")
+        try:
+            return codecs.decode(match.group(0), "unicode-escape")
+        except (UnicodeDecodeError, ValueError):
+            # A named escape with an unknown name, or a code point past
+            # the Unicode range, is literal text in the answer, not an
+            # error worth losing the whole message over.
+            return match.group(0)
 
     return ESCAPE_SEQUENCE_RE.sub(decode_match, s)
 
