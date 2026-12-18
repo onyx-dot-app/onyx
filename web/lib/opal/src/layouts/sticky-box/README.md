@@ -2,7 +2,7 @@
 
 **Import:** `import { StickyBox } from "@opal/layouts";`
 
-A block that pins to the top or bottom of its scroll container as the page scrolls past it. It sits on the `--z-sticky` level, above content and above a page's `z-10` details such as tab underlines, and below the settings header.
+A block that pins to the top or bottom of its scroll container as the page scrolls past it. It sits on the `--z-sticky` level, above content and above a page's `z-10` details such as tab underlines.
 
 ## Usage
 
@@ -34,11 +34,8 @@ A block that pins to the top or bottom of its scroll container as the page scrol
 
 ## StickyBox.Root
 
-Wraps the region its items pin inside. It sets `--sticky-box-top` to the
-region's visible top, below the sticky settings header (whose height
-`SettingsLayouts.Header` publishes as `--settings-header-height`), so a top
-`StickyBox.Item` pins at `--sticky-box-top` plus its `inset` instead of behind
-the header. Without a Root, an item pins at the scroll container's edge.
+Wraps the region its items pin inside. An item pins at the scroll container's
+edge plus its `inset`.
 
 `position: sticky` holds only within the item's own parent, so that parent
 must span the region:

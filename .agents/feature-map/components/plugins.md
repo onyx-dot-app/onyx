@@ -749,7 +749,7 @@ section (`lib/integrations/hooks.tsx:useOpenConfiguration`, the
 `IntegrationConfigurationSection` ids in `lib/integrations/utils.ts`): the
 request waits until the tab shows and the section's `target(section)` ref
 registers, as when Customize still loads the tab, then scrolls the section
-card under the sticky header (`--settings-header-height`) and focuses the
+card to the top of the page and focuses the
 Sign-in section, which holds the organization account row, or the key fields of an organization
 key that is not connected; an own sign-in that is missing offers
 "Connect my account" as a text action, in one line; no safe call is an info

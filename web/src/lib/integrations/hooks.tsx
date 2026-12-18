@@ -233,7 +233,7 @@ export function useOwnIntegrationConfiguration(id: number | null) {
 }
 
 /** Opens a page's Configuration tab at one section: it scrolls the section
- * card under the sticky header and focuses the section's target. A page
+ * card to the top of the page and focuses the section's target. A page
  * that shows another tab switches first. The request waits until the tab
  * shows and the target exists, as when the tab still loads its data. Each
  * section passes `target(section)` as the ref of its target. */
