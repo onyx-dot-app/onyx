@@ -29,8 +29,6 @@ export default function UsedByPlugins({
   );
   if (plugins.length === 0) return null;
   const title = t("title", { count: plugins.length });
-  // A card of the Overview, as the plugin Overview's Skills and
-  // Integrations are.
   return (
     <DetailSection title={title}>
       <DetailSectionRow label={title}>

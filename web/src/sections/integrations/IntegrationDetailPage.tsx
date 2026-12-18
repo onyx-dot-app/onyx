@@ -152,8 +152,6 @@ export default function IntegrationDetailPage({
       onTitleSave={data?.can_manage ? rename : undefined}
       description={data ? labels.shape(data) : undefined}
       loading={isLoading}
-      // An integration that is gone, or never was, is not available, as on
-      // every Customize page.
       notFound={
         isNotFoundError(error) &&
         detailCopy("notFoundMessage", { kind: "integration" })

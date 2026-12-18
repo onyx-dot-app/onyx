@@ -51,6 +51,7 @@ import {
   type PluginPageTab,
 } from "@/lib/customize/paths";
 import { usePluginDetail, useUnsupportedParts } from "@/lib/plugins/hooks";
+import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginDetail } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
@@ -75,7 +76,6 @@ import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import PluginActivityTab from "@/sections/plugins/PluginActivityTab";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
-import { needsAttention } from "@/lib/plugins/needs";
 import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
@@ -424,7 +424,6 @@ function PluginSkillContents({
     versions.data?.find(
       (version) => version.id === (shownVersionId ?? runsVersionId)
     )?.id ?? null;
-  // The skill's files in the plugin version's files, and its SKILL.md.
   const version = useSWR<SkillVersionPreview, Error>(
     readId ? SWR_KEYS.pluginVersion(pluginId, readId) : null,
     errorHandlingFetcher
@@ -564,6 +563,7 @@ export default function MemberPluginDetailPage({
     ? (detail.data?.plugin ?? entry?.skill.plugin ?? null)
     : null;
   const refreshLists = useRefreshPluginLists();
+  const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
   // The share dialog, as Share or as Move or Request for organization.
   const [sharing, setSharing] = useState<"share" | "organization" | null>(null);
   const listHref = pluginsHref(panel);
@@ -571,12 +571,11 @@ export default function MemberPluginDetailPage({
     noun: "plugin",
     onDeleted: () => navigation.go(listHref, { replace: true }),
   });
-  const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
   const enablement = usePluginEnablement(skills.refresh, (updated) => {
     if (isPlugin) void detail.refresh();
     if (needsAttention(updated.plugin?.needs ?? [])) setTurnedOn(updated);
   });
-  // Its place, as its row has it: an in-flight change shows at once.
+  // An in-flight install or uninstall shows at once.
   const placement =
     entry &&
     placeItem({
@@ -746,9 +745,6 @@ export default function MemberPluginDetailPage({
   const builtIn = origin?.kind === "builtin";
 
   const pluginCrumb = entry && { label: entry.skill.name, href: base };
-  const turnOnModal = turnedOn && (
-    <PluginTurnOnModal plugin={turnedOn} onClose={() => setTurnedOn(null)} />
-  );
 
   // A new version uploads on its own page, under the plugin.
   if (entry && pluginCrumb && canEdit && searchParams.has("upload"))
@@ -760,7 +756,10 @@ export default function MemberPluginDetailPage({
       />
     );
 
-  // The "…" links, labeled by what the user can do on the page they open.
+  const turnOnModal = turnedOn && (
+    <PluginTurnOnModal plugin={turnedOn} onClose={() => setTurnedOn(null)} />
+  );
+
   const overflow: DropdownMenuItem[] = [
     // GitHub holds a synced plugin's files: an upload would make another
     // plugin.
@@ -807,7 +806,6 @@ export default function MemberPluginDetailPage({
               plugin: entry.skill.name,
             }),
           }),
-          // The skill's chat, once its plugin is on.
           tryInChat:
             panel === "customize" && openSkillName !== null && placement?.active
               ? {
@@ -907,8 +905,7 @@ export default function MemberPluginDetailPage({
       onTabChange={showTab}
       header={
         entry && {
-          // The gear opens the admin entry of an organization's plugin, for
-          // whoever can open it.
+          // The gear opens the admin page, for whoever can open it.
           edit:
             actions?.admin && actions.adminHref
               ? { label: actions.admin.title, href: actions.adminHref }

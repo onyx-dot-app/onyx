@@ -91,6 +91,22 @@ export default function CustomizeIntegrationPage({
   // Configuration shows once its settings are known to hold a section, such
   // as for a catalog app with one product and Connect as its sign-in.
   const sections = ownDetail ? configurationSections(ownDetail, true) : null;
+  const disconnection = useIntegrationDisconnect(integration);
+  const placement = integration
+    ? placeItem({ kind: "integration", integration })
+    : null;
+  const menuItems = useIntegrationMenuItems(
+    integration,
+    placement,
+    disconnection
+  );
+  const showConfiguration =
+    ownsPrivate &&
+    !menuItems.opensInAdmin &&
+    (sections === null ||
+      sections.apps ||
+      sections.signIn ||
+      sections.advanced);
 
   const requestedTab = searchParams.get("tab");
   const tab =
@@ -111,34 +127,13 @@ export default function CustomizeIntegrationPage({
   const connection = useIntegrationConnect(integration, {
     returnPath: pageHref,
   });
-  const disconnection = useIntegrationDisconnect(integration);
   const deletion = useIntegrationDelete({
     integration: { id: integrationId, name: integration?.name ?? "" },
     own: true,
     onDeleted: () => navigation.go(customizeTabHref("integrations")),
   });
   const access = integration?.access;
-  const placement = integration
-    ? placeItem({ kind: "integration", integration })
-    : null;
-  // The row's action names the header's Connect: Reconnect a sign-in that
-  // broke, Finish setup of the user's own integration.
-  const verb = connectVerb(placement);
   const primary = placement?.primary ?? null;
-  const menuItems = useIntegrationMenuItems(
-    integration,
-    placement,
-    disconnection
-  );
-  // A user whose admin page edits the integration edits it there, their
-  // own too; the Configuration tab is for a member's own one.
-  const showConfiguration =
-    ownsPrivate &&
-    !menuItems.opensInAdmin &&
-    (sections === null ||
-      sections.apps ||
-      sections.signIn ||
-      sections.advanced);
   // The header's "…": Move to organization, and Disconnect of a sign-in
   // that broke, which has Reconnect in place of the toggle.
   const overflow = [
@@ -168,17 +163,17 @@ export default function CustomizeIntegrationPage({
       header={
         integration &&
         access && {
-          // Manage in Admin where the admin page edits it; a member edits
-          // their own private one on Configuration.
-          edit: menuItems.opensInAdmin
+          // The owner edits a private integration here; a manager sets
+          // access, sign-in and actions on the admin page.
+          edit: showConfiguration
             ? {
-                label: headerCopy("manageInAdmin"),
-                href: integrationDetailHref(integration.id),
+                label: headerCopy("edit", { kind: "integration" }),
+                onClick: () => selectTab("configuration"),
               }
-            : showConfiguration
+            : menuItems.opensInAdmin
               ? {
-                  label: headerCopy("edit", { kind: "integration" }),
-                  onClick: () => selectTab("configuration"),
+                  label: headerCopy("manageInAdmin"),
+                  href: integrationDetailHref(integration.id),
                 }
               : undefined,
           // Customize changes and deletes only the user's own private
@@ -292,7 +287,10 @@ export default function CustomizeIntegrationPage({
       onTabChange={selectTab}
     >
       {connection.credentials && (
-        <IntegrationCredentialsModal {...connection.credentials} verb={verb} />
+        <IntegrationCredentialsModal
+          {...connection.credentials}
+          verb={connectVerb(placement)}
+        />
       )}
       {deletion.modal}
       {disconnection.modal}
@@ -340,10 +338,6 @@ function IntegrationOverview({
   ownsPrivate,
 }: IntegrationPanelProps) {
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
-  const pageCopy = useTranslations("customize.integrationPage");
-  const { isGlobalHolder: canCreate } = usePermissionAuthority(
-    Permission.CREATE_INTEGRATIONS
-  );
   const labels = useIntegrationLabels();
   const facts = [
     { label: overviewCopy("type"), value: labels.shape(integration) },
@@ -391,19 +385,23 @@ function IntegrationOverview({
           <UsedByPlugins integrationId={integration.id} panel="customize" />
         </DetailOverview>
       )}
-      {/* Why the user's own integration has no Configuration tab and no
-          Delete here, for a user with no Manage in Admin, which already
-          says where it changes: it is shared, or the user cannot add
-          integrations now. */}
       {integration.created_by_you &&
         !ownsPrivate &&
-        !integration.access.can_manage && (
-          <Text as="p" font="secondary-body" color="text-03">
-            {pageCopy("lockedNote", {
-              reason: canCreate ? "shared" : "permission",
-            })}
-          </Text>
-        )}
+        !integration.access.can_manage && <LockedNote />}
     </>
+  );
+}
+
+/** Why the user's own integration has no Configuration tab and no Delete
+ * here: it is given to others, or the user cannot add integrations now. */
+function LockedNote() {
+  const t = useTranslations("customize.integrationPage");
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  return (
+    <Text as="p" font="secondary-body" color="text-03">
+      {t("lockedNote", { reason: canCreate ? "shared" : "permission" })}
+    </Text>
   );
 }

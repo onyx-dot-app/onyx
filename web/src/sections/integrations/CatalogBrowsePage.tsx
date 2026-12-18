@@ -117,8 +117,6 @@ export default function CatalogBrowsePage({ from }: CatalogBrowsePageProps) {
           control: (
             <Button
               prominence="secondary"
-              // The user connects their own integration; an admin sets one
-              // up for the organization.
               aria-label={
                 own
                   ? connectionCopy("connect.ariaLabel", { name: entry.name })

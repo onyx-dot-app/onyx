@@ -87,7 +87,7 @@ export function useRequestedIntegrations(enabled: boolean) {
   );
 }
 
-/** Refreshes every list that adding or removing an integration changes,
+/** Refreshes every list that adding or uninstalling an integration changes,
  * including the servers that plugins request and the playground's caps. With
  * `withSkills`, also the skill lists, whose needs a linked server URL can
  * meet. */
@@ -814,7 +814,7 @@ export function useIntegrationDisconnect(
   const refreshIntegration = useRefreshMemberIntegration();
   const [disconnecting, setDisconnecting] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  async function run() {
+  async function disconnect() {
     if (!integration) return;
     setDisconnecting(true);
     try {
@@ -832,15 +832,15 @@ export function useIntegrationDisconnect(
   const plugins = integration?.used_by_plugins ?? [];
   return {
     disconnecting,
-    // The plugins that use it may stop working, so the user confirms.
-    disconnect: () => (plugins.length > 0 ? setConfirming(true) : void run()),
+    disconnect: () =>
+      plugins.length > 0 ? setConfirming(true) : void disconnect(),
     modal: confirming && integration && (
       <ConfirmationModalLayout
         icon={SvgUnplug}
         title={t("disconnectConfirm.title", { name: integration.name })}
         onClose={disconnecting ? undefined : () => setConfirming(false)}
         submit={
-          <Button disabled={disconnecting} onClick={() => void run()}>
+          <Button disabled={disconnecting} onClick={() => void disconnect()}>
             {t("disconnect.label")}
           </Button>
         }

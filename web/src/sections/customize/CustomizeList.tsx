@@ -8,7 +8,6 @@ import {
   Button,
   type BadgeProps,
   Card,
-  SelectButton,
   SelectCard,
   Tag,
   Text,
@@ -16,12 +15,7 @@ import {
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
 import { Hoverable } from "@opal/core";
 import SvgNoResult from "@opal/illustrations/no-result";
-import {
-  SvgArrowRight,
-  SvgChevronDown,
-  SvgChevronUp,
-  SvgSettings,
-} from "@opal/icons";
+import { SvgArrowRight, SvgSettings } from "@opal/icons";
 import {
   NavLink,
   useNavigation,
@@ -147,7 +141,6 @@ export interface CatalogCard {
 /** One catalog item: its icon, name and control, then its description as
  * the main content. */
 function CatalogItem({
-  id,
   icon: Icon,
   title,
   description,
@@ -160,59 +153,47 @@ function CatalogItem({
   const navigation = useNavigation();
   // The name is the card's link for the keyboard and screen readers; the
   // card answers the mouse only and takes no role or name, so its buttons
-  // keep theirs. The card is the hover group of its control's "+".
+  // keep theirs.
   return (
-    <Hoverable.Root group={catalogHoverGroup(id)} height="full">
-      <SelectCard
-        padding={4}
-        state="empty"
+    <SelectCard
+      padding={4}
+      state="empty"
+      height="full"
+      pointerOnly
+      onClick={href ? () => navigation.go(href) : undefined}
+    >
+      <Section
+        gap={2}
+        alignItems="stretch"
         height="full"
-        pointerOnly
-        onClick={href ? () => navigation.go(href) : undefined}
+        justifyContent="start"
       >
         <Section
-          gap={2}
-          alignItems="stretch"
-          height="full"
+          flexDirection="row"
           justifyContent="start"
+          alignItems="center"
+          height="auto"
+          gap={2}
         >
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            alignItems="center"
-            height="auto"
-            gap={2}
-          >
-            <Section width="fit" height="auto">
-              <Card padding={1.5} rounding={2} border="solid">
-                <Icon size={20} />
-              </Card>
-            </Section>
-            <Section gap={0} alignItems="stretch" height="auto" grow={1}>
-              <Section
-                flexDirection="row"
-                justifyContent="start"
-                alignItems="center"
-                height="auto"
-                gap={0.5}
-              >
-                {href ? (
-                  <NavLink
-                    href={href}
-                    className="min-w-0"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <Text
-                      as="p"
-                      font="main-ui-action"
-                      color="text-05"
-                      maxLines={1}
-                      overflowTooltip
-                    >
-                      {title}
-                    </Text>
-                  </NavLink>
-                ) : (
+          <Section width="fit" height="auto">
+            <Card padding={1.5} rounding={2} border="solid">
+              <Icon size={20} />
+            </Card>
+          </Section>
+          <Section gap={0} alignItems="stretch" height="auto" grow={1}>
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              alignItems="center"
+              height="auto"
+              gap={0.5}
+            >
+              {href ? (
+                <NavLink
+                  href={href}
+                  className="min-w-0"
+                  onClick={(event) => event.stopPropagation()}
+                >
                   <Text
                     as="p"
                     font="main-ui-action"
@@ -222,55 +203,65 @@ function CatalogItem({
                   >
                     {title}
                   </Text>
-                )}
-                {typeof badge === "string" ? (
-                  <Tag title={badge} tooltip={badgeTooltip} />
-                ) : (
-                  badge && <Badge {...badge} />
-                )}
-              </Section>
-              {note && (
+                </NavLink>
+              ) : (
                 <Text
                   as="p"
-                  font="secondary-body"
-                  color="text-03"
+                  font="main-ui-action"
+                  color="text-05"
                   maxLines={1}
                   overflowTooltip
                 >
-                  {note}
+                  {title}
                 </Text>
               )}
+              {typeof badge === "string" ? (
+                <Tag title={badge} tooltip={badgeTooltip} />
+              ) : (
+                badge && <Badge {...badge} />
+              )}
             </Section>
-            {control && (
-              <Section
-                width="fit"
-                height="auto"
-                onClick={(event) => event.stopPropagation()}
+            {note && (
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                maxLines={1}
+                overflowTooltip
               >
-                {control}
-              </Section>
+                {note}
+              </Text>
             )}
           </Section>
-          {typeof description === "string" ? (
-            <Text
-              as="p"
-              font="secondary-body"
-              color="text-03"
-              maxLines={2}
-              overflowTooltip
+          {control && (
+            <Section
+              width="fit"
+              height="auto"
+              onClick={(event) => event.stopPropagation()}
             >
-              {description}
-            </Text>
-          ) : (
-            description && (
-              <Text as="div" font="secondary-body" color="text-03" maxLines={2}>
-                {description}
-              </Text>
-            )
+              {control}
+            </Section>
           )}
         </Section>
-      </SelectCard>
-    </Hoverable.Root>
+        {typeof description === "string" ? (
+          <Text
+            as="p"
+            font="secondary-body"
+            color="text-03"
+            maxLines={2}
+            overflowTooltip
+          >
+            {description}
+          </Text>
+        ) : (
+          description && (
+            <Text as="div" font="secondary-body" color="text-03" maxLines={2}>
+              {description}
+            </Text>
+          )
+        )}
+      </Section>
+    </SelectCard>
   );
 }
 
@@ -282,34 +273,16 @@ export function CatalogCards({ items }: CatalogCardsProps) {
   return (
     <CardGrid columns="one-to-two" gap={3} equalRows>
       {items.map((item) => (
-        <CatalogItem key={item.id} {...item} />
+        // The card is the hover group of its control's "+".
+        <Hoverable.Root
+          key={item.id}
+          group={catalogHoverGroup(item.id)}
+          height="full"
+        >
+          <CatalogItem {...item} />
+        </Hoverable.Root>
       ))}
     </CardGrid>
-  );
-}
-
-interface CustomizeEmptyProps {
-  illustration: IconFunctionComponent;
-  title: string | RichStr;
-  description: string | RichStr;
-  action?: ReactNode;
-}
-
-export function CustomizeEmpty({
-  illustration,
-  title,
-  description,
-  action,
-}: CustomizeEmptyProps) {
-  return (
-    <Section gap={3} height="auto" padding={6}>
-      <IllustrationContent
-        illustration={illustration}
-        title={title}
-        description={description}
-      />
-      {action}
-    </Section>
   );
 }
 
@@ -384,15 +357,16 @@ interface CustomizeCatalogProps {
   searchRows?: readonly CatalogCard[];
   /** The tab has no items at all, whatever the search. */
   empty: boolean;
+  /** Shown when the tab has no items at all. */
   emptyState: ReactNode;
-  /** Above the matches during a search, such as matches on another tab. */
+  /** Above the sections during a search, such as matches on another tab. */
   searchHint?: ReactNode;
-  /** The gear to this tab's admin page. */
+  /** A gear to this tab's admin page. */
   adminLink?: boolean;
   controls?: ReactNode;
   loading?: boolean;
   error?: string | false;
-  /** Banners above the sections, and the page's dialogs. */
+  /** Banners above the catalog and the page's dialogs. */
   children?: ReactNode;
 }
 
@@ -422,7 +396,6 @@ export function CustomizeCatalog({
   const locale = useLocale();
   const navigation = useNavigation();
   const searchParams = useSearchParams();
-  // The `?section=` of the list: the section whose own page is open.
   const sectionParam = searchParams.get("section");
   const open =
     PLACEMENT_SECTIONS.find((section) => section === sectionParam) ?? null;
@@ -651,5 +624,30 @@ export function CustomizeCatalog({
       {children}
       {open ? sectionPage(open) : mainPage()}
     </CustomizeLayout>
+  );
+}
+
+interface CustomizeEmptyProps {
+  illustration: IconFunctionComponent;
+  title: string | RichStr;
+  description: string | RichStr;
+  action?: ReactNode;
+}
+
+export function CustomizeEmpty({
+  illustration,
+  title,
+  description,
+  action,
+}: CustomizeEmptyProps) {
+  return (
+    <Section gap={3} height="auto" padding={6}>
+      <IllustrationContent
+        illustration={illustration}
+        title={title}
+        description={description}
+      />
+      {action}
+    </Section>
   );
 }

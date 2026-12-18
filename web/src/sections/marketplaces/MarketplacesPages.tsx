@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { FetchError, isNotFoundError } from "@/lib/fetcher";
 import { MessageCard } from "@opal/components";
 import { Section } from "@opal/layouts";
+import { SvgPackage } from "@opal/icons";
+import { FetchError, isNotFoundError } from "@/lib/fetcher";
 import { usePanel } from "@/lib/customize/hooks";
 import { marketplacesHref } from "@/lib/customize/paths";
 import {
@@ -25,7 +26,6 @@ import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import { useListBack, useListCrumb } from "@/sections/customize/useListCrumb";
-import { SvgPackage } from "@opal/icons";
 import { AddMarketplaceForm } from "@/sections/marketplaces/AddMarketplaceForm";
 import MarketplaceEntries from "@/sections/marketplaces/MarketplaceEntries";
 import MarketplaceSyncStatus, {

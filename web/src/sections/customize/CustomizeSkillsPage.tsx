@@ -40,8 +40,8 @@ import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
 import SkillCreatePages from "@/sections/customize/SkillCreatePages";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
-  CustomizeEmpty,
   CustomizeCatalog,
+  CustomizeEmpty,
   useCatalogQuery,
   type CatalogCard,
   type PlacedCard,
@@ -53,9 +53,6 @@ import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
 
-/** The Skills tab: Your skills, From your organization and From Onyx, the
- * section pages (`?section=`), and in place of the list a skill's page or
- * the create pages, from the path. */
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
   const catalogCopy = useTranslations("customize.catalog");
@@ -96,12 +93,11 @@ export default function CustomizeSkillsPage() {
     () => (data ? listSkills(data, chatBuiltInIds, skillName, locale) : []),
     [data, chatBuiltInIds, skillName, locale]
   );
-  const searching = query.trim() !== "";
   const search = (list: readonly SkillListItem[]) =>
     searchItems(list, query, locale, skillSearchText);
   // The plugins to add that have a matching skill; the search points to
   // them on Plugins.
-  const pluginMatches = searching
+  const pluginMatches = query.trim()
     ? pluginEntries.filter(
         ({ skill: plugin, state }) =>
           state === "install" &&
@@ -117,19 +113,20 @@ export default function CustomizeSkillsPage() {
       ).length
     : 0;
 
-  // A skill and the create pages are subpages in place of the list. The
-  // skill page sends a plugin to Plugins.
+  // A skill, a plugin's skill and the create pages are subpages in place of
+  // the catalog. The skill page sends a plugin to Plugins.
   if (creating) return <SkillCreatePages onImported={revalidate} />;
   if (openId) return <CustomizeSkillPage key={openId} skillId={openId} />;
 
-  function placedSkill(
-    item: SkillListItem & { type: "skill" }
-  ): PlacedCard | null {
+  // The rows are the standalone skills. A skill inside a plugin, also one
+  // of Onyx's, shows on its plugin's page.
+  const rows = items.flatMap((item): PlacedCard[] => {
+    if (item.type !== "skill") return [];
     const { skill, name } = item;
     // An in-flight enable or disable moves the row at once.
     const shown = { ...skill, enabled: enablement.enabledOf(skill) };
     const placement = placeItem({ kind: "skill", skill: shown });
-    if (!placement) return null;
+    if (!placement) return [];
     const actions = skillActions(skill, placement);
     const menu = [
       actions.share,
@@ -139,48 +136,42 @@ export default function CustomizeSkillsPage() {
       actions.disable,
       actions.delete,
     ].filter((item) => item !== null);
-    return {
-      placement,
-      searchText: skillSearchText(item),
-      card: {
-        id: skill.id,
-        icon: skillIcon(skill),
-        title: name,
-        description: skill.description,
-        href: skillHref(skill.id),
-        control: (
-          <RowControl
-            id={skill.id}
-            name={name}
-            verb="enable"
-            placement={placement}
-            onPrimary={
-              placement.primary === "enable"
-                ? () => void enablement.setEnabled(skill, true)
-                : undefined
-            }
-            menu={
-              menu.length > 0 && (
-                <MoreMenu
-                  label={catalogCopy("state.menuLabel", { name })}
-                  items={menu}
-                  disabled={enablement.isPending(skill.id)}
-                />
-              )
-            }
-            disabled={enablement.isPending(skill.id)}
-          />
-        ),
+    return [
+      {
+        placement,
+        searchText: skillSearchText(item),
+        card: {
+          id: skill.id,
+          icon: skillIcon(skill),
+          title: name,
+          description: skill.description,
+          href: skillHref(skill.id),
+          control: (
+            <RowControl
+              id={skill.id}
+              name={name}
+              verb="enable"
+              placement={placement}
+              onPrimary={
+                placement.primary === "enable"
+                  ? () => void enablement.setEnabled(skill, true)
+                  : undefined
+              }
+              menu={
+                menu.length > 0 && (
+                  <MoreMenu
+                    label={catalogCopy("state.menuLabel", { name })}
+                    items={menu}
+                    disabled={enablement.isPending(skill.id)}
+                  />
+                )
+              }
+              disabled={enablement.isPending(skill.id)}
+            />
+          ),
+        },
       },
-    };
-  }
-
-  // The rows are the standalone skills. A skill inside a plugin, also one
-  // of Onyx's, shows on its plugin's page.
-  const rows = items.flatMap((item): PlacedCard[] => {
-    if (item.type !== "skill") return [];
-    const placed = placedSkill(item);
-    return placed ? [placed] : [];
+    ];
   });
   // A search also finds the skills inside the user's plugins, which open on
   // their plugin's page.

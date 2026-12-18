@@ -1,6 +1,7 @@
 "use client";
 
 import { isFixtureId } from "@/lib/dev/fixtureIds";
+
 import { useTranslations } from "next-intl";
 import { Button, type ButtonProps } from "@opal/components";
 import { IconLoader } from "@opal/loaders";

@@ -22,9 +22,6 @@ export function fromOnyxEntries(
   entries: readonly CatalogIntegrationView[],
   integrations: readonly MemberIntegration[]
 ): CatalogIntegrationView[] {
-  // An integration lets the user sign in to its app as themself: the
-  // user's own private one, or one with a sign-in for each user that the
-  // organization has set up for them.
   const covered = new Set(
     integrations
       .filter(

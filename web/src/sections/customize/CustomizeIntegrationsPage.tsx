@@ -19,20 +19,12 @@ import {
   setUpCatalogEntryHref,
 } from "@/lib/customize/paths";
 import { FROM_ONYX_PLACEMENT, placeItem } from "@/lib/customize/placement";
-import {
-  fromOnyxEntries,
-  integrationSearchText,
-} from "@/lib/customize/integrations";
 import { canConnect } from "@/lib/integrations/connect";
 import {
   catalogCreateRequest,
   catalogSignIn,
   useFinishIntegrationCreate,
 } from "@/lib/integrations/create";
-import {
-  canSetUpCatalogEntry,
-  parsePositiveId,
-} from "@/lib/integrations/utils";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { chosenProducts } from "@/sections/integrations/CatalogProductPicker";
 import { EMPTY_ACCESS_DRAFT } from "@/sections/integrations/IntegrationAccessSection";
@@ -40,6 +32,7 @@ import {
   useIntegrationCatalog,
   useMemberIntegrations,
 } from "@/lib/integrations/hooks";
+import { parsePositiveId } from "@/lib/integrations/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { Permission } from "@/lib/types";
@@ -49,6 +42,10 @@ import {
   integrationLogo,
   catalogLogo,
 } from "@/sections/integrations/integrationLogo";
+import {
+  fromOnyxEntries,
+  integrationSearchText,
+} from "@/lib/customize/integrations";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
@@ -56,16 +53,13 @@ import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { IntegrationRowControl } from "@/sections/customize/IntegrationAccessControls";
 import {
-  CustomizeEmpty,
   CustomizeCatalog,
+  CustomizeEmpty,
   useCatalogQuery,
   type PlacedCard,
 } from "@/sections/customize/CustomizeList";
 import { RowControl } from "@/sections/customize/PlacementRow";
 
-/** The Integrations tab: Your integrations, From your organization and From
- * Onyx, the section pages (`?section=`), and in place of the list an
- * integration's page or the add pages, from the path. */
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
   const locale = useLocale();
@@ -108,11 +102,12 @@ export default function CustomizeIntegrationsPage() {
     customizeTabHref("integrations"),
     useSearchParams()
   );
-  const logos = useMemo(
-    () =>
-      new Map((catalog.data ?? []).map((entry) => [entry.key, entry] as const)),
+
+  const entries = useMemo(
+    () => new Map((catalog.data ?? []).map((entry) => [entry.key, entry])),
     [catalog.data]
   );
+
   // Each integration with its place; a hidden one has none.
   const placed = useMemo(
     () =>
@@ -124,7 +119,7 @@ export default function CustomizeIntegrationsPage() {
       ),
     [data, locale]
   );
-  const entries = useMemo(
+  const fromOnyx = useMemo(
     () =>
       sortByName(
         fromOnyxEntries(catalog.data ?? [], data ?? []),
@@ -134,7 +129,7 @@ export default function CustomizeIntegrationsPage() {
     [catalog.data, data, locale]
   );
 
-  // An integration and the add pages are subpages in place of the list.
+  // An integration and the add form are subpages in place of the catalog.
   if (selected !== null)
     return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
   // A malformed id matches no integration.
@@ -155,7 +150,7 @@ export default function CustomizeIntegrationsPage() {
       const entry =
         integration.catalog_key === null
           ? undefined
-          : logos.get(integration.catalog_key);
+          : entries.get(integration.catalog_key);
       const id = String(integration.id);
       return {
         placement,
@@ -183,7 +178,7 @@ export default function CustomizeIntegrationsPage() {
       };
     }
   );
-  const entryRows = entries.map((entry): PlacedCard => {
+  const entryRows = fromOnyx.map((entry): PlacedCard => {
     const id = `catalog:${entry.key}`;
     const href = setUpCatalogEntryHref(entry.key, "customize");
     // With no apps to choose, Connect sets up the user's own integration
@@ -195,9 +190,7 @@ export default function CustomizeIntegrationsPage() {
       false
     );
     const oneStep =
-      canSetUpCatalogEntry(entry, "customize") &&
-      entry.products.length <= 1 &&
-      chosen.size === entry.products.length;
+      entry.products.length <= 1 && chosen.size === entry.products.length;
     const connect = () => {
       setConnecting(true);
       finishCreate({
@@ -248,7 +241,7 @@ export default function CustomizeIntegrationsPage() {
       query={query}
       onQueryChange={setQuery}
       rows={[...integrationRows, ...entryRows]}
-      empty={placed.length === 0 && entries.length === 0}
+      empty={placed.length === 0 && fromOnyx.length === 0}
       emptyState={
         <CustomizeEmpty
           illustration={SvgUnPlugged}
@@ -258,8 +251,8 @@ export default function CustomizeIntegrationsPage() {
           }
         />
       }
-      // The catalog only adds From Onyx: while it loads or after it fails,
-      // the integrations show without it.
+      // The catalog only adds setup cards: while it loads or after it fails,
+      // the integrations show without them.
       loading={isLoading}
       error={error ? t("loadFailed") : false}
       adminLink={canManage}

@@ -61,7 +61,7 @@ export function configurationSections(
   const catalog = config.shape === "mcp_server" && !!config.catalog_key;
   return {
     apps: catalog && config.products.length > 1,
-    signIn: !(own && catalog && hasCatalogSignIn(integration)),
+    signIn: !(own && catalog && catalogSignIn(integration)),
     access: !own,
     advanced: config.shape === "mcp_server" && !catalog,
   };
@@ -70,7 +70,7 @@ export function configurationSections(
 /** The catalog sign-in edits Onyx's own client and a discovered or own
  * client. Another saved sign-in, such as a manual OAuth client on a server
  * that matches the catalog, keeps the regular sign-in fields. */
-function hasCatalogSignIn(integration: AdminIntegrationDetail): boolean {
+function catalogSignIn(integration: AdminIntegrationDetail): boolean {
   const savedClient = integration.oauth_client;
   return (
     (integration.auth_method === null ||
@@ -161,8 +161,7 @@ export default function IntegrationConfigurationTab({
   );
   const catalog = useIntegrationCatalog(catalogKey !== null);
   const entry = catalog.data?.find((candidate) => candidate.key === catalogKey);
-  const usesCatalogSignIn =
-    catalogKey !== null && hasCatalogSignIn(integration);
+  const usesCatalogSignIn = catalogKey !== null && catalogSignIn(integration);
   const savedSignInDraft = signInDraftFromDetail(
     integration,
     usesCatalogSignIn ? entry : undefined

@@ -7,7 +7,7 @@ import {
 import type { Skill, SkillsList } from "@/lib/skills/types";
 
 /** A row of the Skills page with its state and shown name: a skill on its
- * own, or one skill of an enabled plugin, which has its plugin's state. A
+ * own, or one skill of an installed plugin, which has its plugin's state. A
  * plugin itself has no row; it is on the Plugins page. */
 export type SkillListItem = { state: InstallState; name: string } & (
   | { type: "skill"; skill: Skill }
@@ -45,7 +45,7 @@ export function skillSearchText(item: SkillListItem): string {
 
 /** The rows of the Skills tab, by shown name (`useSkillName`): the
  * standalone skills that the member lists show, the built-ins that chat
- * offers (`useChatBuiltInSkillIds`), and the skills of the enabled
+ * offers (`useChatBuiltInSkillIds`), and the skills of the installed
  * plugins. A built-in plugin gives one row for each of its skills. */
 export function listSkills(
   list: SkillsList,

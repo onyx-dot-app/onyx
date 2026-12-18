@@ -418,229 +418,229 @@ export default function SkillContentsTab({
       // A reader's controls sit alone above the card; an editor's join the
       // version picker, Download and Edit.
       header={
-        view && !edit
+        edit
           ? (controls) => (
               <>
-                <Section
-                  flexDirection="row"
-                  justifyContent="between"
-                  alignItems="center"
-                  height="auto"
-                  gap={1}
-                >
-                  {view.versions && viewVersion ? (
-                    <SkillVersionPicker
-                      versions={view.versions}
-                      shown={viewVersion}
-                      currentVersionId={
-                        view.versions.find((version) => version.is_current)
-                          ?.id ?? null
-                      }
-                      runsVersionId={view.runsVersionId}
-                      labels={viewLabels}
-                      onPick={(versionId) =>
-                        view.onVersionChange(
-                          versionId === view.runsVersionId ? null : versionId
-                        )
-                      }
-                    />
-                  ) : (
-                    <Text font="main-ui-action" color="text-04">
-                      {versionNumber === null
-                        ? ""
-                        : versionsCopy("versionLabel", {
-                            number: versionNumber,
-                          })}
-                    </Text>
-                  )}
+                {edit && (
                   <Section
                     flexDirection="row"
-                    justifyContent="end"
-                    width="auto"
+                    justifyContent="between"
+                    alignItems="center"
                     height="auto"
-                    gap={0.5}
+                    gap={1}
                   >
-                    {controls}
-                    {viewVersion && (
+                    {edit.versions && shownVersion && !editing ? (
+                      <Section
+                        flexDirection="row"
+                        justifyContent="start"
+                        alignItems="center"
+                        width="auto"
+                        height="auto"
+                        gap={1}
+                      >
+                        <SkillVersionPicker
+                          versions={edit.versions}
+                          shown={shownVersion}
+                          currentVersionId={edit.detail.current_version_id}
+                          labels={versionActions}
+                          onPick={edit.onVersionChange}
+                        />
+                        {!viewingOlder && versionActions.publishControl}
+                        {!viewingOlder && versionActions.reviewNotice}
+                      </Section>
+                    ) : (
+                      <Text font="main-ui-action" color="text-04">
+                        {versionNumber === null
+                          ? ""
+                          : t("currentVersion", { number: versionNumber })}
+                      </Text>
+                    )}
+                    <Section
+                      flexDirection="row"
+                      justifyContent="end"
+                      width="auto"
+                      height="auto"
+                      gap={0.5}
+                    >
+                      {controls}
+                      {shownVersion && !editing && (
+                        <Button
+                          prominence="tertiary"
+                          icon={SvgDownload}
+                          aria-label={t("download")}
+                          tooltip={t("download")}
+                          onClick={() =>
+                            downloadPluginVersion(
+                              edit.detail.id,
+                              name,
+                              shownVersion
+                            )
+                          }
+                        />
+                      )}
+                      {!edit.locked &&
+                        !viewingOlder &&
+                        (editing ? (
+                          <>
+                            <Button
+                              prominence="secondary"
+                              disabled={saving}
+                              onClick={() => edit.confirmLeave(stopEditing)}
+                            >
+                              {t("cancel")}
+                            </Button>
+                            <Button
+                              disabled={
+                                !dirty ||
+                                saving ||
+                                preparing ||
+                                versionActions.disabled
+                              }
+                              onClick={() => void save()}
+                            >
+                              {saving ? t("saving") : t("saveVersion")}
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            prominence="secondary"
+                            icon={SvgEdit}
+                            onClick={startEditing}
+                          >
+                            {t("edit")}
+                          </Button>
+                        ))}
+                    </Section>
+                  </Section>
+                )}
+
+                {edit?.locked && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {versionsCopy("locked")}
+                  </Text>
+                )}
+
+                {edit && viewingOlder && shownVersion && (
+                  <Section
+                    flexDirection="row"
+                    justifyContent="between"
+                    alignItems="center"
+                    height="auto"
+                    gap={1}
+                  >
+                    <Text font="secondary-body" color="text-03">
+                      {t("olderVersion", {
+                        number: shownVersion.version_number,
+                      })}
+                    </Text>
+                    <Section
+                      flexDirection="row"
+                      justifyContent="end"
+                      width="auto"
+                      height="auto"
+                      gap={0.5}
+                    >
+                      {!edit.locked && (
+                        <Button
+                          prominence="secondary"
+                          size="sm"
+                          icon={SvgHistory}
+                          disabled={versionActions.disabled}
+                          aria-label={versionsCopy("restore.ariaLabel", {
+                            number: shownVersion.version_number,
+                          })}
+                          onClick={() =>
+                            void versionActions
+                              .restore(shownVersion)
+                              .then((restored) => {
+                                if (
+                                  restored &&
+                                  viewing.current === shownVersion.id
+                                )
+                                  edit.onVersionChange(null);
+                              })
+                          }
+                        >
+                          {versionsCopy("restore.label")}
+                        </Button>
+                      )}
                       <Button
                         prominence="tertiary"
-                        icon={SvgDownload}
-                        aria-label={view.bundle?.label ?? t("download")}
-                        tooltip={view.bundle?.label ?? t("download")}
-                        onClick={() =>
-                          downloadPluginVersion(
-                            view.pluginId,
-                            view.bundle?.name ?? name,
-                            viewVersion
+                        size="sm"
+                        onClick={() => edit.onVersionChange(null)}
+                      >
+                        {t("backToCurrent")}
+                      </Button>
+                    </Section>
+                  </Section>
+                )}
+
+                {versionsFailedNotice}
+
+                {versionActions.staleNotice}
+              </>
+            )
+          : view
+            ? (controls) => (
+                <>
+                  <Section
+                    flexDirection="row"
+                    justifyContent="between"
+                    alignItems="center"
+                    height="auto"
+                    gap={1}
+                  >
+                    {view.versions && viewVersion ? (
+                      <SkillVersionPicker
+                        versions={view.versions}
+                        shown={viewVersion}
+                        currentVersionId={
+                          view.versions.find((version) => version.is_current)
+                            ?.id ?? null
+                        }
+                        runsVersionId={view.runsVersionId}
+                        labels={viewLabels}
+                        onPick={(versionId) =>
+                          view.onVersionChange(
+                            versionId === view.runsVersionId ? null : versionId
                           )
                         }
                       />
-                    )}
-                  </Section>
-                </Section>
-                {versionsFailedNotice}
-              </>
-            )
-          : edit
-            ? (controls) => (
-                <>
-                  {edit && (
-                    <Section
-                      flexDirection="row"
-                      justifyContent="between"
-                      alignItems="center"
-                      height="auto"
-                      gap={1}
-                    >
-                      {edit.versions && shownVersion && !editing ? (
-                        <Section
-                          flexDirection="row"
-                          justifyContent="start"
-                          alignItems="center"
-                          width="auto"
-                          height="auto"
-                          gap={1}
-                        >
-                          <SkillVersionPicker
-                            versions={edit.versions}
-                            shown={shownVersion}
-                            currentVersionId={edit.detail.current_version_id}
-                            labels={versionActions}
-                            onPick={edit.onVersionChange}
-                          />
-                          {!viewingOlder && versionActions.publishControl}
-                          {!viewingOlder && versionActions.reviewNotice}
-                        </Section>
-                      ) : (
-                        <Text font="main-ui-action" color="text-04">
-                          {versionNumber === null
-                            ? ""
-                            : t("currentVersion", { number: versionNumber })}
-                        </Text>
-                      )}
-                      <Section
-                        flexDirection="row"
-                        justifyContent="end"
-                        width="auto"
-                        height="auto"
-                        gap={0.5}
-                      >
-                        {controls}
-                        {shownVersion && !editing && (
-                          <Button
-                            prominence="tertiary"
-                            icon={SvgDownload}
-                            aria-label={t("download")}
-                            tooltip={t("download")}
-                            onClick={() =>
-                              downloadPluginVersion(
-                                edit.detail.id,
-                                name,
-                                shownVersion
-                              )
-                            }
-                          />
-                        )}
-                        {!edit.locked &&
-                          !viewingOlder &&
-                          (editing ? (
-                            <>
-                              <Button
-                                prominence="secondary"
-                                disabled={saving}
-                                onClick={() => edit.confirmLeave(stopEditing)}
-                              >
-                                {t("cancel")}
-                              </Button>
-                              <Button
-                                disabled={
-                                  !dirty ||
-                                  saving ||
-                                  preparing ||
-                                  versionActions.disabled
-                                }
-                                onClick={() => void save()}
-                              >
-                                {saving ? t("saving") : t("saveVersion")}
-                              </Button>
-                            </>
-                          ) : (
-                            <Button
-                              prominence="secondary"
-                              icon={SvgEdit}
-                              onClick={startEditing}
-                            >
-                              {t("edit")}
-                            </Button>
-                          ))}
-                      </Section>
-                    </Section>
-                  )}
-
-                  {edit?.locked && (
-                    <Text as="p" font="secondary-body" color="text-03">
-                      {versionsCopy("locked")}
-                    </Text>
-                  )}
-
-                  {edit && viewingOlder && shownVersion && (
-                    <Section
-                      flexDirection="row"
-                      justifyContent="between"
-                      alignItems="center"
-                      height="auto"
-                      gap={1}
-                    >
-                      <Text font="secondary-body" color="text-03">
-                        {t("olderVersion", {
-                          number: shownVersion.version_number,
-                        })}
-                      </Text>
-                      <Section
-                        flexDirection="row"
-                        justifyContent="end"
-                        width="auto"
-                        height="auto"
-                        gap={0.5}
-                      >
-                        {!edit.locked && (
-                          <Button
-                            prominence="secondary"
-                            size="sm"
-                            icon={SvgHistory}
-                            disabled={versionActions.disabled}
-                            aria-label={versionsCopy("restore.ariaLabel", {
-                              number: shownVersion.version_number,
+                    ) : (
+                      <Text font="main-ui-action" color="text-04">
+                        {versionNumber === null
+                          ? ""
+                          : versionsCopy("versionLabel", {
+                              number: versionNumber,
                             })}
-                            onClick={() =>
-                              void versionActions
-                                .restore(shownVersion)
-                                .then((restored) => {
-                                  if (
-                                    restored &&
-                                    viewing.current === shownVersion.id
-                                  )
-                                    edit.onVersionChange(null);
-                                })
-                            }
-                          >
-                            {versionsCopy("restore.label")}
-                          </Button>
-                        )}
+                      </Text>
+                    )}
+                    <Section
+                      flexDirection="row"
+                      justifyContent="end"
+                      width="auto"
+                      height="auto"
+                      gap={0.5}
+                    >
+                      {controls}
+                      {viewVersion && (
                         <Button
                           prominence="tertiary"
-                          size="sm"
-                          onClick={() => edit.onVersionChange(null)}
-                        >
-                          {t("backToCurrent")}
-                        </Button>
-                      </Section>
+                          icon={SvgDownload}
+                          aria-label={view.bundle?.label ?? t("download")}
+                          tooltip={view.bundle?.label ?? t("download")}
+                          onClick={() =>
+                            downloadPluginVersion(
+                              view.pluginId,
+                              view.bundle?.name ?? name,
+                              viewVersion
+                            )
+                          }
+                        />
+                      )}
                     </Section>
-                  )}
-
+                  </Section>
                   {versionsFailedNotice}
-
-                  {versionActions.staleNotice}
                 </>
               )
             : undefined

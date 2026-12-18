@@ -15,6 +15,7 @@ import {
   useIntegrationDisconnect,
   useOwnsPrivateIntegration,
 } from "@/lib/integrations/hooks";
+import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import {
   integrationDetailHref,
   integrationSectionHref,
@@ -23,7 +24,6 @@ import { RowControl } from "@/sections/customize/PlacementRow";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
-import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
 import IntegrationCredentialsModal, {
   type CredentialsVerb,
 } from "@/sections/plugins/IntegrationCredentialsModal";
@@ -37,14 +37,9 @@ export function connectVerb(placement: Placement | null): CredentialsVerb {
     : "connect";
 }
 
-/** The "…" items of an integration that its row and its page share, each
- * null where it does not apply: Move to organization (the user's own
- * private integration) or Manage in Admin (the organization's), for a user
- * who manages it, and Disconnect where the user can disconnect it.
- * `opensInAdmin`: the integration's admin page lets the user change it, so
- * its page's gear is Manage in Admin. That is the organization's
- * integration the user manages, or the user's own private one for a user
- * who opens the admin integrations. */
+/** The "…" items that an integration's row and page share, each null where
+ * it does not apply. `opensInAdmin`: the admin page lets the user change the
+ * integration, so the page's gear is Manage in Admin. */
 export function useIntegrationMenuItems(
   integration: MemberIntegration | undefined,
   placement: Placement | null,
@@ -118,7 +113,6 @@ export function useIntegrationMenuItems(
 }
 
 interface IntegrationRowControlProps {
-  /** The row's id, as on its card. */
   id: string;
   integration: MemberIntegration;
   placement: Placement;
@@ -126,11 +120,9 @@ interface IntegrationRowControlProps {
   returnPath: string;
 }
 
-/** The controls of an integration's row on the Integrations tab: Connect
- * as a "+" in From your organization, Reconnect or Finish setup in Your
- * integrations, and main's "…" menu of an integration
- * (`IntegrationAdminMenu`) with the shared items and Delete, except where
- * the row's action takes its place. */
+/** The controls of an integration's row on the Integrations tab: its
+ * action (Connect, Reconnect or Finish setup) and its "…" menu with the
+ * shared items and Delete. */
 export function IntegrationRowControl({
   id,
   integration,

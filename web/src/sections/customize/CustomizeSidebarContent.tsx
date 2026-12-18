@@ -25,8 +25,10 @@ export default function CustomizeSidebarContent() {
   const t = useTranslations("customize");
   const navigation = useNavigation();
   const pathname = usePathname();
-  const isOpen = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
+  const isOpen = (tab: CustomizeTab) => {
+    const href = customizeTabHref(tab);
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
   // A plugin's needs and the Integrations tab read the catalog, so it loads
   // once the Skills or Plugins list has its data.
   const onList =
@@ -42,7 +44,7 @@ export default function CustomizeSidebarContent() {
             key={tab}
             icon={CUSTOMIZE_TAB_ICONS[tab]}
             {...navigation.linkTo(customizeTabHref(tab))}
-            selected={isOpen(customizeTabHref(tab))}
+            selected={isOpen(tab)}
           >
             {t(`tabs.${tab}`)}
           </SidebarTab>

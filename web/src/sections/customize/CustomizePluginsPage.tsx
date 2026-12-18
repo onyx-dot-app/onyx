@@ -49,8 +49,8 @@ import { useUser } from "@/providers/UserProvider";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
-  CustomizeEmpty,
   CustomizeCatalog,
+  CustomizeEmpty,
   useCatalogQuery,
   type PlacedCard,
 } from "@/sections/customize/CustomizeList";
@@ -63,8 +63,8 @@ import MarketplacesPages, {
   parseMarketplacesView,
   type MarketplacesView,
 } from "@/sections/marketplaces/MarketplacesPages";
-import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
+import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import {
   PluginPolicyPage,
   PluginRequestsPage,
@@ -76,10 +76,9 @@ import AdminSkillsTable, {
 } from "@/sections/skills/AdminSkillsTable";
 import { useCanCreatePlugins, useUnsupportedParts } from "@/lib/plugins/hooks";
 
-/** The Plugins tab: Your plugins, From your organization and From Onyx, and
- * the section pages (`?section=`). The admin panel lists every plugin the
- * admin sees in one table. A plugin, the marketplaces, the upload and the
- * admin panel's requests and policy are subpages. */
+/** The Plugins tab is the catalog of plugins to install. The admin panel
+ * lists every plugin the admin sees in one table. A plugin, the marketplaces,
+ * the upload and the admin panel's requests and policy are subpages. */
 export default function CustomizePluginsPage() {
   const t = useTranslations("customize");
   const navigation = useNavigation();
@@ -186,7 +185,7 @@ export default function CustomizePluginsPage() {
     marketplaceList.isLoading ||
     (marketplaceList.marketplaces?.length ?? 0) > 0 ||
     marketplaceList.error !== undefined;
-  const adminMarketplaces = showMarketplaces && (
+  const manageMarketplaces = showMarketplaces && (
     <Button
       prominence="tertiary"
       icon={SvgPackage}
@@ -316,7 +315,7 @@ export default function CustomizePluginsPage() {
         controls={
           <>
             {requestsButton}
-            {adminMarketplaces}
+            {manageMarketplaces}
             {policyButton}
             {addMenu}
           </>
