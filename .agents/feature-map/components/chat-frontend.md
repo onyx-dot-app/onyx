@@ -1803,7 +1803,14 @@ successful `lib/users/svc.ts:logout` forgets every place. The macOS app's inject
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
 
-Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
+The Chat sidebar starts with Pinned Agents
+(`web/src/sections/sidebar/PinnedAgentsSection.tsx`): the user's pins, then the
+current agent when it is not pinned (never the Assistant, id 0). A row links to
+`/app?agentId=…` and pins the agent; dragging reorders the pins through
+`usePinnedAgents().updatePinnedAgents` in its own `DndContext`, and a refused
+write shows a toast. With no pins and no current agent the section is hidden.
+
+Each section (pinned agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;
 `usePinnedAgents` stays loading until the user's pins are in its list. The
 header is `web/src/sections/sidebar/BrandedSidebarHeader.tsx:BrandedSidebarHeader`,
