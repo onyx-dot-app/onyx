@@ -1225,3 +1225,62 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
     mockSpeech = {};
   }
 });
+
+test("live DevChatTools still hides the latest footer while queued follow-up work is pending", async () => {
+  let currentStatus: ChatSessionStatus = {
+    ...IDLE_STATUS,
+    has_startable_input: true,
+  };
+  fetchMock.mockRestore();
+  fetchMock = mockFetch({
+    [SWR_KEYS.llmProviders]: {
+      providers: [],
+      default_text: null,
+      default_vision: null,
+      default_search_selection: null,
+      default_chat_naming: null,
+    },
+    [SWR_KEYS.voiceStatus]: { stt_enabled: false, tts_enabled: false },
+    [SWR_KEYS.chatSessionStatus("session")]: () => currentStatus,
+  });
+
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+      [
+        2,
+        {
+          ...savedAnswer(2, "Latest answer", "Test model", false),
+          timeSent: "2026-10-27T00:01:00Z",
+        },
+      ],
+    ]),
+  });
+
+  let mutate: ScopedMutator | undefined;
+  function Harness() {
+    mutate = useSWRConfig().mutate;
+    return (
+      <DevChatTools
+        {...props}
+        example={false}
+        previewDocument={jest.fn()}
+        scrollToTurn={jest.fn()}
+      />
+    );
+  }
+  render(<Harness />);
+
+  await waitFor(() => {
+    expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+  });
+
+  currentStatus = { ...IDLE_STATUS };
+  await act(async () => {
+    await mutate?.(SWR_KEYS.chatSessionStatus("session"));
+  });
+
+  await waitFor(() => {
+    expect(screen.getByTestId("AgentMessage/toolbar")).toBeVisible();
+  });
+});
