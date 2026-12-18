@@ -1653,6 +1653,7 @@ progress, or with no provider and no chat sessions, does.
 Without saved progress, either flow starts at the intro: a step is never skipped
 because it is already done (Connect LLM then shows done, with Next on). Only a
 saved step resumes mid-way.
+The intro is saved as a step too, so a reload there shows it again.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
 so another browser starts again. Onboarding does not lock the input bar: only a missing
 provider (or the playground's read-only week) does, so the bar opens when a provider is connected.

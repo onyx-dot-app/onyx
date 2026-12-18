@@ -1245,7 +1245,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       variant="mask"
                       // 8px of side room: onboarding steps slide in from the
                       // end side without being clipped or scrolling sideways.
-                      className="overscroll-contain -mx-2 px-2 overflow-x-hidden"
+                      // Contained only with steps to scroll: a contained
+                      // area that fits still bounces under a trackpad.
+                      className="data-[overflowing]:overscroll-contain -mx-2 px-2 overflow-x-hidden"
                     >
                       <Presence
                         show={onboardingVisible}

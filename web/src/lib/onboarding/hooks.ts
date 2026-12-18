@@ -70,6 +70,8 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   actions: OnboardingActions;
   isLoading: boolean;
   hasProviders: boolean;
+  /** False after a failed provider request, when `hasProviders` is a guess. */
+  providersKnown: boolean;
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
   const { user, isAdmin } = useUser();
@@ -195,6 +197,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     },
     isLoading: isLoadingProviders || isLoadingSettings,
     hasProviders: hasLlmProviders,
+    providersKnown: llmProviders !== undefined,
   };
 }
 
@@ -242,6 +245,7 @@ export function useShowOnboarding({
     actions: onboardingActions,
     isLoading: isLoadingOnboarding,
     hasProviders: hasAnyProvider,
+    providersKnown,
   } = useOnboardingState(activeAgent);
 
   const isLoadingProviders = isLoadingOnboarding;
@@ -322,10 +326,11 @@ export function useShowOnboarding({
     onboardingState.stepIndex,
   ]);
 
-  // Save the step while onboarding is showing, so a return resumes it. Users
-  // who never see onboarding get nothing saved, and neither does the pre-step:
-  // only a started onboarding has progress to resume. Only admins see the
-  // full flow, so only their progress is saved.
+  // Save the step while onboarding is showing, so a return or a reload
+  // resumes it, the intro included. Users who never see onboarding get
+  // nothing saved. Only admins see the full flow, so only their progress is
+  // saved. A failed provider request can show onboarding by mistake; nothing
+  // is saved then, so the correction above can still hide it.
   // On a user switch, the first run still holds the previous user's step, so
   // it saves nothing.
   const progressUserIdRef = useRef(userId);
@@ -338,12 +343,20 @@ export function useShowOnboarding({
       !showOnboarding ||
       !isAdmin ||
       userId === undefined ||
-      onboardingState.currentStep === OnboardingStep.PreStep
+      isLoadingProviders ||
+      !providersKnown
     ) {
       return;
     }
     writeOnboardingProgress(userId, onboardingState.currentStep);
-  }, [showOnboarding, isAdmin, userId, onboardingState.currentStep]);
+  }, [
+    showOnboarding,
+    isAdmin,
+    userId,
+    onboardingState.currentStep,
+    isLoadingProviders,
+    providersKnown,
+  ]);
 
   const dismissOnboarding = useCallback(() => {
     if (userId === undefined) return;
