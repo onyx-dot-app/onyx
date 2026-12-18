@@ -237,7 +237,8 @@ def build_confluence_document_id(
 def build_cql_url(cql: str, expand: str | None = None) -> str:
     """Returns the content-search path for a CQL query."""
     expand_string = f"&expand={expand}" if expand else ""
-    return f"rest/api/content/search?cql={cql}{expand_string}"
+    # Keep "%": callers already percent-encode the values inside the CQL.
+    return f"rest/api/content/search?cql={quote(cql, safe='%')}{expand_string}"
 
 
 def datetime_from_string(datetime_string: str) -> datetime:
