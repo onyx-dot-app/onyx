@@ -1,13 +1,9 @@
-# Runs the Craft Firecracker host agent KVM tests (microvm/internal/kvmtest)
-# with microvm/check-kvm.sh on a nested-virtualization runner.
-#
-# Pull requests: the smoke lane (core, Dial, agent restart).
-# Nightly, release tags and manual runs: the full lane (also egress,
-# pass-through, template build, managed drive, memory, root drive delivery).
-# TestSavesKVM skips: it needs a test S3 bucket and AWS credentials.
-name: Craft Firecracker Host Agent KVM
+# Smoke tests use the kit drive. The full suite also builds real root drives
+# and exercises the Python proxy and registry with the host agent.
+# TestSavesKVM requires a test S3 bucket and credentials and skips in CI.
+name: Sandbox Host Agent KVM Tests
 concurrency:
-  group: Craft-FC-Host-Agent-KVM-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  group: Sandbox-Host-Agent-KVM-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
@@ -15,13 +11,16 @@ on:
     paths:
       - "microvm/**"
       - "deployment/craft-fc/**"
-      - ".github/workflows/craft-fc-host-agent-kvm.yml"
+      - "backend/onyx/microvm/**"
+      - "backend/onyx/server/features/microvm/**"
+      - "backend/onyx/sandbox_proxy/**"
+      - ".github/workflows/pr-sandbox-host-agent-kvm-tests.yml"
       - "!**/*.md"
   schedule:
     - cron: "0 9 * * *"
   push:
     tags:
-      - "v*"
+      - "v*.*.*"
   workflow_dispatch:
     inputs:
       lane:
@@ -48,7 +47,39 @@ jobs:
       contents: read
     uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
 
+  select-lane:
+    name: Select Sandbox Host Agent KVM Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      lane: ${{ github.event_name == 'pull_request' && steps.changes.outputs.full == 'false' && 'smoke' || inputs.lane || 'full' }}
+    steps:
+      - name: Identify changes that need the full suite
+        id: changes
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706 # ratchet:dorny/paths-filter@v3
+        with:
+          filters: |
+            full:
+              - 'microvm/internal/kvmtest/**'
+              - 'microvm/internal/egressca/**'
+              - 'microvm/internal/egressrelay/**'
+              - 'microvm/cmd/egress-relay/**'
+              - 'microvm/internal/managed/**'
+              - 'microvm/internal/template/**'
+              - 'microvm/internal/tplbuild/**'
+              - 'microvm/check-kvm.sh'
+              - 'deployment/craft-fc/**'
+              - 'backend/onyx/microvm/**'
+              - 'backend/onyx/server/features/microvm/**'
+              - 'backend/onyx/sandbox_proxy/**'
+              - '.github/workflows/pr-sandbox-host-agent-kvm-tests.yml'
+
   kvm:
+    name: Sandbox Host Agent KVM Tests (${{ needs.select-lane.outputs.lane }})
+    needs: select-lane
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -57,13 +88,13 @@ jobs:
       - nested-virt=true
       - spot=false
       - volume=100gb
-      - run-id=${{ github.run_id }}-craft-fc-host-agent-kvm
+      - run-id=${{ github.run_id }}-sandbox-host-agent-kvm-tests
       - extras=ecr-cache
     timeout-minutes: 90
     permissions:
       contents: read
     env:
-      LANE: ${{ github.event_name == 'pull_request' && 'smoke' || inputs.lane || 'full' }}
+      LANE: ${{ needs.select-lane.outputs.lane }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -151,9 +182,9 @@ jobs:
           build-args: |
             BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
           outputs: type=local,dest=${{ runner.temp }}/artifacts
-          cache-from: type=gha,scope=craft-fc-artifacts
+          cache-from: type=gha,scope=sandbox-artifacts
 
-      - name: Run the host agent KVM tests
+      - name: Run Sandbox Host Agent KVM Tests (${{ env.LANE }})
         run: |
           sudo modprobe kvm_intel
           kvm_python=""

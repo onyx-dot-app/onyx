@@ -1,8 +1,8 @@
 # Validates the compose merge + exercises DockerEventsLookup against a real
 # docker socket. This lane stays narrow and fast.
-name: Craft Docker-Compose Sandbox Tests
+name: Sandbox Compose Tests
 concurrency:
-  group: Craft-Compose-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  group: Sandbox-Compose-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 on:
@@ -20,7 +20,7 @@ on:
       - "backend/tests/unit/onyx/server/features/sandbox/container/test_harness_compose_overlay.py"
       - "deployment/docker_compose/env.template"
       - "deployment/docker_compose/install.sh"
-      - ".github/workflows/pr-craft-compose-tests.yml"
+      - ".github/workflows/pr-sandbox-compose-tests.yml"
       - ".github/actions/setup-python-and-install-dependencies/**"
 
 permissions:
@@ -40,7 +40,8 @@ jobs:
       contents: read
     uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
 
-  craft-compose-tests:
+  sandbox-compose-tests:
+    name: Sandbox Compose Tests
     runs-on: ubuntu-latest
     timeout-minutes: 8
 

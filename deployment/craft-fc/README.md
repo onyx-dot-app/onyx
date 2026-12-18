@@ -11,7 +11,7 @@ The output is one OCI image, `onyxdotapp/craft-fc-artifacts:<kernel>-fc<firecrac
 runnable. The host agent image (`microvm/Dockerfile`,
 `onyxdotapp/craft-fc-host-agent`) copies its files to `/opt/craft-fc/`. Its
 `ARTIFACTS_TAG` build arg must match the versions in `Dockerfile.artifacts`;
-`.github/workflows/craft-fc-host-agent.yml` checks this.
+`.github/workflows/sandbox-host-agent.yml` checks this.
 
 ## Image contents
 
@@ -69,7 +69,7 @@ fragment.
 
 ## CI and publishing
 
-`.github/workflows/craft-fc-artifacts.yml` runs on pull requests and pushes to
+`.github/workflows/sandbox-artifacts.yml` runs on pull requests and pushes to
 `main` that change this directory or the workflow. Those runs build and check
 the image. They do not push it.
 

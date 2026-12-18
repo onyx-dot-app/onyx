@@ -6,9 +6,9 @@
 #   - the backend selection tests next to them.
 # The `gvisor` job runs the Docker tests again under runsc. It reports what
 # works and does not block the PR (gVisor on Compose is not supported yet).
-name: Craft Container Backend Tests
+name: Sandbox Container Backend Tests
 concurrency:
-  group: Craft-Container-Backend-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  group: Sandbox-Container-Backend-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 on:
@@ -98,11 +98,12 @@ jobs:
               - 'microvm/cmd/guest-daemon/**'
               - 'microvm/internal/guestd/**'
               - 'microvm/proto/sandboxd/**'
-              - '.github/workflows/pr-craft-container-backend-tests.yml'
+              - '.github/workflows/pr-sandbox-container-backend-tests.yml'
               - '.github/actions/setup-python-and-install-dependencies/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
 
   container-backend:
+    name: Sandbox Container Backend Tests
     needs: changes
     if: needs.changes.outputs.container_backend == 'true'
     runs-on:
@@ -111,7 +112,7 @@ jobs:
       - ram=32
       - volume=100gb
       - spot=false
-      - run-id=${{ github.run_id }}-craft-container-backend
+      - run-id=${{ github.run_id }}-sandbox-container-backend
       - extras=ecr-cache
     timeout-minutes: 60
     steps:
@@ -133,10 +134,10 @@ jobs:
           files: deployment/craft-runtime/docker-bake.hcl
           targets: container
           load: true
-          # Read the caches that craft-runtime.yml writes; do not write them.
+          # Read the caches that pr-sandbox-runtime-tests.yml writes; do not write them.
           set: |
-            container.cache-from=type=gha,scope=craft-runtime
-            container.cache-from+=type=gha,scope=craft-runtime-container
+            container.cache-from=type=gha,scope=sandbox-runtime
+            container.cache-from+=type=gha,scope=sandbox-runtime-container
       - name: Setup Python and Install Dependencies
         uses: ./.github/actions/setup-python-and-install-dependencies
         with:
@@ -205,11 +206,12 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: craft-container-backend-logs
+          name: sandbox-container-backend-logs
           path: logs/
           retention-days: 7
 
   gvisor:
+    name: Sandbox Container Backend Tests (gVisor)
     # Informational: a failure here does not block the PR. Read the job
     # summary for each runsc mode.
     needs: changes
@@ -221,7 +223,7 @@ jobs:
       - ram=32
       - volume=100gb
       - spot=false
-      - run-id=${{ github.run_id }}-craft-container-backend-gvisor
+      - run-id=${{ github.run_id }}-sandbox-container-backend-gvisor
       - extras=ecr-cache
     timeout-minutes: 60
     steps:
@@ -265,8 +267,8 @@ jobs:
           targets: container
           load: true
           set: |
-            container.cache-from=type=gha,scope=craft-runtime
-            container.cache-from+=type=gha,scope=craft-runtime-container
+            container.cache-from=type=gha,scope=sandbox-runtime
+            container.cache-from+=type=gha,scope=sandbox-runtime-container
       - name: Setup Python and Install Dependencies
         uses: ./.github/actions/setup-python-and-install-dependencies
         with:
