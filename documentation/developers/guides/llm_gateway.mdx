@@ -227,15 +227,7 @@ The `@ai-sdk/openai-compatible` provider uses the gateway's Chat Completions end
 
 Gateway requests use the calling user's Onyx permissions. If the user loses access to a model, the gateway no longer exposes or accepts that model for the user.
 
-Administrators can review token use and estimated model cost in **Admin Panel**
-
-> **Usage**. The **Manage spending limits** section on the same page sets global, user, or group token limits. Those limits apply before the gateway sends a generation request to a model provider. The token-count endpoint does not generate anything, so it is not metered and not limited.
-
-<img
-  className="rounded-image"
-  src="/assets/developers/llm_gateway_spending_limits.webp"
-  alt="Onyx Admin Panel controls for global, user, and group spending limits"
-/>
+Administrators can review token use and estimated model cost under **Admin Panel → Usage**. Gateway generation requests follow the workspace, user, and group budgets. The token-count endpoint only counts tokens and consumes no budget. [Configure spending limits](/admins/advanced_configs/spending_limits).
 
 ## Native passthrough
 

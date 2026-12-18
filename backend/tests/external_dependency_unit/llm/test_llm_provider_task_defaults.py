@@ -64,6 +64,10 @@ def test_schema_engine() -> Generator[Engine, None, None]:
                     "user_group",
                     "user",
                     "user_preferences",
+                    # Deleting models releases them from spending limits.
+                    "token_rate_limit",
+                    "token_rate_limit__model_configuration",
+                    "token_rate_limit_usage_baseline",
                 )
             ],
         )

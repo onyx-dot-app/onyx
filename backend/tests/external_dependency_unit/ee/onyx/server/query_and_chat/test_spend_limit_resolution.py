@@ -8,20 +8,30 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
+from ee.onyx.db.token_limit import (
+    replace_card_token_rate_limits,
+    reset_token_rate_limit_usage,
+)
+from ee.onyx.server.spending_limits.models import SpendingLimitRequest
 from onyx.configs.constants import (
     TokenRateLimitAction,
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.llm import remove_llm_provider
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
     LLMProvider,
     ModelConfiguration,
     TokenRateLimit,
+    TokenRateLimit__ModelConfiguration,
+    TokenRateLimitUsageBaseline,
     User,
     User__UserGroup,
     UserGroup,
@@ -30,6 +40,8 @@ from onyx.db.models import (
 from onyx.db.token_limit import (
     fetch_enforced_token_rate_limits,
     fetch_user_group_enforced_token_rate_limits,
+    lock_limit_card,
+    release_models_from_limits__no_commit,
 )
 from onyx.db.user_usage import get_period_window_start, record_user_usage
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -126,20 +138,29 @@ def _limit(
     *,
     group_id: int | None = None,
     model_configuration_id: int | None = None,
+    model_configuration_ids: list[int] | None = None,
     action: TokenRateLimitAction = TokenRateLimitAction.BLOCK,
-) -> None:
+) -> TokenRateLimit:
     limit = TokenRateLimit(
         enabled=True,
         cost_budget_cents=cost_cents,
         period=period,
         scope=scope,
         user_group_id=group_id,
-        model_configuration_id=model_configuration_id,
         action=action,
     )
+    model_ids = model_configuration_ids or (
+        [model_configuration_id] if model_configuration_id is not None else []
+    )
+    limit.all_models = not model_ids
+    limit.model_links = [
+        TokenRateLimit__ModelConfiguration(model_configuration_id=model_id)
+        for model_id in model_ids
+    ]
     db_session.add(limit)
     db_session.commit()
     created.limit_ids.append(limit.id)
+    return limit
 
 
 def _spend(
@@ -324,3 +345,210 @@ def test_alert_only_limits_never_block_or_win(
     # The alert row's larger value does not lift the group's block limit.
     _spend(db_session, user, 5)
     assert _blocked_scope(user) == member
+
+
+@pytest.mark.parametrize("scope", list(TokenRateLimitScope))
+def test_shared_model_budget_sums_only_selected_configurations(
+    db_session: Session, created: _Created, scope: TokenRateLimitScope
+) -> None:
+    user = _user(db_session, created)
+    group_id = None
+    if scope in (TokenRateLimitScope.USER_GROUP, TokenRateLimitScope.USER_GROUP_MEMBER):
+        group_id = _group(db_session, created, user)
+    first, second, other = [_model(db_session, created) for _ in range(3)]
+    limit = _limit(
+        db_session,
+        created,
+        scope,
+        DAILY,
+        100,
+        group_id=group_id,
+        model_configuration_ids=[first, second],
+    )
+
+    _spend(db_session, user, 500, other)
+    _spend(db_session, user, 40, first)
+    assert _blocked_scope(user, second) is None
+
+    _spend(db_session, user, 60, second)
+    assert _blocked_scope(user, first) == scope
+    assert _blocked_scope(user, second) == scope
+    assert _blocked_scope(user, other) is None
+
+    reset_token_rate_limit_usage(db_session, limit, datetime.now(timezone.utc))
+    _spend(db_session, user, 50, second)
+    assert _blocked_scope(user, first) is None
+    _spend(db_session, user, 50, first)
+    assert _blocked_scope(user, second) == scope
+
+
+def test_legacy_replace_cannot_broaden_shared_budget(
+    db_session: Session, created: _Created
+) -> None:
+    group = _group(db_session, created)
+    models = [_model(db_session, created), _model(db_session, created)]
+    scope = TokenRateLimitScope.USER_GROUP
+    limit_id = _limit(
+        db_session,
+        created,
+        scope,
+        DAILY,
+        100,
+        group_id=group,
+        model_configuration_ids=models,
+    ).id
+    legacy = SpendingLimitRequest(period=DAILY, cost_budget_cents=100)
+    with pytest.raises(OnyxError) as error:
+        replace_card_token_rate_limits(db_session, scope, group, True, [legacy])
+    assert error.value.error_code == OnyxErrorCode.CONFLICT
+
+    db_session.rollback()
+    saved_limit = db_session.get(TokenRateLimit, limit_id)
+    assert saved_limit is not None
+    assert saved_limit.model_ids == tuple(models)
+
+
+def test_deleting_a_model_shrinks_its_limits_and_drops_a_limit_left_empty(
+    db_session: Session, created: _Created
+) -> None:
+    group = _group(db_session, created)
+    kept, deleted = _model(db_session, created), _model(db_session, created)
+    shared = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        100,
+        group_id=group,
+        model_configuration_ids=[kept, deleted],
+    ).id
+    solo = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        WEEKLY,
+        100,
+        group_id=group,
+        model_configuration_id=deleted,
+    ).id
+    everything = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        MONTHLY,
+        100,
+        group_id=group,
+    ).id
+
+    model = db_session.get(ModelConfiguration, deleted)
+    assert model is not None
+    remove_llm_provider(db_session, model.llm_provider_id)
+    db_session.expire_all()
+
+    shared_limit = db_session.get(TokenRateLimit, shared)
+    assert shared_limit is not None
+    assert shared_limit.model_ids == (kept,)
+    assert db_session.get(TokenRateLimit, solo) is None
+    all_models_limit = db_session.get(TokenRateLimit, everything)
+    assert all_models_limit is not None and all_models_limit.all_models
+
+
+def test_removing_a_model_clears_resets_and_merges_limits_left_alike(
+    db_session: Session, created: _Created
+) -> None:
+    group = _group(db_session, created)
+    kept, deleted = _model(db_session, created), _model(db_session, created)
+    shared = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        100,
+        group_id=group,
+        model_configuration_ids=[kept, deleted],
+    )
+    solo = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        50,
+        group_id=group,
+        model_configuration_id=kept,
+    )
+    solo.token_budget = 7
+    shared.usage_reset_at = datetime.now(timezone.utc)
+    shared_id, solo_id = shared.id, solo.id
+    db_session.add(
+        TokenRateLimitUsageBaseline(
+            token_rate_limit_id=shared_id, user_id=None, tokens=1, cost_cents=80
+        )
+    )
+    db_session.commit()
+
+    model = db_session.get(ModelConfiguration, deleted)
+    assert model is not None
+    remove_llm_provider(db_session, model.llm_provider_id)
+    db_session.expire_all()
+
+    # The reset's baselines counted the deleted model, so the reset goes; the
+    # two limits now on the same model merge, keeping the smaller budgets.
+    merged = db_session.get(TokenRateLimit, shared_id)
+    assert merged is not None
+    assert merged.model_ids == (kept,)
+    assert merged.usage_reset_at is None
+    assert (merged.cost_budget_cents, merged.token_budget) == (50, 7)
+    assert db_session.get(TokenRateLimit, solo_id) is None
+    assert not db_session.scalars(
+        select(TokenRateLimitUsageBaseline).where(
+            TokenRateLimitUsageBaseline.token_rate_limit_id == shared_id
+        )
+    ).all()
+
+
+def test_a_model_removal_holds_the_card_lock_a_save_takes(
+    db_session: Session, created: _Created
+) -> None:
+    """A save checks for a duplicate under the card lock. The release holds the
+    same lock, so no save can add a limit while the release merges the card."""
+    model = _model(db_session, created)
+    _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.GLOBAL,
+        DAILY,
+        100,
+        model_configuration_id=model,
+    )
+    release_models_from_limits__no_commit(db_session, [model])
+    try:
+        with get_session_with_current_tenant() as other:
+            other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            with pytest.raises(OperationalError):
+                lock_limit_card(other, TokenRateLimitScope.GLOBAL, None)
+            other.rollback()
+    finally:
+        db_session.rollback()
+
+
+def test_a_save_cannot_link_a_model_while_it_is_being_removed(
+    db_session: Session, created: _Created
+) -> None:
+    """The release locks the model rows, so a save that links a model being
+    deleted waits for the delete and cannot leave a limit behind it."""
+    model = _model(db_session, created)
+    limit_id = _limit(db_session, created, TokenRateLimitScope.GLOBAL, DAILY, 100).id
+    release_models_from_limits__no_commit(db_session, [model])
+    try:
+        with get_session_with_current_tenant() as other:
+            other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            other.add(
+                TokenRateLimit__ModelConfiguration(
+                    token_rate_limit_id=limit_id, model_configuration_id=model
+                )
+            )
+            with pytest.raises(OperationalError):
+                other.flush()
+            other.rollback()
+    finally:
+        db_session.rollback()

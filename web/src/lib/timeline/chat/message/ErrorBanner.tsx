@@ -153,7 +153,7 @@ function RateLimitDetailLines({ details }: { details: RateLimitDetails }) {
   );
   return (
     <>
-      {details.model && (
+      {details.model && !details.shared_model_budget && (
         <DetailLine>{t("rateLimitBanner.otherModels.text")}</DetailLine>
       )}
       {playground && (
