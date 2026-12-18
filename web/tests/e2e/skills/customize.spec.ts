@@ -39,7 +39,7 @@ test.describe("Customize page", () => {
     }
   });
 
-  test("the owner's skill shows under Created by you, and Delete removes it", async ({
+  test("the owner's skill shows under Your skills, and Delete removes it", async ({
     page,
   }) => {
     const name = uniqueSkillName("customize");
@@ -49,7 +49,7 @@ test.describe("Customize page", () => {
       const customize = new CustomizePage(page);
       await customize.openFromSidebar();
       await customize.openTab("Skills");
-      await customize.expectCreatedByYou("Skills", name);
+      await customize.expectInSection(name, "Your skills");
       await customize.deleteOwnSkill(name);
       deleted = true;
 

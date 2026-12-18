@@ -303,7 +303,9 @@ test("the default access item shows only for a company marketplace", async () =>
   await actor.click(
     within(dialog).getByRole("combobox", { name: "Default Access" })
   );
-  await actor.click(await screen.findByRole("option", { name: /^Installed/ }));
+  await actor.click(
+    await screen.findByRole("option", { name: /^On by default/ })
+  );
   await actor.click(within(dialog).getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
@@ -492,7 +494,7 @@ test("with the libraries, the table lists each source of plugins with its count 
   );
 
   const table = await screen.findByRole("table", { name: "Marketplaces" });
-  await within(table).findByText("Installed");
+  await within(table).findByText("On by default");
   const cells = (name: string) =>
     within(within(table).getByText(name).closest("tr") ?? table)
       .getAllByRole("cell")
@@ -500,7 +502,7 @@ test("with the libraries, the table lists each source of plugins with its count 
   // The members' uploads are private, and Onyx's plugins are always on.
   expect(cells("Organization library").slice(1, 4)).toEqual([
     "4 plugins",
-    "Installed",
+    "On by default",
     "Upload only",
   ]);
   expect(cells("Made by members").slice(1, 4)).toEqual([

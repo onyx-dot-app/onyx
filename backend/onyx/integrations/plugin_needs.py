@@ -246,6 +246,7 @@ def member_need_views(
                 "state": PluginNeedState.NOT_AVAILABLE,
                 "reason": IntegrationStateReason.NOT_SET_UP,
                 "can_set_up": can_set_up or personal,
+                "can_set_up_personally": personal,
             }
         else:
             views.append(
@@ -265,6 +266,11 @@ def member_need_views(
             if entry is not None and not (can_set_up or personal):
                 index = groups[group]
                 views[index] = views[index].model_copy(update={"can_set_up": False})
+            if entry is not None and not personal:
+                index = groups[group]
+                views[index] = views[index].model_copy(
+                    update={"can_set_up_personally": False}
+                )
             if product_off:
                 index = groups[group]
                 views[index] = views[index].model_copy(

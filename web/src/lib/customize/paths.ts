@@ -2,7 +2,7 @@ export const CUSTOMIZE_TABS = ["skills", "integrations", "plugins"] as const;
 
 export type CustomizeTab = (typeof CUSTOMIZE_TABS)[number];
 
-export const CUSTOMIZE_PATH = "/app/customize";
+const CUSTOMIZE_PATH = "/app/customize";
 
 export function customizeTabHref(
   tab: CustomizeTab
@@ -63,7 +63,6 @@ export function uploadSkillHref(
 
 export type PluginPageTab =
   | "overview"
-  | "skills"
   | "integrations"
   | "hooks"
   | "files"
@@ -132,17 +131,8 @@ export function marketplacesHref(
   return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.marketplaces}=${encodeURIComponent(view)}`;
 }
 
-const PLUGIN_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** A plugin id is a UUID. */
-export function isPluginId(value: string): boolean {
-  return PLUGIN_ID.test(value);
-}
-
 export function parsePluginPageTab(value: string | null): PluginPageTab {
-  return value === "skills" ||
-    value === "integrations" ||
+  return value === "integrations" ||
     value === "hooks" ||
     value === "files" ||
     value === "versions" ||

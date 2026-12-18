@@ -37,7 +37,9 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
+  useParams: () => mockParams,
 }));
+let mockParams: { integrationId?: string } = {};
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
     isGlobalHolder: mockGlobalHolder,
@@ -1478,7 +1480,7 @@ test("lists the servers that organization plugins need", async () => {
   expect(row.getByText("https://mcp.airtable.com/mcp")).toBeInTheDocument();
   expect(row.getByText("airtable-sync and 1 more")).toBeInTheDocument();
   expect(
-    row.getByRole("button", { name: "More for airtable" })
+    row.getByRole("button", { name: "More actions for airtable" })
   ).toBeInTheDocument();
 });
 
@@ -1945,4 +1947,17 @@ test("a private integration from a catalog entry keeps the entry's Needs setup r
   const rows = within(table).getAllByRole("row", { name: "Open Notion" });
   expect(rows).toHaveLength(2);
   expect(within(table).getByText("Pages and databases")).toBeInTheDocument();
+});
+
+test("an admin integration URL whose id is malformed says it is not available", async () => {
+  mockParams = { integrationId: "nope" };
+  window.history.replaceState(null, "", "/admin/integrations/nope");
+  mockFetch({ "/api/admin/integrations": [] });
+  render(<IntegrationsPage />);
+  expect(
+    await screen.findByText(
+      "This integration is not available to you, or it was removed."
+    )
+  ).toBeVisible();
+  mockParams = {};
 });

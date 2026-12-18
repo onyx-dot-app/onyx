@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, type DropdownMenuItem } from "@opal/components";
-import { SvgEdit, SvgPlus, SvgUploadCloud } from "@opal/icons";
+import { SvgEdit, SvgPackage, SvgPlus, SvgUploadCloud } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation } from "@opal/navigation";
 import { newSkillHref, uploadSkillHref } from "@/lib/customize/paths";
@@ -13,6 +13,9 @@ type AddSkillMenuProps =
       upload: "plugin";
       onUploadPlugin: () => void;
       onAddMarketplace: () => void;
+      /** The marketplaces page, after Add marketplace: Manage or View
+       * marketplaces, by what the user can do there. */
+      marketplaces?: { label: string; onOpen: () => void };
     };
 
 export default function AddSkillMenu(props: AddSkillMenuProps) {
@@ -29,27 +32,43 @@ export default function AddSkillMenu(props: AddSkillMenuProps) {
             onSelect: props.onUploadPlugin,
           },
           {
-            kind: "action",
-            id: "marketplace",
-            icon: SvgGitHub,
-            title: t("marketplace"),
-            onSelect: props.onAddMarketplace,
+            kind: "group",
+            items: [
+              {
+                kind: "action",
+                id: "marketplace",
+                icon: SvgGitHub,
+                title: t("marketplace"),
+                onSelect: props.onAddMarketplace,
+              },
+              ...(props.marketplaces
+                ? [
+                    {
+                      kind: "action" as const,
+                      id: "marketplaces",
+                      icon: SvgPackage,
+                      title: props.marketplaces.label,
+                      onSelect: props.marketplaces.onOpen,
+                    },
+                  ]
+                : []),
+            ],
           },
         ]
       : [
-          {
-            kind: "action",
-            id: "upload",
-            icon: SvgUploadCloud,
-            title: t("upload"),
-            onSelect: () => navigation.go(uploadSkillHref()),
-          },
           {
             kind: "action",
             id: "create",
             icon: SvgEdit,
             title: t("create"),
             onSelect: () => navigation.go(newSkillHref()),
+          },
+          {
+            kind: "action",
+            id: "upload",
+            icon: SvgUploadCloud,
+            title: t("upload"),
+            onSelect: () => navigation.go(uploadSkillHref()),
           },
         ];
 

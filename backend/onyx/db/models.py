@@ -6330,8 +6330,9 @@ class PluginVersion(Base):
 
 class PluginReviewRequest(Base):
     """One request to publish a plugin version to the organization, and the
-    admin's decision. A plugin has at most one pending request. The newest
-    request of a plugin is its review state."""
+    admin's decision, or a publish without review (PUBLISHED). A plugin has
+    at most one pending request. The newest row of a plugin is its review
+    state."""
 
     __tablename__ = "plugin_review_request"
 

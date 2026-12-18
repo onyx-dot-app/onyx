@@ -77,6 +77,7 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
         integration_id: null,
         catalog_key: null,
         can_set_up: false,
+        can_set_up_personally: false,
       },
     ],
     warnings: [],

@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type SyntheticEvent,
 } from "react";
 import useSWR, { useSWRConfig, type KeyedMutator } from "swr";
@@ -51,6 +52,7 @@ import {
 import { toast, useErrorToast } from "@opal/layouts";
 import type { BadgeProps } from "@opal/components";
 import { copyText } from "@opal/utils";
+import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import { pluginHref, skillHref } from "@/lib/customize/paths";
 import { isCustomSkill } from "@/lib/plugins/directory";
 import {
@@ -80,7 +82,6 @@ import {
   canShareSkill,
   companyPolicyLevels,
 } from "@/lib/skills/sharing";
-import type { InstallState } from "@/lib/customize/catalog";
 import type {
   ChatSkill,
   CustomSkill,
@@ -144,13 +145,16 @@ export interface ChatSkillEntries {
  * at most once a minute. */
 export function useChatSkills({
   builtIns,
+  enabled = true,
 }: {
   builtIns: boolean;
+  /** False skips the request, as on a page that needs no chat names. */
+  enabled?: boolean;
 }): ChatSkillEntries {
   const { user } = useUser();
   const lastFetchRef = useRef(0);
   const { data, mutate } = useSWR<ChatSkill[]>(
-    user ? SWR_KEYS.chatSkills : null,
+    user && enabled ? SWR_KEYS.chatSkills : null,
     (url: string) => {
       lastFetchRef.current = Date.now();
       return errorHandlingFetcher<ChatSkill[]>(url);
@@ -601,23 +605,22 @@ export function useSkillLimitCopy(): SkillLimitCopy {
 
 /** The status beside a skill's or plugin's title: Has errors while its
  * version that the user runs has errors, even when it is required; else
- * Required. Without a `state`, only Has errors. */
+ * Required when `required`. */
 export function useSkillStatusBadge(): (
   skill: Pick<Skill, "kind" | "is_valid">,
-  state?: InstallState
+  required?: boolean
 ) => BadgeProps | undefined {
   const t = useTranslations("customize.detail.status");
   const stateCopy = useTranslations("customize.catalog.state");
   return useCallback(
-    (skill, state) => {
+    (skill, required) => {
       if (skill.is_valid === false)
         return {
           title: t("invalid"),
           color: "warning",
           tooltip: t("invalidTooltip", { kind: skill.kind }),
         };
-      if (state === "required")
-        return { title: stateCopy("required"), color: "info" };
+      if (required) return { title: stateCopy("required"), color: "info" };
       return undefined;
     },
     [t, stateCopy]
@@ -661,7 +664,7 @@ export function usePluginEnablement(
       const updated = await setSkillEnabled(item.id, enabled);
       // Every successful plugin install shows a toast that names the plugin.
       if (enabled && updated.kind === "plugin")
-        toast.success(t("page.toasts.pluginInstalled", { name: updated.name }));
+        toast.success(t("page.toasts.pluginEnabled", { name: updated.name }));
       if (enabled) onEnabled?.(updated);
       await refresh(
         (current) => {
@@ -742,42 +745,57 @@ export type PluginNoun = "skill" | "plugin";
 interface PluginDeleteOptions {
   noun: PluginNoun;
   /** Runs after the delete and before the list refresh. */
-  onDeleted?: (skill: Pick<Skill, "id" | "name">) => Promise<void>;
+  onDeleted?: (skill: Pick<Skill, "id" | "name">) => void | Promise<void>;
 }
 
 export interface PluginDelete {
-  deleting: boolean;
-  /** Tells whether the skill was deleted. */
-  remove: (skill: Pick<Skill, "id" | "name">) => Promise<boolean>;
+  /** Asks the user to confirm the delete of the skill or plugin. */
+  ask: (skill: Pick<Skill, "id" | "name">) => void;
+  /** The confirmation, while it is open. */
+  modal: ReactNode;
 }
 
-/** Deletes one skill or plugin, refreshes the skill lists and toasts the
- * result. */
+/** Deletes one skill or plugin after the user confirms, drops it from the
+ * user's skill list, refreshes the skill lists and toasts the result. */
 export function usePluginDelete({
   noun,
   onDeleted,
 }: PluginDeleteOptions): PluginDelete {
-  const skillCopy = useTranslations("skills.editor.toasts");
+  const skillCopy = useTranslations("skills.editor");
   const pluginCopy = useTranslations("plugins.member.detail.remove");
   const refreshLists = useRefreshPluginLists();
+  const { mutate } = useSWRConfig();
   const [deleting, setDeleting] = useState(false);
+  const [asked, setAsked] = useState<Pick<Skill, "id" | "name"> | null>(null);
 
-  async function remove(skill: Pick<Skill, "id" | "name">): Promise<boolean> {
-    if (deleting) return false;
+  async function remove(skill: Pick<Skill, "id" | "name">): Promise<void> {
+    if (deleting) return;
     setDeleting(true);
     try {
       await deletePlugin(skill.id);
+      // Drop the row now, so a slow or failed refresh does not show it.
+      await mutate<SkillsList>(
+        SWR_KEYS.userSkills,
+        (current) =>
+          current && {
+            ...current,
+            customs: current.customs.filter((item) => item.id !== skill.id),
+          },
+        { revalidate: false }
+      );
+      setAsked(null);
       await onDeleted?.(skill);
       refreshLists();
       toast.success(
         noun === "plugin"
           ? pluginCopy("done", { name: skill.name })
-          : skillCopy("deleted", { name: skill.name })
+          : skillCopy("toasts.deleted", { name: skill.name })
       );
-      return true;
     } catch (failure) {
       const fallback =
-        noun === "plugin" ? pluginCopy("failed") : skillCopy("deleteFailed");
+        noun === "plugin"
+          ? pluginCopy("failed")
+          : skillCopy("toasts.deleteFailed");
       toast.error(
         failure instanceof FetchError
           ? (fetchErrorDetail(failure) ?? fallback)
@@ -785,13 +803,41 @@ export function usePluginDelete({
             ? failure.message
             : fallback
       );
-      return false;
     } finally {
       setDeleting(false);
     }
   }
 
-  return { deleting, remove };
+  return {
+    ask: setAsked,
+    modal: asked && (
+      <ConfirmEntityModal
+        danger
+        entityType={
+          noun === "plugin"
+            ? pluginCopy("entityType")
+            : skillCopy("deleteModal.entityType")
+        }
+        entityName={asked.name}
+        additionalDetails={
+          noun === "plugin"
+            ? pluginCopy("description")
+            : skillCopy("delete.description")
+        }
+        actionButtonText={
+          noun === "plugin"
+            ? pluginCopy(deleting ? "pending" : "submit")
+            : skillCopy(
+                deleting ? "deleteModal.pendingLabel" : "deleteModal.label"
+              )
+        }
+        onClose={() => {
+          if (!deleting) setAsked(null);
+        }}
+        onSubmit={() => void remove(asked)}
+      />
+    ),
+  };
 }
 
 export type BulkPluginAction = "share" | "delete";

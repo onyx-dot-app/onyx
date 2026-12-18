@@ -335,7 +335,7 @@ test("the policy page shows the publishing, default access, sharing and hook set
   ).not.toBeInTheDocument();
   expect(
     await screen.findByRole("combobox", { name: "Default Access" })
-  ).toHaveValue("Installed");
+  ).toHaveValue("On by default");
   for (const name of ["Skill Publishing", "Plugin Hooks"])
     expect(screen.getByRole("combobox", { name })).toBeVisible();
   expect(screen.getByText("Sharing")).toBeVisible();

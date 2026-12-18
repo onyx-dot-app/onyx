@@ -10005,7 +10005,6 @@
     },
     "integrations": {
       "title": "Integrações",
-      "description": "Conecte servidores MCP e APIs para que o chat e os agentes possam usar as ações deles.",
       "search": "Pesquisar integrações",
       "open": "Abrir {name}",
       "loadFailed": "Não foi possível carregar as integrações.",
@@ -10272,7 +10271,6 @@
       },
       "detail": {
         "title": "Integração",
-        "notFound": "Esta integração não existe ou você não pode vê-la.",
         "loadFailed": "Não foi possível carregar esta integração.",
         "tabs": {
           "overview": "Visão geral",
@@ -10518,7 +10516,6 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Envie plugins ou sincronize-os de marketplaces do GitHub. Um plugin adiciona habilidades e pode precisar de integrações.",
       "usersLoadFailed": "Não foi possível carregar o número de usuários de cada plugin."
     },
     "serviceStatus": {
@@ -11185,7 +11182,7 @@
         "title": "Agentes"
       },
       "newAgent": {
-        "label": "Novo agente",
+        "label": "Novo",
         "noPermission": {
           "tooltip": "Você não tem permissão para criar agentes. Entre em contato com seu administrador para solicitar acesso."
         }
@@ -16749,7 +16746,9 @@
         },
         "header": {
           "transferTitle": "Transferir *{name}*",
-          "title": "Compartilhar {name}"
+          "title": "Compartilhar {name}",
+          "moveTitle": "Mover {name} para sua organização",
+          "requestTitle": "Solicitar {name} para sua organização"
         },
         "loading": {
           "message": "Carregando os detalhes de compartilhamento..."
@@ -16758,6 +16757,12 @@
         "ownerLabel": "Proprietário",
         "permissionMenu": {
           "ariaLabel": "Atualizar o acesso de {name}"
+        },
+        "moveButton": {
+          "label": "Mover para a organização"
+        },
+        "requestButton": {
+          "label": "Solicitar para a organização"
         },
         "saveButton": {
           "label": "Salvar"
@@ -16862,6 +16867,7 @@
       "versions": {
         "versionLabel": "v{number}",
         "currentBadge": "Atual",
+        "yoursBadge": "A sua",
         "unknownAuthor": "Desconhecido",
         "restore": {
           "label": "Restaurar",
@@ -16952,9 +16958,8 @@
         "enableFailed": "Falha ao ativar {name}",
         "refreshFailed": "{name} foi atualizada, mas não foi possível atualizar a lista de habilidades.",
         "listRefreshFailed": "Não foi possível atualizar a lista de habilidades. Recarregue a página para ver a alteração.",
-        "pluginInstalled": "Plugin {name} instalado"
-      },
-      "description": "Crie e envie habilidades que ensinam uma tarefa ao assistente e escolha quem pode usá-las."
+        "pluginEnabled": "Plugin {name} ativado"
+      }
     },
     "sections": {
       "bundlePicker": {
@@ -17096,11 +17101,11 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "Obrigatório",
-        "description": "Instalado e sempre ativo. Os membros não podem desativá-lo."
+        "description": "Ativado para todos os membros. Os membros não podem desativá-lo."
       },
       "DEFAULT": {
-        "label": "Instalado",
-        "description": "Instalado para cada membro. Os membros podem desativá-lo."
+        "label": "Ativado por padrão",
+        "description": "Ativado para todos os membros. Os membros podem desativá-lo."
       },
       "AVAILABLE": {
         "label": "Disponível",
@@ -17145,11 +17150,11 @@
         "updated": "Atualizado",
         "users": "Usuários (30 d)"
       },
-      "version": "v{current}{published, select, none {} other { · v{published} ativa}}",
+      "version": "v{number}",
       "private": "Somente o proprietário",
       "shared": "Compartilhada com pessoas ou grupos",
       "open": "Abrir {name}",
-      "menu": "Mais opções de {name}",
+      "menu": "Mais ações para {name}",
       "share": "Compartilhar",
       "delete": "Excluir",
       "select": "Selecionar {name}",
@@ -17220,13 +17225,13 @@
         "skills": {
           "readAriaLabel": "Ler a habilidade {name}",
           "readFailed": "Não foi possível ler esta habilidade.",
-          "editUploaded": "Parte de {plugin}. Para alterar, envie uma nova versão de {plugin}.",
+          "editUploaded": "Para alterar, envie uma nova versão de {plugin}.",
           "editSynced": "Sincronizado de {repository} no GitHub. Altere lá.",
-          "installNotice": "Esta habilidade é instalada e desinstalada com todo o plugin {plugin}.",
-          "editBuiltIn": "Parte de {plugin}, que é integrado ao Onyx. Você não pode alterá-lo.",
-          "chatColumn": "Usar no chat",
+          "installNotice": "Este skill é ativado e desativado com todo o plugin {plugin}.",
+          "editBuiltIn": "{plugin} é integrado ao Onyx. Você não pode alterá-lo.",
           "inChat": "No chat: {name}",
-          "partOf": "Parte de {plugin}"
+          "partOf": "Parte de {plugin}",
+          "downloadPlugin": "Baixar {plugin}"
         },
         "actions": {
           "share": "Compartilhar",
@@ -17258,18 +17263,20 @@
           "label": "Desconectar",
           "ariaLabel": "Desconectar {name}"
         },
-        "menuLabel": "Mais para {name}",
+        "menuLabel": "Mais ações para {name}",
         "redirectRefused": "Seu navegador bloqueou a aba de login do {name}. Permita pop-ups para este site e tente novamente.",
-        "usedBy": "Usada por {plugins}",
-        "usedByTooltip": "Desinstale {plugins} para desconectar esta integração."
+        "disconnectConfirm": {
+          "title": "Desconectar {name}?",
+          "description": "{count, plural, =1 {{plugins} usa {name}. Ele pode não funcionar como esperado até que você o conecte de novo.} other {{plugins} usam {name}. Eles podem não funcionar como esperado até que você o conecte de novo.}}"
+        }
       },
       "credentials": {
-        "title": "Conectar {name}",
+        "title": "{verb, select, reconnect {Reconectar {name}} finishSetup {Concluir configuração de {name}} other {Conectar {name}}}",
         "description": "{fields, select, api_key {Insira sua chave de API. Somente você a usa.} other {Insira suas credenciais. Somente você as usa.}}",
         "required": "Adicione este valor.",
         "failed": "Não foi possível salvar suas credenciais. Tente novamente.",
         "submit": {
-          "label": "Conectar",
+          "label": "{verb, select, reconnect {Reconectar} finishSetup {Concluir configuração} other {Conectar}}",
           "pendingLabel": "Conectando…"
         },
         "cancel": {
@@ -17290,8 +17297,7 @@
         "columns": {
           "admin": "Configuração do administrador",
           "yours": "Sua configuração"
-        },
-        "adminChoice": "Configuração do administrador para {name}"
+        }
       },
       "oauthCallback": {
         "processing": "Conectando sua conta…",
@@ -17601,6 +17607,11 @@
       "viewPlugins": {
         "label": "Ver em Plugins",
         "row": "Ver os plugins de {name}"
+      },
+      "empty": {
+        "title": "Ainda não há marketplaces",
+        "description": "Adicione um repositório do GitHub que publique plugins.",
+        "readOnly": "Ninguém adicionou um marketplace ainda."
       }
     },
     "bulk": {
@@ -17731,27 +17742,21 @@
       "tag": {
         "pending": "Aguardando revisão"
       },
-      "menu": {
-        "label": "Mais opções de {name}",
-        "install": "Instalar",
-        "uninstall": "Desinstalar",
-        "share": "Compartilhar",
-        "installPlugin": "Instalar plugin",
-        "uninstallPlugin": "Desinstalar plugin"
-      },
       "empty": {
         "title": "Nenhuma habilidade ainda",
         "description": "Crie ou envie uma habilidade para ensinar uma tarefa ao assistente."
       },
       "noMatches": {
         "title": "Nenhuma habilidade correspondente",
-        "description": "Tente outra pesquisa ou filtro.",
+        "description": "Tente outra pesquisa.",
         "clear": "Limpar pesquisa"
       },
       "adminSettings": "Gerenciar habilidades da sua organização",
       "description": "Instruções que ensinam o assistente a fazer uma tarefa específica.",
       "search": "Pesquisar habilidades",
-      "partlySupported": "Compatível em parte"
+      "partlySupported": "Compatível em parte",
+      "partlySupportedTooltip": "Não usado no Onyx: {parts}. As habilidades dele funcionam.",
+      "item": "habilidades"
     },
     "integrations": {
       "title": "Integrações",
@@ -17768,8 +17773,6 @@
         "clear": "Limpar pesquisa"
       },
       "adminSettings": "Gerenciar as integrações da sua organização",
-      "showAll": "Mostrar todas ({count})",
-      "showLess": "Mostrar menos",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17777,7 +17780,7 @@
       },
       "description": "Conexões com servidores MCP e APIs que permitem ao assistente usar suas outras ferramentas.",
       "search": "Pesquisar integrações",
-      "kindAt": "{kind} · {host}"
+      "item": "integrações"
     },
     "plugins": {
       "loadFailed": "Não foi possível carregar seus plugins.",
@@ -17794,9 +17797,16 @@
       },
       "integrations": "{available} de {needed} integrações disponíveis",
       "manageMarketplaces": "Gerenciar marketplaces",
+      "viewMarketplaces": "Ver marketplaces",
+      "contents": {
+        "skills": "{count, plural, one {# habilidade} other {# habilidades}}",
+        "integrations": "{count, plural, one {# integração} other {# integrações}}",
+        "hooks": "{count, plural, one {# hook} other {# hooks}}"
+      },
       "adminSettings": "Gerenciar plugins da sua organização",
-      "description": "Pacotes de habilidades e integrações instalados juntos.",
-      "search": "Pesquisar plugins"
+      "description": "Pacotes de habilidades e integrações adicionados juntos.",
+      "search": "Pesquisar plugins",
+      "item": "plugins"
     },
     "detail": {
       "description": "Descrição",
@@ -17810,7 +17820,9 @@
       "header": {
         "edit": "Editar {kind, select, skill {habilidade} integration {integração} automation {automação} other {item}}",
         "delete": "Excluir {kind, select, skill {habilidade} plugin {plugin} integration {integração} marketplace {marketplace} automation {automação} other {item}}",
-        "manageInAdmin": "Gerenciar no Admin"
+        "manageInAdmin": "Gerenciar no Admin",
+        "tryInChat": "Experimentar no chat",
+        "moreActions": "Mais ações"
       },
       "status": {
         "invalid": "Tem erros",
@@ -17857,6 +17869,7 @@
         "reloadFailed": "Não foi possível carregar a versão mais recente. Suas alterações foram mantidas. Tente Recarregar novamente.",
         "versionPicker": "Versão",
         "currentVersion": "v{number} · atual",
+        "yoursVersion": "v{number} · a sua",
         "download": "Baixar ZIP",
         "olderVersion": "Vendo a versão {number}",
         "backToCurrent": "Voltar para a atual",
@@ -17877,51 +17890,74 @@
         "configuration": "Configuração"
       },
       "configurationLoadFailed": "Não foi possível carregar a configuração.",
-      "lockedNote": "{reason, select, permission {Agora você não pode adicionar integrações, então apenas um administrador pode alterar esta integração.} manager {Esta integração é dada a outros usuários. Altere-a no painel de administração.} other {Um administrador compartilhou esta integração, então apenas um administrador pode alterá-la.}}"
+      "lockedNote": "{reason, select, permission {Agora você não pode adicionar integrações, então apenas um administrador pode alterar esta integração.} other {Um administrador compartilhou esta integração, então apenas um administrador pode alterá-la.}}"
     },
     "pluginPage": {
       "tabs": {
-        "skills": "Habilidades · {count}",
         "integrations": "Integrações · {count}",
         "hooks": "Hooks · {count}"
-      }
+      },
+      "enablePlugin": "Ativar plugin",
+      "disablePlugin": "Desativar plugin"
     },
     "search": "Pesquisar",
-    "installed": {
-      "title": "Instalados",
-      "search": "Pesquisar instalados",
-      "skillCount": "{count, plural, one {# habilidade} other {# habilidades}}",
-      "connectedTitle": "Conectadas",
-      "connectedSearch": "Pesquisar conectadas"
-    },
+    "manage": "Gerenciar",
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (pessoal)} other {{name}}}",
-      "sections": {
-        "mine": "Criado por você",
-        "organization": "Da sua organização",
-        "plugins": "Dos seus plugins",
-        "builtin": "Do Onyx"
-      },
-      "filters": {
-        "discover": "Descobrir",
-        "mine": "Criado por você"
-      },
-      "showAll": "Mostrar tudo ({count})",
-      "showLess": "Mostrar menos",
       "viewPlugins": "Ver plugins",
       "pluginMatches": "{count, plural, one {# plugin tem} other {# plugins têm}} habilidades correspondentes.",
-      "mineEmpty": "Você ainda não criou {tab, select, skills {habilidades} plugins {plugins} other {integrações}}.",
       "state": {
-        "installLabel": "Instalar {name}",
         "required": "Obrigatório",
-        "menuLabel": "Mais para {name}",
-        "tryInChat": "Experimentar no chat",
-        "uninstall": "Desinstalar",
+        "menuLabel": "Mais ações para {name}",
         "alwaysOn": "Sempre ativado"
       },
-      "discoverEmpty": "Ainda não há nada da sua organização.",
-      "marketplaceFrom": "Marketplace · {repository}",
-      "marketplaceHint": "Marketplace"
+      "placement": {
+        "sections": {
+          "yours": "{tab, select, skills {Seus skills} integrations {Suas integrações} other {Seus plugins}}",
+          "organization": "Da sua organização",
+          "marketplaces": "Dos seus marketplaces",
+          "onyx": "Do Onyx"
+        },
+        "active": "Ativos",
+        "notActive": "Inativos",
+        "showAll": "Mostrar tudo",
+        "sectionEmpty": "Ainda não há nada aqui.",
+        "join": "{start} · {end}",
+        "source": {
+          "you": "Criado por você",
+          "organization": "Da sua organização",
+          "marketplace": "De {name}",
+          "sharedBy": "Compartilhado por {name}",
+          "onyx": "Do Onyx"
+        },
+        "notes": {
+          "off": "Desativado",
+          "shared": "Compartilhado",
+          "waitingForReview": "Aguardando revisão",
+          "signInExpired": "Login expirado",
+          "notSignedIn": "Não conectado",
+          "adminMustFinishSetup": "Seu administrador precisa concluir a configuração",
+          "needs": "{count, plural, =1 {Precisa de {name}} other {Precisa de # integrações}}",
+          "personal": "Pessoal"
+        },
+        "actions": {
+          "enableName": "Ativar {name}",
+          "enable": "Ativar",
+          "connect": "Conectar {name}",
+          "reconnect": "Reconectar",
+          "finishSetup": "Concluir configuração",
+          "share": "Compartilhar",
+          "disable": "Desativar",
+          "delete": "Excluir"
+        },
+        "links": {
+          "manageMarketplace": "Gerenciar marketplace",
+          "viewMarketplace": "Ver marketplace",
+          "managePlugin": "Gerenciar plugin",
+          "viewPlugin": "Ver plugin"
+        },
+        "requiredByOrganization": "{kind, select, skill {Sua organização exige este skill.} plugin {Sua organização exige este plugin.} other {Sua organização exige esta integração.}}"
+      }
     },
     "adminSource": {
       "all": "Todos os marketplaces",
@@ -17951,7 +17987,8 @@
       "weekly": "{days} às {time}"
     },
     "list": {
-      "new": "Nova automação"
+      "new": "Nova automação",
+      "newShort": "Nova"
     },
     "actions": {
       "runNow": "Executar uma vez",
@@ -17971,8 +18008,8 @@
         "deleteFailed": "Não foi possível excluir a automação."
       },
       "confirmDelete": {
-        "title": "Excluir \"{name}\"?",
-        "description": "A automação deixa de ser executada. Os chats das execuções anteriores são mantidos.",
+        "title": "Excluir *{name}*",
+        "description": "Esta automação deixará de ser executada. Os chats das execuções anteriores são mantidos.",
         "submit": "Excluir"
       }
     },
@@ -18077,16 +18114,18 @@
     },
     "home": {
       "title": "Automações",
+      "description": "Tarefas que o agente executa para você em um horário definido.",
       "explore": "Explorar automações",
       "search": "Pesquisar automações",
       "empty": "automações",
       "sections": {
         "mine": "Suas automações",
-        "suggested": "Sugestões"
+        "suggested": "Automações sugeridas",
+        "suggestedDescription": "Comece com um modelo e depois altere o horário e o prompt."
       },
       "row": {
         "nextRun": "{schedule} · Próxima execução {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "Adicionar"
       },
       "sidebarTitle": "Automações",
       "noTasks": "Nenhuma automação",

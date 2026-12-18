@@ -144,6 +144,24 @@ export function useRecordWindowPlace(): void {
   }, [activeWindow, href, known, kept]);
 }
 
+/** While `gone` is true, the page shown is no place to come back to: a page
+ * whose item was removed, or a URL that matches nothing. The window's place
+ * is forgotten if it is this page, so the rail's button for the window opens
+ * its first page instead. */
+export function useForgetGonePlace(gone: boolean): void {
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!gone) return;
+    const windowName = sidebarWindow(pathname);
+    const place = getWindowPlaces()[windowName];
+    if (
+      place !== undefined &&
+      new URL(place, window.location.origin).pathname === pathname
+    )
+      forgetWindowPlace(windowName, place);
+  }, [gone, pathname]);
+}
+
 /**
  * The task of the scheduled run whose chat is open, or null. The URL names it
  * when the app opened the run, so the window switches at once; any other way

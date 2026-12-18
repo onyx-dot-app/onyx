@@ -10005,7 +10005,6 @@
     },
     "integrations": {
       "title": "연동",
-      "description": "MCP 서버와 API를 연결하여 채팅과 에이전트가 해당 작업을 사용할 수 있게 합니다.",
       "search": "연동 검색",
       "open": "{name} 열기",
       "loadFailed": "연동을 불러올 수 없습니다.",
@@ -10272,7 +10271,6 @@
       },
       "detail": {
         "title": "연동",
-        "notFound": "이 연동이 없거나 볼 수 있는 권한이 없습니다.",
         "loadFailed": "이 연동을 불러올 수 없습니다.",
         "tabs": {
           "overview": "개요",
@@ -10518,7 +10516,6 @@
     },
     "plugins": {
       "title": "플러그인",
-      "description": "플러그인을 업로드하거나 GitHub 마켓플레이스에서 동기화하세요. 플러그인은 스킬을 추가하며 통합이 필요할 수 있습니다.",
       "usersLoadFailed": "각 플러그인의 사용자 수를 불러오지 못했습니다."
     },
     "serviceStatus": {
@@ -11185,7 +11182,7 @@
         "title": "에이전트"
       },
       "newAgent": {
-        "label": "새 에이전트",
+        "label": "새로 만들기",
         "noPermission": {
           "tooltip": "에이전트를 생성할 권한이 없습니다. 관리자에게 문의하여 액세스를 요청하세요."
         }
@@ -16749,7 +16746,9 @@
         },
         "header": {
           "transferTitle": "*{name}* 이전",
-          "title": "{name} 공유"
+          "title": "{name} 공유",
+          "moveTitle": "{name}을(를) 조직으로 이동",
+          "requestTitle": "{name}을(를) 조직에 요청"
         },
         "loading": {
           "message": "공유 정보를 불러오는 중..."
@@ -16758,6 +16757,12 @@
         "ownerLabel": "소유자",
         "permissionMenu": {
           "ariaLabel": "{name}의 접근 권한 변경"
+        },
+        "moveButton": {
+          "label": "조직으로 이동"
+        },
+        "requestButton": {
+          "label": "조직에 요청"
         },
         "saveButton": {
           "label": "저장"
@@ -16862,6 +16867,7 @@
       "versions": {
         "versionLabel": "v{number}",
         "currentBadge": "현재",
+        "yoursBadge": "내 버전",
         "unknownAuthor": "알 수 없음",
         "restore": {
           "label": "복원",
@@ -16952,9 +16958,8 @@
         "enableFailed": "{name}을(를) 활성화하지 못했습니다",
         "refreshFailed": "{name}이(가) 업데이트되었지만 스킬 목록을 새로고침할 수 없습니다.",
         "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요.",
-        "pluginInstalled": "{name} 플러그인을 설치했습니다"
-      },
-      "description": "어시스턴트에게 작업을 가르치는 스킬을 만들고 업로드하며, 사용할 수 있는 사람을 선택하세요."
+        "pluginEnabled": "{name} 플러그인을 사용 설정했습니다"
+      }
     },
     "sections": {
       "bundlePicker": {
@@ -17096,11 +17101,11 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "필수",
-        "description": "설치되어 항상 켜져 있습니다. 구성원이 끌 수 없습니다."
+        "description": "모든 멤버에게 켜져 있습니다. 멤버가 끌 수 없습니다."
       },
       "DEFAULT": {
-        "label": "설치됨",
-        "description": "모든 구성원에게 설치됩니다. 구성원이 끌 수 있습니다."
+        "label": "기본적으로 켜짐",
+        "description": "모든 멤버에게 켜져 있습니다. 멤버가 끌 수 있습니다."
       },
       "AVAILABLE": {
         "label": "사용 가능",
@@ -17145,11 +17150,11 @@
         "updated": "업데이트",
         "users": "사용자 (30일)"
       },
-      "version": "v{current}{published, select, none {} other { · v{published} 게시됨}}",
+      "version": "v{number}",
       "private": "소유자만",
       "shared": "사용자 또는 그룹과 공유됨",
       "open": "{name} 열기",
-      "menu": "{name} 추가 작업",
+      "menu": "{name}에 대한 추가 작업",
       "share": "공유",
       "delete": "삭제",
       "select": "{name} 선택",
@@ -17220,13 +17225,13 @@
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
           "readFailed": "이 스킬을 읽을 수 없습니다.",
-          "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",
+          "editUploaded": "변경하려면 {plugin}의 새 버전을 업로드하세요.",
           "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요.",
-          "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다.",
-          "editBuiltIn": "Onyx에 기본 제공되는 {plugin}의 일부입니다. 변경할 수 없습니다.",
-          "chatColumn": "채팅에서 사용",
+          "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 사용 설정되고 중지됩니다.",
+          "editBuiltIn": "{plugin}은(는) Onyx에 기본 제공됩니다. 변경할 수 없습니다.",
           "inChat": "채팅에서: {name}",
-          "partOf": "{plugin}의 일부"
+          "partOf": "{plugin}의 일부",
+          "downloadPlugin": "{plugin} 다운로드"
         },
         "actions": {
           "share": "공유",
@@ -17258,18 +17263,20 @@
           "label": "연결 해제",
           "ariaLabel": "{name} 연결 해제"
         },
-        "menuLabel": "{name} 더 보기",
+        "menuLabel": "{name} 추가 작업",
         "redirectRefused": "브라우저가 {name} 로그인 탭을 차단했습니다. 이 사이트의 팝업을 허용한 다음 다시 시도하세요.",
-        "usedBy": "{plugins}에서 사용 중",
-        "usedByTooltip": "이 통합의 연결을 끊으려면 {plugins}을(를) 제거하세요."
+        "disconnectConfirm": {
+          "title": "{name} 연결을 해제할까요?",
+          "description": "{count, plural, other {{plugins}에서 {name}을(를) 사용합니다. 다시 연결할 때까지 예상대로 작동하지 않을 수 있습니다.}}"
+        }
       },
       "credentials": {
-        "title": "{name} 연결",
+        "title": "{verb, select, reconnect {{name} 다시 연결} finishSetup {{name} 설정 완료} other {{name} 연결}}",
         "description": "{fields, select, api_key {API 키를 입력하세요. 본인만 사용합니다.} other {자격 증명을 입력하세요. 본인만 사용합니다.}}",
         "required": "이 값을 입력하세요.",
         "failed": "자격 증명을 저장할 수 없습니다. 다시 시도하세요.",
         "submit": {
-          "label": "연결",
+          "label": "{verb, select, reconnect {다시 연결} finishSetup {설정 완료} other {연결}}",
           "pendingLabel": "연결 중…"
         },
         "cancel": {
@@ -17290,8 +17297,7 @@
         "columns": {
           "admin": "관리자 설정",
           "yours": "내 설정"
-        },
-        "adminChoice": "{name}의 관리자 설정"
+        }
       },
       "oauthCallback": {
         "processing": "계정을 연결하는 중…",
@@ -17601,6 +17607,11 @@
       "viewPlugins": {
         "label": "플러그인에서 보기",
         "row": "{name}의 플러그인 보기"
+      },
+      "empty": {
+        "title": "아직 마켓플레이스가 없습니다",
+        "description": "플러그인을 게시하는 GitHub 저장소를 추가하세요.",
+        "readOnly": "아직 추가된 마켓플레이스가 없습니다."
       }
     },
     "bulk": {
@@ -17731,27 +17742,21 @@
       "tag": {
         "pending": "검토 대기 중"
       },
-      "menu": {
-        "label": "{name} 추가 작업",
-        "install": "설치",
-        "uninstall": "제거",
-        "share": "공유",
-        "installPlugin": "플러그인 설치",
-        "uninstallPlugin": "플러그인 제거"
-      },
       "empty": {
         "title": "아직 스킬이 없습니다",
         "description": "스킬을 만들거나 업로드하여 어시스턴트에게 작업을 가르치세요."
       },
       "noMatches": {
         "title": "일치하는 스킬이 없습니다",
-        "description": "다른 검색어나 필터를 사용해 보세요.",
+        "description": "다른 검색어를 사용해 보세요.",
         "clear": "검색 지우기"
       },
       "adminSettings": "조직의 스킬 관리",
       "description": "어시스턴트에게 특정 작업을 수행하는 방법을 알려 주는 지침입니다.",
       "search": "스킬 검색",
-      "partlySupported": "일부 지원"
+      "partlySupported": "일부 지원",
+      "partlySupportedTooltip": "Onyx에서 사용하지 않음: {parts}. 스킬은 작동합니다.",
+      "item": "스킬"
     },
     "integrations": {
       "title": "통합",
@@ -17768,8 +17773,6 @@
         "clear": "검색 지우기"
       },
       "adminSettings": "조직의 통합 관리",
-      "showAll": "모두 보기 ({count})",
-      "showLess": "간단히 보기",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17777,7 +17780,7 @@
       },
       "description": "어시스턴트가 다른 도구를 사용할 수 있게 하는 MCP 서버 및 API 연결입니다.",
       "search": "통합 검색",
-      "kindAt": "{kind} · {host}"
+      "item": "통합"
     },
     "plugins": {
       "loadFailed": "플러그인을 불러오지 못했습니다.",
@@ -17794,9 +17797,16 @@
       },
       "integrations": "{needed}개 중 {available}개 통합 사용 가능",
       "manageMarketplaces": "마켓플레이스 관리",
+      "viewMarketplaces": "마켓플레이스 보기",
+      "contents": {
+        "skills": "{count, plural, other {스킬 #개}}",
+        "integrations": "{count, plural, other {통합 #개}}",
+        "hooks": "{count, plural, other {훅 #개}}"
+      },
       "adminSettings": "조직의 플러그인 관리",
-      "description": "함께 설치되는 스킬과 통합의 묶음입니다.",
-      "search": "플러그인 검색"
+      "description": "함께 추가하는 스킬과 통합의 묶음입니다.",
+      "search": "플러그인 검색",
+      "item": "플러그인"
     },
     "detail": {
       "description": "설명",
@@ -17810,7 +17820,9 @@
       "header": {
         "edit": "{kind, select, skill {스킬} integration {통합} automation {자동화} other {항목}} 편집",
         "delete": "{kind, select, skill {스킬} plugin {플러그인} integration {통합} marketplace {마켓플레이스} automation {자동화} other {항목}} 삭제",
-        "manageInAdmin": "관리자에서 관리"
+        "manageInAdmin": "관리자에서 관리",
+        "tryInChat": "채팅에서 사용해 보기",
+        "moreActions": "추가 작업"
       },
       "status": {
         "invalid": "오류 있음",
@@ -17857,6 +17869,7 @@
         "reloadFailed": "최신 버전을 불러올 수 없습니다. 변경 사항은 유지됩니다. 다시 새로 고침해 보세요.",
         "versionPicker": "버전",
         "currentVersion": "v{number} · 현재",
+        "yoursVersion": "v{number} · 내 버전",
         "download": "ZIP 다운로드",
         "olderVersion": "버전 {number} 보는 중",
         "backToCurrent": "현재 버전으로 돌아가기",
@@ -17877,51 +17890,74 @@
         "configuration": "구성"
       },
       "configurationLoadFailed": "구성을 불러올 수 없습니다.",
-      "lockedNote": "{reason, select, permission {지금은 통합을 추가할 수 없으므로 관리자만 이 통합을 변경할 수 있습니다.} manager {이 통합은 다른 사용자에게 제공됩니다. 관리자 패널에서 변경하세요.} other {관리자가 이 통합을 공유했으므로 관리자만 변경할 수 있습니다.}}"
+      "lockedNote": "{reason, select, permission {지금은 통합을 추가할 수 없으므로 관리자만 이 통합을 변경할 수 있습니다.} other {관리자가 이 통합을 공유했으므로 관리자만 변경할 수 있습니다.}}"
     },
     "pluginPage": {
       "tabs": {
-        "skills": "스킬 · {count}",
         "integrations": "통합 · {count}",
         "hooks": "훅 · {count}"
-      }
+      },
+      "enablePlugin": "플러그인 사용 설정",
+      "disablePlugin": "플러그인 사용 중지"
     },
     "search": "검색",
-    "installed": {
-      "title": "설치됨",
-      "search": "설치된 항목 검색",
-      "skillCount": "{count, plural, other {스킬 #개}}",
-      "connectedTitle": "연결됨",
-      "connectedSearch": "연결된 항목 검색"
-    },
+    "manage": "관리",
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (개인)} other {{name}}}",
-      "sections": {
-        "mine": "내가 만든 항목",
-        "organization": "조직에서 제공",
-        "plugins": "내 플러그인에서",
-        "builtin": "Onyx에서 제공"
-      },
-      "filters": {
-        "discover": "둘러보기",
-        "mine": "내가 만든 항목"
-      },
-      "showAll": "모두 보기({count})",
-      "showLess": "간단히 보기",
       "viewPlugins": "플러그인 보기",
       "pluginMatches": "{count, plural, other {일치하는 스킬이 있는 플러그인 #개}}",
-      "mineEmpty": "아직 만든 {tab, select, skills {스킬이} plugins {플러그인이} other {통합이}} 없습니다.",
       "state": {
-        "installLabel": "{name} 설치",
         "required": "필수",
-        "menuLabel": "{name} 더보기",
-        "tryInChat": "채팅에서 사용해 보기",
-        "uninstall": "제거",
+        "menuLabel": "{name} 추가 작업",
         "alwaysOn": "항상 켜짐"
       },
-      "discoverEmpty": "아직 조직에서 제공한 항목이 없습니다.",
-      "marketplaceFrom": "마켓플레이스 · {repository}",
-      "marketplaceHint": "마켓플레이스"
+      "placement": {
+        "sections": {
+          "yours": "{tab, select, skills {내 스킬} integrations {내 통합} other {내 플러그인}}",
+          "organization": "조직에서",
+          "marketplaces": "내 마켓플레이스에서",
+          "onyx": "Onyx에서"
+        },
+        "active": "활성",
+        "notActive": "비활성",
+        "showAll": "모두 보기",
+        "sectionEmpty": "아직 아무것도 없습니다.",
+        "join": "{start} · {end}",
+        "source": {
+          "you": "내가 만듦",
+          "organization": "조직에서",
+          "marketplace": "{name}에서",
+          "sharedBy": "{name}님이 공유함",
+          "onyx": "Onyx에서"
+        },
+        "notes": {
+          "off": "꺼짐",
+          "shared": "공유됨",
+          "waitingForReview": "검토 대기 중",
+          "signInExpired": "로그인 만료됨",
+          "notSignedIn": "로그인하지 않음",
+          "adminMustFinishSetup": "관리자가 설정을 완료해야 합니다",
+          "needs": "{count, plural, =1 {{name} 필요} other {통합 #개 필요}}",
+          "personal": "개인용"
+        },
+        "actions": {
+          "enableName": "{name} 사용 설정",
+          "enable": "사용 설정",
+          "connect": "{name} 연결",
+          "reconnect": "다시 연결",
+          "finishSetup": "설정 완료",
+          "share": "공유",
+          "disable": "사용 중지",
+          "delete": "삭제"
+        },
+        "links": {
+          "manageMarketplace": "마켓플레이스 관리",
+          "viewMarketplace": "마켓플레이스 보기",
+          "managePlugin": "플러그인 관리",
+          "viewPlugin": "플러그인 보기"
+        },
+        "requiredByOrganization": "{kind, select, skill {조직에서 이 스킬을 필수로 지정했습니다.} plugin {조직에서 이 플러그인을 필수로 지정했습니다.} other {조직에서 이 통합을 필수로 지정했습니다.}}"
+      }
     },
     "adminSource": {
       "all": "모든 마켓플레이스",
@@ -17951,7 +17987,8 @@
       "weekly": "{days} {time}"
     },
     "list": {
-      "new": "새 자동화"
+      "new": "새 자동화",
+      "newShort": "새로 만들기"
     },
     "actions": {
       "runNow": "한 번 실행",
@@ -17971,8 +18008,8 @@
         "deleteFailed": "자동화를 삭제하지 못했습니다."
       },
       "confirmDelete": {
-        "title": "\"{name}\"을(를) 삭제할까요?",
-        "description": "자동화 실행이 중지됩니다. 이전 실행의 채팅은 유지됩니다.",
+        "title": "*{name}* 삭제",
+        "description": "이 자동화는 더 이상 실행되지 않습니다. 이전 실행의 채팅은 유지됩니다.",
         "submit": "삭제"
       }
     },
@@ -18077,16 +18114,18 @@
     },
     "home": {
       "title": "자동화",
+      "description": "에이전트가 일정에 따라 대신 실행하는 작업입니다.",
       "explore": "자동화 둘러보기",
       "search": "자동화 검색",
       "empty": "자동화",
       "sections": {
         "mine": "내 자동화",
-        "suggested": "추천"
+        "suggested": "추천 자동화",
+        "suggestedDescription": "템플릿으로 시작한 다음 일정과 프롬프트를 변경하세요."
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "추가"
       },
       "sidebarTitle": "자동화",
       "noTasks": "자동화가 없습니다",

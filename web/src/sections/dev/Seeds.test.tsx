@@ -1,4 +1,3 @@
-import { isPluginId } from "@/lib/customize/paths";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { chatExamples } from "@/lib/dev/chatExamples";
@@ -52,7 +51,9 @@ it("serves valid detail routes for all seeded collections and leaves ordinary ID
   expect(isFixtureId("efc9c2f2-176e-4274-8e4a-75e0c8eb7804")).toBe(false);
   expect(isFixtureId(14)).toBe(false);
   for (const item of skills) {
-    expect(isPluginId(item.id)).toBe(true);
+    expect(item.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    );
     expect(isFixtureId(item.id)).toBe(true);
     expect(
       await fixtureResponse(SWR_KEYS.userSkill(item.id), "GET").json()

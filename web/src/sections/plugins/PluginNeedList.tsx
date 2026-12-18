@@ -17,7 +17,10 @@ import {
 import { usePanel } from "@/lib/customize/hooks";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { integrationDetailHref } from "@/lib/integrations/utils";
+import {
+  canSetUpCatalogEntry,
+  integrationDetailHref,
+} from "@/lib/integrations/utils";
 import { liveNeedAccess, needKey, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeedView } from "@onyx-ai/shared/api";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
@@ -70,6 +73,7 @@ function NeedControl({
               key: need.catalog_key ?? "",
               name: need.name,
               can_set_up: need.can_set_up,
+              can_set_up_personally: need.can_set_up_personally,
             },
           })}
       returnPath={returnPath}
@@ -165,10 +169,19 @@ export default function PluginNeedList({
           : integration
             ? integrationHref(integration.id)
             : null;
+      // A catalog entry the member connects as their own is not connected
+      // yet, not unavailable.
+      const personal =
+        !integration &&
+        need.integration_id === null &&
+        !!need.catalog_key &&
+        canSetUpCatalogEntry(need, "customize");
       return {
         need,
         integration,
-        access: liveNeedAccess(need, integration),
+        access: personal
+          ? { state: "not_connected", reason: null, message: null }
+          : liveNeedAccess(need, integration),
         href,
       };
     });
