@@ -30,6 +30,8 @@ import {
 import {
   DISPLAY_MATH_COMPONENT,
   MarkdownTable,
+  MarkdownTableCell,
+  MarkdownTableHeaderCell,
 } from "@/lib/answerText/scrollableMarkdown";
 import { transformLinkUri } from "@/lib/utils";
 import {
@@ -226,6 +228,8 @@ const BASE_COMPONENTS: Components = {
   pre: AnswerCodeBlock,
   code: InlineCode,
   table: MarkdownTable,
+  th: MarkdownTableHeaderCell,
+  td: MarkdownTableCell,
 };
 
 interface AnswerMarkdownBlockProps {

@@ -34,20 +34,14 @@
 
 .response-text.prose {
   --tw-prose-headings: var(--tw-prose-body);
-  --tw-prose-bold: var(--tw-prose-body);
   --tw-prose-links: var(--tw-prose-body);
   --tw-prose-quotes: var(--tw-prose-body);
   font-weight: 400;
-  line-height: 1.625;
-}
-
-.light .response-text.prose {
-  --tw-prose-body: var(--text-05);
+  line-height: var(--height-line-label);
 }
 
 .response-text.prose :where(p.font-main-content-body) {
   color: inherit;
-  padding-inline: 0;
   font-weight: inherit;
   line-height: inherit;
 }
@@ -77,6 +71,11 @@
   inset-block-start: 0;
   z-index: 1;
   background: var(--background-neutral-01);
+}
+/* The muted card's header has no fill of its own: while it sticks, it takes
+   the card's, so the code does not show through it. */
+.response-text .opal-code-panel[data-variant="muted"] .opal-code-panel-header {
+  background: var(--background-neutral-00);
 }
 
 /* The surface of code and diagrams in either speaker's message. The panel,
@@ -203,7 +202,7 @@
 
 .answer-code-source {
   margin: 0;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem;
   overflow-x: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -226,26 +225,50 @@
 }
 
 .response-text.prose > p + p {
-  margin-block-start: 0.75em;
+  margin-block-start: 0.5rem;
 }
 
+/* A block that is not text (code, table, quote) has 12px between it and its
+   neighbors: 4px more than paragraphs and lists have between them. */
+.response-text.prose
+  > *
+  + :where(.not-prose, .markdown-table-card, blockquote) {
+  margin-block-start: 0.75rem;
+}
+.response-text.prose
+  > :where(.not-prose, .markdown-table-card, blockquote):not(:last-child) {
+  margin-block-end: 0.75rem;
+}
+
+/* A heading has 16px more space before it than a paragraph has. */
 .response-text.prose > * + :is(h1, h2, h3, h4, h5, h6) {
-  margin-block-start: 1.25rem;
+  margin-block-start: 1.5rem;
 }
 
+/* Headings keep the 2px text setback, so all text starts on one rail. */
 .response-text.prose :where(h1, h2, h3, h4, h5, h6) {
-  font-size: 1em;
+  padding-inline: var(--padding-text-2);
+  font-size: var(--height-font-label);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: var(--height-line-label);
   margin-block-end: 0.25rem;
 }
 
-.response-text.prose :where(h1, h2, h3, h4, h5, h6) + :where(p, ol, ul) {
+/* The block after a heading, a stacked heading too, takes the heading's
+   space after instead of its own top margin. */
+.response-text.prose :where(h1, h2, h3, h4, h5, h6) + *,
+.response-text.prose
+  > :is(h1, h2, h3, h4, h5, h6)
+  + :is(h1, h2, h3, h4, h5, h6) {
   margin-block-start: 0;
 }
 
+.response-text.prose :where(h4, h5, h6) {
+  color: var(--text-03);
+}
+
 .response-text.prose :where(li:not(:has(> p))) {
-  margin-block: 0.125em;
+  margin-block: 0.25rem;
 }
 
 .response-text.prose :where(blockquote) {
@@ -259,16 +282,40 @@
   content: none;
 }
 
+/* Each level takes the style one step below its own: H1 the second
+   headline, H2 the section heading, H3 the label size in the body color, and
+   H4 to H6 the label size in the quieter color. */
 .response-text.prose :where(h1) {
-  font-size: 1.25em;
+  font-size: var(--height-font-h2-sub-headline);
+  line-height: var(--height-line-h2-sub-headline);
 }
 
 .response-text.prose :where(h2) {
-  font-size: 1.125em;
+  font-size: var(--height-font-h3-section);
+  line-height: var(--height-line-h3-section);
 }
 
-.response-text.prose :where(strong) {
-  font-weight: 600;
+/* A quote's bar sits on the content rail and its text is indented past it:
+   the 2px bar and 12px of padding, as a callout's. No added quote marks. */
+.prose-onyx
+  :where(blockquote):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  /* The 4px bar starts where text does, 2px past the content rail. */
+  margin-inline-start: var(--padding-text-2);
+  border-inline-start-width: 0.25rem;
+  /* Its text starts where list item text does, an indent past the rail. */
+  padding-inline-start: calc(var(--chat-indent) - 0.375rem);
+  quotes: none;
+  font-weight: inherit;
+}
+.prose-onyx
+  :where(blockquote p):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  )::before,
+.prose-onyx
+  :where(blockquote p):not(
+    :where([class~="not-prose"], [class~="not-prose"] *)
+  )::after {
+  content: none;
 }
 
 pre[class*="language-"] {
@@ -354,21 +401,19 @@ pre[class*="language-"] {
 
 .markdown-table-card {
   position: relative;
-  background: var(--background-neutral-01);
-  border-radius: 0.5rem;
-  padding: 0.5rem 0;
-}
-
-.markdown-table-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  padding-inline: 0.25rem;
-  position: relative;
-  z-index: 3;
 }
 
 .markdown-table-breakout {
-  overflow-x: auto;
+  overflow: auto;
+  /* The row lines reach 0.5rem past the text column on each side; the outer
+     cells pad the text back onto the text column. */
+  margin-inline: -0.5rem;
+  /* A long table scrolls inside itself, so its header row stays pinned. */
+  max-height: 24rem;
+}
+.markdown-table-expanded {
+  margin-inline: 0;
+  max-height: none;
 }
 
 :is(
@@ -393,53 +438,67 @@ pre[class*="language-"] {
   }
 }
 
-.markdown-table-card::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  inset-inline-end: 0;
-  bottom: 0;
-  width: 2rem;
-  pointer-events: none;
-  z-index: 2;
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--background-neutral-01)
-  );
-  border-radius: 0 0.5rem 0.5rem 0;
-  opacity: 0;
-  transition: opacity 0.15s;
+/* Fade the scroll-end edge with a mask, so it shows the page under it
+   instead of painting a color. */
+.markdown-table-card[data-overflows] .markdown-table-breakout {
+  mask-image: linear-gradient(to left, transparent, black 2rem);
 }
-.markdown-table-card:dir(rtl)::after {
-  background: linear-gradient(
-    to left,
-    transparent,
-    var(--background-neutral-01)
-  );
-  border-radius: 0.5rem 0 0 0.5rem;
-}
-.markdown-table-card[data-overflows]::after {
-  opacity: 1;
+.markdown-table-card[data-overflows]:dir(rtl) .markdown-table-breakout {
+  mask-image: linear-gradient(to right, transparent, black 2rem);
 }
 
+.markdown-table-breakout thead th,
 .markdown-table-breakout th:first-child,
 .markdown-table-breakout td:first-child {
-  padding-inline-start: 0.75rem;
+  position: sticky;
+}
+.markdown-table-card[data-scrolled-down] thead th,
+.markdown-table-card[data-scrolled] :is(th, td):first-child {
+  background: var(--background-tint-01);
+}
+/* The expanded table is outside the card, which sets the pinned cells' fill,
+   so its first column scrolls with the others. */
+.markdown-table-expanded :is(th, td):first-child {
+  position: static;
+}
+.markdown-table-breakout thead th {
+  top: 0;
+  z-index: 1;
+}
+.markdown-table-breakout th:first-child,
+.markdown-table-breakout td:first-child {
+  inset-inline-start: 0;
+  z-index: 1;
+}
+.markdown-table-breakout thead th:first-child {
+  z-index: 2;
+}
+/* Once scrolled, a line marks where the pinned column ends. */
+.markdown-table-card[data-scrolled] :is(th, td):first-child {
+  box-shadow: inset -1px 0 var(--border-01);
+}
+.markdown-table-card[data-scrolled]:dir(rtl) :is(th, td):first-child {
+  box-shadow: inset 1px 0 var(--border-01);
+}
+
+/* The outer columns line up with the answer's text: their padding takes
+   back the breakout's 0.5rem. */
+.markdown-table-breakout th:first-child,
+.markdown-table-breakout td:first-child {
+  padding-inline-start: 0.5rem;
 }
 .markdown-table-breakout th:last-child,
 .markdown-table-breakout td:last-child {
-  padding-inline-end: 0.75rem;
+  padding-inline-end: 0.5rem;
 }
-/* Keep the last header clear of the corner copy button. Its width must
-   stay stable when overflow moves the button into the toolbar. */
-.markdown-table-card[data-copyable]
-  .markdown-table-breakout
-  thead
-  th:last-child {
-  padding-inline-end: 2.5rem;
+/* Room for the copy button, so it never covers the last header. */
+.markdown-table-breakout th:last-child {
+  padding-inline-end: 2.75rem;
 }
-
+/* The expand button takes one more 24px button and the 2px gap. */
+.markdown-table-card[data-expandable] .markdown-table-breakout th:last-child {
+  padding-inline-end: 4.375rem;
+}
 .markdown-table-breakout table {
   width: max-content;
   min-width: 100%;
@@ -455,14 +514,19 @@ pre[class*="language-"] {
 .markdown-table-expanded :is(th, td) {
   min-width: 8ch;
 }
+/* The cell text keeps the text's own 2px padding on every wrapped line. */
+.markdown-table-cell-text {
+  display: block;
+  padding-inline: var(--padding-text-2);
+}
 .markdown-table-breakout :is(th, td):has(.katex) {
   max-width: none;
 }
 
 .markdown-table-copy {
   position: absolute;
-  top: 0.25rem;
-  inset-inline-end: 0.25rem;
+  top: 0;
+  inset-inline-end: -0.5rem;
   z-index: 3;
   pointer-events: none;
 }
@@ -470,8 +534,24 @@ pre[class*="language-"] {
   pointer-events: auto;
 }
 .markdown-table-copy-surface {
-  border-radius: 0.5rem;
-  background: var(--background-neutral-01);
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-height: var(--markdown-table-head-height, auto);
+  /* The last icon ends where a step's fold chevron does. */
+  padding-inline: 1rem 0.375rem;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--background-tint-01) 1rem
+  );
+}
+.markdown-table-copy-surface:dir(rtl) {
+  background: linear-gradient(
+    to left,
+    transparent,
+    var(--background-tint-01) 1rem
+  );
 }
 
 /* A visual sits in the answer on the page's background, across the column.

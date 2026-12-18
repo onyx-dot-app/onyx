@@ -26,7 +26,7 @@ export function TimelineRoot({ children, tokens, ref }: TimelineRootProps) {
       className={
         nested
           ? "flex flex-col"
-          : "flex flex-col ps-(--timeline-agent-message-padding-left)"
+          : "flex flex-col px-(--timeline-agent-message-padding-left)"
       }
       style={getTimelineStyles(tokens)}
     >
