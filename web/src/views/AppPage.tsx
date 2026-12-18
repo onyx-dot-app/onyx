@@ -897,14 +897,16 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isWelcomeFocus &&
     (userResolution === "loading" || (!!user && !isOnboardingResolved));
 
-  // The row over the input bar. One selector serves the greeting's page and
-  // the chat, so it stays in place when the first message starts the chat.
+  // The row over the input bar. One selector serves the greeting's page, a
+  // project's page and the chat, so it stays in place when the first message
+  // starts the chat.
   const showGreeting = isWelcomeFocus && !onboardingPending;
   const showModelSelector =
     !!activeAgent &&
     (appPosition.isChat()
       ? !onboardingPending && !shownSubagentId
-      : showGreeting && !isSearchMode && llmManager.hasAnyProvider === true);
+      : ((showGreeting && !isSearchMode) || appPosition.isProject()) &&
+        llmManager.hasAnyProvider === true);
 
   if (!isReady) return <PageLoader />;
 
