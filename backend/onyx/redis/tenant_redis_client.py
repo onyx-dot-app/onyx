@@ -1480,6 +1480,21 @@ class TenantRedisPipeline:
         self._p.sadd(_prefix_key(self._prefix, name), *values)
         return self
 
+    def srem(
+        self, name: KeyArg, *values: str | bytes | int | float
+    ) -> TenantRedisPipeline:
+        """Queues an SREM against a tenant-prefixed set key.
+
+        Args:
+            name: The (unprefixed) set key.
+            *values: Members to remove. Matched verbatim (no prefixing).
+
+        Returns:
+            ``self``, to allow chaining further pipeline commands.
+        """
+        self._p.srem(_prefix_key(self._prefix, name), *values)
+        return self
+
     def hset(self, name: KeyArg, mapping: Mapping[bytes, bytes]) -> TenantRedisPipeline:
         """Queue hash fields under a tenant-prefixed key."""
         self._p.hset(_prefix_key(self._prefix, name), mapping=mapping)
