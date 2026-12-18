@@ -641,7 +641,8 @@ def insert_user_usage_baselines__no_commit(
 ) -> None:
     """Store every user's usage in one bucket as the limit's reset baselines.
     Every user, not only those the limit covers now: one who joins a group
-    later still has their pre-reset usage subtracted."""
+    later still has their pre-reset usage subtracted. Usage with no user gets
+    a baseline with no user, which only the workspace pool counts."""
     query = (
         select(
             literal(token_rate_limit_id),
@@ -652,7 +653,6 @@ def insert_user_usage_baselines__no_commit(
         .where(
             *_model_clause(model_configuration_id),
             UserUsage.window_start == bucket_start,
-            UserUsage.user_id.is_not(None),
         )
         .group_by(UserUsage.user_id)
     )

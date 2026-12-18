@@ -40,7 +40,7 @@ from onyx.db.models import (
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.db.models import Tool as ToolModel
 from onyx.db.persona import get_raw_personas_for_user
-from onyx.db.token_limit import delete_limits_without_models__no_commit
+from onyx.db.token_limit import release_models_from_limits__no_commit
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -1152,6 +1152,7 @@ def upsert_llm_provider(
     )
 
     if removed_ids:
+        release_models_from_limits__no_commit(db_session, removed_ids)
         db_session.query(ModelConfiguration).filter(
             ModelConfiguration.id.in_(removed_ids)
         ).delete(synchronize_session="fetch")
@@ -2087,6 +2088,9 @@ def remove_llm_provider(
 
     for persona in get_personas_using_provider(db_session, provider_id):
         persona.default_model_configuration_id = None
+    release_models_from_limits__no_commit(
+        db_session, [model.id for model in provider.model_configurations]
+    )
 
     # Clear personal default models referencing this provider. They are stored
     # as "<provider display name>__<provider type>__<model name>" strings, so
@@ -2119,7 +2123,6 @@ def remove_llm_provider(
     db_session.execute(
         delete(LLMProviderModel).where(LLMProviderModel.id == provider_id)
     )
-    delete_limits_without_models__no_commit(db_session)
     if commit:
         db_session.commit()
     else:
@@ -2286,13 +2289,18 @@ def sync_auto_mode_models(
             .execution_options(synchronize_session="fetch")
         )
         changes += int(disabled.rowcount)  # ty: ignore[unresolved-attribute]
+        release_models_from_limits__no_commit(
+            db_session,
+            db_session.scalars(
+                select(ModelConfiguration.id).where(*retired, ~chosen_elsewhere)
+            ).all(),
+        )
         removed = db_session.execute(
             delete(ModelConfiguration)
             .where(*retired, ~chosen_elsewhere)
             .execution_options(synchronize_session="fetch")
         )
         changes += int(removed.rowcount)  # ty: ignore[unresolved-attribute]
-        delete_limits_without_models__no_commit(db_session)
 
     db_session.commit()
     if changes:

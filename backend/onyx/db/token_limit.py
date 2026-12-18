@@ -1,5 +1,6 @@
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from typing import Protocol
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -7,7 +8,11 @@ from sqlalchemy import ColumnElement, Select, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import TokenRateLimitAction, TokenRateLimitScope
+from onyx.configs.constants import (
+    TokenRateLimitAction,
+    TokenRateLimitPeriod,
+    TokenRateLimitScope,
+)
 from onyx.db.models import (
     TokenRateLimit,
     TokenRateLimit__ModelConfiguration,
@@ -115,17 +120,98 @@ def covers_model(model_configuration_id: int) -> ColumnElement[bool]:
     )
 
 
-def delete_limits_without_models__no_commit(db_session: Session) -> None:
-    """Drop limits whose every model was deleted. Run after deleting models: a
-    limit that lost only some models keeps the rest."""
-    db_session.execute(
-        delete(TokenRateLimit)
-        .where(
+class LimitBucket(Protocol):
+    @property
+    def model_ids(self) -> tuple[int, ...]: ...
+    @property
+    def period(self) -> TokenRateLimitPeriod: ...
+    @property
+    def action(self) -> TokenRateLimitAction: ...
+    @property
+    def threshold_percent(self) -> int | None: ...
+
+
+CardBucketKey = tuple[
+    tuple[int, ...], TokenRateLimitPeriod, TokenRateLimitAction, int | None
+]
+
+
+def card_bucket_key(limit: LimitBucket) -> CardBucketKey:
+    """One card holds at most one limit per key."""
+    return limit.model_ids, limit.period, limit.action, limit.threshold_percent
+
+
+def _smallest(values: Iterable[float | None]) -> float | None:
+    return min((value for value in values if value is not None), default=None)
+
+
+def release_models_from_limits__no_commit(
+    db_session: Session, model_ids: Collection[int]
+) -> None:
+    """Run before deleting models. A limit that loses every model is deleted.
+    A limit that keeps some counts from the start of its period again, because
+    its reset baselines include the removed models. Limits on one card that
+    are left with the same key merge into the lowest id, with the smallest of
+    their budgets, so no budget gets looser."""
+    if not model_ids:
+        return
+    removed = set(model_ids)
+    limits = db_session.scalars(
+        select(TokenRateLimit).where(
             TokenRateLimit.all_models.is_(False),
-            ~TokenRateLimit.model_links.any(),
+            TokenRateLimit.model_links.any(
+                TokenRateLimit__ModelConfiguration.model_configuration_id.in_(removed)
+            ),
         )
-        .execution_options(synchronize_session=False)
+    ).all()
+    if not limits:
+        return
+    cards: set[tuple[TokenRateLimitScope, int | None]] = set()
+    changed: list[int] = []
+    for limit in limits:
+        limit.model_links = [
+            link
+            for link in limit.model_links
+            if link.model_configuration_id not in removed
+        ]
+        if not limit.model_links:
+            db_session.delete(limit)
+            continue
+        limit.usage_reset_at = None
+        changed.append(limit.id)
+        cards.add((limit.scope, limit.user_group_id))
+    for scope, user_group_id in cards:
+        same_key: dict[CardBucketKey, list[TokenRateLimit]] = defaultdict(list)
+        card = db_session.scalars(
+            select(TokenRateLimit)
+            .where(
+                TokenRateLimit.scope == scope,
+                TokenRateLimit.user_group_id == user_group_id,
+                TokenRateLimit.all_models.is_(False),
+            )
+            .order_by(TokenRateLimit.id)
+        ).all()
+        for limit in card:
+            if limit in db_session.deleted:
+                continue
+            same_key[card_bucket_key(limit)].append(limit)
+        for kept, *duplicates in same_key.values():
+            if not duplicates:
+                continue
+            rows = [kept, *duplicates]
+            token_budget = _smallest(row.token_budget for row in rows)
+            kept.token_budget = None if token_budget is None else int(token_budget)
+            kept.cost_budget_cents = _smallest(row.cost_budget_cents for row in rows)
+            kept.usage_reset_at = None
+            changed.append(kept.id)
+            for duplicate in duplicates:
+                db_session.delete(duplicate)
+    db_session.execute(
+        delete(TokenRateLimitUsageBaseline).where(
+            TokenRateLimitUsageBaseline.token_rate_limit_id.in_(changed)
+        )
     )
+    db_session.flush()
 
 
 def _enforced_limits_query(

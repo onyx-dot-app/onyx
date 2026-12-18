@@ -7,10 +7,8 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import acquire_advisory_xact_lock, advisory_lock_id
 from ee.onyx.server.spending_limits.models import (
-    CardBucketKey,
     GroupWithLimits,
     SpendingLimitRequest,
-    card_bucket_key,
 )
 from onyx.configs.constants import (
     TokenRateLimitScope,
@@ -24,7 +22,11 @@ from onyx.db.models import (
     User__UserGroup,
     UserGroup,
 )
-from onyx.db.token_limit import commit_token_rate_limit
+from onyx.db.token_limit import (
+    CardBucketKey,
+    card_bucket_key,
+    commit_token_rate_limit,
+)
 from onyx.db.user_usage import (
     get_period_window_start,
     get_usage_bucket_start,

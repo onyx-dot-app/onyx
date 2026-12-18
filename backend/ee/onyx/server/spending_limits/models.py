@@ -8,7 +8,7 @@ from onyx.configs.constants import (
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
-from onyx.db.models import TokenRateLimit
+from onyx.db.token_limit import card_bucket_key
 from onyx.server.query_and_chat.token_limit import BudgetUnit
 
 # 1T tokens; stored in thousands so the ceiling stays inside the int32 column.
@@ -70,15 +70,6 @@ class SpendingLimitRequest(BaseModel):
         elif not has_budget:
             raise ValueError("Set a token budget, a cost budget, or both")
         return self
-
-
-CardBucketKey = tuple[
-    tuple[int, ...], TokenRateLimitPeriod, TokenRateLimitAction, int | None
-]
-
-
-def card_bucket_key(limit: TokenRateLimit | SpendingLimitRequest) -> CardBucketKey:
-    return limit.model_ids, limit.period, limit.action, limit.threshold_percent
 
 
 class SpendingLimitCardRequest(BaseModel):
