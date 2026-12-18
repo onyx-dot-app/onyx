@@ -15,6 +15,7 @@ import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHeldValue } from "@opal/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
@@ -887,8 +888,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     !onboardingDismissed;
   const { laidOut: onboardingLaidOut, onExited: handleOnboardingExited } =
     useOnboardingLayout(onboardingVisible, isReady);
-  const noProvider =
-    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
+  // The input bar's lock is not known until the providers load one time:
+  // a placeholder holds the bar's place until then, so the bar never shows
+  // without the mask it is about to get. After that, a reload of the
+  // providers keeps the last answer.
+  const [providersLoaded, setProvidersLoaded] = useState(false);
+  if (!llmManager.isLoadingProviders && !providersLoaded)
+    setProvidersLoaded(true);
+  const noProvider = useHeldValue(
+    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false,
+    llmManager.isLoadingProviders
+  );
   const onboardingLocksInput = useOnboardingInputLock({
     visible: onboardingVisible,
     noProvider,
@@ -1265,7 +1275,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 composer={
                   example ? null : (
                     <>
-                      {onboardingPending ? (
+                      {onboardingPending || !providersLoaded ? (
                         <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (
                         <SubagentBar
