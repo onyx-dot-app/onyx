@@ -274,6 +274,18 @@ def enforce_cloud_seat_limit(
             success, reason = attempt_seat_billing_increase(tenant, target_quantity)
             locked_session.commit()
 
+    _raise_on_decline(success, reason)
+
+
+def bill_seats(tenant_id: str, target_quantity: int) -> None:
+    """Raise the Stripe seat quantity to ``target_quantity``, or raise
+    ``OnyxError(SEAT_LIMIT_EXCEEDED)`` on decline. The caller holds the
+    tenant's seat lock and has ruled out a trial."""
+    success, reason = attempt_seat_billing_increase(tenant_id, target_quantity)
+    _raise_on_decline(success, reason)
+
+
+def _raise_on_decline(success: bool, reason: SeatBillingDeclineReason | None) -> None:
     if success:
         return
 

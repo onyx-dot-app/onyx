@@ -15,6 +15,8 @@ from ee.onyx.server.tenants.usage_limit_cache import (
     cached_tenant_usage_limit_state,
 )
 from onyx.db.usage import UsageType
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.server.models import TrialDates
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
@@ -47,6 +49,24 @@ def get_tenant_billing_plan(tenant_id: str) -> TenantBillingPlan:
 def is_tenant_on_trial(tenant_id: str) -> bool:
     """Determine if a tenant is currently on a trial subscription."""
     return get_tenant_billing_plan(tenant_id).is_trial
+
+
+def is_tenant_on_trial_strict(tenant_id: str) -> bool:
+    """Whether the tenant is on a trial, for a write that takes a seat.
+
+    ``is_tenant_on_trial`` reads an unreachable control plane as a trial,
+    which is the safe side for a usage limit and a free seat here. This one
+    raises ``OnyxError(SERVICE_UNAVAILABLE)`` so the caller retries.
+    """
+    try:
+        info = cached_fetch_billing_information(tenant_id)
+    except Exception:
+        logger.exception("Could not read billing for tenant %s", tenant_id)
+        raise OnyxError(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Could not read the workspace's billing. Try again.",
+        )
+    return billing_info_is_trial(info)
 
 
 def tenant_trial_start(tenant_id: str) -> datetime | None:
