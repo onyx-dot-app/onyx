@@ -29,3 +29,29 @@ def test_automation_history_follows_the_saved_schedule(when: str) -> None:
             assert starts == next_fires(
                 task.rrule, task.timezone, starts[0] - timedelta(seconds=1), len(starts)
             )
+
+
+def test_manual_report_acknowledges_only_its_own_example_history() -> None:
+    from uuid import uuid4
+
+    from onyx.db.seeding.models import MockRun
+
+    now = datetime.fromisoformat("2026-03-02T09:00:00Z")
+    before = automation_views("populated", now, now, {}, {}, [])
+    digest = next(task for task in before if task.id == "dev-task-0")
+    assert digest.unviewed_run_count == 1
+    run = MockRun(
+        task_id=digest.id,
+        chat_session_id=uuid4(),
+        summary="Done",
+        started_at=now,
+        finished_at=now,
+    )
+    after = automation_views("populated", now, now, {}, {}, [run])
+    for original, updated in zip(before, after, strict=True):
+        if updated.id != digest.id:
+            assert updated == original
+            continue
+        assert [r.id for r in updated.history[1:]] == [r.id for r in original.history]
+        assert updated.unviewed_run_count == 0
+        assert all(r.viewed_revision == r.revision for r in updated.history)

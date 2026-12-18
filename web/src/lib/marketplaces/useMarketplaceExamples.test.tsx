@@ -1,6 +1,9 @@
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { fixtureResponse } from "@/lib/dev/fixtureRoutes";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook } from "@tests/setup/test-utils";
+import { SeedContext } from "@/lib/dev/hooks";
+import { usePluginDetail } from "@/lib/plugins/hooks";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
 import { skills } from "@/lib/dev/catalogExamples";
 const now = Date.now();
@@ -167,6 +170,27 @@ it("preserves personal and company plugin links across removal, repair and reset
     demo().remove(personal.id);
     demo().access(company.id, "REQUIRED");
   });
+  const id = company.plugins[0]!.id;
+  const key = SWR_KEYS.userSkill(id);
+  const fetch = mockFetch({ [key]: () => fixtureResponse(key, "GET") });
+  try {
+    const detail = renderHook(() => usePluginDetail(id), {
+      wrapper: ({ children }) => (
+        <SeedContext.Provider value={{ plugins: result.current.plugins }}>
+          {children}
+        </SeedContext.Provider>
+      ),
+    });
+    await act(async () => {
+      await detail.result.current.refresh();
+    });
+    expect(detail.result.current.data).toMatchObject({
+      default_installation_policy: "REQUIRED",
+      required_for_user: true,
+    });
+  } finally {
+    fetch.mockRestore();
+  }
   expect(demo().preview(source)).toMatchObject({
     added_personal: false,
     added_company: true,

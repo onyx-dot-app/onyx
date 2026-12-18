@@ -3,6 +3,7 @@
 import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
+import { useSeeds } from "@/lib/dev/hooks";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -20,10 +21,12 @@ export function useCanCreatePlugins(): boolean {
 }
 
 export function usePluginDetail(pluginId: string | null, fallback?: Skill) {
+  // Marketplace access edits live in the session's copy of each example.
+  const example = useSeeds().plugins?.find((plugin) => plugin.id === pluginId);
   const { data, error, isLoading, mutate } = useSWR<Skill, Error>(
-    pluginId ? SWR_KEYS.userSkill(pluginId) : null,
+    pluginId && !example ? SWR_KEYS.userSkill(pluginId) : null,
     errorHandlingFetcher,
-    { fallbackData: fallback }
+    { fallbackData: example ?? fallback }
   );
   return { data, error, isLoading, refresh: mutate };
 }

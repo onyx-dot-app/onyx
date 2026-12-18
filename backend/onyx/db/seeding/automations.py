@@ -138,11 +138,17 @@ AUTOMATIONS = {
 
 
 def _run(
-    task_id: str, index: int, status: RunStatus, started: datetime, report: UUID | None
+    task_id: str,
+    index: int,
+    status: RunStatus,
+    started: datetime,
+    report: UUID | None,
+    *,
+    latest: bool,
 ) -> RunSummary:
     failed = status == RunStatus.FAILED
     success = status == RunStatus.SUCCEEDED
-    unread = not index and (
+    unread = latest and (
         status == RunStatus.AWAITING_APPROVAL
         or (success and AUTOMATIONS[task_id].status == Status.ACTIVE)
     )
@@ -243,7 +249,9 @@ def automation_views(
                     if i % 3
                     else RunStatus.FAILED
                 )
-                history.append(_run(key, i, outcome, started, reports.get(key)))
+                history.append(
+                    _run(key, i, outcome, started, reports.get(key), latest=not history)
+                )
         result.append(
             DemoAutomation(
                 id=key,

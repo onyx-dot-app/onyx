@@ -1,4 +1,10 @@
-import { startTransition, useCallback, useRef, useState } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import useSWR from "swr";
 import type {
   DemoCommand,
@@ -29,18 +35,26 @@ export function useWorkspace(userId: string | undefined) {
     {
       shouldRetryOnError: false,
       revalidateOnFocus: false,
-      refreshInterval: (state) => {
-        const next = Math.min(
-          ...(state?.automations ?? []).flatMap((task) =>
-            task.next_run_at ? [Date.parse(task.next_run_at)] : []
-          )
-        );
-        return Number.isFinite(next) ? Math.max(30_000, next - Date.now()) : 0;
-      },
     }
   );
   const unavailable = isAuthStatusError(error) || isNotFoundError(error);
   const data = unavailable ? undefined : cached;
+  // A cold SWR cache has no deadline. Arm the timer when the schedule arrives.
+  const nextRun = Math.min(
+    ...(data?.automations ?? []).flatMap((task) =>
+      task.next_run_at ? [Date.parse(task.next_run_at)] : []
+    )
+  );
+  useEffect(() => {
+    if (error || !Number.isFinite(nextRun)) return;
+    const timer = window.setTimeout(
+      () => {
+        void mutate();
+      },
+      Math.max(30_000, nextRun - Date.now())
+    );
+    return () => window.clearTimeout(timer);
+  }, [nextRun, error, mutate]);
   const revision = data?.revision ?? null;
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
