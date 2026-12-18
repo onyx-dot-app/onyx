@@ -78,8 +78,12 @@ jobs:
               - '.github/workflows/pr-sandbox-host-agent-kvm-tests.yml'
 
   kvm:
-    name: Sandbox Host Agent KVM Tests (${{ needs.select-lane.outputs.lane }})
+    name: Sandbox Host Agent KVM Tests (${{ matrix.shard }})
     needs: select-lane
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select-lane.outputs.lane == 'smoke' && '["smoke"]' || '["kit","proxy","template","admission"]') }}
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -88,13 +92,14 @@ jobs:
       - nested-virt=true
       - spot=false
       - volume=100gb
-      - run-id=${{ github.run_id }}-sandbox-host-agent-kvm-tests
+      - run-id=${{ github.run_id }}-sandbox-host-agent-kvm-tests-${{ matrix.shard }}
       - extras=ecr-cache
     timeout-minutes: 90
     permissions:
       contents: read
     env:
       LANE: ${{ needs.select-lane.outputs.lane }}
+      KVM_SHARD: ${{ matrix.shard }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -114,7 +119,7 @@ jobs:
           cache: false
 
       - name: Setup Python and Install Dependencies
-        if: env.LANE == 'full'
+        if: matrix.shard != 'smoke' && matrix.shard != 'kit'
         uses: ./.github/actions/setup-python-and-install-dependencies
         with:
           requirements: |
@@ -184,13 +189,13 @@ jobs:
           outputs: type=local,dest=${{ runner.temp }}/artifacts
           cache-from: type=gha,scope=sandbox-artifacts
 
-      - name: Run Sandbox Host Agent KVM Tests (${{ env.LANE }})
+      - name: Run Sandbox Host Agent KVM Tests (${{ matrix.shard }})
         run: |
           sudo modprobe kvm_intel
           kvm_python=""
-          if [ "${LANE}" = full ]; then kvm_python="$(command -v python)"; fi
+          if [[ "${KVM_SHARD}" != smoke && "${KVM_SHARD}" != kit ]]; then kvm_python="$(command -v python)"; fi
           sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
-            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_PYTHON=${kvm_python}" \
+            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_PYTHON=${kvm_python}" "KVM_SHARD=${KVM_SHARD}" \
             "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
             bash microvm/check-kvm.sh "${LANE}" "${RUNNER_TEMP}/artifacts/craft-fc" "${SOURCE_IMAGE}"
 
