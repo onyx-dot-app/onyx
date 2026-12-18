@@ -24,18 +24,15 @@ When your request matches a skill's description, Onyx follows its instructions. 
 
 ## Browse and inspect skills
 
-Open **Customize** from the rail at the far left, then click **Skills** in the sidebar. The filter row under the title has **Discover** and **Created by you**.
-
-**Discover** lists the skills that your organization and Onyx give you, in these sections:
+Open **Customize** from the rail at the far left, then click **Skills** in the sidebar. The page lists skills in these sections:
 
 | Section | Skills |
 | --- | --- |
-| **From your organization** | The skills that are published to the organization, and the skills that other people shared with you or your group |
-| One section for each company marketplace, with the marketplace name | The skills of a GitHub marketplace that your organization added |
-| **From your plugins** | The skills of the plugins that you installed. Each card names its plugin. Click **View plugins** next to the title to open the **Plugins** page. |
-| **From Onyx** | The skills that Onyx maintains, such as Presentations and Deep research. |
+| **Your skills** | The skills that are on for you, the skills from Onyx, such as Presentations, and the skills that you created |
+| **From your organization** | The skills that are published to the organization, and the skills that other people shared with you or your group, that you did not turn on |
+| **From your marketplaces** | The skills of your marketplaces and of the company marketplaces, that you did not turn on. Each card names its marketplace. |
 
-Each section shows 8 skills. Click **Show all (N)** under a section to see all its skills, 12 to a page. Click **Show less** to show 8 again. Search by name, description, plugin, marketplace, owner, or group. During a search, each section shows the skills that match, also 12 to a page. If skills of plugins that you did not install match, a note gives the number of those plugins. Click **View plugins** in the note to see them on the **Plugins** page.
+Each section shows 8 skills. Click **Show all** next to a section title to open the section on its own page, 12 skills to a page. The page of **Your skills** has two sections: **Active** and **Not active**. Search by name, description, plugin, marketplace, owner, or group. A search also finds the skills of your plugins, with **Part of** and the plugin name. If skills of plugins that you did not enable match, a note gives the number of those plugins. Click **View plugins** in the note to see them on the **Plugins** page.
 
 <img
   className="rounded-image"
@@ -43,15 +40,13 @@ Each section shows 8 skills. Click **Show all (N)** under a section to see all i
   alt="A section of the Skills page that Show all opened, with 12 of 17 skills, the page controls and Show less"
 />
 
-**Created by you** lists the skills that you own, also after you publish them to the organization, 12 to a page.
-
 Click a card to open the skill. The right end of a card shows your state:
 
 | Card | State |
 | --- | --- |
-| **\+** | Not installed. Click **\+** to install the skill. |
-| **...** | Installed. The menu has **Try in chat**, and **Uninstall** when you can turn the skill off. |
-| **Required** | Your admin requires the skill. You cannot uninstall it. |
+| **\+** | Off. Point to the card and click **\+** to enable the skill. |
+| **...** | The menu has **Disable** when you can turn the skill off, and **Share** and **Delete** for your personal skills. Your admin deletes the skills of your organization in the Admin Panel. |
+| **Required** | Your admin requires the skill. You cannot disable it. |
 | **Always on** | A skill from Onyx. |
 | **Has errors** | The version of the skill that you use has errors. It does not run, and you cannot turn it on or off until its owner fixes it. |
 
@@ -59,18 +54,16 @@ Click a skill from Onyx to open its read-only page, with its source and its inst
 
 Chat offers Presentations only in a chat that has sandbox tools. These chats have none: a chat with several models, an incognito chat, a chat from Slack or Discord, and a chat of another user. Deep research needs no sandbox. Onyx can load it without a pick when you ask for a researched report. The **@** menu leaves it out in a chat with several models and in an incognito chat.
 
-A skill of a plugin installs and uninstalls with its plugin, so its page has **Install plugin** or **Uninstall plugin**. Click its card to read the skill on the page of its plugin. The link at the top, with the name of the plugin, takes you back to the plugin.
+A skill of a plugin is enabled and disabled with its plugin, so its page has **Enable plugin** or **Disable plugin**. To find it, open its plugin on the **Plugins** page, or search on the **Skills** page. The link at the top, with the name of the plugin, takes you back to the plugin.
 
-The sidebar lists the skills that you installed under **Installed**, then one row for each installed plugin, with its number of skills. To find one, point to **Installed**, then click the search icon. Click a plugin row to see its skills.
-
-Click a custom skill to open it on its own page. The path at the top, **Skills > name**, takes you back to the catalog. The page shows the owner, the current version, the version that the organization uses, and the date of the last change. An admin also sees the gear icon, which opens the skill in the admin panel. The page has **Share**, and **Install** or **Uninstall**. If you can delete the skill, the trash icon deletes it after you confirm. **Uninstall** turns the skill off for you and does not delete it. A skill that your admin requires shows **Required** and cannot be uninstalled. A skill with errors in the version that you use shows **Has errors** and does not run until its owner fixes it. If a link opens a skill that you cannot use or that was removed, the page says that it is not available. The page has these tabs:
+Click a custom skill to open it on its own page. The path at the top, **Skills > name**, takes you back to the catalog. The page shows the owner, the current version, the version that the organization uses, and the date of the last change. An admin also sees the gear icon, which opens the skill in the Admin Panel. The page has **Share**, and **Enable** or **Disable**. For a personal skill that you own, the trash icon deletes it after you confirm. **Disable** turns the skill off for you and does not delete it. A skill that your admin requires shows **Required** and cannot be disabled. A skill with errors in the version that you use shows **Has errors** and does not run until its owner fixes it. If a link opens a skill that you cannot use or that was removed, the page says that it is not available. The page has these tabs:
 
 | Tab | What it shows |
 | --- | --- |
 | **Overview** | The description, the source, who has access, and the groups. |
-| **Contents** | `SKILL.md` and the supporting files, in a folder tree. Click a folder to open or close it. Click a file, or a link to it in `SKILL.md`, to see its text beside the tree. To make the tree wider or narrower, drag the divider between the tree and the text. Owners and editors also see **Edit**, the version history in a version picker, and a button that downloads the version as a ZIP file. |
+| **Contents** | `SKILL.md` and the supporting files, in a folder tree. Click a folder to open or close it. Click a file, or a link to it in `SKILL.md`, to see its text beside the tree. To make the tree wider or narrower, drag the divider between the tree and the text. A button downloads the version as a ZIP file, and the version picker shows the version that you use and each earlier version. Owners and editors also see **Edit** and every version. |
 
-A published skill that you did not install shows **Install**. Click it to install the skill for you.
+A published skill that you did not enable shows **Enable**. Click it to enable the skill for you.
 
 The built-in skills cover presentations (`pptx`), which runs in the chat sandbox, and deep research (`onyx:deep-research:run`).
 
@@ -180,7 +173,7 @@ If another person saves the Skill while you edit it, Onyx does not save your cha
 
 ### Version history
 
-Each save of a custom Skill makes a new version. To see earlier versions, open the Skill, click the **Contents** tab, and open the version picker at the top of the tab. The author, editors, and admins with the organization-wide `manage:plugins` permission can see the picker. Each version shows its number, who made it, and when. A version can also show these badges:
+Each save of a custom Skill makes a new version. To see earlier versions, open the Skill, click the **Contents** tab, and open the version picker at the top of the tab. The author, editors, and admins with the organization-wide `manage:plugins` permission see every version. Other users see the version that they use and the earlier versions, read-only. Each version shows its number, who made it, and when. A version can also show these badges:
 
 | Badge | What it means |
 | --- | --- |
@@ -198,7 +191,7 @@ Each save of a custom Skill makes a new version. To see earlier versions, open t
 
 When you save a published Skill, the new version does not go to the organization at once. The Skill row shows **Unpublished changes**. To send the newest version to the organization, open the Skill, click the **Contents** tab, and click **Publish update** next to the version picker.
 
-Only the owner of the Skill and users with the organization-wide `manage:plugins` permission can publish an update. Other editors see a note in place of **Publish update** that tells them who can publish. Your admin can require a review before a publish, or turn publishing off. While a request waits for review, a blue dot shows next to the Skill in the **Customize** sidebar and on the **Contents** tab, and the **Share** dialog shows **Waiting for admin review**. A note next to the version picker says which version an admin is reviewing, and that the organization keeps the published version until an admin approves the request. If you save a newer version while a version waits for review, click **Publish update** to send the newer version for review in its place. If an admin does not approve a request, you get a notification, and a note next to the version picker gives the admin's reason.
+Only the owner of the Skill and users with the organization-wide `manage:plugins` permission can publish an update. Other editors see a note in place of **Publish update** that tells them who can publish. Your admin can require a review before a publish, or turn publishing off. While a request waits for review, the Skill card shows **Waiting for review**, a blue dot shows on the **Contents** tab, and the **Share** dialog shows **Waiting for admin review**. A note next to the version picker says which version an admin is reviewing, and that the organization keeps the published version until an admin approves the request. If you save a newer version while a version waits for review, click **Publish update** to send the newer version for review in its place. If an admin does not approve a request, you get a notification, and a note next to the version picker gives the admin's reason.
 
 ### Share a Skill
 
@@ -212,7 +205,7 @@ Under **Installation**, choose how the Skill is installed for people with access
 | --- | --- |
 | **Default access** | The Skill uses the organization's **Default Access** setting. |
 | **Required** | Installed and always on. Members cannot turn it off. |
-| **Installed** | Installed for every member. Members can turn it off. |
+| **On by default** | On for every member. Members can turn it off. |
 | **Available** | Members find it and turn it on if they want it. |
 | **Not available** | Hidden. Members cannot find it or turn it on. |
 
