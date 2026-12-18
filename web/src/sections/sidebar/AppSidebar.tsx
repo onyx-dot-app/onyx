@@ -73,7 +73,7 @@ import { SidebarLayouts } from "@opal/layouts";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
 import GettingStartedFooter from "@/sections/playground-onboarding/GettingStartedFooter";
 import { Text } from "@opal/components";
-import { cn } from "@opal/utils";
+import { cn, prefersReducedMotion } from "@opal/utils";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import {
   shouldShowMoveModal,
@@ -646,7 +646,14 @@ export default function AppSidebar() {
                     fill. */}
                   {typeof document !== "undefined" &&
                     createPortal(
-                      <DragOverlay className="rounded-08 shadow-box-01">
+                      <DragOverlay
+                        className="rounded-08 shadow-box-01"
+                        // With reduced motion, the copy does not glide to the
+                        // row after a drop.
+                        dropAnimation={
+                          prefersReducedMotion() ? null : undefined
+                        }
+                      >
                         {draggedProject ? (
                           <ProjectDragPreview project={draggedProject} />
                         ) : activeDrag ? (
