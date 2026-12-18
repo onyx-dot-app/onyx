@@ -133,6 +133,7 @@ export function CandidateRow({
     <IntegrationLine
       icon={integrationLogo(integration)}
       name={integration.name}
+      fullStatus={status !== undefined}
       status={
         status ??
         (connectStep(integration) === "turn_on"

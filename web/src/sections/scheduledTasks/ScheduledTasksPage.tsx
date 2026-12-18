@@ -251,27 +251,30 @@ export default function ScheduledTasksPage() {
                 />
                 {/* A search shows its matches from every category. */}
                 {!query && (
-                  <Section
-                    flexDirection="row"
-                    justifyContent="start"
-                    height="auto"
-                    gap={0.5}
-                    wrap
-                  >
-                    {SCHEDULED_TASK_TEMPLATE_CATEGORIES.map((item) => (
-                      <SelectButton
-                        key={item}
-                        size="lg"
-                        rounding="full"
-                        variant="select-heavy"
-                        state={item === category ? "selected" : "empty"}
-                        aria-pressed={item === category}
-                        onClick={() => setCategory(item)}
-                      >
-                        {t(`home.categories.${item}`)}
-                      </SelectButton>
-                    ))}
-                  </Section>
+                  // On a narrow screen the pills scroll sideways, as one row.
+                  <div className="overflow-x-auto">
+                    <Section
+                      flexDirection="row"
+                      justifyContent="start"
+                      width="fit"
+                      height="auto"
+                      gap={0.5}
+                    >
+                      {SCHEDULED_TASK_TEMPLATE_CATEGORIES.map((item) => (
+                        <SelectButton
+                          key={item}
+                          size="lg"
+                          rounding="full"
+                          variant="select-heavy"
+                          state={item === category ? "selected" : "empty"}
+                          aria-pressed={item === category}
+                          onClick={() => setCategory(item)}
+                        >
+                          {t(`home.categories.${item}`)}
+                        </SelectButton>
+                      ))}
+                    </Section>
+                  </div>
                 )}
                 <CardGrid>
                   {shown.map((id) => (

@@ -459,6 +459,7 @@ function IntegrationList({
             name={suggested.name}
             status={tSuggested("unavailable", { name: suggested.name })}
             warning
+            fullStatus
           />
         )}
         {integrations.map((integration) => {
