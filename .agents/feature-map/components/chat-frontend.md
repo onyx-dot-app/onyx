@@ -900,7 +900,7 @@ Neighbours own the rest. [[streaming-protocol]] owns the packet vocabulary,
 the enum mirrors, line framing and heartbeats. [[citations]] owns marker
 resolution and the partial-link hiding inside the answer. [[core-chat-loop]]
 owns the send, stop, resume and status endpoints, and [[chat-persistence]] the server
-tree and replay. [[agents-personas]] owns `/app/agents`. [[plugins]] owns the
+tree and replay. [[agents-personas]] owns `/app/customize/agents`. [[plugins]] owns the
 plugins page and the tools popover, and [[mcp-and-custom-tools]] the MCP
 connection prompt. [[desktop-widget-extensions]] owns the Chrome extension's
 new-tab and side-panel pages and framed sign-in.
@@ -1771,11 +1771,9 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Automations and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
-Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
-its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+Chat (`/app`, `/nrf`, and an agent's bookmark `/app?agentId=…`), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`: Skills, Integrations, Plugins and Agents), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebarContent`). `AppSidebar` holds each window's
 content, the admin pages included, under one `SidebarLayouts.Root` with `AppRail` as its `rail`.
 The root layout mounts it one time, in `layouts/chromes/AppShell.tsx`, above the app's chrome and

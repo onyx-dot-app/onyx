@@ -1,7 +1,7 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 
-export type CustomizeTab = "Plugins" | "Skills" | "Integrations";
+export type CustomizeTab = "Plugins" | "Skills" | "Integrations" | "Agents";
 
 /** The sections of a tab, in order, by their `?section=` value. */
 const SECTIONS = {
@@ -11,8 +11,8 @@ const SECTIONS = {
   onyx: /^From Onyx$/,
 } as const;
 
-/** The member Customize page: /app/customize/plugins, /skills and
- * /integrations. */
+/** The member Customize page: /app/customize/plugins, /skills,
+ * /integrations and /agents. */
 export class CustomizePage {
   readonly page: Page;
   readonly searchInput: Locator;
@@ -21,7 +21,7 @@ export class CustomizePage {
     this.page = page;
     // Each tab names its search: "Search skills", "Search plugins", ….
     this.searchInput = page.getByRole("searchbox", {
-      name: /^Search (skills|plugins|integrations)$/,
+      name: /^Search (skills|plugins|integrations|agents)$/,
     });
   }
 
@@ -263,6 +263,44 @@ export class CustomizePage {
     await this.moreButton(name).click();
     await this.menuItem("Disable").click();
     await expect(this.enableButton(name)).toHaveCount(1);
+  }
+
+  async openMenuItem(name: string, item: string): Promise<void> {
+    await this.moreButton(name).click();
+    await this.page.getByRole("menuitem", { name: item }).click();
+  }
+
+  /** Opens an agent's page from its card. */
+  async openAgent(name: string): Promise<number> {
+    await this.cardLink(name).click();
+    await expect(this.page).toHaveURL(/\/app\/customize\/agents\/\d+$/);
+    await expect(this.page.getByRole("heading", { name })).toBeVisible();
+    return Number(new URL(this.page.url()).pathname.split("/").pop());
+  }
+
+  async chatWithAgent(): Promise<void> {
+    await this.page.getByRole("button", { name: "Chat", exact: true }).click();
+  }
+
+  /** A fact's copy button shows while the pointer is on the fact's value. */
+  async copyAgentFact(
+    action: "Copy link" | "Copy agent ID",
+    agentId: number
+  ): Promise<void> {
+    const value =
+      action === "Copy link" ? `/app?agentId=${agentId}` : String(agentId);
+    await this.page.getByText(value, { exact: true }).hover();
+    await this.page.getByRole("button", { name: action, exact: true }).click();
+  }
+
+  async expectAgentApiExample(agentId: number): Promise<void> {
+    await this.page.getByRole("tab", { name: "Use with the API" }).click();
+    const api = this.page.getByRole("region", { name: "Use with the API" });
+    await expect(api.locator("code")).toContainText(`"persona_id":${agentId}`);
+    await expect(api.getByRole("link", { name: "API docs" })).toHaveAttribute(
+      "href",
+      /\/developers\/guides\/chat_new_guide$/
+    );
   }
 
   async search(query: string): Promise<void> {

@@ -22,7 +22,7 @@ export default async function GalleryPage(props: {
   return (
     <>
       <div className="absolute top-4 start-4">
-        <BackButton fallback="/app/agents" />
+        <BackButton fallback="/app/customize/agents" />
       </div>
 
       <div className="w-full py-8">

@@ -11039,11 +11039,7 @@
       },
       "viewer": {
         "actions": {
-          "empty": {
-            "title": "액션 없음"
-          },
-          "title": "액션 및 도구",
-          "noAccess": "이 통합을 사용할 수 없습니다. 이 에이전트와의 채팅은 이 통합 없이 실행됩니다."
+          "title": "액션 및 도구"
         },
         "conversationStarters": {
           "title": "대화 시작 문구"
@@ -11059,61 +11055,33 @@
           "title": "지침"
         },
         "knowledge": {
-          "empty": {
-            "title": "지식 없음"
-          },
           "title": "지식"
         },
         "knowledgeCutoff": {
           "description": "이 날짜 이전에 마지막으로 업데이트된 문서는 무시됩니다.",
           "title": "지식 기준 날짜"
         },
-        "moreInfo": {
-          "title": "추가 정보"
-        },
         "overwritePrompts": {
           "description": "유용한 지침(예: \"Markdown 표를 사용할 수 있습니다\")이 포함된 기본 시스템 프롬프트를 제거합니다. 응답 품질에 영향을 줄 수 있습니다.",
           "title": "시스템 프롬프트 덮어쓰기"
         },
-        "promptReminders": {
-          "title": "프롬프트 리마인더"
-        },
         "public": {
           "label": "조직에서 사용 가능"
+        },
+        "links": {
+          "chat": "채팅",
+          "copyLink": "링크 복사",
+          "copyAgentId": "에이전트 ID 복사",
+          "apiDocs": "API 문서"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "직접 만든 에이전트와 공유받은 에이전트가 여기에 표시됩니다.",
-        "filteredDescription": "선택한 필터와 일치하는 에이전트가 없습니다.",
-        "item": "에이전트"
-      },
-      "header": {
-        "title": "에이전트"
-      },
       "newAgent": {
         "label": "새로 만들기",
         "noPermission": {
           "tooltip": "에이전트를 생성할 권한이 없습니다. 관리자에게 문의하여 액세스를 요청하세요."
         }
-      },
-      "page": {
-        "ariaLabel": "에이전트 페이지"
-      },
-      "sections": {
-        "featured": {
-          "title": "추천"
-        },
-        "mine": {
-          "title": "내가 만든 항목"
-        },
-        "others": {
-          "title": "다른 사용자가 만든 항목"
-        }
-      },
-      "search": {
-        "placeholder": "에이전트 검색"
       }
     },
     "userVariables": {
@@ -11122,15 +11090,21 @@
       }
     },
     "row": {
-      "source": {
-        "mine": "작성자: 나",
-        "owner": "작성자: {email}",
-        "group": "작성자: {group}",
-        "onyx": "작성자: Onyx"
+      "menu": "{name} 더보기"
+    },
+    "page": {
+      "owner": "소유자",
+      "access": "액세스",
+      "private": "공유된 사용자",
+      "none": "없음",
+      "files": "{count, plural, other {업로드한 파일 #개}}",
+      "unusable": {
+        "label": "사용할 수 없음",
+        "value": "{names}. 이 에이전트와의 채팅은 이 통합 없이 실행됩니다."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "{name} 더보기",
-      "viewDetails": "세부 정보 보기"
+      "agentId": "에이전트 ID",
+      "link": "채팅 링크",
+      "api": "API로 사용"
     }
   },
   "auth": {
@@ -16262,9 +16236,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "에이전트"
-      },
       "chat": {
         "label": "채팅"
       },
@@ -16275,12 +16246,6 @@
     "appSidebar": {
       "adminPanel": {
         "label": "관리자 패널"
-      },
-      "agents": {
-        "title": "에이전트"
-      },
-      "exploreAgents": {
-        "label": "에이전트 둘러보기"
       },
       "moveChatError": {
         "message": "채팅을 이동하지 못했습니다. 다시 시도하세요."
@@ -17589,7 +17554,8 @@
     "tabs": {
       "skills": "스킬",
       "integrations": "통합",
-      "plugins": "플러그인"
+      "plugins": "플러그인",
+      "agents": "에이전트"
     },
     "skills": {
       "loadFailed": "스킬을 불러오지 못했습니다.",
@@ -17677,7 +17643,7 @@
       "description": "설명",
       "noDescription": "설명이 없습니다.",
       "notFound": "사용할 수 없음",
-      "notFoundMessage": "이 {kind, select, skill {스킬} plugin {플러그인} integration {통합} other {항목}}은(는) 사용할 수 없거나 삭제되었습니다.",
+      "notFoundMessage": "이 {kind, select, skill {스킬} plugin {플러그인} integration {통합} agent {에이전트} other {항목}}은(는) 사용할 수 없거나 삭제되었습니다.",
       "source": {
         "label": "출처",
         "status": "상태"
@@ -17837,6 +17803,21 @@
     },
     "builtinNames": {
       "pptx": "프레젠테이션"
+    },
+    "agents": {
+      "description": "자체 지침, 지식, 도구를 가진 어시스턴트입니다.",
+      "search": "에이전트 검색",
+      "loadFailed": "에이전트를 불러오지 못했습니다.",
+      "empty": {
+        "title": "아직 에이전트가 없습니다",
+        "description": "직접 만든 에이전트와 공유받은 에이전트가 여기에 표시됩니다."
+      },
+      "noMatches": {
+        "title": "일치하는 에이전트가 없습니다",
+        "description": "다른 검색어나 필터를 사용해 보세요.",
+        "clear": "검색 지우기"
+      },
+      "adminSettings": "조직의 에이전트 관리"
     }
   },
   "scheduledTasks": {

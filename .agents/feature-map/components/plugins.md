@@ -286,7 +286,8 @@ Group or user restriction needs EE.
   (`/app/customize/skills`) or returns to the last page in Customize.
   `/app/customize` still redirects to Skills. `/app/plugins`, `/app/plugins/[id]`
   and `/craft/v1/plugins` keep their query on redirect in `web/next.config.js`.
-  Each tab (Skills, Integrations and Plugins) has a loading boundary so Next can
+  Customize has four catalog tabs: Skills, Integrations, Plugins and Agents
+  ([[agents-personas]]). Each tab has a loading boundary so Next can
   prefetch the layout that renders the list and its loader.
   The sidebar is navigation only: one link per tab
   (`sections/customize/CustomizeSidebarContent.tsx`). After Skills or Plugins loads, the sidebar
@@ -379,7 +380,7 @@ Group or user restriction needs EE.
   (`sections/customize/CustomizePanel.tsx:CreatePageChrome`). The list leaves out skill-kind entries (one
   SKILL.md at the bundle root; they are on Skills), and an admin's list
   leaves out the plugins that are not `member_visible`. A card or row opens the plugin
-  as a subpage: `web/src/app/app/customize/plugins/layout.tsx` keeps the page
+  as a subpage: `web/src/app/app/customize/(personal)/plugins/layout.tsx` keeps the page
   mounted, `[pluginId]/page.tsx` renders nothing, and the page renders
   `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
   `CustomizeDetailLayout` draws in `CustomizePanel` under the trail Plugins
@@ -474,7 +475,7 @@ Group or user restriction needs EE.
   (`lib/customize/paths.ts:pluginHref`, `pluginsHref`, `marketplacesHref`). A plugin holds custom skills only; there is no
   "Add integration" in its Add menu. Integrations
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
-  `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
+  `app/app/customize/(personal)/integrations/layout.tsx` so it stays mounted) lists the
   integrations that `GET /integrations` returns in three sections
   (`sections/customize/CustomizeList.tsx:CustomizeCatalog`), each placed by
   `lib/customize/placement.ts:placeItem`. Your integrations holds what works

@@ -62,13 +62,17 @@ You can still invoke your enabled [Skills](/overview/core_features/skills) insid
   alt="The Create Agent editor with Name, Instructions, Knowledge, and Actions"
 />
 
+Open **Customize → Agents** from the rail, the thin column at the far left. **Discover** lists the Agents that are shared with you, and **Created by you** lists your own. Click **New Agent** to create one. Admins manage all Agents at **Admin Panel → Agents**, and edit the default Agent that powers plain chats.
+
+Click an Agent to open its page. **Chat** starts a chat with the Agent, and the gear opens the editor. The **Summary** shows the **Agent ID** and the **Chat link**, such as `/app?agentId=12`, each with a copy button. To make the Agent answer API chats, set `chat_session_info.persona_id` to that ID in `POST /api/chat/send-chat-message`. See [Send a Message to Onyx](/developers/guides/chat_new_guide).
+
 <Note>
   In Community Edition, every user can create Agents. On **Enterprise** or Onyx Cloud, admins can limit Agent creation to specific users or groups. Admins manage all Agents at **Admin Panel → Agents** and configure the default Agent at **Admin Panel → Chat Preferences**.
 </Note>
 
 <Steps>
   <Step title="Open the Agent editor">
-    Select **Agents** in the left rail, then select **New**. Enter a **Name**, an optional **Description**, and an optional **Agent Avatar** (choose an icon or **Upload Image**).
+    Open **Customize → Agents**, then click **New Agent**. Enter a **Name**, an optional **Description**, and an optional **Agent Avatar** (choose an icon or **Upload Image**).
   </Step>
   <Step title="Write Instructions and Conversation Starters">
     In **Instructions**, write plain-language rules for how the Agent should answer. Select the `{}` icon to insert user variables such as `{{user.name}}`, `{{user.email}}`, `{{user.department}}`, or `{{user.job_title}}`, which Onyx fills from each user's profile at chat time.

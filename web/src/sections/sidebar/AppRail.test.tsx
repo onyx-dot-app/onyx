@@ -33,12 +33,9 @@ afterEach(() => {
   mockWindow = "chat";
 });
 
-test.each([
-  [false, true],
-  [true, false],
-])(
-  "Customize shows only for a signed-in user (anonymous %s)",
-  (anonymous, shown) => {
+test.each([false, true])(
+  "Customize shows for a signed-in user and a guest (anonymous %s)",
+  (anonymous) => {
     mockAnonymous = anonymous;
     render(
       <SidebarStateProvider>
@@ -46,7 +43,9 @@ test.each([
       </SidebarStateProvider>
     );
     expect(screen.getByTestId("AppRail/chat")).toBeInTheDocument();
-    expect(screen.queryByTestId("AppRail/customize") !== null).toBe(shown);
+    // A guest's Customize shows only the agent catalog.
+    expect(screen.getByTestId("AppRail/customize")).toBeInTheDocument();
+    expect(screen.queryByTestId("AppRail/agents")).not.toBeInTheDocument();
   }
 );
 
@@ -61,21 +60,21 @@ test("a change of window keeps each tab mounted", () => {
   const tabOf = (name: string) =>
     screen.getByTestId(`AppRail/${name}`).querySelector("a");
   const chat = tabOf("chat");
-  const agents = tabOf("agents");
+  const customize = tabOf("customize");
   expect(chat).not.toBeNull();
-  expect(agents).not.toBeNull();
+  expect(customize).not.toBeNull();
   expect(screen.getByTestId("AppRail/chat")).toHaveAttribute("data-rail-peek");
 
-  mockWindow = "agents";
+  mockWindow = "customize";
   rerender(rail());
 
-  // The window did change: the peek moved to the Agents tab.
-  expect(screen.getByTestId("AppRail/agents")).toHaveAttribute(
+  // The window did change: the peek moved to the Customize tab.
+  expect(screen.getByTestId("AppRail/customize")).toHaveAttribute(
     "data-rail-peek"
   );
   expect(screen.getByTestId("AppRail/chat")).not.toHaveAttribute(
     "data-rail-peek"
   );
   expect(tabOf("chat")).toBe(chat);
-  expect(tabOf("agents")).toBe(agents);
+  expect(tabOf("customize")).toBe(customize);
 });

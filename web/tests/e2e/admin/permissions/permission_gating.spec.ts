@@ -4,6 +4,7 @@ import { Permission } from "@/lib/types";
 import { apiLogin, loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AdminAgentsPage } from "@tests/e2e/pages/AdminAgentsPage";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPage";
 import { IndexingStatusPage } from "@tests/e2e/admin/connector/IndexingStatusPage";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
@@ -37,7 +38,7 @@ test.describe("Permission gating: ADD_AGENTS", () => {
     // Phase 1: Without permission — button should be disabled
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    await new CustomizePage(page).goto("Agents");
     await page.waitForLoadState("networkidle");
 
     const newAgentButton = page.getByLabel("AgentsPage/new-agent-button");
@@ -50,7 +51,7 @@ test.describe("Permission gating: ADD_AGENTS", () => {
 
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    await new CustomizePage(page).goto("Agents");
     await page.waitForLoadState("networkidle");
 
     await expect(newAgentButton).toBeVisible();
@@ -62,7 +63,7 @@ test.describe("Permission gating: ADD_AGENTS", () => {
 
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await page.goto("/app/agents");
+    await new CustomizePage(page).goto("Agents");
     await page.waitForLoadState("networkidle");
 
     await expect(newAgentButton).toBeVisible();

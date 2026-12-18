@@ -789,7 +789,7 @@ export default function AgentEditorPage({
       toast.success(t("editor.toasts.deleted"));
       deleteAgentModal.toggle(false);
       await refreshAgents();
-      navigation.go("/app/agents");
+      navigation.go("/app/customize/agents");
     } catch (e) {
       console.error("Delete agent error:", e);
       toast.error(

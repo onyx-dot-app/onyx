@@ -1,5 +1,6 @@
 import { test, expect, Page } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
 import {
   grantAddAgents,
   deleteGrantGroups,
@@ -211,7 +212,7 @@ test.describe("User File Attachment to Assistant", () => {
     const testFileContent =
       "This is test content for the user file attachment test.";
 
-    await page.goto("/app/agents/create");
+    await new AgentEditorPage(page).goto();
     await page.waitForLoadState("networkidle");
 
     await getNameInput(page).fill(agentName);
@@ -240,8 +241,8 @@ test.describe("User File Attachment to Assistant", () => {
       `[test] Created assistant ${agentName} with ID ${agentId}, now verifying file persistence...`
     );
 
-    await page.goto(`/app/agents/edit/${agentId}`);
-    await page.waitForURL(`**/app/agents/edit/${agentId}`);
+    await new AgentEditorPage(page).gotoEdit(agentId);
+    await page.waitForURL(`**/app/customize/agents/${agentId}/edit`);
     await page.waitForLoadState("networkidle");
 
     await expect(getKnowledgeToggle(page)).toHaveAttribute(
@@ -286,7 +287,7 @@ test.describe("User File Attachment to Assistant", () => {
     const testFileName2 = `test-file-2-${Date.now()}.txt`;
     const testFileContent = "Test content for multi-file test.";
 
-    await page.goto("/app/agents/create");
+    await new AgentEditorPage(page).goto();
     await page.waitForLoadState("networkidle");
 
     await getNameInput(page).fill(agentName);
@@ -308,7 +309,7 @@ test.describe("User File Attachment to Assistant", () => {
 
     const agentId = await createAgentAndGetId(page);
 
-    await page.goto(`/app/agents/edit/${agentId}`);
+    await new AgentEditorPage(page).gotoEdit(agentId);
     await page.waitForLoadState("networkidle");
 
     await navigateToFilesView(page);
