@@ -471,7 +471,10 @@ termination grace period is much shorter, so it ends running turns first
     response (`db/chat.py:get_responding_agent_id`), and a parked run or an
     idle child's work starts only in a host of its agent
     (`ParkedRun.persona_id`, `AgentInboxWork.persona_id`, the `host_persona_id`
-    of `prepare_chat_turn`). A restricted API key's agent list also checks a
+    of `prepare_chat_turn`). The chat's saved tool choices
+    (`ChatSession.tool_options`) belong to the chat's agent: a turn that the
+    server starts for another agent keeps all of its own tools, while a
+    parked run keeps its checkpoint's options. A restricted API key's agent list also checks a
     saved agent that a regeneration, resume or results turn takes.
 
 
