@@ -535,7 +535,7 @@
           "description": "업무 관리"
         },
         "s3": {
-          "description": "AWS 스토리지 버킷"
+          "description": "S3 스토리지 버킷"
         },
         "azureDatalake": {
           "description": "Azure Data Lake Storage 컨테이너의 파일"
@@ -3664,9 +3664,17 @@
             "prefix": {
               "label": "접두사"
             },
+            "endpoint_url": {
+              "label": "엔드포인트 URL",
+              "description": "Amazon S3의 경우 비워 두세요. S3 호환 스토어의 경우 해당 S3 API의 URL을 입력합니다 (예: https://s3.example.com). Onyx는 버킷을 이 URL의 경로로 읽습니다."
+            },
+            "virtual_hosted_style": {
+              "label": "가상 호스팅 스타일",
+              "description": "버킷을 엔드포인트의 하위 도메인으로 지정합니다 (https://bucket.s3.example.com). 스토어가 경로 스타일 요청을 거부하는 경우에만 켜세요."
+            },
             "region_name": {
-              "label": "AWS 리전",
-              "description": "버킷의 AWS 리전입니다 (예: us-east-1). GovCloud(us-gov-west-1)와 같이 기본 파티션이 아닌 곳의 버킷에 필요하며, 그 외에는 기본 리전 확인 방식을 사용합니다."
+              "label": "리전",
+              "description": "버킷의 AWS 리전입니다 (예: us-east-1). GovCloud(us-gov-west-1)와 같이 기본 파티션이 아닌 곳의 버킷에 필요하며, 그 외에는 기본 리전 확인 방식을 사용합니다. 엔드포인트 URL을 지정한 경우: Onyx가 요청에 서명할 때 사용하는 리전입니다. 스토어가 특정 리전을 요구하지 않는 한 비워 두세요. 기본값은 us-east-1입니다."
             },
             "bucket_type": {
               "label": "버킷 유형"
