@@ -7537,9 +7537,27 @@ NOTE: `TokenRateLimit` is partially an MIT feature (global rate limit)
 """
 
 
+class TokenRateLimit__ModelConfiguration(Base):
+    """A model a spending limit covers. Deleting the model removes it from the
+    limit; `delete_limits_without_models__no_commit` then drops a limit left
+    with no models."""
+
+    __tablename__ = "token_rate_limit__model_configuration"
+
+    token_rate_limit_id: Mapped[int] = mapped_column(
+        ForeignKey("token_rate_limit.id", ondelete="CASCADE"), primary_key=True
+    )
+    model_configuration_id: Mapped[int] = mapped_column(
+        ForeignKey("model_configuration.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+
+
 class TokenRateLimit(Base):
-    """One spending limit: a budget for one period, for all models or one model.
-    At most one enabled row per (scope, group, model, period, action, threshold)."""
+    """One spending limit: a budget for one period, for all models or a set of
+    models that share it. At most one enabled row per (scope, group, model set,
+    period, action, threshold)."""
 
     __tablename__ = "token_rate_limit"
 
@@ -7561,23 +7579,19 @@ class TokenRateLimit(Base):
     user_group_id: Mapped[int | None] = mapped_column(
         ForeignKey("user_group.id", ondelete="CASCADE"), nullable=True
     )
-    # None: the limit counts usage of every model.
-    model_configuration_id: Mapped[int | None] = mapped_column(
-        ForeignKey("model_configuration.id", ondelete="CASCADE"), nullable=True
+    # True: the limit counts usage of every model. False: only the models in
+    # `model_links`; a limit whose last model was deleted matches nothing.
+    all_models: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
     )
-    # Multi-model budgets keep the selected IDs for historical usage even if
-    # a provider configuration is later removed.
-    model_configuration_ids: Mapped[list[int] | None] = mapped_column(
-        postgresql.ARRAY(Integer), nullable=True
+    model_links: Mapped[list[TokenRateLimit__ModelConfiguration]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
     )
 
     @property
     def model_ids(self) -> tuple[int, ...]:
-        if self.model_configuration_ids:
-            return tuple(self.model_configuration_ids)
-        if self.model_configuration_id is not None:
-            return (self.model_configuration_id,)
-        return ()
+        """Sorted ids of the covered models; empty for an all-models limit."""
+        return tuple(sorted(link.model_configuration_id for link in self.model_links))
 
     action: Mapped[TokenRateLimitAction] = mapped_column(
         Enum(TokenRateLimitAction, native_enum=False),
@@ -7612,24 +7626,18 @@ class TokenRateLimit(Base):
             "(scope IN ('USER_GROUP', 'USER_GROUP_MEMBER')) = (user_group_id IS NOT NULL)",
             name="ck_token_rate_limit_group",
         ),
-        CheckConstraint(
-            "model_configuration_ids IS NULL OR "
-            "(model_configuration_id IS NULL AND cardinality(model_configuration_ids) > 1)",
-            name="ck_token_rate_limit_shared_models",
-        ),
-        # Nullable key columns are coalesced: Postgres before 15 has no NULLS NOT DISTINCT.
+        # Model sets are kept unique under the card lock; this covers the
+        # all-models rows. Nullable key columns are coalesced: Postgres before
+        # 15 has no NULLS NOT DISTINCT.
         Index(
             "uq_token_rate_limit_bucket",
             "scope",
             text("COALESCE(user_group_id, 0)"),
-            text(
-                "COALESCE(model_configuration_ids, ARRAY[COALESCE(model_configuration_id, 0)])"
-            ),
             "period",
             "action",
             text("COALESCE(threshold_percent, 0)"),
             unique=True,
-            postgresql_where=text("enabled"),
+            postgresql_where=text("enabled AND all_models"),
         ),
     )
 

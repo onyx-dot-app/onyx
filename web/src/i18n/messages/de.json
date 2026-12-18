@@ -9811,12 +9811,12 @@
         "title": "Arbeitsbereichslimits",
         "pool": {
           "title": "Gemeinsames Budget",
-          "description": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum. Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
+          "description": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
           "emptyDescription": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum."
         },
         "perUser": {
           "title": "Limit pro Benutzer",
-          "description": "Eigenes Limit für jeden Benutzer der Organisation. Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
+          "description": "Eigenes Limit für jeden Benutzer der Organisation. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
           "emptyDescription": "Eigenes Limit für jeden Benutzer der Organisation."
         },
         "empty": "Kein Arbeitsbereichslimit",
@@ -9831,11 +9831,11 @@
         "empty": "Keine Gruppenlimits",
         "pool": {
           "title": "Gemeinsames Gruppenbudget",
-          "description": "Gemeinsames Limit für alle in dieser Gruppe. Legen Sie ein Kostenlimit oder ein Tokenlimit fest."
+          "description": "Gemeinsames Limit für alle in dieser Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides."
         },
         "perMember": {
           "title": "Limit pro Mitglied",
-          "description": "Eigenes Limit für jedes Mitglied dieser Gruppe. Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
+          "description": "Eigenes Limit für jedes Mitglied dieser Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
           "adminOnly": "Nur ein Administrator kann Limits pro Mitglied ändern, da sie ein Mitglied über das Arbeitsbereichslimit heben können."
         },
         "kind": {
@@ -9843,10 +9843,10 @@
         },
         "new": {
           "pool": {
-            "description": "Gemeinsames Limit für alle in einer bestimmten Gruppe. Legen Sie ein Kostenlimit oder ein Tokenlimit fest."
+            "description": "Gemeinsames Limit für alle in einer bestimmten Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides."
           },
           "perMember": {
-            "description": "Eigenes Limit für jedes Mitglied einer bestimmten Gruppe. Legen Sie ein Kostenlimit oder ein Tokenlimit fest."
+            "description": "Eigenes Limit für jedes Mitglied einer bestimmten Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides."
           }
         },
         "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein Limit für eine Gruppe festzulegen."
@@ -9932,15 +9932,13 @@
         "cost": {
           "title": "Kostenlimit",
           "placeholder": "Kein Kostenlimit",
-          "suffix": "USD",
-          "locked": "Löschen Sie das Tokenlimit, um ein Kostenlimit festzulegen."
+          "suffix": "USD"
         },
         "tokens": {
           "title": "Tokenlimit",
           "placeholder": "Kein Tokenlimit",
           "suffix": "Tsd.",
-          "unit": "Tokens",
-          "locked": "Löschen Sie das Kostenlimit, um ein Tokenlimit festzulegen."
+          "unit": "Tokens"
         },
         "whenReached": {
           "blockAll": {
@@ -9951,7 +9949,7 @@
           }
         },
         "errors": {
-          "budgetRequired": "Legen Sie ein Kostenlimit oder ein Tokenlimit fest.",
+          "budgetRequired": "Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
           "duplicate": "Für diese Modelle und diesen Rücksetzzeitraum gibt es bereits ein Limit.",
           "costOutOfRange": "Legen Sie Kosten von mindestens 0,01 $ fest.",
           "tokensOutOfRange": "Legen Sie ein Tokenlimit von 1K bis 1 Billion Tokens fest."

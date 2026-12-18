@@ -27,7 +27,6 @@ With a negative `min`, the value can be typed with a leading minus sign.
 | `valueSuffix`   | `string \| RichStr`               | —           | Muted text right against the value (the `K` of `100K`). Hidden while the field is empty.                                                                                                                  |
 | `id`            | `string`                          | —           | Input id, for `<label htmlFor>`                                                                                                                                                                           |
 | `allowEmpty`    | `boolean`                         | `true`      | When false, a blank field settles to `defaultValue` (or its last value) instead of `null`                                                                                                                 |
-| `nullOnClear`   | `boolean`                         | `false`     | With `allowEmpty`, fires `onChange(null)` as soon as the field is cleared, not on blur. For a field another control reacts to while the user types                                                        |
 | `plain`         | `boolean`                         | `false`     | A plain type-in field: no steppers, the value in mono, the unit in `text-02`                                                                                                                              |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` sets the

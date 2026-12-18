@@ -9811,12 +9811,12 @@
         "title": "Workspace Limits",
         "pool": {
           "title": "Shared Budget",
-          "description": "Shared limit across everyone per reset period. Set a cost limit or a token limit.",
+          "description": "Shared limit across everyone per reset period. Set a cost or token limit, or both.",
           "emptyDescription": "Shared limit across everyone per reset period."
         },
         "perUser": {
           "title": "Per-User Limit",
-          "description": "Individual limit for each user in the organization. Set a cost limit or a token limit.",
+          "description": "Individual limit for each user in the organization. Set a cost or token limit, or both.",
           "emptyDescription": "Individual limit for each user in the organization."
         },
         "empty": "No workspace limit",
@@ -9831,11 +9831,11 @@
         "empty": "No group limits",
         "pool": {
           "title": "Shared Group Budget",
-          "description": "Shared limit for everyone in this group. Set a cost limit or a token limit."
+          "description": "Shared limit for everyone in this group. Set a cost or token limit, or both."
         },
         "perMember": {
           "title": "Per-Member Limit",
-          "description": "Individual limit for each member of this group. Set a cost limit or a token limit.",
+          "description": "Individual limit for each member of this group. Set a cost or token limit, or both.",
           "adminOnly": "Only an admin can change per-member limits, because they can raise a member above the workspace limit."
         },
         "kind": {
@@ -9843,10 +9843,10 @@
         },
         "new": {
           "pool": {
-            "description": "Shared limit for everyone in a specific group. Set a cost limit or a token limit."
+            "description": "Shared limit for everyone in a specific group. Set a cost or token limit, or both."
           },
           "perMember": {
-            "description": "Individual limit for each member of a specific group. Set a cost limit or a token limit."
+            "description": "Individual limit for each member of a specific group. Set a cost or token limit, or both."
           }
         },
         "emptyDescription": "Click Add Limit to set a limit for a group."
@@ -9932,15 +9932,13 @@
         "cost": {
           "title": "Cost Limit",
           "placeholder": "No cost limit",
-          "suffix": "USD",
-          "locked": "Clear the token limit to set a cost limit."
+          "suffix": "USD"
         },
         "tokens": {
           "title": "Token Limit",
           "placeholder": "No token limit",
           "suffix": "K",
-          "unit": "tokens",
-          "locked": "Clear the cost limit to set a token limit."
+          "unit": "tokens"
         },
         "whenReached": {
           "blockAll": {
@@ -9951,7 +9949,7 @@
           }
         },
         "errors": {
-          "budgetRequired": "Set a cost limit or a token limit.",
+          "budgetRequired": "Set a cost limit, a token limit, or both.",
           "duplicate": "A limit already uses these models and this reset period.",
           "costOutOfRange": "Set a cost of at least $0.01.",
           "tokensOutOfRange": "Set a token limit from 1K to 1 trillion tokens."

@@ -9811,12 +9811,12 @@
         "title": "工作区上限",
         "pool": {
           "title": "共享预算",
-          "description": "每个重置周期内所有人共享的限额。设置费用限额或令牌限额（二选一）。",
+          "description": "每个重置周期内所有人共享的限额。设置费用限额、令牌限额或两者。",
           "emptyDescription": "每个重置周期内所有人共享的限额。"
         },
         "perUser": {
           "title": "每用户上限",
-          "description": "组织中每位用户各自的限额。设置费用限额或令牌限额（二选一）。",
+          "description": "组织中每位用户各自的限额。设置费用限额、令牌限额或两者。",
           "emptyDescription": "组织中每位用户各自的限额。"
         },
         "empty": "没有工作区上限",
@@ -9831,11 +9831,11 @@
         "empty": "没有群组上限",
         "pool": {
           "title": "组共享预算",
-          "description": "该群组所有人共享的限额。设置费用限额或令牌限额（二选一）。"
+          "description": "该群组所有人共享的限额。设置费用限额、令牌限额或两者。"
         },
         "perMember": {
           "title": "每成员上限",
-          "description": "该群组每位成员各自的限额。设置费用限额或令牌限额（二选一）。",
+          "description": "该群组每位成员各自的限额。设置费用限额、令牌限额或两者。",
           "adminOnly": "每成员上限可以让成员高于工作区上限，因此只有管理员可以更改。"
         },
         "kind": {
@@ -9843,10 +9843,10 @@
         },
         "new": {
           "pool": {
-            "description": "特定群组所有人共享的限额。设置费用限额或令牌限额（二选一）。"
+            "description": "特定群组所有人共享的限额。设置费用限额、令牌限额或两者。"
           },
           "perMember": {
-            "description": "特定群组每位成员各自的限额。设置费用限额或令牌限额（二选一）。"
+            "description": "特定群组每位成员各自的限额。设置费用限额、令牌限额或两者。"
           }
         },
         "emptyDescription": "点击“添加上限”以为群组设置上限。"
@@ -9932,15 +9932,13 @@
         "cost": {
           "title": "成本上限",
           "placeholder": "无费用限额",
-          "suffix": "USD",
-          "locked": "清除令牌限额后即可设置费用限额。"
+          "suffix": "USD"
         },
         "tokens": {
           "title": "令牌上限",
           "placeholder": "无令牌上限",
           "suffix": "K",
-          "unit": "令牌",
-          "locked": "清除费用限额后即可设置令牌限额。"
+          "unit": "令牌"
         },
         "whenReached": {
           "blockAll": {
@@ -9951,7 +9949,7 @@
           }
         },
         "errors": {
-          "budgetRequired": "请设置成本上限或令牌上限（二选一）。",
+          "budgetRequired": "请设置成本上限、令牌上限或两者。",
           "duplicate": "这些模型和此重置周期已有上限。",
           "costOutOfRange": "请将费用设置为至少 0.01 美元。",
           "tokensOutOfRange": "请将令牌限额设置在 1K 到 1 万亿令牌之间。"

@@ -70,7 +70,7 @@ test("a new limit covers all models on the first free period", () => {
   expect(draftError({ ...draft, costDollars: 1 }, card)).toBeUndefined();
 });
 
-test("validation flags budgets the API would reject, and two budgets on one new limit", () => {
+test("validation flags budgets the API would reject, and allows both budgets", () => {
   const draft = newDraft(card);
 
   expect(draftError({ ...draft, costDollars: 0.004 }, card)).toBe(
@@ -84,9 +84,7 @@ test("validation flags budgets the API would reject, and two budgets on one new 
   ).toBe("tokensOutOfRange");
   expect(
     draftError({ ...draft, costDollars: 1, tokenThousands: 1 }, card)
-  ).toBe("budgetRequired");
-  const both = limit({ id: 5, token_budget: 10, period: Period.WEEKLY });
-  expect(draftError(toDraft(both), card)).toBeUndefined();
+  ).toBeUndefined();
 });
 
 test("a duplicate is reported before a missing budget", () => {

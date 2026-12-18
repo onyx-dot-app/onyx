@@ -111,15 +111,7 @@ export function draftError(
   }
   const cents = costCents(draft);
   const tokens = draft.tokenThousands;
-  // One budget per limit. A limit saved with both through the API keeps both.
-  const savedBoth =
-    draft.saved?.cost_budget_cents != null && draft.saved.token_budget != null;
-  if (
-    (cents === null) === (tokens === null) &&
-    !(savedBoth && cents !== null)
-  ) {
-    return "budgetRequired";
-  }
+  if (cents === null && tokens === null) return "budgetRequired";
   if (cents !== null && cents <= 0) return "costOutOfRange";
   if (tokens !== null && (tokens < 1 || tokens > MAX_TOKEN_BUDGET_THOUSANDS)) {
     return "tokensOutOfRange";

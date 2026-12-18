@@ -40,6 +40,7 @@ from onyx.db.models import (
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.db.models import Tool as ToolModel
 from onyx.db.persona import get_raw_personas_for_user
+from onyx.db.token_limit import delete_limits_without_models__no_commit
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -2118,6 +2119,7 @@ def remove_llm_provider(
     db_session.execute(
         delete(LLMProviderModel).where(LLMProviderModel.id == provider_id)
     )
+    delete_limits_without_models__no_commit(db_session)
     if commit:
         db_session.commit()
     else:
@@ -2290,6 +2292,7 @@ def sync_auto_mode_models(
             .execution_options(synchronize_session="fetch")
         )
         changes += int(removed.rowcount)  # ty: ignore[unresolved-attribute]
+        delete_limits_without_models__no_commit(db_session)
 
     db_session.commit()
     if changes:

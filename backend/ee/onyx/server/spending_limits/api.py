@@ -130,17 +130,15 @@ def _card(
     is_pool = scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP)
     views: list[SpendingLimitView] = []
     for limit in limits:
+        single = limit.model_ids[0] if len(limit.model_ids) == 1 else None
         view = SpendingLimitView(
             id=limit.id,
             model_configuration_ids=list(limit.model_ids),
             model_names=_qualified_model_names(names, limit.model_ids),
             period=limit.period,
-            model_configuration_id=limit.model_configuration_id,
+            model_configuration_id=single,
             model_name=(
-                names[limit.model_configuration_id][0]
-                if limit.model_configuration_id is not None
-                and limit.model_configuration_id in names
-                else None
+                names[single][0] if single is not None and single in names else None
             ),
             token_budget=limit.token_budget,
             cost_budget_cents=limit.cost_budget_cents,

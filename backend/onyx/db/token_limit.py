@@ -3,12 +3,17 @@ from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import Select, and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import TokenRateLimitAction, TokenRateLimitScope
-from onyx.db.models import TokenRateLimit, TokenRateLimitUsageBaseline, User__UserGroup
+from onyx.db.models import (
+    TokenRateLimit,
+    TokenRateLimit__ModelConfiguration,
+    TokenRateLimitUsageBaseline,
+    User__UserGroup,
+)
 from onyx.db.utils import is_unique_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -99,10 +104,28 @@ def commit_token_rate_limit(db_session: Session) -> None:
         ) from e
 
 
-_ALL_MODELS = and_(
-    TokenRateLimit.model_configuration_id.is_(None),
-    TokenRateLimit.model_configuration_ids.is_(None),
-)
+_ALL_MODELS = TokenRateLimit.all_models.is_(True)
+
+
+def covers_model(model_configuration_id: int) -> ColumnElement[bool]:
+    """A limit whose model set includes the model."""
+    return TokenRateLimit.model_links.any(
+        TokenRateLimit__ModelConfiguration.model_configuration_id
+        == model_configuration_id
+    )
+
+
+def delete_limits_without_models__no_commit(db_session: Session) -> None:
+    """Drop limits whose every model was deleted. Run after deleting models: a
+    limit that lost only some models keeps the rest."""
+    db_session.execute(
+        delete(TokenRateLimit)
+        .where(
+            TokenRateLimit.all_models.is_(False),
+            ~TokenRateLimit.model_links.any(),
+        )
+        .execution_options(synchronize_session=False)
+    )
 
 
 def _enforced_limits_query(
@@ -111,10 +134,7 @@ def _enforced_limits_query(
     model_filter = (
         _ALL_MODELS
         if model_configuration_id is None
-        else or_(
-            TokenRateLimit.model_configuration_id == model_configuration_id,
-            TokenRateLimit.model_configuration_ids.contains([model_configuration_id]),
-        )
+        else covers_model(model_configuration_id)
     )
     return select(TokenRateLimit).where(
         TokenRateLimit.scope == scope,
