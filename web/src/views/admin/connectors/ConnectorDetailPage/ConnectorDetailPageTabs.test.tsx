@@ -1424,7 +1424,7 @@ describe("connector page status cards", () => {
     const show = copy("admin.connector.statusCard.actions.showActivities");
     const header = screen
       .getByLabelText("admin-page-title")
-      .closest('[class~="z-settings-header"]');
+      .closest("[data-opal-settings-header]");
     expect(header).not.toBeNull();
     const backLink = screen.getByRole("link", { name: /All Connectors/ });
     const columnCap = "@min-[53rem]/settings-page:max-w-(--app-container-sm)";

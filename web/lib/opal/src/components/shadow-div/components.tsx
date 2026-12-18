@@ -50,14 +50,6 @@ interface ShadowDivProps extends React.HTMLAttributes<HTMLDivElement> {
   containerClassName?: string;
 
   /**
-   * How far below the top edge the top shadow starts, as a CSS length: the
-   * height of a header pinned inside the scroll area, so the shadow falls
-   * under it. Applies to the `"shadow"` variant.
-   * Defaults to `"0px"`.
-   */
-  topInset?: string;
-
-  /**
    * An element inside the scroll area whose size changes re-check the
    * shadows. For content that overflows a child of fixed height: that child
    * keeps its size while the scroll area gets longer.
@@ -96,7 +88,6 @@ function ShadowDiv({
   shadowDirection = "top-and-bottom",
   variant = "shadow",
   containerClassName,
-  topInset = "0px",
   contentRef,
   className,
   children,
@@ -187,11 +178,10 @@ function ShadowDiv({
       {topVariant === "shadow" && showTop && (
         <div
           className={cn(
-            "absolute start-0 end-0 pointer-events-none transition-opacity duration-150",
+            "absolute top-0 start-0 end-0 pointer-events-none transition-opacity duration-150",
             showTopShadow ? "opacity-100" : "opacity-0"
           )}
           style={{
-            top: topInset,
             height: fadeHeight,
             background: `linear-gradient(to bottom, ${SHADOW_COLOR}, transparent)`,
           }}
