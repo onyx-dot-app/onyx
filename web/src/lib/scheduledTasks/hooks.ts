@@ -119,6 +119,9 @@ export function useBrowserTimeZone(): string {
 
 // The editor sends a schedule for its next runs once the user stops typing.
 const SCHEDULE_PREVIEW_DELAY_MS = 300;
+// How long the editor waits before asking again when the server returns a run
+// that already looks passed on the browser clock (for example, clock skew).
+const SCHEDULE_PREVIEW_OVERDUE_RETRY_MS = 30_000;
 
 /** The next run times of the schedule in the editor, from the server, which
  * compiles it as a save does. Null until the answer to this editor's request
@@ -139,6 +142,7 @@ export function useSchedulePreview(
   const [answer, setAnswer] = useState<{
     key: string;
     runs: string[];
+    refreshAt: number | null;
   } | null>(null);
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -146,7 +150,15 @@ export function useSchedulePreview(
     let live = true;
     previewSchedule(settled).then(
       (runs) => {
-        if (live) setAnswer({ key: settledKey, runs });
+        if (!live) return;
+        const firstMs = runs[0] ? Date.parse(runs[0]) : Number.NaN;
+        const now = Date.now();
+        const refreshAt = Number.isFinite(firstMs)
+          ? firstMs > now
+            ? firstMs
+            : now + SCHEDULE_PREVIEW_OVERDUE_RETRY_MS
+          : null;
+        setAnswer({ key: settledKey, runs, refreshAt });
       },
       () => {
         if (live) setAnswer(null);
@@ -157,10 +169,7 @@ export function useSchedulePreview(
       setAnswer(null);
     };
   }, [settledKey, round]);
-  const firstRun = answer?.runs[0];
-  useDeadline(firstRun ? Date.parse(firstRun) : null, () =>
-    setRound((was) => was + 1)
-  );
+  useDeadline(answer?.refreshAt ?? null, () => setRound((was) => was + 1));
   return answer && answer.key === key ? answer.runs : null;
 }
 

@@ -345,3 +345,37 @@ it("asks again when the first previewed run passes", async () => {
     "Next runs"
   );
 });
+
+it("waits before asking again when the server returns a run already in the past on the browser clock", async () => {
+  jest.useFakeTimers();
+  try {
+    const pastRun = new Date(Date.now() - 5000).toISOString();
+    jest.mocked(previewSchedule).mockResolvedValue([pastRun]);
+    render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+
+    // Flush the initial preview promise without advancing the retry delay.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(previewSchedule).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
+      /^Next runs: /
+    );
+
+    // Must not tight-loop on clock skew.
+    await act(async () => {
+      jest.advanceTimersByTime(10_000);
+      await Promise.resolve();
+    });
+    expect(previewSchedule).toHaveBeenCalledTimes(1);
+
+    // Asks again once the retry delay has passed.
+    await act(async () => {
+      jest.advanceTimersByTime(20_000);
+      await Promise.resolve();
+    });
+    expect(previewSchedule).toHaveBeenCalledTimes(2);
+  } finally {
+    jest.useRealTimers();
+  }
+});
