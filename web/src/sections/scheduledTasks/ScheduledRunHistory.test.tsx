@@ -354,3 +354,28 @@ it("shows the full reason of a dropped run with no chat on a tap", async () => {
   expect((await screen.findAllByText(reason)).length).toBeGreaterThan(1);
   expect(screen.queryByText(NO_CHAT)).not.toBeInTheDocument();
 });
+
+it("lets the keyboard reach the reason of a dropped run with no chat", async () => {
+  const user = setupUser();
+  const reason =
+    "Dropped: the run got no response in 15 minutes. Use Run once to try again.";
+  serverRuns = [
+    run("stopped", {
+      status: "FAILED",
+      error_class: "worker_stopped",
+      chat_session_id: null,
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  await screen.findByText(reason);
+  await user.tab();
+  while (
+    document.activeElement !== document.body &&
+    !document.activeElement?.closest("[data-run-closed]")
+  ) {
+    await user.tab();
+  }
+  expect(document.activeElement?.closest("[data-run-closed]")).not.toBeNull();
+  expect((await screen.findAllByText(reason)).length).toBeGreaterThan(1);
+});

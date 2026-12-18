@@ -13,7 +13,7 @@ import {
   type TableColumn,
 } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
-import { SvgAlertTriangle } from "@opal/icons";
+import { SvgAlertTriangle, SvgXCircle } from "@opal/icons";
 import { SvgLongWait } from "@opal/illustrations";
 import { useScreenSize } from "@opal/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
@@ -342,8 +342,8 @@ export default function ScheduledRunHistory({
             height="auto"
             gap={1}
           >
-            {/* The keyboard reaches a skip reason that the cell cuts off; the
-                cell's own tooltip says why the run does not open. */}
+            {/* The keyboard reaches a skip or drop reason that the cell cuts
+                off; the cell's own tooltip opens only on hover and tap. */}
             {row.status === "SKIPPED" && runDetail(row) && (
               <IconTooltip
                 icon={SvgAlertTriangle}
@@ -351,6 +351,10 @@ export default function ScheduledRunHistory({
                 tooltip={runDetail(row)}
               />
             )}
+            {closedReason(row) !== null &&
+              isDroppedRun(row.status, row.error_class) && (
+                <IconTooltip icon={SvgXCircle} tooltip={runDetail(row)} />
+              )}
             <Text
               as="p"
               font="main-ui-body"
