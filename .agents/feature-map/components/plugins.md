@@ -406,8 +406,8 @@ Group or user restriction needs EE.
   chat" name as an Overview fact, and the "added with the whole plugin"
   note as the tooltip of Enable plugin / Disable plugin. Its Contents tab has
   Download and the plugin's versions that the user may read (the one they
-  run and the earlier ones, `?version=`); an earlier version shows the
-  skill's SKILL.md and files from that version. A detail header
+  run and the earlier ones, `?version=`); each version, the running one
+  too, shows the skill's SKILL.md and files from that version by its ID. A detail header
   holds only the title, the badge, one short subtitle line and the actions;
   facts go on the Overview. The title badge
   (`lib/skills/hooks.tsx:useSkillStatusBadge`, shared with the skill page)

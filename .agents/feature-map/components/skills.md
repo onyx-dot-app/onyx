@@ -305,8 +305,12 @@
   every file. A SKILL.md bundle replaces the text and
   the files after a confirmation.
   The skill comes from `GET /plugins`; only owners and editors read
-  `/plugins/{id}/edit` (it is 404 for a viewer), and a viewer reads the
-  instructions and the supporting file list from `/plugins/{id}/preview`. `ShareSkillModal` holds only the
+  `/plugins/{id}/edit` (it is 404 for a viewer). A viewer of a custom skill
+  reads the instructions and files by version ID
+  (`/plugins/{id}/versions/{version_id}`: the `?version=` one, else the one
+  they run), so the body, the picker and Download are one version; a
+  built-in, or a viewer whose versions fail to load (with Retry), reads
+  `/plugins/{id}/preview`. `ShareSkillModal` holds only the
   share settings. Admin Panel → Skills (`views/SkillsPage.tsx`,
   `sections/skills/AdminSkillsTable.tsx`; a plugin is on Admin Panel →
   Plugins, and each of its skills is a row here, "from <plugin>", with the
