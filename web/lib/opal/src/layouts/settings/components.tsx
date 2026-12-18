@@ -238,8 +238,6 @@ export type SettingsHeaderProps = (
   title: string | RichStr;
   /** The title can be edited in place, as `Content` does it. */
   editable?: boolean;
-  /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
-  editButton?: "hover" | "rest";
   /** Called when the user commits a title edit; see `Content`. */
   onTitleChange?: (newTitle: string) => void;
   /** Saves a title edit with Save and Cancel beside the field; see `Content`. */
@@ -285,7 +283,6 @@ function SettingsHeader({
   description,
   badge,
   editable,
-  editButton,
   onTitleChange,
   onTitleSave,
   children,
@@ -403,7 +400,6 @@ function SettingsHeader({
                       width="fit"
                       title={title}
                       editable
-                      editButton={editButton}
                       onTitleChange={onTitleChange}
                       onTitleSave={onTitleSave}
                     />
@@ -437,7 +433,6 @@ function SettingsHeader({
                   title={title}
                   description={description}
                   editable={editable}
-                  editButton={editButton}
                   onTitleChange={onTitleChange}
                   onTitleSave={onTitleSave}
                 />
