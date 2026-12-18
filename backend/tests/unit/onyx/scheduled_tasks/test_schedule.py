@@ -1,5 +1,5 @@
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -1079,6 +1079,168 @@ def test_a_recurring_cron_schedule_runs_at_each_match_in_the_timezone() -> None:
     ]
 
 
+def test_a_cron_schedule_with_a_count_stops_after_that_many_runs() -> None:
+    rule = validate_rrule(
+        cron_schedule_rrule("0 9 * * 1-5", True, LA, NOW, count=3), LA, NOW
+    )
+
+    assert next_fires(rule, LA, NOW, 5) == [
+        datetime(2026, 12, 3, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 4, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 7, 17, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_count_counts_the_runs_of_a_cron_with_two_rule_lines() -> None:
+    # A cron that sets both day fields runs on the 1st and on each Monday:
+    # two rule lines, whose own COUNTs would give up to six runs.
+    rule = validate_rrule(
+        cron_schedule_rrule("0 9 1 * 1", True, LA, NOW, count=3), LA, NOW
+    )
+
+    assert len(parse_rrule(rule).lines) == 2
+    assert next_fires(rule, LA, NOW, 10) == [
+        datetime(2026, 12, 7, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 14, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 21, 17, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_cron_schedule_with_an_end_date_runs_through_that_date() -> None:
+    rule = validate_rrule(
+        cron_schedule_rrule("0 9 * * 1-5", True, LA, NOW, until=date(2026, 12, 8)),
+        LA,
+        NOW,
+    )
+
+    assert next_fires(rule, LA, NOW, 10) == [
+        datetime(2026, 12, 3, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 4, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 7, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 8, 17, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_count_does_not_run_a_time_that_spring_forward_skips_after_it() -> None:
+    # On March 14, 2027 Los Angeles skips 02:00-03:00. Both 02:00 and 02:30
+    # move after the change: 02:00 to 10:00 UTC, 02:30 to 10:30 UTC.
+    now = datetime(2027, 3, 13, 11, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        cron_schedule_rrule("0,30 2 * * *", True, LA, now, count=1), LA, now
+    )
+
+    assert next_fires(rule, LA, now, 5) == [datetime(2027, 3, 14, 10, 0, tzinfo=UTC)]
+
+
+def test_an_until_date_does_not_run_a_match_that_spring_forward_moves_past_it() -> None:
+    # On March 27, 2027 Nuuk skips 23:00-24:00. The 23:30 match of that date
+    # maps to 01:30 UTC, which is 00:30 on March 28.
+    nuuk = "America/Nuuk"
+    now = datetime(2027, 3, 25, 12, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        cron_schedule_rrule("30 23 * * *", True, nuuk, now, until=date(2027, 3, 27)),
+        nuuk,
+        now,
+    )
+
+    assert next_fires(rule, nuuk, now, 5) == [
+        datetime(2027, 3, 26, 1, 30, tzinfo=UTC),
+        datetime(2027, 3, 27, 1, 30, tzinfo=UTC),
+    ]
+
+
+def test_a_count_keeps_its_runs_when_spring_forward_changes_their_order() -> None:
+    # On October 4, 2026 Lord Howe skips 02:00-02:30. 02:00 and 02:20 map
+    # later (15:30 and 15:50 UTC), so 02:40 (15:40 UTC) comes between them.
+    lord_howe = "Australia/Lord_Howe"
+    now = datetime(2026, 10, 1, tzinfo=UTC)
+    rule = validate_rrule(
+        "DTSTART:20261004T000000\nRRULE:FREQ=DAILY;BYHOUR=2;BYMINUTE=0,20,40;COUNT=3",
+        lord_howe,
+        now,
+    )
+
+    assert next_fires(rule, lord_howe, now, 5) == [
+        datetime(2026, 10, 3, 15, 30, tzinfo=UTC),
+        datetime(2026, 10, 3, 15, 40, tzinfo=UTC),
+        datetime(2026, 10, 3, 15, 50, tzinfo=UTC),
+    ]
+
+
+def test_a_count_line_counts_on_the_clock_of_the_whole_schedule() -> None:
+    # Alone, the hourly line counts elapsed time. With the daily line, the
+    # schedule runs on the New York clock, where 01:00 on November 1, 2026
+    # occurs two times and maps to its first instance.
+    now = datetime(2026, 10, 31, 12, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        "DTSTART:20261101T000000\nRRULE:FREQ=HOURLY;COUNT=3\n"
+        "RRULE:FREQ=DAILY;BYHOUR=12;BYMINUTE=0",
+        "America/New_York",
+        now,
+    )
+
+    assert next_fires(rule, "America/New_York", now, 3) == [
+        datetime(2026, 11, 1, 4, 0, tzinfo=UTC),
+        datetime(2026, 11, 1, 5, 0, tzinfo=UTC),
+        datetime(2026, 11, 1, 7, 0, tzinfo=UTC),
+    ]
+
+
+def test_another_line_does_not_extend_a_counted_line_past_its_end() -> None:
+    # On March 14, 2027 Los Angeles skips 02:00-03:00. The first line's one
+    # run is 03:00 (10:00 UTC); its skipped 02:30 maps to 10:30 UTC, after
+    # that end. The second line's later end must not let 10:30 through.
+    now = datetime(2027, 3, 13, 12, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        "DTSTART:20270314T000000\n"
+        "RRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=1\n"
+        "RRULE:FREQ=DAILY;BYHOUR=12;COUNT=2",
+        LA,
+        now,
+    )
+
+    assert next_fires(rule, LA, now, 4) == [
+        datetime(2027, 3, 14, 10, 0, tzinfo=UTC),
+        datetime(2027, 3, 14, 19, 0, tzinfo=UTC),
+        datetime(2027, 3, 15, 19, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_count_from_a_skipped_dtstart_counts_the_first_match_after_it() -> None:
+    # DTSTART 02:30 is skipped and maps to 03:30. The rule's 03:00 match
+    # comes first in time, so COUNT=1 runs only at 03:00 (10:00 UTC).
+    now = datetime(2027, 3, 13, 12, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        "DTSTART:20270314T023000\nRRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=1",
+        LA,
+        now,
+    )
+
+    assert next_fires(rule, LA, now, 3) == [datetime(2027, 3, 14, 10, 0, tzinfo=UTC)]
+
+
+def test_a_cron_count_that_does_not_fit_in_the_window_is_rejected() -> None:
+    # Once a year on January 1: only ten runs fit in the ten-year window.
+    with pytest.raises(ValueError, match="12 runs do not fit"):
+        cron_schedule_rrule("0 9 1 1 *", True, LA, NOW, count=12)
+
+
+@pytest.mark.parametrize(
+    ("recurring", "until", "count", "error"),
+    [
+        (True, date(2026, 12, 1), None, "has passed"),
+        (True, date(9999, 12, 31), None, "too far ahead"),
+        (True, date(2026, 12, 8), 3, "not both"),
+        (False, None, 3, "recurring"),
+    ],
+)
+def test_a_cron_schedule_end_that_cannot_apply_is_rejected(
+    recurring: bool, until: date | None, count: int | None, error: str
+) -> None:
+    with pytest.raises(ValueError, match=error):
+        cron_schedule_rrule("0 9 * * 1-5", recurring, LA, NOW, until=until, count=count)
+
+
 @pytest.mark.parametrize("cron", ["not a cron", "0 9 30 2 *"])
 def test_a_cron_schedule_with_no_run_is_rejected(cron: str) -> None:
     with pytest.raises(ValueError):
@@ -1174,3 +1336,37 @@ def test_an_unknown_timezone_is_a_value_error_for_each_schedule_input() -> None:
         with pytest.raises(ValueError, match="IANA name") as error:
             convert()
         assert "Cron expression" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        # DTSTART in the hour that Los Angeles skips on March 14, 2027.
+        "DTSTART:20270314T023000\nRRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=1",
+        # A counted line whose skipped 02:30 maps past its end, next to a
+        # line that ends later.
+        "DTSTART:20270314T000000\n"
+        "RRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=1\n"
+        "RRULE:FREQ=DAILY;BYHOUR=12;COUNT=2",
+        # Daily runs across the change.
+        "DTSTART:20270312T023000\nRRULE:FREQ=DAILY;COUNT=4",
+    ],
+)
+def test_the_stored_form_of_a_counted_rule_dispatches_the_same_runs(
+    rule: str,
+) -> None:
+    now = datetime(2027, 3, 10, 12, 0, tzinfo=UTC)
+    task_id = UUID(int=123)
+    offset = timedelta(seconds=offset_seconds(task_id))
+    stored = validate_rrule(rule, LA, now)
+    expected = next_fires(rule, LA, now, 10)
+
+    dispatched: list[datetime] = []
+    after, handled = now, None
+    while dispatch := compute_next_dispatch_at(stored, LA, after, task_id, handled):
+        dispatched.append(dispatch - offset)
+        after = handled = dispatch
+        assert len(dispatched) <= len(expected)
+
+    assert next_fires(stored, LA, now, 10) == expected
+    assert dispatched == expected

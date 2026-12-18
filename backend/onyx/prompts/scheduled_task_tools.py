@@ -25,7 +25,7 @@ The task runs at the next match of the cron, then completes.
 For "every N minutes", "every hour" or "weekdays at 9am" requests:
   "*/30 * * * *" (every 30 minutes), "0 * * * *" (hourly), "0 9 * * 1-5" (weekdays at 9:00)
 
-A recurring task runs at each match until the user pauses or deletes it. Every task is saved and keeps running across sessions.
+A recurring task runs at each match until the user pauses or deletes it. To stop it on its own, set until (the last date with a run) or count (the number of scheduled run times), not both. Every task is saved and keeps running across sessions.
 
 {_APPROVAL_FACTS}"""
 
@@ -34,13 +34,28 @@ CRON_CREATE_CRON_DESCRIPTION = (
     'example "*/5 * * * *" = every 5 minutes, "30 14 28 2 *" = Feb 28 at '
     "2:30pm)."
 )
-CRON_CREATE_PROMPT_DESCRIPTION = (
+_PROMPT_FACTS = (
     "The prompt that each run sends to a new chat. Write a complete request "
     "that makes sense without this conversation."
+)
+CRON_CREATE_PROMPT_DESCRIPTION = (
+    f"{_PROMPT_FACTS} Start with a short first line that names the task, such "
+    'as "Competitor news digest": that line becomes the task name.'
 )
 CRON_CREATE_RECURRING_DESCRIPTION = (
     "true (default): run at each match of the cron. false: run one time, at "
     "the next match."
+)
+CRON_CREATE_UNTIL_DESCRIPTION = (
+    "Optional, recurring only: the last date with a run, YYYY-MM-DD in the "
+    "user's local time. Without until and count, the task runs until the "
+    "user stops it."
+)
+CRON_CREATE_COUNT_DESCRIPTION = (
+    "Optional, recurring only: the number of scheduled run times, after "
+    "which the task completes. A run time that is skipped because the "
+    "previous run is still running counts too. Without until and count, the "
+    "task runs until the user stops it."
 )
 CRON_CREATE_DURABLE_DESCRIPTION = (
     "Accepted for compatibility: every task is saved and survives restarts."
@@ -64,7 +79,7 @@ The schedule is an RFC 5545 recurrence in local time. A one-time task uses COUNT
 {_APPROVAL_FACTS}"""
 
 AUTOMATIONS_TITLE_DESCRIPTION = "Short name of the task."
-AUTOMATIONS_PROMPT_DESCRIPTION = CRON_CREATE_PROMPT_DESCRIPTION
+AUTOMATIONS_PROMPT_DESCRIPTION = _PROMPT_FACTS
 AUTOMATIONS_SCHEDULE_DESCRIPTION = (
     "RRULE lines with an optional DTSTART, or a VEVENT, for example "
     '"DTSTART;TZID=America/New_York:20260105T090000\nRRULE:FREQ=WEEKLY;'

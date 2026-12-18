@@ -24,7 +24,7 @@ import calendar
 import heapq
 import re
 from collections.abc import Iterable, Iterator, Sequence
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from itertools import chain, islice
 from typing import Annotated, Literal
 from uuid import UUID
@@ -112,7 +112,7 @@ _NO_RUN_IN_WINDOW = (
 )
 _ONE_TIME_PASSED = "The time of this one-time schedule has passed. Ask for a new time."
 # A larger COUNT would make the save time grow with the count.
-_MAX_COUNT = 1000
+MAX_COUNT = 1000
 
 
 class RuleLine(BaseModel):
@@ -221,8 +221,8 @@ def parse_rrule(text: str) -> Recurrence:
             raise ValueError("INTERVAL and COUNT must be whole numbers") from e
         if interval < 1 or (count is not None and count < 1):
             raise ValueError("INTERVAL and COUNT must be at least 1")
-        if count is not None and count > _MAX_COUNT:
-            raise ValueError(f"COUNT must be at most {_MAX_COUNT}")
+        if count is not None and count > MAX_COUNT:
+            raise ValueError(f"COUNT must be at most {MAX_COUNT}")
         rules.append(
             RuleLine(
                 freq=freq,
@@ -352,9 +352,9 @@ def _line_fires(
     steps until the year 9999, so dateutil gives only the times in a day
     that matches.
     """
-    until = min(line.until, end) if line.until is not None else end
     if line.count is not None:
-        until = min(until, _count_until(line, dtstart))
+        raise ValueError("Bug: a COUNT becomes its end (_count_end) first")
+    until = min(line.until, end) if line.until is not None else end
     parts = _effective_parts(line, dtstart)
     start_day = dtstart.date()
     day = max(floor.date(), start_day)
@@ -435,30 +435,6 @@ def _line_fires(
         day += timedelta(days=1)
 
 
-def _count_until(line: RuleLine, dtstart: datetime) -> datetime:
-    """The last fire of a COUNT line. Raises ``ValueError`` when its fires do
-    not all fit in the window after DTSTART."""
-    if line.count is None:
-        raise ValueError("Bug: a line without COUNT has no COUNT end")
-    fires = list(
-        islice(
-            _line_fires(
-                line.model_copy(update={"count": None}),
-                dtstart,
-                dtstart - timedelta(seconds=1),
-                dtstart + _HORIZON,
-            ),
-            line.count,
-        )
-    )
-    if len(fires) < line.count:
-        raise ValueError(
-            f"The {line.count} runs of COUNT do not fit in the next 10 years, "
-            "which Onyx looks ahead. Use a smaller COUNT or an UNTIL date."
-        )
-    return fires[-1]
-
-
 def _local_fires(
     recurrence: Recurrence, floor: datetime, end: datetime
 ) -> Iterator[datetime]:
@@ -522,9 +498,13 @@ def next_fires(
     rrule_text: str, timezone: str, after: datetime, n: int
 ) -> list[datetime]:
     """The next ``n`` UTC fire times strictly after ``after`` in the window;
-    fewer when the rule ends. A naive ``after`` is UTC."""
-    recurrence, zone = _on_clock(parse_rrule(rrule_text), timezone)
+    fewer when the rule ends. A naive ``after`` is UTC. Validation, previews
+    and dispatch all take their fires from here (``_fire_stream``)."""
+    if n <= 0:
+        return []
     after = datetime_to_utc(after)
+    parsed = parse_rrule(rrule_text)
+    zone = _on_clock(parsed, timezone)[1]
     local_after = after.astimezone(zone).replace(tzinfo=None)
     # A local time that the clock skips maps on the offset before the change,
     # so a fire soon after a change can have a local time before local_after.
@@ -533,30 +513,125 @@ def next_fires(
         (after - timedelta(days=1)).astimezone(zone).replace(tzinfo=None)
         + timedelta(days=1),
     )
-    fires: list[datetime] = []
-    if n <= 0:
-        return fires
+    return list(
+        islice(
+            (
+                fire
+                for fire in _fire_stream(
+                    parsed, timezone, local_floor, local_after + _HORIZON
+                )
+                # A local time in a repeated hour maps to its first instance,
+                # which can be before ``after``.
+                if fire > after
+            ),
+            n,
+        )
+    )
+
+
+def _fire_stream(
+    parsed: Recurrence, timezone: str, local_floor: datetime, local_end: datetime
+) -> Iterator[datetime]:
+    """The one definition of a run: the distinct UTC fires of the rule for
+    the local times strictly after ``local_floor`` and up to ``local_end``,
+    in time order. The clock is chosen once for the whole schedule. Each line
+    gives its own stream of instants and its own end applies there (an UNTIL
+    instant, or the instant of its COUNT-th fire), before the lines merge: a
+    time that a spring-forward change skips maps to an instant after its own
+    line's end, which another line must not let through."""
+    clocked, zone = _on_clock(parsed, timezone)
+    streams: list[Iterator[datetime]] = []
+    for line, clocked_line in zip(parsed.lines, clocked.lines, strict=True):
+        end: datetime | None = None
+        if clocked_line.count is not None:
+            end = _count_end(clocked, zone, clocked_line)
+            clocked_line = clocked_line.model_copy(update={"count": None})
+        elif line.until is not None and line.until.tzinfo is not None:
+            end = datetime_to_utc(line.until)
+        streams.append(
+            _ended(
+                _instant_fires(
+                    clocked.model_copy(update={"lines": (clocked_line,)}),
+                    zone,
+                    local_floor,
+                    local_end,
+                ),
+                end,
+            )
+        )
+    last: datetime | None = None
+    for fire in heapq.merge(*streams):
+        # Two lines can give the same instant.
+        if last is not None and fire <= last:
+            continue
+        last = fire
+        yield fire
+
+
+def _instant_fires(
+    recurrence: Recurrence,
+    zone: ZoneInfo,
+    local_floor: datetime,
+    local_end: datetime,
+) -> Iterator[datetime]:
+    """The UTC instants of the fires of ``recurrence`` (on its clock ``zone``)
+    strictly after ``local_floor`` and up to ``local_end``, in time order,
+    each one time."""
     # A local time that the clock skips maps later by the size of the change,
     # so its instant can come after that of a later local time. Each instant
     # waits here until the local times pass its own local time.
     pending: list[datetime] = []
-    for local in chain(
-        _local_fires(recurrence, local_floor, local_after + _HORIZON), (None,)
-    ):
+    last: datetime | None = None
+    for local in chain(_local_fires(recurrence, local_floor, local_end), (None,)):
         if local is not None:
             heapq.heappush(pending, local.replace(tzinfo=zone).astimezone(UTC))
         while pending and (
             local is None or pending[0].astimezone(zone).replace(tzinfo=None) <= local
         ):
             fire = heapq.heappop(pending)
-            # A local time in a repeated hour maps to its first instance,
-            # which can be before ``after``.
-            if fire <= after or (fires and fire <= fires[-1]):
+            if last is not None and fire <= last:
                 continue
-            fires.append(fire)
-            if len(fires) == n:
-                return fires
-    return fires
+            last = fire
+            yield fire
+
+
+def _ended(fires: Iterator[datetime], end: datetime | None) -> Iterator[datetime]:
+    """``fires`` up to and including ``end``."""
+    for fire in fires:
+        if end is not None and fire > end:
+            return
+        yield fire
+
+
+def _count_end(clocked: Recurrence, clock: ZoneInfo, line: RuleLine) -> datetime:
+    """The UTC instant of the COUNT-th fire of ``line`` in time order, which
+    ``next_fires`` keeps as a hard end. ``line`` and ``clocked`` are on the
+    clock of the whole schedule, which one line alone can change. The count
+    starts at the local DTSTART, as dispatch does, also when a spring-forward
+    change skips DTSTART itself. Raises ``ValueError`` when the fires do not
+    all fit in the window."""
+    if line.count is None:
+        raise ValueError("Bug: a line without COUNT has no COUNT end")
+    alone = clocked.model_copy(
+        update={"lines": (line.model_copy(update={"count": None}),)}
+    )
+    fires = list(
+        islice(
+            _instant_fires(
+                alone,
+                clock,
+                clocked.dtstart - timedelta(seconds=1),
+                clocked.dtstart + _HORIZON,
+            ),
+            line.count,
+        )
+    )
+    if len(fires) < line.count:
+        raise ValueError(
+            f"The {line.count} runs of COUNT do not fit in the next 10 years, "
+            "which Onyx looks ahead. Use a smaller COUNT or an UNTIL date."
+        )
+    return fires[-1]
 
 
 def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
@@ -579,9 +654,7 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
                     else line.model_copy(
                         update={
                             "count": None,
-                            "until": _count_until(clocked_line, clocked.dtstart)
-                            .replace(tzinfo=clock)
-                            .astimezone(UTC),
+                            "until": _count_end(clocked, clock, clocked_line),
                         }
                     )
                     for line, clocked_line in zip(
@@ -815,18 +888,59 @@ def _local_now(timezone: str, now: datetime) -> datetime:
 
 
 def cron_schedule_rrule(
-    cron: str, recurring: bool, timezone: str, now: datetime
+    cron: str,
+    recurring: bool,
+    timezone: str,
+    now: datetime,
+    *,
+    until: date | None = None,
+    count: int | None = None,
 ) -> str:
     """The rule of a cron in the time zone. A schedule that is not
     recurring fires one time, at the first match of the cron after ``now``.
+    A recurring one stops after its last fire on the local date ``until``,
+    or after its first ``count`` fires after ``now``. Both become one UNTIL
+    on each line, because a cron can give two lines and a COUNT counts the
+    fires of its own line only.
 
-    Raises ``ValueError`` for an unknown time zone or a cron with no rule.
+    Raises ``ValueError`` for an unknown time zone, a cron with no rule, or
+    an end on a schedule that is not recurring.
     """
     local_now = _local_now(timezone, now)
     try:
         rule = cron_to_rrule(cron, local_now)
     except (ValueError, KeyError) as e:
         raise ValueError(f"Cron expression {cron!r} is not valid: {e}") from e
+    if (until is not None or count is not None) and not recurring:
+        raise ValueError("Set until or count only on a recurring schedule.")
+    if until is not None and count is not None:
+        raise ValueError("Set until or count, not both.")
+    if count is not None:
+        fires = next_fires(rule, timezone, now, count)
+        if not fires:
+            raise ValueError(_NO_RUN_IN_WINDOW)
+        if len(fires) < count:
+            raise ValueError(
+                f"The {count} runs do not fit in the next 10 years, which Onyx "
+                "looks ahead. Use a smaller count or an until date."
+            )
+        return _with_until(rule, fires[-1])
+    if until is not None:
+        if until < local_now.date():
+            raise ValueError(f"The end date {until.isoformat()} has passed.")
+        # The instant before the next local date starts, so a match that a
+        # spring-forward change moves to the next date does not run. 23:59:59
+        # itself can be a skipped time.
+        try:
+            next_day = datetime.combine(
+                until + timedelta(days=1), time(0), tzinfo=ZoneInfo(timezone)
+            )
+        except OverflowError as e:
+            raise ValueError(
+                f"The end date {until.isoformat()} is too far ahead. Use an "
+                "earlier date."
+            ) from e
+        return _with_until(rule, next_day.astimezone(UTC) - timedelta(seconds=1))
     if recurring:
         return rule
     fires = next_fires(rule, timezone, now, 1)
@@ -835,6 +949,22 @@ def cron_schedule_rrule(
     first = fires[0].astimezone(ZoneInfo(timezone)).replace(tzinfo=None)
     return format_rrule(
         Recurrence(dtstart=first, lines=(RuleLine(freq=DAILY, count=1),))
+    )
+
+
+def _with_until(rule: str, until: datetime) -> str:
+    """``rule`` with ``until`` as the UNTIL of each line: an aware instant, or
+    a naive local time of the task zone."""
+    recurrence = parse_rrule(rule)
+    return format_rrule(
+        recurrence.model_copy(
+            update={
+                "lines": tuple(
+                    line.model_copy(update={"until": until})
+                    for line in recurrence.lines
+                )
+            }
+        )
     )
 
 
@@ -1005,11 +1135,12 @@ def describe_rrule(rrule_text: str, timezone: str) -> str:
     recurrence = parse_rrule(rrule_text)
     dtstart = recurrence.dtstart
     zone = ZoneInfo(timezone)
-    clocked, clock = _on_clock(recurrence, timezone)
+    clocked = _on_clock(recurrence, timezone)[0]
     fires = list(
         islice(
-            _local_fires(
-                clocked,
+            _fire_stream(
+                recurrence,
+                timezone,
                 clocked.dtstart - timedelta(seconds=1),
                 clocked.dtstart + _HORIZON,
             ),
@@ -1017,7 +1148,7 @@ def describe_rrule(rrule_text: str, timezone: str) -> str:
         )
     )
     if len(fires) == 1:
-        once = fires[0].replace(tzinfo=clock).astimezone(zone)
+        once = fires[0].astimezone(zone)
         return f"Once on {_date(once)} at {_time(once.hour, once.minute)}"
     texts: list[str] = []
     for line in recurrence.lines:
