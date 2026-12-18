@@ -82,9 +82,8 @@ def tier_gate_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
             await app(scope, receive, send)
             return
 
-        # `get_tier` is sync: Redis read on every request, plus a blocking
-        # CP round-trip on cache miss. Offload to a worker so the event loop
-        # is not held while serving other requests.
+        # `get_tier` is sync and reads the license cache on self-hosted, so it
+        # runs on a worker and the event loop stays free.
         tenant_id = get_optional_tenant_id()
         if tenant_id is None:
             response = JSONResponse(
@@ -94,7 +93,7 @@ def tier_gate_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
             await response(scope, receive, send)
             return
         try:
-            current_tier = await asyncio.to_thread(get_tier, tenant_id)
+            current_tier = await asyncio.to_thread(get_tier)
         except Exception as e:
             logger.error(
                 "[tier_gate] Tier resolution failed for %s; denying request: %s",
