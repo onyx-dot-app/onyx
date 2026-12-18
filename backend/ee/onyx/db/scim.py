@@ -258,7 +258,7 @@ class ScimDAL(DAL):
         is_active: bool | None = None,
         personal_name: str | None = None,
         promote_to_standard: bool = False,
-    ) -> None:
+    ) -> str | None:
         """Update user attributes. Only sets fields that are provided.
 
         A rename runs the same reconciliation a login-driven one does, so the
@@ -269,9 +269,15 @@ class ScimDAL(DAL):
         ``is_verified``: the IdP vouches for the address, and SSO login never
         touches the flag on a row that is already web-login, so the row would
         otherwise sit behind REQUIRE_EMAIL_VERIFICATION.
+
+        Returns the address that a rename replaced, read under the user row
+        lock that the reconciliation takes, or None when the address stays.
         """
+        replaced_email: str | None = None
         if email is not None:
-            reconcile_user_email__no_commit(user.id, email, self._session)
+            reconciled = reconcile_user_email__no_commit(user.id, email, self._session)
+            if reconciled is not None:
+                replaced_email = reconciled[0]
         if is_active is False:
             self.deactivate_user(user)
         elif is_active:
@@ -281,6 +287,19 @@ class ScimDAL(DAL):
         if promote_to_standard:
             user.account_type = AccountType.STANDARD
             user.is_verified = True
+        return replaced_email
+
+    def lock_user(self, user: User) -> None:
+        """Take the user's row lock and reload the row, so its address is the
+        one a concurrent rename committed."""
+        # A User load joins its OAuth accounts, which FOR UPDATE refuses, so
+        # the lock reads the key alone.
+        self._session.execute(
+            select(User.id)  # ty: ignore[no-matching-overload]
+            .where(User.id == user.id)
+            .with_for_update()
+        )
+        self._session.refresh(user)
 
     def deactivate_user(self, user: User) -> None:
         """Mark a user as inactive, hand their agents to the admins and delete

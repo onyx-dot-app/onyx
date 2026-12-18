@@ -2,15 +2,16 @@
 commits on cloud. The catalog transaction itself is tested against Postgres in
 ``test_scim_tenant_membership.py``."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from ee.onyx.server.scim.api import create_user, patch_user, replace_user
+from ee.onyx.server.scim.api import create_user, delete_user, patch_user, replace_user
 from ee.onyx.server.scim.models import (
+    ScimEmail,
     ScimPatchOperation,
     ScimPatchOperationType,
     ScimPatchRequest,
@@ -24,6 +25,7 @@ from tests.unit.onyx.server.scim.conftest import (
     assert_scim_error,
     make_db_user,
     make_scim_user,
+    make_user_mapping,
     parse_scim_user,
 )
 
@@ -47,6 +49,7 @@ def cloud(mock_dal: MagicMock) -> Generator[_Cloud, None, None]:
     calls = MagicMock()
     calls.membership = MagicMock(spec=TenantMembership)
     calls.attach_mock(mock_dal.commit, "tenant_commit")
+    calls.attach_mock(mock_dal.lock_user, "lock_user")
 
     @contextmanager
     def membership_for_request() -> Generator[MagicMock, None, None]:
@@ -56,7 +59,9 @@ def cloud(mock_dal: MagicMock) -> Generator[_Cloud, None, None]:
         patch(f"{_API}.tenant_membership", membership_for_request),
         patch(f"{_API}.MULTI_TENANT", True),
         patch(f"{_API}.assign_user_to_default_groups__no_commit") as assign_groups,
+        patch(f"{_API}.remove_user_from_invited_users") as retire_invite,
     ):
+        calls.attach_mock(retire_invite, "retire_invite")
         yield _Cloud(calls, assign_groups)
 
 
@@ -405,6 +410,178 @@ def test_patch_reactivation_with_a_declined_seat_stays_inactive(
     mock_dal.rollback.assert_called()
     mock_dal.commit.assert_not_called()
     cloud.membership.commit.assert_not_called()
+
+
+def _rename_to(new_email: str) -> Callable[..., str]:
+    """What ``ScimDAL.update_user`` does to the user on a rename."""
+
+    def rename(target: MagicMock, **_updates: object) -> str:
+        replaced_email = target.email
+        target.email = new_email
+        return replaced_email
+
+    return rename
+
+
+def test_put_rename_moves_the_membership_before_the_seat_and_the_commit(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    user = make_db_user(email="old@example.com", is_active=True)
+    account = MagicMock(oauth_name="oidc", account_id="subject-1")
+    user.oauth_accounts = [account]
+    mock_dal.get_user.return_value = user
+    mock_dal.update_user.side_effect = _rename_to("new@example.com")
+
+    result = replace_user(
+        user_id=str(user.id),
+        user_resource=make_scim_user(
+            userName="old@example.com",
+            emails=[ScimEmail(value="new@example.com", primary=True)],
+        ),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    parse_scim_user(result)
+    cloud.membership.move.assert_called_once_with(
+        "old@example.com", "new@example.com", [("oidc", "subject-1")]
+    )
+    cloud.calls.retire_invite.assert_called_once_with("old@example.com")
+    assert cloud.order() == [
+        "membership.move",
+        "retire_invite",
+        "membership.bill_added_seats",
+        "tenant_commit",
+        "membership.commit",
+    ]
+
+
+def test_rename_onto_a_row_with_another_identity_is_a_conflict(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    user = make_db_user(email="old@example.com", is_active=True)
+    user.oauth_accounts = []
+    mock_dal.get_user.return_value = user
+    mock_dal.update_user.side_effect = _rename_to("new@example.com")
+    cloud.membership.move.side_effect = OnyxError(
+        OnyxErrorCode.CONFLICT, "The address is linked to another identity."
+    )
+
+    result = replace_user(
+        user_id=str(user.id),
+        user_resource=make_scim_user(
+            userName="old@example.com",
+            emails=[ScimEmail(value="new@example.com", primary=True)],
+        ),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    assert_scim_error(result, 409)
+    mock_dal.rollback.assert_called()
+    mock_dal.commit.assert_not_called()
+    cloud.membership.commit.assert_not_called()
+
+
+def test_a_request_without_a_rename_moves_no_membership(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    user = make_db_user(email="member@example.com", is_active=True)
+    mock_dal.get_user.return_value = user
+
+    result = patch_user(
+        user_id=str(user.id),
+        patch_request=_set_active(True),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    parse_scim_user(result)
+    cloud.membership.move.assert_not_called()
+
+
+def test_delete_reads_the_address_under_the_user_lock_and_commits_the_tenant_first(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+) -> None:
+    user = make_db_user(email="stale@example.com", is_active=True)
+    mock_dal.get_user.return_value = user
+    mock_dal.get_user_mapping_by_user_id.return_value = make_user_mapping(
+        user_id=user.id
+    )
+
+    def reload_under_lock(target: MagicMock) -> None:
+        target.email = "renamed@example.com"
+
+    mock_dal.lock_user.side_effect = reload_under_lock
+
+    result = delete_user(
+        user_id=str(user.id), _token=mock_token, db_session=mock_db_session
+    )
+
+    assert result.status_code == 204
+    cloud.membership.leave.assert_called_once_with("renamed@example.com", [])
+    assert cloud.order() == [
+        "lock_user",
+        "membership.leave",
+        "tenant_commit",
+        "membership.commit",
+    ]
+
+
+def test_delete_with_a_failed_tenant_commit_keeps_the_membership(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+) -> None:
+    user = make_db_user(email="member@example.com", is_active=True)
+    mock_dal.get_user.return_value = user
+    mock_dal.get_user_mapping_by_user_id.return_value = make_user_mapping(
+        user_id=user.id
+    )
+    mock_dal.commit.side_effect = RuntimeError("connection lost")
+
+    with pytest.raises(RuntimeError):
+        delete_user(user_id=str(user.id), _token=mock_token, db_session=mock_db_session)
+
+    cloud.membership.commit.assert_not_called()
+
+
+def test_a_second_delete_is_not_found_and_removes_nothing(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+) -> None:
+    user = make_db_user(email="gone@example.com", is_active=False)
+    mock_dal.get_user.return_value = user
+    mock_dal.get_user_mapping_by_user_id.return_value = None
+
+    result = delete_user(
+        user_id=str(user.id), _token=mock_token, db_session=mock_db_session
+    )
+
+    assert_scim_error(result, 404)
+    cloud.membership.leave.assert_not_called()
+    mock_dal.commit.assert_not_called()
 
 
 def test_self_hosted_opens_no_catalog_transaction(

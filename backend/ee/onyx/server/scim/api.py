@@ -69,6 +69,7 @@ from ee.onyx.server.scim.schema_definitions import (
     USER_SCHEMA_DEF,
 )
 from ee.onyx.server.scim.tenant_membership import TenantMembership, tenant_membership
+from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import AccountType, GrantSource, Permission
 from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
@@ -314,6 +315,26 @@ def _take_seat_or_error(
     return None
 
 
+def _oauth_identities(user: User) -> list[tuple[str, str]]:
+    return [(account.oauth_name, account.account_id) for account in user.oauth_accounts]
+
+
+def _follow_rename_or_error(
+    dal: ScimDAL, membership: TenantMembership, user: User, replaced_email: str
+) -> ScimJSONResponse | None:
+    """Call it after the rename, which holds the user row lock until the
+    commit, so two renames of one user move the membership row in order."""
+    try:
+        membership.move(replaced_email, user.email, _oauth_identities(user))
+    except OnyxError as e:
+        dal.rollback()
+        return scim_error_response(409, e.detail)
+    # A consumed invite left under the former address would let that
+    # address's next holder into an invite-only workspace.
+    remove_user_from_invited_users(replaced_email)
+    return None
+
+
 def _commit_or_conflict(
     dal: ScimDAL, membership: TenantMembership, requested_username: str
 ) -> ScimJSONResponse | None:
@@ -497,14 +518,16 @@ def _update_user_or_conflict(
     requested_username: str,
     user: User,
     **updates: object,
-) -> ScimJSONResponse | None:
+) -> str | None | ScimJSONResponse:
     """Update the user, turning a uniqueness race into a SCIM 409.
 
     An email change reconciles rows keyed by the address, which autoflushes
     the pending rename and can hit the email unique index there.
+
+    Returns the address that a rename replaced, as ``ScimDAL.update_user`` does.
     """
     try:
-        dal.update_user(user, **updates)  # ty: ignore[invalid-argument-type]
+        return dal.update_user(user, **updates)  # ty: ignore[invalid-argument-type]
     except IntegrityError as e:
         dal.rollback()
         if any(is_unique_violation(e, c) for c in _PROVISIONING_RACE_CONSTRAINTS):
@@ -512,7 +535,6 @@ def _update_user_or_conflict(
                 409, f"User with userName {requested_username} already exists"
             )
         raise
-    return None
 
 
 def _sync_or_conflict(
@@ -1033,7 +1055,7 @@ def _replace_user(
 
     personal_name = _scim_name_to_str(user_resource.name)
 
-    error = _update_user_or_conflict(
+    replaced_email = _update_user_or_conflict(
         dal,
         scim_username,
         user,
@@ -1042,8 +1064,12 @@ def _replace_user(
         personal_name=personal_name,
         promote_to_standard=promote,
     )
-    if error:
-        return error
+    if isinstance(replaced_email, ScimJSONResponse):
+        return replaced_email
+    if replaced_email:
+        error = _follow_rename_or_error(dal, membership, user, replaced_email)
+        if error:
+            return error
 
     new_external_id = user_resource.externalId
     fields = _fields_from_resource(user_resource)
@@ -1192,7 +1218,7 @@ def _patch_user(
     else:
         personal_name = _scim_name_to_str(patched.name)
 
-    error = _update_user_or_conflict(
+    replaced_email = _update_user_or_conflict(
         dal,
         requested_username,
         user,
@@ -1201,8 +1227,12 @@ def _patch_user(
         personal_name=personal_name,
         promote_to_standard=promote,
     )
-    if error:
-        return error
+    if isinstance(replaced_email, ScimJSONResponse):
+        return replaced_email
+    if replaced_email:
+        error = _follow_rename_or_error(dal, membership, user, replaced_email)
+        if error:
+            return error
 
     cf = current_fields or ScimMappingFields()
     fields = ScimMappingFields(
@@ -1264,17 +1294,26 @@ def delete_user(
 ) -> Response | ScimJSONResponse:
     """Delete a user (RFC 7644 §3.6).
 
-    Deactivates the user and removes the SCIM mapping. Note that Okta
+    Deactivates the user and removes the SCIM mapping. On cloud it also
+    removes the workspace membership, as an admin delete does. Note that Okta
     typically uses PATCH active=false instead of DELETE.
     A second DELETE returns 404 per RFC 7644 §3.6.
     """
-    dal = ScimDAL(db_session)
-    dal.update_token_last_used(_token.id)
+    dal = _begin_user_write(db_session, _token)
+    with tenant_membership() as membership:
+        return _delete_user(user_id, dal, membership)
 
+
+def _delete_user(
+    user_id: str, dal: ScimDAL, membership: TenantMembership
+) -> Response | ScimJSONResponse:
     result = _fetch_user_or_404(user_id, dal)
     if isinstance(result, ScimJSONResponse):
         return result
     user = result
+    # A concurrent rename moves the membership row, so the address that this
+    # delete removes is read under the lock that the rename holds.
+    dal.lock_user(user)
 
     # If no SCIM mapping exists, the user was already deleted from
     # SCIM's perspective — return 404 per RFC 7644 §3.6.
@@ -1284,8 +1323,13 @@ def delete_user(
 
     dal.deactivate_user(user)
     dal.delete_user_mapping(mapping.id)
+    dal.flush()
+    membership.leave(user.email, _oauth_identities(user))
 
+    # The tenant commit first: a second DELETE returns 404, so a membership
+    # removed without it could never be put back by a retry.
     dal.commit()
+    membership.commit()
 
     return Response(status_code=204)
 
