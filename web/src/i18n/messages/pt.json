@@ -18082,6 +18082,9 @@
       "toasts": {
         "runQueued": "Uma execução de \"{name}\" foi iniciada.",
         "runFailed": "Não foi possível iniciar a execução.",
+        "runInProgress": "\"{name}\" já tem uma execução em andamento. Aguarde o fim e execute novamente.",
+        "runUnconfirmed": "O Onyx não conseguiu confirmar que a execução de \"{name}\" foi iniciada. Verifique o histórico de execuções antes de executá-la novamente.",
+        "viewRun": "Ver execução",
         "resumed": "Automação retomada.",
         "paused": "Automação pausada.",
         "completed": "Esta automação não tem mais execuções, por isso foi concluída.",
@@ -18167,6 +18170,10 @@
         "created": "Automação criada.",
         "createdAndRun": "Automação criada. A primeira execução foi iniciada.",
         "updated": "Automação atualizada.",
+        "updatedAndRun": "Automação atualizada. Uma execução foi iniciada.",
+        "updatedRunInProgress": "Automação atualizada. Já há uma execução em andamento, então nenhuma nova foi iniciada.",
+        "updatedRunFailed": "Automação atualizada, mas a execução não foi iniciada.",
+        "updatedRunUnconfirmed": "Automação atualizada. O Onyx não conseguiu confirmar que uma execução foi iniciada. Verifique o histórico de execuções antes de executá-la novamente.",
         "saveFailed": "Não foi possível salvar a automação."
       },
       "fields": {
@@ -18210,7 +18217,8 @@
       },
       "row": {
         "nextRun": "{schedule} · Próxima execução {time}",
-        "add": "Adicionar"
+        "add": "Adicionar",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automações",
       "noTasks": "Nenhuma automação",

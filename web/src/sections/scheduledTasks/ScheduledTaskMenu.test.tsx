@@ -5,7 +5,12 @@ import { toast } from "@opal/layouts";
 import { useScheduledTasks } from "@/lib/scheduledTasks/hooks";
 import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
-import { updateScheduledTask } from "@/lib/scheduledTasks/svc";
+import { FetchError } from "@/lib/fetcher";
+import {
+  listScheduledTaskRuns,
+  runScheduledTaskNow,
+  updateScheduledTask,
+} from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 import {
   UnsavedChangesNavigationProvider,
@@ -19,6 +24,8 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 jest.mock("@/lib/scheduledTasks/svc", () => ({
+  listScheduledTaskRuns: jest.fn(),
+  runScheduledTaskNow: jest.fn(),
   updateScheduledTask: jest.fn(),
 }));
 
@@ -27,6 +34,7 @@ jest.mock("@/lib/sidebar/hooks", () => ({
 }));
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
   ...jest.requireActual("@/lib/scheduledTasks/hooks"),
+  revalidateScheduledRunViews: jest.fn().mockResolvedValue(undefined),
   useScheduledTasks: jest.fn(),
 }));
 
@@ -160,4 +168,144 @@ it("keeps the unread task's menu trigger revealed until the menu closes", async 
   expect(
     await screen.findByTestId("confirm-delete-scheduled-task")
   ).toBeInTheDocument();
+});
+
+function runOnceToast() {
+  const success = jest.mocked(toast.success).mock.calls.at(-1);
+  expect(success?.[0]).toBe('Started a run of "Digest".');
+  const action = success?.[1]?.action;
+  expect(action?.label).toBe("View run");
+  return action!;
+}
+
+it("links the Run once toast to the chat of the run", async () => {
+  jest.spyOn(toast, "success");
+  window.history.replaceState(null, "", "/app/automations");
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockResolvedValue({ run_id: "run-1", status: "QUEUED" });
+  jest.mocked(listScheduledTaskRuns).mockResolvedValue({
+    items: [
+      {
+        id: "run-1",
+        chat_session_id: "chat-1",
+      } as Awaited<ReturnType<typeof listScheduledTaskRuns>>["items"][number],
+    ],
+    next_cursor: null,
+  });
+  const user = await openMenu("PAUSED");
+
+  await user.click(screen.getByRole("menuitem", { name: /Run once/ }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  runOnceToast().onClick();
+
+  await waitFor(() =>
+    expect(window.location.pathname + window.location.search).toBe(
+      "/app?chatId=chat-1&scheduledTask=task"
+    )
+  );
+});
+
+it("links the Run once toast to the run history while the run has no chat", async () => {
+  jest.spyOn(toast, "success");
+  window.history.replaceState(null, "", "/app/automations");
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockResolvedValue({ run_id: "run-1", status: "QUEUED" });
+  jest.mocked(listScheduledTaskRuns).mockResolvedValue({
+    items: [
+      {
+        id: "run-1",
+        chat_session_id: null,
+      } as Awaited<ReturnType<typeof listScheduledTaskRuns>>["items"][number],
+    ],
+    next_cursor: null,
+  });
+  const user = await openMenu("ACTIVE");
+
+  await user.click(screen.getByRole("menuitem", { name: /Run once/ }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  runOnceToast().onClick();
+
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/automations/task")
+  );
+});
+
+function BlockingGuard({ onBlock }: { onBlock: () => void }) {
+  const { registerGuard } = useUnsavedChangesNavigation();
+  useEffect(() => registerGuard(onBlock), [registerGuard, onBlock]);
+  return null;
+}
+
+it("asks the unsaved changes guard before View run leaves the page", async () => {
+  jest.spyOn(toast, "success");
+  window.history.replaceState(null, "", "/app/automations/task/edit");
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockResolvedValue({ run_id: "run-1", status: "QUEUED" });
+  jest.mocked(listScheduledTaskRuns).mockResolvedValue({
+    items: [
+      {
+        id: "run-1",
+        chat_session_id: "chat-1",
+      } as Awaited<ReturnType<typeof listScheduledTaskRuns>>["items"][number],
+    ],
+    next_cursor: null,
+  });
+  const onBlock = jest.fn();
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  render(
+    <UnsavedChangesNavigationProvider>
+      <BlockingGuard onBlock={onBlock} />
+      <ScheduledTaskMenu task={{ ...task("ACTIVE"), unviewed_run_count: 0 }} />
+    </UnsavedChangesNavigationProvider>
+  );
+  await user.click(screen.getByRole("button", { name: "Actions for Digest" }));
+  await user.click(await screen.findByRole("menuitem", { name: /Run once/ }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  runOnceToast().onClick();
+
+  await waitFor(() => expect(onBlock).toHaveBeenCalled());
+  expect(window.location.pathname).toBe("/app/automations/task/edit");
+});
+
+it("says that a run is already in progress when Run once gets a 409", async () => {
+  const warning = jest.spyOn(toast, "warning");
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockRejectedValue(
+      new FetchError(
+        "A run of this automation is already in progress",
+        409,
+        null
+      )
+    );
+  const user = await openMenu("ACTIVE");
+
+  await user.click(screen.getByRole("menuitem", { name: /Run once/ }));
+
+  await waitFor(() =>
+    expect(warning).toHaveBeenCalledWith(
+      '"Digest" already has a run in progress. Wait for it to end, then run it again.'
+    )
+  );
+});
+
+it("says that the run is not confirmed when Run once gets no answer", async () => {
+  const warning = jest.spyOn(toast, "warning");
+  const error = jest.spyOn(toast, "error");
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockRejectedValue(new TypeError("Failed to fetch"));
+  const user = await openMenu("ACTIVE");
+
+  await user.click(screen.getByRole("menuitem", { name: /Run once/ }));
+
+  await waitFor(() =>
+    expect(warning).toHaveBeenCalledWith(
+      'Onyx could not confirm that the run of "Digest" started. Check the run history before you run it again.'
+    )
+  );
+  expect(error).not.toHaveBeenCalled();
 });

@@ -17,8 +17,7 @@ import {
   SvgTrash,
   SvgZap,
 } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
-import { revalidateScheduledRunViews } from "@/lib/scheduledTasks/hooks";
+import { useStartScheduledRun } from "@/lib/scheduledTasks/hooks";
 import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
 import {
   duplicateScheduledTaskHref,
@@ -26,10 +25,10 @@ import {
 } from "@/lib/scheduledTasks/paths";
 import {
   deleteScheduledTask,
-  runScheduledTaskNow,
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
+import { useNavigation } from "@opal/navigation";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 /** Run once, Pause or Resume, and Delete with its confirmation. */
@@ -50,6 +49,7 @@ export function useScheduledTaskActions(
   const toggleAction = task?.status === "ACTIVE" ? "pause" : "resume";
   const canRun = !demo || !!enabled;
   const canToggle = canRun;
+  const startRun = useStartScheduledRun();
 
   async function act(work: () => Promise<string>, failure: string) {
     setBusy(true);
@@ -62,17 +62,26 @@ export function useScheduledTaskActions(
     }
   }
 
-  function runNow() {
+  async function runNow() {
     if (!task || !canRun) return;
-    void act(async () => {
-      if (demo) {
+    if (demo) {
+      void act(async () => {
         await executeDemo?.({ id: task.id, action: "run" });
         return t("toasts.runQueued", { name: task.name });
-      }
-      await runScheduledTaskNow(task.id);
-      await revalidateScheduledRunViews(task.id);
-      return t("toasts.runQueued", { name: task.name });
-    }, t("toasts.runFailed"));
+      }, t("toasts.runFailed"));
+      return;
+    }
+    setBusy(true);
+    try {
+      await startRun(task.id, {
+        started: t("toasts.runQueued", { name: task.name }),
+        inProgress: t("toasts.runInProgress", { name: task.name }),
+        failed: t("toasts.runFailed"),
+        unconfirmed: t("toasts.runUnconfirmed", { name: task.name }),
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   function toggleStatus() {
@@ -147,7 +156,7 @@ export function useScheduledTaskActions(
     demo,
     canRun,
     canToggle,
-    runNow,
+    runNow: () => void runNow(),
     toggleStatus,
     requestDelete: () => deleteModal.toggle(true),
     modal,

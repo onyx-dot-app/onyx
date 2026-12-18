@@ -6,7 +6,7 @@ import type {
   ScheduledTaskCreateBody,
   ScheduledTaskPatchBody,
 } from "@/lib/scheduledTasks/taskTypes";
-import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
+import { errorHandlingFetcher, fetchErrorWithDetail } from "@/lib/fetcher";
 import type {
   ScheduledRunListResponse,
   ScheduledRunStatus,
@@ -32,9 +32,7 @@ async function request(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    throw new Error(
-      await parseErrorDetail(res, `Request failed (${res.status})`)
-    );
+    throw await fetchErrorWithDetail(res, `Request failed (${res.status})`);
   }
   return res;
 }

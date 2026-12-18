@@ -18082,6 +18082,9 @@
       "toasts": {
         "runQueued": "Started a run of \"{name}\".",
         "runFailed": "Could not start the run.",
+        "runInProgress": "\"{name}\" already has a run in progress. Wait for it to end, then run it again.",
+        "runUnconfirmed": "Onyx could not confirm that the run of \"{name}\" started. Check the run history before you run it again.",
+        "viewRun": "View run",
         "resumed": "Automation resumed.",
         "paused": "Automation paused.",
         "completed": "This automation has no more runs, so it is completed.",
@@ -18168,6 +18171,10 @@
         "created": "Automation created.",
         "createdAndRun": "Automation created. The first run started.",
         "updated": "Automation updated.",
+        "updatedAndRun": "Automation updated. A run started.",
+        "updatedRunInProgress": "Automation updated. A run is already in progress, so no new run started.",
+        "updatedRunFailed": "Automation updated, but the run did not start.",
+        "updatedRunUnconfirmed": "Automation updated. Onyx could not confirm that a run started. Check the run history before you run it again.",
         "saveFailed": "Could not save the automation."
       },
       "fields": {
@@ -18210,7 +18217,8 @@
       },
       "row": {
         "nextRun": "{schedule} · Next run {time}",
-        "add": "Add"
+        "add": "Add",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automations",
       "noTasks": "No automations",

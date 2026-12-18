@@ -31,6 +31,7 @@ import {
   revalidateScheduledRunViews,
   useBrowserTimeZone,
   useScheduledTaskFormat,
+  useStartScheduledRun,
   useTasksCrumb,
 } from "@/lib/scheduledTasks/hooks";
 import {
@@ -235,6 +236,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const { appName } = useSettings();
   const tasksCrumb = useTasksCrumb();
   const navigation = useNavigation();
+  const startRun = useStartScheduledRun();
   const format = useFormatter();
   const timeFormat = useScheduledTaskFormat();
   // A new task, or a save that changes the schedule, takes the browser's time zone.
@@ -439,11 +441,20 @@ function TaskForm({ task, draft }: TaskFormProps) {
         mutate(SWR_KEYS.chatScheduledTaskActionPolicies(saved.id)),
         revalidateScheduledRunViews(saved.id),
       ]);
-      toast.success(
-        task
-          ? t("toasts.updated")
-          : t(runNow ? "toasts.createdAndRun" : "toasts.created")
-      );
+      if (task && runNow) {
+        await startRun(saved.id, {
+          started: t("toasts.updatedAndRun"),
+          inProgress: t("toasts.updatedRunInProgress"),
+          failed: t("toasts.updatedRunFailed"),
+          unconfirmed: t("toasts.updatedRunUnconfirmed"),
+        });
+      } else {
+        toast.success(
+          task
+            ? t("toasts.updated")
+            : t(runNow ? "toasts.createdAndRun" : "toasts.created")
+        );
+      }
       navigation.go(scheduledTaskHref(saved.id));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toasts.saveFailed"));
@@ -468,19 +479,15 @@ function TaskForm({ task, draft }: TaskFormProps) {
         divider
         stackActionsOnMobile
         actions={[
-          ...(task
-            ? []
-            : [
-                <Button
-                  key="run"
-                  prominence="secondary"
-                  disabled={!canSave}
-                  onClick={() => void save(true)}
-                  data-testid="save-and-run-scheduled-task"
-                >
-                  {t("saveAndRun")}
-                </Button>,
-              ]),
+          <Button
+            key="run"
+            prominence="secondary"
+            disabled={!canSave}
+            onClick={() => void save(true)}
+            data-testid="save-and-run-scheduled-task"
+          >
+            {t("saveAndRun")}
+          </Button>,
           <Button
             key="save"
             disabled={!canSave}

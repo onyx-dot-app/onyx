@@ -1,6 +1,7 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
 import ScheduledTasksPage from "@/sections/scheduledTasks/ScheduledTasksPage";
+import { useNowMinute } from "@opal/hooks";
 import { useScheduledTasks } from "@/lib/scheduledTasks/hooks";
 import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
 
@@ -9,6 +10,10 @@ jest.mock("next/navigation", () => ({
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+}));
+jest.mock("@opal/hooks", () => ({
+  ...jest.requireActual("@opal/hooks"),
+  useNowMinute: jest.fn(() => Date.now()),
 }));
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
   ...jest.requireActual("@/lib/scheduledTasks/hooks"),
@@ -130,4 +135,149 @@ it("shows a cron schedule in words, not as cron", () => {
   expect(mine).toHaveTextContent("Every 15 minutes, 9-5");
   expect(mine).not.toHaveTextContent("0 9 * * 1-5");
   expect(mine).not.toHaveTextContent("server words for weekdays");
+});
+
+it("shows how the last run went and marks new results", () => {
+  const failed: ScheduledTaskListItem = {
+    ...task("Digest", "ACTIVE"),
+    last_run: {
+      id: "run-1",
+      status: "FAILED",
+      trigger_source: "SCHEDULED",
+      started_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      finished_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      chat_session_id: null,
+      summary: null,
+      skip_reason: null,
+      error_class: null,
+      revision: 1,
+      viewed_revision: null,
+    },
+    unviewed_run_count: 1,
+  };
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    data: { items: [failed, task("Recap", "PAUSED")] },
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  } as unknown as ReturnType<typeof useScheduledTasks>);
+
+  render(<ScheduledTasksPage />);
+
+  const mine = screen.getByRole("region", { name: "Your Automations" });
+  expect(mine).toHaveTextContent("Failed · 2h ago");
+  expect(screen.getAllByRole("img", { name: "New results" })).toHaveLength(1);
+});
+
+it("shows a run in progress on the task row", () => {
+  const startedAt = new Date(Date.now() - 60 * 1000).toISOString();
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    data: {
+      items: [
+        {
+          ...task("Digest", "ACTIVE"),
+          last_run: {
+            id: "run-1",
+            status: "QUEUED",
+            trigger_source: "MANUAL_RUN_NOW",
+            started_at: startedAt,
+            finished_at: null,
+            chat_session_id: null,
+            summary: null,
+            skip_reason: null,
+            error_class: null,
+            revision: 1,
+            viewed_revision: null,
+          },
+        },
+      ],
+    },
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  } as unknown as ReturnType<typeof useScheduledTasks>);
+  render(<ScheduledTasksPage />);
+
+  const mine = screen.getByRole("region", { name: "Your Automations" });
+  expect(mine).toHaveTextContent("Queued · 1m ago");
+});
+
+it("shows a stopped early and a dropped last run as the run history does", () => {
+  const ended = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  function withLastRun(
+    name: string,
+    status: "SUCCEEDED" | "FAILED",
+    errorClass: string
+  ): ScheduledTaskListItem {
+    return {
+      ...task(name, "ACTIVE"),
+      last_run: {
+        id: `run-${name}`,
+        status,
+        trigger_source: "SCHEDULED",
+        started_at: ended,
+        finished_at: ended,
+        chat_session_id: null,
+        summary: null,
+        skip_reason: null,
+        error_class: errorClass,
+        revision: 1,
+        viewed_revision: null,
+      },
+    };
+  }
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    data: {
+      items: [
+        withLastRun("Digest", "SUCCEEDED", "step_limit"),
+        withLastRun("Recap", "FAILED", "no_worker"),
+      ],
+    },
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  } as unknown as ReturnType<typeof useScheduledTasks>);
+
+  render(<ScheduledTasksPage />);
+
+  const mine = screen.getByRole("region", { name: "Your Automations" });
+  expect(mine).toHaveTextContent("Stopped early · 2h ago");
+  expect(mine).toHaveTextContent("Dropped · 2h ago");
+  expect(mine).not.toHaveTextContent(/Succeeded|Failed/);
+});
+
+it("never shows a run that ended in this minute as in the future", () => {
+  const finishedAt = Date.now();
+  jest.mocked(useNowMinute).mockReturnValue(finishedAt - 45 * 1000);
+  jest.mocked(useScheduledTasks).mockReturnValue({
+    data: {
+      items: [
+        {
+          ...task("Digest", "ACTIVE"),
+          last_run: {
+            id: "run-1",
+            status: "SUCCEEDED",
+            trigger_source: "SCHEDULED",
+            started_at: new Date(finishedAt - 60 * 1000).toISOString(),
+            finished_at: new Date(finishedAt).toISOString(),
+            chat_session_id: null,
+            summary: null,
+            skip_reason: null,
+            error_class: null,
+            revision: 1,
+            viewed_revision: null,
+          },
+        },
+      ],
+    },
+    error: undefined,
+    isLoading: false,
+    mutate: jest.fn(),
+  } as unknown as ReturnType<typeof useScheduledTasks>);
+
+  render(<ScheduledTasksPage />);
+
+  const mine = screen.getByRole("region", { name: "Your Automations" });
+  expect(mine).toHaveTextContent("Succeeded · now");
+  jest.mocked(useNowMinute).mockImplementation(() => Date.now());
 });

@@ -142,7 +142,7 @@ If nobody answers, Onyx cancels the run when the next scheduled run starts, or 2
 
 ## Review run history
 
-Open an automation from the **Automations** sidebar to see its **Runs** and its **Overview**. A blue dot on **Automations** in the rail, on an automation in the sidebar, and on a run marks runs that you have not opened. **Mark all viewed** clears the dots of an automation.
+Open an automation from the **Automations** sidebar to see its **Runs** and its **Overview**. Each automation on the **Automations** page shows the status of its last run and how long ago it ran, for example **Failed · 2h ago**. Hover over the status to see the exact time. A blue dot on **Automations** in the rail, on an automation in the sidebar or on the **Automations** page, and on a run marks runs that you have not opened. **Mark all viewed** clears the dots of an automation. The sidebar shows paused and completed automations in a lighter color.
 
 Select a run to open its chat. A banner at the top of the chat names the automation. A run that is still running shows its progress in the chat. Queued runs do not have a chat yet, and skipped runs never get one, so you cannot open those rows.
 
@@ -174,12 +174,14 @@ Open the actions menu of an automation in the **Automations** sidebar or on the 
 
 | Action | What it does |
 | --- | --- |
-| **Run once** | Starts a one-off run without changing the recurring schedule. This also works while the automation is paused. |
+| **Run once** | Starts a one-off run without changing the recurring schedule. This also works while the automation is paused. Select **View run** in the message to open the run. While a run is queued or running, Onyx does not start another run and tells you. |
 | **Pause** | Stops future scheduled runs. It cancels a scheduled run that is queued or that waits for approval. A run that is running continues to its end. A **Run once** run continues. |
 | **Resume** | Turns the schedule on again and computes the next run from the current time. Missed runs do not run. |
-| **Edit** | Changes the name, prompt, schedule, or integrations of the automation. |
+| **Edit** | Changes the name, prompt, schedule, or integrations of the automation. Select **Save and run now** to save the changes and start a run. |
 | **Duplicate** | Opens a new automation form with a copy of the name, prompt, schedule, and integrations. Check the schedule of the copy. Nothing is saved until you select **Save**. |
 | **Delete** | Removes the automation and its run history from Automations and stops future runs. |
+
+While a run is queued, running, or waiting for approval, the row on the **Automations** page shows its status.
 
 Deleting an automation cancels each of its runs that is queued, running, or waiting for approval. A run that is still starting, or a run that is about to continue after you connect an app, can run to its end. Onyx cancels such a run within an hour if it then waits for approval.
 

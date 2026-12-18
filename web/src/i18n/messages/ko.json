@@ -18082,6 +18082,9 @@
       "toasts": {
         "runQueued": "\"{name}\" 실행을 시작했습니다.",
         "runFailed": "실행을 시작하지 못했습니다.",
+        "runInProgress": "\"{name}\"은(는) 이미 실행 중입니다. 끝난 후 다시 실행하세요.",
+        "runUnconfirmed": "Onyx에서 \"{name}\" 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
+        "viewRun": "실행 보기",
         "resumed": "자동화를 재개했습니다.",
         "paused": "자동화를 일시 중지했습니다.",
         "completed": "이 자동화는 남은 실행이 없으므로 완료되었습니다.",
@@ -18167,6 +18170,10 @@
         "created": "자동화를 만들었습니다.",
         "createdAndRun": "자동화를 만들었습니다. 첫 번째 실행이 시작되었습니다.",
         "updated": "자동화를 업데이트했습니다.",
+        "updatedAndRun": "자동화를 업데이트했습니다. 실행을 시작했습니다.",
+        "updatedRunInProgress": "자동화를 업데이트했습니다. 이미 실행 중이므로 새 실행을 시작하지 않았습니다.",
+        "updatedRunFailed": "자동화를 업데이트했지만 실행이 시작되지 않았습니다.",
+        "updatedRunUnconfirmed": "자동화가 업데이트되었습니다. Onyx에서 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
         "saveFailed": "자동화를 저장하지 못했습니다."
       },
       "fields": {
@@ -18210,7 +18217,8 @@
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
-        "add": "추가"
+        "add": "추가",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "자동화",
       "noTasks": "자동화가 없습니다",

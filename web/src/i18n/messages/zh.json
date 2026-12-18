@@ -18082,6 +18082,9 @@
       "toasts": {
         "runQueued": "已开始运行“{name}”。",
         "runFailed": "无法开始运行。",
+        "runInProgress": "“{name}”已有一次运行正在进行。请等它结束后再运行。",
+        "runUnconfirmed": "Onyx 无法确认“{name}”的运行已启动。请先查看运行历史，再重新运行。",
+        "viewRun": "查看运行",
         "resumed": "自动化已恢复。",
         "paused": "自动化已暂停。",
         "completed": "此自动化没有更多运行，因此已完成。",
@@ -18167,6 +18170,10 @@
         "created": "自动化已创建。",
         "createdAndRun": "自动化已创建。第一次运行已开始。",
         "updated": "自动化已更新。",
+        "updatedAndRun": "自动化已更新。已开始一次运行。",
+        "updatedRunInProgress": "自动化已更新。已有运行正在进行，因此未开始新的运行。",
+        "updatedRunFailed": "自动化已更新，但运行未开始。",
+        "updatedRunUnconfirmed": "自动化已更新。Onyx 无法确认运行已启动。请先查看运行历史，再重新运行。",
         "saveFailed": "无法保存自动化。"
       },
       "fields": {
@@ -18210,7 +18217,8 @@
       },
       "row": {
         "nextRun": "{schedule} · 下次运行 {time}",
-        "add": "添加"
+        "add": "添加",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "自动化",
       "noTasks": "没有自动化",
