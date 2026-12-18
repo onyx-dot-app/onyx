@@ -1619,8 +1619,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
 
 - **Code mode limits.** Monty's `asyncio.gather` takes no keyword arguments,
   so the tool description teaches a `try`/`except` wrapper instead of
-  `return_exceptions=True`. Parallel `internal_search` calls in one program
-  each run query expansion; direct calls are merged first. A checkout waits up
+  `return_exceptions=True`. Monty cannot suspend for an external tool call while
+  unpacking a generator into arguments. Use a list comprehension or
+  call `list()` first. Parallel `internal_search` calls in one program
+  each run query expansion. Onyx merges direct calls first. A checkout waits up
   to `CHECKOUT_TIMEOUT_SECONDS` (15 s) in steps of `CHECKOUT_POLL_SECONDS`
   (0.25 s), so it notices Stop; a new program that cannot get a worker fails
   with `BUSY_MESSAGE`, and a resumed one waits up to its lifetime. Each

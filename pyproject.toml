@@ -94,7 +94,7 @@ backend = [
     "psycopg2-binary==2.9.10",
     "puremagic==1.28",
     # Sandbox for code mode programs that call tools.
-    "pydantic-monty==1.5.0",
+    "pydantic-monty==1.8.0b4",
     "pyairtable==3.0.1",
     "pycryptodome==3.19.1",
     "PyGithub==2.5.0",

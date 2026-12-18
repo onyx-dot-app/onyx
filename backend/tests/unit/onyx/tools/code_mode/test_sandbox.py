@@ -185,6 +185,40 @@ def run(
     )
 
 
+def test_next_stops_at_first_matching_item() -> None:
+    # The last document has no content. Reading it would raise KeyError.
+    result = run(
+        "next(d['content'] for d in load('docs') if d['document'] == 2)",
+        store=StoreSnapshot(
+            values={
+                "docs": [
+                    {"document": 1},
+                    {"document": 2, "content": "first match"},
+                    {"document": 2},
+                ]
+            }
+        ),
+    )
+    assert result.status == "completed", result
+    assert result.result == "'first match'"
+
+
+def test_next_advances_generator_until_exhausted() -> None:
+    result = run(
+        "items = (n for n in range(2))\n[next(items), next(items), next(items, None)]"
+    )
+    assert result.status == "completed", result
+    assert result.result == "[0, 1, None]"
+
+
+def test_generator_function_yields_from_an_iterable() -> None:
+    result = run(
+        "def numbers():\n    yield 1\n    yield from range(2, 4)\nlist(numbers())"
+    )
+    assert result.status == "completed", result
+    assert result.result == "[1, 2, 3]"
+
+
 def test_gather_runs_tool_calls_in_parallel() -> None:
     recorder = Recorder()
     started = time.monotonic()
@@ -377,6 +411,16 @@ def test_allowed_modules_are_imported_in_every_program(
     assert "line 6" in (failed.error or ""), failed.error
     explicit = run("import json\nfrom json import dumps\n[json.dumps(1), dumps(2)]\n")
     assert explicit.result == "['1', '2']", explicit
+
+
+def test_parse_and_summarize_in_memory_data() -> None:
+    result = run(
+        "import ast, io, statistics\n"
+        "data = io.StringIO('[1, 3, 8]')\n"
+        "statistics.median(ast.literal_eval(data.read()))"
+    )
+    assert result.status == "completed", result
+    assert result.result == "3"
 
 
 def test_store_and_load() -> None:
@@ -662,7 +706,7 @@ _NO_ATTRIBUTE = "AttributeError: module"
         ("os.getpid()\n", _NO_ATTRIBUTE, None),
         ("sys.exit(0)\n", _NO_ATTRIBUTE, None),
         ("os.getcwd()\n", None, "'/'"),
-        ("sys.version\n", None, "'3.14.0 (Monty)'"),
+        ("sys.version\n", None, "'3.15.3 (Monty)'"),
         ("sys.argv\n", None, "['main.py']"),
     ],
 )
@@ -1472,7 +1516,8 @@ def test_tool_calls_beyond_the_concurrency_limit_wait_for_a_slot(
 
     result = run(
         "import asyncio\n"
-        "print(await asyncio.gather(*(tools.slow(seconds=0) for _ in range(5))))\n",
+        "calls = (tools.slow(seconds=0) for _ in range(5))\n"
+        "print(await asyncio.gather(*list(calls)))\n",
         handler,
     )
     assert result.status == "completed", result
@@ -1537,7 +1582,7 @@ def test_tool_calls_wait_for_a_free_process_thread(
 
     programs = [
         "import asyncio\n"
-        "print(len(await asyncio.gather(*(tools.slow(seconds=0) for _ in range(3)))))\n"
+        "print(len(await asyncio.gather(*[tools.slow(seconds=0) for _ in range(3)])))\n"
     ] * 2
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(executor.map(lambda code: run(code, handler), programs))
