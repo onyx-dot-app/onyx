@@ -1,25 +1,31 @@
 """The catalog transaction of a SCIM user write, against real Postgres: what it
-counts, what it bills, what a concurrent seat write sees, and what a failed
-request leaves behind."""
+counts, what it bills, what a concurrent seat write sees, how a rename and a
+delete change the rows, and what a failed request leaves behind."""
 
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Index, delete, text
+from sqlalchemy import Index, delete, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import seat_lock_id_for_tenant
+from ee.onyx.db.scim import ScimDAL
 from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
 from ee.onyx.db.user_tenant_mapping import count_tenant_seats, get_tenant_count
 from ee.onyx.server.scim.tenant_membership import TenantMembership
 from ee.onyx.server.tenants.models import SubscriptionStatusResponse
 from onyx.db.engine.shard_registry import get_catalog_engine
-from onyx.db.engine.sql_engine import get_catalog_session
+from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
 from onyx.db.enums import AccountType
-from onyx.db.models import PublicBase, User, UserTenantMapping
+from onyx.db.models import (
+    PublicBase,
+    User,
+    UserTenantMapping,
+    UserTenantMappingOAuthAccount,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -371,3 +377,233 @@ def test_a_join_that_loses_the_address_to_another_workspace_is_an_invitation(
 
     row = _row(email)
     assert row is not None and not row.active
+
+
+def _add_link(email: str, account_id: str, tenant_id: str = TENANT_ID) -> None:
+    with get_catalog_session() as session:
+        session.add(
+            UserTenantMappingOAuthAccount(
+                oauth_name="oidc",
+                account_id=account_id,
+                email=email,
+                tenant_id=tenant_id,
+            )
+        )
+        session.commit()
+
+
+def _links(email: str, tenant_id: str = TENANT_ID) -> set[str]:
+    with get_catalog_session() as session:
+        return set(
+            session.scalars(
+                select(UserTenantMappingOAuthAccount.account_id).where(
+                    UserTenantMappingOAuthAccount.email == email,
+                    UserTenantMappingOAuthAccount.tenant_id == tenant_id,
+                )
+            )
+        )
+
+
+def test_a_rename_moves_the_row_and_its_subject_links(emails: list[str]) -> None:
+    old, new = _new_email(emails), _new_email(emails)
+    subject = uuid4().hex
+    _add_row(old, TENANT_ID, active=True)
+    _add_link(old, subject)
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        membership.move(old, new, [("oidc", subject)])
+        membership.commit()
+
+    assert _row(old) is None
+    row = _row(new)
+    assert row is not None and row.active
+    assert _links(new) == {subject}
+
+
+def test_a_failed_rename_onto_an_invitation_leaves_both_rows_as_they_were(
+    emails: list[str],
+) -> None:
+    """The move merges the two rows. The request then fails, and the
+    invitation and the membership must both still be there with their links."""
+    old, new = _new_email(emails), _new_email(emails)
+    subject = uuid4().hex
+    _add_row(old, TENANT_ID, active=True)
+    _add_link(old, subject)
+    _add_row(new, TENANT_ID, active=False)
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        membership.move(old, new, [("oidc", subject)])
+        merged = catalog_session.get(UserTenantMapping, (new, TENANT_ID))
+        assert merged is not None and merged.active
+        # The request ends without a catalog commit.
+
+    old_row, new_row = _row(old), _row(new)
+    assert old_row is not None and old_row.active
+    assert new_row is not None and not new_row.active
+    assert _links(old) == {subject}
+    assert _links(new) == set()
+
+
+def test_a_rename_onto_a_row_with_another_identity_is_refused(
+    emails: list[str],
+) -> None:
+    """The login-driven rename refuses the same merge."""
+    old, new = _new_email(emails), _new_email(emails)
+    own_subject, former_holder_subject = uuid4().hex, uuid4().hex
+    _add_row(old, TENANT_ID, active=True)
+    _add_link(old, own_subject)
+    _add_row(new, TENANT_ID, active=False)
+    _add_link(new, former_holder_subject)
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        with pytest.raises(OnyxError) as raised:
+            membership.move(old, new, [("oidc", own_subject)])
+
+    assert raised.value.error_code is OnyxErrorCode.CONFLICT
+    assert _row(old) is not None
+    assert _links(new) == {former_holder_subject}
+
+
+def test_a_rename_of_a_row_with_a_former_holders_subject_is_refused(
+    emails: list[str],
+) -> None:
+    """The subject would follow the row to the new address."""
+    old, new = _new_email(emails), _new_email(emails)
+    former_holder_subject = uuid4().hex
+    _add_row(old, TENANT_ID, active=True)
+    _add_link(old, former_holder_subject)
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        with pytest.raises(OnyxError):
+            membership.move(old, new, [])
+
+    assert _links(old) == {former_holder_subject}
+
+
+def test_a_rename_onto_an_address_active_elsewhere_becomes_an_invitation(
+    emails: list[str],
+) -> None:
+    old, new = _new_email(emails), _new_email(emails)
+    _add_row(old, TENANT_ID, active=True)
+    _add_row(new, OTHER_TENANT_ID, active=True)
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        membership.move(old, new, [])
+        membership.commit()
+
+    row = _row(new)
+    assert row is not None and not row.active
+    other = _row(new, OTHER_TENANT_ID)
+    assert other is not None and other.active
+
+
+def test_a_rename_with_reactivation_that_activates_an_invitation_is_billed(
+    db_session: Session, emails: list[str], billing: MagicMock
+) -> None:
+    """The user is inactive with an active row. The new address has a pending
+    invitation. The merge activates it and the user turns active, so the user
+    starts to count through a row that no one billed."""
+    old, new = _new_email(emails), _new_email(emails)
+    _add_row(old, TENANT_ID, active=True)
+    _add_row(new, TENANT_ID, active=False)
+    user = _add_user(db_session, old, is_active=False)
+    db_session.commit()
+    seats_before = get_tenant_count(TENANT_ID)
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        user.email = new
+        user.is_active = True
+        emails.append(new)
+        membership.move(old, new, [])
+        membership.bill_added_seats(db_session, user_activated=True)
+
+    billing.assert_called_once_with(TENANT_ID, seats_before + 1)
+
+
+def test_a_rename_that_keeps_the_seat_bills_nothing(
+    db_session: Session, emails: list[str], billing: MagicMock
+) -> None:
+    old, new = _new_email(emails), _new_email(emails)
+    _add_row(old, TENANT_ID, active=True)
+    user = _add_user(db_session, old)
+    db_session.commit()
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        user.email = new
+        membership.move(old, new, [])
+        membership.bill_added_seats(db_session, user_activated=True)
+
+    billing.assert_not_called()
+
+
+def test_a_delete_removes_the_row_only_with_the_catalog_commit(
+    emails: list[str],
+) -> None:
+    kept, removed = _new_email(emails), _new_email(emails)
+    subject = uuid4().hex
+    _add_row(kept, TENANT_ID, active=True)
+    _add_link(kept, subject)
+    _add_row(removed, TENANT_ID, active=True)
+
+    with get_catalog_session() as catalog_session:
+        TenantMembership(catalog_session, TENANT_ID).leave(kept, [("oidc", subject)])
+        # The tenant commit failed, so the request ends here.
+
+    assert _row(kept) is not None
+    assert _links(kept) == {subject}
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        membership.leave(removed, [])
+        membership.commit()
+
+    assert _row(removed) is None
+
+
+def test_a_delete_keeps_a_row_that_links_another_identity(
+    emails: list[str],
+) -> None:
+    """The address had another holder, whose sign-in link sits on the row. The
+    delete would cascade to that link."""
+    email = _new_email(emails)
+    former_holder_subject = uuid4().hex
+    _add_row(email, TENANT_ID, active=True)
+    _add_link(email, former_holder_subject)
+
+    with get_catalog_session() as catalog_session:
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        membership.leave(email, [("oidc", uuid4().hex)])
+        membership.commit()
+
+    assert _row(email) is not None
+    assert _links(email) == {former_holder_subject}
+
+
+def test_lock_user_reloads_the_address_a_concurrent_rename_committed(
+    db_session: Session, emails: list[str]
+) -> None:
+    """A delete reads the user, and a rename commits before the delete takes
+    the lock. The delete must remove the row under the new address."""
+    old, new = _new_email(emails), _new_email(emails)
+    user = _add_user(db_session, old)
+    db_session.commit()
+    assert user.email == old
+
+    with get_session_with_tenant(tenant_id=TENANT_ID) as other:
+        other.execute(update(User).where(User.id == user.id).values(email=new))  # ty: ignore[invalid-argument-type]
+        other.commit()
+
+    ScimDAL(db_session).lock_user(user)
+
+    assert user.email == new
+    with get_session_with_tenant(tenant_id=TENANT_ID) as other:
+        other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+        with pytest.raises(OperationalError):
+            other.execute(update(User).where(User.id == user.id).values(email=old))  # ty: ignore[invalid-argument-type]
