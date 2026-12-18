@@ -438,6 +438,9 @@
         "confluence": {
           "description": "Atlassian wiki"
         },
+        "jiraServiceManagement": {
+          "description": "Service requests and public comments"
+        },
         "jira": {
           "description": "Atlassian issue tracker"
         },
@@ -3216,6 +3219,9 @@
               "description": "Index files and images attached to pages. See [Image indexing/processing settings]({indexSettingsPath})."
             }
           }
+        },
+        "jiraServiceManagement": {
+          "description": "Index customer requests from one Jira Service Management project."
         },
         "jira": {
           "description": "Configure Jira connector",

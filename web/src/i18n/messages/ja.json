@@ -438,6 +438,9 @@
         "confluence": {
           "description": "Atlassian の Wiki"
         },
+        "jiraServiceManagement": {
+          "description": "サービスリクエストと公開コメント"
+        },
         "jira": {
           "description": "Atlassian の課題管理"
         },
@@ -3216,6 +3219,9 @@
               "description": "ページに添付されたファイルと画像をインデックスします。[画像のインデックス/処理設定]({indexSettingsPath})を参照してください。"
             }
           }
+        },
+        "jiraServiceManagement": {
+          "description": "Jira Service Management の 1 つのプロジェクトから顧客のリクエストをインデックス化します。"
         },
         "jira": {
           "description": "Jira コネクターを設定",
