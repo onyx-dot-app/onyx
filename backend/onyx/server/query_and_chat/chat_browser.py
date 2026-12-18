@@ -374,7 +374,9 @@ def upload_chat_browser_files(
     directory, and stage copies that the browser can read; returns their
     paths for the `fileChooser` answer. The files hold at most
     BROWSER_UPLOAD_MAX_BYTES in all, the browser's own cap, checked before
-    anything is written."""
+    anything is written. When a write or the staging fails, the files that
+    this request wrote are deleted: the caller gets no paths to them, and a
+    retry writes new ones."""
     ref = _browser_ref(chat_session_id, user)
     if not files or len(files) > BROWSER_UPLOAD_MAX_FILES:
         raise OnyxError(
@@ -393,18 +395,36 @@ def upload_chat_browser_files(
     sandbox = get_harness_sandbox()
     paths: list[str] = []
     with _sandbox_errors_as_onyx_errors():
-        for upload in files:
-            # A unique folder keeps two uploads apart.
-            name = safe_file_name((upload.filename or "",))
-            path = f"{BROWSER_UPLOADS_DIR}/{uuid4().hex[:8]}/{name}"
-            sandbox.write_file(
-                ref, path, upload.file, timeout_seconds=_UPLOAD_TIMEOUT_SECONDS
+        try:
+            for upload in files:
+                # A unique folder keeps two uploads apart.
+                name = safe_file_name((upload.filename or "",))
+                path = f"{BROWSER_UPLOADS_DIR}/{uuid4().hex[:8]}/{name}"
+                paths.append(path)
+                sandbox.write_file(
+                    ref, path, upload.file, timeout_seconds=_UPLOAD_TIMEOUT_SECONDS
+                )
+            staged = sandbox.browser_stage_upload(
+                ref, paths, timeout_seconds=_UPLOAD_TIMEOUT_SECONDS
             )
-            paths.append(path)
-        staged = sandbox.browser_stage_upload(
-            ref, paths, timeout_seconds=_UPLOAD_TIMEOUT_SECONDS
-        )
+        except Exception:
+            _delete_upload_files(sandbox, ref, paths)
+            raise
     return BrowserUploadResponse(paths=staged)
+
+
+def _delete_upload_files(
+    sandbox: HarnessSandbox, ref: HarnessSandboxRef, paths: list[str]
+) -> None:
+    """Deletes the files of an upload that failed. A file that cannot be
+    deleted is logged: the original error goes to the caller."""
+    for path in paths:
+        try:
+            sandbox.delete_file(ref, path)
+        except Exception:
+            logger.warning(
+                "chat_browser_upload_cleanup_failed path=%s", path, exc_info=True
+            )
 
 
 @router.post("/sessions/{chat_session_id}/browser/clear")

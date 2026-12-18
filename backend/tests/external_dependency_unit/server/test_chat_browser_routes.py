@@ -42,6 +42,7 @@ from onyx.microvm.browser_protocol import (
     parse_json_frame,
 )
 from onyx.server.features.sandbox.harness_base import (
+    BROWSER_UPLOADS_DIR,
     BrowserStream,
     HarnessSandboxError,
     SandboxFileNotFoundError,
@@ -92,6 +93,7 @@ class FakeSandbox:
         self.files: dict[str, bytes] = {}
         self.reads: list[tuple[str, int]] = []
         self.staged: list[list[str]] = []
+        self.stage_error: Exception | None = None
         self.running = True
 
     def browser_running(self, ref: HarnessSandboxRef) -> bool:  # noqa: ARG002
@@ -124,7 +126,12 @@ class FakeSandbox:
         timeout_seconds: float,  # noqa: ARG002
     ) -> list[str]:
         self.staged.append(paths)
+        if self.stage_error is not None:
+            raise self.stage_error
         return [f"/run/onyx-browser/uploads/s/{i}/x" for i in range(len(paths))]
+
+    def delete_file(self, ref: HarnessSandboxRef, path: str) -> bool:  # noqa: ARG002
+        return self.files.pop(path, None) is not None
 
     def stream_file(
         self,
@@ -597,6 +604,31 @@ def test_an_upload_returns_the_copies_that_the_daemon_staged_for_the_browser(
     assert sandbox.files[written] == b"pdf"
     assert sandbox.staged == [[written]]
     assert response.paths == ["/run/onyx-browser/uploads/s/0/x"]
+
+
+def test_an_upload_that_the_daemon_does_not_stage_deletes_only_its_own_files(
+    client: TestClient,  # noqa: ARG001 - patches _browser_ref
+    sandbox: FakeSandbox,
+    ref: HarnessSandboxRef,
+    viewer: User,
+) -> None:
+    """The daemon can refuse a stage, for example when the uploads that wait
+    for the browser are full. The caller gets no paths to the files that the
+    request wrote, so the request deletes them; files that were there before
+    stay."""
+    earlier = f"{BROWSER_UPLOADS_DIR}/0badc0de/earlier.pdf"
+    sandbox.files = {earlier: b"old", "notes.txt": b"n"}
+    sandbox.stage_error = HarnessSandboxError("the uploads that wait are full")
+    files = [
+        UploadFile(io.BytesIO(b"a"), size=1, filename="a.pdf"),
+        UploadFile(io.BytesIO(b"b"), size=1, filename="b.pdf"),
+    ]
+    with pytest.raises(OnyxError) as refused:
+        chat_browser.upload_chat_browser_files(ref.session_id, files, viewer)
+    assert refused.value.error_code is OnyxErrorCode.SERVICE_UNAVAILABLE
+    [written] = sandbox.staged
+    assert len(written) == 2
+    assert sandbox.files == {earlier: b"old", "notes.txt": b"n"}
 
 
 def test_an_unknown_chat_closes_with_4404(
