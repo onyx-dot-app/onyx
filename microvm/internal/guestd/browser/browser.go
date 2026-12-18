@@ -41,7 +41,7 @@ const RelayPort = 3011
 
 // ServiceProtocol is the version of the service protocol that RelayPort
 // relays: BrowserStartResponse.service_protocol.
-const ServiceProtocol = 1
+const ServiceProtocol = 2
 
 const socketName = "service.sock"
 
