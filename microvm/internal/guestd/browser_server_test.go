@@ -29,6 +29,12 @@ func TestMain(m *testing.M) {
 // dir. The browser user is the test user, so the profile chown works.
 func browserHarness(t *testing.T, mode string, relay bool) (*harness, string) {
 	t.Helper()
+	return browserHarnessEnv(t, mode, relay, nil)
+}
+
+// browserHarnessEnv is browserHarness with env for the fake service.
+func browserHarnessEnv(t *testing.T, mode string, relay bool, env map[string]string) (*harness, string) {
+	t.Helper()
 	sessions := filepath.Join(t.TempDir(), "sessions")
 	fs, err := files.New(files.Config{SessionsRoot: sessions})
 	if err != nil {
@@ -45,7 +51,11 @@ func browserHarness(t *testing.T, mode string, relay bool) (*harness, string) {
 		Credential: &syscall.Credential{Uid: uint32(os.Getuid()), Gid: uint32(os.Getgid()), NoSetGroups: true},
 	})
 	t.Cleanup(func() { _, _ = b.Stop() })
-	h := newHarness(t, execs.Config{}, Config{Browser: b, BrowserRelay: relay, Files: fs, BaseEnv: map[string]string{browsertest.EnvMode: mode}})
+	baseEnv := map[string]string{browsertest.EnvMode: mode}
+	for k, v := range env {
+		baseEnv[k] = v
+	}
+	h := newHarness(t, execs.Config{}, Config{Browser: b, BrowserRelay: relay, Files: fs, BaseEnv: baseEnv})
 	return h, sessions
 }
 
@@ -165,18 +175,22 @@ func TestBrowserStartChatSession(t *testing.T) {
 	}
 }
 
-// service_protocol tells a client that port 3011 serves the service. It is
+// service_protocol is the one that the running service gives, so a daemon in
+// an image with an older service never reports this daemon's protocol. It is
 // 0 when the daemon has no relay.
 func TestBrowserStartServiceProtocol(t *testing.T) {
 	for name, tc := range map[string]struct {
-		relay bool
-		want  uint32
+		relay    bool
+		protocol string
+		want     uint32
 	}{
-		"relay":    {relay: true, want: browser.ServiceProtocol},
-		"no relay": {},
+		"relay":                        {relay: true, want: browsertest.Protocol},
+		"older service":                {relay: true, protocol: "2", want: 2},
+		"service without the protocol": {relay: true, protocol: browsertest.ProtocolNone, want: 0},
+		"no relay":                     {},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h, _ := browserHarness(t, browsertest.ModeServe, tc.relay)
+			h, _ := browserHarnessEnv(t, browsertest.ModeServe, tc.relay, map[string]string{browsertest.EnvProtocol: tc.protocol})
 			c := h.initialized()
 			// Health gives the protocol before a start, so a caller can
 			// refuse an older daemon before it restores a profile.

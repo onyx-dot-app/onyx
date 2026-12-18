@@ -21,7 +21,8 @@ var errNoBrowser = status.Error(codes.Unimplemented, "this daemon has no browser
 // HOME, USER and LOGNAME. The profile is <session dir>/chrome. Before a
 // launch the browser user gets the session directory and all in it. The
 // chat session gets its directory and a downloads folder that the browser
-// can write. service_protocol is set only when the relay listens.
+// can write. service_protocol is the one that the running service gives, set
+// only when the relay listens.
 func (s *Server) BrowserStart(ctx context.Context, req *pb.BrowserStartRequest) (*pb.BrowserStartResponse, error) {
 	b := s.cfg.Browser
 	if b == nil {
@@ -53,7 +54,11 @@ func (s *Server) BrowserStart(ctx context.Context, req *pb.BrowserStartRequest) 
 	}
 	resp := &pb.BrowserStartResponse{}
 	if s.cfg.BrowserRelay {
-		resp.ServiceProtocol = browser.ServiceProtocol
+		p, err := b.ServiceProtocol(ctx)
+		if err != nil {
+			return nil, apiError(pb.ErrorReason_BROWSER_START_FAILED, "read the browser service protocol: %v", err)
+		}
+		resp.ServiceProtocol = p
 	}
 	return resp, nil
 }
