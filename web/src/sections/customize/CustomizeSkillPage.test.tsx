@@ -1195,6 +1195,40 @@ test("versions that fail to load show an error and Retry on Contents", async () 
   ).toBeVisible();
 });
 
+test("a viewer whose versions fail to load keeps the contents and gets Retry", async () => {
+  let failing = true;
+  const fetchMock = open(
+    detail({ user_permission: "VIEWER", owner: { id: "o", email: "o@x.io" } }),
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/versions": () =>
+        failing
+          ? new Response(JSON.stringify({ detail: "down" }), { status: 503 })
+          : [],
+    }
+  );
+  expect(await screen.findByText(/Write the report/)).toBeVisible();
+  expect(
+    screen.getByText(messages.skills.modals.versions.loadError.title)
+  ).toBeVisible();
+  failing = false;
+  const calls = () =>
+    fetchMock.mock.calls.filter(
+      ([input]) => String(input) === "/api/plugins/custom-1/versions"
+    ).length;
+  const before = calls();
+  await setupUser().click(
+    screen.getByRole("button", { name: copy.contents.retry })
+  );
+  await waitFor(() => expect(calls()).toBe(before + 1));
+  await waitFor(() =>
+    expect(
+      screen.queryByText(messages.skills.modals.versions.loadError.title)
+    ).not.toBeInTheDocument()
+  );
+});
+
 test("a saved ?tab=versions link opens Contents", async () => {
   open(
     detail({
@@ -1589,7 +1623,7 @@ test("an installed skill whose current version has errors has the Has errors bad
   );
   expect(screen.queryByText("Problem")).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: /^(Add|Remove)$/ })
+    screen.queryByRole("button", { name: /^(Enable|Disable)$/ })
   ).not.toBeInTheDocument();
 });
 
@@ -1673,7 +1707,7 @@ test("the admin skill page manages a skill it cannot install, with no install st
   expect(screen.queryByText(/is not available to you/)).not.toBeInTheDocument();
   expect(screen.queryByText("Problem")).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: /^(Add|Remove)$/ })
+    screen.queryByRole("button", { name: /^(Enable|Disable)$/ })
   ).not.toBeInTheDocument();
   expect(
     within(screen.getByLabelText("admin-page-title")).queryByText(
@@ -2148,12 +2182,23 @@ test("a viewer's Contents has Download and a read-only picker of the versions up
           user_runs: false,
         },
       ],
+      "/api/plugins/custom-1/versions/version-2": {
+        description: "The second description",
+        instructions_markdown: "# Report writer\n\nThe second instructions.",
+        files: [{ path: "references/v2.md", size: 10 }],
+        plugin: null,
+      },
     }
   );
   const user = setupUser();
   expect(
     await screen.findByRole("button", { name: copy.contents.download })
   ).toBeVisible();
+  // The body and files are the version the picker and Download name, read
+  // by its ID, not the running preview.
+  expect(screen.getByText(/The second instructions/)).toBeVisible();
+  expect(screen.getByRole("treeitem", { name: "v2.md" })).toBeVisible();
+  expect(screen.queryByText(/Write the report/)).not.toBeInTheDocument();
   await user.click(
     screen.getByRole("button", { name: copy.contents.versionPicker })
   );

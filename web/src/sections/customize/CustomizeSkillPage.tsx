@@ -133,15 +133,10 @@ export default function CustomizeSkillPage({
     canEdit ? SWR_KEYS.editablePlugin(skillId) : null,
     errorHandlingFetcher
   );
-  const preview = useSWR<SkillPreview>(
-    listed && !isPlugin && !canEdit ? SWR_KEYS.userSkillPreview(skillId) : null,
-    errorHandlingFetcher
-  );
   // A viewer gets the version they run and the earlier ones, read-only.
+  const versioned = canEdit || (listed?.source === "custom" && !isPlugin);
   const versions = useSWR<SkillVersion[]>(
-    canEdit || (listed?.source === "custom" && !isPlugin)
-      ? SWR_KEYS.pluginVersions(skillId)
-      : null,
+    versioned ? SWR_KEYS.pluginVersions(skillId) : null,
     errorHandlingFetcher
   );
   // A plugin, and a plugin's skill (`?skill=`), open under Plugins.
@@ -168,9 +163,6 @@ export default function CustomizeSkillPage({
 
   const skill = detail.data ?? (canEdit ? undefined : listed);
   const audience = useSkillAudience();
-  const instructions =
-    detail.data?.instructions_markdown ?? preview.data?.instructions_markdown;
-  const files = detail.data?.files ?? preview.data?.files ?? null;
   const editing = canChangeContent && searchParams.get("edit") === "1";
   const unsaved = useUnsavedChangesGuard({ isDirty: editing && contentsDirty });
   const tab = editing ? "contents" : parseTab(searchParams.get("tab"));
@@ -184,33 +176,50 @@ export default function CustomizeSkillPage({
   const baseVersionId = canEdit
     ? (detail.data?.current_version_id ?? null)
     : runsVersionId;
-  // Another version shows in the Contents tab, read-only.
-  const olderVersion =
-    baseVersionId !== null
-      ? versions.data?.find(
-          (version) =>
-            version.id === requestedVersionId && version.id !== baseVersionId
-        )
-      : undefined;
-  const olderPreview = useSWR<SkillVersionPreview>(
-    olderVersion ? SWR_KEYS.pluginVersion(skillId, olderVersion.id) : null,
+  // The version that Contents reads by its ID, so the body, the files and
+  // Download are one version: for an editor, an older one, read-only; for a
+  // viewer, the one the URL names, else the one they run.
+  const readVersion = versions.data?.find((version) =>
+    canEdit
+      ? baseVersionId !== null &&
+        version.id === requestedVersionId &&
+        version.id !== baseVersionId
+      : version.id === (requestedVersionId ?? runsVersionId)
+  );
+  const versionPreview = useSWR<SkillVersionPreview>(
+    readVersion ? SWR_KEYS.pluginVersion(skillId, readVersion.id) : null,
     errorHandlingFetcher
   );
+  // The running contents, for a skill with no versions to read, such as a
+  // built-in, or when the versions fail to load.
+  const preview = useSWR<SkillPreview>(
+    listed &&
+      !isPlugin &&
+      !canEdit &&
+      !readVersion &&
+      !(versioned && versions.isLoading)
+      ? SWR_KEYS.userSkillPreview(skillId)
+      : null,
+    errorHandlingFetcher
+  );
+  const instructions =
+    detail.data?.instructions_markdown ?? preview.data?.instructions_markdown;
+  const files = detail.data?.files ?? preview.data?.files ?? null;
   // A requested version the list does not hold, or a list that failed:
   // never fall back to the current contents under a version URL.
   const versionMissing =
     requestedVersionId !== null &&
     !versions.isLoading &&
     !versions.data?.some((version) => version.id === requestedVersionId);
-  // Read-only: an older version cannot be edited in place.
-  const olderContents = olderVersion &&
-    olderPreview.data && {
-      description: olderPreview.data.description,
-      versionNumber: olderVersion.version_number,
-      instructions: olderPreview.data.instructions_markdown,
-      files: olderPreview.data.files,
+  const readContents = readVersion &&
+    versionPreview.data && {
+      description: versionPreview.data.description,
+      versionNumber: readVersion.version_number,
+      instructions: versionPreview.data.instructions_markdown,
+      files: versionPreview.data.files,
     };
-  const shownFiles = olderVersion ? (olderContents?.files ?? null) : files;
+  const versionsFailed = versions.error !== undefined && !versions.data;
+  const shownFiles = readVersion ? (readContents?.files ?? null) : files;
   const pageHref =
     from === "admin" ? adminSkillHref(skillId) : skillHref(skillId);
   /** Whether the newest detail loaded. SWR's revalidating `mutate` keeps
@@ -309,7 +318,7 @@ export default function CustomizeSkillPage({
               ? skillCopy("modals.share.pendingReview.title")
               : undefined,
           content:
-            olderPreview.error || versionMissing ? (
+            versionPreview.error || versionMissing ? (
               <Section alignItems="start" gap={2} height="auto">
                 <MessageCard
                   variant="error"
@@ -320,17 +329,17 @@ export default function CustomizeSkillPage({
                   onClick={() => {
                     void detail.mutate();
                     void versions.mutate();
-                    void olderPreview.mutate();
+                    void versionPreview.mutate();
                   }}
                 >
                   {t("contents.retry")}
                 </Button>
               </Section>
-            ) : (requestedVersionId &&
-                (versions.isLoading || (canEdit && !detail.data))) ||
-              (olderVersion && !olderPreview.data) ? (
+            ) : (requestedVersionId && canEdit && !detail.data) ||
+              ((requestedVersionId || !canEdit) && versions.isLoading) ||
+              (readVersion && !versionPreview.data) ? (
               <IconLoader />
-            ) : !olderContents && preview.error ? (
+            ) : !readContents && preview.error ? (
               <Section alignItems="start" gap={2} height="auto">
                 <MessageCard variant="error" title={t("contents.loadFailed")} />
                 <Button
@@ -340,12 +349,12 @@ export default function CustomizeSkillPage({
                   {t("contents.retry")}
                 </Button>
               </Section>
-            ) : !olderContents && !canEdit && preview.isLoading ? (
+            ) : !readContents && !canEdit && preview.isLoading ? (
               <IconLoader />
             ) : (
               <SkillContentsTab
                 name={skill.name}
-                {...(olderContents ?? {
+                {...(readContents ?? {
                   description: skill.description,
                   // A viewer may run the published version, not the current one.
                   versionNumber: canEdit ? skill.current_version_number : null,
@@ -365,14 +374,13 @@ export default function CustomizeSkillPage({
                         confirmLeave: unsaved.requestLeave,
                         onSaved: refresh,
                         versions: versions.data,
-                        versionsFailed:
-                          versions.error !== undefined && !versions.data,
+                        versionsFailed,
                         refreshVersions: () => versions.mutate(),
                         canPublish: canChangeOrganizationAccess(
                           detail.data,
                           isGlobalHolder
                         ),
-                        shownVersionId: olderContents
+                        shownVersionId: readContents
                           ? requestedVersionId
                           : null,
                         onVersionChange: showVersion,
@@ -382,10 +390,10 @@ export default function CustomizeSkillPage({
                           kind: "view",
                           pluginId: skillId,
                           versions: versions.data,
+                          versionsFailed,
+                          refreshVersions: () => versions.mutate(),
                           runsVersionId,
-                          shownVersionId: olderContents
-                            ? requestedVersionId
-                            : null,
+                          shownVersionId: readVersion?.id ?? null,
                           onVersionChange: showVersion,
                           fileUrlAt: (versionId, path) =>
                             SWR_KEYS.pluginVersionFile(

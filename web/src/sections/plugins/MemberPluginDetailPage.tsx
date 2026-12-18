@@ -411,42 +411,47 @@ function PluginSkillContents({
   onVersionChange,
 }: PluginSkillContentsProps) {
   const t = useTranslations("plugins.member.detail.skills");
-  const { data, error, isLoading } = useSWR<SkillPreview, Error>(
-    SWR_KEYS.userSkillPreview(pluginId, skill.path),
-    errorHandlingFetcher
-  );
   const versions = useSWR<SkillVersion[], Error>(
     versioned ? SWR_KEYS.pluginVersions(pluginId) : null,
     errorHandlingFetcher
   );
   const runsVersionId =
     versions.data?.find((version) => version.user_runs)?.id ?? null;
-  const olderId =
-    shownVersionId !== null && shownVersionId !== runsVersionId
-      ? (versions.data?.find((version) => version.id === shownVersionId)?.id ??
-        null)
-      : null;
-  // An earlier version: the skill's files in the plugin's files, and its
-  // SKILL.md.
-  const olderVersion = useSWR<SkillVersionPreview, Error>(
-    olderId ? SWR_KEYS.pluginVersion(pluginId, olderId) : null,
+  // The version that Contents reads by its ID, so the body, the files and
+  // Download are one version: the one the URL names, else the one the user
+  // runs.
+  const readId =
+    versions.data?.find(
+      (version) => version.id === (shownVersionId ?? runsVersionId)
+    )?.id ?? null;
+  // The skill's files in the plugin version's files, and its SKILL.md.
+  const version = useSWR<SkillVersionPreview, Error>(
+    readId ? SWR_KEYS.pluginVersion(pluginId, readId) : null,
     errorHandlingFetcher
   );
-  const olderSkillMd = useSWR<SkillFileResponse, Error>(
-    olderId
-      ? SWR_KEYS.pluginVersionFile(pluginId, olderId, `${skill.path}/SKILL.md`)
+  const skillMd = useSWR<SkillFileResponse, Error>(
+    readId
+      ? SWR_KEYS.pluginVersionFile(pluginId, readId, `${skill.path}/SKILL.md`)
       : null,
     errorHandlingFetcher
   );
+  // The running contents, for a plugin with no versions, such as a
+  // built-in, or when the versions fail to load.
+  const preview = useSWR<SkillPreview, Error>(
+    readId || versions.isLoading
+      ? null
+      : SWR_KEYS.userSkillPreview(pluginId, skill.path),
+    errorHandlingFetcher
+  );
   const folder = `${skill.path}/`;
-  const olderText = olderSkillMd.data?.text ?? null;
-  const olderParsed = olderText === null ? null : parseSkillMarkdown(olderText);
-  const older =
-    olderId && olderVersion.data && olderParsed
+  const skillMdText = skillMd.data?.text ?? null;
+  const parsed = skillMdText === null ? null : parseSkillMarkdown(skillMdText);
+  const contents =
+    readId && version.data && skillMdText !== null && parsed
       ? {
-          description: olderParsed.ok ? olderParsed.description : "",
-          instructions: olderParsed.ok ? olderParsed.instructions : olderText,
-          files: olderVersion.data.files
+          description: parsed.ok ? parsed.description : "",
+          instructions: parsed.ok ? parsed.instructions : skillMdText,
+          files: version.data.files
             .filter(
               (file) =>
                 file.path.startsWith(folder) &&
@@ -454,23 +459,27 @@ function PluginSkillContents({
             )
             .map((file) => ({ ...file, path: file.path.slice(folder.length) })),
         }
-      : null;
-  // A version URL waits for the versions: the current contents never show
+      : preview.data && {
+          description: skill.description,
+          instructions: preview.data.instructions_markdown,
+          files: preview.data.files,
+        };
+  // A version URL waits for the versions: the running contents never show
   // under another version's URL.
   const versionMissing =
     shownVersionId !== null &&
     !versions.isLoading &&
     !versions.data?.some((version) => version.id === shownVersionId);
   if (
-    isLoading ||
-    (shownVersionId !== null && versions.isLoading) ||
-    olderVersion.isLoading ||
-    olderSkillMd.isLoading
+    versions.isLoading ||
+    preview.isLoading ||
+    version.isLoading ||
+    skillMd.isLoading
   )
     return <IconLoader />;
   // A version that has no such skill, one the list does not hold, a list
   // that failed, or a failed read.
-  if (error || !data || versionMissing || (olderId && !older))
+  if (versionMissing || !contents)
     return <MessageCard variant="error" title={t("readFailed")} />;
   return (
     <Section gap={2} alignItems="stretch" height="auto" grow={1}>
@@ -479,10 +488,10 @@ function PluginSkillContents({
       </Text>
       <SkillContentsTab
         name={skill.name}
-        description={older?.description ?? skill.description}
+        description={contents.description}
         versionNumber={null}
-        instructions={older?.instructions ?? data.instructions_markdown}
-        files={older?.files ?? data.files}
+        instructions={contents.instructions}
+        files={contents.files}
         fileUrl={(path) =>
           SWR_KEYS.userSkillFile(pluginId, `${skill.path}/${path}`)
         }
@@ -492,8 +501,10 @@ function PluginSkillContents({
                 kind: "view",
                 pluginId,
                 versions: versions.data,
+                versionsFailed: versions.error !== undefined && !versions.data,
+                refreshVersions: () => versions.mutate(),
                 runsVersionId,
-                shownVersionId: olderId,
+                shownVersionId: readId,
                 onVersionChange,
                 fileUrlAt: (versionId, path) =>
                   SWR_KEYS.pluginVersionFile(

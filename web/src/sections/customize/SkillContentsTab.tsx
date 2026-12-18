@@ -38,6 +38,9 @@ interface SkillContentsVersions {
   shownVersionId: string | null;
   /** Shows a version; null shows the base one. */
   onVersionChange: (versionId: string | null) => void;
+  /** The versions failed to load: the tab offers Retry. */
+  versionsFailed: boolean;
+  refreshVersions: () => Promise<SkillVersion[] | undefined>;
 }
 
 /** What an editor of the skill gets: Edit and Save version, the version
@@ -55,9 +58,6 @@ interface SkillContentsEdit extends SkillContentsVersions {
   confirmLeave: (leave: () => void) => void;
   /** Reloads the skill; resolves to whether the newest version loaded. */
   onSaved: () => Promise<boolean>;
-  /** The versions failed to load: the tab offers Retry. */
-  versionsFailed: boolean;
-  refreshVersions: () => Promise<SkillVersion[] | undefined>;
   /** The author or an organization-wide manager: may publish an update. */
   canPublish: boolean;
 }
@@ -227,6 +227,18 @@ export default function SkillContentsTab({
         : fileUrl;
   const viewVersion = view?.versions?.find(
     (version) => version.id === (viewShownId ?? view.runsVersionId)
+  );
+  const versioning = edit ?? view;
+  const versionsFailedNotice = versioning?.versionsFailed && !editing && (
+    <Section alignItems="start" gap={2} height="auto">
+      <MessageCard variant="error" title={versionsCopy("loadError.title")} />
+      <Button
+        prominence="secondary"
+        onClick={() => void versioning.refreshVersions()}
+      >
+        {t("retry")}
+      </Button>
+    </Section>
   );
   const format = useFormatter();
   // A reader's picker marks the version they run, apart from the current
@@ -405,61 +417,66 @@ export default function SkillContentsTab({
       header={
         view && !edit
           ? (controls) => (
-              <Section
-                flexDirection="row"
-                justifyContent="between"
-                alignItems="center"
-                height="auto"
-                gap={1}
-              >
-                {view.versions && viewVersion ? (
-                  <SkillVersionPicker
-                    versions={view.versions}
-                    shown={viewVersion}
-                    currentVersionId={
-                      view.versions.find((version) => version.is_current)?.id ??
-                      null
-                    }
-                    runsVersionId={view.runsVersionId}
-                    labels={viewLabels}
-                    onPick={(versionId) =>
-                      view.onVersionChange(
-                        versionId === view.runsVersionId ? null : versionId
-                      )
-                    }
-                  />
-                ) : (
-                  <Text font="main-ui-action" color="text-04">
-                    {versionNumber === null
-                      ? ""
-                      : versionsCopy("versionLabel", { number: versionNumber })}
-                  </Text>
-                )}
+              <>
                 <Section
                   flexDirection="row"
-                  justifyContent="end"
-                  width="auto"
+                  justifyContent="between"
+                  alignItems="center"
                   height="auto"
-                  gap={0.5}
+                  gap={1}
                 >
-                  {controls}
-                  {viewVersion && (
-                    <Button
-                      prominence="tertiary"
-                      icon={SvgDownload}
-                      aria-label={view.bundle?.label ?? t("download")}
-                      tooltip={view.bundle?.label ?? t("download")}
-                      onClick={() =>
-                        downloadPluginVersion(
-                          view.pluginId,
-                          view.bundle?.name ?? name,
-                          viewVersion
+                  {view.versions && viewVersion ? (
+                    <SkillVersionPicker
+                      versions={view.versions}
+                      shown={viewVersion}
+                      currentVersionId={
+                        view.versions.find((version) => version.is_current)
+                          ?.id ?? null
+                      }
+                      runsVersionId={view.runsVersionId}
+                      labels={viewLabels}
+                      onPick={(versionId) =>
+                        view.onVersionChange(
+                          versionId === view.runsVersionId ? null : versionId
                         )
                       }
                     />
+                  ) : (
+                    <Text font="main-ui-action" color="text-04">
+                      {versionNumber === null
+                        ? ""
+                        : versionsCopy("versionLabel", {
+                            number: versionNumber,
+                          })}
+                    </Text>
                   )}
+                  <Section
+                    flexDirection="row"
+                    justifyContent="end"
+                    width="auto"
+                    height="auto"
+                    gap={0.5}
+                  >
+                    {controls}
+                    {viewVersion && (
+                      <Button
+                        prominence="tertiary"
+                        icon={SvgDownload}
+                        aria-label={view.bundle?.label ?? t("download")}
+                        tooltip={view.bundle?.label ?? t("download")}
+                        onClick={() =>
+                          downloadPluginVersion(
+                            view.pluginId,
+                            view.bundle?.name ?? name,
+                            viewVersion
+                          )
+                        }
+                      />
+                    )}
+                  </Section>
                 </Section>
-              </Section>
+                {versionsFailedNotice}
+              </>
             )
           : edit
             ? (controls) => (
@@ -618,20 +635,7 @@ export default function SkillContentsTab({
                     </Section>
                   )}
 
-                  {edit?.versionsFailed && !editing && (
-                    <Section alignItems="start" gap={2} height="auto">
-                      <MessageCard
-                        variant="error"
-                        title={versionsCopy("loadError.title")}
-                      />
-                      <Button
-                        prominence="secondary"
-                        onClick={() => void edit.refreshVersions()}
-                      >
-                        {t("retry")}
-                      </Button>
-                    </Section>
-                  )}
+                  {versionsFailedNotice}
 
                   {versionActions.staleNotice}
                 </>

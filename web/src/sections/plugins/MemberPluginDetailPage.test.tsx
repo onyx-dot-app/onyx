@@ -1961,7 +1961,10 @@ describe("the Contents of a plugin's skill", () => {
     };
   }
 
-  function openContents(path: string) {
+  function openContents(
+    path: string,
+    routes: Record<string, unknown | ((init?: RequestInit) => unknown)> = {}
+  ) {
     window.history.replaceState(null, "", path);
     const plugin = customFixture({
       id: PLUGIN_ID,
@@ -1991,6 +1994,19 @@ describe("the Contents of a plugin's skill", () => {
         version(RUNS, 2, true),
         version(NEWER_OLD, 1, false),
       ],
+      [`/api/plugins/${PLUGIN_ID}/versions/${RUNS}`]: {
+        description: "",
+        instructions_markdown: "",
+        files: [
+          { path: "skills/plan/SKILL.md", size: 10 },
+          { path: "skills/plan/checklist.md", size: 10 },
+        ],
+        plugin: null,
+      },
+      [`/api/plugins/${PLUGIN_ID}/versions/${RUNS}/file?path=skills%2Fplan%2FSKILL.md`]:
+        {
+          text: "---\nname: plan\ndescription: Plan v2.\n---\n\nThe second plan.",
+        },
       [`/api/plugins/${PLUGIN_ID}/versions/${NEWER_OLD}`]: {
         description: "",
         instructions_markdown: "",
@@ -2005,9 +2021,54 @@ describe("the Contents of a plugin's skill", () => {
         {
           text: "---\nname: plan\ndescription: Plan v1.\n---\n\nThe first plan.",
         },
+      ...routes,
     });
     render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
   }
+
+  test("the version the viewer runs shows by its ID, so its body, files and Download are one version", async () => {
+    openContents(
+      `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan&tab=contents`
+    );
+    expect(await screen.findByText("The second plan.")).toBeVisible();
+    expect(screen.getByText("checklist.md")).toBeVisible();
+    expect(screen.queryByText("Write the plan first.")).not.toBeInTheDocument();
+    await setupUser().click(
+      screen.getByRole("button", { name: "Download review-kit" })
+    );
+    expect(mockDownloadFile).toHaveBeenCalledWith(
+      "review-kit-v2.zip",
+      expect.objectContaining({
+        url: `/api/plugins/${PLUGIN_ID}/versions/${RUNS}/bundle`,
+      })
+    );
+  });
+
+  test("versions that fail to load keep the running contents and offer Retry", async () => {
+    let failing = true;
+    openContents(
+      `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan&tab=contents`,
+      {
+        [`/api/plugins/${PLUGIN_ID}/versions`]: () =>
+          failing
+            ? new Response(JSON.stringify({ detail: "down" }), { status: 503 })
+            : [version(RUNS, 2, true)],
+      }
+    );
+    expect(await screen.findByText("Write the plan first.")).toBeVisible();
+    expect(
+      screen.getByText(messages.skills.modals.versions.loadError.title)
+    ).toBeVisible();
+    failing = false;
+    await setupUser().click(
+      screen.getByRole("button", {
+        name: messages.customize.skillPage.contents.retry,
+      })
+    );
+    expect(
+      await screen.findByRole("button", { name: "Download review-kit" })
+    ).toBeVisible();
+  });
 
   test("a viewer gets Download and the versions they may read, marking the one they run", async () => {
     openContents(
