@@ -54,6 +54,9 @@ onyx-cli chat
 
 This prompts for your Onyx server URL and personal access token (PAT), tests the connection, and saves config to `~/.config/onyx-cli/config.json` (or `$XDG_CONFIG_HOME/onyx-cli/config.json` if set). To reconfigure later, use the `/configure` slash command inside the TUI.
 
+If the config file cannot be decoded, the CLI prints a warning and uses default values.
+Environment variables still override those defaults.
+
 ### Generating an Access Token
 
 Navigate to **Settings > 3rd Party Access > Access Tokens** (`/app/settings/third-party-access`) and select **New Access Token** to create an access token for the CLI.
