@@ -24,6 +24,8 @@ from onyx.db.models import (
     ScheduledTaskRun,
     User,
 )
+from onyx.db.seeding import environment
+from onyx.db.seeding.mock_turn import run_mock_turn
 from onyx.db.user_preferences import upsert_user_preferences__no_commit
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -541,14 +543,25 @@ def test_long_messages_are_cut_and_a_page_ends_at_its_limit(
 
 
 def test_recent_chats_lists_newest_first_within_a_range(
-    make_test_user: MakeTestUser, user: User, db_session: Session
+    monkeypatch: pytest.MonkeyPatch,
+    make_test_user: MakeTestUser,
+    user: User,
+    db_session: Session,
 ) -> None:
     now = datetime.now(timezone.utc)
     chats = {
         title: create_chat(db_session, user.id, f"About {title}.", title=title)
         for title in ("Oldest", "Older", "Newer", "Current")
     }
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
+    local, _ = run_mock_turn(
+        db_session, user, title="Local report", prompt="Check", answer="Done"
+    )
+    assert local in {
+        chat.id for chat in get_chat_sessions_by_user(user.id, False, db_session)
+    }
     hidden = [
+        local,
         create_chat(
             db_session,
             user.id,

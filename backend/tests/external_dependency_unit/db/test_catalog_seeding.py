@@ -24,7 +24,7 @@ from onyx.db.models import (
     UserIntegrationPreference,
     UserPluginPreference,
 )
-from onyx.db.seeding import catalog, catalog_bundles, chat_history_seeding
+from onyx.db.seeding import catalog, catalog_bundles, environment
 from onyx.db.seeding.models import WorkspaceSeedRequest
 from onyx.db.seeding.workspace import change_workspace
 from onyx.db.skill import delete_skill
@@ -44,8 +44,7 @@ def db(db_session: Session) -> Generator[Session]:
         Session(
             db_session.connection(), join_transaction_mode="create_savepoint"
         ) as session,
-        patch.object(catalog, "LOCAL_SEEDING", True),
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", True),
+        patch.object(environment, "LOCAL_SEEDING", True),
         patch.object(
             catalog_bundles,
             "get_session_with_current_tenant",
@@ -138,7 +137,7 @@ def test_catalog_round_trip(db: Session, owner: User) -> None:
             assert "README.md" in archive.namelist()
             assert any(f.endswith("SKILL.md") for f in archive.namelist())
     with (
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", False),
+        patch.object(environment, "LOCAL_SEEDING", False),
         pytest.raises(OnyxError),
     ):
         read_skill_bundle_blob(blobs[0], "demo")
@@ -357,3 +356,37 @@ def test_partial_original_catalog_with_edits_requires_reset(
     catalog.clear_catalog(db, owner, {"plugins"})
     assert db.get_one(Plugin, edited.id).name == "some-other-name"
     assert not catalog.catalog_ids(db, owner)["plugins"]
+
+
+def test_catalog_uses_normal_plugin_preferences(db: Session, owner: User) -> None:
+    from onyx.server.features.skill.api import set_skill_enabled_for_current_user
+    from onyx.server.features.skill.models import SkillEnableRequest
+
+    for scope in ("skills", "integrations", "plugins"):
+        workspace = change_workspace(
+            db,
+            owner,
+            WorkspaceSeedRequest(scope=scope, action="seed", preset="populated"),
+        )
+        assert not workspace.records
+    ids = catalog.catalog_ids(db, owner)
+    for scope in ("skills", "plugins"):
+        plugin_id = UUID(ids[scope][0])
+        for enabled in (True, False):
+            detail = set_skill_enabled_for_current_user(
+                plugin_id, SkillEnableRequest(enabled=enabled), owner, db
+            )
+            assert detail.enabled is enabled
+            assert detail.can_toggle
+            assert detail.integration_ids == (
+                [int(ids["integrations"][0])] if scope == "plugins" else []
+            )
+            assert not any(
+                db.scalars(
+                    select(UserIntegrationPreference.enabled).where(
+                        UserIntegrationPreference.integration_id.in_(
+                            [int(key) for key in ids["integrations"]]
+                        )
+                    )
+                )
+            )

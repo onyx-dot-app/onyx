@@ -1128,8 +1128,8 @@ def build_chat_agent(
     responses, such as the web chat, enable them. `depth` counts levels below
     the root; an agent at `MAX_CHILD_DEPTH` cannot start agents.
     """
-    # A restricted API key's agents, new or restored, get none of these.
-    if setup.search_only:
+    # These tools are added separately from the configured tools.
+    if setup.search_only or not llm.config.supports_tools:
         with_subagents = False
         question_tool = None
         schedule_tools = None
@@ -1162,7 +1162,7 @@ def build_chat_agent(
         is_subagent=is_subagent,
         messages=state.messages,
         tools=tools,
-        code_mode=CODE_MODE_ENABLED,
+        code_mode=CODE_MODE_ENABLED and llm.config.supports_tools,
         custom_agent_prompt=setup.custom_agent_prompt,
         session_files_prompt=setup.session_files_prompt,
         additional_context=additional_context,

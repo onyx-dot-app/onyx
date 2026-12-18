@@ -1,6 +1,5 @@
 """The local chat gallery and the fixed-size history used by reporting tests."""
 
-import os
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from itertools import cycle, islice, product
@@ -11,62 +10,15 @@ from uuid import UUID, uuid5
 
 from pydantic import JsonValue, TypeAdapter
 from sqlalchemy import select
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session, selectinload
 
-from onyx.configs.app_configs import (
-    DEV_MODE,
-    POSTGRES_DB,
-    POSTGRES_HOST,
-    POSTGRES_PORT,
-    POSTGRES_USER,
-)
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import create_chat_session__no_commit, create_new_chat_message
-from onyx.db.engine.sql_engine import (
-    SYNC_DB_API,
-    build_connection_string,
-    get_session_with_current_tenant,
-)
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.models import ChatInput, ChatMessage, ChatSession, User
+from onyx.db.seeding import environment
 from onyx.db.seeding.models import Example, SeedState, Turn
-from shared_configs.configs import MULTI_TENANT
-
-
-def _matches_local_destination() -> bool:
-    # SQLAlchemy query parameters can override the host and port checked by ODS.
-    try:
-        url = make_url(
-            build_connection_string(
-                db_api=SYNC_DB_API,
-                user=POSTGRES_USER,
-                host=POSTGRES_HOST,
-                port=POSTGRES_PORT,
-                db=POSTGRES_DB,
-            )
-        )
-        return (
-            not url.query
-            and url.host == POSTGRES_HOST
-            and url.port == int(POSTGRES_PORT)
-            and url.database == POSTGRES_DB
-            and url.username == POSTGRES_USER
-        )
-    except (ArgumentError, ValueError):
-        return False
-
-
-LOCAL_SEEDING = (
-    DEV_MODE
-    and not MULTI_TENANT
-    and POSTGRES_HOST in {"localhost", "127.0.0.1", "::1"}
-    # libpq can connect to a different address even with a loopback host.
-    and not os.environ.get("PGHOSTADDR")
-    and not os.environ.get("PGSERVICE")
-    and _matches_local_destination()
-)
 
 
 @lru_cache(maxsize=1)
@@ -280,7 +232,7 @@ def _unchanged(chat: ChatSession, example: Example, *, include_renamed: bool) ->
 def _load_gallery(
     db: Session, user_id: UUID, *, for_update: bool, include_renamed: bool = False
 ) -> tuple[dict[UUID, Example], dict[UUID, ChatSession], set[UUID]]:
-    if not LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Demo chats require a local development database")
     examples = examples_by_id(user_id)
     query = select(ChatSession).where(
@@ -325,17 +277,6 @@ def _gallery_state(
 
 def dev_chat_status(db: Session, user_id: UUID) -> SeedState:
     return _gallery_state(*_load_gallery(db, user_id, for_update=False))
-
-
-def dev_chat_history(
-    db: Session, user_id: UUID, action: Literal["seed", "clear", "status"]
-) -> SeedState:
-    """One private gallery per local user. Never clear a continued or renamed chat."""
-    if action == "status":
-        return dev_chat_status(db, user_id)
-    result = change_gallery__no_commit(db, user_id, action)
-    db.commit()
-    return result
 
 
 def change_gallery__no_commit(

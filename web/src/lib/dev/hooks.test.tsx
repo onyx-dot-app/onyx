@@ -1,88 +1,80 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook } from "@tests/setup/test-utils";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { fixtureResponse } from "./fixtureRoutes";
+import { useWorkspace } from "./workspace";
+import type { DemoAutomation, WorkspaceSeedState } from "@onyx-ai/shared/api";
 import { useExamples } from "./hooks";
 
-afterEach(() => {
-  jest.useRealTimers();
-});
-
-it("advances expired automation schedules without moving run history", async () => {
-  jest.useFakeTimers({ now: new Date("2026-11-02T09:01:00Z") });
-  const { result } = renderHook(() => useExamples("dev"));
-  act(() => result.current.setEnabled(["automations"]));
-  const before = result.current.data.automations;
-  const alert = before.find((row) => row.name === "Alert monitor")!;
-  expect(alert.next_run_at).toBe("2026-11-02T09:15:00.000Z");
-  act(() => jest.advanceTimersByTime(15 * 60000));
-  const current = result.current.rows.automations;
-  expect(current).toEqual(result.current.data.automations);
-  const detail = await fixtureResponse(
-    SWR_KEYS.chatScheduledTask(alert.id),
-    "GET"
-  ).json();
-  expect(detail.next_run_at).toBe("2026-11-02T09:30:00.000Z");
-  expect(current).toContainEqual(
-    expect.objectContaining({
-      id: alert.id,
-      next_run_at: detail.next_run_at,
-      next_runs: detail.next_runs,
-    })
+it("renders the workspace automation schedule without recalculating it in the browser", () => {
+  const task: DemoAutomation = {
+    id: "dev-task-0",
+    name: "Daily review",
+    prompt: "Review recent changes",
+    created_at: "2026-11-01T09:00:00Z",
+    updated_at: "2026-11-01T09:00:00Z",
+    human_readable_schedule: "Every day",
+    rrule: "DTSTART:20261101T090000\nRRULE:FREQ=DAILY",
+    timezone: "UTC",
+    cron_expression: "0 9 * * *",
+    editor_mode: "daily_weekly",
+    editor_state: null,
+    status: "PAUSED",
+    next_run_at: "2026-11-02T09:00:00Z",
+    next_runs: ["2026-11-02T09:00:00Z"],
+    integration_problems: [],
+    integrations: [],
+    unviewed_run_count: 0,
+    last_run: null,
+    history: [],
+  };
+  const state: WorkspaceSeedState = {
+    profiles: { automations: "populated" },
+    revision: null,
+    ids: { automations: [task.id] },
+    automations: [task],
+    runs: [],
+    run_chats: {},
+    records: [],
+    mock_chats: [],
+    gallery: { ids: [], total: 0, kept: 0 },
+  };
+  const { result, rerender } = renderHook(
+    (workspace: WorkspaceSeedState) => useExamples({ id: "dev", workspace }),
+    { initialProps: state }
   );
-  expect(
-    result.current.data.automations.map(({ id, last_run }) => ({
-      id,
-      last_run,
-    }))
-  ).toEqual(before.map(({ id, last_run }) => ({ id, last_run })));
+  expect(result.current.automations).toBe(state.automations);
+  rerender({ ...state, profiles: {}, automations: [] });
+  expect(result.current.automations).toBeUndefined();
 });
 
-it.each([false, true])(
-  "projects pause and resume with a manual report %s",
-  (manual) => {
-    jest.useFakeTimers({ now: new Date("2026-11-02T08:59:00Z") });
-    const record = (id: string, state: string) => ({
-      scope: "automations" as const,
-      id,
-      state,
-      title: id,
-      category: "Automations",
-      detail: "",
+it("refreshes a due schedule despite intervening renders and stops after clear", async () => {
+  jest.useFakeTimers();
+  const workspace = jest
+    .fn()
+    .mockReturnValueOnce({
+      automations: [
+        { next_run_at: new Date(Date.now() + 30_000).toISOString() },
+      ],
+    })
+    .mockReturnValue({ automations: [] });
+  const fetch = mockFetch({ [SWR_KEYS.devWorkspace]: workspace });
+  try {
+    const { result, rerender } = renderHook(() => useWorkspace("member"));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20_000);
     });
-    const run = {
-      task_id: "dev-task-2",
-      chat_session_id: "manual",
-      summary: "report",
-      started_at: "2026-11-02T07:00:00Z",
-      finished_at: "2026-11-02T07:01:00Z",
-    };
-    const { result, rerender } = renderHook(
-      (state: string) =>
-        useExamples("dev", false, {
-          profiles: { automations: "populated" },
-          ids: {},
-          revision: null,
-          run_chats: { "dev-task-0": "digest" },
-          records: [record("dev-task-0", state), record("dev-task-2", state)],
-          runs: manual ? [run] : [],
-          mock_chats: [],
-          gallery: { ids: [], total: 0, kept: 0 },
-        }),
-      { initialProps: "Paused" }
-    );
-    const digest = () => result.current.data.automations[0]!;
-    const recap = () => result.current.data.automations[2]!;
-    expect(digest().last_run?.chat_session_id).toBe("digest");
-    expect(digest().next_runs).toEqual([]);
-    rerender("Ready");
-    expect(digest().last_run?.chat_session_id).toBe("digest");
-    expect(recap().last_run?.chat_session_id).toBe(manual ? "manual" : null);
-    expect(recap().next_run_at).toBe("2026-11-02T09:00:00.000Z");
-    expect(recap().next_runs).toEqual([recap().next_run_at]);
-    act(() => jest.advanceTimersByTime(120000));
-    expect(recap().next_run_at).toBe("2026-11-03T09:00:00.000Z");
-    rerender("Paused");
-    expect(recap().next_run_at).toBeNull();
-    expect(recap().next_runs).toEqual([]);
+    expect(result.current.data?.automations).toHaveLength(1);
+    rerender();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(10_000);
+    });
+    expect(workspace).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(60_000);
+    });
+    expect(workspace).toHaveBeenCalledTimes(2);
+  } finally {
+    fetch.mockRestore();
+    jest.useRealTimers();
   }
-);
+});

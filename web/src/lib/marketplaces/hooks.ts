@@ -1,7 +1,7 @@
 "use client";
 
 import { isFixtureId } from "@/lib/dev/fixtureIds";
-import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
+import { pendingExample, useSeedRows, useSeeds } from "@/lib/dev/hooks";
 import { useEffect, useRef } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
@@ -119,9 +119,8 @@ export function useMarketplaceExample() {
 }
 
 export function useMarketplace(marketplaceId: string | null) {
-  const example = useSeeds().marketplaces?.find(
-    (row) => row.id === marketplaceId
-  );
+  const seeds = useSeeds();
+  const example = seeds.marketplaces?.find((row) => row.id === marketplaceId);
   const { data, error, isLoading, mutate } = useSWR<MarketplaceDetail, Error>(
     marketplaceId && !isFixtureId(marketplaceId)
       ? SWR_KEYS.marketplace(marketplaceId)
@@ -135,6 +134,17 @@ export function useMarketplace(marketplaceId: string | null) {
       onErrorRetry: skipRetryOnAuthError,
     }
   );
+  if (isFixtureId(marketplaceId) && !example) {
+    const pending = pendingExample(seeds, marketplaceId);
+    return {
+      marketplace: undefined,
+      error: pending
+        ? pending.error
+        : new FetchError("Unknown marketplace", 404, null),
+      isLoading: pending?.isLoading ?? false,
+      refresh: mutate,
+    };
+  }
   return { marketplace: example ?? data, error, isLoading, refresh: mutate };
 }
 

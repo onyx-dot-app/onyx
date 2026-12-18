@@ -1,7 +1,6 @@
 "use client";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeeds } from "@/lib/dev/hooks";
-import { recordedRuns } from "@/lib/dev/runs";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import useSWR, { mutate } from "swr";
@@ -176,16 +175,8 @@ export default function ScheduledRunHistory({
     { refreshInterval: REFRESH_INTERVAL_MS }
   );
 
-  const { automations, workspace } = useSeeds();
-  const example = automations?.find((row) => row.id === taskId);
-  const runs: ScheduledRunSummary[] = example
-    ? recordedRuns(
-        example,
-        workspace?.run_chats,
-        workspace?.profiles.automations === "large",
-        workspace?.runs
-      )
-    : [];
+  const example = useSeeds().automations?.find((row) => row.id === taskId);
+  const runs: ScheduledRunSummary[] = example?.history ?? [];
   const seen = new Set<string>();
   for (const run of (example ? [] : (pages ?? [])).flatMap(
     (page) => page.items

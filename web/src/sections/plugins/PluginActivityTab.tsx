@@ -1,7 +1,9 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { usePluginActivity } from "@/lib/dev/useCatalogDetail";
+import useSWR from "swr";
+import { errorHandlingFetcher } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { MessageCard, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
@@ -18,7 +20,10 @@ export default function PluginActivityTab({
   const t = useTranslations("plugins.activity");
   const versionCopy = useTranslations("skills.modals.versions");
   const format = useFormatter();
-  const { data, error, isLoading } = usePluginActivity(pluginId);
+  const { data, error, isLoading } = useSWR<PluginActivityEvent[], Error>(
+    SWR_KEYS.pluginActivity(pluginId),
+    errorHandlingFetcher
+  );
 
   if (isLoading)
     return (

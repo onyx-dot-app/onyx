@@ -2,6 +2,9 @@
 
 from uuid import UUID, uuid4
 
+from sqlalchemy import ColumnElement, Text, cast
+from sqlalchemy.orm import InstrumentedAttribute
+
 # UUIDv8 reserves application-defined layouts. Keep 90 random bits for each chat.
 _PREFIX = 0x4F4E5958
 
@@ -17,3 +20,11 @@ def is_mock_chat_id(session_id: UUID | None) -> bool:
         and session_id.version == 8
         and session_id.int >> 96 == _PREFIX
     )
+
+
+def allows_model_history(
+    session_id: InstrumentedAttribute[UUID],
+) -> ColumnElement[bool]:
+    """Keep local reports out of paid model context, including background memory."""
+    # UUID.version is defined only for the RFC variant (8, 9, a or b).
+    return ~cast(session_id, Text).regexp_match(f"^{_PREFIX:08x}-....-8...-[89ab]")

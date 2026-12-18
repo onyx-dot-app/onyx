@@ -237,8 +237,13 @@ and confirm. Local integration services have a separate teardown action.
 
 In Dev mode, choose **New mock chat** or run a demo automation once. The
 local agent uses a text-only mock model. Ask for a table, code, a list, or
-Markdown. Only marked demo sessions use this model. Regular chats still use
-your configured provider. Connector sync reads built-in text documents.
+Markdown. Follow-ups stream through the chat API and stay in chat history.
+**Mock LLM** identifies a local session. **Live LLM** means that sending
+a message can use your configured provider and incur charges. This includes
+regular gallery and project chats. Replay uses the saved answer.
+
+Demo automations show upcoming runs but never register a schedule.
+Connector sync reads built-in text documents.
 These actions do not schedule jobs, index files, or use model keys.
 The separate launch control on the Integrations page starts local
 providers. Use its teardown control to stop them. Marketplace examples use

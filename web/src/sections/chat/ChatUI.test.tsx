@@ -1438,6 +1438,9 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
     const view = render(chat());
     // The failed response keeps its toolbar, which loads the voice status.
     await act(async () => {});
+    expect(slot).toHaveTextContent(
+      "Plays the saved answer without calling a model."
+    );
     const replay = () =>
       within(slot).getByRole("button", { name: "Replay last answer" });
     for (const flag of [

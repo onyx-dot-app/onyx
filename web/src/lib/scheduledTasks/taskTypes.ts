@@ -1,5 +1,6 @@
 import type {
   AdvancedPayload,
+  ScheduledTaskListItem as TaskListView,
   ActionSettings,
   TaskActionView,
 } from "@onyx-ai/shared/api";
@@ -101,7 +102,7 @@ export interface ScheduledTaskListItem {
   editor_mode: EditorMode;
   /** The editor mode and payload of the rule; null when the editor cannot
    * show it. */
-  editor_state: EditorState | null;
+  editor_state: TaskListView["editor_state"];
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   last_run: ScheduledRunSummary | null;

@@ -2,12 +2,12 @@ from unittest.mock import patch
 
 import pytest
 
-from onyx.db.seeding import chat_history_seeding
+from onyx.db.seeding import environment
 from onyx.db.seeding.mock_connector import CONNECTOR_TITLES, sync_example
 
 
 def test_sync_parses_local_documents_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", True)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
     with (
         patch("socket.socket.connect", side_effect=AssertionError("Network request")),
         patch("celery.Celery.send_task", side_effect=AssertionError("Worker dispatch")),
@@ -31,6 +31,6 @@ def test_sync_parses_local_documents_only(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_sync_rejects_nonlocal_access(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", False)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", False)
     with pytest.raises(ValueError, match="local"):
         sync_example("Handbook")

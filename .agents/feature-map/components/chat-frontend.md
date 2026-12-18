@@ -1661,8 +1661,9 @@ preserves the selected preference for later messages in that chat. Each request
 sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
-**Development workspace.** On a local single-tenant development server,
-the panel reads and posts to `/api/chat/dev/workspace`. The panel and
+**Development workspace.** `backend/onyx/db/seeding/environment.py` checks
+that the server uses a local single-tenant development database.
+The panel reads and posts to `/api/chat/dev/workspace`. The panel and
 `ods seed` use `backend/onyx/db/seeding/workspace.py` to manage examples
 for one personal account. Seed repairs missing examples. If the preset
 changes, the panel asks before rebuilding the affected categories.
@@ -1675,23 +1676,35 @@ The optional title reset only applies to otherwise unchanged private
 gallery chats. The gallery stores chats. The scenario and catalog modules
 store projects, private agents, skills, plugins and disabled integrations.
 `backend/onyx/server/query_and_chat/dev_examples.py` rebuilds simulated tool
-steps when the owner opens a gallery chat. The chat-only endpoint at
-`/api/chat/dev/chats` manages the same gallery.
+steps when the owner opens a gallery chat. A failed workspace load offers a
+retry. An unavailable or unauthorized workspace hides seed controls.
 
-**Local model.** New mock chats and demo automation runs use
-`backend/onyx/db/seeding/mock_turn.py`. It runs one tool-free agent step with
-`DemoLLM`, presents the response and saves it in chat history. The chat API
-recognizes these sessions by their UUID and blocks live provider selection.
-The composer accepts text only and blocks uploads before any file transfer.
-The panel can also replay the last saved answer without running the agent.
-Its chat tools slot holds a Visual guides switch and a secondary panel with
-six switches. Guides start off. The main switch first enables Edge rails
+**Local model.** The panel and composer use `web/src/lib/dev/chatPolicy.ts`
+to distinguish configured models, local text chats and read-only examples.
+The panel warns when a send can use provider credits. Replay reads the last
+saved answer without running the agent.
+
+`backend/onyx/db/seeding/mock_turn.py` creates the initial answer in the
+workspace transaction. Follow-ups use the regular chat stream, history,
+run store and response writer. `backend/onyx/chat/session_model.py` binds
+the session to a local text model before provider selection. The model
+does not support tools. Local turns bypass query hooks, plugin hooks and
+trace export. Memory, recent chats and history searches for the model
+exclude local reports. The owner's sidebar search still finds them.
+
+**Visual guides.** The chat tools slot holds a Visual guides switch and a
+secondary panel with six switches. Guides start off. The main switch first enables Edge rails
 (card, chat bubble, and header), Content rails (content, indent, and action),
 Text lines & padding (baseline, cap height, and padding), and Icon boxes.
 Radius and Spacing are optional. Selections persist in browser storage.
 Alt+Shift+G turns all guides on or off.
-Demo connector sync parses built-in documents in memory. No demo action
-queues a worker or schedules a task. The browser renders marketplace,
+
+**Demo automations.** `backend/onyx/db/seeding/automations.py` builds task
+details and run history with the scheduler's recurrence and editor helpers.
+The workspace stores status changes and saved reports. It never registers
+a schedule. Demo connector sync parses built-in documents in memory.
+Seeded plugins use normal installation and skill preferences. Their sample
+integrations require explicit sign-in. The browser renders marketplace,
 file and catalog examples. Marketplace edits last for the browser session.
 
 **Local integration providers.** On Customize → Integrations, the panel
