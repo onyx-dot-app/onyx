@@ -5,6 +5,7 @@ import math
 import os
 import re
 import string
+import threading
 import time
 from collections.abc import Generator, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -455,6 +456,41 @@ def _as_onyx_llm_error(error: Exception) -> Exception:
         return error
     mapped.__cause__ = cause
     return mapped
+
+
+# The wait before the retry after a rate limit, when the provider gives no
+# Retry-After: it doubles on each attempt. No wait is longer than the cap.
+RATE_LIMIT_BACKOFF_BASE_S = 2.0
+RATE_LIMIT_BACKOFF_MAX_S = 30.0
+
+
+def _rate_limit_backoff_s(error: Exception, attempt: int) -> float:
+    """The provider's Retry-After in seconds, or an exponential backoff."""
+    import httpx
+    from litellm.exceptions import MidStreamFallbackError, RateLimitError
+
+    if isinstance(error, MidStreamFallbackError) and error.original_exception:
+        error = error.original_exception
+    retry_after = (
+        error.response.headers.get("retry-after")
+        if isinstance(error, RateLimitError)
+        and isinstance(error.response, httpx.Response)
+        else None
+    )
+    try:
+        delay = float(retry_after or "")
+    except ValueError:
+        delay = RATE_LIMIT_BACKOFF_BASE_S * 2**attempt
+    return min(max(delay, 0.0), RATE_LIMIT_BACKOFF_MAX_S)
+
+
+def _wait_before_retry(seconds: float) -> None:
+    """Sleep, but end at once when the generation is cancelled."""
+    signal = current_cancellation()
+    woken = threading.Event()
+    with nullcontext() if signal is None else signal.on_cancel(woken.set):
+        woken.wait(seconds)
+    check_cancelled()
 
 
 def _consume_stream_until_deadline[T](stream: Iterable[T], deadline: float) -> list[T]:
@@ -2188,6 +2224,7 @@ class LitellmLLM(LLM):
         from litellm import HTTPHandler
         from litellm.exceptions import APIConnectionError as LiteLLMAPIConnectionError
         from litellm.exceptions import InternalServerError as LiteLLMInternalServerError
+        from litellm.exceptions import RateLimitError as LiteLLMRateLimitError
         from litellm.exceptions import (
             ServiceUnavailableError as LiteLLMServiceUnavailableError,
         )
@@ -2200,6 +2237,7 @@ class LitellmLLM(LLM):
             LiteLLMAPIConnectionError,
             LiteLLMServiceUnavailableError,
             LiteLLMInternalServerError,
+            LiteLLMRateLimitError,
         )
         max_attempts: int = 1 + LLM_FIRST_CHUNK_MAX_RETRIES
         yielded_any: bool = False
@@ -2334,6 +2372,8 @@ class LitellmLLM(LLM):
                     attempt + 1,
                     max_attempts,
                 )
+                if isinstance(_as_onyx_llm_error(e), LLMRateLimitError):
+                    _wait_before_retry(_rate_limit_backoff_s(e, attempt))
             finally:
                 if client is not None:
                     client.close()

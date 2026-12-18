@@ -32,7 +32,7 @@ from sqlalchemy import (
 from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session, aliased, selectinload
 
-from onyx.agents.models import RunFailureKind, RunStatus
+from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
 from onyx.db.chat import get_selected_branch
 from onyx.db.chat_connections import follow_up_due, unmet_needs
@@ -570,11 +570,14 @@ def mark_run_status(
 FAILED_RUNS_BEFORE_PAUSE = 5
 
 # Failures that say nothing about the task: no worker ran the run (a dropped
-# run). They do not count toward the pause.
+# run), the usage limit of the owner, or a model provider that was down. They
+# do not count toward the pause.
 _PASSING_ERROR_CLASSES = (
     ScheduledTaskErrorClass.NO_WORKER,
     ScheduledTaskErrorClass.WORKER_STOPPED,
     ScheduledTaskErrorClass.STUCK,
+    ScheduledTaskErrorClass.RATE_LIMITED,
+    ScheduledTaskErrorClass.PROVIDER_UNAVAILABLE,
 )
 
 
@@ -1006,6 +1009,23 @@ def notify_run_owner__no_commit(
         )
 
 
+# The model provider errors that pass: a rate limit, an outage, a connection
+# error or a server error. Sign-in, quota, request and configuration errors
+# fail the same way on each try. The LLM layer retries these before the first
+# streamed chunk; a run that still fails with one is `provider_unavailable`.
+_PASSING_LLM_ERROR_CODES = frozenset(
+    {"RATE_LIMIT", "SERVICE_UNAVAILABLE", "CONNECTION_ERROR", "API_ERROR"}
+)
+
+
+def provider_unavailable(failure: RunFailure | None) -> bool:
+    return (
+        failure is not None
+        and failure.llm_error is not None
+        and failure.llm_error.error_code in _PASSING_LLM_ERROR_CODES
+    )
+
+
 def sync_chat_run__no_commit(
     db_session: Session, run: ScheduledTaskRun
 ) -> ScheduledTaskRunStatus | None:
@@ -1085,6 +1105,8 @@ def sync_chat_run__no_commit(
             if needed
             else ScheduledTaskErrorClass.TIMEOUT
             if timed_out
+            else ScheduledTaskErrorClass.PROVIDER_UNAVAILABLE
+            if status == ScheduledTaskRunStatus.FAILED and provider_unavailable(failure)
             else ScheduledTaskErrorClass.AGENT_EXCEPTION
             if status == ScheduledTaskRunStatus.FAILED
             else ScheduledTaskErrorClass.USER_CANCELLED
