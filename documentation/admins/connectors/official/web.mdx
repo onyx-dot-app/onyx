@@ -39,7 +39,7 @@ You need:
 
     - **recursive**: start at the base URL and follow every in-scope link. Use this for a whole site or section.
     - **single**: index the base URL only, and follow nothing.
-    - **sitemap**: read a `sitemap.xml` and index every URL listed in it. If the address you give is not a sitemap, Onyx looks for one on that site.
+    - **sitemap**: read a `sitemap.xml` and index every URL listed in it. If the address you give is not a sitemap, Onyx looks for one on that site. When a sitemap is a sitemap index, Onyx follows child sitemaps up to 3 levels deep and 50 files total. Pages in child sitemaps skipped due to either limit are not indexed.
 
     <img
       className="rounded-image"
@@ -118,6 +118,8 @@ The connector has no file-size cap, unlike the SharePoint and Google Drive conne
 | PDF download and content check | 60s | Set `REQUEST_TIMEOUT_SECONDS` to change it. This is a global setting, not specific to this connector. |
 | Retries per page | 3 | Backed off between attempts, up to 10s. |
 | Scroll attempts per page | 20 | Only with **Scroll before scraping** on. Stops early once the page stops growing. |
+| Sitemap index depth | 3 | Maximum nested sitemap index levels followed in **sitemap** mode. |
+| Sitemap files fetched | 50 | Maximum sitemap files read per crawl in **sitemap** mode. |
 
 A slow page that exceeds the load timeout on all 3 attempts is dropped from the crawl and recorded as an error, rather than indexed with partial content.
 
