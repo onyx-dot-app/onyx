@@ -4,7 +4,16 @@ from typing import Protocol
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Select, delete, exists, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -166,24 +175,51 @@ def release_models_from_limits__no_commit(
         .order_by(ModelConfiguration.id)
         .with_for_update()
     )
-    # Row locks: a reset locks its limit too, so it either sees the models
-    # that stay or has its reset cleared here.
-    limits = db_session.scalars(
+    cards = set(
+        db_session.execute(
+            select(TokenRateLimit.scope, TokenRateLimit.user_group_id)
+            .where(
+                TokenRateLimit.all_models.is_(False),
+                TokenRateLimit.model_links.any(
+                    TokenRateLimit__ModelConfiguration.model_configuration_id.in_(
+                        removed
+                    )
+                ),
+            )
+            .distinct()
+        ).all()
+    )
+    if not cards:
+        return
+    # Lock every row a change or merge can write, in one query ordered by id,
+    # so two removals take their locks in the same order and an edit or reset
+    # of one of these limits waits. Re-read, so no stale budget is merged.
+    rows = db_session.scalars(
         select(TokenRateLimit)
         .where(
             TokenRateLimit.all_models.is_(False),
-            TokenRateLimit.model_links.any(
-                TokenRateLimit__ModelConfiguration.model_configuration_id.in_(removed)
+            or_(
+                *(
+                    and_(
+                        TokenRateLimit.scope == scope,
+                        TokenRateLimit.user_group_id.is_(None)
+                        if user_group_id is None
+                        else TokenRateLimit.user_group_id == user_group_id,
+                    )
+                    for scope, user_group_id in cards
+                )
             ),
         )
         .order_by(TokenRateLimit.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     ).all()
-    if not limits:
-        return
-    cards: set[tuple[TokenRateLimitScope, int | None]] = set()
     changed: list[int] = []
-    for limit in limits:
+    kept_rows: list[TokenRateLimit] = []
+    for limit in rows:
+        if not removed & set(limit.model_ids):
+            kept_rows.append(limit)
+            continue
         limit.model_links = [
             link
             for link in limit.model_links
@@ -194,38 +230,26 @@ def release_models_from_limits__no_commit(
             continue
         limit.usage_reset_at = None
         changed.append(limit.id)
-        cards.add((limit.scope, limit.user_group_id))
-    db_session.flush()
-    for scope, user_group_id in cards:
-        same_key: dict[CardBucketKey, list[TokenRateLimit]] = defaultdict(list)
-        # Lock and re-read every row a merge can write, so an edit that
-        # committed meanwhile is not overwritten with a stale budget.
-        card = db_session.scalars(
-            select(TokenRateLimit)
-            .where(
-                TokenRateLimit.scope == scope,
-                TokenRateLimit.user_group_id == user_group_id,
-                TokenRateLimit.all_models.is_(False),
-            )
-            .order_by(TokenRateLimit.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        ).all()
-        for limit in card:
-            if limit in db_session.deleted:
-                continue
-            same_key[card_bucket_key(limit)].append(limit)
-        for kept, *duplicates in same_key.values():
-            if not duplicates:
-                continue
-            rows = [kept, *duplicates]
-            token_budget = _smallest(row.token_budget for row in rows)
-            kept.token_budget = None if token_budget is None else int(token_budget)
-            kept.cost_budget_cents = _smallest(row.cost_budget_cents for row in rows)
-            kept.usage_reset_at = None
-            changed.append(kept.id)
-            for duplicate in duplicates:
-                db_session.delete(duplicate)
+        kept_rows.append(limit)
+    same_key: dict[
+        tuple[TokenRateLimitScope, int | None, CardBucketKey], list[TokenRateLimit]
+    ] = defaultdict(list)
+    for limit in kept_rows:
+        same_key[(limit.scope, limit.user_group_id, card_bucket_key(limit))].append(
+            limit
+        )
+    shrunk = set(changed)
+    for kept, *duplicates in same_key.values():
+        group = [kept, *duplicates]
+        if not duplicates or not shrunk & {row.id for row in group}:
+            continue
+        token_budget = _smallest(row.token_budget for row in group)
+        kept.token_budget = None if token_budget is None else int(token_budget)
+        kept.cost_budget_cents = _smallest(row.cost_budget_cents for row in group)
+        kept.usage_reset_at = None
+        changed.append(kept.id)
+        for duplicate in duplicates:
+            db_session.delete(duplicate)
     db_session.execute(
         delete(TokenRateLimitUsageBaseline).where(
             TokenRateLimitUsageBaseline.token_rate_limit_id.in_(changed)
