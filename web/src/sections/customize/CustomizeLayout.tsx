@@ -1,6 +1,7 @@
 "use client";
 
 import type { IconFunctionComponent, RichStr } from "@opal/types";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { InputTypeIn } from "@opal/components";
@@ -16,12 +17,17 @@ interface CustomizeLayoutProps {
   query?: string;
   onQueryChange?: (query: string) => void;
   controls?: ReactNode;
-  icon?: IconFunctionComponent;
   loading?: boolean;
   error?: string | false;
   testId?: string;
   children: ReactNode;
 }
+
+const TAB_ICONS: Record<CustomizeTab, IconFunctionComponent> = {
+  skills: ADMIN_ROUTES.SKILLS.icon,
+  integrations: ADMIN_ROUTES.INTEGRATIONS.icon,
+  plugins: ADMIN_ROUTES.PLUGINS.icon,
+};
 
 /** The page of a Customize tab, in Customize or in the admin panel. */
 export default function CustomizeLayout({
@@ -31,7 +37,6 @@ export default function CustomizeLayout({
   query = "",
   onQueryChange,
   controls,
-  icon,
   loading = false,
   error = false,
   testId,
@@ -46,7 +51,7 @@ export default function CustomizeLayout({
       data-testid={testId}
     >
       <SettingsLayouts.Header
-        icon={icon}
+        icon={TAB_ICONS[tab]}
         title={t(`tabs.${tab}`)}
         description={description}
         stackActionsOnMobile

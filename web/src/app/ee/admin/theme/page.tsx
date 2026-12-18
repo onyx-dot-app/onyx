@@ -236,7 +236,15 @@ export default function ThemePage() {
     system_announcement_show_as_popup: Yup.boolean().nullable(),
   });
 
-  if (!bannerLoaded) return null;
+  if (!bannerLoaded) {
+    return (
+      <SettingsLayouts.Loading
+        icon={route.icon}
+        title={adminRouteTitle(route)}
+        description={t("page.description")}
+      />
+    );
+  }
 
   return (
     <Formik

@@ -154,6 +154,37 @@ const expandedProjects = new Map<number, boolean>();
  *  short, yet long enough that a drag passing over does not open it. */
 const DRAG_HOVER_OPEN_MS = 150;
 
+export interface ProjectDragPreviewProps {
+  project: Project;
+}
+
+/**
+ * The copy of a project that follows the pointer while the project is
+ * dragged: its tab, in the hover state, as the copy of a dragged chat is. An
+ * open project brings its chats: the copy has the size of the row it left.
+ */
+export function ProjectDragPreview({ project }: ProjectDragPreviewProps) {
+  const activeProject = useActiveProject();
+  const open =
+    expandedProjects.get(project.id) ?? activeProject?.id === project.id;
+  return (
+    <>
+      <SidebarTab icon={open ? SvgFolderOpen : SvgFolder} interaction="hover">
+        {project.name}
+      </SidebarTab>
+      {open &&
+        project.chat_sessions.map((chatSession) => (
+          <ChatButton
+            key={chatSession.id}
+            chatSession={chatSession}
+            project={project}
+            dragPreview
+          />
+        ))}
+    </>
+  );
+}
+
 export interface ProjectFolderButtonProps {
   project: Project;
 }
@@ -303,12 +334,13 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
       style={{
         transform: CSS.Translate.toString(transform),
         transition,
+        // Hidden while dragged, as a chat row is: its slot is the gap, and
+        // the sidebar's drag copy is the project then.
+        opacity: isDragging ? 0 : 1,
       }}
       className={cn(
         "transition-colors duration-200 rounded-08",
-        highlighted && "bg-background-tint-03",
-        // The dragged project moves with its chats, above the other rows.
-        isDragging && "relative z-10 bg-background-tint-02 shadow-box-01"
+        highlighted && "bg-background-tint-03"
       )}
     >
       {/* Confirmation Modal (only for deletion) */}
@@ -389,16 +421,17 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
                       </>
                     )
                   }
+                  labelEditor={
+                    isEditing && (
+                      <ButtonRenaming
+                        initialName={project.name}
+                        onRename={handleRename}
+                        onClose={() => setIsEditing(false)}
+                      />
+                    )
+                  }
                 >
-                  {isEditing ? (
-                    <ButtonRenaming
-                      initialName={project.name}
-                      onRename={handleRename}
-                      onClose={() => setIsEditing(false)}
-                    />
-                  ) : (
-                    project.name
-                  )}
+                  {project.name}
                 </SidebarTab>
               </Hoverable.Root>
             </Dropdown.Anchor>

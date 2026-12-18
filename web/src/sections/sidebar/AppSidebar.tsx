@@ -56,8 +56,11 @@ import {
 import useChatSessions from "@/hooks/useChatSessions";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useProjects } from "@/lib/projects/hooks";
-import { ProjectFolderButton } from "@/lib/projects/components";
-import { CreateProjectModal } from "@/lib/projects/components";
+import {
+  CreateProjectModal,
+  ProjectDragPreview,
+  ProjectFolderButton,
+} from "@/lib/projects/components";
 import { MoveCustomAgentChatModal } from "@/lib/agents/components";
 import { useProjectsContext } from "@/lib/projects/providers";
 import {
@@ -70,7 +73,7 @@ import { SidebarLayouts } from "@opal/layouts";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
 import GettingStartedFooter from "@/sections/playground-onboarding/GettingStartedFooter";
 import { Text } from "@opal/components";
-import { cn } from "@opal/utils";
+import { cn, prefersReducedMotion } from "@opal/utils";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import {
   shouldShowMoveModal,
@@ -94,6 +97,7 @@ import ChatShortcuts, {
 import { JUMP_TO_CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
 import { formatHotkey } from "@/lib/shortcuts/utils";
 import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
+import AdminSidebarContent from "@/sections/sidebar/AdminSidebarContent";
 import AppRail from "@/sections/sidebar/AppRail";
 import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
@@ -338,9 +342,11 @@ export default function AppSidebar() {
           (project) => project.id === projectIdOfChatList(dragShownListId)
         );
 
-  // A dragged project moves by itself, with its chats, so the drag copy that
-  // a dragged chat uses is not there then.
-  const [projectDragged, setProjectDragged] = useState(false);
+  // The project that is dragged to a new place in the order, if one is.
+  const [draggedProjectId, setDraggedProjectId] = useState<number | null>(null);
+  const draggedProject =
+    projects.find((project) => project.id === draggedProjectId) ?? null;
+  const projectDragged = draggedProjectId !== null;
   const projectOrderIds = useMemo(
     () => projects.map((project) => projectOrderDragId(project.id)),
     [projects]
@@ -356,7 +362,7 @@ export default function AppSidebar() {
   // server's order again.
   const handleProjectDrop = useCallback(
     async (event: DragEndEvent) => {
-      setProjectDragged(false);
+      setDraggedProjectId(null);
       const moved = projectIdOfOrderDrag(event.active.id);
       const target = event.over ? projectIdOfOrderDrag(event.over.id) : null;
       if (moved === null || target === null || moved === target) return;
@@ -445,9 +451,13 @@ export default function AppSidebar() {
   const activeWindow = useSidebarWindow();
   const [peekWindow, setPeekWindow] = useState<string | null>(null);
   const shownWindow = peekWindow ?? activeWindow;
-  const chatShown = !["agents", "scheduled", "customize", "settings"].includes(
-    shownWindow
-  );
+  const chatShown = ![
+    "agents",
+    "scheduled",
+    "customize",
+    "settings",
+    "admin",
+  ].includes(shownWindow);
   const activeSidebarTab = useAppPosition();
   const createProjectModal = useCreateModal();
 
@@ -528,6 +538,8 @@ export default function AppSidebar() {
               <BrandedSidebarHeader railWindow="settings" />
               <SettingsSidebarContent />
             </>
+          ) : shownWindow === "admin" ? (
+            <AdminSidebarContent />
           ) : null}
           <KeptPage shown={chatShown}>
             <BrandedSidebarHeader railWindow="chat">
@@ -568,47 +580,56 @@ export default function AppSidebar() {
                     restrictToVerticalAxis,
                   ]}
                   onDragStart={(event) => {
-                    setProjectDragged(
-                      projectIdOfOrderDrag(event.active.id) !== null
-                    );
+                    setDraggedProjectId(projectIdOfOrderDrag(event.active.id));
                     chatDrag.onDragStart(event);
                   }}
                   onDragOver={chatDrag.onDragOver}
                   onDragEnd={handleChatDragEnd}
                   onDragCancel={() => {
-                    setProjectDragged(false);
+                    setDraggedProjectId(null);
                     chatDrag.cancel();
                   }}
                 >
-                  <SidebarLayouts.Section
-                    title={t("appSidebar.projects.title")}
-                    action={{
-                      icon: SvgFolderPlus,
-                      "aria-label": t("appSidebar.newProject.tooltip"),
-                      onClick: () => createProjectModal.toggle(true),
-                      interaction: createProjectModal.isOpen ? "hover" : "rest",
-                    }}
-                  >
-                    {isLoadingProjects ? (
-                      <SidebarLoader count={2} />
-                    ) : (
-                      <>
-                        <SortableContext
-                          id={PROJECT_ORDER_LIST_ID}
-                          items={projectOrderIds}
-                          strategy={verticalListSortingStrategy}
-                        >
-                          {projects.map((project) => (
-                            <ProjectFolderButton
-                              key={project.id}
-                              project={project}
-                            />
-                          ))}
-                        </SortableContext>
-                        {projects.length === 0 && newProjectButton}
-                      </>
+                  {/* As the list a dragged chat is over: the list that a
+                      dragged project moves in shows its fill. */}
+                  <div
+                    className={cn(
+                      "transition-colors duration-200 rounded-08",
+                      projectDragged && "bg-background-tint-03"
                     )}
-                  </SidebarLayouts.Section>
+                  >
+                    <SidebarLayouts.Section
+                      title={t("appSidebar.projects.title")}
+                      action={{
+                        icon: SvgFolderPlus,
+                        "aria-label": t("appSidebar.newProject.tooltip"),
+                        onClick: () => createProjectModal.toggle(true),
+                        interaction: createProjectModal.isOpen
+                          ? "hover"
+                          : "rest",
+                      }}
+                    >
+                      {isLoadingProjects ? (
+                        <SidebarLoader count={2} />
+                      ) : (
+                        <>
+                          <SortableContext
+                            id={PROJECT_ORDER_LIST_ID}
+                            items={projectOrderIds}
+                            strategy={verticalListSortingStrategy}
+                          >
+                            {projects.map((project) => (
+                              <ProjectFolderButton
+                                key={project.id}
+                                project={project}
+                              />
+                            ))}
+                          </SortableContext>
+                          {projects.length === 0 && newProjectButton}
+                        </>
+                      )}
+                    </SidebarLayouts.Section>
+                  </div>
 
                   <SharedSection />
 
@@ -620,13 +641,22 @@ export default function AppSidebar() {
                     onLoadMore={loadMore}
                   />
                   {/* The copy that follows the pointer; after a drop it glides
-                    to the chat's row. The floating shadow tells it apart from
-                    a list whose drop highlight shares its fill. */}
+                    to the row of the chat or the project. The floating shadow
+                    tells it apart from a list whose drop highlight shares its
+                    fill. */}
                   {typeof document !== "undefined" &&
-                    !projectDragged &&
                     createPortal(
-                      <DragOverlay className="rounded-08 shadow-box-01">
-                        {activeDrag ? (
+                      <DragOverlay
+                        className="rounded-08 shadow-box-01"
+                        // With reduced motion, the copy does not glide to the
+                        // row after a drop.
+                        dropAnimation={
+                          prefersReducedMotion() ? null : undefined
+                        }
+                      >
+                        {draggedProject ? (
+                          <ProjectDragPreview project={draggedProject} />
+                        ) : activeDrag ? (
                           <ChatButton
                             chatSession={activeDrag.chat}
                             project={dragShownProject}

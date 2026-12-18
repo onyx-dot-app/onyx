@@ -963,16 +963,13 @@ test("the overview sums up the access, and Edit access opens the Access section"
   await waitFor(() =>
     expect(configuration.getByLabelText(copy.access.title)).toHaveFocus()
   );
-  // The card scrolls under the sticky header, not behind it.
-  const card = configuration.getByLabelText(copy.access.title);
-  expect(card).toHaveClass("scroll-mt-[var(--settings-header-height,0px)]");
   expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({
     block: "start",
     behavior: "smooth",
   });
   expect(
     jest.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)
-  ).toBe(card);
+  ).toBe(configuration.getByLabelText(copy.access.title));
   expect(
     configuration.getByRole("combobox", { name: "Access of Linear" })
   ).toBeInTheDocument();

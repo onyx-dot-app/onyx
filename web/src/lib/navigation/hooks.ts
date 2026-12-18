@@ -12,6 +12,7 @@ import {
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { routeWithQuery } from "@/lib/routes";
+import { sidebarWindow } from "@/lib/sidebar/utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 let newSessionNavigation = 0;
@@ -43,7 +44,10 @@ type AppPositionType =
   | { location: "shared-chat"; id: string }
   | {
       location: "more-agents" | "user-settings" | "customize" | "automations";
-    };
+    }
+  // The admin panel, which is not a page of the app. The URL names it from
+  // the click, while the app's chrome is still mounted.
+  | { location: "admin" };
 
 /** A row id, or null for a parameter that is absent or is not one. */
 function rowId(raw: string | null): number | null {
@@ -82,6 +86,10 @@ function hrefFor(value: AppPositionType): Route {
       return "/app/automations";
     case "user-settings":
       return "/app/settings";
+    case "admin":
+      // The panel's first page. The rail's link gives the first page that
+      // the user may open (`useWindowHomes`).
+      return "/admin/ai-providers";
     case "new-session":
       return value.userPrompt === undefined
         ? "/app"
@@ -326,6 +334,7 @@ export function appPositionOf(
   pathname: string,
   searchParams: URLSearchParams
 ): AppPositionType {
+  if (sidebarWindow(pathname) === "admin") return { location: "admin" };
   if (pathname.startsWith("/app/settings")) {
     return { location: "user-settings" };
   }
@@ -354,9 +363,10 @@ export function appPositionOf(
   return { location: "new-session" };
 }
 
-export function useAppPosition(): AppPosition {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+function usePositionAt(
+  pathname: string,
+  searchParams: URLSearchParams
+): AppPosition {
   const navigation = useNavigation();
   // AppPosition is immutable, so the same URL gives the same instance.
   const key = JSON.stringify(appPositionOf(pathname, searchParams));
@@ -364,4 +374,9 @@ export function useAppPosition(): AppPosition {
     () => new AppPosition(JSON.parse(key), navigation),
     [key, navigation]
   );
+}
+
+/** The position that the URL names, in the frame of the click that wrote it. */
+export function useAppPosition(): AppPosition {
+  return usePositionAt(usePathname(), useSearchParams());
 }

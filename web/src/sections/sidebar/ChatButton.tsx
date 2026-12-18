@@ -706,16 +706,17 @@ const ChatButton = memo(
                 (runStatusMarker ? true : timeLabel ? "2rem" : false))
             }
             nested={!!project}
+            labelEditor={
+              renaming && (
+                <ButtonRenaming
+                  initialName={chatSession.name}
+                  onRename={handleRename}
+                  onClose={() => setRenaming(false)}
+                />
+              )
+            }
           >
-            {renaming ? (
-              <ButtonRenaming
-                initialName={chatSession.name}
-                onRename={handleRename}
-                onClose={() => setRenaming(false)}
-              />
-            ) : (
-              displayName
-            )}
+            {displayName}
           </SidebarTab>
         </Hoverable.Root>
       </Dropdown>

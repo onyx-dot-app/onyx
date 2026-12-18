@@ -59,10 +59,7 @@ export default function DetailSection({
       aria-label={title}
       tabIndex={ref ? -1 : undefined}
       padding={4}
-      // useOpenConfiguration scrolls this card into view under the sticky
-      // page header.
       data-detail-section
-      className="scroll-mt-[var(--settings-header-height,0px)]"
     >
       <Section gap={4} alignItems="stretch" height="auto">
         {children}

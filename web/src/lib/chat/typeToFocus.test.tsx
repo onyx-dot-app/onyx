@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from "@tests/setup/test-utils";
 import {
   shouldStopOnEscape,
+  TYPE_TO_FOCUS_PAGE_PROPS,
   type TypeToFocusTarget,
   typeToFocusHandlers,
+  useTypeToFocusOutsidePage,
 } from "@/lib/chat/typeToFocus";
 
 function renderPage() {
@@ -102,6 +104,80 @@ describe("typeToFocusHandlers", () => {
     const notCancelled = fireEvent.paste(page, { clipboardData });
     expect(notCancelled).toBe(false);
     expect(composer.paste).toHaveBeenCalledWith(clipboardData);
+  });
+});
+
+describe("useTypeToFocusOutsidePage", () => {
+  interface WholeAppProps {
+    composer: TypeToFocusTarget | null;
+    enabled?: boolean;
+  }
+  function WholeApp({ composer, enabled = true }: WholeAppProps) {
+    const ref = { current: composer };
+    useTypeToFocusOutsidePage(ref, enabled);
+    return (
+      <>
+        <button type="button">New Session</button>
+        <input aria-label="rename" />
+        <div
+          data-testid="page"
+          tabIndex={-1}
+          {...typeToFocusHandlers(ref)}
+          {...TYPE_TO_FOCUS_PAGE_PROPS}
+        />
+      </>
+    );
+  }
+  function newComposer(): TypeToFocusTarget {
+    return { focus: jest.fn(), paste: jest.fn(), recall: jest.fn() };
+  }
+
+  it("sends a key typed on a sidebar tab or on nothing to the composer", () => {
+    const composer = newComposer();
+    render(<WholeApp composer={composer} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: "New Session" }), {
+      key: "a",
+    });
+    fireEvent.keyDown(document.body, { key: "b" });
+    expect(composer.focus).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a key inside the page one time only", () => {
+    const composer = newComposer();
+    render(<WholeApp composer={composer} />);
+    fireEvent.keyDown(screen.getByTestId("page"), { key: "a" });
+    expect(composer.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the rules: a field, Space on a button, a shortcut, Tab", () => {
+    const composer = newComposer();
+    render(<WholeApp composer={composer} />);
+    const tab = screen.getByRole("button", { name: "New Session" });
+    fireEvent.keyDown(screen.getByLabelText("rename"), { key: "a" });
+    fireEvent.keyDown(tab, { key: " " });
+    fireEvent.keyDown(tab, { key: "k", metaKey: true });
+    fireEvent.keyDown(tab, { key: "Tab" });
+    fireEvent.keyDown(tab, { key: "Enter" });
+    expect(composer.focus).not.toHaveBeenCalled();
+  });
+
+  it("does nothing while the page is not shown", () => {
+    const composer = newComposer();
+    render(<WholeApp composer={composer} enabled={false} />);
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(composer.focus).not.toHaveBeenCalled();
+  });
+
+  it("sends a paste outside the page to the composer", () => {
+    const composer = newComposer();
+    render(<WholeApp composer={composer} />);
+    const clipboardData = { getData: () => "hello" };
+    fireEvent.paste(screen.getByRole("button", { name: "New Session" }), {
+      clipboardData,
+    });
+    expect(composer.paste).toHaveBeenCalledWith(clipboardData);
+    fireEvent.paste(screen.getByLabelText("rename"), { clipboardData });
+    expect(composer.paste).toHaveBeenCalledTimes(1);
   });
 });
 

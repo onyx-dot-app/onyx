@@ -12,7 +12,6 @@ export const SIDE_PANEL_PATH = "/nrf/side-panel";
 export const IFRAME_LOAD_TIMEOUT_MS = 15_000;
 
 export const ACTIONS = {
-  GET_CURRENT_ONYX_DOMAIN: "getCurrentOnyxDomain",
   OPEN_SIDE_PANEL: "openSidePanel",
   TOGGLE_NEW_TAB_OVERRIDE: "toggleNewTabOverride",
   OPEN_SIDE_PANEL_WITH_INPUT: "openSidePanelWithInput",

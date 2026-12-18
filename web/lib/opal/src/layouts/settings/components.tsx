@@ -87,8 +87,6 @@ interface SettingsPageState {
   /** The header's title as text, for the error title. */
   pageTitle: string;
   setPageTitle: (title: string) => void;
-  /** The pinned header reports its height here, in px; 0 when none is pinned. */
-  setPinnedHeaderHeight: (height: number) => void;
 }
 
 const SettingsPageContext = createContext<SettingsPageState>({
@@ -99,7 +97,6 @@ const SettingsPageContext = createContext<SettingsPageState>({
   fill: false,
   pageTitle: "",
   setPageTitle: () => {},
-  setPinnedHeaderHeight: () => {},
 });
 
 interface SettingsRootProps extends WithoutStyles<
@@ -136,7 +133,8 @@ interface SettingsRootProps extends WithoutStyles<
 
 /**
  * Wrapper for settings pages. Creates a centered, scrollable container with
- * `ShadowDiv`'s scroll shadows; the top one falls under a pinned header.
+ * `ShadowDiv`: a shadow at the top, and a mask at the bottom, where the
+ * content fades out.
  * `Header` and sticky content in the body find the scroll area by
  * `id="page-wrapper-scroll-container"` — do not remove it.
  */
@@ -152,7 +150,6 @@ function SettingsRoot({
   // The header reports its title here, so the body's error state can name
   // the page.
   const [pageTitle, setPageTitle] = useState("");
-  const [pinnedHeaderHeight, setPinnedHeaderHeight] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
   return (
     <SettingsPageContext.Provider
@@ -164,7 +161,6 @@ function SettingsRoot({
         fill,
         pageTitle,
         setPageTitle,
-        setPinnedHeaderHeight,
       }}
     >
       {/* Both gutters stay reserved, so the centered page does not shift when content grows a scrollbar. */}
@@ -172,7 +168,8 @@ function SettingsRoot({
         id="page-wrapper-scroll-container"
         containerClassName="w-full h-full"
         className="w-full h-full flex flex-col items-center [scrollbar-gutter:stable_both-edges]"
-        topInset={`${pinnedHeaderHeight}px`}
+        // The bottom is the page's open end, so the content fades out there.
+        variant={{ top: "shadow", bottom: "mask" }}
         // The column below keeps the window's height; the page inside it is
         // what grows.
         contentRef={contentRef}
@@ -268,14 +265,17 @@ export type SettingsHeaderProps = (
    */
   cancel?: boolean | string | (() => void);
   divider?: boolean;
+  /**
+   * The 3.25rem above the title, for a header at the top of a page. `false`
+   * leaves it out, for a header that a page places itself. @default true
+   */
+  topSpace?: boolean;
   /** Cap the header at a narrower container width, centered inside `Root`. On a `narrowGutters` root, applies only above 53rem so the header stays full-width when the body stacks. */
   width?: Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
 };
 
 /**
- * Sticky header for settings pages. Headers with a Cancel or any `actions`
- * are sticky; others are not. A sticky header reports its height to `Root`,
- * whose scroll shadow then falls under it.
+ * Header for settings pages. It scrolls with the page: no header is sticky.
  */
 function SettingsHeader({
   icon: Icon,
@@ -295,19 +295,17 @@ function SettingsHeader({
   trail,
   cancel = false,
   divider,
+  topSpace = true,
   width,
 }: SettingsHeaderProps) {
   const navigation = useNavigation();
   const strings = useOpalStrings();
-  const { narrowGutters, setPageTitle, setPinnedHeaderHeight } =
-    useContext(SettingsPageContext);
+  const { narrowGutters, setPageTitle } = useContext(SettingsPageContext);
   const titleText = toPlainString(title);
   // Before paint, so an error state on mount already has the page name.
   useLayoutEffect(() => {
     setPageTitle(titleText);
   }, [setPageTitle, titleText]);
-  const headerRef = useRef<HTMLDivElement>(null);
-
   const onCancel =
     typeof cancel === "function"
       ? cancel
@@ -324,44 +322,35 @@ function SettingsHeader({
                 : "/") as Route
             );
   const hasActions = !!onCancel || (!!actions && actions.length > 0);
-  const isSticky = hasActions;
 
-  // Sticky content in the body (e.g. a side panel) reads these to pin under the header and fit the visible height.
+  // Sticky content in the body (e.g. a side panel) reads this to fit the
+  // visible height.
   useEffect(() => {
-    const header = headerRef.current;
     const scrollContainer = document.getElementById(
       "page-wrapper-scroll-container"
     );
-    if (!header || !scrollContainer) return;
+    if (!scrollContainer) return;
 
     const publish = () => {
-      scrollContainer.style.setProperty(
-        "--settings-header-height",
-        isSticky ? `${header.offsetHeight}px` : "0px"
-      );
       scrollContainer.style.setProperty(
         "--settings-scroll-height",
         `${scrollContainer.clientHeight}px`
       );
-      setPinnedHeaderHeight(isSticky ? header.offsetHeight : 0);
     };
 
     publish();
     const resizeObserver = new ResizeObserver(publish);
-    resizeObserver.observe(header);
     resizeObserver.observe(scrollContainer);
 
     return () => {
       resizeObserver.disconnect();
-      scrollContainer.style.removeProperty("--settings-header-height");
       scrollContainer.style.removeProperty("--settings-scroll-height");
-      setPinnedHeaderHeight(0);
     };
-  }, [isSticky, setPinnedHeaderHeight]);
+  }, []);
 
   return (
     <div
-      ref={headerRef}
+      data-opal-settings-header
       className={cn(
         "w-full",
         width && [
@@ -369,11 +358,10 @@ function SettingsHeader({
           narrowGutters
             ? narrowHeaderMaxWidthClasses[width]
             : maxWidthClasses[width],
-        ],
-        isSticky && "sticky top-0 z-settings-header bg-background-tint-01"
+        ]
       )}
     >
-      <Spacer rem={3.25} />
+      {topSpace && <Spacer rem={3.25} />}
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
         {back && <div className="-mb-4 self-start">{back}</div>}
@@ -538,9 +526,12 @@ function SettingsBody({
 
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
-  "icon" | "title" | "description"
+  "icon" | "title" | "description" | "divider"
 > &
-  Pick<SettingsRootProps, "width">;
+  Pick<SettingsRootProps, "width"> & {
+    /** The header's own `width`, where the page caps its header. */
+    headerWidth?: SettingsHeaderProps["width"];
+  };
 
 /**
  * A whole settings page while it loads: its header over the page loader. For
@@ -550,11 +541,19 @@ function SettingsLoading({
   icon,
   title,
   description,
+  divider,
   width,
+  headerWidth,
 }: SettingsLoadingProps) {
   return (
     <SettingsRoot width={width} loading>
-      <SettingsHeader icon={icon} title={title} description={description} />
+      <SettingsHeader
+        icon={icon}
+        title={title}
+        description={description}
+        divider={divider}
+        width={headerWidth}
+      />
       <SettingsBody />
     </SettingsRoot>
   );
