@@ -953,8 +953,8 @@ class ApiKey(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
-    # Holds the key to `allowed_personas`. A boolean, not an empty list, so
-    # that a key whose last allowed agent is deleted stays restricted.
+    # Holds the key to its `api_key__persona` agents. A boolean, not an empty
+    # list, so that a key whose last allowed agent is deleted stays restricted.
     restrict_personas: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
@@ -966,9 +966,6 @@ class ApiKey(Base):
 
     # Add this relationship to access the User object via user_id
     user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
-    allowed_personas: Mapped[list["Persona"]] = relationship(
-        "Persona", secondary="api_key__persona", viewonly=True
-    )
 
 
 class ApiKey__Persona(Base):
