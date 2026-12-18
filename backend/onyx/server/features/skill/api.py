@@ -13,10 +13,9 @@ from onyx.auth.permissions import (
 )
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
 from onyx.db.enums import Permission
-from onyx.db.models import Plugin, PluginVersion, User
+from onyx.db.models import Plugin, User
 from onyx.db.plugin import (
     ORGANIZATION_LIBRARY_ID,
-    VersionReviewStatus,
     check_sharing_allowed,
     find_upload_target,
     get_organization_library_default,
@@ -24,10 +23,11 @@ from onyx.db.plugin import (
     get_plugin_version,
     get_stored_version_content,
     get_user_uploads_id,
+    get_version_user_reads,
     get_versions_manifests,
     get_versions_needs,
     list_plugin_activity,
-    list_plugin_versions,
+    list_versions_user_reads,
     lock_plugin,
     next_version_number,
     plugin_name_taken,
@@ -970,57 +970,6 @@ def _visible_plugin(plugin_id: UUID, user: User, db_session: Session) -> Plugin:
     return skill
 
 
-def _versions_user_reads(
-    skill: Plugin, user: User, db_session: Session
-) -> tuple[list[tuple[PluginVersion, bool, VersionReviewStatus]], UUID | None]:
-    """The versions the user may read, newest first, and the version they
-    run. An editor reads every version. Anyone else reads the version they
-    run and the earlier versions, except a version that waits for review or
-    that an admin denied."""
-    versions = list_plugin_versions(skill.id, db_session)
-    runs_version_id = get_version_user_runs(skill.id, user.id, db_session)
-    if (
-        fetch_editable_skill(
-            skill.id, db_session=db_session, user=user, any_plugin=True
-        )
-        is not None
-    ):
-        return versions, runs_version_id
-    runs_number = next(
-        (
-            version.version_number
-            for version, _, _ in versions
-            if version.id == runs_version_id
-        ),
-        None,
-    )
-    if runs_number is None:
-        return [], runs_version_id
-    return [
-        (version, is_current, review_status)
-        for version, is_current, review_status in versions
-        if version.id == runs_version_id
-        or (
-            version.version_number < runs_number
-            and review_status not in ("pending", "denied")
-        )
-    ], runs_version_id
-
-
-def _version_user_reads(
-    skill: Plugin, version_id: UUID, user: User, db_session: Session
-) -> PluginVersion:
-    """One version that ``_versions_user_reads`` gives. Any other version is
-    not found, as a version of another skill."""
-    versions, _ = _versions_user_reads(skill, user, db_session)
-    version = next(
-        (version for version, _, _ in versions if version.id == version_id), None
-    )
-    if version is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
-    return version
-
-
 def _editable_skill(
     skill_id: UUID,
     user: User,
@@ -1056,7 +1005,7 @@ def list_custom_skill_versions(
     """The versions the user may read, newest first: every version for an
     editor; for anyone else, the version they run and the earlier ones."""
     skill = _visible_plugin(plugin_id, user, db_session)
-    versions, runs_version_id = _versions_user_reads(skill, user, db_session)
+    versions, runs_version_id = list_versions_user_reads(skill.id, user, db_session)
     return [
         SkillVersionResponse(
             id=version.id,
@@ -1100,7 +1049,7 @@ def preview_custom_skill_version(
     db_session: Session = Depends(get_session),
 ) -> SkillVersionPreviewResponse:
     skill = _visible_plugin(plugin_id, user, db_session)
-    _version_user_reads(skill, version_id, user, db_session)
+    get_version_user_reads(skill.id, version_id, user, db_session)
     if not version_is_skill(version_id, db_session):
         detail = plugin_version_detail(
             version_id,
@@ -1159,7 +1108,7 @@ def read_custom_skill_version_file(
     # A short session: the file store reads hold no database connection.
     with get_session_with_current_tenant() as db_session:
         skill = _visible_plugin(plugin_id, user, db_session)
-        _version_user_reads(skill, version_id, user, db_session)
+        get_version_user_reads(skill.id, version_id, user, db_session)
         published_id = skill.published_version_id
         stored = {
             version: get_stored_version_content(version, db_session)
@@ -1195,7 +1144,7 @@ def download_custom_skill_version(
     # A short session: the file store read holds no database connection.
     with get_session_with_current_tenant() as db_session:
         skill = _visible_plugin(plugin_id, user, db_session)
-        version = _version_user_reads(skill, version_id, user, db_session)
+        version = get_version_user_reads(skill.id, version_id, user, db_session)
         file_name = f"{skill.name}-v{version.version_number}.zip"
         stored = get_stored_version_content(version_id, db_session)
     return Response(

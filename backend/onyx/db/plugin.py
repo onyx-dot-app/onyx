@@ -67,10 +67,13 @@ from onyx.db.models import (
     UserPluginPreference,
 )
 from onyx.db.plugin_access import (
+    get_version_user_runs,
     holds_one_root_skill,
+    plugin_editable_by_user,
     plugin_listed_for_user,
     review_state,
     seen_by_organization,
+    version_user_runs,
     visible_plugin_ids,
 )
 from onyx.db.scoped_permissions import (
@@ -685,6 +688,86 @@ def get_plugin_version(
         )
     )
     if version is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
+    return version
+
+
+def viewer_reads_version(
+    version_number: int, awaits_or_denied: bool, runs_version_number: int | None
+) -> bool:
+    """Whether a user who cannot edit the plugin reads this version: the
+    version they run, and the earlier versions except one that waits for
+    review or that an admin denied."""
+    if runs_version_number is None:
+        return False
+    return version_number == runs_version_number or (
+        version_number < runs_version_number and not awaits_or_denied
+    )
+
+
+def list_versions_user_reads(
+    plugin_id: UUID, user: User, db_session: Session
+) -> tuple[list[tuple[PluginVersion, bool, VersionReviewStatus]], UUID | None]:
+    """The versions the user may read, newest first, and the version they
+    run. An editor reads every version; anyone else, as in
+    ``viewer_reads_version``."""
+    versions = list_plugin_versions(plugin_id, db_session)
+    runs_version_id = get_version_user_runs(plugin_id, user.id, db_session)
+    editable = db_session.scalar(
+        select(Plugin.id).where(Plugin.id == plugin_id, plugin_editable_by_user(user))
+    )
+    if editable is not None:
+        return versions, runs_version_id
+    runs_number = next(
+        (
+            version.version_number
+            for version, _, _ in versions
+            if version.id == runs_version_id
+        ),
+        None,
+    )
+    return [
+        (version, is_current, review_status)
+        for version, is_current, review_status in versions
+        if viewer_reads_version(
+            version.version_number,
+            review_status in ("pending", "denied"),
+            runs_number,
+        )
+    ], runs_version_id
+
+
+def get_version_user_reads(
+    plugin_id: UUID, version_id: UUID, user: User, db_session: Session
+) -> PluginVersion:
+    """One version that ``list_versions_user_reads`` gives. Any other version
+    is not found, as a version of another plugin."""
+    review = review_state()
+    row = db_session.execute(
+        select(
+            PluginVersion,
+            plugin_editable_by_user(user),
+            PluginVersion.version_number.in_(
+                (review.c.pending_version_number, review.c.denied_version_number)
+            ),
+        )
+        .join(Plugin, Plugin.id == PluginVersion.plugin_id)
+        .outerjoin(review, true())
+        .where(PluginVersion.id == version_id, PluginVersion.plugin_id == plugin_id)
+    ).one_or_none()
+    if row is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
+    version, editable, awaits_or_denied = row.tuple()
+    if editable:
+        return version
+    runs_number = db_session.scalar(
+        select(PluginVersion.version_number)
+        .join(Plugin, PluginVersion.id == version_user_runs(Plugin, user.id))
+        .where(Plugin.id == plugin_id)
+    )
+    if not viewer_reads_version(
+        version.version_number, bool(awaits_or_denied), runs_number
+    ):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
     return version
 

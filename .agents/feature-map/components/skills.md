@@ -270,7 +270,7 @@
   (`server/features/skill/api.py:_visible_plugin`). An editor reads every
   version; anyone else reads the version they run and the earlier ones, but
   not one that waits for review or was denied, and any other version is not
-  found (`server/features/skill/api.py:_versions_user_reads`). Restore, publish,
+  found (`db/plugin.py:viewer_reads_version`). Restore, publish,
   `/changes` and `/activity` stay with owners, editors and plugin managers. Contents
   (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files as a folder tree (Opal
   `FileTree`, shared with the memory window: the top-level SKILL.md first, then folders, then
