@@ -415,6 +415,7 @@ def prepare_chat_turn(
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
     resumed_response_id: int | None = None,
     parked_agents: Sequence[ParkedRun] = (),
+    host_persona_id: int | None = None,
     handed_admission: ChatTurnAdmission | None = None,
     on_reserved: Callable[
         [CreateChatSessionID | MessageResponseIDInfo | MultiModelMessageResponseIDInfo],
@@ -443,7 +444,8 @@ def prepare_chat_turn(
 
     A parked run continues with the model, tools and search filters that its
     checkpoint saved: the resumed response, or the first of `parked_agents`,
-    the agent runs that the agent host resumes.
+    the agent runs that the agent host resumes. An agent host runs as
+    `host_persona_id`, the agent of the work that it hosts.
 
     `handed_admission` is the admission that the previous turn handed over
     when it ended (`ChatTurnAdmission.release`); the turn claims none.
@@ -642,7 +644,9 @@ def prepare_chat_turn(
                 raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
             # The agent of the response that the turn continues, or of the
             # question's mention (saved, on a regeneration); None: the session's.
-            if parent_is_history or resumed_response_id is not None or results_turn:
+            if agent_host and host_persona_id is not None:
+                agent_id = host_persona_id
+            elif parent_is_history or resumed_response_id is not None or results_turn:
                 agent_id = None if request_rebuild else parent_message.persona_id
             else:
                 agent_id = mentioned_agent_id(
@@ -716,6 +720,10 @@ def prepare_chat_turn(
             if agent_id is not None and agent_id != chat_session.persona_id:
                 require_handoff_access(db_session, user, agent_id, chat_session)
                 persona = get_persona_for_chat_turn(db_session, agent_id)
+                # A regeneration, resume or results turn takes the agent of a
+                # saved message, which the key's agent list must allow too.
+                if key_scope is not None:
+                    key_scope.check_persona(persona.id)
             if (
                 not results_turn
                 and not parent_is_history
@@ -1788,6 +1796,15 @@ def dispatch_pending_chat_messages(
         hosted_agents = [
             run for run in parked_agents if run.root_response_id in host_roots
         ]
+        # The host builds one agent's tools; work of other agents waits for
+        # the next host.
+        host_persona_id = (
+            hosted_agents[0].persona_id
+            if hosted_agents
+            else inbox.child_work[0].persona_id
+            if inbox.child_work
+            else None
+        )
 
         def start_pending_work() -> None:
             # Released unless a preparation takes it over.
@@ -1876,6 +1893,7 @@ def dispatch_pending_chat_messages(
                             mcp_headers=mcp_headers,
                             agent_host=True,
                             parked_agents=hosted_agents,
+                            host_persona_id=host_persona_id,
                             handed_admission=admission,
                         )
                     except Exception as error:
@@ -1916,6 +1934,7 @@ def dispatch_pending_chat_messages(
                                     model_configuration_id=host_run.model_configuration_id,
                                     temperature=host_run.temperature,
                                     tool_options=host_run.tool_options,
+                                    persona_id=host_run.persona_id,
                                 ):
                                     fail_suspended_response(
                                         cache,

@@ -466,6 +466,8 @@ class MCPTool(Tool):
                     ),
                     user_id=self._acting_user_id,
                     chat_session_id=self._chat_session_id,
+                    # The form's call runs in the chat's latest response.
+                    response_id=None,
                 )
             if blocked:
                 return disabled_result(self._display_name)

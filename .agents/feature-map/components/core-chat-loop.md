@@ -463,7 +463,14 @@ termination grace period is much shorter, so it ends running turns first
     existing chat before the send and pending routes write or stream: `AGENT_ACCESS_DENIED` (403),
     `AGENT_IN_PROJECT_CHAT` (400); `mentioned_agent_id` refuses two with
     `MULTIPLE_AGENT_MENTIONS` (422). There is no "current agent": the client
-    sends the mention on each message.
+    sends the mention on each message. Work that outlives the turn keeps its
+    agent: a subagent's `ChatSession.persona_id` is the root response's agent
+    (`db/chat_response.py`), approval re-checks read the agent of the waiting
+    response (`db/chat.py:get_responding_agent_id`), and a parked run or an
+    idle child's work starts only in a host of its agent
+    (`ParkedRun.persona_id`, `AgentInboxWork.persona_id`, the `host_persona_id`
+    of `prepare_chat_turn`). A restricted API key's agent list also checks a
+    saved agent that a regeneration, resume or results turn takes.
 
 
 ---
