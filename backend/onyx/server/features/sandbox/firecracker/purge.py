@@ -10,7 +10,9 @@ enabled.
 - Session: its save archive, its directory on the running sandbox and its
   exec records.
 - Sandbox (user or tenant delete): the sandbox is stopped (its disk goes
-  with it), and every save archive and record of the sandbox goes.
+  with it), and every save archive and record of the sandbox goes. A purge
+  that succeeds removes the sandbox's purge request, which the cleanup task
+  retries otherwise (`archive_cleanup.py`).
 - Chat retention: each saved session that retention no longer keeps is
   purged as on session delete.
 """
@@ -90,6 +92,8 @@ def purge_harness_sandboxes(sandbox_ids: list[UUID]) -> None:
         return
     tenant_id = get_current_tenant_id()
     try:
+        from onyx.db.engine.sql_engine import get_session_with_current_tenant
+        from onyx.db.sandbox import remove_sandbox_purge_request__no_commit
         from onyx.server.features.sandbox.harness_factory import (
             get_harness_sandbox,
         )
@@ -101,6 +105,9 @@ def purge_harness_sandboxes(sandbox_ids: list[UUID]) -> None:
     for sandbox_id in sandbox_ids:
         try:
             sandbox.purge_sandbox(tenant_id=tenant_id, sandbox_id=sandbox_id)
+            with get_session_with_current_tenant() as db_session:
+                remove_sandbox_purge_request__no_commit(db_session, sandbox_id)
+                db_session.commit()
         except Exception:
             logger.exception("sandbox_fc_sandbox_purge_failed sandbox=%s", sandbox_id)
 

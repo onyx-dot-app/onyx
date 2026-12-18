@@ -9010,6 +9010,35 @@ class BuildSession(Base):
     )
 
 
+class SandboxArchiveCleanup(Base):
+    """A session archive in the file store to delete after `delete_after`.
+    The cleanup task deletes each due row's archive, so a failed delete or a
+    lost purge cannot leave it behind."""
+
+    __tablename__ = "sandbox_archive_cleanup"
+
+    file_id: Mapped[str] = mapped_column(String, primary_key=True)
+    delete_after: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    # Set while the archive can still be this session's save (an upload that
+    # did not commit yet, or a superseded archive before its save commits):
+    # the task keeps the archive while the session's save names it.
+    session_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+
+
+class SandboxPurgeRequest(Base):
+    """A deleted sandbox whose harness purge did not succeed yet. The user
+    delete writes it in its transaction; the cleanup task retries it."""
+
+    __tablename__ = "sandbox_purge_request"
+
+    sandbox_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    purge_after: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+
+
 class Sandbox(Base):
     """Stores sandbox container metadata for users (one sandbox per user)."""
 

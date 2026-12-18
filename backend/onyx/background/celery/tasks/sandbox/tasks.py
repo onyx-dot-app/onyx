@@ -24,6 +24,10 @@ from onyx.microvm.configs import (
     SANDBOX_FC_NODE_DEMAND_VMS_PER_NODE,
 )
 from onyx.microvm.node_demand import scale_node_demand
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    delete_due_archives,
+    purge_requested_sandboxes,
+)
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_expired_harness_sessions,
 )
@@ -41,6 +45,8 @@ from onyx.server.settings.store import load_settings
 HARNESS_RETENTION_PURGE_BATCH_SIZE = 100
 # An idle stop that waits longer than this in the queue is dropped.
 HARNESS_IDLE_STOP_EXPIRES_SECONDS = 5 * 60
+# Under the 15 minute beat interval of the archive cleanup.
+ARCHIVE_CLEANUP_DEADLINE_SECONDS = 10 * 60
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -62,6 +68,25 @@ def purge_expired_harness_sessions_task(
         HARNESS_RETENTION_PURGE_BATCH_SIZE,
         time.monotonic() + TIMEOUT_SECONDS,
     )
+
+
+@shared_task(  # ty: ignore[invalid-argument-type]
+    name=OnyxCeleryTask.CLEAN_UP_SANDBOX_ARCHIVES,
+    soft_time_limit=ARCHIVE_CLEANUP_DEADLINE_SECONDS,
+    bind=True,
+    ignore_result=True,
+)
+def clean_up_sandbox_archives_task(
+    self: Task,  # noqa: ARG001
+    *,
+    tenant_id: str,  # noqa: ARG001
+) -> None:
+    """Retry the requested sandbox purges, then delete the due session
+    archives. On the `sandbox` queue: a VM purge needs the host agent client
+    certificates."""
+    deadline = time.monotonic() + ARCHIVE_CLEANUP_DEADLINE_SECONDS
+    purge_requested_sandboxes(deadline)
+    delete_due_archives(deadline)
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]

@@ -492,6 +492,24 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`SANDBOX_FC_TURN_END_SAVE_INTERVAL_SECONDS`, default 300, 0 = off). One
   save per session runs at a time (non-blocking session lock; a stop that
   finds it held keeps the VM).
+- Archive cleanup (`.../firecracker/archive_cleanup.py`, tenant tables
+  `sandbox_archive_cleanup` and `sandbox_purge_request`): an upload start
+  (both archive stores) adds a row that names its session, due after twice
+  `SESSION_SAVE_MAX_SECONDS`; `save_session` removes it after the save
+  commits, and records the superseded archive (with the session) before the
+  commit. Every archive delete adds a row due now and removes it when the
+  delete succeeds. `delete_session_archives` removes the save record before
+  it deletes the archive. A chat delete (`db/chat.py`) and a user delete
+  (`delete_user_from_db__no_commit`) add rows for the archives that the save
+  records name, in their own transaction; a user delete also adds a purge
+  request for each of the user's sandboxes, which a successful
+  `purge_harness_sandboxes` removes. `clean_up_sandbox_archives_task` (beat
+  `clean-up-sandbox-archives`, every 15 min, `sandbox` queue, 600 s budget)
+  runs the purge requests older than 15 min, then deletes the due archives
+  (`delete_presigned_upload_object` for a never-finalized upload). A failed
+  row, or a row whose session's save still names its archive, moves one hour
+  forward. Like the other sandbox tasks, it has no entry in the Lite
+  poller (`backend/onyx/background/periodic_poller.py`).
 - Purge (`.../firecracker/purge.py`, delete hooks, all after the DB
   commit): a user's chat delete, hard or soft
   (`backend/onyx/server/query_and_chat/chat_backend.py:delete_chat_session_by_id`;
@@ -601,7 +619,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   is installed by `backend/onyx/server/features/sandbox/image/firewall-init.sh`.
 - [[file-store-and-user-files]]: snapshot archives under
   `FileOrigin.SANDBOX_SNAPSHOT`.
-- [[background-jobs]]: the harness session purge task on the `sandbox` queue.
+- [[background-jobs]]: the harness session purge task and the archive cleanup
+  task on the `sandbox` queue.
 - [[multi-tenancy]]: tenant labels on resources and tenant keys in paths and
   locks.
 - [[skills]]: the skill files that `load_skill` installs into a chat VM.
@@ -644,4 +663,6 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `backend/tests/unit/onyx/server/features/craft/sandbox/` (the image's
   firewall, guest-side sidecar daemon and Compose overlay).
 - Helm callbacks and pod specs: `backend/tests/external_dependency_unit/craft_helm/`.
+- Archive cleanup:
+  `backend/tests/external_dependency_unit/craft/test_sandbox_archive_cleanup.py`.
 - No test catches [[#pods-watch-rbac]] against a real cluster.

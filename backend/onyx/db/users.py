@@ -63,6 +63,9 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.staging import delete_files_best_effort
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    request_sandbox_purges__no_commit,
+)
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes_in_background,
 )
@@ -1100,6 +1103,11 @@ def delete_user_from_db__no_commit(
                 ],
             },
         )
+    # The Sandbox row goes with the user, and the purge after the commit can
+    # be lost: the cleanup task retries it.
+    request_sandbox_purges__no_commit(
+        db_session, get_sandbox_purge_targets(db_session, user_to_delete.id)
+    )
     # Lock order, as in every artifact delete: the artifact rows, then their
     # version rows (db/chat.py:delete_chat_artifact). The cascade removes them
     # in this transaction, which keeps them locked until then; the files go

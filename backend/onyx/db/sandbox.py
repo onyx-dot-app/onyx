@@ -3,13 +3,16 @@
 import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import case, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import SandboxStatus
 from onyx.db.models import (
     ChatSession,
     Sandbox,
+    SandboxArchiveCleanup,
+    SandboxPurgeRequest,
     User,
 )
 from onyx.server.features.sandbox.snapshot_manager import sandbox_blob_prefix
@@ -120,3 +123,104 @@ def get_retained_session_ids(db_session: Session, session_ids: list[UUID]) -> se
         select(ChatSession.id).where(ChatSession.id.in_(session_ids))
     ).all()
     return {*chats, *profiles}
+
+
+def schedule_archive_deletes__no_commit(
+    db_session: Session,
+    file_ids: list[str],
+    delete_after: datetime.datetime,
+    session_id: UUID | None = None,
+) -> None:
+    """A file ID that has a row keeps the earlier time. A row without a
+    session wins: a delete request must not wait for a save."""
+    if not file_ids:
+        return
+    stmt = pg_insert(SandboxArchiveCleanup).values(
+        [
+            {"file_id": f, "delete_after": delete_after, "session_id": session_id}
+            for f in sorted(set(file_ids))
+        ]
+    )
+    db_session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[SandboxArchiveCleanup.file_id],
+            set_={
+                "delete_after": func.least(
+                    SandboxArchiveCleanup.delete_after, stmt.excluded.delete_after
+                ),
+                "session_id": case(
+                    (
+                        SandboxArchiveCleanup.session_id.is_(None)
+                        | stmt.excluded.session_id.is_(None),
+                        None,
+                    ),
+                    else_=stmt.excluded.session_id,
+                ),
+            },
+        )
+    )
+
+
+def remove_archive_cleanup__no_commit(
+    db_session: Session, file_id: str, session_id: UUID | None = None
+) -> None:
+    """With `session_id`, only that session's row goes: a delete request
+    written since stays."""
+    stmt = delete(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
+    if session_id is not None:
+        stmt = stmt.where(SandboxArchiveCleanup.session_id == session_id)
+    db_session.execute(stmt)
+
+
+def postpone_archive_cleanup__no_commit(
+    db_session: Session, file_id: str, delete_after: datetime.datetime
+) -> None:
+    db_session.execute(
+        update(SandboxArchiveCleanup)
+        .where(SandboxArchiveCleanup.file_id == file_id)
+        .values(delete_after=delete_after)
+    )
+
+
+def get_due_archive_cleanups(
+    db_session: Session, now: datetime.datetime, limit: int
+) -> list[tuple[str, UUID | None]]:
+    rows = db_session.execute(
+        select(SandboxArchiveCleanup.file_id, SandboxArchiveCleanup.session_id)
+        .where(SandboxArchiveCleanup.delete_after <= now)
+        .order_by(SandboxArchiveCleanup.delete_after)
+        .limit(limit)
+    ).all()
+    return [(row.file_id, row.session_id) for row in rows]
+
+
+def add_sandbox_purge_requests__no_commit(
+    db_session: Session, sandbox_ids: list[UUID], purge_after: datetime.datetime
+) -> None:
+    if not sandbox_ids:
+        return
+    db_session.execute(
+        pg_insert(SandboxPurgeRequest)
+        .values([{"sandbox_id": s, "purge_after": purge_after} for s in sandbox_ids])
+        .on_conflict_do_nothing(index_elements=[SandboxPurgeRequest.sandbox_id])
+    )
+
+
+def remove_sandbox_purge_request__no_commit(
+    db_session: Session, sandbox_id: UUID
+) -> None:
+    db_session.execute(
+        delete(SandboxPurgeRequest).where(SandboxPurgeRequest.sandbox_id == sandbox_id)
+    )
+
+
+def get_due_sandbox_purge_requests(
+    db_session: Session, now: datetime.datetime
+) -> list[UUID]:
+    return list(
+        db_session.scalars(
+            select(SandboxPurgeRequest.sandbox_id)
+            .where(SandboxPurgeRequest.purge_after <= now)
+            .order_by(SandboxPurgeRequest.purge_after)
+        ).all()
+    )

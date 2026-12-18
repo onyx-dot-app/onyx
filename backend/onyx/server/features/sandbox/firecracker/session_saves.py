@@ -19,7 +19,8 @@ session in the background (`BackgroundTurnSave`).
 
 One save of a session runs at a time (a lock per session). A deleted session
 or sandbox gets a purge mark: a save in progress does not commit for it, and
-its archives are deleted (`delete_session_archives`).
+its archives are deleted (`delete_session_archives`). Every archive delete
+goes through the cleanup rows of `archive_cleanup.py`, so it is retried.
 """
 
 import abc
@@ -59,6 +60,11 @@ from onyx.microvm.registry import (
     get_registered_node,
     get_sandbox_daemon_key,
     get_sandbox_placement,
+)
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    delete_archive,
+    forget_archive,
+    schedule_archive_deletes,
 )
 from onyx.server.features.sandbox.firecracker.harness_state import (
     SAVED_SESSIONS_PREFIX,
@@ -134,6 +140,8 @@ BROWSER_PROFILE_EXCLUDED_NAMES: tuple[str, ...] = (
     "Crashpad",
 )
 SESSION_SAVE_MAX_SECONDS = 35 * 60.0
+# An upload whose save has not committed by then is orphaned.
+UPLOAD_CLEANUP_DELAY_SECONDS = 2 * SESSION_SAVE_MAX_SECONDS
 ARCHIVE_FILE_TYPE = "application/zstd"
 ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
 
@@ -192,7 +200,9 @@ class SessionArchiveStore(ArchiveStorage):
     through presigned URLs."""
 
     @abc.abstractmethod
-    def presign_upload(self, *, size: int, sha256: str) -> tuple[str, PresignedRequest]:
+    def presign_upload(
+        self, *, size: int, sha256: str, session_id: UUID
+    ) -> tuple[str, PresignedRequest]:
         """A pending upload ID and its PUT request."""
 
     @abc.abstractmethod
@@ -216,13 +226,20 @@ class FileStoreArchiveStore(SessionArchiveStore):
     def __init__(self, store: PresignableFileStore) -> None:
         self._store = store
 
-    def presign_upload(self, *, size: int, sha256: str) -> tuple[str, PresignedRequest]:
+    def presign_upload(
+        self, *, size: int, sha256: str, session_id: UUID
+    ) -> tuple[str, PresignedRequest]:
         upload = self._store.presign_upload(
             display_name=ARCHIVE_DISPLAY_NAME,
             file_origin=FileOrigin.SANDBOX_SNAPSHOT,
             file_type=ARCHIVE_FILE_TYPE,
             size=size,
             sha256=sha256,
+        )
+        schedule_archive_deletes(
+            [upload.file_id],
+            delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS,
+            session_id=session_id,
         )
         return upload.pending_upload_id, _agent_request(upload.request)
 
@@ -233,7 +250,9 @@ class FileStoreArchiveStore(SessionArchiveStore):
         return _agent_request(self._store.presign_download(file_id))
 
     def delete(self, file_id: str) -> None:
-        self._store.delete_file(file_id, error_on_missing=False)
+        delete_archive(
+            lambda f: self._store.delete_file(f, error_on_missing=False), file_id
+        )
 
 
 def default_archive_store() -> SessionArchiveStore | None:
@@ -327,7 +346,7 @@ class AgentSessionTransfer(SessionTransfer):
             if cancelled is not None and cancelled():
                 raise HostAgentCallCancelledError()
             pending_id, request = self._store.presign_upload(
-                size=capture.size_bytes, sha256=capture.sha256
+                size=capture.size_bytes, sha256=capture.sha256, session_id=session_id
             )
             self._agent.upload_capture(
                 capture_id=capture.capture_id, request=request, cancelled=cancelled
@@ -420,6 +439,14 @@ def save_session(
                 "roots": captured.roots,
             }
         )
+    superseded = (
+        previous.file_id
+        if previous is not None and previous.file_id not in (None, save.file_id)
+        else None
+    )
+    if superseded is not None:
+        # Before the commit, so a stop after it still deletes the old archive.
+        schedule_archive_deletes([superseded], session_id=session_id)
     set_session_save(cache, session_id, save)
     try:
         if save.file_id is not None:
@@ -430,8 +457,16 @@ def save_session(
         if is_purged(cache, sandbox_id, session_id):
             _drop_purged_save(cache, store, sandbox_id, session_id, save, previous)
             raise SessionPurgedError(f"session {session_id} was deleted during a save")
-    if previous is not None and previous.file_id not in (None, save.file_id):
-        _delete_archive(store, previous.file_id, session_id)
+    if save.file_id is not None:
+        try:
+            forget_archive(save.file_id, session_id)
+        except Exception:
+            # The save committed; the cleanup task keeps an archive it names.
+            logger.warning(
+                "sandbox_fc_upload_row_kept session=%s", session_id, exc_info=True
+            )
+    if superseded is not None:
+        _delete_archive(store, superseded, session_id)
     logger.info(
         "sandbox_fc_session_saved session=%s bytes=%d", session_id, save.size_bytes
     )
@@ -481,7 +516,7 @@ def _delete_archive(store: ArchiveStorage, file_id: str, session_id: UUID) -> No
     try:
         store.delete(file_id)
     except Exception:
-        # An orphaned archive costs storage only.
+        # The cleanup task deletes it later.
         logger.warning(
             "sandbox_fc_archive_delete_failed session=%s", session_id, exc_info=True
         )
@@ -493,9 +528,9 @@ def delete_session_archives(
     sandbox_id: UUID,
     session_id: UUID,
 ) -> None:
-    """Delete a session's archive, then its save record. Mark the session or
-    sandbox purged first. A failed delete raises and keeps the record, so a
-    later purge can try again."""
+    """Delete a session's save record, then its archive. Mark the session or
+    sandbox purged first. A failed delete raises; the cleanup task deletes
+    the archive later, and no record names it meanwhile."""
     save = get_session_save(cache, session_id)
     if save is not None and save.file_id is not None:
         if store is None:
@@ -503,9 +538,11 @@ def delete_session_archives(
                 f"archive {save.file_id} of session {session_id} not deleted: "
                 "the file store cannot sign URLs"
             )
-        store.delete(save.file_id)
+        schedule_archive_deletes([save.file_id])
     pop_session_save(cache, session_id)
     remove_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
+    if store is not None and save is not None and save.file_id is not None:
+        store.delete(save.file_id)
 
 
 def restore_session(

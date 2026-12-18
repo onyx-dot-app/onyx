@@ -328,6 +328,16 @@ beat_task_templates: list[dict] = [
         },
     },
     {
+        "name": "clean-up-sandbox-archives",
+        "task": OnyxCeleryTask.CLEAN_UP_SANDBOX_ARCHIVES,
+        "schedule": timedelta(minutes=15),
+        "options": {
+            "priority": OnyxCeleryPriority.LOW,
+            "expires": BEAT_EXPIRES_DEFAULT,
+            "queue": OnyxCeleryQueues.SANDBOX,
+        },
+    },
+    {
         "name": "cleanup-stuck-scheduled-runs",
         "task": OnyxCeleryTask.SCHEDULED_TASKS_CLEANUP_STUCK,
         "schedule": timedelta(hours=1),

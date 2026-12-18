@@ -1,0 +1,328 @@
+"""The archive cleanup task deletes the session archives that no save
+keeps: orphaned uploads, archives whose delete failed, and the archives of a
+deleted user or chat whose purge was lost."""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import io
+from collections.abc import Callable, Generator
+from types import SimpleNamespace
+from uuid import UUID, uuid4
+
+import pytest
+import requests
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from onyx.background.celery.tasks.sandbox import tasks as sandbox_tasks
+from onyx.cache.factory import get_cache_backend
+from onyx.configs.constants import FileOrigin
+from onyx.db import users as users_module
+from onyx.db.chat import create_chat_session, delete_chat_session
+from onyx.db.enums import SandboxStatus
+from onyx.db.models import SandboxArchiveCleanup, SandboxPurgeRequest
+from onyx.db.users import delete_user_from_db
+from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
+from onyx.microvm.models import FileType
+from onyx.server.features.sandbox import harness_factory
+from onyx.server.features.sandbox.firecracker import archive_cleanup
+from onyx.server.features.sandbox.firecracker import purge as purge_module
+from onyx.server.features.sandbox.firecracker.archive_cleanup import (
+    schedule_archive_deletes,
+)
+from onyx.server.features.sandbox.firecracker.harness_state import (
+    SAVED_SESSIONS_PREFIX,
+    SESSION_SAVE_PREFIX,
+    add_id,
+    get_ids,
+    get_session_save,
+    mark_purged,
+    set_session_save,
+)
+from onyx.server.features.sandbox.firecracker.models import (
+    CapturedArchive,
+    SessionSave,
+)
+from onyx.server.features.sandbox.firecracker.session_saves import (
+    ARCHIVE_FILE_TYPE,
+    SESSION_SAVE_MAX_SECONDS,
+    FileStoreArchiveStore,
+    delete_session_archives,
+    save_session,
+    session_save_lock,
+)
+from shared_configs.contextvars import get_current_tenant_id
+from tests.external_dependency_unit.craft.db_helpers import make_sandbox, make_user
+
+
+@pytest.fixture
+def store(
+    tenant_context: None,  # noqa: ARG001
+) -> PresignableFileStore:
+    file_store = get_default_file_store()
+    file_store.initialize()
+    if not isinstance(file_store, PresignableFileStore):
+        pytest.skip("the file store cannot sign URLs")
+    return file_store
+
+
+@pytest.fixture
+def harness_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(archive_cleanup, "HARNESS_SANDBOX_CONFIGURED", True)
+    monkeypatch.setattr(purge_module, "HARNESS_SANDBOX_CONFIGURED", True)
+    monkeypatch.setattr("onyx.microvm.configs.HARNESS_SANDBOX_CONFIGURED", True)
+
+
+@pytest.fixture
+def save_keys(
+    tenant_context: None,  # noqa: ARG001
+) -> Generator[list[str], None, None]:
+    keys: list[str] = []
+    yield keys
+    cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    for key in keys:
+        cache.delete(key)
+
+
+def _put_save(
+    keys: list[str], session_id: UUID, file_id: str, sandbox_id: UUID | None = None
+) -> None:
+    cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    save = SessionSave(
+        file_id=file_id, size_bytes=7, sha256="0" * 64, roots=["work"], saved_at=0.0
+    )
+    set_session_save(cache, session_id, save)
+    keys.append(SESSION_SAVE_PREFIX + str(session_id))
+    if sandbox_id is not None:
+        add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
+        keys.append(SAVED_SESSIONS_PREFIX + str(sandbox_id))
+
+
+def _save_archive(store: PresignableFileStore) -> str:
+    return store.save_file(
+        content=io.BytesIO(b"archive"),
+        display_name="test-archive",
+        file_origin=FileOrigin.SANDBOX_SNAPSHOT,
+        file_type=ARCHIVE_FILE_TYPE,
+        file_id=str(uuid4()),
+    )
+
+
+def _has_file(store: PresignableFileStore, file_id: str) -> bool:
+    return store.has_file(file_id, FileOrigin.SANDBOX_SNAPSHOT, ARCHIVE_FILE_TYPE)
+
+
+def _cleanup_row(db_session: Session, file_id: str) -> SandboxArchiveCleanup | None:
+    db_session.expire_all()
+    return db_session.get(SandboxArchiveCleanup, file_id)
+
+
+def _run_cleanup_task() -> None:
+    sandbox_tasks.clean_up_sandbox_archives_task.run(tenant_id=get_current_tenant_id())  # ty: ignore[invalid-argument-type]
+
+
+def test_an_orphaned_upload_is_deleted_after_its_time(
+    db_session: Session, store: PresignableFileStore
+) -> None:
+    content, session_id = b"orphaned archive", uuid4()
+    _, request = FileStoreArchiveStore(store).presign_upload(
+        size=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        session_id=session_id,
+    )
+    requests.request(
+        request.method,
+        request.url.get_secret_value(),
+        headers=request.headers,
+        data=content,
+        timeout=30,
+    ).raise_for_status()
+    # The finalize never runs: no file record and no save names the object.
+    row = db_session.scalar(
+        select(SandboxArchiveCleanup).where(
+            SandboxArchiveCleanup.session_id == session_id
+        )
+    )
+    assert row is not None
+    now = datetime.datetime.now(datetime.timezone.utc)
+    assert row.delete_after > now + datetime.timedelta(seconds=SESSION_SAVE_MAX_SECONDS)
+    file_id = row.file_id
+    bucket, key = store._presign_bucket_name(), store._presign_object_key(file_id)
+    assert store._stat_object(bucket, key) is not None
+
+    row.delete_after = now
+    db_session.commit()
+    _run_cleanup_task()
+
+    assert store._stat_object(bucket, key) is None
+    assert _cleanup_row(db_session, file_id) is None
+
+
+def test_an_archive_that_its_session_save_names_stays(
+    db_session: Session, store: PresignableFileStore, save_keys: list[str]
+) -> None:
+    """An upload whose save committed but did not drop its row, or a
+    superseded archive whose save did not commit."""
+    session_id = uuid4()
+    kept, orphaned = _save_archive(store), _save_archive(store)
+    schedule_archive_deletes([kept, orphaned], delay_seconds=-1, session_id=session_id)
+    _put_save(save_keys, session_id, kept)
+
+    _run_cleanup_task()
+
+    assert _has_file(store, kept)
+    row = _cleanup_row(db_session, kept)
+    assert row is not None
+    assert row.delete_after > datetime.datetime.now(datetime.timezone.utc)
+    assert not _has_file(store, orphaned)
+    assert _cleanup_row(db_session, orphaned) is None
+
+
+def test_a_failed_archive_delete_is_retried_by_the_cleanup_task(
+    db_session: Session,
+    store: PresignableFileStore,
+    save_keys: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    sandbox_id = uuid4()
+    file_id = _save_archive(store)
+    _put_save(save_keys, sandbox_id, file_id)
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("file store down")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store, "delete_file", fail)
+        with pytest.raises(RuntimeError):
+            delete_session_archives(
+                tenant_cache, FileStoreArchiveStore(store), sandbox_id, sandbox_id
+            )
+    assert get_session_save(tenant_cache, sandbox_id) is None
+    assert _has_file(store, file_id)
+
+    _run_cleanup_task()
+
+    assert not _has_file(store, file_id)
+    assert _cleanup_row(db_session, file_id) is None
+
+
+def _save_new_archive_during(
+    store: PresignableFileStore,
+    sandbox_id: UUID,
+    session_id: UUID,
+    file_id: str,
+    during_capture: Callable[[], object],
+) -> None:
+    """Run `save_session` with a stub daemon and a capture that returns
+    `file_id` after `during_capture()`."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+
+    def capture(**_kwargs: object) -> CapturedArchive:
+        during_capture()
+        return CapturedArchive(file_id=file_id, size_bytes=7, sha256="0" * 64, roots=[])
+
+    daemon = SimpleNamespace(
+        list_files=lambda **_kwargs: SimpleNamespace(
+            truncated=False,
+            entries=[SimpleNamespace(name="a.txt", type=FileType.REGULAR)],
+        )
+    )
+    with session_save_lock(tenant_cache, session_id) as held:
+        assert held
+        save_session(
+            tenant_cache,
+            daemon,  # ty: ignore[invalid-argument-type]
+            SimpleNamespace(capture=capture),  # ty: ignore[invalid-argument-type]
+            FileStoreArchiveStore(store),
+            sandbox_id,
+            session_id,
+        )
+
+
+def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
+    db_session: Session,
+    store: PresignableFileStore,
+    save_keys: list[str],
+    harness_on: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The user delete commits while a save of the user's sandbox runs, and
+    the background purge after the commit is lost. The cleanup task retries
+    the purge until it succeeds."""
+    monkeypatch.setattr(
+        users_module, "purge_harness_sandboxes_in_background", lambda _ids: None
+    )
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    archives = FileStoreArchiveStore(store)
+    purges: list[UUID] = []
+
+    def purge_sandbox(*, tenant_id: str, sandbox_id: UUID) -> None:  # noqa: ARG001
+        """The archive part of the real purge. The first try fails."""
+        purges.append(sandbox_id)
+        if len(purges) == 1:
+            raise RuntimeError("host agent down")
+        mark_purged(tenant_cache, sandbox_id=sandbox_id)
+        for s in get_ids(tenant_cache, SAVED_SESSIONS_PREFIX, sandbox_id):
+            delete_session_archives(tenant_cache, archives, sandbox_id, UUID(s))
+
+    monkeypatch.setattr(
+        harness_factory,
+        "get_harness_sandbox",
+        lambda: SimpleNamespace(purge_sandbox=purge_sandbox),
+    )
+    user = make_user(db_session, standard_account=True)
+    sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.RUNNING).id
+    db_session.commit()
+    session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
+    _put_save(save_keys, session_id, old, sandbox_id=sandbox_id)
+    save_keys.append("sandbox_fc:purged_sandbox:" + str(sandbox_id))
+
+    _save_new_archive_during(
+        store,
+        sandbox_id,
+        session_id,
+        new,
+        lambda: delete_user_from_db(user, db_session),
+    )
+    _run_cleanup_task()
+    assert not _has_file(store, old)
+    # The save committed after the delete read the save records.
+    assert _has_file(store, new)
+
+    db_session.execute(
+        update(SandboxPurgeRequest)
+        .where(SandboxPurgeRequest.sandbox_id == sandbox_id)
+        .values(purge_after=datetime.datetime.now(datetime.timezone.utc))
+    )
+    db_session.commit()
+    _run_cleanup_task()
+    assert purges == [sandbox_id]
+    assert db_session.get(SandboxPurgeRequest, sandbox_id) is not None
+
+    _run_cleanup_task()
+    assert purges == [sandbox_id, sandbox_id]
+    assert not _has_file(store, new)
+    db_session.expire_all()
+    assert db_session.get(SandboxPurgeRequest, sandbox_id) is None
+
+
+def test_a_chat_delete_whose_purge_is_lost_leaves_no_archive(
+    db_session: Session,
+    store: PresignableFileStore,
+    save_keys: list[str],
+    harness_on: None,  # noqa: ARG001
+) -> None:
+    user = make_user(db_session, standard_account=True)
+    chat_id = create_chat_session(db_session, None, user.id, None).id
+    file_id = _save_archive(store)
+    _put_save(save_keys, chat_id, file_id)
+
+    # No purge runs after the delete.
+    delete_chat_session(user.id, chat_id, db_session, hard_delete=True)
+    _run_cleanup_task()
+
+    assert not _has_file(store, file_id)
+    assert _cleanup_row(db_session, file_id) is None
