@@ -23,6 +23,7 @@ export type {
   SpendingLimitCardUpdate,
   SpendingLimitRequest,
   SpendingLimitsResponse,
+  SpendingLimitUpdate,
   SpendingLimitView as SpendingLimit,
 } from "@onyx-ai/shared/api";
 

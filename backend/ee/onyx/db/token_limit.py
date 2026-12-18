@@ -9,9 +9,12 @@ from ee.onyx.server.spending_limits.models import (
     SpendingLimitRequest,
 )
 from onyx.configs.constants import (
+    TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
+from onyx.db.enums import LLMModelFlowType
 from onyx.db.models import (
+    LLMModelFlow,
     LLMProvider,
     ModelConfiguration,
     TokenRateLimit,
@@ -32,7 +35,7 @@ from onyx.db.user_usage import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.llm.cost import has_effective_price
+from onyx.llm.cost import has_effective_image_price, has_effective_price
 from onyx.llm.model_capabilities import model_identity_names
 
 
@@ -115,8 +118,17 @@ def _unpriced_models(
     """(id, name) of the models that usage records no cost for, so a cost
     budget on them can never be reached. Priced by the same identity usage
     is: an aliased deployment by its base model. A router records the price of
-    the model it served, so it counts as priced. `model_ids` None: every
-    enabled model, and every model a limit still holds."""
+    the model it served, so it counts as priced. An image model is priced
+    when its image calls are. `model_ids` None: every enabled model, and every
+    model a limit still holds."""
+    generates_images = (
+        select(LLMModelFlow.model_configuration_id)
+        .where(
+            LLMModelFlow.model_configuration_id == ModelConfiguration.id,
+            LLMModelFlow.llm_model_flow_type == LLMModelFlowType.IMAGE_GENERATION,
+        )
+        .exists()
+    )
     query = select(
         ModelConfiguration.id,
         ModelConfiguration.name,
@@ -124,6 +136,7 @@ def _unpriced_models(
         ModelConfiguration.is_router,
         LLMProvider.provider,
         LLMProvider.deployment_name,
+        generates_images.label("generates_images"),
     ).join(LLMProvider, LLMProvider.id == ModelConfiguration.llm_provider_id)
     query = query.where(
         or_(
@@ -135,19 +148,19 @@ def _unpriced_models(
         if model_ids is None
         else ModelConfiguration.id.in_(model_ids)
     )
-    return sorted(
-        (model.id, model.name)
-        for model in db_session.execute(query).all()
-        if not model.is_router
-        and not has_effective_price(
-            model_identity_names(model.name, model.deployment_name, model.base_model)[
-                0
-            ],
-            model.provider,
-            db_session,
-            model.id,
-        )
-    )
+    unpriced: list[tuple[int, str]] = []
+    for model in db_session.execute(query).all():
+        if model.is_router:
+            continue
+        name = model_identity_names(
+            model.name, model.deployment_name, model.base_model
+        )[0]
+        if has_effective_price(name, model.provider, db_session, model.id):
+            continue
+        if model.generates_images and has_effective_image_price(name, model.provider):
+            continue
+        unpriced.append((model.id, model.name))
+    return sorted(unpriced)
 
 
 def fetch_unpriced_model_ids(db_session: Session) -> list[int]:
@@ -169,9 +182,12 @@ def _check_bucket_free(
         )
 
 
-def _check_models(db_session: Session, request: SpendingLimitRequest) -> None:
+def _check_models(
+    db_session: Session, request: SpendingLimitRequest, *, check_price: bool = True
+) -> None:
     """The models exist, and a cost budget on them can be reached: each model
-    has a price."""
+    has a price. `check_price` False skips the price, for a change that keeps
+    a saved cost budget and its models."""
     found = set(
         db_session.scalars(
             select(ModelConfiguration.id).where(
@@ -185,7 +201,7 @@ def _check_models(db_session: Session, request: SpendingLimitRequest) -> None:
             OnyxErrorCode.INVALID_INPUT,
             f"Unknown model configuration ids: {sorted(missing)}",
         )
-    if request.cost_budget_cents is None or not request.model_ids:
+    if not check_price or request.cost_budget_cents is None or not request.model_ids:
         return
     unpriced = sorted(
         name for _, name in _unpriced_models(db_session, request.model_ids)
@@ -257,15 +273,28 @@ def create_token_rate_limit(
 
 
 def update_token_rate_limit(
-    db_session: Session, limit_id: int, request: SpendingLimitRequest
+    db_session: Session,
+    limit_id: int,
+    request: SpendingLimitRequest,
+    expected: tuple[TokenRateLimitPeriod, tuple[int, ...]] | None = None,
 ) -> TokenRateLimit:
     """Change one limit. A new model set or period is a new budget, so it
     counts usage from the start of its period; a new amount or action keeps a
-    reset."""
+    reset. `expected`: the period and models the caller last saw; another
+    change since is a conflict."""
     limit = _locked_limit(db_session, limit_id)
+    if expected is not None and expected != (limit.period, limit.model_ids):
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "This limit changed since you opened it. Reload and try again.",
+        )
     card = fetch_card_token_rate_limits(db_session, limit.scope, limit.user_group_id)
     _check_bucket_free(card, request, limit.id)
-    _check_models(db_session, request)
+    keeps_cost = (request.cost_budget_cents, request.model_ids) == (
+        limit.cost_budget_cents,
+        limit.model_ids,
+    )
+    _check_models(db_session, request, check_price=not keeps_cost)
     if (limit.model_ids, limit.period) != (request.model_ids, request.period):
         limit.usage_reset_at = None
         db_session.execute(
@@ -294,8 +323,21 @@ def set_card_enabled(
     user_group_id: int | None,
     enabled: bool,
 ) -> None:
-    """Turn every limit on one card on or off; the limits stay."""
+    """Turn every limit on one card on or off; the limits stay. Refuses to
+    turn on a card with two limits on the same key: the database checks that
+    only for all-models limits, and an older card can hold such pairs."""
     _lock_card(db_session, scope, user_group_id)
+    if enabled:
+        keys = [
+            card_bucket_key(limit)
+            for limit in fetch_card_token_rate_limits(db_session, scope, user_group_id)
+        ]
+        if len(set(keys)) < len(keys):
+            raise OnyxError(
+                OnyxErrorCode.DUPLICATE_RESOURCE,
+                "Two limits on this card use the same models and reset period. "
+                "Delete one before you turn the card on.",
+            )
     with token_rate_limit_conflicts(db_session):
         db_session.execute(
             update(TokenRateLimit)

@@ -35,6 +35,7 @@ from ee.onyx.server.spending_limits.models import (
     SpendingLimitCardUpdate,
     SpendingLimitRequest,
     SpendingLimitsResponse,
+    SpendingLimitUpdate,
     SpendingLimitView,
 )
 from onyx.auth.permissions import (
@@ -320,14 +321,14 @@ def create_group_per_member_limit(
 @router.patch("/limits/{limit_id}")
 def update_spending_limit(
     limit_id: int,
-    request: SpendingLimitRequest,
+    request: SpendingLimitUpdate,
     user: User = Depends(
         require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
     ),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
     limit = _authorized_limit(user, db_session, limit_id)
-    limit = update_token_rate_limit(db_session, limit_id, request)
+    limit = update_token_rate_limit(db_session, limit_id, request, request.expected)
     invalidate_any_rate_limit_exists_cache()
     return _card(db_session, limit.scope, limit.user_group_id)
 

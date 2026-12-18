@@ -169,6 +169,12 @@ def _image_cost_cents(model: str, provider: str | None, image_count: int) -> flo
     return DEFAULT_IMAGE_COST_CENTS * max(image_count, 1)
 
 
+def has_effective_image_price(model: str, provider: str | None) -> bool:
+    """Whether an image call on the model records a non-zero cost: a catalog
+    per-image price, or the deployment's flat image rate."""
+    return _image_cost_cents(model, provider, 1) > 0
+
+
 def _override_cost_cents(
     rates: cost_overrides.CostOverrideRates,
     prompt_tokens: int,

@@ -62,6 +62,36 @@ class SpendingLimitRequest(BaseModel):
         return self
 
 
+class SpendingLimitUpdate(SpendingLimitRequest):
+    """A change to one limit. `expected_period` and
+    `expected_model_configuration_ids`: the limit's period and models as the
+    caller last saw them. When set, the change is refused if another change
+    gave the limit another period or other models since, so a stale edit
+    cannot overwrite a different budget."""
+
+    expected_period: TokenRateLimitPeriod | None = None
+    expected_model_configuration_ids: list[int] | None = None
+
+    @model_validator(mode="after")
+    def validate_expected(self) -> Self:
+        if (self.expected_period is None) != (
+            self.expected_model_configuration_ids is None
+        ):
+            raise ValueError("Set both expected fields, or neither")
+        return self
+
+    @property
+    def expected(self) -> tuple[TokenRateLimitPeriod, tuple[int, ...]] | None:
+        if (
+            self.expected_period is None
+            or self.expected_model_configuration_ids is None
+        ):
+            return None
+        return self.expected_period, tuple(
+            sorted(self.expected_model_configuration_ids)
+        )
+
+
 class SpendingLimitCardUpdate(BaseModel):
     """Turns every limit on one card on or off."""
 

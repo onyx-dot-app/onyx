@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.token_limit import (
@@ -30,15 +30,19 @@ from onyx.configs.constants import (
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
+from onyx.db.enums import LLMModelFlowType
 from onyx.db.models import (
+    LLMModelFlow,
     LLMProvider,
     ModelConfiguration,
     ModelCostOverride,
     TokenRateLimit,
+    TokenRateLimit__ModelConfiguration,
     UserGroup,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm import cost
 from onyx.llm.cost_overrides import invalidate_override_cache
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
@@ -238,6 +242,31 @@ def test_a_disabled_model_a_limit_holds_is_listed_as_unpriced(
     assert unpriced_models[1] in fetch_unpriced_model_ids(db_session)
 
 
+def test_an_image_model_is_priced_by_its_image_calls(
+    db_session: Session,
+    group_id: int,
+    unpriced_models: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Usage prices an image call per image, with no token rates."""
+    model = unpriced_models[0]
+    db_session.add(
+        LLMModelFlow(
+            model_configuration_id=model,
+            llm_model_flow_type=LLMModelFlowType.IMAGE_GENERATION,
+        )
+    )
+    db_session.commit()
+    monkeypatch.setattr(cost, "DEFAULT_IMAGE_COST_CENTS", 4.0)
+    assert model not in fetch_unpriced_model_ids(db_session)
+    create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, [model], cost=100)
+    )
+    # An image model whose image calls record no cost stays unpriced.
+    monkeypatch.setattr(cost, "DEFAULT_IMAGE_COST_CENTS", 0.0)
+    assert model in fetch_unpriced_model_ids(db_session)
+
+
 def test_a_deployment_or_router_is_priced_like_its_usage(
     db_session: Session, group_id: int, unpriced_models: list[int]
 ) -> None:
@@ -294,6 +323,95 @@ def test_turning_on_a_card_with_two_limits_alike_is_a_conflict(
     db_session.commit()
     code = _error(lambda: set_card_enabled(db_session, _MEMBER, group_id, True))
     assert code is OnyxErrorCode.DUPLICATE_RESOURCE
+
+
+def test_turning_on_a_card_with_two_model_limits_alike_is_a_conflict(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    """The unique index covers only all-models limits, so the card switch
+    compares model limits itself, before it turns any row on."""
+    db_session.add_all(
+        TokenRateLimit(
+            enabled=False,
+            scope=_MEMBER,
+            user_group_id=group_id,
+            period=DAILY,
+            token_budget=tokens,
+            all_models=False,
+            model_links=[
+                TokenRateLimit__ModelConfiguration(
+                    model_configuration_id=unpriced_models[0]
+                )
+            ],
+        )
+        for tokens in (5, 6)
+    )
+    db_session.commit()
+    code = _error(lambda: set_card_enabled(db_session, _MEMBER, group_id, True))
+    assert code is OnyxErrorCode.DUPLICATE_RESOURCE
+    db_session.rollback()
+    assert not any(
+        limit.enabled
+        for limit in db_session.scalars(
+            select(TokenRateLimit).where(TokenRateLimit.user_group_id == group_id)
+        )
+    )
+
+
+def test_a_stale_edit_of_a_changed_limit_is_a_conflict(
+    db_session: Session, group_id: int
+) -> None:
+    """An admin edits a limit another admin moved to another period since:
+    the edit names the period it saw and is refused."""
+    limit = create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, cost=100)
+    )
+    update_token_rate_limit(db_session, limit.id, _request(WEEKLY, cost=100))
+    code = _error(
+        lambda: update_token_rate_limit(
+            db_session, limit.id, _request(DAILY, cost=50), (DAILY, ())
+        )
+    )
+    assert code is OnyxErrorCode.CONFLICT
+    db_session.rollback()
+    update_token_rate_limit(
+        db_session, limit.id, _request(WEEKLY, cost=50), (WEEKLY, ())
+    )
+
+
+def test_a_token_change_keeps_a_cost_budget_on_a_model_that_lost_its_price(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    model = unpriced_models[0]
+    db_session.add(
+        ModelCostOverride(
+            model_configuration_id=model,
+            input_cost_per_mtok=1.0,
+            output_cost_per_mtok=2.0,
+        )
+    )
+    db_session.commit()
+    invalidate_override_cache()
+    limit = create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, [model], cost=100, tokens=5)
+    )
+    db_session.execute(
+        delete(ModelCostOverride).where(
+            ModelCostOverride.model_configuration_id == model
+        )
+    )
+    db_session.commit()
+    invalidate_override_cache()
+
+    update_token_rate_limit(
+        db_session, limit.id, _request(DAILY, [model], cost=100, tokens=3)
+    )
+    code = _error(
+        lambda: update_token_rate_limit(
+            db_session, limit.id, _request(DAILY, [model], cost=50, tokens=3)
+        )
+    )
+    assert code is OnyxErrorCode.INVALID_INPUT
 
 
 def test_card_with_any_enabled_row_lists_only_enabled_rows(

@@ -98,6 +98,17 @@ export function unpricedModels(
   unpricedModelIds: readonly number[]
 ): number[] {
   if (draft.costDollars === null) return [];
+  // A change that keeps the saved cost budget and its models needs no price:
+  // the server takes it, so an admin can still adjust the token budget.
+  const saved = draft.saved;
+  if (
+    saved !== null &&
+    costCents(draft) === saved.cost_budget_cents &&
+    bucket(draft.modelConfigurationIds, "") ===
+      bucket(spendingLimitModelIds(saved), "")
+  ) {
+    return [];
+  }
   return draft.modelConfigurationIds.filter((id) =>
     unpricedModelIds.includes(id)
   );

@@ -147,3 +147,15 @@ test("a cost budget needs a price for every chosen model; a token budget does no
     )
   ).toBeUndefined();
 });
+
+test("a token change keeps a saved cost budget on a model that lost its price", () => {
+  const both = toDraft({ ...opusMonthly, cost_budget_cents: 500 });
+  const unpriced = [7];
+
+  expect(draftError({ ...both, tokenThousands: 50 }, [], unpriced)).toBe(
+    undefined
+  );
+  expect(draftError({ ...both, costDollars: 4 }, [], unpriced)).toBe(
+    "unpriced"
+  );
+});

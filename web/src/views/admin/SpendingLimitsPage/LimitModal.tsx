@@ -29,6 +29,7 @@ import {
   type CardPath,
   type GroupSpendingLimitCards,
   type SpendingLimitCard,
+  spendingLimitModelIds,
 } from "@/lib/spendingLimits/types";
 import {
   MAX_TOKEN_BUDGET_THOUSANDS,
@@ -177,7 +178,13 @@ export default function LimitModal({
     run(
       (p) =>
         saved
-          ? updateSpendingLimit(saved.id, draftRequest(row))
+          ? updateSpendingLimit(saved.id, {
+              ...draftRequest(row),
+              expected_period: saved.period,
+              expected_model_configuration_ids: [
+                ...spendingLimitModelIds(saved),
+              ],
+            })
           : createSpendingLimit(p, draftRequest(row)),
       t("card.saved"),
       "card.saveFailed"

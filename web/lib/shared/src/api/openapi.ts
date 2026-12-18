@@ -25629,6 +25629,30 @@ export interface components {
             /** Threshold Percent */
             threshold_percent?: number | null;
         };
+        /**
+         * SpendingLimitUpdate
+         * @description A change to one limit. `expected_period` and
+         *     `expected_model_configuration_ids`: the limit's period and models as the
+         *     caller last saw them. When set, the change is refused if another change
+         *     gave the limit another period or other models since, so a stale edit
+         *     cannot overwrite a different budget.
+         */
+        SpendingLimitUpdate: {
+            period: components["schemas"]["TokenRateLimitPeriod"];
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Token Budget */
+            token_budget?: number | null;
+            /** Cost Budget Cents */
+            cost_budget_cents?: number | null;
+            /** @default BLOCK */
+            action: components["schemas"]["TokenRateLimitAction"];
+            /** Threshold Percent */
+            threshold_percent?: number | null;
+            expected_period?: components["schemas"]["TokenRateLimitPeriod"] | null;
+            /** Expected Model Configuration Ids */
+            expected_model_configuration_ids?: number[] | null;
+        };
         /** SpendingLimitView */
         SpendingLimitView: {
             /** Id */
@@ -29596,6 +29620,7 @@ export type SourceTag = components['schemas']['SourceTag'];
 export type SpendingLimitCard = components['schemas']['SpendingLimitCard'];
 export type SpendingLimitCardUpdate = components['schemas']['SpendingLimitCardUpdate'];
 export type SpendingLimitRequest = components['schemas']['SpendingLimitRequest'];
+export type SpendingLimitUpdate = components['schemas']['SpendingLimitUpdate'];
 export type SpendingLimitView = components['schemas']['SpendingLimitView'];
 export type SpendingLimitsResponse = components['schemas']['SpendingLimitsResponse'];
 export type StageScope = components['schemas']['StageScope'];
@@ -50595,7 +50620,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitRequest"];
+                "application/json": components["schemas"]["SpendingLimitUpdate"];
             };
         };
         responses: {
