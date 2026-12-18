@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 from litellm.exceptions import MidStreamFallbackError, RateLimitError
 from litellm.exceptions import Timeout as LiteLLMTimeout
@@ -148,3 +149,76 @@ def test_stream_maps_a_rate_limit_wrapped_mid_stream() -> None:
             list(LitellmLLM.stream_raw(fake_llm, prompt=_make_prompt()))
 
     assert raised.value.__cause__ is rate_limit
+    assert fake_llm._completion.call_count == 1
+
+
+def _rate_limit(retry_after: str | None = None) -> RateLimitError:
+    headers = {"retry-after": retry_after} if retry_after is not None else {}
+    return RateLimitError(
+        "rate limited",
+        "openai",
+        "gpt-test",
+        response=httpx.Response(
+            429,
+            headers=headers,
+            request=httpx.Request("POST", "https://api.openai.com"),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "waits"),
+    [
+        # No Retry-After: the wait doubles on each attempt.
+        (None, [2.0, 4.0]),
+        # The provider's Retry-After, never longer than the cap.
+        ("7", [7.0, 7.0]),
+        ("600", [30.0, 30.0]),
+    ],
+)
+def test_stream_retries_a_rate_limit_before_the_first_chunk_after_a_wait(
+    retry_after: str | None, waits: list[float]
+) -> None:
+    fake_llm = _make_fake_llm()
+    translated_chunk = _make_stream_response("hello")
+    attempt_count = 0
+
+    def completion_side_effect(**_kwargs: object) -> list[object]:
+        nonlocal attempt_count
+        attempt_count += 1
+        if attempt_count <= 2:
+            raise _rate_limit(retry_after)
+        return [object()]
+
+    fake_llm._completion = MagicMock(side_effect=completion_side_effect)
+
+    with (
+        patch("onyx.llm.multi_llm.LLM_FIRST_CHUNK_MAX_RETRIES", 2),
+        patch("onyx.llm.multi_llm.is_true_openai_model", return_value=False),
+        patch(
+            "onyx.llm.model_response.from_litellm_model_response_stream",
+            return_value=translated_chunk,
+        ),
+        patch("onyx.llm.multi_llm._wait_before_retry") as wait,
+    ):
+        results = list(LitellmLLM.stream_raw(fake_llm, prompt=_make_prompt()))
+
+    assert [chunk.choice.delta.content for chunk in results] == ["hello"]
+    assert fake_llm._completion.call_count == 3
+    assert [call.args[0] for call in wait.call_args_list] == waits
+
+
+def test_stream_raises_the_rate_limit_after_the_last_retry() -> None:
+    fake_llm = _make_fake_llm()
+    fake_llm._completion = MagicMock(side_effect=_rate_limit())
+
+    with (
+        patch("onyx.llm.multi_llm.LLM_FIRST_CHUNK_MAX_RETRIES", 1),
+        patch("onyx.llm.multi_llm.is_true_openai_model", return_value=False),
+        patch("onyx.llm.multi_llm._wait_before_retry") as wait,
+    ):
+        with pytest.raises(LLMRateLimitError):
+            list(LitellmLLM.stream_raw(fake_llm, prompt=_make_prompt()))
+
+    assert fake_llm._completion.call_count == 2
+    assert wait.call_count == 1

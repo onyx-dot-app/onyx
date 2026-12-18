@@ -49,7 +49,9 @@ CONTEXTUAL_RAG_LLM_TIMEOUT = int(
 # Max silent gap before the chat stream emits a keepalive packet; must stay below
 # the smallest proxy idle timeout in front (ALBs default to 60s).
 CHAT_HEARTBEAT_INTERVAL_S = int(os.environ.get("CHAT_HEARTBEAT_INTERVAL_S") or "15")
-# Extra attempts when a streaming completion errors before its first chunk.
+# Extra attempts when a streaming completion errors before its first chunk
+# (timeout, connection, server error, outage or rate limit; a rate limit waits
+# for its Retry-After or a doubling backoff first).
 # Never retried after partial output.
 LLM_FIRST_CHUNK_MAX_RETRIES = max(
     0, int(os.environ.get("LLM_FIRST_CHUNK_MAX_RETRIES") or "2")
