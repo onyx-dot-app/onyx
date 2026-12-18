@@ -11,6 +11,7 @@ package files
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -631,12 +632,14 @@ func closeTree(r *os.Root) error {
 	})
 }
 
-// copiedFile is the state of a source file when it was copied.
+// copiedFile is the state of a source file when it was copied, and the
+// SHA-256 of the bytes that the copy read.
 type copiedFile struct {
 	path  string
 	ino   uint64
 	ctime syscall.Timespec
 	size  int64
+	sum   [sha256.Size]byte
 }
 
 // copySession copies the directories and the regular files with one link
@@ -665,12 +668,12 @@ func (s *Store) copySession(sessions, src *os.Root, tmp string, o Owner) ([]copi
 				return err
 			}
 		case d.Type().IsRegular():
-			fi, err := copyPrivate(src, dst, p)
+			fi, sum, err := copyPrivate(src, dst, p)
 			if err != nil || fi == nil {
 				return err
 			}
 			st := fi.Sys().(*syscall.Stat_t)
-			copied = append(copied, copiedFile{path: p, ino: st.Ino, ctime: changeTime(st), size: fi.Size()})
+			copied = append(copied, copiedFile{path: p, ino: st.Ino, ctime: changeTime(st), size: fi.Size(), sum: sum})
 		default:
 			return nil
 		}
@@ -683,7 +686,9 @@ func (s *Store) copySession(sessions, src *os.Root, tmp string, o Owner) ([]copi
 }
 
 // sameFiles returns errAdoptChanged when a copied file of src changed after
-// the copy read it.
+// the copy read it. It compares the bytes too: a write of the same size
+// within one tick of a coarse change-time clock keeps the inode, size and
+// change time.
 func sameFiles(src *os.Root, copied []copiedFile) error {
 	for _, c := range copied {
 		fi, err := src.Lstat(c.path)
@@ -694,35 +699,61 @@ func sameFiles(src *os.Root, copied []copiedFile) error {
 		if st.Ino != c.ino || changeTime(st) != c.ctime || fi.Size() != c.size {
 			return fmt.Errorf("%w: %s", errAdoptChanged, c.path)
 		}
+		sum, err := fileSum(src, c.path)
+		if err != nil {
+			return fmt.Errorf("%w: %v", errAdoptChanged, err)
+		}
+		if sum != c.sum {
+			return fmt.Errorf("%w: %s", errAdoptChanged, c.path)
+		}
 	}
 	return nil
 }
 
+// fileSum returns the SHA-256 of the regular file p of src.
+func fileSum(src *os.Root, p string) ([sha256.Size]byte, error) {
+	var sum [sha256.Size]byte
+	f, err := src.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return sum, err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return sum, err
+	}
+	copy(sum[:], h.Sum(nil))
+	return sum, nil
+}
+
 // copyPrivate copies the regular file p of src to a new file in dst with
-// the owner bits of p. It returns the state of p before the read, or nil
-// for a file that is not regular when it is open or that has a second
-// link, which can name a file outside the session.
-func copyPrivate(src, dst *os.Root, p string) (fs.FileInfo, error) {
+// the owner bits of p. It returns the state of p before the read and the
+// SHA-256 of the copied bytes, or a nil state for a file that is not
+// regular when it is open or that has a second link, which can name a file
+// outside the session.
+func copyPrivate(src, dst *os.Root, p string) (fs.FileInfo, [sha256.Size]byte, error) {
+	var sum [sha256.Size]byte
 	in, err := src.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
-		return nil, nil
+		return nil, sum, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, sum, err
 	}
 	defer func() { _ = in.Close() }()
 	fi, err := in.Stat()
 	if err != nil {
-		return nil, err
+		return nil, sum, err
 	}
 	if st, ok := fi.Sys().(*syscall.Stat_t); !fi.Mode().IsRegular() || (ok && st.Nlink > 1) {
-		return nil, nil
+		return nil, sum, nil
 	}
 	out, err := dst.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, sum, err
 	}
-	_, err = io.Copy(out, in)
+	h := sha256.New()
+	_, err = io.Copy(io.MultiWriter(out, h), in)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
@@ -730,9 +761,10 @@ func copyPrivate(src, dst *os.Root, p string) (fs.FileInfo, error) {
 		err = dst.Chmod(p, fi.Mode().Perm()&0o700)
 	}
 	if err != nil {
-		return nil, err
+		return nil, sum, err
 	}
-	return fi, nil
+	copy(sum[:], h.Sum(nil))
+	return fi, sum, nil
 }
 
 // CopyOut copies regular files of session id into dst, the n-th one as

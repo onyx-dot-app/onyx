@@ -128,7 +128,7 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		if err := ValidSessionID(spec.SessionID); err != nil {
 			return sum, err
 		}
-		sessions, err =s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), true)
+		sessions, err = s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), true)
 		if err != nil {
 			return sum, err
 		}

@@ -595,3 +595,38 @@ func TestARejectedRestoreLeavesALegacySessionAsItWas(t *testing.T) {
 		t.Fatalf("session holds %v", ents)
 	}
 }
+
+// A write of the same size within one tick of a coarse change-time clock
+// keeps the inode, size and change time of the file. The copy must still
+// see that the bytes changed.
+func TestSameFilesSeesAWriteThatKeepsTheChangeTime(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Cookies"), []byte("v1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+	dst, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dst.Close() }()
+	_, sum, err := copyPrivate(src, dst, "Cookies")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "Cookies"), "v2")
+	// The state that a coarse clock shows after the write.
+	fi, err := src.Lstat("Cookies")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := fi.Sys().(*syscall.Stat_t)
+	c := copiedFile{path: "Cookies", ino: st.Ino, ctime: changeTime(st), size: fi.Size(), sum: sum}
+	if err := sameFiles(src, []copiedFile{c}); !errors.Is(err, errAdoptChanged) {
+		t.Fatalf("sameFiles after a same-size write with an unchanged change time: %v", err)
+	}
+}
