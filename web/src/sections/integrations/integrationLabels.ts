@@ -137,6 +137,11 @@ export function useIntegrationStateCopy() {
           t("adminReason", { reason: "not_set_up" })
         );
       },
+      /** What a user who manages the integration does about a setup that
+       * is not finished: the admin's words, not "Ask your admin". */
+      setupReason: (reason: IntegrationStateReason | null | undefined) =>
+        t("adminReason", { reason: known(reason ?? "not_set_up") }) ||
+        t("adminReason", { reason: "not_set_up" }),
       /** The service's own words, for a reason whose copy is generic. */
       serviceMessage: (
         value: Pick<IntegrationAccess, "reason" | "message">

@@ -15,25 +15,23 @@
 
 - **A user** opens Customize → Skills (`/app/customize/skills`,
   `sections/customize/CustomizeSkillsPage.tsx`; Craft is not needed, and
-  `/craft/v1/skills*` redirect here with their query). The categories are
-  Created by you (the user owns it), From your organization
-  (Organization library and what others shared with the user), one section
-  per company marketplace, From your plugins (the skills of installed
-  plugins, with the plugin's name; they open on the plugin's skill page),
-  and From Onyx, which shows the
-  built-ins that chat offers (`GET /api/plugins/chat-skills`: deep-research
+  `/craft/v1/skills*` redirect here with their query). The sections are
+  Your skills (what is on for the user: Required, On by default, added, the
+  built-ins that chat offers, and what the user created, on or off), From
+  your organization (the Organization library, company and personal
+  marketplaces, and what others shared with the user, not added) and From
+  Onyx (`lib/customize/placement.ts:placeItem`, over the rows of
+  `lib/customize/skills.ts:listSkills`; the built-ins come from
+  `GET /api/plugins/chat-skills`: deep-research
   on every deployment, the ones that need the sandbox only on a deployment
-  with chat VMs) (`lib/customize/skills.ts:listSkills` and
-  `skillSection`). Each row carries its shown name (`useSkillName`, so the
-  pptx built-in is Presentations), which the catalog and the sidebar sort,
-  search and render. The tab page (`sections/customize/CustomizeList.tsx`,
-  which Integrations and Plugins use too) shows the user's own skills only
-  under Created by you, and the other categories as sections under Discover.
-  Each card has one install state (`lib/customize/skills.ts:skillInstallState`):
-  Install, Installed (with no Uninstall when it cannot be turned off),
-  Required, or Always on for a built-in. A skill that is off and cannot be
-  turned on (its current version has errors) shows with no control; its page
-  has the Has errors badge. Customize leaves out only what an
+  with chat VMs). The skills of the user's plugins are not rows: a search
+  finds them as "Part of {plugin}". Each row carries its shown name (`useSkillName`, so the
+  pptx built-in is Presentations), which the list sorts,
+  searches and renders (`sections/customize/CustomizeList.tsx:CustomizeCatalog`,
+  [[plugins]]). The row line names the source and the states that matter
+  (Required, Always on, Shared, Off, Waiting for review, Has errors). A skill
+  that is off and cannot be turned on (its current version has errors) shows
+  with no control; its page has the Has errors badge. Customize leaves out only what an
   organization-wide manager sees but was not given (`member_visible` false):
   the catalogs, and the skill and plugin pages, which then say "not
   available". The skill page takes its title badge and Install or Uninstall
@@ -42,14 +40,12 @@
   list (`kind` "plugin", with its skills): the Plugins pages, their sidebar
   and the admin table list it, in the catalog under From Onyx
   (`lib/plugins/directory.ts:panelPluginSkills`), its skills are cards under
-  From Onyx here, and its plugin page is read-only, with no install button,
+  not rows here (a search finds them as Part of it), and its plugin page is read-only, with no install button,
   share, upload, versions or uninstall. `GET /api/plugins/{id}/preview?path=`
   reads only the skill folders that the built-in lists. A member's panel leaves out
   a built-in plugin that is not available. A search that matches skills
   of plugins the user has not installed points to Plugins with the query
-  (`?q=`). The Customize sidebar lists the installed skills, then the
-  installed plugins (`sections/customize/CustomizeSidebarContent.tsx`), from
-  the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
+  (`?q=`). The Customize sidebar is navigation only. Add has Upload skill and Create a
   skill. Both are subpages under a Skills > Create breadcrumb
   (`sections/customize/CustomizePanel.tsx:CreatePage`, through
   `sections/customize/SkillCreatePages.tsx`): `/app/customize/skills/new`
@@ -108,15 +104,16 @@
   row with skills, needed integrations, another repository or warnings opens
   its details in `MarketplacePreviewEntryModal`, in the same folder). On the
   Customize tab the marketplaces are subpages
-  (`sections/marketplaces/MarketplacesPages.tsx`), opened by the Manage
-  marketplaces button at the end of the Plugins source pills (the Plugins
+  (`sections/marketplaces/MarketplacesPages.tsx`), opened by Manage
+  marketplaces in the Plugins Add menu (the Plugins
   header gear opens `/admin/plugins` for an admin) and routed by the `marketplaces` search parameter
   (`lib/customize/paths.ts:marketplacesHref`): empty is the list, `new` the
   add form (`AddMarketplaceForm` in a `CreatePage`), an id one marketplace
   (Overview and Entries tabs; the Entries tab is a table,
   `sections/marketplaces/MarketplaceEntries.tsx`, with a search and a status filter; an entry
-  that became a plugin opens it). The list has a back link to Plugins, and the add form and a
-  marketplace have a back link to the list. After an add the page shows the new
+  that became a plugin opens it). With no marketplace, the list is an empty
+  state on Customize. The list sits under the trail Plugins, and
+  the add form and a marketplace under Plugins › Marketplaces. After an add the page shows the new
   marketplace. Admin Panel → Plugins uses the same subpages at
   `/admin/plugins?marketplaces=`, with the same button in its header, which
   always shows there: the admin list also has the sources that no one adds
@@ -145,11 +142,13 @@
   now). The confirm step asks for the type before the entries. Its table
   starts on the entries that the sync adds, which the heading counts; the
   status filter shows the others, and all entries when the sync adds none. On the Plugins tab
-  (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin is
-  in its company marketplace's section (`lib/customize/skills.ts:skillSection`).
+  (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin
+  that the user has not added is in From your organization, with its
+  repository on the row (`lib/customize/placement.ts:placeItem`).
   The plugin page
   names its marketplace as its Source fact
-  (`sections/skills/useSkillAudience.ts`); its header has a back link to Plugins. For `content_locked` the web offers no
+  (`sections/skills/useSkillAudience.ts`); its title continues the trail
+  Plugins. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
   versions tab, and no organization access or ownership transfer in the share
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says
@@ -380,6 +379,10 @@
   marketplace detail page deletes the marketplace and its plugins for
   everyone from the trash, and puts Default Access and Replace login in
   `overflow`, and the automation page puts Pause or Resume there.
+  `tryInChat` places itself: a labeled button when it is the header's only
+  button, else the last item of "…" (the skill page and a plugin's skill
+  page, once on; `lib/chat/mentions.ts:skillChatHref` with the `/` menu's
+  name). Rows never have Try in chat.
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.
@@ -469,7 +472,7 @@
   button and sends no `deep_research` flag.
   A row shows the skill's short
   description when it has one, else its description. A skill change in the
-  library, the skill editor, a plugin's Skills tab or an app connection
+  library, the skill editor, a plugin's page or an app connection
   fetches the list again (`lib/skills/cache.ts:refreshSkillLists`). Other
   changes, such as one from another tab or user, show after the chat input,
   or a scheduled task prompt gains focus, unless a fetch of the list started in the last minute; a
@@ -1213,7 +1216,7 @@ publishes.
     review), and `SkillsList.publish_action` the answer for a new skill
     (`hooks/useUserSkills.ts`, read by `ShareSkillModal`). A blue dot marks a waiting request:
     `lib/skills/sharing.ts:awaitsReview` (the managers of the skill) for the
-    Customize sidebar row and the skill page's Contents tab (`Tabs.Trigger` `marker`), and
+    skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
     banner) for **Skills** in the admin sidebar. The Requests button of Admin
     Panel → Plugins shows the same count (`lib/skills/hooks.ts:useReviewRequests`).

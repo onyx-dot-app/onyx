@@ -1,7 +1,7 @@
 "use client";
 
+import { useCallback } from "react";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
-
 import { useTranslations } from "next-intl";
 import { Button, type ButtonProps } from "@opal/components";
 import { IconLoader } from "@opal/loaders";
@@ -31,8 +31,22 @@ export type CatalogEntryTarget = Pick<
   "key" | "name" | "can_set_up"
 >;
 
+/** Whether the user connects a catalog entry as their own integration: a
+ * member who may set it up, not a manager, who sets it up for the
+ * organization. Its setup page in Customize creates the integration and
+ * signs in, in one step. */
+export function useConnectsEntryPersonally(): (
+  entry: Pick<CatalogEntryTarget, "can_set_up">
+) => boolean {
+  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
+    Permission.MANAGE_ACTIONS
+  );
+  const manager = isGlobalHolder || isScopedManager;
+  return useCallback((entry) => entry.can_set_up && !manager, [manager]);
+}
+
 /** What the control shows: an integration, or a catalog entry that a
- * manager sets up first. */
+ * manager sets up first, or that a member connects as their own. */
 type ConnectTarget =
   | { integration: MemberIntegration; entry?: never }
   | { entry: CatalogEntryTarget; integration?: never };
@@ -77,16 +91,15 @@ export default function IntegrationConnectButton({
     integration,
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
-  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const connectsPersonally = useConnectsEntryPersonally();
+  const personalEntry =
+    props.entry !== undefined && connectsPersonally(props.entry);
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
-    : // A member sets up their own integration in Customize.
-      setUpCatalogEntryHref(
+    : setUpCatalogEntryHref(
         props.entry.key,
-        manageAuthority.isGlobalHolder || manageAuthority.isScopedManager
-          ? "admin"
-          : "customize"
+        personalEntry ? "customize" : "admin"
       );
   const setUpButton = (
     <Button
@@ -103,8 +116,25 @@ export default function IntegrationConnectButton({
     </Button>
   );
 
-  // A catalog entry gives nobody anything until someone sets it up.
+  // A catalog entry gives nobody anything until someone sets it up. A
+  // member connects it as their own.
   if (!integration) {
+    if (personalEntry)
+      return (
+        <Button
+          size={size}
+          prominence={iconOnly ? "tertiary" : prominence}
+          icon={SvgPlus}
+          aria-label={t("connect.ariaLabel", { name })}
+          tooltip={iconOnly ? t("connect.ariaLabel", { name }) : undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            navigation.go(setUpHref);
+          }}
+        >
+          {iconOnly ? undefined : t("connect.label")}
+        </Button>
+      );
     if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (
       <MemberReasonText

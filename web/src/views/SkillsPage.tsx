@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Button, MessageCard, Dropdown } from "@opal/components";
 import { IllustrationContent, Section } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
-import { SvgEdit, SvgPlus, SvgUploadCloud } from "@opal/icons";
+import { SvgEdit, SvgPlus, SvgSliders, SvgUploadCloud } from "@opal/icons";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import useOnMount from "@/hooks/useOnMount";
@@ -23,7 +23,6 @@ import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import SkillCreatePages from "@/sections/customize/SkillCreatePages";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 import SkillLimitUsersBanner from "@/sections/skills/SkillLimitUsersBanner";
-import SkillPublishingCard from "@/sections/skills/SkillPublishingCard";
 import { useSkillName } from "@/lib/customize/hooks";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useSettings } from "@/lib/settings/hooks";
@@ -34,12 +33,14 @@ import {
   pluginSkillHref,
   newSkillHref,
   uploadSkillHref,
+  pluginAdminPageHref,
 } from "@/lib/customize/paths";
 
 export default function AdminSkillsPage() {
   const openId = useParams<{ id?: string }>().id;
   const creating = usePathname().endsWith("/new");
   const t = useTranslations("skills");
+  const policyCopy = useTranslations("plugins.policy");
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
@@ -99,6 +100,18 @@ export default function AdminSkillsPage() {
       testId="SkillsPage/container"
       description={t("page.description")}
       controls={[
+        // The organization's skill and plugin settings are one Policy page,
+        // the one admin Plugins opens.
+        canManageOrgSkills && (
+          <Button
+            key="policy"
+            prominence="tertiary"
+            icon={SvgSliders}
+            onClick={() => navigation.go(pluginAdminPageHref("policy"))}
+          >
+            {policyCopy("button")}
+          </Button>
+        ),
         <Dropdown key="primary">
           <Dropdown.Trigger asChild>
             <Button icon={SvgPlus}>{t("page.createMenu.trigger.label")}</Button>
@@ -199,7 +212,6 @@ export default function AdminSkillsPage() {
           />
         </Section>
       )}
-      {canManageOrgSkills && <SkillPublishingCard />}
 
       {shareTarget && (
         <ShareSkillModal

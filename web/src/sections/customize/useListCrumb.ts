@@ -10,8 +10,15 @@ import {
 } from "@/lib/customize/paths";
 import type { SettingsHeaderBack, SettingsTrailItem } from "@opal/layouts";
 
-/** The URL params that keep a list's filter, opened sections and search. */
-export const CUSTOMIZE_LIST_PARAMS = ["filter", "expanded", "q"];
+/** The URL params that keep a list's filter, opened sections, open section
+ * page and its marketplace, and search. */
+export const CUSTOMIZE_LIST_PARAMS = [
+  "filter",
+  "expanded",
+  "section",
+  "marketplace",
+  "q",
+];
 
 /** The query of each list view as the user last left it, by the list's path,
  * which the list sets and a subpage's list crumb returns to. Empty after a

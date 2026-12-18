@@ -1,8 +1,8 @@
 import { useFormatter, useTranslations } from "next-intl";
 import type { DetailFact } from "@/sections/customize/CustomizeDetailLayout";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
-import { skillOrigin } from "@/lib/customize/sources";
-import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
+import { skillSource } from "@/lib/customize/placement";
+import { useSourceText } from "@/sections/customize/CustomizeList";
 import { hiddenFromOrganization } from "@/lib/skills/sharing";
 import type { Skill } from "@/lib/skills/types";
 
@@ -39,9 +39,8 @@ export function useSkillAudience() {
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
   const sourceCopy = useTranslations("customize.detail.source");
-  const sectionCopy = useTranslations("customize.catalog.sections");
   const stateCopy = useTranslations("customize.catalog.state");
-  const marketplaceTitle = useMarketplaceTitle();
+  const sourceText = useSourceText();
 
   /** Who gets the skill or plugin: its owner, its sharing or its policy.
    * Every user gets an available built-in, and no one turns it off. */
@@ -60,28 +59,15 @@ export function useSkillAudience() {
     });
   }
 
-  /** Where the skill or plugin comes from, by the catalog's names. A
-   * published item names the organization or its marketplace, even for its
-   * owner; one another user shared is the organization's, and the page
-   * names its owner. */
+  /** Where the skill or plugin comes from, in the words of its row. */
   function source(skill: Skill): string {
-    const origin = skillOrigin(skill);
-    switch (origin.kind) {
-      case "builtin":
-        return sectionCopy("builtin");
-      case "marketplace":
-        return marketplaceTitle(origin.marketplace);
-      case "library":
-        return sectionCopy("organization");
-      case "upload":
-        return sectionCopy(
-          skill.user_permission === "OWNER" ? "mine" : "organization"
-        );
-    }
+    return sourceText(skillSource(skill));
   }
 
   /** The Source and Audience facts, and a Groups fact when a group has
-   * access. The page names the owner, so a private item says so in words. */
+   * access. The page names the owner, so a private item says so in words.
+   * A plain Required audience repeats the Required badge beside the title,
+   * so it is left out. */
   function facts(skill: Skill): DetailFact[] {
     const sourceFact = { label: sourceCopy("label"), value: source(skill) };
     if (skill.source === "builtin")
@@ -103,7 +89,12 @@ export function useSkillAudience() {
           ? t("adminTable.private")
           : label(skill),
     };
-    if (skill.group_summaries.length === 0) return [sourceFact, audience];
+    if (skill.group_summaries.length === 0)
+      return skill.required_for_user &&
+        skill.public_permission !== null &&
+        skill.installation_policy === "REQUIRED"
+        ? [sourceFact]
+        : [sourceFact, audience];
     return [
       sourceFact,
       audience,

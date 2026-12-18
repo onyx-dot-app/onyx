@@ -29,8 +29,8 @@ export default function HeaderPrimaryButton({
   const label =
     "on" in kind
       ? on
-        ? (kind.onLabel ?? t("uninstall"))
-        : (kind.offLabel ?? t("install"))
+        ? (kind.onLabel ?? t("disable"))
+        : (kind.offLabel ?? t("enable"))
       : kind.label;
   const ariaLabel =
     "on" in kind ? (on ? kind.onAriaLabel : kind.offAriaLabel) : kind.ariaLabel;

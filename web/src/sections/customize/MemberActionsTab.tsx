@@ -13,7 +13,9 @@ import type {
   PolicyValue,
 } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
-import PolicyToggle from "@/sections/actions/PolicyToggle";
+import PolicyToggle, {
+  usePolicyOptions,
+} from "@/sections/actions/PolicyToggle";
 import IntegrationActionsTable, {
   type ActionRow,
 } from "@/sections/integrations/IntegrationActionsTable";
@@ -37,6 +39,7 @@ export default function MemberActionsTab({
     useMemberActionPolicies(integrationId);
   // On a phone, the names of the choices leave no room for the action names.
   const { isMobile } = useScreenSize();
+  const policyOptions = usePolicyOptions();
 
   if (isLoading) return <IconLoader />;
   if (error || !data)
@@ -107,13 +110,13 @@ export default function MemberActionsTab({
       id: "admin",
       title: t("columns.admin"),
       width: { weight: 15, minWidth: 112 },
-      alignment: "right",
+      alignment: "center",
       cell: (row) => (
-        <PolicyToggle
-          readOnly
-          label={t("adminChoice", { name: row.name })}
-          value={row.action.effective_admin_policy}
-        />
+        <Text font="secondary-body" color="text-04">
+          {policyOptions.find(
+            (option) => option.value === row.action.effective_admin_policy
+          )?.label ?? ""}
+        </Text>
       ),
     },
     {

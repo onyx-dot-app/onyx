@@ -376,6 +376,31 @@ test("a user who can set it up sets up a catalog entry that no integration serve
   );
 });
 
+test("a member connects a catalog entry as their own: Not connected and Connect, which opens its setup in Customize", async () => {
+  mockFetch({ "/api/integrations": [] });
+  const user = setupUser();
+  render(
+    <PluginNeedList
+      interactive
+      openRows
+      needs={[need("Linear", { catalog_key: "linear", can_set_up: true })]}
+    />
+  );
+  const row = await screen.findByRole("row", { name: /^Linear / });
+  expect(within(row).getByText("Not connected")).toBeInTheDocument();
+  expect(within(row).queryByText("Not available")).not.toBeInTheDocument();
+  expect(
+    within(row).queryByRole("button", { name: "Set up Linear" })
+  ).not.toBeInTheDocument();
+  await user.click(within(row).getByRole("button", { name: /Connect/ }));
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/customize/integrations/new")
+  );
+  expect(new URLSearchParams(window.location.search).get("catalog")).toBe(
+    "linear"
+  );
+});
+
 test("Connect turns the matching integration on and the row reads Connected", async () => {
   let enabled = false;
   const fetchMock = mockFetch({

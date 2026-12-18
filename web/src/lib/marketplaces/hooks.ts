@@ -55,6 +55,9 @@ export function useMarketplaceTitle(): (
     });
 }
 
+/** The marketplace lists whose change already refreshed the plugins. */
+const refreshedFor = new WeakSet<MarketplaceList>();
+
 export function useMarketplaces(enabled = true) {
   const refreshPluginLists = useRefreshPluginLists();
   const { data, error, isLoading, mutate } = useSWR<MarketplaceList, Error>(
@@ -78,12 +81,16 @@ export function useMarketplaces(enabled = true) {
     );
     const before = seen.current;
     seen.current = next;
+    // Every subscriber gets the same list, and one refresh serves them all.
     if (
       before &&
+      !refreshedFor.has(data) &&
       (before.size !== next.size ||
         Array.from(next).some(([id, key]) => before.get(id) !== key))
-    )
+    ) {
+      refreshedFor.add(data);
       refreshPluginLists();
+    }
   }, [data, refreshPluginLists]);
   return {
     marketplaces: data?.marketplaces,

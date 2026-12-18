@@ -2,7 +2,18 @@ import { useCallback, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
-import type { CustomizePanel } from "@/lib/customize/paths";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import {
+  adminSkillHref,
+  marketplacesHref,
+  pluginHref,
+  type CustomizePanel,
+  type PluginPagePath,
+} from "@/lib/customize/paths";
+import type { Placement } from "@/lib/customize/placement";
+import { useMarketplaces } from "@/lib/marketplaces/hooks";
+import { hasPermission } from "@/lib/permissions/utils";
+import { useUser } from "@/providers/UserProvider";
 import {
   memberPluginEntries,
   panelPluginSkills,
@@ -47,17 +58,99 @@ export function useSkillName(): (
   );
 }
 
-/** An integration's card line: its own description; else its kind and
- * host. */
+/** An integration's card line: its own description; else its kind. */
 export function useIntegrationDescription(): (
-  integration: Pick<MemberIntegration, "description" | "shape" | "server_url">
+  integration: Pick<MemberIntegration, "description" | "shape">
 ) => string | undefined {
   const t = useTranslations("customize.integrations");
-  return (integration) => {
-    if (integration.description) return integration.description;
-    const url = integration.server_url;
-    const host = url && URL.canParse(url) ? new URL(url).host : null;
-    const kind = t(`kind.${integration.shape}`);
-    return host ? t("kindAt", { kind, host }) : kind;
+  return (integration) =>
+    integration.description || t(`kind.${integration.shape}`);
+}
+
+/** Where a skill's page and row link out, labeled by what the user can do
+ * there. Each is null where the user cannot open the page. */
+export interface SkillManageLinks {
+  /** The skill's marketplace: Manage marketplace for a user who manages it,
+   * else View marketplace. */
+  marketplace: {
+    label: string;
+    href: ReturnType<typeof marketplacesHref>;
+  } | null;
+  /** The admin entry of an organization item, for a user who opens the
+   * admin skills or, for a plugin, the admin plugins. A built-in has none:
+   * its admin page is read-only. */
+  admin: {
+    label: string;
+    href: ReturnType<typeof adminSkillHref> | PluginPagePath;
+  } | null;
+  /** Move to organization, or Request for organization where publishing
+   * needs a review, on the user's private skill. */
+  moveLabel: string | null;
+}
+
+/** The link-outs of a skill, as its placement and the user's rights give
+ * them. */
+export function useSkillManageLinks(): (
+  skill: Skill,
+  placement: Placement
+) => SkillManageLinks {
+  const t = useTranslations("customize.catalog.placement.links");
+  const { adminCapabilities } = useUser();
+  const marketplaces = useMarketplaces();
+  const canOpenAdmin = hasPermission(
+    adminCapabilities,
+    ADMIN_ROUTES.SKILLS.requiredPermission
+  );
+  const canOpenPluginsAdmin = hasPermission(
+    adminCapabilities,
+    ADMIN_ROUTES.PLUGINS.requiredPermission
+  );
+  return (skill, placement) => {
+    const { source } = placement;
+    const marketplace =
+      source.kind === "marketplace"
+        ? marketplaces.marketplaces?.find(
+            (row) => row.id === skill.marketplace?.id
+          )
+        : undefined;
+    const orgItem =
+      source.kind === "organization" ||
+      (source.kind === "marketplace" && skill.marketplace?.personal === false);
+    return {
+      marketplace: marketplace
+        ? {
+            label: t(
+              marketplace.can_manage ? "manageMarketplace" : "viewMarketplace"
+            ),
+            href: marketplacesHref("customize", marketplace.id),
+          }
+        : null,
+      admin:
+        // A plugin is managed in Admin by anyone who can open it, the
+        // user's own too: the member page has no editor for it. A built-in's
+        // admin page is read-only.
+        skill.kind === "plugin"
+          ? skill.source === "custom" && canOpenPluginsAdmin
+            ? {
+                label: t("manageInAdmin"),
+                href: pluginHref(skill.id, undefined, "admin"),
+              }
+            : null
+          : orgItem && canOpenAdmin && skill.source === "custom"
+            ? { label: t("manageInAdmin"), href: adminSkillHref(skill.id) }
+            : null,
+      moveLabel:
+        source.kind === "you" &&
+        skill.pending_version_number === null &&
+        skill.current_version_id !== null &&
+        (skill.publish_action === "publish" ||
+          skill.publish_action === "review")
+          ? t(
+              skill.publish_action === "publish"
+                ? "moveToOrganization"
+                : "requestForOrganization"
+            )
+          : null,
+    };
   };
 }

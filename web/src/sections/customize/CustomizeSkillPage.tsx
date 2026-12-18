@@ -3,12 +3,20 @@
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
-import { Button, MessageCard, useCreateModal } from "@opal/components";
+import {
+  Button,
+  MessageCard,
+  useCreateModal,
+  type DropdownMenuItem,
+} from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
+import { SvgOrganization, SvgPackage } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
-import { useSkillName } from "@/lib/customize/hooks";
+import { useSkillManageLinks, useSkillName } from "@/lib/customize/hooks";
+import { isInstalled } from "@/lib/customize/catalog";
+import { skillChatHref } from "@/lib/chat/mentions";
 import {
   adminSkillHref,
   customizeTabHref,
@@ -16,12 +24,12 @@ import {
   pluginSkillHref,
   skillHref,
 } from "@/lib/customize/paths";
+import { placeItem } from "@/lib/customize/placement";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { hasPermission } from "@/lib/permissions/utils";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import {
+  useChatSkills,
   usePluginDelete,
   usePluginEnablement,
   useSkillStatusBadge,
@@ -85,7 +93,7 @@ export default function CustomizeSkillPage({
   const format = useFormatter();
   const navigation = useNavigation();
   const searchParams = useSearchParams();
-  const { user, adminCapabilities } = useUser();
+  const { user } = useUser();
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
   const list = useUserSkills();
@@ -99,6 +107,19 @@ export default function CustomizeSkillPage({
     listed &&
     skillInstallState({ ...listed, enabled: enablement.enabledOf(listed) });
   const statusBadge = useSkillStatusBadge();
+  // The skill's name in the chat's `/` menu, which can carry a prefix, so
+  // the link reads it and never builds it.
+  const chatSkills = useChatSkills({
+    builtIns: true,
+    enabled: from === "customize" && !!listed && listed.kind !== "plugin",
+  });
+  const chatName = listed
+    ? chatSkills.entries.skills.find((entry) =>
+        listed.source === "builtin"
+          ? entry.builtInSkillId === listed.name
+          : entry.pluginId === listed.id
+      )?.name
+    : undefined;
   // A skill that a manager sees but was not given is not on Customize. The
   // admin page manages it.
   const hidden = from === "customize" && listed?.member_visible === false;
@@ -117,8 +138,11 @@ export default function CustomizeSkillPage({
     listed && !isPlugin && !canEdit ? SWR_KEYS.userSkillPreview(skillId) : null,
     errorHandlingFetcher
   );
+  // A viewer gets the version they run and the earlier ones, read-only.
   const versions = useSWR<SkillVersion[]>(
-    canEdit ? SWR_KEYS.pluginVersions(skillId) : null,
+    canEdit || (listed?.source === "custom" && !isPlugin)
+      ? SWR_KEYS.pluginVersions(skillId)
+      : null,
     errorHandlingFetcher
   );
   // A plugin, and a plugin's skill (`?skill=`), open under Plugins.
@@ -131,9 +155,13 @@ export default function CustomizeSkillPage({
       { replace: true }
     );
   }, [from, isPlugin, navigation, skillId, pluginSkillPath]);
-  const [sharing, setSharing] = useState(false);
+  // The share dialog, as Share or as Move or Request for organization.
+  const [sharing, setSharing] = useState<"share" | "organization" | null>(null);
   const [contentsDirty, setContentsDirty] = useState(false);
   const removeModal = useCreateModal();
+  const manageLinks = useSkillManageLinks();
+  const stateCopy = useTranslations("customize.catalog.state");
+  const actionCopy = useTranslations("customize.catalog.placement.actions");
 
   const skill = detail.data ?? (canEdit ? undefined : listed);
   const audience = useSkillAudience();
@@ -144,16 +172,23 @@ export default function CustomizeSkillPage({
   const unsaved = useUnsavedChangesGuard({ isDirty: editing && contentsDirty });
   const tab = editing ? "contents" : parseTab(searchParams.get("tab"));
   const requestedVersionId = editing ? null : searchParams.get("version");
-  // An older version shows in the Contents tab, read-only. The detail, not
-  // the separately cached list, decides which version is current, so the
-  // current contents never show under another version's URL.
-  const olderVersion = detail.data
-    ? versions.data?.find(
-        (version) =>
-          version.id === requestedVersionId &&
-          version.id !== detail.data?.current_version_id
-      )
-    : undefined;
+  // The version that shows when the URL names none: for an editor, the
+  // current one, by the detail and not the separately cached list, so the
+  // current contents never show under another version's URL; for a viewer,
+  // the one they run.
+  const runsVersionId =
+    versions.data?.find((version) => version.user_runs)?.id ?? null;
+  const baseVersionId = canEdit
+    ? (detail.data?.current_version_id ?? null)
+    : runsVersionId;
+  // Another version shows in the Contents tab, read-only.
+  const olderVersion =
+    baseVersionId !== null
+      ? versions.data?.find(
+          (version) =>
+            version.id === requestedVersionId && version.id !== baseVersionId
+        )
+      : undefined;
   const olderPreview = useSWR<SkillVersionPreview>(
     olderVersion ? SWR_KEYS.pluginVersion(skillId, olderVersion.id) : null,
     errorHandlingFetcher
@@ -210,7 +245,7 @@ export default function CustomizeSkillPage({
 
   function showVersion(versionId: string | null): void {
     navigation.go(
-      versionId === null || versionId === detail.data?.current_version_id
+      versionId === null || versionId === baseVersionId
         ? `${pageHref}?tab=contents`
         : `${pageHref}?tab=contents&version=${versionId}`,
       { replace: true, scroll: false }
@@ -224,14 +259,23 @@ export default function CustomizeSkillPage({
 
   // The header reads the cached list, so it shows once, complete.
   const updated = listed?.updated_at ? new Date(listed.updated_at) : null;
+  // Where the skill comes from, as its row says it: an organization item
+  // is the organization's, also for its owner.
+  const placement = listed && placeItem({ kind: "skill", skill: listed });
+  const links = listed && placement ? manageLinks(listed, placement) : null;
+  const orgItem =
+    placement?.source.kind === "organization" ||
+    (placement?.source.kind === "marketplace" &&
+      listed?.marketplace?.personal === false);
   const meta =
     listed && listed.source === "custom"
       ? t("meta", {
-          owner: !listed.owner
-            ? t("ownerOrganization")
-            : listed.owner.id === user?.id
-              ? t("ownerYou")
-              : t("ownerEmail", { email: listed.owner.email }),
+          owner:
+            !listed.owner || orgItem
+              ? t("ownerOrganization")
+              : listed.owner.id === user?.id
+                ? t("ownerYou")
+                : t("ownerEmail", { email: listed.owner.email }),
           version: listed.current_version_number ?? 1,
           // The live version needs its own words only when it is not this one.
           published:
@@ -244,6 +288,33 @@ export default function CustomizeSkillPage({
             : "",
         })
       : undefined;
+
+  // The "…" links, labeled by what the user can do on the page they open.
+  const overflow: DropdownMenuItem[] = [
+    ...(links?.moveLabel
+      ? [
+          {
+            kind: "action" as const,
+            id: "move",
+            icon: SvgOrganization,
+            title: links.moveLabel,
+            onSelect: () => setSharing("organization"),
+          },
+        ]
+      : []),
+    ...(links?.marketplace
+      ? [
+          {
+            kind: "action" as const,
+            id: "marketplace",
+            icon: SvgPackage,
+            title: links.marketplace.label,
+            onSelect: () =>
+              links.marketplace && navigation.go(links.marketplace.href),
+          },
+        ]
+      : []),
+  ];
 
   const tabs: DetailTab<SkillPageTab>[] | null = skill
     ? [
@@ -285,7 +356,8 @@ export default function CustomizeSkillPage({
                   {t("contents.retry")}
                 </Button>
               </Section>
-            ) : (requestedVersionId && (versions.isLoading || !detail.data)) ||
+            ) : (requestedVersionId &&
+                (versions.isLoading || (canEdit && !detail.data))) ||
               (olderVersion && !olderPreview.data) ? (
               <IconLoader />
             ) : !olderContents && preview.error ? (
@@ -336,6 +408,21 @@ export default function CustomizeSkillPage({
                       }
                     : undefined
                 }
+                view={
+                  !canEdit && listed?.source === "custom"
+                    ? {
+                        pluginId: skillId,
+                        versions: versions.data,
+                        runsVersionId,
+                        shownVersionId: olderContents
+                          ? requestedVersionId
+                          : null,
+                        onVersionChange: showVersion,
+                        fileUrlAt: (versionId, path) =>
+                          SWR_KEYS.pluginVersionFile(skillId, versionId, path),
+                      }
+                    : undefined
+                }
               />
             ),
         },
@@ -374,20 +461,27 @@ export default function CustomizeSkillPage({
       }
       header={
         listed && {
-          // Contents > Edit edits the skill here; the gear opens the admin
-          // page, for whoever can open it.
+          // The gear: an organization item's admin entry, for a user who
+          // opens the admin skills; else Edit, for the owner or a Can edit
+          // user, which opens the editor on Contents.
           edit:
-            from === "customize" &&
-            hasPermission(
-              adminCapabilities,
-              ADMIN_ROUTES.SKILLS.requiredPermission
-            )
-              ? {
-                  label: headerCopy("manageInAdmin"),
-                  href: adminSkillHref(skillId),
-                }
-              : undefined,
-          remove: listed.can_delete
+            from !== "customize"
+              ? undefined
+              : orgItem && links?.admin
+                ? links.admin
+                : canChangeContent
+                  ? {
+                      label: headerCopy("edit", { kind: "skill" }),
+                      onClick: () => setEditing(true),
+                    }
+                  : undefined,
+          // In Customize only a Personal skill, the user's own, can be
+          // deleted; Admin deletes the organization's.
+          remove: (
+            from === "admin"
+              ? listed.can_delete
+              : placement?.source.kind === "you"
+          )
             ? {
                 label: headerCopy("delete", { kind: "skill" }),
                 onClick: () => removeModal.toggle(true),
@@ -397,10 +491,27 @@ export default function CustomizeSkillPage({
             canEdit && !listed.marketplace?.personal
               ? {
                   label: t("share"),
-                  onClick: () => setSharing(true),
+                  onClick: () => setSharing("share"),
                 }
               : undefined,
-          primary: state && skillToggle(listed, state, enablement),
+          // Add and Remove, the verbs of the skill's row.
+          primary:
+            state &&
+            skillToggle(listed, state, enablement, {
+              onLabel: actionCopy("disable"),
+              offLabel: actionCopy("enable"),
+            }),
+          tryInChat:
+            from === "customize" && chatName && state && isInstalled(state)
+              ? { onClick: () => navigation.go(skillChatHref(chatName)) }
+              : undefined,
+          overflow:
+            from === "customize" && overflow.length > 0
+              ? {
+                  label: stateCopy("menuLabel", { name: skillName(listed) }),
+                  items: overflow,
+                }
+              : undefined,
         }
       }
     >
@@ -414,8 +525,9 @@ export default function CustomizeSkillPage({
           mode="edit"
           skillId={skill.id}
           fallbackTitle={skill.name}
-          open={sharing}
-          onClose={() => setSharing(false)}
+          open={sharing !== null}
+          toOrganization={sharing === "organization"}
+          onClose={() => setSharing(null)}
           onSaved={() => void refresh()}
         />
       )}

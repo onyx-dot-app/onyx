@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { BasicModalFooter, Button, Modal } from "@opal/components";
 import { SvgBlocks, SvgDownload } from "@opal/icons";
-import { Section } from "@opal/layouts";
 import { downloadPluginVersion } from "@/lib/skills/api";
 import type { SkillVersion } from "@/lib/skills/types";
 import { useVersionFiles } from "@/sections/skills/VersionFiles";
@@ -55,9 +54,6 @@ export default function VersionFilesModal({
           onClose={onClose}
         />
         <Modal.Body height="full" gap={2} alignItems="stretch">
-          <Section flexDirection="row" justifyContent="end" height="auto">
-            {files.controls}
-          </Section>
           {files.node}
         </Modal.Body>
         <Modal.Footer>

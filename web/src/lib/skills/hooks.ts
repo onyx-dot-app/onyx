@@ -144,13 +144,16 @@ export interface ChatSkillEntries {
  * at most once a minute. */
 export function useChatSkills({
   builtIns,
+  enabled = true,
 }: {
   builtIns: boolean;
+  /** False skips the request, as on a page that needs no chat names. */
+  enabled?: boolean;
 }): ChatSkillEntries {
   const { user } = useUser();
   const lastFetchRef = useRef(0);
   const { data, mutate } = useSWR<ChatSkill[]>(
-    user ? SWR_KEYS.chatSkills : null,
+    user && enabled ? SWR_KEYS.chatSkills : null,
     (url: string) => {
       lastFetchRef.current = Date.now();
       return errorHandlingFetcher<ChatSkill[]>(url);
@@ -661,7 +664,7 @@ export function usePluginEnablement(
       const updated = await setSkillEnabled(item.id, enabled);
       // Every successful plugin install shows a toast that names the plugin.
       if (enabled && updated.kind === "plugin")
-        toast.success(t("page.toasts.pluginInstalled", { name: updated.name }));
+        toast.success(t("page.toasts.pluginEnabled", { name: updated.name }));
       if (enabled) onEnabled?.(updated);
       await refresh(
         (current) => {

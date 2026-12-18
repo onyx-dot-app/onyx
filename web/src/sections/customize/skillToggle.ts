@@ -12,7 +12,7 @@ export function skillToggle(
   skill: Skill,
   state: InstallState,
   enablement: PluginEnablement,
-  labels?: { onLabel: string; offLabel: string; tooltip: string }
+  labels?: { onLabel: string; offLabel: string; tooltip?: string }
 ): HeaderPrimary | undefined {
   if (state !== "installed" && state !== "install") return undefined;
   const on = state === "installed";

@@ -1,12 +1,16 @@
 "use client";
 
+import { useUser } from "@/providers/UserProvider";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { hasPermission } from "@/lib/permissions/utils";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PageLoader } from "@opal/loaders";
-import { Text } from "@opal/components";
+import { Text, type DropdownMenuItem } from "@opal/components";
 import { richNodes } from "@opal/utils";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { customizeTabHref, integrationHref } from "@/lib/customize/paths";
+import { placeItem } from "@/lib/customize/placement";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { canConnect, signsInAgain } from "@/lib/integrations/connect";
 import {
@@ -34,7 +38,9 @@ import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
   AccessMode,
+  connectVerb,
   IntegrationStatus,
+  useIntegrationMenuItems,
 } from "@/sections/customize/IntegrationAccessControls";
 import MemberActionsTab from "@/sections/customize/MemberActionsTab";
 import { integrationToggle } from "@/sections/customize/integrationToggle";
@@ -57,6 +63,8 @@ export default function CustomizeIntegrationPage({
   const tabCopy = useTranslations("customize.integrationPage.tabs");
   const headerCopy = useTranslations("customize.detail.header");
   const connectionCopy = useTranslations("plugins.member.connection");
+  const placementCopy = useTranslations("customize.catalog.placement");
+  const stateCopy = useTranslations("customize.catalog.state");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const { data, error, isLoading, isValidating } = useMemberIntegrations(true, {
@@ -79,6 +87,13 @@ export default function CustomizeIntegrationPage({
   // Customize is personal setup: it changes and deletes only the user's own
   // private integration, on the member routes, for a manager too.
   const ownsPrivate = useOwnsPrivateIntegration(integration);
+  // A user who opens the admin integrations edits every integration there,
+  // their own too; the Configuration tab is for a member's own one.
+  const { adminCapabilities } = useUser();
+  const canOpenAdmin = hasPermission(
+    adminCapabilities,
+    ADMIN_ROUTES.INTEGRATIONS.requiredPermission
+  );
   const rename = useRenameIntegration(integrationId, true);
   const { data: ownDetail } = useOwnIntegrationConfiguration(
     ownsPrivate ? integrationId : null
@@ -88,6 +103,7 @@ export default function CustomizeIntegrationPage({
   const sections = ownDetail ? configurationSections(ownDetail, true) : null;
   const showConfiguration =
     ownsPrivate &&
+    !canOpenAdmin &&
     (sections === null ||
       sections.apps ||
       sections.signIn ||
@@ -119,6 +135,30 @@ export default function CustomizeIntegrationPage({
     onDeleted: () => navigation.go(customizeTabHref("integrations")),
   });
   const access = integration?.access;
+  const placement = integration
+    ? placeItem({ kind: "integration", integration })
+    : null;
+  // The row's action names the header's Connect: Reconnect a sign-in that
+  // broke, Finish setup of the user's own integration.
+  const verb = connectVerb(placement);
+  const primary = placement?.primary ?? null;
+  const menuItems = useIntegrationMenuItems(
+    integration,
+    placement,
+    disconnection
+  );
+  // The header's "…": Move to organization, and Disconnect of a sign-in
+  // that broke, which has Reconnect in place of the toggle.
+  const overflow = [
+    menuItems.move,
+    access?.state !== "connected" ? menuItems.disconnect : null,
+  ].filter((item): item is DropdownMenuItem => item !== null);
+  const connectLabel =
+    primary === "finishSetup"
+      ? placementCopy("actions.finishSetup")
+      : connectionCopy(
+          primary === "reconnect" ? "reconnect.label" : "connect.label"
+        );
   return (
     <CustomizePanel
       trail={[listCrumb]}
@@ -136,19 +176,17 @@ export default function CustomizeIntegrationPage({
       header={
         integration &&
         access && {
-          // The owner edits a private integration here; a manager sets
-          // access, sign-in and actions on the admin page.
-          edit: ownsPrivate
-            ? showConfiguration
+          // A user who opens the admin integrations edits every one there;
+          // a member edits their own private one on Configuration.
+          edit: canOpenAdmin
+            ? {
+                label: headerCopy("manageInAdmin"),
+                href: integrationDetailHref(integration.id),
+              }
+            : showConfiguration
               ? {
                   label: headerCopy("edit", { kind: "integration" }),
                   onClick: () => selectTab("configuration"),
-                }
-              : undefined
-            : access.can_manage
-              ? {
-                  label: headerCopy("manageInAdmin"),
-                  href: integrationDetailHref(integration.id),
                 }
               : undefined,
           // Customize changes and deletes only the user's own private
@@ -165,7 +203,6 @@ export default function CustomizeIntegrationPage({
               ? {
                   kind: "connected",
                   required: access.required,
-                  usedByPlugins: integration.used_by_plugins,
                   busy: connection.busy || disconnection.disconnecting,
                   disconnect: disconnection.disconnect,
                 }
@@ -179,21 +216,29 @@ export default function CustomizeIntegrationPage({
                 : { kind: "none" },
             connection.focusRef,
             {
-              connect: connectionCopy(
-                signsInAgain(access) ? "reconnect.label" : "connect.label"
-              ),
+              connect: connectLabel,
               disconnect: connectionCopy("disconnect.label"),
-              connectAria: connectionCopy(
-                signsInAgain(access)
-                  ? "reconnect.ariaLabel"
-                  : "connect.ariaLabel",
-                { name: integration.name }
-              ),
+              connectAria:
+                primary === "finishSetup"
+                  ? undefined
+                  : connectionCopy(
+                      signsInAgain(access)
+                        ? "reconnect.ariaLabel"
+                        : "connect.ariaLabel",
+                      { name: integration.name }
+                    ),
               disconnectAria: connectionCopy("disconnect.ariaLabel", {
                 name: integration.name,
               }),
             }
           ),
+          overflow:
+            overflow.length > 0
+              ? {
+                  label: stateCopy("menuLabel", { name: integration.name }),
+                  items: overflow,
+                }
+              : undefined,
         }
       }
       tabs={
@@ -255,9 +300,10 @@ export default function CustomizeIntegrationPage({
       onTabChange={selectTab}
     >
       {connection.credentials && (
-        <IntegrationCredentialsModal {...connection.credentials} />
+        <IntegrationCredentialsModal {...connection.credentials} verb={verb} />
       )}
       {deletion.modal}
+      {disconnection.modal}
     </CustomizePanel>
   );
 }
@@ -291,6 +337,7 @@ interface IntegrationPanelProps {
    * integration. */
   onEditSignIn?: () => void;
   ownsPrivate: boolean;
+  /** The header names the plugins that use it, in place of Disconnect. */
 }
 
 /** The description beside the facts, as on the admin page, then the
@@ -330,11 +377,14 @@ function IntegrationOverview({
       {ownsPrivate ? (
         <DetailOverview
           main={
-            <OwnIntegrationDetail integrationId={integration.id}>
-              {(detail) => (
-                <IntegrationDetailsSections integration={detail} own />
-              )}
-            </OwnIntegrationDetail>
+            <>
+              <OwnIntegrationDetail integrationId={integration.id}>
+                {(detail) => (
+                  <IntegrationDetailsSections integration={detail} own />
+                )}
+              </OwnIntegrationDetail>
+              <UsedByPlugins integrationId={integration.id} panel="customize" />
+            </>
           }
           facts={facts}
         />
@@ -342,28 +392,27 @@ function IntegrationOverview({
         <DetailOverview
           description={{ text: integration.description }}
           facts={facts}
-        />
+        >
+          <UsedByPlugins integrationId={integration.id} panel="customize" />
+        </DetailOverview>
       )}
-      {integration.created_by_you && !ownsPrivate && (
-        <LockedNote manages={integration.access.can_manage} />
-      )}
-      <UsedByPlugins integrationId={integration.id} panel="customize" />
+      {/* The header's Manage in Admin already says where it changes. */}
+      {integration.created_by_you &&
+        !ownsPrivate &&
+        !integration.access.can_manage && <LockedNote />}
     </>
   );
 }
 
-interface LockedNoteProps {
-  manages: boolean;
-}
-
 /** Why the user's own integration has no Configuration tab and no Delete
- * here: it is given to others, or the user cannot add integrations now. */
-function LockedNote({ manages }: LockedNoteProps) {
+ * here, for a user with no Manage in Admin: it is shared, or the user cannot
+ * add integrations now. */
+function LockedNote() {
   const t = useTranslations("customize.integrationPage");
   const { isGlobalHolder: canCreate } = usePermissionAuthority(
     Permission.CREATE_INTEGRATIONS
   );
-  const reason = !canCreate ? "permission" : manages ? "manager" : "shared";
+  const reason = canCreate ? "shared" : "permission";
   return (
     <Text as="p" font="secondary-body" color="text-03">
       {t("lockedNote", { reason })}

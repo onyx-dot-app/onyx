@@ -11,6 +11,9 @@ interface SkillVersionPickerProps {
   shown: Pick<SkillVersion, "id" | "version_number">;
   /** The current version, which the button marks. */
   currentVersionId: string | null;
+  /** A reader's version, which the button marks when it is not the current
+   * one. */
+  runsVersionId?: string | null;
   labels: Pick<SkillVersionActions, "badges" | "details">;
   onPick: (versionId: string) => void;
 }
@@ -21,6 +24,7 @@ export default function SkillVersionPicker({
   versions,
   shown,
   currentVersionId,
+  runsVersionId = null,
   labels,
   onPick,
 }: SkillVersionPickerProps) {
@@ -34,9 +38,11 @@ export default function SkillVersionPicker({
           rightIcon={SvgChevronDown}
           aria-label={t("versionPicker")}
         >
-          {shown.id === currentVersionId
-            ? t("currentVersion", { number: shown.version_number })
-            : versionsCopy("versionLabel", { number: shown.version_number })}
+          {shown.id === runsVersionId && runsVersionId !== currentVersionId
+            ? t("yoursVersion", { number: shown.version_number })
+            : shown.id === currentVersionId
+              ? t("currentVersion", { number: shown.version_number })
+              : versionsCopy("versionLabel", { number: shown.version_number })}
         </Button>
       </Dropdown.Trigger>
       <Dropdown.Data

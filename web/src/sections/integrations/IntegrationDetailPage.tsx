@@ -14,8 +14,10 @@ import {
   useRenameIntegration,
 } from "@/lib/integrations/hooks";
 import {
+  CONFIGURATION_SECTION_PARAM,
   CONNECTION_TEST_PARAM,
   integrationDetailHref,
+  parseConfigurationSection,
   parseIntegrationTab,
   type IntegrationDetailTab,
 } from "@/lib/integrations/utils";
@@ -43,6 +45,7 @@ export default function IntegrationDetailPage({
   const listCrumb = useListCrumb("integrations");
   const t = useTranslations("admin.integrations.detail");
   const headerCopy = useTranslations("customize.detail.header");
+  const detailCopy = useTranslations("customize.detail");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const labels = useIntegrationLabels();
@@ -62,6 +65,15 @@ export default function IntegrationDetailPage({
     tab === "configuration",
     () => selectTab("configuration")
   );
+  // A link can open one Configuration section, such as Access for Move to
+  // organization: the page shows it and focuses it once the data loads.
+  const requestedSection = parseConfigurationSection(
+    searchParams.get(CONFIGURATION_SECTION_PARAM)
+  );
+  const loaded = data !== undefined;
+  useEffect(() => {
+    if (requestedSection && loaded) openConfiguration(requestedSection);
+  }, [requestedSection, loaded]);
   // The organization account is set up in the Sign-in section.
   const connectionTest = useConnectionTest(integrationId, {
     connectAction: myAccount.connectAction,
@@ -75,7 +87,6 @@ export default function IntegrationDetailPage({
   const testRequested = searchParams.get(CONNECTION_TEST_PARAM) !== null;
   // React runs mount effects twice in development; the ref keeps one test.
   const testStarted = useRef(false);
-  const loaded = data !== undefined;
   useEffect(() => {
     if (!testRequested || !loaded || testStarted.current) return;
     testStarted.current = true;
@@ -141,13 +152,13 @@ export default function IntegrationDetailPage({
       onTitleSave={data?.can_manage ? rename : undefined}
       description={data ? labels.shape(data) : undefined}
       loading={isLoading}
-      error={
-        error
-          ? isNotFoundError(error)
-            ? t("notFound")
-            : t("loadFailed")
-          : false
+      // An integration that is gone, or never was, is not available, as on
+      // every Customize page.
+      notFound={
+        isNotFoundError(error) &&
+        detailCopy("notFoundMessage", { kind: "integration" })
       }
+      error={error && !isNotFoundError(error) ? t("loadFailed") : false}
       tabs={tabs}
       tab={tab}
       onTabChange={selectTab}
@@ -191,6 +202,7 @@ export default function IntegrationDetailPage({
         }
       }
     >
+      {myAccount.disconnectModal}
       {myAccount.credentials && (
         <IntegrationCredentialsModal {...myAccount.credentials} />
       )}

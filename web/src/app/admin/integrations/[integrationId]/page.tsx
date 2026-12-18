@@ -1,12 +1,6 @@
-import { notFound } from "@opal/navigation";
-import { parsePositiveId } from "@/lib/integrations/utils";
-
-interface PageProps {
-  params: Promise<{ integrationId: string }>;
-}
-
-export default async function Page({ params }: PageProps) {
-  const { integrationId } = await params;
-  if (parsePositiveId(integrationId) === null) notFound();
+// The list page renders the integration from the path, and a page for an
+// id that matches no integration, malformed or unknown, says it is not
+// available.
+export default function Page() {
   return null;
 }

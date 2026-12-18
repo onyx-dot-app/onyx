@@ -187,6 +187,9 @@ export interface SkillVersion {
   created_at: string;
   created_by_email: string | null;
   is_current: boolean;
+  /** The version the caller runs. A user who cannot edit the skill gets
+   * only this one and the earlier ones. */
+  user_runs: boolean;
   review_status: SkillVersionReviewStatus;
   /** The version in plugin.json, for a plugin version that has one. */
   manifest_version: string | null;

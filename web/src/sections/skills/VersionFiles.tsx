@@ -51,11 +51,9 @@ interface VersionFilesOptions {
 interface VersionFiles {
   /** The files loaded, so an action that needs them can turn on. */
   ready: boolean;
-  /** The Rendered and Markdown toggle of the open file, for a row above
-   * the files. */
-  controls: ReactNode;
-  /** The files beside the open file, or the loading or error state. It
-   * takes the free height of a flex column. */
+  /** The files beside the open file, with the open file's Rendered and
+   * Markdown toggle in its header, or the loading or error state. It takes
+   * the free height of a flex column. */
   node: ReactNode;
 }
 
@@ -138,6 +136,7 @@ export function useVersionFiles({
   ) : ready ? (
     <FilesCard
       path={shown}
+      controls={controls}
       tree={
         <FileTree
           // Another version starts with its own folders open.
@@ -179,7 +178,7 @@ export function useVersionFiles({
       <IconLoader />
     </Section>
   );
-  return { ready, controls, node };
+  return { ready, node };
 }
 
 interface FileViewProps {

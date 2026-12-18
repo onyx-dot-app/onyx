@@ -20,7 +20,9 @@ import type { MemberIntegration } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { liveNeedAccess, needKey, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeedView } from "@onyx-ai/shared/api";
-import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import IntegrationConnectButton, {
+  useConnectsEntryPersonally,
+} from "@/sections/plugins/IntegrationConnectButton";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
@@ -143,6 +145,7 @@ export default function PluginNeedList({
   });
   const panel = usePanel();
   const navigation = useNavigation();
+  const connectsPersonally = useConnectsEntryPersonally();
   const rows = useMemo((): Row[] => {
     const byId = new Map(
       (integrations.data ?? []).map((integration) => [
@@ -165,14 +168,23 @@ export default function PluginNeedList({
           : integration
             ? integrationHref(integration.id)
             : null;
+      // A catalog entry the member connects as their own is not connected
+      // yet, not unavailable.
+      const personal =
+        !integration &&
+        need.integration_id === null &&
+        !!need.catalog_key &&
+        connectsPersonally(need);
       return {
         need,
         integration,
-        access: liveNeedAccess(need, integration),
+        access: personal
+          ? { state: "not_connected", reason: null, message: null }
+          : liveNeedAccess(need, integration),
         href,
       };
     });
-  }, [needs, integrations.data, panel]);
+  }, [needs, integrations.data, panel, connectsPersonally]);
 
   // The table remounts its cells when the columns change, so they are kept
   // between renders.

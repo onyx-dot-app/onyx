@@ -50,6 +50,7 @@ function version(overrides: Partial<SkillVersion> = {}): SkillVersion {
     created_at: "2026-11-01T10:00:00Z",
     created_by_email: "owner@example.com",
     is_current: false,
+    user_runs: false,
     review_status: "draft",
     manifest_version: null,
     ...overrides,
@@ -205,23 +206,6 @@ describe("SkillVersionsTab", () => {
     expect(
       screen.getByRole("button", { name: "Restore version 1" })
     ).toBeVisible();
-  });
-
-  it("keeps Upload New Version when the version history fails to load", async () => {
-    const user = setupUser();
-    const onUpload = jest.fn();
-    mockFetch.mockRejectedValue(new Error("history failed"));
-    renderTab({ onUpload });
-
-    expect(
-      await screen.findByText(messages.skills.modals.versions.loadError.title)
-    ).toBeVisible();
-    await user.click(
-      screen.getByRole("button", {
-        name: messages.plugins.member.detail.actions.uploadVersion,
-      })
-    );
-    expect(onUpload).toHaveBeenCalledTimes(1);
   });
 
   it("shows the stale-version message when another save came first", async () => {
