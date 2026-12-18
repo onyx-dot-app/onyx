@@ -9,6 +9,7 @@ import pytest
 from docker import APIClient, DockerClient
 from docker.errors import APIError, NotFound
 from pydantic import SecretStr
+from redis.exceptions import ConnectionError as RedisConnectionError
 from requests import Response
 
 from onyx.cache.interface import CacheBackend, CacheLockLostError
@@ -116,15 +117,20 @@ def _api_error(status: HTTPStatus) -> APIError:
     return APIError(status.phrase, response=response)
 
 
-def test_create_name_conflict_keeps_the_existing_docker_container() -> None:
+@pytest.mark.parametrize("key_survives", [False, True])
+def test_create_name_conflict_keeps_the_existing_docker_container(
+    key_survives: bool,
+) -> None:
     sandbox = HarnessSandboxKey(tenant_id="tenant", sandbox_id=uuid4())
     cache = FakeCache()
     lock = FakeLock()
     assert lock.acquire()
-    existing_key = SecretStr("existing-daemon-key")
-    set_sandbox_daemon_key(cache, sandbox.sandbox_id, attempt=1, key=existing_key)
+    existing_key = SecretStr("existing-daemon-key") if key_survives else None
+    if existing_key is not None:
+        set_sandbox_daemon_key(cache, sandbox.sandbox_id, attempt=1, key=existing_key)
+    attempt = 2 if key_survives else 1
     existing = _container("existing", _labels(_NETWORK))
-    existing.name = container_name(sandbox.sandbox_id, 1)
+    existing.name = container_name(sandbox.sandbox_id, attempt)
     docker = MagicMock(spec=DockerClient)
     docker.api = MagicMock(spec=APIClient)
     docker.containers.get.return_value = existing
@@ -141,7 +147,7 @@ def test_create_name_conflict_keeps_the_existing_docker_container() -> None:
     docker.api.remove_container.assert_not_called()
     existing.remove.assert_not_called()
     assert get_sandbox_daemon_key(cache, sandbox.sandbox_id, attempt=1) == existing_key
-    assert last_attempt(cache, sandbox.sandbox_id) == 1
+    assert last_attempt(cache, sandbox.sandbox_id) == attempt
 
 
 def test_failed_initialization_removes_the_new_docker_container() -> None:
@@ -168,6 +174,62 @@ def test_failed_initialization_removes_the_new_docker_container() -> None:
     created.remove.assert_called_once_with(force=True)
     assert get_container_record(cache, sandbox.sandbox_id) is None
     assert get_sandbox_daemon_key(cache, sandbox.sandbox_id, attempt=1) is None
+
+
+def test_post_create_renewal_error_discards_the_new_container() -> None:
+    sandbox = HarnessSandboxKey(tenant_id="tenant", sandbox_id=uuid4())
+    cache = FakeCache()
+    lock = FakeLock()
+    assert lock.acquire()
+    harness = _harness(MagicMock(spec=DockerClient))
+    error = RedisConnectionError("renewal temporarily unavailable")
+    name = container_name(sandbox.sandbox_id, 1)
+
+    with (
+        patch.object(lock, "extend", side_effect=[None, error]),
+        patch.object(harness.runtime, "create", return_value=f"{name}:8052") as create,
+        patch.object(harness.runtime, "delete") as delete,
+        pytest.raises(RedisConnectionError) as raised,
+    ):
+        harness._create(cache, sandbox, lock)
+
+    assert raised.value is error
+    create.assert_called_once()
+    delete.assert_called_once_with(name)
+    assert get_container_record(cache, sandbox.sandbox_id) is None
+    assert get_sandbox_daemon_key(cache, sandbox.sandbox_id, attempt=1) is None
+
+
+def test_create_advances_past_a_retained_key_when_the_counter_is_lost() -> None:
+    sandbox = HarnessSandboxKey(tenant_id="tenant", sandbox_id=uuid4())
+    cache = FakeCache()
+    set_sandbox_daemon_key(
+        cache, sandbox.sandbox_id, attempt=7, key=SecretStr("retained-key")
+    )
+    lock = FakeLock()
+    assert lock.acquire()
+    harness = _harness(MagicMock(spec=DockerClient))
+    name = container_name(sandbox.sandbox_id, 8)
+    guest = MagicMock()
+    guest.health.return_value.initialized = False
+    guest.health.return_value.generation = 0
+
+    assert last_attempt(cache, sandbox.sandbox_id) == 0
+    assert get_container_record(cache, sandbox.sandbox_id) is None
+    with (
+        patch.object(harness.runtime, "create", return_value=f"{name}:8052") as create,
+        patch.object(harness, "_daemon", return_value=guest),
+    ):
+        instance = harness._create(cache, sandbox, lock)
+
+    create.assert_called_once()
+    spec, credentials, _ = create.call_args.args
+    assert (spec.name, spec.attempt) == (name, 8)
+    guest.init.assert_called_once()
+    assert last_attempt(cache, sandbox.sandbox_id) == 8
+    key = get_sandbox_daemon_key(cache, sandbox.sandbox_id, attempt=8)
+    assert key == credentials.key
+    assert get_container_record(cache, sandbox.sandbox_id) == instance.record
 
 
 @pytest.mark.parametrize("pause_at", ["create", "publish"])

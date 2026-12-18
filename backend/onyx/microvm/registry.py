@@ -643,7 +643,7 @@ def publish_sandbox_daemon_key(
     attempt: int,
     key: SecretStr,
 ) -> bool:
-    """Publish a newly created container's key unless a later attempt won."""
+    """Publish a newly created container's key unless its attempt is stale."""
     cache_key = _DAEMON_KEY_PREFIX + str(sandbox_id)
     value = _daemon_key_value(attempt, key)
     for _ in range(_CAS_TRIES):
@@ -651,11 +651,17 @@ def publish_sandbox_daemon_key(
         if raw is None:
             if tenant_cache.set_if_absent(cache_key, value):
                 return True
-        elif json.loads(raw)["attempt"] > attempt:
+        elif json.loads(raw)["attempt"] >= attempt:
             return False
         elif tenant_cache.replace_if_value(cache_key, raw, value):
             return True
     return False
+
+
+def get_sandbox_daemon_key_attempt(tenant_cache: CacheBackend, sandbox_id: UUID) -> int:
+    """The attempt attached to the cached key, or zero when no key survives."""
+    raw = tenant_cache.get(_DAEMON_KEY_PREFIX + str(sandbox_id))
+    return 0 if raw is None else int(json.loads(raw)["attempt"])
 
 
 def claim_sandbox_daemon_key(

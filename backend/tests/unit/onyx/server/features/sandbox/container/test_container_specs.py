@@ -1,15 +1,21 @@
 """The pod spec and the Docker create arguments of harness sandboxes."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
+import pytest
 from docker import APIClient
 from kubernetes import client
+from kubernetes.client.rest import ApiException
+from pydantic import SecretStr
 
 from onyx.server.features.sandbox.container.docker_runtime import (
     build_harness_container_kwargs,
 )
-from onyx.server.features.sandbox.container.models import ContainerSpec
+from onyx.server.features.sandbox.container.models import (
+    ContainerSpec,
+    DaemonCredentials,
+)
 from onyx.server.features.sandbox.container.pod_runtime import (
     PodRuntime,
     daemon_secret_name,
@@ -136,6 +142,86 @@ def test_the_pod_overlay_sets_the_daemon_contract() -> None:
     template_spec = core_api.read_namespaced_pod_template.return_value.template.spec
     assert template_spec.restart_policy == "Never"
     assert template_spec.containers[0].args is None
+
+
+def _pod_creation_api(spec: ContainerSpec) -> MagicMock:
+    core_api = MagicMock(spec=client.CoreV1Api)
+    core_api.read_namespaced_pod_template.return_value = _template()
+    core_api.create_namespaced_secret.return_value = client.V1Secret(
+        metadata=client.V1ObjectMeta(
+            name=daemon_secret_name(spec.name),
+            uid="created-secret",
+            resource_version="1",
+        )
+    )
+    core_api.create_namespaced_pod.return_value = client.V1Pod(
+        metadata=client.V1ObjectMeta(name=spec.name, uid="created-pod")
+    )
+    return core_api
+
+
+def _delete_created(name: str, uid: str) -> object:
+    return call(
+        name=name,
+        namespace="sandboxes",
+        body=client.V1DeleteOptions(
+            grace_period_seconds=0, preconditions=client.V1Preconditions(uid=uid)
+        ),
+    )
+
+
+_CREDENTIALS = DaemonCredentials(
+    key=SecretStr("daemon-key"),
+    cert_pem="certificate",
+    private_key_pem=SecretStr("tls-key"),
+)
+
+
+@pytest.mark.parametrize("pod_replaced", [False, True])
+def test_pod_readiness_failure_retries_uid_scoped_cleanup(pod_replaced: bool) -> None:
+    spec = _spec()
+    core_api = _pod_creation_api(spec)
+    core_api.delete_namespaced_pod.side_effect = [
+        ApiException(status=503),
+        ApiException(status=409) if pod_replaced else None,
+    ]
+    core_api.delete_namespaced_secret.side_effect = [ApiException(status=503), None]
+    runtime = PodRuntime(core_api=core_api, namespace="sandboxes", proxy_host="")
+
+    with (
+        patch.object(runtime, "_wait_for_pod_ready", return_value=False),
+        pytest.raises(TimeoutError, match="did not become ready"),
+    ):
+        runtime.create(spec, _CREDENTIALS, deadline=0.0)
+
+    assert (
+        core_api.delete_namespaced_pod.call_args_list
+        == [_delete_created(spec.name, "created-pod")] * 2
+    )
+    if pod_replaced:
+        core_api.delete_namespaced_secret.assert_not_called()
+    else:
+        assert (
+            core_api.delete_namespaced_secret.call_args_list
+            == [_delete_created(daemon_secret_name(spec.name), "created-secret")] * 2
+        )
+
+
+def test_pod_create_conflict_rolls_back_only_the_created_secret() -> None:
+    spec = _spec()
+    core_api = _pod_creation_api(spec)
+    conflict = ApiException(status=409)
+    core_api.create_namespaced_pod.side_effect = conflict
+    runtime = PodRuntime(core_api=core_api, namespace="sandboxes", proxy_host="")
+
+    with pytest.raises(ApiException) as raised:
+        runtime.create(spec, _CREDENTIALS, deadline=0.0)
+
+    assert raised.value is conflict
+    core_api.delete_namespaced_pod.assert_not_called()
+    assert core_api.delete_namespaced_secret.call_args == _delete_created(
+        daemon_secret_name(spec.name), "created-secret"
+    )
 
 
 def test_the_docker_container_is_hardened_and_labeled() -> None:

@@ -34,6 +34,7 @@ from onyx.microvm.models import DaemonHealth, HarnessBackend
 from onyx.microvm.registry import (
     clear_sandbox_daemon_key,
     get_sandbox_daemon_key,
+    get_sandbox_daemon_key_attempt,
     publish_sandbox_daemon_key,
 )
 from onyx.server.features.sandbox.container.models import (
@@ -242,7 +243,11 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         self.runtime.prepare()
         _renew_lock(lock, _LOCK_LEASE_SECONDS)
         deadline = time.monotonic() + self._start_timeout
-        attempt = last_attempt(tenant_cache, sandbox_id) + 1
+        # The key can survive eviction of the attempt counter.
+        attempt = 1 + max(
+            last_attempt(tenant_cache, sandbox_id),
+            get_sandbox_daemon_key_attempt(tenant_cache, sandbox_id),
+        )
         record_attempt(tenant_cache, sandbox_id, attempt)
         credentials = new_daemon_credentials()
         name = container_name(sandbox_id, attempt)
@@ -258,9 +263,8 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             credentials,
             deadline,
         )
-        # If the lease expired during creation, the orphan sweep owns cleanup.
-        _renew_lock(lock, _LOCK_LEASE_SECONDS)
         try:
+            _renew_lock(lock, _LOCK_LEASE_SECONDS)
             if not publish_sandbox_daemon_key(
                 tenant_cache, sandbox_id, attempt=attempt, key=credentials.key
             ):
@@ -285,6 +289,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     "Run the call again."
                 )
         except CacheLockLostError:
+            # The orphan sweep owns cleanup once this request lost its lease.
             raise
         except BaseException:
             self._discard(tenant_cache, sandbox_id, name, attempt)
