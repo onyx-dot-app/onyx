@@ -5,6 +5,10 @@ from urllib.parse import unquote
 def ref_tokens(ref: str) -> list[str] | None:
     """The decoded tokens of a local ``$ref`` (a JSON Pointer in a URI
     fragment, such as ``#/$defs/A~1B`` -> ``["$defs", "A/B"]``), else None."""
+    if ref == "#":
+        # The root reference points at the whole document, so it has
+        # no tokens to walk.
+        return []
     if not ref.startswith("#/"):
         return None
     return [
