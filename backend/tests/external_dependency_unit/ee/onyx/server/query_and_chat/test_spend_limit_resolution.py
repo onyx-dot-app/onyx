@@ -373,7 +373,7 @@ def test_shared_model_budget_sums_only_selected_configurations(
     assert _blocked_scope(user, second) == scope
     assert _blocked_scope(user, other) is None
 
-    reset_token_rate_limit_usage(db_session, limit, datetime.now(timezone.utc))
+    reset_token_rate_limit_usage(db_session, limit.id, datetime.now(timezone.utc))
     _spend(db_session, user, 50, second)
     assert _blocked_scope(user, first) is None
     _spend(db_session, user, 50, first)

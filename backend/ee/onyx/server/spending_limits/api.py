@@ -37,11 +37,16 @@ from ee.onyx.server.spending_limits.models import (
     SpendingLimitsResponse,
     SpendingLimitView,
 )
-from onyx.auth.permissions import require_permission
+from onyx.auth.permissions import (
+    has_global_permission,
+    request_token_allows,
+    require_permission,
+)
 from onyx.auth.scoped_permissions import (
     assert_global,
     assert_manages_group,
     assert_within_scope,
+    manages_group,
 )
 from onyx.configs.constants import (
     PUBLIC_API_TAGS,
@@ -219,19 +224,30 @@ Write: one limit at a time, by id; a card's on/off on the card.
 """
 
 
-def _authorize_limit(user: User, db_session: Session, limit: TokenRateLimit) -> None:
-    """A group manager may change their group's pool. Every other card needs a
-    full admin: a per-member allowance applies to the manager too."""
+def _authorized_limit(user: User, db_session: Session, limit_id: int) -> TokenRateLimit:
+    """The limit, if the caller may change it. A group manager may change
+    their group's pool. Every other card needs a full admin, by user and by
+    token: a per-member allowance applies to the manager too. A limit the
+    caller cannot see is a 404, as a missing one is."""
+    limit = fetch_token_rate_limit(db_session, limit_id)
+    visible = limit is not None and (
+        has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS)
+        or (
+            limit.user_group_id is not None
+            and manages_group(user, db_session, group_id=limit.user_group_id)
+        )
+    )
+    if limit is None or not visible:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
     if limit.scope == TokenRateLimitScope.USER_GROUP and limit.user_group_id:
         _authorize_group_write(user, db_session, limit.user_group_id)
-    else:
-        assert_global(user, permission=Permission.FULL_ADMIN_PANEL_ACCESS)
-
-
-def _limit_or_404(db_session: Session, limit_id: int) -> TokenRateLimit:
-    limit = fetch_token_rate_limit(db_session, limit_id)
-    if limit is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
+        return limit
+    assert_global(user, permission=Permission.FULL_ADMIN_PANEL_ACCESS)
+    if not request_token_allows(Permission.FULL_ADMIN_PANEL_ACCESS):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "This token cannot change workspace or per-member limits.",
+        )
     return limit
 
 
@@ -310,8 +326,7 @@ def update_spending_limit(
     ),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
-    limit = _limit_or_404(db_session, limit_id)
-    _authorize_limit(user, db_session, limit)
+    limit = _authorized_limit(user, db_session, limit_id)
     limit = update_token_rate_limit(db_session, limit_id, request)
     invalidate_any_rate_limit_exists_cache()
     return _card(db_session, limit.scope, limit.user_group_id)
@@ -325,8 +340,7 @@ def delete_spending_limit(
     ),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
-    limit = _limit_or_404(db_session, limit_id)
-    _authorize_limit(user, db_session, limit)
+    limit = _authorized_limit(user, db_session, limit_id)
     scope, group_id = limit.scope, limit.user_group_id
     delete_token_rate_limit(db_session, limit_id)
     invalidate_any_rate_limit_exists_cache()
@@ -343,11 +357,11 @@ def reset_spending_limit_usage(
 ) -> SpendingLimitCard:
     """Count one limit's usage from now until its next reset. Usage rows stay,
     so history and exports are unchanged."""
-    limit = _limit_or_404(db_session, limit_id)
-    _authorize_limit(user, db_session, limit)
-    scope, group_id = limit.scope, limit.user_group_id
-    reset_token_rate_limit_usage(db_session, limit, datetime.now(timezone.utc))
-    return _card(db_session, scope, group_id)
+    _authorized_limit(user, db_session, limit_id)
+    limit = reset_token_rate_limit_usage(
+        db_session, limit_id, datetime.now(timezone.utc)
+    )
+    return _card(db_session, limit.scope, limit.user_group_id)
 
 
 @router.patch("/workspace/pool")

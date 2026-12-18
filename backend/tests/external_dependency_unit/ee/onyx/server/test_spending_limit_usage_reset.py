@@ -20,7 +20,9 @@ from ee.onyx.server.spending_limits.api import (
     reset_spending_limit_usage,
 )
 from ee.onyx.server.spending_limits.models import SpendingLimitRequest
+from onyx.auth.permissions import _TOKEN_ALLOWED
 from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
+from onyx.db.enums import Permission
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
     TokenRateLimit,
@@ -332,18 +334,40 @@ def test_a_manager_resets_only_their_own_pool(
     member_limit_id = _limit(db_session, created, _MEMBER, group_id)
     other_pool_id = _limit(db_session, created, _POOL, other_group_id)
 
-    for limit_id in (member_limit_id, other_pool_id):
+    # Another group's limit is not even visible: the same 404 as a missing one.
+    for limit_id, error_code in (
+        (member_limit_id, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
+        (other_pool_id, OnyxErrorCode.NOT_FOUND),
+    ):
         with pytest.raises(OnyxError) as exc_info:
             reset_spending_limit_usage(
                 limit_id=limit_id, user=manager, db_session=db_session
             )
-        assert exc_info.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+        assert exc_info.value.error_code is error_code
         db_session.rollback()
     assert _card_limit(db_session, _POOL, other_group_id)[DAILY].usage_reset_at is None
     assert _card_limit(db_session, _MEMBER, group_id)[DAILY].usage_reset_at is None
 
     reset_spending_limit_usage(limit_id=pool_id, user=manager, db_session=db_session)
     assert _card_limit(db_session, _POOL, group_id)[DAILY].usage_reset_at is not None
+
+
+def test_a_group_scoped_token_cannot_reset_a_workspace_limit(
+    db_session: Session, created: _Created
+) -> None:
+    """An admin's token scoped to group management reaches the route, but a
+    workspace limit needs a token that allows full admin access."""
+    admin = _user(db_session, created, is_admin=True)
+    limit_id = _limit(db_session, created, TokenRateLimitScope.GLOBAL, None)
+    token = _TOKEN_ALLOWED.set(frozenset({Permission.MANAGE_USER_GROUPS.value}))
+    try:
+        with pytest.raises(OnyxError) as exc_info:
+            reset_spending_limit_usage(
+                limit_id=limit_id, user=admin, db_session=db_session
+            )
+    finally:
+        _TOKEN_ALLOWED.reset(token)
+    assert exc_info.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
 
 
 def test_unknown_limit_is_not_found(db_session: Session, created: _Created) -> None:
