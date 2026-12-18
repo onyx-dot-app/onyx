@@ -18125,7 +18125,6 @@
       },
       "row": {
         "nextRun": "{schedule} · 下次运行 {time}",
-        "suggestion": "{schedule} · {description}",
         "add": "添加"
       },
       "sidebarTitle": "自动化",

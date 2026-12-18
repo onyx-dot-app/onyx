@@ -18125,7 +18125,6 @@
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
-        "suggestion": "{schedule} · {description}",
         "add": "추가"
       },
       "sidebarTitle": "자동화",

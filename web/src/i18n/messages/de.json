@@ -18125,7 +18125,6 @@
       },
       "row": {
         "nextRun": "{schedule} · Nächste Ausführung {time}",
-        "suggestion": "{schedule} · {description}",
         "add": "Hinzufügen"
       },
       "sidebarTitle": "Automatisierungen",

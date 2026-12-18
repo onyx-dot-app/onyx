@@ -33,6 +33,23 @@ import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
 
 /** The Scheduled window's page: the user's tasks, then suggestions that
  * open the new-task form filled in. */
+/** The schedule of a card, on the line under its title and description. */
+function ScheduleLine({ children }: { children: string }) {
+  return (
+    <Section
+      alignItems="start"
+      height="fit"
+      // The left side is the icon and its gap, so the line starts where the
+      // title starts.
+      padding={[0, 2, 2, 8]}
+    >
+      <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
+        {children}
+      </Text>
+    </Section>
+  );
+}
+
 export default function ScheduledTasksPage() {
   const t = useTranslations("scheduledTasks");
   const navigation = useNavigation();
@@ -127,27 +144,14 @@ export default function ScheduledTasksPage() {
                             </Section>
                           }
                         />
-                        <Section
-                          alignItems="start"
-                          height="fit"
-                          // The left side is the icon and its gap, so the line starts
-                          // where the title starts.
-                          padding={[0, 2, 2, 8]}
-                        >
-                          <Text
-                            as="p"
-                            font="secondary-body"
-                            color="text-03"
-                            maxLines={1}
-                          >
-                            {task.status === "ACTIVE" && task.next_run_at
-                              ? t("home.row.nextRun", {
-                                  schedule: fmt.schedule(task),
-                                  time: fmt.relative(task.next_run_at),
-                                })
-                              : fmt.schedule(task)}
-                          </Text>
-                        </Section>
+                        <ScheduleLine>
+                          {task.status === "ACTIVE" && task.next_run_at
+                            ? t("home.row.nextRun", {
+                                schedule: fmt.schedule(task),
+                                time: fmt.relative(task.next_run_at),
+                              })
+                            : fmt.schedule(task)}
+                        </ScheduleLine>
                       </Section>
                     </SelectCard>
                   ))}
@@ -182,38 +186,40 @@ export default function ScheduledTasksPage() {
                       )}
                       data-testid={`scheduled-task-template-${id}`}
                     >
-                      <ContentAction
-                        font="main-ui-action"
-                        icon={SCHEDULED_TASK_TEMPLATES[id].icon}
-                        title={t(`templates.${id}.title`)}
-                        description={t("home.row.suggestion", {
-                          schedule: fmt.schedule({
+                      <Section gap={0} alignItems="stretch" height="fit">
+                        <ContentAction
+                          font="main-ui-action"
+                          icon={SCHEDULED_TASK_TEMPLATES[id].icon}
+                          title={t(`templates.${id}.title`)}
+                          description={t(`templates.${id}.description`)}
+                          titleMaxLines={1}
+                          descriptionMaxLines={1}
+                          padding={2}
+                          rightChildren={
+                            // The card is the tab stop; the button only repeats
+                            // its action.
+                            <Button
+                              rightIcon={SvgPlus}
+                              prominence="tertiary"
+                              tabIndex={-1}
+                              {...navigation.linkTo(
+                                newScheduledTaskFromTemplateHref(id)
+                              )}
+                            >
+                              {t("home.row.add")}
+                            </Button>
+                          }
+                        />
+                        <ScheduleLine>
+                          {fmt.schedule({
                             editor_state: {
                               mode: "daily_weekly",
                               payload: SCHEDULED_TASK_TEMPLATES[id].schedule,
                             },
                             human_readable_schedule: "",
-                          }),
-                          description: t(`templates.${id}.description`),
-                        })}
-                        titleMaxLines={1}
-                        descriptionMaxLines={2}
-                        padding={2}
-                        rightChildren={
-                          // The card is the tab stop; the button only repeats
-                          // its action.
-                          <Button
-                            rightIcon={SvgPlus}
-                            prominence="tertiary"
-                            tabIndex={-1}
-                            {...navigation.linkTo(
-                              newScheduledTaskFromTemplateHref(id)
-                            )}
-                          >
-                            {t("home.row.add")}
-                          </Button>
-                        }
-                      />
+                          })}
+                        </ScheduleLine>
+                      </Section>
                     </SelectCard>
                   ))}
                 </CardGrid>

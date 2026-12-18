@@ -18125,7 +18125,6 @@
       },
       "row": {
         "nextRun": "{schedule} · 次回実行 {time}",
-        "suggestion": "{schedule} · {description}",
         "add": "追加"
       },
       "sidebarTitle": "オートメーション",

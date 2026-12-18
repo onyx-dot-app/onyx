@@ -18125,7 +18125,6 @@
       },
       "row": {
         "nextRun": "{schedule} · التشغيل التالي {time}",
-        "suggestion": "{schedule} · {description}",
         "add": "إضافة"
       },
       "sidebarTitle": "عمليات الأتمتة",
