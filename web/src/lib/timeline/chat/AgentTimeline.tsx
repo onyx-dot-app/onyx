@@ -12,7 +12,7 @@ import { Presence } from "@opal/components";
 import { SvgListTree } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { prefersReducedMotion } from "@opal/utils";
-import { StopReason } from "@/app/app/services/streamingModels";
+import { type Packet, StopReason } from "@/app/app/services/streamingModels";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import {
   TurnGroup,
@@ -52,6 +52,7 @@ const HANDOVER_MS = 300;
 type RunLayout = "hoisted" | "handover" | "collapsed";
 
 export interface AgentTimelineProps {
+  activeWait?: Packet;
   /** Turn groups from usePacketProcessor */
   turnGroups: TurnGroup[];
   /** Chat state for rendering content */
@@ -90,6 +91,7 @@ function areAgentTimelinePropsEqual(
   next: AgentTimelineProps
 ): boolean {
   return (
+    prev.activeWait === next.activeWait &&
     prev.turnGroups === next.turnGroups &&
     prev.stopPacketSeen === next.stopPacketSeen &&
     prev.stopReason === next.stopReason &&
@@ -118,6 +120,7 @@ interface ChatRunStep {
 
 /** One run of a chat response's steps, on the shared run card. */
 export const AgentTimeline = React.memo(function AgentTimeline({
+  activeWait,
   turnGroups,
   chatState,
   stopPacketSeen = false,
@@ -146,9 +149,18 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     runSteps,
     stopPacketSeen,
     userStopped
-  ).map((presentation) => ({ id: presentation.step.key, ...presentation }));
+  ).map((presentation) => ({
+    id: presentation.step.key,
+    ...presentation,
+    status:
+      activeWait && presentation.step.packets.includes(activeWait)
+        ? "waiting"
+        : presentation.status,
+  }));
   // A request whose call shows no step keeps the run's waiting card.
-  const waitShownByStep = steps.some((step) => step.status === "waiting");
+  const waitShownByStep = steps.some(
+    (step) => step.status === "waiting" && step.note
+  );
   // The run works until the stream ends or text follows it. A wait for an
   // approval or an answer keeps it working after text.
   const isActive =

@@ -139,20 +139,10 @@ export function terminalAgentWait(packets: readonly Packet[]) {
   )
     return null;
   const targets = Array.isArray(args?.targets) ? args.targets : [];
-  const spawned = agentToolCalls(packets).filter(
-    (call) => call.action === "spawn" && !call.failed
-  );
   return {
     start,
     targets: new Set(
       targets.filter((item): item is string => typeof item === "string")
-    ),
-    spawned: new Set(spawned.map((call) => `/root/${call.agentName}`)),
-    research: packets.some(
-      ({ obj }) =>
-        obj.type === PacketType.CUSTOM_TOOL_ARGS &&
-        (obj.tool_args.agent_type ?? obj.tool_args.subagent_type) ===
-          "onyx:deep-research:researcher"
     ),
   };
 }

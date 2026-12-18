@@ -1039,7 +1039,7 @@ test.each([
 );
 
 test.each(["wait_agent", "wait_agents"])(
-  "%s shows progress only for agents the root awaits, then restores actions",
+  "%s shows the waiting step only for agents the root awaits, then restores actions",
   async (toolName) => {
     const placement = { turn_index: 1, tab_index: 0 };
     const answer = savedAnswer(2, "Checking sources", "Test model", false);
@@ -1095,14 +1095,14 @@ test.each(["wait_agent", "wait_agents"])(
       return <ChatUI {...props} />;
     }
     render(<Harness />);
-    expect(await screen.findByText("1 of 2 finished")).toBeVisible();
+    expect(await screen.findByText("Waiting for subagents")).toBeVisible();
     expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
     working = false;
     await act(async () => {
       await mutate?.([SWR_KEYS.chatSessionAgents("session"), true, 2]);
     });
     expect(await screen.findByTestId("AgentMessage/toolbar")).toBeVisible();
-    expect(screen.queryByText("1 of 2 finished")).toBeNull();
+    expect(screen.getByText("Waited for subagents")).toBeVisible();
 
     const followUp = savedAnswer(
       4,

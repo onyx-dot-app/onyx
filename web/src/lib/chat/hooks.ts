@@ -1324,24 +1324,17 @@ export function useAgentWaitProgress(
   );
   const { agents, loaded } = useChatSubagents(wait ? sessionId : null);
   if (!wait) return null;
-  const selected = agents.filter((agent) =>
-    wait.targets.size > 0
-      ? wait.targets.has(agent.id) || wait.targets.has(agent.path)
-      : wait.spawned.has(agent.path) ||
-        (isLiveSubagent(agent) && /^\/root\/[^/]+$/.test(agent.path))
+  const waiting = agents.some(
+    (agent) =>
+      isLiveSubagent(agent) &&
+      (wait.targets.size > 0
+        ? wait.targets.has(agent.id) || wait.targets.has(agent.path)
+        : /^\/root\/[^/]+$/.test(agent.path))
   );
-  const live = selected.filter(isLiveSubagent);
   // The agent list can settle one poll before the root starts its follow-up.
-  // Keep actions hidden during that gap, with no progress row.
   const settling =
     status?.has_active_subagents && (!loaded || !agents.some(isLiveSubagent));
-  if (!live.length && !settling) return null;
-  return {
-    start: wait.start,
-    research: wait.research,
-    selected,
-    live,
-  };
+  return waiting || settling ? wait.start : null;
 }
 
 export interface PublishedFilesSource {

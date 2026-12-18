@@ -1570,8 +1570,8 @@ A single spawn renders as the card alone, with no step header
 steps keep their header, which names the agent by the last part of its path, as
 its card does. A wait step has no body. When the latest reply ends with a
 successful wait, `useAgentWaitProgress` matches its targets to the live agents
-on the branch. In the owner's chat, `AgentProgress` replaces the wait step
-and response actions until the selected agents finish. While the follow-up
+on the branch. In the owner's chat, the wait step shows “Waiting for subagents”
+and hides response actions until the selected agents finish. While the follow-up
 streams, only the usual response cursor shows. Other background work leaves
 the finished reply's actions available. Consecutive spawns of one turn form one step
 (`lib/timeline/chat/transformers.ts:groupSpawnSteps`) that

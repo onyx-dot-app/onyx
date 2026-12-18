@@ -13127,12 +13127,6 @@
             "failed": "Could not wait for subagents"
           }
         },
-        "agentProgress": {
-          "researching": "Researching",
-          "waiting": "Waiting for agents",
-          "finished": "{count, number} of {total, number} finished",
-          "activity": "{name} · {activity}"
-        },
         "agentGroup": {
           "title": "{count, plural, one {# subagent} other {# subagents}}",
           "summary": {

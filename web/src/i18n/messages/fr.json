@@ -13127,12 +13127,6 @@
             "failed": "Impossible d'attendre les sous-agents"
           }
         },
-        "agentProgress": {
-          "researching": "Recherche en cours",
-          "waiting": "En attente des agents",
-          "finished": "{count, number} sur {total, number} terminés",
-          "activity": "{name} · {activity}"
-        },
         "agentGroup": {
           "title": "{count, plural, one {# sous-agent} other {# sous-agents}}",
           "summary": {

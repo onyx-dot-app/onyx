@@ -86,7 +86,7 @@ export type RegenerationFactory = (regenerationRequest: {
 }) => () => Promise<void>;
 
 export interface AgentMessageProps {
-  /** The live progress row replaces this wait step until the agents return. */
+  /** The wait call has ended, but its agents are still running. */
   activeWait?: Packet;
   rawPackets: Packet[];
   restoredPacketCount?: number;
@@ -337,7 +337,6 @@ const AgentMessage = React.memo(function AgentMessage({
     }
     let index = 0;
     for (const group of pacedTurnGroups) {
-      if (activeWait && group.steps[0]?.packets.includes(activeWait)) continue;
       // Timeline turns are renumbered; compare the packet turn of the step.
       const packetTurn = parseToolKey(group.steps[0]!.groupKey).turn_index;
       while (
@@ -370,7 +369,6 @@ const AgentMessage = React.memo(function AgentMessage({
     }
     return sections;
   }, [
-    activeWait,
     pacedDisplayGroups,
     pacedTurnGroups,
     interimDisplayGroups,
@@ -933,6 +931,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                 key: `run-${segment.key}`,
                                 node: (
                                   <AgentTimeline
+                                    activeWait={activeWait}
                                     turnGroups={segment.turnGroups}
                                     chatState={effectiveChatState}
                                     stopPacketSeen={stopPacketSeen || settled}
@@ -951,6 +950,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               key: `run-${segment.key}`,
                               node: (
                                 <AgentTimeline
+                                  activeWait={activeWait}
                                   turnGroups={segment.turnGroups}
                                   chatState={effectiveChatState}
                                   stopPacketSeen={

@@ -13127,12 +13127,6 @@
             "failed": "サブエージェントを待機できませんでした"
           }
         },
-        "agentProgress": {
-          "researching": "調査中",
-          "waiting": "エージェントを待機中",
-          "finished": "{total, number} 件中 {count, number} 件完了",
-          "activity": "{name} · {activity}"
-        },
         "agentGroup": {
           "title": "{count, plural, other {# 件のサブエージェント}}",
           "summary": {

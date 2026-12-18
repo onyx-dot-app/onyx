@@ -35,7 +35,6 @@ import {
   useLoadingError,
   useUncaughtError,
 } from "@/app/app/stores/useChatSessionStore";
-import AgentProgress from "@/sections/chat/AgentProgress";
 import {
   useAgentWaitProgress,
   useChatSessionStatus,
@@ -201,7 +200,7 @@ const ChatUI = React.memo(function ChatUI({
   );
   const sessionId = shared || source ? null : currentSessionId;
   const { data: sessionStatus } = useChatSessionStatus(sessionId);
-  const progress = useAgentWaitProgress(
+  const activeWait = useAgentWaitProgress(
     chatState === "input" ? sessionId : null,
     messages.at(-1),
     sessionStatus
@@ -436,7 +435,7 @@ const ChatUI = React.memo(function ChatUI({
       const previousMessage = i !== 0 ? messages[i - 1] : null;
       const continued = messages[i + 1]?.type === "agent_results";
       const isLatest = i === messages.length - 1;
-      const pendingFooter = isLatest && (turnInProgress || progress !== null);
+      const pendingFooter = isLatest && (turnInProgress || activeWait !== null);
 
       if (previousMessage?.type === "user" && multiModelResponses) {
         return null;
@@ -471,7 +470,7 @@ const ChatUI = React.memo(function ChatUI({
         <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
-              activeWait={isLatest ? progress?.start : undefined}
+              activeWait={isLatest ? (activeWait ?? undefined) : undefined}
               rawPackets={message.packets}
               packetCount={message.packetCount}
               restoredPacketCount={message.restoredPacketCount}
@@ -504,9 +503,6 @@ const ChatUI = React.memo(function ChatUI({
               alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
             />
-          )}
-          {isLatest && progress && progress.live.length > 0 && (
-            <AgentProgress progress={progress} />
           )}
           {message.type === "error" && (
             <ErrorBanner
