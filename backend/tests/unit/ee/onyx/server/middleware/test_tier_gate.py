@@ -25,7 +25,7 @@ async def client() -> AsyncIterator[httpx.AsyncClient]:
 
 @pytest.mark.asyncio
 @patch("ee.onyx.server.middleware.tier_gate.get_tier")
-async def test_community_blocked_from_business_path(
+async def test_community_blocked_from_query_history(
     mock_get_tier: MagicMock, client: httpx.AsyncClient
 ) -> None:
     mock_get_tier.return_value = Tier.COMMUNITY
@@ -59,10 +59,10 @@ async def test_bare_path_still_applies_tier_gate(
 
 @pytest.mark.asyncio
 @patch("ee.onyx.server.middleware.tier_gate.get_tier")
-async def test_business_passes_business_path(
+async def test_enterprise_passes_query_history(
     mock_get_tier: MagicMock, client: httpx.AsyncClient
 ) -> None:
-    mock_get_tier.return_value = Tier.BUSINESS
+    mock_get_tier.return_value = Tier.ENTERPRISE
 
     response = await client.get("/api/admin/query-history")
     assert response.status_code == 200
@@ -78,18 +78,15 @@ async def test_community_blocked_from_gateway(
     response = await client.get("/api/gateway/v1/models")
 
     assert response.status_code == 402
-    assert response.json()["required_tier"] == "business"
+    assert response.json()["required_tier"] == "enterprise"
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("current_tier", [Tier.BUSINESS, Tier.ENTERPRISE])
 @patch("ee.onyx.server.middleware.tier_gate.get_tier")
-async def test_paid_tiers_pass_gateway(
-    mock_get_tier: MagicMock,
-    current_tier: Tier,
-    client: httpx.AsyncClient,
+async def test_enterprise_passes_gateway(
+    mock_get_tier: MagicMock, client: httpx.AsyncClient
 ) -> None:
-    mock_get_tier.return_value = current_tier
+    mock_get_tier.return_value = Tier.ENTERPRISE
 
     response = await client.get("/api/gateway/v1/models")
 
@@ -98,18 +95,7 @@ async def test_paid_tiers_pass_gateway(
 
 @pytest.mark.asyncio
 @patch("ee.onyx.server.middleware.tier_gate.get_tier")
-async def test_business_blocked_from_enterprise_path(
-    mock_get_tier: MagicMock, client: httpx.AsyncClient
-) -> None:
-    mock_get_tier.return_value = Tier.BUSINESS
-
-    response = await client.get("/api/admin/hooks")
-    assert response.status_code == 402
-
-
-@pytest.mark.asyncio
-@patch("ee.onyx.server.middleware.tier_gate.get_tier")
-async def test_enterprise_passes_enterprise_path(
+async def test_enterprise_passes_hooks(
     mock_get_tier: MagicMock, client: httpx.AsyncClient
 ) -> None:
     mock_get_tier.return_value = Tier.ENTERPRISE
@@ -120,10 +106,10 @@ async def test_enterprise_passes_enterprise_path(
 
 @pytest.mark.asyncio
 @patch("ee.onyx.server.middleware.tier_gate.get_tier")
-async def test_business_blocked_from_log_export(
+async def test_community_blocked_from_log_export(
     mock_get_tier: MagicMock, client: httpx.AsyncClient
 ) -> None:
-    mock_get_tier.return_value = Tier.BUSINESS
+    mock_get_tier.return_value = Tier.COMMUNITY
 
     response = await client.get("/api/admin/log-export")
     assert response.status_code == 402
@@ -163,13 +149,10 @@ async def test_allowed_prefix_passes_without_tier_check(
 
 @pytest.mark.asyncio
 @patch("ee.onyx.server.middleware.tier_gate.get_tier")
-async def test_scim_under_enterprise_settings_resolves_to_enterprise(
+async def test_community_blocked_from_scim_token_admin(
     mock_get_tier: MagicMock, client: httpx.AsyncClient
 ) -> None:
-    # Regression: /admin/enterprise-settings is BUSINESS, but
-    # /admin/enterprise-settings/scim must resolve to ENTERPRISE via
-    # longest-prefix match.
-    mock_get_tier.return_value = Tier.BUSINESS
+    mock_get_tier.return_value = Tier.COMMUNITY
 
     response = await client.get("/api/admin/enterprise-settings/scim/token")
     assert response.status_code == 402
@@ -219,10 +202,10 @@ async def test_scim_discovery_passes_without_tier_check(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("path", ["/scim/v2/Users", "/scim/v2/Groups"])
 @patch("ee.onyx.server.middleware.tier_gate.get_tier")
-async def test_business_blocked_from_scim_resources(
+async def test_community_blocked_from_scim_resources(
     mock_get_tier: MagicMock, path: str, client: httpx.AsyncClient
 ) -> None:
-    mock_get_tier.return_value = Tier.BUSINESS
+    mock_get_tier.return_value = Tier.COMMUNITY
 
     response = await client.get(path)
     assert response.status_code == 402

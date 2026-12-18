@@ -65,6 +65,44 @@ def test_omitted_field_preserved_generally(
     assert result.maximum_chat_retention_days == 30
 
 
+@pytest.mark.parametrize("sent_tier", ["enterprise", "business"])
+def test_sent_tier_is_not_stored(
+    monkeypatch: pytest.MonkeyPatch, sent_tier: str
+) -> None:
+    """The web sends back the whole settings object, tier included."""
+    result = _patch_settings(
+        {"tier": sent_tier, "company_name": "x"}, Settings(), monkeypatch
+    )
+    assert result.tier is Tier.COMMUNITY
+    assert result.company_name == "x"
+
+
+def test_response_carries_the_resolved_tier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stored settings hold no tier, so the response takes the resolved one."""
+    import ee.onyx.utils.tier as tier_module
+
+    monkeypatch.setattr(
+        settings_api,
+        "load_settings",
+        lambda raise_on_error=False: Settings(),  # noqa: ARG005
+    )
+    monkeypatch.setattr(settings_api, "store_settings", lambda _settings: None)
+    monkeypatch.setattr(settings_api, "emit_audit_event", lambda *_a, **_k: None)
+    monkeypatch.setattr(settings_api, "settings_write_lock", _noop_lock)
+    monkeypatch.setattr(settings_api.global_version, "is_ee_version", lambda: True)
+    monkeypatch.setattr(tier_module, "get_tier", lambda: Tier.ENTERPRISE)
+
+    response = settings_api.admin_patch_settings(
+        Settings.model_validate({"company_name": "x"}),
+        current_user=MagicMock(),
+        db_session=MagicMock(),
+    )
+
+    assert response.tier is Tier.ENTERPRISE
+
+
 def test_omitted_llm_gateway_enabled_is_preserved(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -75,7 +113,7 @@ def test_omitted_llm_gateway_enabled_is_preserved(
     assert result.llm_gateway_enabled is False
 
 
-def test_llm_gateway_enabled_rejected_below_business_tier(
+def test_llm_gateway_enabled_rejected_below_enterprise_tier(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with pytest.raises(OnyxError) as exc_info:
@@ -83,7 +121,7 @@ def test_llm_gateway_enabled_rejected_below_business_tier(
     assert exc_info.value.error_code == OnyxErrorCode.FEATURE_NOT_AVAILABLE
 
 
-def test_llm_gateway_enabled_updates_on_business_tier(
+def test_llm_gateway_enabled_updates_on_enterprise_tier(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     result = _patch_settings(
@@ -91,7 +129,7 @@ def test_llm_gateway_enabled_updates_on_business_tier(
         Settings(),
         monkeypatch,
         ee=True,
-        tier=Tier.BUSINESS,
+        tier=Tier.ENTERPRISE,
     )
     assert result.llm_gateway_enabled is False
 

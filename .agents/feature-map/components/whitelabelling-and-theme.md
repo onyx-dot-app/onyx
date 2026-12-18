@@ -34,10 +34,10 @@
 - **"Powered by Onyx"** is not an admin setting. An operator hides it with the
   `HIDE_ONYX_BRANDING` env var. It works only on the Enterprise tier.
 - **A CE workspace** has no theme page. A visit to `/admin/theme` redirects to
-  the app with a message. The backend holds the admin settings API at the
-  Business tier, and the custom analytics script and SCIM token routes under
-  it at Enterprise ([[editions-and-gating]]). A lower tier gets a "requires the
-  plan" error.
+  the app with a message. The backend holds the admin settings API, with the
+  custom analytics script and SCIM token routes under it, at the Enterprise
+  tier ([[editions-and-gating]]). A lower tier gets a "requires the plan"
+  error.
 - **The banner API is not tier-gated.** The banner editor is on the theme page,
   but a CE admin can set a banner through the API ([[notifications]]).
 
@@ -138,7 +138,6 @@ welcome and auth pages); and the theme page's preview
 4. `write-tier-per-route` **Tier checks on the write path are per route, except
    the help link and theme colors.** `ee/onyx/server/middleware/tier_gate.py:tier_gate_middleware`
    holds the `/admin/enterprise-settings` routes, logo upload included, at
-   `Tier.BUSINESS`, and the analytics script and SCIM routes under it at
    `Tier.ENTERPRISE` (`ee/onyx/configs/license_enforcement_config.py:PATH_PREFIX_MIN_TIER`,
    longest prefix wins). Inside that
    route, only the help link and theme have a field check:

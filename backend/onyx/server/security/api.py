@@ -120,7 +120,7 @@ async def put_security_settings_endpoint(
                 + ", ".join(sorted(locked_in_payload)),
             )
 
-    # Turning it off is always allowed; turning it on is Business+ only.
+    # Turning it off is always allowed. Turning it on is Enterprise only.
     if (
         "allow_connector_group_restrictions" in present_keys
         and overrides.allow_connector_group_restrictions
@@ -128,7 +128,7 @@ async def put_security_settings_endpoint(
         await run_in_threadpool(
             fetch_ee_implementation_or_noop(
                 "onyx.utils.tier",
-                "require_business_tier_for_connector_group_restrictions",
+                "require_enterprise_tier_for_connector_group_restrictions",
                 noop_return_value=None,
             )
         )
