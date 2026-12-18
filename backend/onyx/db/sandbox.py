@@ -214,6 +214,16 @@ def remove_sandbox_purge_request__no_commit(
     )
 
 
+def postpone_sandbox_purge_request__no_commit(
+    db_session: Session, sandbox_id: UUID, purge_after: datetime.datetime
+) -> None:
+    db_session.execute(
+        update(SandboxPurgeRequest)
+        .where(SandboxPurgeRequest.sandbox_id == sandbox_id)
+        .values(purge_after=purge_after)
+    )
+
+
 def get_due_sandbox_purge_requests(
     db_session: Session, now: datetime.datetime
 ) -> list[UUID]:

@@ -25,6 +25,7 @@ from onyx.db.sandbox import (
     get_due_archive_cleanups,
     get_due_sandbox_purge_requests,
     postpone_archive_cleanup__no_commit,
+    postpone_sandbox_purge_request__no_commit,
     remove_archive_cleanup__no_commit,
     schedule_archive_deletes__no_commit,
 )
@@ -183,7 +184,8 @@ def delete_due_archives(deadline: float) -> None:
 
 def purge_requested_sandboxes(deadline: float) -> None:
     """Retry the due sandbox purges, until `deadline` (monotonic). A purge
-    that succeeds removes its request."""
+    that succeeds removes its request; one that fails waits _RETRY_SECONDS,
+    so it does not take the time of the others and the archive deletes."""
     from onyx.server.features.sandbox.firecracker.purge import (
         purge_harness_sandboxes,
     )
@@ -193,4 +195,11 @@ def purge_requested_sandboxes(deadline: float) -> None:
     for sandbox_id in due:
         if time.monotonic() >= deadline:
             return
+        with get_session_with_current_tenant() as db_session:
+            postpone_sandbox_purge_request__no_commit(
+                db_session,
+                sandbox_id,
+                _now() + datetime.timedelta(seconds=_RETRY_SECONDS),
+            )
+            db_session.commit()
         purge_harness_sandboxes([sandbox_id])

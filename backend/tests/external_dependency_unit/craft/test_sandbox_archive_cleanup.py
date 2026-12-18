@@ -305,8 +305,20 @@ def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
     db_session.commit()
     _run_cleanup_task()
     assert purges == [sandbox_id]
-    assert db_session.get(SandboxPurgeRequest, sandbox_id) is not None
+    # The failed purge waits, so it does not take the time of the others.
+    db_session.expire_all()
+    request = db_session.get(SandboxPurgeRequest, sandbox_id)
+    assert request is not None
+    assert request.purge_after > datetime.datetime.now(datetime.timezone.utc)
+    _run_cleanup_task()
+    assert purges == [sandbox_id]
 
+    db_session.execute(
+        update(SandboxPurgeRequest)
+        .where(SandboxPurgeRequest.sandbox_id == sandbox_id)
+        .values(purge_after=datetime.datetime.now(datetime.timezone.utc))
+    )
+    db_session.commit()
     _run_cleanup_task()
     assert purges == [sandbox_id, sandbox_id]
     assert not _has_file(store, new)
