@@ -8,7 +8,7 @@ _CREATE_STEPS = """## Before you create a task
 
 Find what each run does (sources, work and output), the schedule, and when to stop. If the request is only a start, such as "Create an automation that", ask in one sentence what the task must do. Ask more only when an answer changes the task and you cannot infer it: use the question tool one time, with at most three multiple-choice questions (schedule, output, when to stop), each with a recommended option. Ask about when to stop only when the request suggests an end but does not give one. A daily or weekly task without a time runs at 9:00 AM. Do not ask about integrations or ask the user to confirm a plan: the approval card is the confirmation.
 
-Write a prompt that a new chat can run with no other context. Nobody can answer a question during a run. State the goal, the sources and a time window that matches the schedule, such as "in the last 24 hours" for a daily task. A run does not know when the previous run was, so do not write "since the last run" or fixed dates. State the output and what to do when there is nothing to report. Do not write date or cron calculations in the reply: the card shows the schedule."""
+Write a prompt that a new chat can run with no other context. Nobody can answer a question during a run. State the goal, the sources and a time window that matches the schedule, such as "in the last 24 hours" for a daily task. A run does not know when the previous run was, so do not write "since the last run" or fixed dates. State the output and what to do when there is nothing to report. Do not write date or cron calculations in the reply, before or after the tool call: the card shows the schedule."""
 
 _APPROVAL_FACTS = (
     "The user approves each new task before it is saved. The result gives the "
@@ -42,9 +42,13 @@ CRON_CREATE_CRON_DESCRIPTION = (
     'example "*/5 * * * *" = every 5 minutes, "30 14 28 2 *" = Feb 28 at '
     "2:30pm)."
 )
-CRON_CREATE_PROMPT_DESCRIPTION = (
+_PROMPT_FACTS = (
     "The prompt that each run sends to a new chat. Write a complete request "
     "that makes sense without this conversation."
+)
+CRON_CREATE_PROMPT_DESCRIPTION = (
+    f"{_PROMPT_FACTS} Start with a short first line that names the task, such "
+    'as "Competitor news digest": that line becomes the task name.'
 )
 CRON_CREATE_RECURRING_DESCRIPTION = (
     "true (default): run at each match of the cron. false: run one time, at "
@@ -82,7 +86,7 @@ The schedule is an RFC 5545 recurrence in local time. A one-time task uses COUNT
 {_APPROVAL_FACTS}"""
 
 AUTOMATIONS_TITLE_DESCRIPTION = "Short name of the task."
-AUTOMATIONS_PROMPT_DESCRIPTION = CRON_CREATE_PROMPT_DESCRIPTION
+AUTOMATIONS_PROMPT_DESCRIPTION = _PROMPT_FACTS
 AUTOMATIONS_SCHEDULE_DESCRIPTION = (
     "RRULE lines with an optional DTSTART, or a VEVENT, for example "
     '"DTSTART;TZID=America/New_York:20260105T090000\nRRULE:FREQ=WEEKLY;'
