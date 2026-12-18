@@ -79,6 +79,24 @@ def billing() -> Generator[MagicMock, None, None]:
         yield bill_seats
 
 
+def _one_active_row_per_address() -> Index:
+    """The index comes from the `schema_private` migrations, like the tables."""
+    index = Index(
+        "uq_user_active_email_idx",
+        UserTenantMapping.email,
+        unique=True,
+        postgresql_where=UserTenantMapping.active.is_(True),
+    )
+    index.create(get_catalog_engine(), checkfirst=True)
+    return index
+
+
+def _drop(index: Index) -> None:
+    index.drop(get_catalog_engine(), checkfirst=True)
+    # Building the index added it to the model's table.
+    UserTenantMapping.__table__.indexes.discard(index)  # ty: ignore[unresolved-attribute]
+
+
 def _new_email(emails: list[str]) -> str:
     email = f"{uuid4().hex[:12]}@scim-membership.test"
     emails.append(email)
@@ -351,14 +369,7 @@ def test_a_join_that_loses_the_address_to_another_workspace_is_an_invitation(
     committed its row after this one looked."""
     email = _new_email(emails)
     _add_row(email, OTHER_TENANT_ID, active=True)
-    # The index comes from the `schema_private` migrations, like the tables.
-    one_active_row_per_address = Index(
-        "uq_user_active_email_idx",
-        UserTenantMapping.email,
-        unique=True,
-        postgresql_where=UserTenantMapping.active.is_(True),
-    )
-    one_active_row_per_address.create(get_catalog_engine(), checkfirst=True)
+    one_active_row_per_address = _one_active_row_per_address()
 
     try:
         with (
@@ -369,11 +380,7 @@ def test_a_join_that_loses_the_address_to_another_workspace_is_an_invitation(
             assert membership.join(email) is False
             membership.commit()
     finally:
-        one_active_row_per_address.drop(get_catalog_engine(), checkfirst=True)
-        # Building the index added it to the model's table.
-        UserTenantMapping.__table__.indexes.discard(  # ty: ignore[unresolved-attribute]
-            one_active_row_per_address
-        )
+        _drop(one_active_row_per_address)
 
     row = _row(email)
     assert row is not None and not row.active
@@ -500,6 +507,34 @@ def test_a_rename_onto_an_address_active_elsewhere_becomes_an_invitation(
     assert row is not None and not row.active
     other = _row(new, OTHER_TENANT_ID)
     assert other is not None and other.active
+
+
+def test_a_rename_that_loses_the_address_to_another_workspace_is_an_invitation(
+    emails: list[str],
+) -> None:
+    """The other workspace committed its row after this one looked."""
+    old, new = _new_email(emails), _new_email(emails)
+    subject = uuid4().hex
+    _add_row(old, TENANT_ID, active=True)
+    _add_link(old, subject)
+    _add_row(new, OTHER_TENANT_ID, active=True)
+    one_active_row_per_address = _one_active_row_per_address()
+
+    try:
+        with (
+            patch(f"{_CATALOG}._is_address_active_elsewhere", return_value=False),
+            get_catalog_session() as catalog_session,
+        ):
+            membership = TenantMembership(catalog_session, TENANT_ID)
+            assert membership.move(old, new, [("oidc", subject)])
+            membership.commit()
+    finally:
+        _drop(one_active_row_per_address)
+
+    assert _row(old) is None
+    row = _row(new)
+    assert row is not None and not row.active
+    assert _links(new) == {subject}
 
 
 def test_a_rename_with_reactivation_that_activates_an_invitation_is_billed(

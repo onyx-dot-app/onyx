@@ -705,33 +705,42 @@ def move_tenant_row__no_commit(
             "The address is linked to another identity in this workspace.",
         )
 
+    def move(can_be_active: bool) -> None:
+        with db_session.begin_nested():
+            if destination is None:
+                source.active = source.active and can_be_active
+                source.email = normalized_new
+                return
+            # Move the links before the source row is deleted, or ON DELETE
+            # CASCADE takes them with it.
+            db_session.execute(
+                update(UserTenantMappingOAuthAccount)
+                .where(
+                    UserTenantMappingOAuthAccount.email == normalized_previous,
+                    UserTenantMappingOAuthAccount.tenant_id == tenant_id,
+                )
+                .values(email=normalized_new)
+            )
+            destination.active = can_be_active and (destination.active or source.active)
+            db_session.delete(source)
+
     can_be_active = not _is_address_active_elsewhere(
         db_session, normalized_new, tenant_id
     )
-    if not can_be_active:
-        logger.warning(
-            "Renamed address is active in another workspace, moving the "
-            "tenant %s mapping as a pending invitation",
-            tenant_id,
-        )
-
-    if destination is None:
-        source.active = source.active and can_be_active
-        source.email = normalized_new
-    else:
-        # Move the links before the source row is deleted, or ON DELETE
-        # CASCADE takes them with it.
-        db_session.execute(
-            update(UserTenantMappingOAuthAccount)
-            .where(
-                UserTenantMappingOAuthAccount.email == normalized_previous,
-                UserTenantMappingOAuthAccount.tenant_id == tenant_id,
-            )
-            .values(email=normalized_new)
-        )
-        destination.active = can_be_active and (destination.active or source.active)
-        db_session.delete(source)
-    db_session.flush()
+    if can_be_active:
+        try:
+            move(can_be_active=True)
+            return True
+        except IntegrityError as e:
+            # Another workspace took the address between the check and the move.
+            if not is_unique_violation(e, "uq_user_active_email_idx"):
+                raise
+    logger.warning(
+        "Renamed address is active in another workspace, moving the "
+        "tenant %s mapping as a pending invitation",
+        tenant_id,
+    )
+    move(can_be_active=False)
     return True
 
 

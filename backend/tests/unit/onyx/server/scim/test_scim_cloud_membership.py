@@ -442,10 +442,10 @@ def test_put_rename_moves_the_membership_before_the_seat_and_the_commit(
     cloud.calls.retire_invite.assert_called_once_with("old@example.com")
     assert cloud.order() == [
         "membership.move",
-        "retire_invite",
         "membership.bill_added_seats",
         "tenant_commit",
         "membership.commit",
+        "retire_invite",
     ]
 
 
@@ -479,6 +479,8 @@ def test_rename_onto_a_row_with_another_identity_is_a_conflict(
     mock_dal.rollback.assert_called()
     mock_dal.commit.assert_not_called()
     cloud.membership.commit.assert_not_called()
+    # The rename did not happen, so the former address keeps its invitation.
+    cloud.calls.retire_invite.assert_not_called()
 
 
 def test_a_request_without_a_rename_moves_no_membership(
