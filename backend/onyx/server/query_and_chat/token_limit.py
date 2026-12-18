@@ -29,10 +29,7 @@ from onyx.configs.constants import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.llm import fetch_model_configuration_by_id
 from onyx.db.models import TokenRateLimit, User
-from onyx.db.notification import (
-    batch_create_notifications,
-    fetch_notified_user_ids,
-)
+from onyx.db.notification import batch_create_notifications
 from onyx.db.token_limit import (
     UsageBaseline,
     enforced_token_rate_limit_exists,
@@ -575,46 +572,33 @@ def notify_reached_alerts(
     for key, window in pending.items():
         try:
             with get_session_with_current_tenant() as db_session:
-                links: dict[UUID, str] = dict.fromkeys(
-                    get_active_admin_user_ids(db_session), _ADMIN_LINK
-                )
+                recipients = set(get_active_admin_user_ids(db_session))
                 if window.user_group_id is not None:
-                    group_link = f"/admin/groups/{window.user_group_id}"
-                    for manager_id in fetch_group_manager_ids(
-                        db_session, window.user_group_id
-                    ):
-                        links.setdefault(manager_id, group_link)
-                # The models are part of the identity: an alert edited to other
-                # models is a new budget and alerts again in the same period.
-                alert = {
-                    "limit_id": window.limit_id,
-                    "model_ids": list(window.model_ids),
-                    "period": window.period.value,
-                    "period_start": key[4],
-                }
-                # Once per recipient, limit and period. The link is left out:
-                # it changes when a manager becomes an admin.
-                notified = fetch_notified_user_ids(
-                    db_session,
-                    NotificationType.SPENDING_LIMIT_ALERT,
-                    links.keys(),
-                    alert,
+                    recipients |= set(
+                        fetch_group_manager_ids(db_session, window.user_group_id)
+                    )
+                # One payload for every recipient, whatever their role, so the
+                # notification's unique index dedupes concurrent sends. The
+                # models are part of it: an alert edited to other models is a
+                # new budget and alerts again in the same period.
+                batch_create_notifications(
+                    user_ids=sorted(recipients),
+                    notif_type=NotificationType.SPENDING_LIMIT_ALERT,
+                    db_session=db_session,
+                    title="Spending alert reached",
+                    description=_alert_description(db_session, window, user_id),
+                    additional_data={
+                        "limit_id": window.limit_id,
+                        "model_ids": list(window.model_ids),
+                        "period": window.period.value,
+                        "period_start": key[4],
+                        "link": (
+                            _ADMIN_LINK
+                            if window.user_group_id is None
+                            else f"/admin/groups/{window.user_group_id}"
+                        ),
+                    },
                 )
-                by_link: dict[str, list[UUID]] = defaultdict(list)
-                for recipient, link in links.items():
-                    if recipient not in notified:
-                        by_link[link].append(recipient)
-                if by_link:
-                    description = _alert_description(db_session, window, user_id)
-                    for link, recipients in by_link.items():
-                        batch_create_notifications(
-                            user_ids=recipients,
-                            notif_type=NotificationType.SPENDING_LIMIT_ALERT,
-                            db_session=db_session,
-                            title="Spending alert reached",
-                            description=description,
-                            additional_data={**alert, "link": link},
-                        )
         except Exception:
             logger.exception("Failed to send spending limit alert %s", key)
             continue

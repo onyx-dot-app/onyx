@@ -1,4 +1,3 @@
-from collections.abc import Collection
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -386,29 +385,6 @@ def batch_create_notifications(
     inserted_ids = set(result.scalars())
     db_session.commit()
     return inserted_ids  # ty: ignore[invalid-return-type]
-
-
-def fetch_notified_user_ids(
-    db_session: Session,
-    notif_type: NotificationType,
-    user_ids: Collection[UUID],
-    additional_data: dict,
-) -> set[UUID]:
-    """The users who already have a notification of this type whose data holds
-    every key and value of `additional_data`, dismissed or not."""
-    if not user_ids:
-        return set()
-    return {
-        user_id
-        for user_id in db_session.scalars(
-            select(Notification.user_id).where(
-                Notification.notif_type == notif_type,
-                Notification.user_id.in_(user_ids),
-                Notification.additional_data.contains(additional_data),
-            )
-        )
-        if user_id is not None
-    }
 
 
 def update_notification_last_shown(

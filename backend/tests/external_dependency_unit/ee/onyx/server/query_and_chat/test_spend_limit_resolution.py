@@ -670,8 +670,8 @@ def test_an_alert_notifies_admins_and_managers_once_and_never_blocks(
         user_id: (notification.additional_data or {}).get("link")
         for user_id, notification in alerts.items()
     }
-    assert links[admin.id] == "/admin/spending-limits"
-    assert links[manager.id] == f"/admin/groups/{group_id}"
+    # One link for every recipient, so the unique index dedupes any send.
+    assert links[admin.id] == links[manager.id] == f"/admin/groups/{group_id}"
     assert member.id not in alerts
     assert "$1.00" in (alerts[admin.id].description or "")
 
@@ -684,7 +684,7 @@ def test_an_alert_notifies_admins_and_managers_once_and_never_blocks(
 def test_an_alert_reaches_a_new_admin_once_and_a_promoted_manager_never_twice(
     db_session: Session, created: _Created, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Dedupe is per recipient, limit and period, not per link: a manager who
+    """The payload does not depend on the recipient's role: a manager who
     becomes an admin gets no second alert, and an admin added later gets one."""
     admin = _user(db_session, created, is_admin=True)
     manager, newcomer = _user(db_session, created), _user(db_session, created)
