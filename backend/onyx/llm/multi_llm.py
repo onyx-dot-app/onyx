@@ -485,7 +485,11 @@ def _rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
 
 def _is_quota_error(rate_limit: LLMRateLimitError) -> bool:
     """A 429 for an exhausted quota fails the same way on each try."""
-    return litellm_exception_to_error_msg(rate_limit, None)[1] == "BUDGET_EXCEEDED"
+    # A display override of the message must not hide the quota code.
+    code = litellm_exception_to_error_msg(
+        rate_limit, None, custom_error_msg_mappings=None
+    )[1]
+    return code == "BUDGET_EXCEEDED"
 
 
 def _wait_before_retry(seconds: float) -> None:

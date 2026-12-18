@@ -9,6 +9,7 @@ import pytest
 from litellm.exceptions import MidStreamFallbackError, RateLimitError
 from litellm.exceptions import Timeout as LiteLLMTimeout
 
+from onyx.llm.exceptions import litellm_exception_to_error_msg
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_request import ChatCompletionMessage, UserMessage
 from onyx.llm.model_response import Delta, ModelResponseStream, StreamingChoice
@@ -17,6 +18,8 @@ from onyx.llm.multi_llm import (
     LLMRateLimitError,
     LLMTimeoutError,
     _generation_scope,
+    _is_quota_error,
+    _rate_limit_backoff_s,
     _wait_before_retry,
 )
 
@@ -186,15 +189,10 @@ def _rate_limit(
         # The provider's Retry-After, never longer than the cap.
         ("7", [7.0, 7.0]),
         ("600", [30.0, 30.0]),
-        # An HTTP date 20 s from now.
-        (
-            format_datetime(datetime.now(timezone.utc) + timedelta(seconds=20), True),
-            [pytest.approx(20.0, abs=2.0)] * 2,
-        ),
     ],
 )
 def test_stream_retries_a_rate_limit_before_the_first_chunk_after_a_wait(
-    retry_after: str | None, waits: list[object]
+    retry_after: str | None, waits: list[float]
 ) -> None:
     fake_llm = _make_fake_llm()
     translated_chunk = _make_stream_response("hello")
@@ -291,3 +289,28 @@ def test_the_retry_wait_ends_at_the_generation_deadline() -> None:
         with pytest.raises(LLMTimeoutError):
             _wait_before_retry(30.0)
     assert time.monotonic() - started < 5.0
+
+
+def _mapped(error: RateLimitError) -> LLMRateLimitError:
+    mapped = LLMRateLimitError(error)
+    mapped.__cause__ = error
+    return mapped
+
+
+def test_an_http_date_retry_after_sets_the_wait() -> None:
+    retry_at = datetime.now(timezone.utc) + timedelta(seconds=20)
+    error = _mapped(_rate_limit(format_datetime(retry_at, usegmt=True)))
+
+    assert _rate_limit_backoff_s(error, attempt=0) == pytest.approx(20.0, abs=2.0)
+
+
+def test_a_message_override_does_not_hide_an_exhausted_quota() -> None:
+    error = _mapped(_rate_limit(message="insufficient_quota"))
+
+    # The mappings come from the environment into the default argument.
+    with patch.object(
+        litellm_exception_to_error_msg,
+        "__defaults__",
+        (False, {"insufficient_quota": "Contact your administrator."}),
+    ):
+        assert _is_quota_error(error)
