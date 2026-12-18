@@ -644,12 +644,17 @@ def reconcile_user_email__no_commit(
     )
     if shadow_user is not None:
         membership_insert = pg_insert(User__ExternalUserGroupId).from_select(
-            ["user_id", "external_user_group_id", "cc_pair_id", "stale"],
+            [
+                "user_id",
+                "external_user_group_id",
+                "cc_pair_id",
+                "last_seen_attempt_id",
+            ],
             select(
                 literal(user_id),
                 User__ExternalUserGroupId.external_user_group_id,
                 User__ExternalUserGroupId.cc_pair_id,
-                User__ExternalUserGroupId.stale,
+                User__ExternalUserGroupId.last_seen_attempt_id,
             ).where(User__ExternalUserGroupId.user_id == shadow_user.id),
         )
         db_session.execute(
@@ -659,9 +664,13 @@ def reconcile_user_email__no_commit(
                     User__ExternalUserGroupId.external_user_group_id,
                     User__ExternalUserGroupId.cc_pair_id,
                 ],
+                # GREATEST ignores NULL: the merged row is as recently
+                # confirmed as the newer of the two rows.
                 set_={
-                    "stale": User__ExternalUserGroupId.stale
-                    & membership_insert.excluded.stale
+                    "last_seen_attempt_id": func.greatest(
+                        User__ExternalUserGroupId.last_seen_attempt_id,
+                        membership_insert.excluded.last_seen_attempt_id,
+                    )
                 },
             )
         )

@@ -34,8 +34,8 @@ an admin sets.
   wait.
 - **When it fails, access does not widen, but revocation can stall.** A failed
   doc sync leaves each document's last synced ACL. A failed group sync keeps
-  last cycle's memberships, including ones the source removed, until the next
-  group sync starts ([[#failed-group-sync-keeps-memberships]]).
+  every membership, including ones the source removed, until a group sync
+  succeeds ([[#failed-group-sync-keeps-memberships]]).
 - **An admin who picks Sync for an unsupported source**, or below the business
   tier, gets an error when saving the connector.
 - **A person who has never logged in** can already hold access. Doc sync and
@@ -114,11 +114,12 @@ does not overwrite a document that a perm-synced OneDrive pair indexed
 beat: check_for_external_group_sync           external_group_syncing/tasks.py
   one active cc-pair per source when the source is cc-pair agnostic
 connector_external_group_sync_generator_task -> _timed_perform_external_group_sync
-  remove_stale_external_groups                rows a previous cycle left stale
-  mark_old_external_groups_as_stale           commit at once
-  group_sync_func yields ExternalUserGroup -> upsert_external_groups (stale=False)
+  group_sync_func yields ExternalUserGroup -> upsert_external_groups
+                                              (last_seen_attempt_id = attempt)
                  or SyncEntityFailure     -> sync_attempt_error row
-  remove_stale_external_groups                rows this cycle did not confirm
+  remove_unconfirmed_external_groups          on success only: rows with an
+                                              older or NULL last_seen_attempt_id,
+                                              in batches
 ```
 
 Google Drive group sync lists users' folders, Google groups' members and
@@ -133,7 +134,7 @@ and groups are skipped whole, never yielded with part of their membership. A
 failed Drive user's remaining folders are skipped, and the folders already read
 stay with the permissions read for them. A folder's list can still be short:
 `get_permissions_by_ids` keeps the pages before a 403 or 404 and yields no
-failure for it. The stale sweep removes whatever was skipped. When more than
+failure for it. The sweep of unconfirmed rows removes whatever was skipped. When more than
 half of the Drive users, Drive groups or Confluence listed users fail, the sync
 reports the collected failures and then fails whole. Confluence skips that cap
 while `CONFLUENCE_USE_ONYX_USERS_FOR_GROUP_SYNC` is on, since the Onyx-users
@@ -229,18 +230,17 @@ runs.
    confirmed.** `ee/onyx/db/document.py:upsert_document_external_perms` commits
    per document. A doc sync that fails halfway leaves each document either
    updated or as it was. That is safe only because no step clears an ACL first.
-4. `failed-group-sync-keeps-memberships` **A failed group sync keeps revoked
-   memberships for one interval.**
-   `ee/onyx/db/external_perm.py:fetch_external_groups_for_user` does not filter
-   on `stale`. The end-of-cycle
-   `ee/onyx/db/external_perm.py:remove_stale_external_groups` runs only
-   when the cycle succeeds, so a user removed from a source group keeps that
-   group's access after a failure. The next attempt deletes the stale rows when
-   it starts, before it fetches. That delete also drops valid memberships that
-   the failed cycle did not confirm, and the user loses them until the new
-   cycle writes them again. A change to this order can widen the open window or
-   the closed one. Treat a run of `FAILED` group sync attempts as a security
-   alert, because backoff delays the next start.
+4. `failed-group-sync-keeps-memberships` **A failed group sync deletes
+   nothing.** Each row records the attempt that last confirmed it
+   (`last_seen_attempt_id`), and the ACL reads ignore that value.
+   `ee/onyx/db/external_perm.py:remove_unconfirmed_external_groups` runs only
+   after a successful cycle, and deletes the rows that the cycle did not
+   confirm. A failed cycle therefore never removes valid access, but a user
+   removed from a source group keeps that group's access until a cycle
+   succeeds. Treat a run of `FAILED` group sync attempts as a security alert.
+   No group sync statement may touch every row of a cc-pair: a large Google
+   Drive cc-pair holds tens of millions of rows, and a role
+   `statement_timeout` stops such a statement.
 5. `bump-only-on-change` **Bump `last_modified` only on a real change.**
    `ee/onyx/db/document.py:upsert_document_external_perms` compares before it
    writes. An unconditional bump makes every synced document look stale to the
@@ -409,7 +409,7 @@ runs.
   document at the source with user A only. After a doc sync and a metadata sync,
   A sees it and B does not. Share it with B, wait again, and B sees it. For
   groups, remove a user from a source group, make one group sync fail, and check
-  that the old access holds until the next group sync starts.
+  that the old access holds until a group sync succeeds.
 
 ## Verification
 

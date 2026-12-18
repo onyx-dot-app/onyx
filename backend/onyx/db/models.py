@@ -7739,19 +7739,19 @@ class User__ExternalUserGroupId(Base):
         ForeignKey("connector_credential_pair.id"), primary_key=True
     )
 
-    # Signifies whether or not the group should be cleaned up at the end of a
-    # group sync run.
-    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The group sync attempt that last confirmed this row. A successful sync
+    # deletes the rows of its cc-pair that it did not confirm. NULL for rows
+    # from before this column existed.
+    last_seen_attempt_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Unused. Workers of the previous release write it during a deploy; the
+    # next release drops it.
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     __table_args__ = (
         Index(
-            "ix_user_external_group_cc_pair_stale",
+            "ix_user_external_group_cc_pair_last_seen",
             "cc_pair_id",
-            "stale",
-        ),
-        Index(
-            "ix_user_external_group_stale",
-            "stale",
+            "last_seen_attempt_id",
         ),
     )
 
@@ -7770,19 +7770,15 @@ class PublicExternalUserGroup(Base):
         ForeignKey("connector_credential_pair.id", ondelete="CASCADE"), primary_key=True
     )
 
-    # Signifies whether or not the group should be cleaned up at the end of a
-    # group sync run.
-    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # See User__ExternalUserGroupId.last_seen_attempt_id and .stale.
+    last_seen_attempt_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     __table_args__ = (
         Index(
-            "ix_public_external_group_cc_pair_stale",
+            "ix_public_external_group_cc_pair_last_seen",
             "cc_pair_id",
-            "stale",
-        ),
-        Index(
-            "ix_public_external_group_stale",
-            "stale",
+            "last_seen_attempt_id",
         ),
     )
 

@@ -10,8 +10,7 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.external_perm import (
     ExternalUserGroup,
-    mark_old_external_groups_as_stale,
-    remove_stale_external_groups,
+    remove_unconfirmed_external_groups,
     upsert_external_groups,
 )
 from onyx.access.models import ExternalAccess
@@ -25,6 +24,9 @@ from onyx.indexing.indexing_pipeline import _upsert_documents_in_db
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
+)
+from tests.external_dependency_unit.permission_sync.conftest import (
+    running_group_sync_attempt,
 )
 
 SOURCE = DocumentSource.GOOGLE_DRIVE
@@ -104,9 +106,9 @@ def _mark_synced(db_session: Session, doc_id: str) -> None:
 def _group_sync(
     db_session: Session, cc_pair_id: int, groups: list[ExternalUserGroup]
 ) -> None:
-    mark_old_external_groups_as_stale(db_session, cc_pair_id)
-    upsert_external_groups(db_session, cc_pair_id, groups, SOURCE)
-    remove_stale_external_groups(db_session, cc_pair_id)
+    with running_group_sync_attempt(db_session, cc_pair_id) as attempt_id:
+        upsert_external_groups(db_session, cc_pair_id, groups, SOURCE, attempt_id)
+        remove_unconfirmed_external_groups(db_session, cc_pair_id, attempt_id)
 
 
 def test_public_flag_change_marks_group_documents(
