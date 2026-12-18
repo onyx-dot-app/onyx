@@ -18,7 +18,6 @@ from ee.onyx.db.token_limit import (
     delete_token_rate_limit,
     fetch_card_token_rate_limits,
     fetch_groups_with_token_rate_limits,
-    fetch_model_configuration_labels,
     fetch_token_rate_limit,
     fetch_unpriced_model_ids,
     reset_token_rate_limit_usage,
@@ -59,6 +58,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import TokenRateLimit, User
 from onyx.db.token_limit import (
+    fetch_model_configuration_labels,
     fetch_pool_usage_baselines,
     fetch_token_rate_limits_applying_to_user,
     usage_baseline,

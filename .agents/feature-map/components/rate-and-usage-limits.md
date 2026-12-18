@@ -126,8 +126,27 @@ one with the smallest budgets. It first takes the card lock a save takes
 a limit while it merges. Then it locks the model rows, so a save on another
 card that links one of those models either commits before it (and is seen) or
 waits and fails on the deleted model.
-Enforcement reads enabled `BLOCK` rows. The database stores `ALERT_ONLY`
-rows for a future notification feature. The four scopes
+Each check reads every enabled row. A `BLOCK` row stops usage. An
+`ALERT_ONLY` row never blocks: when reached, it notifies active admins, and a
+group limit's managers, once per recipient, limit and period
+(`backend/onyx/server/query_and_chat/token_limit.py:notify_reached_alerts`).
+Every recipient gets one payload: the limit, its models, the period and its
+start, and a link (the group page for a group limit, else Spending Limits), so
+the notification's unique index dedupes concurrent sends, also when a manager
+becomes an admin. A process-local cache skips the whole check for
+5 minutes, so a recipient added during the period gets the alert soon after. A
+percentage alert (`threshold_percent`) takes its budgets from the card's
+`BLOCK` row for the same models and period, and has none without one. Its
+reset is that row's reset, so the reset route refuses it. Its budget is in whole micro-cents, rounded up, so a share
+of a tiny budget stays above zero. A check with only alert windows logs a
+failed usage read and goes on (`read_usage_for_windows`); a check with a
+`BLOCK` window raises. In the per-user allowance
+(`resolve_member_allowance`), blocks and alerts each take the most specific
+row per slot, so an alert never replaces a block, and a percentage alert
+applies only while its `BLOCK` row is the one in effect. A threshold is part of
+an alert's slot: a 50% and an 80% alert on one block both apply. Alerts fire from the
+request-path check, so a reached alert notifies on the next request. The
+Usage tab budget counts only `BLOCK` rows. The four scopes
 combine like this
 (`backend/ee/onyx/server/query_and_chat/token_limit.py`):
 

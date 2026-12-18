@@ -133,7 +133,9 @@ def test_user_cost_isolated_and_longest_window_reported(
         _cost_limit(TokenRateLimitScope.USER, TokenRateLimitPeriod.WEEKLY),
     ]
     monkeypatch.setattr(
-        ee_token_limit, "fetch_member_allowance", lambda *_: budget_windows(limits)
+        ee_token_limit,
+        "fetch_member_allowance",
+        lambda *_, **__: budget_windows(limits),
     )
 
     _record_cost(db_session, user, 50.0)
@@ -217,7 +219,7 @@ def test_user_token_limit_resets_at_window_end(
     monkeypatch.setattr(
         ee_token_limit,
         "fetch_member_allowance",
-        lambda *_: budget_windows([limit]),
+        lambda *_, **__: budget_windows([limit]),
     )
     _record_cost(db_session, user, 0.0, tokens=1_000)
 

@@ -9957,7 +9957,7 @@
         "allLimits": "Limites"
       },
       "alerts": {
-        "description": "Limites d'alerte définies via l'API. Elles ne bloquent pas l'utilisation et restent inchangées lors d'un enregistrement ici.",
+        "description": "Alerte définie via l’API en pourcentage d’une limite. Modifiez-la via l’API.",
         "percent": "{percent} % de la limite",
         "rowDescription": "Alerte à {target} / {period}",
         "badge": "Alerte"
@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "Période de réinitialisation",
+          "placeholder": "Choisissez une période de réinitialisation",
           "options": {
             "DAILY": {
               "title": "Limite quotidienne",
@@ -10013,6 +10014,24 @@
           },
           "blockModel": {
             "description": "L'utilisation des modèles sélectionnés dans le chat, les bots et l'API s'arrête jusqu'à la prochaine réinitialisation."
+          },
+          "groupPool": {
+            "description": "L'utilisation des membres s'arrête jusqu'à la prochaine réinitialisation. Un membre de plusieurs groupes continue tant que le budget partagé d'un autre groupe a de la marge."
+          },
+          "title": "Une Fois Atteint",
+          "placeholder": "Choisissez ce qui se passe",
+          "options": {
+            "BLOCK": {
+              "title": "Bloquer l’Utilisation",
+              "description": "L’utilisation s’arrête jusqu’à la prochaine réinitialisation."
+            },
+            "ALERT_ONLY": {
+              "title": "Notifier Seulement",
+              "description": "Les administrateurs reçoivent une notification. L’utilisation continue."
+            }
+          },
+          "alert": {
+            "description": "Onyx notifie les administrateurs une fois par période et, pour une limite de groupe, les responsables du groupe. L’utilisation ne s’arrête pas."
           }
         },
         "errors": {

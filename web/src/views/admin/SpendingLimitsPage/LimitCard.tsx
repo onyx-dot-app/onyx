@@ -147,7 +147,9 @@ export default function LimitCard({
     return [...part.card.limits].sort(rowOrder).map((limit) => {
       const label = modelsLabel(limit);
       const alert = limit.action !== LimitAction.BLOCK;
-      const editable = part.canEdit && !alert;
+      // A percentage alert is set through the API; the modal edits budgets.
+      const percentAlert = limit.threshold_percent !== null;
+      const editable = part.canEdit && !percentAlert;
       const percent =
         part.showUsage && !off && !alert ? usagePercent(limit) : null;
       const over = percent !== null && percent >= FULL_PERCENT;
@@ -160,7 +162,7 @@ export default function LimitCard({
           badge={
             alert ? { title: t("alerts.badge"), icon: SvgBell } : undefined
           }
-          tooltip={alert ? t("alerts.description") : label.full}
+          tooltip={percentAlert ? t("alerts.description") : label.full}
           description={richNodes(
             t.rich("card.rowDescription", {
               part: partName,

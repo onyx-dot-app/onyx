@@ -9957,7 +9957,7 @@
         "allLimits": "한도"
       },
       "alerts": {
-        "description": "API로 설정된 알림 전용 한도입니다. 사용을 차단하지 않으며 여기서 저장해도 바뀌지 않습니다.",
+        "description": "API에서 한도의 비율로 설정한 알림입니다. API에서 변경하세요.",
         "percent": "한도의 {percent}%",
         "rowDescription": "{target}에서 알림 / {period}",
         "badge": "알림"
@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "초기화 주기",
+          "placeholder": "재설정 주기 선택",
           "options": {
             "DAILY": {
               "title": "일일 한도",
@@ -10013,6 +10014,24 @@
           },
           "blockModel": {
             "description": "선택한 모델은 다음 초기화까지 채팅, 봇, API에서 사용할 수 없습니다."
+          },
+          "groupPool": {
+            "description": "다음 초기화까지 멤버의 사용이 중지됩니다. 여러 그룹에 속한 멤버는 다른 그룹의 공유 예산에 여유가 있는 동안 계속 사용할 수 있습니다."
+          },
+          "title": "도달 시",
+          "placeholder": "수행할 동작 선택",
+          "options": {
+            "BLOCK": {
+              "title": "사용 차단",
+              "description": "다음 재설정까지 사용이 중지됩니다."
+            },
+            "ALERT_ONLY": {
+              "title": "알림만",
+              "description": "관리자에게 알림이 전송됩니다. 사용은 계속됩니다."
+            }
+          },
+          "alert": {
+            "description": "Onyx는 재설정 기간마다 한 번 관리자에게 알리고, 그룹 한도의 경우 그룹 관리자에게도 알립니다. 사용은 중지되지 않습니다."
           }
         },
         "errors": {

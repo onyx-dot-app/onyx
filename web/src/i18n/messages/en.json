@@ -9957,7 +9957,7 @@
         }
       },
       "alerts": {
-        "description": "Alert-only limits set through the API. They don't block usage, and saving here keeps them unchanged.",
+        "description": "Alert set through the API as a share of a limit. Change it through the API.",
         "percent": "{percent}% of the limit",
         "rowDescription": "Alert at {target} / {period}",
         "badge": "Alert"
@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "Reset Period",
+          "placeholder": "Choose a reset period",
           "options": {
             "DAILY": {
               "title": "Daily Limit",
@@ -10013,6 +10014,24 @@
           },
           "blockModel": {
             "description": "Usage from the selected models stops in chat, bots, and the API until the next reset."
+          },
+          "groupPool": {
+            "description": "Members' usage stops until the next reset. A member of several groups continues while another group's shared budget has room."
+          },
+          "title": "When Reached",
+          "placeholder": "Choose what happens",
+          "options": {
+            "BLOCK": {
+              "title": "Block Usage",
+              "description": "Usage stops until the next reset."
+            },
+            "ALERT_ONLY": {
+              "title": "Notify Only",
+              "description": "Admins get a notification. Usage continues."
+            }
+          },
+          "alert": {
+            "description": "Onyx notifies admins once per reset period, and a group's managers for a group limit. Usage does not stop."
           }
         },
         "errors": {

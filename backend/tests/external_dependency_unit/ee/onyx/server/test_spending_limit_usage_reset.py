@@ -24,7 +24,11 @@ from ee.onyx.server.spending_limits.api import (
 )
 from ee.onyx.server.spending_limits.models import SpendingLimitRequest
 from onyx.auth.permissions import _TOKEN_ALLOWED
-from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
+from onyx.configs.constants import (
+    TokenRateLimitAction,
+    TokenRateLimitPeriod,
+    TokenRateLimitScope,
+)
 from onyx.db.enums import Permission, SystemUsageAttribution
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
@@ -472,6 +476,27 @@ def test_a_group_scoped_token_cannot_reset_a_workspace_limit(
     finally:
         _TOKEN_ALLOWED.reset(token)
     assert exc_info.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+
+def test_a_percent_alert_is_reset_through_its_limit(
+    db_session: Session, created: _Created
+) -> None:
+    """A percentage alert counts its BLOCK limit's usage from that limit's
+    reset, so a reset of the alert itself would change nothing."""
+    alert = TokenRateLimit(
+        enabled=True,
+        period=DAILY,
+        scope=TokenRateLimitScope.GLOBAL,
+        action=TokenRateLimitAction.ALERT_ONLY,
+        threshold_percent=50,
+    )
+    db_session.add(alert)
+    db_session.commit()
+    created.limit_ids.append(alert.id)
+    with pytest.raises(OnyxError) as exc_info:
+        reset_token_rate_limit_usage(db_session, alert.id, datetime.now(timezone.utc))
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    db_session.rollback()
 
 
 def test_unknown_limit_is_not_found(db_session: Session, created: _Created) -> None:

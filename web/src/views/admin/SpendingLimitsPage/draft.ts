@@ -14,6 +14,8 @@ export const MAX_TOKEN_BUDGET_THOUSANDS = 1_000_000_000;
  *  thousands of tokens. `saved` is the stored limit it started from. */
 export interface DraftLimit {
   period: SpendingLimit["period"];
+  /** BLOCK stops usage; ALERT_ONLY notifies admins and usage continues. */
+  action: LimitAction;
   /** Empty for a limit on all models. */
   modelConfigurationIds: readonly number[];
   costDollars: number | null;
@@ -31,6 +33,10 @@ export type DraftLimitError =
 export function toDraft(limit: SpendingLimit): DraftLimit {
   return {
     period: limit.period,
+    action:
+      limit.action === LimitAction.ALERT_ONLY
+        ? LimitAction.ALERT_ONLY
+        : LimitAction.BLOCK,
     modelConfigurationIds: spendingLimitModelIds(limit),
     costDollars:
       limit.cost_budget_cents === null
@@ -53,6 +59,7 @@ export function newDraft(others: SpendingLimit[]): DraftLimit {
   );
   return {
     period: PERIODS.find((p) => !taken.has(p)) ?? PERIODS[0]!,
+    action: LimitAction.BLOCK,
     modelConfigurationIds: [],
     costDollars: null,
     tokenThousands: null,
@@ -66,6 +73,11 @@ function bucket(ids: readonly number[], period: string): string {
 
 const savedBucket = (limit: SpendingLimit) =>
   bucket(spendingLimitModelIds(limit), limit.period);
+
+/** A card holds one limit per models, period and action; a percentage alert
+ *  set through the API is a different kind. */
+const sameKind = (limit: SpendingLimit, action: LimitAction) =>
+  limit.action === action && limit.threshold_percent === null;
 
 /** Whether the draft has the limit's models and period, so the limit's usage
  *  and reset apply to it. Pass the limit as it is now: another admin can
@@ -121,7 +133,7 @@ export function draftError(
   unpricedModelIds: readonly number[] = []
 ): DraftLimitError | undefined {
   const own = bucket(draft.modelConfigurationIds, draft.period);
-  if (others.some((l) => isBlock(l) && savedBucket(l) === own)) {
+  if (others.some((l) => sameKind(l, draft.action) && savedBucket(l) === own)) {
     return "duplicate";
   }
   const cents = costCents(draft);
@@ -143,7 +155,7 @@ export function draftRequest(draft: DraftLimit): SpendingLimitRequest {
     ),
     token_budget: draft.tokenThousands,
     cost_budget_cents: costCents(draft),
-    action: LimitAction.BLOCK,
+    action: draft.action,
     threshold_percent: null,
   };
 }

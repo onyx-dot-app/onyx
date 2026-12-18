@@ -9957,7 +9957,7 @@
         "allLimits": "限额"
       },
       "alerts": {
-        "description": "通过 API 设置的仅提醒上限。它们不会阻止使用，在此保存时也保持不变。",
+        "description": "通过 API 设置为某个上限百分比的提醒。请通过 API 更改。",
         "percent": "上限的 {percent}%",
         "rowDescription": "达到 {target} 时提醒 / {period}",
         "badge": "提醒"
@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "重置周期",
+          "placeholder": "选择重置周期",
           "options": {
             "DAILY": {
               "title": "每日上限",
@@ -10013,6 +10014,24 @@
           },
           "blockModel": {
             "description": "在下次重置之前，聊天、机器人和 API 将停止使用所选模型。"
+          },
+          "groupPool": {
+            "description": "成员的使用将停止，直至下次重置。属于多个组的成员在其他组的共享预算仍有余额时可继续使用。"
+          },
+          "title": "达到时",
+          "placeholder": "选择执行的操作",
+          "options": {
+            "BLOCK": {
+              "title": "阻止使用",
+              "description": "在下次重置前停止使用。"
+            },
+            "ALERT_ONLY": {
+              "title": "仅通知",
+              "description": "管理员会收到通知。使用继续。"
+            }
+          },
+          "alert": {
+            "description": "Onyx 在每个重置周期内通知管理员一次；对于组上限，也会通知该组的管理者。使用不会停止。"
           }
         },
         "errors": {

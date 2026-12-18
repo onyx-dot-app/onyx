@@ -419,6 +419,8 @@ class NotificationType(str, Enum):
     OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
     # An admin denied the user's request to publish a skill version.
     SKILL_REVIEW_DENIED = "skill_review_denied"
+    # An ALERT_ONLY spending limit was reached, for admins and group managers.
+    SPENDING_LIMIT_ALERT = "spending_limit_alert"
 
 
 class BlobType(str, Enum):
@@ -481,10 +483,9 @@ class TokenRateLimitScope(str, Enum):
     USER_GROUP_MEMBER = "user_group_member"
 
 
-# TODO(evan-onyx): deliver alert-only notifications and expose ALERT_ONLY in the admin UI.
 class TokenRateLimitAction(str, Enum):
-    """BLOCK rows are enforced. ALERT_ONLY rows are stored, and nothing reads
-    them yet."""
+    """A BLOCK limit stops usage when reached. An ALERT_ONLY limit notifies
+    admins, once per period, and usage continues."""
 
     BLOCK = "BLOCK"
     ALERT_ONLY = "ALERT_ONLY"

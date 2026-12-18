@@ -73,9 +73,21 @@ All periods use UTC.
   </Step>
 </Steps>
 
-A card can hold one limit for the same selection of models and reset period. Different selections can overlap. For example, one daily limit can apply to models A and B, and another to model B alone.
+For the same selection of models and reset period, a card can hold one limit that blocks and one **Notify Only** limit. Different selections can overlap. For example, one daily limit can apply to models A and B, and another to model B alone.
 
 To remove a limit, click its row, then click **Delete Limit**. Onyx stops enforcing the limit at once.
+
+## Alerts
+
+To get a notification instead of a block, set **When Reached** to **Notify Only** when you create or change a limit. Usage continues after an alert limit is reached.
+
+When usage reaches an alert limit, Onyx sends an in-app notification to each admin. For a group limit, the group's managers also get the notification. The notification opens **Spending Limits**, or the group's page for a group limit. Onyx sends one notification for each alert limit in each reset period. The notification shows on the next request after usage reaches the limit.
+
+A group's per-member alert replaces the workspace per-user alert of the same kind for the same models, reset period and unit, as a per-member limit replaces a per-user limit. The kind is the percentage, or a fixed amount, so a group's fixed-amount alert does not replace a workspace 80% alert, and both can notify. An alert never replaces a limit that blocks.
+
+On the card, an alert limit shows an **Alert** badge. Alert limits do not count toward the budget on a user's **Usage** page.
+
+Through the API, an alert can also be a share of a limit: set `action` to `ALERT_ONLY` and `threshold_percent` to a value from 1 to 100. The alert uses the budgets of the limit on the same card with the same models and reset period. When a group's per-member limit replaces that limit for a user, the alert stops for that user too. Change these alerts through the API.
 
 ## Turn Off a Card
 
@@ -88,12 +100,12 @@ To let users continue before a limit's next reset, click the limit's row, open *
 <img
   className="rounded-image"
   src="/assets/admins/advanced_configs/spending_limits_reset.webp"
-  alt="The Edit Limit dialog with Usage This Period open and the Reset Limit Usage Now button"
+  alt="The Edit Limit dialog with the When Reached field, Usage This Period open, and the Reset Limit Usage Now button"
 />
 
 The limit then counts usage from now until its next reset. Onyx keeps the usage records, so usage reports and exports do not change.
 
-A limit keeps its reset when you save it with the same period and model selection. If either changes, the limit counts usage from the start of its period.
+A limit keeps its reset when you save it with the same period and model selection, also when you change its amount or **When Reached**. If either changes, the limit counts usage from the start of its period.
 
 A reset applies to everyone the limit covers. For a per-user limit, each user's usage counts from the time of the reset.
 

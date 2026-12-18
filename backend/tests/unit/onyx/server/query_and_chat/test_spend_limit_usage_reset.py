@@ -7,9 +7,14 @@ over the covered users for a pool."""
 from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
+from sqlalchemy.orm import Session
 
 import onyx.server.query_and_chat.token_limit as token_limit
-from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
+from onyx.configs.constants import (
+    TokenRateLimitAction,
+    TokenRateLimitPeriod,
+    TokenRateLimitScope,
+)
 from onyx.db.models import TokenRateLimit
 from onyx.db.token_limit import UsageBaseline
 from onyx.db.user_usage import (
@@ -64,6 +69,8 @@ def _limit(
     usage_reset_at: datetime | None = None,
     scope: TokenRateLimitScope = TokenRateLimitScope.GLOBAL,
     limit_id: int | None = None,
+    action: TokenRateLimitAction = TokenRateLimitAction.BLOCK,
+    threshold_percent: int | None = None,
 ) -> TokenRateLimit:
     return TokenRateLimit(
         id=limit_id,
@@ -72,6 +79,8 @@ def _limit(
         period=period,
         scope=scope,
         usage_reset_at=usage_reset_at,
+        action=action,
+        threshold_percent=threshold_percent,
     )
 
 
@@ -160,3 +169,112 @@ def test_member_allowance_keeps_chosen_row_reset() -> None:
     assert by_period[MONTHLY].user_group_id is None
     assert by_period[MONTHLY].usage_reset_at == default_reset
     assert by_period[MONTHLY].usage_baseline == 60
+
+
+_MEMBER = TokenRateLimitScope.USER_GROUP_MEMBER
+_ALERT = TokenRateLimitAction.ALERT_ONLY
+
+
+def test_a_group_alert_does_not_replace_the_default_block() -> None:
+    allowance = resolve_member_allowance(
+        [_limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)],
+        {_GROUP_ID: [_limit(DAILY, 50, scope=_MEMBER, limit_id=2, action=_ALERT)]},
+    )
+    assert sorted(window.limit_id or 0 for window in allowance) == [1, 2]
+
+
+def test_a_percent_alert_goes_with_the_block_it_is_a_share_of() -> None:
+    default_alert = _limit(
+        DAILY, 0, scope=TokenRateLimitScope.USER, limit_id=2, action=_ALERT
+    )
+    default_alert.threshold_percent = 50
+    default_alert.cost_budget_cents = None
+    defaults = [
+        _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1),
+        default_alert,
+    ]
+    group_block = _limit(DAILY, 200, scope=_MEMBER, limit_id=3)
+
+    # The group's block replaces the default's, so the default's 50% alert
+    # (of a budget the user no longer has) goes too.
+    allowance = resolve_member_allowance(defaults, {_GROUP_ID: [group_block]})
+    assert [window.limit_id for window in allowance] == [3]
+
+    group_alert = _limit(DAILY, 0, scope=_MEMBER, limit_id=4, action=_ALERT)
+    group_alert.threshold_percent = 50
+    group_alert.cost_budget_cents = None
+    allowance = resolve_member_allowance(
+        defaults, {_GROUP_ID: [group_block, group_alert]}
+    )
+    alert = next(window for window in allowance if window.limit_id == 4)
+    assert alert.budget == 100
+
+
+def _percent_alert(limit_id: int, percent: int) -> TokenRateLimit:
+    alert = _limit(
+        DAILY, 0, scope=TokenRateLimitScope.USER, limit_id=limit_id, action=_ALERT
+    )
+    alert.threshold_percent = percent
+    alert.cost_budget_cents = None
+    return alert
+
+
+def test_a_percent_alert_is_reached_at_its_exact_share() -> None:
+    block = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
+    windows = budget_windows([block, _percent_alert(2, 7)])
+    alert = next(window for window in windows if window.limit_id == 2)
+    assert alert.budget == 7
+    today = get_usage_bucket_start(_NOW)
+    assert exhausted_windows([alert], _cost(today, 7.0))
+
+
+def test_two_percent_alerts_on_one_block_both_apply() -> None:
+    allowance = resolve_member_allowance(
+        [
+            _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1),
+            _percent_alert(2, 50),
+            _percent_alert(3, 80),
+        ],
+        {},
+    )
+    assert sorted(window.limit_id or 0 for window in allowance) == [1, 2, 3]
+
+
+def test_a_model_limit_left_with_no_models_is_not_an_all_models_limit() -> None:
+    limit = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
+    limit.all_models = False
+    assert budget_windows([limit]) == []
+
+
+def test_a_model_limit_left_with_no_models_is_not_the_base_of_a_percent_alert() -> None:
+    block = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
+    stale = _limit(DAILY, 1_000, scope=TokenRateLimitScope.USER, limit_id=2)
+    stale.all_models = False
+    windows = budget_windows([block, stale, _percent_alert(3, 50)])
+    alert = next(window for window in windows if window.limit_id == 3)
+    assert alert.budget == 50
+
+
+def test_a_percent_of_a_tiny_budget_stays_above_zero() -> None:
+    block = _limit(DAILY, 0.000001, scope=TokenRateLimitScope.USER, limit_id=1)
+    windows = budget_windows([block, _percent_alert(2, 1)])
+    alert = next(window for window in windows if window.limit_id == 2)
+    assert alert.budget > 0
+    assert not exhausted_windows([alert], [])
+
+
+def test_a_failed_usage_read_skips_alerts_but_never_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _fail(*_: object, **__: object) -> dict:
+        raise RuntimeError("usage read failed")
+
+    monkeypatch.setattr(token_limit, "get_model_usage_buckets_since", _fail)
+    block = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
+    alert = _limit(DAILY, 50, scope=TokenRateLimitScope.USER, limit_id=2, action=_ALERT)
+    alert_only = budget_windows([alert])
+    assert token_limit.check_budget_windows(Session(), alert_only, _NOW) == []
+    with pytest.raises(RuntimeError):
+        token_limit.check_budget_windows(
+            Session(), budget_windows([block, alert]), _NOW
+        )

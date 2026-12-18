@@ -25,6 +25,8 @@ import {
   updateSpendingLimit,
 } from "@/lib/spendingLimits/svc";
 import {
+  LIMIT_ACTIONS,
+  LimitAction,
   PERIODS,
   type CardPath,
   type GroupSpendingLimitCards,
@@ -128,6 +130,8 @@ export default function LimitModal({
       EMPTY_CARD;
   }
   const saved = row.saved;
+  // A member of several groups continues while another group's pool has room.
+  const groupPool = path !== null && /^groups\/\d+\/pool$/.test(path);
   // The card refetches while the modal is open; show its usage, not the
   // usage from when the modal opened.
   const current = saved && card.limits.find((limit) => limit.id === saved.id);
@@ -343,11 +347,32 @@ export default function LimitModal({
                 if (period) update({ period });
               }}
               defaultOption={row.period}
-              placeholder={t("row.period.title")}
+              placeholder={t("row.period.placeholder")}
               options={PERIODS.map((period) => ({
                 value: period,
                 title: t(`row.period.options.${period}.title`),
                 description: t(`row.period.options.${period}.description`),
+              }))}
+              disabled={busy}
+            />
+          </InputVertical>
+          <InputVertical title={t("row.whenReached.title")}>
+            <InputSingleSelect
+              value={row.action}
+              onValueChange={(v) => {
+                const action = LIMIT_ACTIONS.find((a) => a === v);
+                if (action) update({ action });
+              }}
+              defaultOption={row.action}
+              placeholder={t("row.whenReached.placeholder")}
+              options={LIMIT_ACTIONS.map((action) => ({
+                value: action,
+                title: t(`row.whenReached.options.${action}.title`),
+                description: t(
+                  groupPool && action === LimitAction.BLOCK
+                    ? "row.whenReached.groupPool.description"
+                    : `row.whenReached.options.${action}.description`
+                ),
               }))}
               disabled={busy}
             />
@@ -424,9 +449,13 @@ export default function LimitModal({
             ) : (
               <Text font="secondary-body" color="text-03">
                 {t(
-                  ids.length > 0
-                    ? "row.whenReached.blockModel.description"
-                    : "row.whenReached.blockAll.description"
+                  row.action === LimitAction.ALERT_ONLY
+                    ? "row.whenReached.alert.description"
+                    : groupPool
+                      ? "row.whenReached.groupPool.description"
+                      : ids.length > 0
+                        ? "row.whenReached.blockModel.description"
+                        : "row.whenReached.blockAll.description"
                 )}
               </Text>
             )}
