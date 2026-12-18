@@ -229,7 +229,7 @@ export function handleEvent({ tabId }, method, params) {
       state.cursorContext = null;
       clearTabRefs(state);
     }
-  } else if (method === "Page.domContentEventFired" && state.glowUntil > now) {
+  } else if (method === "Page.domContentEventFired" && state.glowUntil > Date.now()) {
     // A click can replace the document between calls. Restore the frame
     // without extending the idle timeout.
     void cursorCall(tabId, ["glow", 0, 0]);

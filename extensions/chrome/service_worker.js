@@ -132,12 +132,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!(sender.url ?? "").startsWith(chrome.runtime.getURL(""))) return false;
     return browserRelay.handleRuntimeMessage(request, sendResponse);
   }
-  if (request.action === ACTIONS.GET_CURRENT_ONYX_DOMAIN) {
-    getOnyxDomain().then((domain) => {
-      sendResponse({ [CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN]: domain });
-    });
-    return true;
-  }
   if (request.action === ACTIONS.OPEN_SIDE_PANEL_WITH_INPUT && sender.tab?.id !== undefined) {
     sendToOnyx(request.selectedText, sender.tab.id).then(
       () => sendResponse({ ok: true }),
