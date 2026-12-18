@@ -107,6 +107,10 @@ class EnterpriseSettings(ThemeColors):
     custom_help_link_url: str | None = None
     custom_help_link_label: str | None = None
 
+    # Off: the settings page shows a user no control for their own colors,
+    # and `PATCH /user/theme-colors` rejects a change.
+    allow_user_theme_colors: bool = False
+
     @field_validator("custom_help_link_url")
     @classmethod
     def _validate_help_link_scheme(cls, v: str | None) -> str | None:

@@ -8676,6 +8676,10 @@
           "description": "Affiche cette page en mode clair ou sombre. Votre propre réglage de mode ne change pas.",
           "label": "Mode d'aperçu",
           "light": "Clair"
+        },
+        "userColors": {
+          "description": "Permet à chaque utilisateur de définir sa propre couleur de base, sa couleur d'accentuation et son contraste dans ses paramètres. Si désactivé, tous les utilisateurs suivent ce thème.",
+          "label": "Couleurs de thème personnelles"
         }
       },
       "consent": {

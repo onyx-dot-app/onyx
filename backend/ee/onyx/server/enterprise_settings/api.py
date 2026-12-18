@@ -210,8 +210,10 @@ def admin_ee_put_settings(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
                 "Custom help link requires the Enterprise plan.",
             )
-        if settings.model_dump(include=THEME_FIELDS) != existing.model_dump(
-            include=THEME_FIELDS
+        if (
+            settings.model_dump(include=THEME_FIELDS)
+            != existing.model_dump(include=THEME_FIELDS)
+            or settings.allow_user_theme_colors != existing.allow_user_theme_colors
         ):
             raise OnyxError(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,

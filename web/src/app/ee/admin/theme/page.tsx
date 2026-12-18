@@ -272,6 +272,8 @@ export default function ThemePage() {
         theme_base_color: enterpriseSettings?.theme_base_color || "",
         theme_accent_color: enterpriseSettings?.theme_accent_color || "",
         theme_contrast: enterpriseSettings?.theme_contrast ?? null,
+        allow_user_theme_colors:
+          enterpriseSettings?.allow_user_theme_colors ?? false,
         system_announcement_enabled: !!currentBanner,
         system_announcement_header: currentBanner?.title || "",
         system_announcement_content: currentBanner?.content || "",
@@ -325,6 +327,7 @@ export default function ThemePage() {
           theme_base_color: values.theme_base_color || null,
           theme_accent_color: values.theme_accent_color || null,
           theme_contrast: values.theme_contrast,
+          allow_user_theme_colors: values.allow_user_theme_colors,
         });
 
         // Only touch the banner after the settings save succeeds, and only when

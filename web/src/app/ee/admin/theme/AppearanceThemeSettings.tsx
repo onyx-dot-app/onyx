@@ -29,10 +29,10 @@ import {
 } from "react";
 import type { PreviewHighlightTarget } from "./Preview";
 import { SvgEdit, SvgMoon, SvgSun } from "@opal/icons";
-import { useTierAtLeast } from "@/lib/tiers/hooks";
+import { usePlans, useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { PlanTag } from "@/lib/tiers/components";
-import { Section } from "@opal/layouts";
+import { InputHorizontal, Section } from "@opal/layouts";
 import { ThemeColorsStyle } from "@/lib/settings/components";
 import {
   DEFAULT_CONTRAST,
@@ -405,6 +405,7 @@ export const AppearanceThemeSettings = forwardRef<
         <ThemeContrastField enterpriseTier={enterpriseTier} />
         <ThemeModePreviewField />
       </Section>
+      <UserThemeColorsField enterpriseTier={enterpriseTier} />
 
       <Divider />
 
@@ -883,6 +884,7 @@ interface ThemeValues {
   theme_base_color: string;
   theme_accent_color: string;
   theme_contrast: number | null;
+  allow_user_theme_colors: boolean;
 }
 
 // Renders after the saved theme's style tag, so the unsaved values win. It
@@ -945,6 +947,35 @@ function ThemeModePreviewField() {
         {t("colors.previewMode.description")}
       </FormField.Description>
     </FormField>
+  );
+}
+
+interface UserThemeColorsFieldProps {
+  enterpriseTier: boolean;
+}
+
+/** Whether each user gets the Colors section in their own settings. */
+function UserThemeColorsField({ enterpriseTier }: UserThemeColorsFieldProps) {
+  const t = useTranslations("admin.theme");
+  const plans = usePlans();
+  const { values, setFieldValue } = useFormikContext<ThemeValues>();
+  return (
+    <InputHorizontal
+      title={t("colors.userColors.label")}
+      tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : undefined}
+      description={t("colors.userColors.description")}
+      withLabel
+      disabled={!enterpriseTier}
+      disabledTooltip={plans[Tier.ENTERPRISE].tooltip}
+    >
+      <InputSwitch
+        data-label="user-theme-colors-toggle"
+        checked={values.allow_user_theme_colors}
+        onCheckedChange={(checked) =>
+          setFieldValue("allow_user_theme_colors", checked)
+        }
+      />
+    </InputHorizontal>
   );
 }
 

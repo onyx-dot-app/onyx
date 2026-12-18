@@ -8676,6 +8676,10 @@
           "description": "Zeigt diese Seite im hellen oder dunklen Modus. Ihre eigene Moduseinstellung ändert sich nicht.",
           "label": "Vorschaumodus",
           "light": "Hell"
+        },
+        "userColors": {
+          "description": "Jeder Benutzer kann in seinen Einstellungen eine eigene Grundfarbe, Akzentfarbe und einen eigenen Kontrast festlegen. Wenn deaktiviert, folgen alle Benutzer diesem Design.",
+          "label": "Persönliche Designfarben"
         }
       },
       "consent": {

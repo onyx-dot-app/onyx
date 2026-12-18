@@ -8676,6 +8676,10 @@
           "description": "Mostra esta página no modo claro ou escuro. Sua própria configuração de modo não muda.",
           "label": "Modo de visualização",
           "light": "Claro"
+        },
+        "userColors": {
+          "description": "Permite que cada usuário defina sua própria cor base, cor de destaque e contraste nas configurações. Quando desativado, todos os usuários seguem este tema.",
+          "label": "Cores de tema pessoais"
         }
       },
       "consent": {

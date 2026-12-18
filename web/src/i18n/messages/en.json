@@ -8676,6 +8676,10 @@
           "description": "Shows this page in light or dark mode. Your own mode setting does not change.",
           "label": "Preview Mode",
           "light": "Light"
+        },
+        "userColors": {
+          "description": "Lets each user set their own base color, accent color and contrast in their settings. When off, every user follows this theme.",
+          "label": "Personal Theme Colors"
         }
       },
       "consent": {
