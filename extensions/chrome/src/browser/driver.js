@@ -8,7 +8,7 @@ const MAX_SNAPSHOT_CHARS = 20_000;
 const MAX_TABS = 8;
 const POLL_MS = 100;
 // User input in a tab holds it this long after the last input.
-const HUMAN_HOLD_MS = 8_000;
+const HUMAN_HOLD_MS = 3_000;
 // Input events up to this long after an agent dispatch are the agent's.
 const AGENT_INPUT_MARGIN_MS = 400;
 const HUMAN_BINDING = "__onyxHumanInput";
@@ -40,13 +40,15 @@ const outsideMessage = (url) =>
   `${originOf(url) ?? url} is not a site that this chat may use yet. ` +
   "Open the page URL with browser_open, so Onyx asks the user to allow the site.";
 
+// Match the clock used by event timestamps in the page.
+const inputTime = () => performance.timeOrigin + performance.now();
+
 function humanControlError(tabId) {
-  const seconds = Math.max(1, Math.ceil(((tabStates.get(tabId)?.humanUntil ?? 0) - Date.now()) / 1000));
+  const seconds = Math.max(1, Math.ceil(((tabStates.get(tabId)?.humanUntil ?? 0) - inputTime()) / 1000));
   return new OperationError(
     "human_control",
-    `The user is using this tab. Control returns ${HUMAN_HOLD_MS / 1000} seconds after their last input, ` +
-      `in about ${seconds} seconds if they stop now. Wait at least that long before you try again, ` +
-      "or ask the user in chat to stop."
+    `A click or key press paused actions on this tab. Wait about ${seconds} seconds, then check the page before retrying. ` +
+      "The user can keep watching. Moving the pointer or scrolling does not pause actions."
   );
 }
 
@@ -62,7 +64,7 @@ const HUMAN_INPUT_SCRIPT = `(() => {
   for (const type of ["pointerdown", "keydown"]) {
     addEventListener(type, (event) => {
       if (!event.isTrusted) return;
-      try { ${HUMAN_BINDING}(type); } catch {}
+      try { ${HUMAN_BINDING}(String(performance.timeOrigin + event.timeStamp)); } catch {}
     }, true);
   }
 })()`;
@@ -136,7 +138,7 @@ export function forgetTab(tabId) {
 }
 
 export function isHumanControlled(tabId) {
-  return (tabStates.get(tabId)?.humanUntil ?? 0) > Date.now();
+  return (tabStates.get(tabId)?.humanUntil ?? 0) > inputTime();
 }
 
 const send = (tabId, method, params = {}) => chrome.debugger.sendCommand({ tabId }, method, params);
@@ -208,7 +210,6 @@ export async function detach(tabId) {
 export function handleEvent({ tabId }, method, params) {
   const state = tabStates.get(tabId);
   if (!state) return;
-  const now = Date.now();
   if (method === "Page.javascriptDialogOpening") {
     const message = String(params.message ?? "").slice(0, 2000);
     state.dialog = { type: params.type, message, origin: params.url ?? "" };
@@ -238,11 +239,11 @@ export function handleEvent({ tabId }, method, params) {
       state.commits += 1;
       state.pageCommits += 1;
     }
-  } else if (
-    method === "Runtime.bindingCalled" &&
-    params.name === HUMAN_BINDING &&
-    now > state.agentInputUntil + AGENT_INPUT_MARGIN_MS
-  ) {
+  } else if (method === "Runtime.bindingCalled" && params.name === HUMAN_BINDING) {
+    const now = inputTime();
+    // A busy page can deliver the agent's own input after the margin expires.
+    const eventTime = Number(params.payload) || now;
+    if (eventTime <= state.agentInputUntil + AGENT_INPUT_MARGIN_MS) return;
     state.humanUntil = now + HUMAN_HOLD_MS;
     clearTabRefs(state);
   }
@@ -642,7 +643,7 @@ async function actionPoint(ctx, objectId, { scroll = true } = {}) {
 async function input(ctx, method, params) {
   await checkLive(ctx);
   const state = stateOf(ctx.tabId);
-  state.agentInputUntil = Date.now() + 1_000;
+  state.agentInputUntil = inputTime() + 1_000;
   const sent = send(ctx.tabId, method, params);
   sent.catch(() => {});
   let waiter;
@@ -653,7 +654,7 @@ async function input(ctx, method, params) {
     await Promise.race([sent, dialogOpened]);
   } finally {
     state.dialogWaiters = state.dialogWaiters.filter((resolve) => resolve !== waiter);
-    state.agentInputUntil = Date.now();
+    state.agentInputUntil = inputTime();
   }
 }
 
