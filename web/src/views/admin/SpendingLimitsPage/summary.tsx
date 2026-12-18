@@ -79,7 +79,7 @@ export function useLimitSummary() {
                 style: "currency",
                 currency: "USD",
                 maximumFractionDigits: 2,
-                minimumFractionDigits: 0,
+                minimumFractionDigits: cost % 100 === 0 ? 0 : 2,
               }),
         tokens:
           tokens === null

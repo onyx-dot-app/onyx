@@ -9951,9 +9951,10 @@
           }
         },
         "errors": {
-          "budgetOutOfRange": "Establece un coste de al menos 0,01 $ y como máximo 1 billón de tokens.",
           "budgetRequired": "Establece un límite de coste o un límite de tokens.",
-          "duplicate": "Ya existe un límite para estos modelos y este periodo de reinicio."
+          "duplicate": "Ya existe un límite para estos modelos y este periodo de reinicio.",
+          "costOutOfRange": "Establece un costo de al menos 0,01 $.",
+          "tokensOutOfRange": "Establece un límite de tokens de 1K a 1 billón de tokens."
         }
       },
       "users": {

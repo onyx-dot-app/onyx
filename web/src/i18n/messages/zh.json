@@ -9951,9 +9951,10 @@
           }
         },
         "errors": {
-          "budgetOutOfRange": "请将成本设为至少 0.01 美元，令牌数不超过 1 万亿。",
           "budgetRequired": "请设置成本上限或令牌上限（二选一）。",
-          "duplicate": "这些模型和此重置周期已有上限。"
+          "duplicate": "这些模型和此重置周期已有上限。",
+          "costOutOfRange": "请将费用设置为至少 0.01 美元。",
+          "tokensOutOfRange": "请将令牌限额设置在 1K 到 1 万亿令牌之间。"
         }
       },
       "users": {

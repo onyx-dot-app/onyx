@@ -9951,9 +9951,10 @@
           }
         },
         "errors": {
-          "budgetOutOfRange": "Set a cost of at least $0.01 and at most 1 trillion tokens.",
           "budgetRequired": "Set a cost limit or a token limit.",
-          "duplicate": "A limit already uses these models and this reset period."
+          "duplicate": "A limit already uses these models and this reset period.",
+          "costOutOfRange": "Set a cost of at least $0.01.",
+          "tokensOutOfRange": "Set a token limit from 1K to 1 trillion tokens."
         }
       },
       "users": {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   BasicModalFooter,
@@ -104,6 +104,8 @@ export default function LimitModal({
   });
   const [edited, setEdited] = useState(limitId !== undefined);
   const [busy, setBusy] = useState(false);
+  // State updates land after the click, so a fast second click needs a ref.
+  const inFlight = useRef(false);
 
   let path: CardPath | null = null;
   let card = EMPTY_CARD;
@@ -137,7 +139,8 @@ export default function LimitModal({
     done: string,
     failed: "card.saveFailed" | "row.resetUsage.failed"
   ) {
-    if (path === null) return;
+    if (path === null || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
       await action(path);
@@ -149,6 +152,7 @@ export default function LimitModal({
         t(failed, { error: e instanceof Error ? e.message : String(e) })
       );
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -395,8 +399,7 @@ export default function LimitModal({
                 </InputVertical>
               </Section>
             </Section>
-            {shownError === "budgetRequired" ||
-            shownError === "budgetOutOfRange" ? (
+            {shownError && shownError !== "duplicate" ? (
               <InputErrorText>{t(`row.errors.${shownError}`)}</InputErrorText>
             ) : (
               <Text font="secondary-body" color="text-03">

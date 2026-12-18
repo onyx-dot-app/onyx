@@ -23,7 +23,8 @@ export interface DraftLimit {
 
 export type DraftLimitError =
   | "budgetRequired"
-  | "budgetOutOfRange"
+  | "costOutOfRange"
+  | "tokensOutOfRange"
   | "duplicate";
 
 export function toDraft(limit: SpendingLimit): DraftLimit {
@@ -91,18 +92,24 @@ export function draftError(
   draft: DraftLimit,
   others: SpendingLimit[]
 ): DraftLimitError | undefined {
-  const cents = costCents(draft);
-  const tokens = draft.tokenThousands;
-  if (cents === null && tokens === null) return "budgetRequired";
-  if (
-    (cents !== null && cents <= 0) ||
-    (tokens !== null && (tokens < 1 || tokens > MAX_TOKEN_BUDGET_THOUSANDS))
-  ) {
-    return "budgetOutOfRange";
-  }
   const own = bucket(draft.modelConfigurationIds, draft.period);
   if (others.some((l) => isBlock(l) && savedBucket(l) === own)) {
     return "duplicate";
+  }
+  const cents = costCents(draft);
+  const tokens = draft.tokenThousands;
+  // One budget per limit. A limit saved with both through the API keeps both.
+  const savedBoth =
+    draft.saved?.cost_budget_cents != null && draft.saved.token_budget != null;
+  if (
+    (cents === null) === (tokens === null) &&
+    !(savedBoth && cents !== null)
+  ) {
+    return "budgetRequired";
+  }
+  if (cents !== null && cents <= 0) return "costOutOfRange";
+  if (tokens !== null && (tokens < 1 || tokens > MAX_TOKEN_BUDGET_THOUSANDS)) {
+    return "tokensOutOfRange";
   }
   return undefined;
 }

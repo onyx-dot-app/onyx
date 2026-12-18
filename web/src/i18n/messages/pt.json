@@ -9951,9 +9951,10 @@
           }
         },
         "errors": {
-          "budgetOutOfRange": "Defina um custo de pelo menos US$ 0,01 e no máximo 1 trilhão de tokens.",
           "budgetRequired": "Defina um limite de custo ou um limite de tokens.",
-          "duplicate": "Já existe um limite para esses modelos e esse período de redefinição."
+          "duplicate": "Já existe um limite para esses modelos e esse período de redefinição.",
+          "costOutOfRange": "Defina um custo de pelo menos US$ 0,01.",
+          "tokensOutOfRange": "Defina um limite de tokens de 1K a 1 trilhão de tokens."
         }
       },
       "users": {

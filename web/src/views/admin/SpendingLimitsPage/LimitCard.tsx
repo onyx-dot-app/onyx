@@ -136,6 +136,10 @@ export default function LimitCard({
     }
   }
 
+  async function enableAll() {
+    for (const part of toggles) await setEnabled(part, true);
+  }
+
   function rows(part: LimitCardPart) {
     const off = !part.card.enabled;
     const lead = [part.label, off && !allOff ? t("card.off") : undefined]
@@ -175,7 +179,17 @@ export default function LimitCard({
           disabled={!editable}
           onClick={editable ? () => setEditing([part, limit.id]) : undefined}
           aria-label={
-            editable ? t("card.editLimit", { models: label.title }) : undefined
+            editable
+              ? t("card.editLimit", {
+                  models: [
+                    label.title,
+                    part.label,
+                    t(`row.period.options.${limit.period}.title`),
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+                })
+              : undefined
           }
           rightChildren={
             <Section flexDirection="row" gap={1} width="fit" height="auto">
@@ -217,11 +231,11 @@ export default function LimitCard({
   }
 
   const toggleMenu =
-    toggles.length === 0 ? null : allOff && toggles.length === 1 ? (
+    toggles.length === 0 ? null : allOff ? (
       <Button
         prominence="secondary"
         disabled={saving}
-        onClick={() => void setEnabled(toggles[0]!, true)}
+        onClick={() => void enableAll()}
       >
         {t("card.reenable")}
       </Button>
