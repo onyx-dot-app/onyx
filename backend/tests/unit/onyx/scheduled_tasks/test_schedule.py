@@ -1186,6 +1186,39 @@ def test_a_count_line_counts_on_the_clock_of_the_whole_schedule() -> None:
     ]
 
 
+def test_another_line_does_not_extend_a_counted_line_past_its_end() -> None:
+    # On March 14, 2027 Los Angeles skips 02:00-03:00. The first line's one
+    # run is 03:00 (10:00 UTC); its skipped 02:30 maps to 10:30 UTC, after
+    # that end. The second line's later end must not let 10:30 through.
+    now = datetime(2027, 3, 13, 12, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        "DTSTART:20270314T000000\n"
+        "RRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=1\n"
+        "RRULE:FREQ=DAILY;BYHOUR=12;COUNT=2",
+        LA,
+        now,
+    )
+
+    assert next_fires(rule, LA, now, 4) == [
+        datetime(2027, 3, 14, 10, 0, tzinfo=UTC),
+        datetime(2027, 3, 14, 19, 0, tzinfo=UTC),
+        datetime(2027, 3, 15, 19, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_count_from_a_skipped_dtstart_counts_the_first_match_after_it() -> None:
+    # DTSTART 02:30 is skipped and maps to 03:30. The rule's 03:00 match
+    # comes first in time, so COUNT=1 runs only at 03:00 (10:00 UTC).
+    now = datetime(2027, 3, 13, 12, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        "DTSTART:20270314T023000\nRRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=1",
+        LA,
+        now,
+    )
+
+    assert next_fires(rule, LA, now, 3) == [datetime(2027, 3, 14, 10, 0, tzinfo=UTC)]
+
+
 def test_a_cron_count_that_does_not_fit_in_the_window_is_rejected() -> None:
     # Once a year on January 1: only ten runs fit in the ten-year window.
     with pytest.raises(ValueError, match="12 runs do not fit"):
@@ -1196,6 +1229,7 @@ def test_a_cron_count_that_does_not_fit_in_the_window_is_rejected() -> None:
     ("recurring", "until", "count", "error"),
     [
         (True, date(2026, 12, 1), None, "has passed"),
+        (True, date(9999, 12, 31), None, "too far ahead"),
         (True, date(2026, 12, 8), 3, "not both"),
         (False, None, 3, "recurring"),
     ],
