@@ -195,8 +195,11 @@ def release_models_from_limits__no_commit(
         limit.usage_reset_at = None
         changed.append(limit.id)
         cards.add((limit.scope, limit.user_group_id))
+    db_session.flush()
     for scope, user_group_id in cards:
         same_key: dict[CardBucketKey, list[TokenRateLimit]] = defaultdict(list)
+        # Lock and re-read every row a merge can write, so an edit that
+        # committed meanwhile is not overwritten with a stale budget.
         card = db_session.scalars(
             select(TokenRateLimit)
             .where(
@@ -205,6 +208,8 @@ def release_models_from_limits__no_commit(
                 TokenRateLimit.all_models.is_(False),
             )
             .order_by(TokenRateLimit.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         ).all()
         for limit in card:
             if limit in db_session.deleted:
