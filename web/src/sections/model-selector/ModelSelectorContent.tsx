@@ -55,6 +55,8 @@ import type {
 
 /** Pause after the last keystroke before the unloaded models are searched. */
 const SERVER_SEARCH_DEBOUNCE_MS = 300;
+/** Max automatic pagination fetches when visible rows fit without scrolling. */
+const AUTOFILL_CAP = 5;
 /** Max height of the model list scroll region. */
 const LIST_MAX_HEIGHT = "20rem";
 
@@ -597,6 +599,38 @@ export default function ModelSelectorContent({
       modelPaging.loadMore(pageableProviderIds).catch(console.error);
     }
   }, [modelPaging, trimmedQuery, pageableProviderIds]);
+
+  // A page whose visible rows fit the box never scrolls, so onReachEnd cannot
+  // fire. Autofill up to AUTOFILL_CAP windows until the list overflows.
+  const autofillCountRef = useRef(0);
+  const pageableKey = pageableProviderIds.join(",");
+  useEffect(() => {
+    autofillCountRef.current = 0;
+  }, [pageableKey, trimmedQuery]);
+  useEffect(() => {
+    if (
+      !modelPaging ||
+      isLoading ||
+      detailOption ||
+      autofillCountRef.current >= AUTOFILL_CAP
+    ) {
+      return;
+    }
+    const container = document.querySelector<HTMLElement>(
+      ".opal-dropdown .opal-dropdown-scroll"
+    );
+    if (!container || container.scrollHeight > container.clientHeight + 1) {
+      return;
+    }
+    autofillCountRef.current += 1;
+    loadNextWindow();
+  }, [
+    modelPaging,
+    isLoading,
+    detailOption,
+    loadNextWindow,
+    baseOptions.length,
+  ]);
 
   const openDetail = useCallback(
     (option: LLMOption, views: DropdownViews) => {
