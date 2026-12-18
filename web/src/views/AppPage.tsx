@@ -891,9 +891,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // The input bar's lock is not known until the providers load one time:
   // a placeholder holds the bar's place until then, so the bar never shows
   // without the mask it is about to get. After that, a reload of the
-  // providers keeps the last answer.
+  // providers keeps the last answer. The agent decides whose providers
+  // count, so the agents load first.
   const [providersLoaded, setProvidersLoaded] = useState(false);
-  if (!llmManager.isLoadingProviders && !providersLoaded)
+  if (!isLoadingAgents && !llmManager.isLoadingProviders && !providersLoaded)
     setProvidersLoaded(true);
   const noProvider = useHeldValue(
     !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false,
@@ -1275,7 +1276,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 composer={
                   example ? null : (
                     <>
-                      {onboardingPending || !providersLoaded ? (
+                      {onboardingPending ||
+                      // Only a new session waits: an open chat keeps its
+                      // bar, which holds Stop for a running answer.
+                      (!providersLoaded && !currentChatSessionId) ? (
                         <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (
                         <SubagentBar
