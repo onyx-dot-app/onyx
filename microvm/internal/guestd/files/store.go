@@ -370,6 +370,11 @@ func ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
 	if err != nil {
 		return err
 	}
+	// A second link can name a file outside the profile, which the
+	// browser user must not get.
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && !d.IsDir() && st.Nlink > 1 {
+		return root.Remove(p)
+	}
 	mode := fi.Mode().Perm() & 0o700
 	if d.IsDir() {
 		mode = 0o700

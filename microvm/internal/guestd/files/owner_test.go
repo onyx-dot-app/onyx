@@ -279,7 +279,8 @@ func TestOwnSession(t *testing.T) {
 	chrome := filepath.Join(sd, "chrome")
 	cookies := filepath.Join(chrome, "Cookies")
 	err = errors.Join(os.WriteFile(outside, nil, 0o644), os.Mkdir(chrome, 0o755),
-		os.Symlink(outside, filepath.Join(chrome, "link")), syscall.Mkfifo(filepath.Join(chrome, "fifo"), 0o644),
+		os.Symlink(outside, filepath.Join(chrome, "link")), os.Link(outside, filepath.Join(chrome, "hard")),
+		syscall.Mkfifo(filepath.Join(chrome, "fifo"), 0o644),
 		os.WriteFile(cookies, []byte("old"), 0o644), os.Chown(cookies, 1000, 1000))
 	if err != nil {
 		t.Fatal(err)
@@ -296,7 +297,7 @@ func TestOwnSession(t *testing.T) {
 			t.Fatalf("%s: %d:%d %v, want 4242:4343 %v", p, st.Uid, st.Gid, fi.Mode(), want)
 		}
 	}
-	for _, name := range []string{"link", "fifo"} {
+	for _, name := range []string{"link", "hard", "fifo"} {
 		if _, err := os.Lstat(filepath.Join(chrome, name)); !os.IsNotExist(err) {
 			t.Fatalf("%s stayed: %v", name, err)
 		}
