@@ -531,7 +531,6 @@ export const SWR_KEYS = {
   chatScheduledTasks: "/api/scheduled-tasks",
   chatScheduledTasksUnviewedCount: "/api/scheduled-tasks/unviewed-count",
   chatScheduledTaskCatalog: "/api/scheduled-tasks/action-policies",
-  chatScheduledTaskSchedulePreview: "/api/scheduled-tasks/schedule-preview",
   chatScheduledTask: (taskId: string) => `/api/scheduled-tasks/${taskId}`,
   chatScheduledTaskActionPolicies: (taskId: string) =>
     `/api/scheduled-tasks/${taskId}/action-policies`,

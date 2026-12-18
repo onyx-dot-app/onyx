@@ -84,10 +84,6 @@ function cronOf(payload: DailyWeeklyPayload): string {
   return `${Number(minute)} ${Number(hour)} * * ${days}`;
 }
 
-const RUNS_CLOCK_MS = 60_000;
-// The dispatcher starts a due run within this time of its dispatch time.
-const DISPATCH_PICKUP_MS = 2 * 60_000;
-
 interface ScheduleEditorProps {
   mode: EditorMode;
   payload: EditorPayload;
@@ -97,12 +93,11 @@ interface ScheduleEditorProps {
   allowAdvanced?: boolean;
   /** The IANA time zone of the times in the editor. */
   timeZone: string;
-  /** The next runs of the saved schedule, while the user has not changed it.
-   * A preview counts an interval from now, not from the saved start. */
-  savedRuns?: string[];
-  /** Seconds after each of its times at which a saved run starts. A saved
-   * time stays listed until then. */
-  savedRunDelaySeconds?: number;
+  /** The next runs of the saved schedule, while the user has not changed
+   * it: the task decides which run is still pending. A preview counts an
+   * interval from now, not from the saved start. Null: the schedule is
+   * saved, but its runs are not known, so the editor shows it in words. */
+  savedRuns?: string[] | null;
   /** A paused task runs at none of its times until the user resumes it. */
   paused?: boolean;
 }
@@ -115,7 +110,6 @@ export default function ScheduleEditor({
   allowAdvanced = false,
   timeZone,
   savedRuns,
-  savedRunDelaySeconds = 0,
   paused = false,
 }: ScheduleEditorProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
@@ -182,41 +176,24 @@ export default function ScheduleEditor({
     }
   }
 
+  const saved = savedRuns !== undefined;
   const preview = useSchedulePreview(
-    error || savedRuns || paused
+    error || saved || paused
       ? null
       : { editor_mode: mode, editor_payload: payload, timezone: timeZone }
   );
-  // A run time that passes drops off; the preview brings later ones.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), RUNS_CLOCK_MS);
-    return () => clearInterval(timer);
-  }, []);
-  // A saved run stays pending until the dispatcher starts it; an unsaved
-  // schedule has no run pending.
-  const pendingMs = savedRuns
-    ? savedRunDelaySeconds * 1000 + DISPATCH_PICKUP_MS
-    : 0;
-  const nextRuns = paused
-    ? null
-    : (savedRuns ?? preview)?.filter(
-        (run) => Date.parse(run) + pendingMs > now
-      );
+  const nextRuns = paused ? null : saved ? savedRuns : preview;
   // The error takes the place of the summary, so the card keeps its height
   // while the user types. The next runs show once the server gives them.
   const status =
     error ||
     (nextRuns && nextRuns.length > 0
       ? // An interval counts from the save, so its times hold for a save now.
-        t(
-          mode === "interval" && !savedRuns ? "nextRunsIfSavedNow" : "nextRuns",
-          {
-            runs: nextRuns
-              .map((run) => timeFormat.absolute(run, timeZone))
-              .join(" · "),
-          }
-        )
+        t(mode === "interval" && !saved ? "nextRunsIfSavedNow" : "nextRuns", {
+          runs: nextRuns
+            .map((run) => timeFormat.absolute(run, timeZone))
+            .join(" · "),
+        })
       : timeFormat.schedule({
           editor_state: { mode, payload },
           // A cron that has no words shows as typed.

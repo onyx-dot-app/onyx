@@ -8,6 +8,7 @@ import type {
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
+import { useDebouncedValue } from "@opal/hooks";
 import { usePathname, useSearchParams } from "@opal/navigation";
 import { subscribeToNothing } from "@/lib/app/hooks";
 import { locationKey } from "@/lib/routes";
@@ -118,55 +119,54 @@ export function useBrowserTimeZone(): string {
 
 // The editor sends a schedule for its next runs once the user stops typing.
 const SCHEDULE_PREVIEW_DELAY_MS = 300;
-const SCHEDULE_PREVIEW_REFRESH_MS = 60_000;
 
 /** The next run times of the schedule in the editor, from the server, which
- * compiles it as a save does. Null until the answer for this schedule
- * arrives, when the schedule has an error, and when the server refuses it:
- * the runs of an earlier schedule do not show under the current fields. */
+ * compiles it as a save does. Null until the answer to this editor's request
+ * for this schedule arrives, when the schedule has an error, and when the
+ * server refuses it. An answer expires at its first run, and the editor then
+ * asks again. */
 export function useSchedulePreview(
   schedule: SchedulePreviewRequest | null
 ): string[] | null {
   const key = schedule ? JSON.stringify(schedule) : null;
-  // The schedule that the editor last asked for, and when it asked. A
-  // cached answer from before that, also from before this editor opened,
-  // shows only after a new answer comes.
-  const [asked, setAsked] = useState(() => ({ schedule, at: Date.now() }));
+  // One object per schedule, so the debounce sees a value change only when
+  // the schedule changes.
+  const stable = useMemo(() => schedule, [key]);
+  const settled = useDebouncedValue(stable, SCHEDULE_PREVIEW_DELAY_MS);
+  const settledKey = settled ? JSON.stringify(settled) : null;
+  // Each request owns its answer; a request that a newer one replaces, or
+  // that the editor drops, sets nothing.
+  const [answer, setAnswer] = useState<{
+    key: string;
+    runs: string[];
+  } | null>(null);
+  const [round, setRound] = useState(0);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const at = Date.now();
-      setAsked((was) =>
-        JSON.stringify(was.schedule) === key ? was : { schedule, at }
-      );
-    }, SCHEDULE_PREVIEW_DELAY_MS);
+    if (settled === null || settledKey === null) return;
+    let live = true;
+    previewSchedule(settled).then(
+      (runs) => {
+        if (live) setAnswer({ key: settledKey, runs });
+      },
+      () => {
+        if (live) setAnswer(null);
+      }
+    );
+    return () => {
+      live = false;
+      setAnswer(null);
+    };
+  }, [settledKey, round]);
+  const firstRun = answer?.runs[0];
+  useEffect(() => {
+    if (!firstRun) return;
+    const timer = setTimeout(
+      () => setRound((was) => was + 1),
+      Math.max(0, Date.parse(firstRun) - Date.now())
+    );
     return () => clearTimeout(timer);
-  }, [key]);
-  const settled = asked.schedule;
-  const { data, error } = useSWR<
-    { runs: string[]; fetchedAt: number },
-    Error,
-    readonly [string, SchedulePreviewRequest] | null
-  >(
-    settled ? [SWR_KEYS.chatScheduledTaskSchedulePreview, settled] : null,
-    async ([, body]) => ({
-      runs: await previewSchedule(body),
-      fetchedAt: Date.now(),
-    }),
-    {
-      revalidateOnFocus: false,
-      // Each new ask needs its own request, also for a schedule asked for a
-      // moment ago.
-      dedupingInterval: 0,
-      // The server refuses the same schedule each time; the user must edit it.
-      shouldRetryOnError: false,
-      // The server counts from now, so a run that passes drops off.
-      refreshInterval: SCHEDULE_PREVIEW_REFRESH_MS,
-    }
-  );
-  const current = key !== null && key === JSON.stringify(settled);
-  return current && !error && data && data.fetchedAt >= asked.at
-    ? data.runs
-    : null;
+  }, [firstRun]);
+  return answer && answer.key === key ? answer.runs : null;
 }
 
 /** Formats task schedules and run times in the user's locale and time zone. */

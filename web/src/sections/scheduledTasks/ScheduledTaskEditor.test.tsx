@@ -8,6 +8,7 @@ import {
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
+import { mutate } from "swr";
 
 // A fixed browser zone that is not UTC, so a test on a UTC machine sees a
 // value that only the browser zone can give.
@@ -547,9 +548,15 @@ it("keeps a long prompt out of the chat URL", async () => {
   );
 });
 
-it("keeps the saved runs that the form loaded when the task is fetched again", () => {
+it("shows the fetched runs of the loaded rule, and words for a rule saved elsewhere", () => {
   mockTask = savedTask({ next_runs: ["2099-01-01T10:00:00Z"] });
   const { rerender } = render(<ScheduledTaskEditor taskId="task" />);
+
+  mockTask = savedTask({ next_runs: ["2099-01-01T11:00:00Z"] });
+  rerender(<ScheduledTaskEditor taskId="task" />);
+  expect(screen.getByTestId("schedule-saved-runs")).toHaveTextContent(
+    '["2099-01-01T11:00:00Z"]'
+  );
 
   mockTask = savedTask({
     rrule: "DTSTART:20260101T000000\nRRULE:FREQ=DAILY",
@@ -557,11 +564,20 @@ it("keeps the saved runs that the form loaded when the task is fetched again", (
     next_runs: ["2099-01-02T00:00:00Z"],
   });
   rerender(<ScheduledTaskEditor taskId="task" />);
-
-  expect(screen.getByTestId("schedule-saved-runs")).toHaveTextContent(
-    '["2099-01-01T10:00:00Z"]'
-  );
+  expect(screen.getByTestId("schedule-saved-runs")).toHaveTextContent("null");
   expect(screen.getByTestId("schedule-editor-time-zone")).toHaveTextContent(
     mockBrowserZone
+  );
+});
+
+it("fetches the task again once its next run has started", async () => {
+  mockTask = savedTask({
+    next_runs: [new Date(Date.now() - 10 * 60_000).toISOString()],
+    dispatch_offset_seconds: 60,
+  });
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await waitFor(() =>
+    expect(mutate).toHaveBeenCalledWith("/api/scheduled-tasks/task")
   );
 });

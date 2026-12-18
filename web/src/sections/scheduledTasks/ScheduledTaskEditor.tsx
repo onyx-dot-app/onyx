@@ -87,6 +87,9 @@ interface TaskDraft {
   payload: EditorPayload;
 }
 
+// The dispatcher starts a due run within this time of its dispatch time.
+const DISPATCH_PICKUP_MS = 2 * 60_000;
+
 export default function ScheduledTaskEditor({
   taskId,
 }: ScheduledTaskEditorProps) {
@@ -165,17 +168,35 @@ function TaskForm({ task, draft }: TaskFormProps) {
         ? { mode: draft.mode, payload: draft.payload }
         : DEFAULT_SCHEDULE
   );
-  // The saved schedule as the form loaded it. A later fetch of the task (as
-  // after an integration is removed) can bring one that another tab saved.
+  // The saved rule as the form loaded it. While a fetch of the task brings
+  // the same rule, its next runs show; a rule that another tab saved shows
+  // in words instead.
   const [loaded] = useState(() =>
-    task
-      ? {
-          timeZone: task.timezone,
-          nextRuns: task.next_runs,
-          runDelaySeconds: task.dispatch_offset_seconds,
-        }
-      : null
+    task ? { rrule: task.rrule, timeZone: task.timezone } : null
   );
+  const savedRuns =
+    task && loaded
+      ? task.rrule === loaded.rrule && task.timezone === loaded.timeZone
+        ? task.next_runs
+        : null
+      : undefined;
+  // The task decides which run is still pending, so the form fetches it
+  // again once the first run has started.
+  const firstRun = task?.next_runs[0];
+  const firstRunStartsAt = firstRun
+    ? Date.parse(firstRun) +
+      (task?.dispatch_offset_seconds ?? 0) * 1000 +
+      DISPATCH_PICKUP_MS
+    : null;
+  const taskId = task?.id;
+  useEffect(() => {
+    if (firstRunStartsAt === null || !taskId) return;
+    const timer = setTimeout(
+      () => void mutate(SWR_KEYS.chatScheduledTask(taskId)),
+      Math.max(0, firstRunStartsAt - Date.now())
+    );
+    return () => clearTimeout(timer);
+  }, [firstRunStartsAt, taskId]);
   // A completed task keeps its schedule.
   const scheduleReadOnly =
     task !== undefined && (decoded === null || task.status === "COMPLETED");
@@ -484,10 +505,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
                 timeZone={
                   loaded && !scheduleChanged ? loaded.timeZone : timeZone
                 }
-                savedRuns={
-                  loaded && !scheduleChanged ? loaded.nextRuns : undefined
-                }
-                savedRunDelaySeconds={loaded?.runDelaySeconds}
+                savedRuns={scheduleChanged ? undefined : savedRuns}
                 paused={task?.status === "PAUSED"}
               />
             )}

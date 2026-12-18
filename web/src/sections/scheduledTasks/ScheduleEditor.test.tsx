@@ -251,21 +251,6 @@ it("hides the runs of the earlier schedule while the new one loads", async () =>
   );
 });
 
-it("drops run times that have passed", async () => {
-  render(
-    <ScheduleEditor
-      mode="interval"
-      payload={{ every: 2, unit: "hours" }}
-      onChange={() => {}}
-      timeZone="UTC"
-      savedRuns={["2020-01-01T00:00:00Z", "2099-01-01T09:00:00Z"]}
-    />
-  );
-
-  const summary = await screen.findByText(/^Next runs: Jan 1, 2099/);
-  expect(summary).not.toHaveTextContent("2020");
-});
-
 it("does not show cached runs again until a new answer comes", async () => {
   const user = setupUser();
   jest
@@ -308,23 +293,6 @@ it("shows no next runs for a paused task", () => {
   expect(previewSchedule).not.toHaveBeenCalled();
 });
 
-it("keeps a saved run time listed until the task's run starts", () => {
-  // A dispatch window over 10 minutes: this task starts 15 minutes late.
-  const passed = new Date(Date.now() - 14 * 60_000).toISOString();
-  render(
-    <ScheduleEditor
-      mode="daily_weekly"
-      payload={WEEKDAYS}
-      onChange={() => {}}
-      timeZone="UTC"
-      savedRuns={[passed]}
-      savedRunDelaySeconds={15 * 60}
-    />
-  );
-
-  expect(screen.getByTestId("schedule-summary")).toHaveTextContent("Next runs");
-});
-
 it("does not show a cached answer from before the editor opened", async () => {
   jest
     .mocked(previewSchedule)
@@ -347,32 +315,33 @@ it("does not show a cached answer from before the editor opened", async () => {
   );
 });
 
-it("drops a saved run time once its run can no longer start", () => {
-  jest.useFakeTimers();
-  try {
-    // The run starts 5 minutes after its time, and the dispatcher takes up
-    // to 2 more minutes.
-    const run = new Date(Date.now() - 6 * 60_000).toISOString();
-    render(
-      <ScheduleEditor
-        mode="daily_weekly"
-        payload={WEEKDAYS}
-        onChange={() => {}}
-        timeZone="UTC"
-        savedRuns={[run]}
-        savedRunDelaySeconds={5 * 60}
-      />
-    );
-    expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
-      "Next runs"
-    );
+it("shows a saved schedule in words when its runs are not known", () => {
+  render(
+    <ScheduleEditor
+      mode="daily_weekly"
+      payload={WEEKDAYS}
+      onChange={() => {}}
+      timeZone="UTC"
+      savedRuns={null}
+    />
+  );
 
-    act(() => jest.advanceTimersByTime(2 * 60_000));
+  expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
+    /Mon, Tue, Wed, Thu, and Fri at 9:00\sAM/
+  );
+  expect(previewSchedule).not.toHaveBeenCalled();
+});
 
-    expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
-      "Next runs"
-    );
-  } finally {
-    jest.useRealTimers();
-  }
+it("asks again when the first previewed run passes", async () => {
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce([new Date(Date.now() + 500).toISOString()])
+    .mockReturnValue(new Promise(() => {}));
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+  await screen.findByText(/^Next runs: /);
+
+  await waitFor(() => expect(previewSchedule).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
 });
