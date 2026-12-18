@@ -1,4 +1,31 @@
 {
+  "devMode": {
+    "title": "Mode développeur",
+    "close": "Fermer",
+    "actual": "Réel",
+    "basic": "Basique",
+    "curator": "Curateur",
+    "admin": "Admin",
+    "notice": "Aperçu de l’interface. Les requêtes utilisent toujours {email}.",
+    "replay": "Relecture du flux",
+    "restart": "Recommencer",
+    "play": "Lire",
+    "pause": "Pause",
+    "step": "Paquet suivant",
+    "latest": "Revoir la dernière réponse",
+    "seed": "Créer {count} exemples ({name})",
+    "clear": "Effacer les exemples ({name})",
+    "stop": "Quitter la relecture",
+    "chats": "chats",
+    "projects": "projets",
+    "agents": "agents",
+    "automations": "automatisations",
+    "skills": "compétences",
+    "integrations": "intégrations",
+    "plugins": "plugins",
+    "all": "Tout créer",
+    "reset": "Effacer les exemples"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Se connecter à Onyx",

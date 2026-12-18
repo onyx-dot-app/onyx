@@ -2,6 +2,7 @@
 
 import {
   useState,
+  useMemo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -27,6 +28,7 @@ import { useIsSharedChat } from "@/lib/chat/hooks";
 
 export interface MultiModelResponseViewProps {
   responses: MultiModelResponse[];
+  replay?: { nodeId: number; run: number };
   chatState: FullChatState;
   llmManager: LlmManager | null;
   parentMessage?: Message | null;
@@ -77,6 +79,7 @@ const NARROW_CAROUSEL_GAP = 4;
  */
 export default function MultiModelResponseView({
   responses,
+  replay,
   chatState,
   llmManager,
   parentMessage,
@@ -131,7 +134,16 @@ export default function MultiModelResponseView({
     mountedRef.current = true;
   }, []);
   const parentNodeId = parentMessage?.nodeId;
-  const [hiddenPanels, setHiddenPanels] = useState<Set<number>>(new Set());
+  const [hiddenChoices, setHiddenPanels] = useState<Set<number>>(new Set());
+  const replayIndex =
+    replay && responses.find((r) => r.nodeId === replay.nodeId)?.modelIndex;
+  const hiddenPanels = useMemo(() => {
+    if (replayIndex === undefined || !hiddenChoices.has(replayIndex))
+      return hiddenChoices;
+    const visibleDuringReplay = new Set(hiddenChoices);
+    visibleDuringReplay.delete(replayIndex);
+    return visibleDuringReplay;
+  }, [hiddenChoices, replayIndex]);
   const [selectionEntered, setSelectionEntered] = useState(
     () => preferredIndex !== null
   );
@@ -448,12 +460,12 @@ export default function MultiModelResponseView({
   );
 
   useEffect(() => {
-    if (isGenerating) {
+    if (isGenerating && replayIndex === undefined) {
       setPreferredIndex(null);
       setHasEnteredSelection(false);
       setSelectionExiting(false);
     }
-  }, [isGenerating]);
+  }, [isGenerating, replayIndex]);
 
   const preferredIdx = responses.findIndex(
     (r) => r.modelIndex === preferredIndex
@@ -567,11 +579,15 @@ export default function MultiModelResponseView({
     onSelect: () => handleSelectPreferred(response.modelIndex),
     onDeselect: handleDeselectPreferred,
     onToggleVisibility: () => toggleVisibility(response.modelIndex),
+    replayRun: replay?.nodeId === response.nodeId ? replay.run : undefined,
     agentMessageProps: {
       rawPackets: response.packets,
       packetCount: response.packetCount,
       timeSent: response.timeSent,
-      chatState,
+      chatState:
+        replay?.nodeId === response.nodeId
+          ? { ...chatState, isReplay: true }
+          : chatState,
       nodeId: response.nodeId,
       messageId: response.messageId,
       currentFeedback: response.currentFeedback,

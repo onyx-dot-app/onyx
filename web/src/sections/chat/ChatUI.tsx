@@ -72,6 +72,7 @@ function setScrollTop(root: HTMLElement, top: number) {
 
 /** The chat that ChatUI shows. The open chat's store entry by default. */
 export interface ChatViewSource {
+  replay?: { nodeId: number; run: number };
   messages: Message[];
   messageTree: MessageTreeState | undefined;
   chatState: ChatState;
@@ -80,7 +81,7 @@ export interface ChatViewSource {
   hasOlderMessages: boolean;
 }
 
-function useStoreChatViewSource(): ChatViewSource {
+export function useStoreChatViewSource(): ChatViewSource {
   return {
     messages: useCurrentMessageHistory(),
     messageTree: useCurrentMessageTree(),
@@ -315,6 +316,8 @@ const ChatUI = React.memo(function ChatUI({
     multiModelResponses: MultiModelResponse[] | null
   ) => {
     const messageReactComponentKey = messageRowId(message);
+    const replay = source?.replay;
+    const replaying = replay?.nodeId === message.nodeId;
     const rowsFromEnd = messages.length - i;
     const pinned =
       rowsFromEnd <= PINNED_ROWS ||
@@ -363,9 +366,11 @@ const ChatUI = React.memo(function ChatUI({
 
           {multiModelResponses && (
             <MultiModelResponseView
+              replay={replay}
               responses={multiModelResponses}
               chatState={{
                 agent: activeAgent,
+
                 docs: EMPTY_DOCS,
                 citations: undefined,
                 setPresentingDocument,
@@ -412,6 +417,7 @@ const ChatUI = React.memo(function ChatUI({
       // own model, read-only.
       const ownModel = shared ? message.modelDisplayName : undefined;
       const chatStateData = {
+        isReplay: replaying,
         agent: activeAgent,
         docs: message.documents ?? EMPTY_DOCS,
         citations: message.citations,
@@ -433,7 +439,7 @@ const ChatUI = React.memo(function ChatUI({
         // Keyed by the answer: a swap without animation (reduced motion)
         // keeps the instance, and one answer's local state must not show
         // in the next.
-        <React.Fragment key={messageReactComponentKey}>
+        <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
               rawPackets={message.packets}
@@ -454,7 +460,7 @@ const ChatUI = React.memo(function ChatUI({
               // A failed response's time sits in the error's toolbar, under
               // the error.
               timeSent={message.type === "error" ? undefined : message.timeSent}
-              hideFooter={message.type === "error" || continued}
+              hideFooter={replaying || message.type === "error" || continued}
               followedByNotice={message.type === "error"}
               alwaysShowFooter={i === messages.length - 1}
               disableTTS={message.type === "error"}

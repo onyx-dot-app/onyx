@@ -33,7 +33,7 @@ jest.mock("@/lib/navigation/hooks", () => ({
 
 jest.mock("@/lib/projects/hooks", () => ({
   useProjects: () => ({
-    projects: [],
+    accountProjects: [],
     refreshProjects: jest.fn().mockResolvedValue([]),
   }),
 }));

@@ -1,4 +1,31 @@
 {
+  "devMode": {
+    "title": "Dev mode",
+    "close": "Close",
+    "actual": "Actual",
+    "basic": "Basic",
+    "curator": "Curator",
+    "admin": "Admin",
+    "notice": "UI preview only. Requests still use {email}.",
+    "replay": "Stream replay",
+    "restart": "Restart",
+    "play": "Play",
+    "pause": "Pause",
+    "step": "Next packet",
+    "latest": "Replay last answer",
+    "seed": "Seed {count} {name}",
+    "clear": "Clear demo {name}",
+    "stop": "Exit replay",
+    "chats": "chats",
+    "projects": "projects",
+    "agents": "agents",
+    "automations": "automations",
+    "skills": "skills",
+    "integrations": "integrations",
+    "plugins": "plugins",
+    "all": "Seed all",
+    "reset": "Clear all demos"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Connect to Onyx",

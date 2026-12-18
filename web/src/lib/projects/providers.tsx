@@ -131,7 +131,7 @@ interface ProjectsProviderProps {
 
 export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const t = useTranslations("chat");
-  const { projects, refreshProjects } = useProjects();
+  const { accountProjects: projects, refreshProjects } = useProjects();
   // Uploads made in an incognito chat are tied to its session so the server
   // deletes them at teardown. Optional: falls back to disabled when no
   // IncognitoProvider is mounted above.

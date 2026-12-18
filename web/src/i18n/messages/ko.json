@@ -1,4 +1,31 @@
 {
+  "devMode": {
+    "title": "개발 모드",
+    "close": "닫기",
+    "actual": "현재",
+    "basic": "기본",
+    "curator": "큐레이터",
+    "admin": "관리자",
+    "notice": "화면 미리보기입니다. 요청에는 계속 {email} 계정을 사용합니다.",
+    "replay": "스트림 재생",
+    "restart": "다시 시작",
+    "play": "재생",
+    "pause": "일시 정지",
+    "step": "다음 패킷",
+    "latest": "마지막 답변 재생",
+    "seed": "{name} 예시 {count}개 추가",
+    "clear": "{name} 예시 지우기",
+    "stop": "재생 종료",
+    "chats": "채팅",
+    "projects": "프로젝트",
+    "agents": "에이전트",
+    "automations": "자동화",
+    "skills": "스킬",
+    "integrations": "연동",
+    "plugins": "플러그인",
+    "all": "모두 추가",
+    "reset": "모든 예시 삭제"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Onyx에 연결",

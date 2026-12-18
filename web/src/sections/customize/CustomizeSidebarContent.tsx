@@ -263,7 +263,9 @@ function ConnectedIntegrations() {
   const locale = useLocale();
   const describe = useIntegrationDescription();
   const pathname = usePathname();
-  const { data, isLoading } = useMemberIntegrations();
+  const { data, isLoading } = useMemberIntegrations(true, {
+    includeExamples: true,
+  });
   const connected = useMemo(
     () => connectedIntegrations(data ?? [], locale),
     [data, locale]

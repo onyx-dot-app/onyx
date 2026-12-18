@@ -1,4 +1,31 @@
 {
+  "devMode": {
+    "title": "Entwicklermodus",
+    "close": "Schließen",
+    "actual": "Original",
+    "basic": "Basis",
+    "curator": "Kurator",
+    "admin": "Admin",
+    "notice": "Nur UI-Vorschau. Anfragen verwenden weiterhin {email}.",
+    "replay": "Stream-Wiedergabe",
+    "restart": "Neu starten",
+    "play": "Abspielen",
+    "pause": "Pause",
+    "step": "Nächstes Paket",
+    "latest": "Letzte Antwort abspielen",
+    "seed": "{count} {name} hinzufügen",
+    "clear": "Demo-Daten löschen ({name})",
+    "stop": "Wiedergabe beenden",
+    "chats": "Chats",
+    "projects": "Projekte",
+    "agents": "Agenten",
+    "automations": "Automatisierungen",
+    "skills": "Skills",
+    "integrations": "Integrationen",
+    "plugins": "Plugins",
+    "all": "Alle hinzufügen",
+    "reset": "Alle Demos löschen"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Mit Onyx verbinden",

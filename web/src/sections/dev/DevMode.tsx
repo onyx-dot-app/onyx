@@ -1,0 +1,203 @@
+"use client";
+
+import { createContext, useEffect, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { Section } from "@opal/layouts";
+import { Button, Text } from "@opal/components";
+import { SvgTerminal, SvgDevKit, SvgX } from "@opal/icons";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
+import { useUrlPathname, useSearchParams } from "@opal/navigation";
+import { SeedContext, useExamples } from "@/lib/dev/hooks";
+import { Permission } from "@/lib/types";
+import { SeedControls } from "./Seeds";
+import { UserContext, useUser } from "@/providers/UserProvider";
+
+export const ChatToolsSlot = createContext<HTMLDivElement | null>(null);
+
+const views = ["actual", "basic", "curator", "admin"] as const;
+type View = (typeof views)[number];
+
+// Mirrors the expanded SCOPED_MANAGER_PERMISSIONS in auth/permissions.py.
+// These unlock navigation, but never count as global grants.
+const scoped = [
+  Permission.MANAGE_CONNECTORS,
+  Permission.MANAGE_DOCUMENT_SETS,
+  Permission.MANAGE_AGENTS,
+  Permission.ADD_AGENTS,
+  Permission.MANAGE_USER_GROUPS,
+  Permission.MANAGE_ACTIONS,
+  Permission.MANAGE_PLUGINS,
+  Permission.READ_CONNECTORS,
+  Permission.READ_DOCUMENT_SETS,
+  Permission.READ_AGENTS,
+  Permission.READ_AGENT_ANALYTICS,
+  Permission.READ_USERS,
+  Permission.READ_USER_GROUPS,
+  Permission.CREATE_INTEGRATIONS,
+  Permission.CREATE_PLUGINS,
+];
+
+export function previewPermissions(view: Exclude<View, "actual">) {
+  const isAdmin = view === "admin";
+  const permissions = isAdmin
+    ? Object.values(Permission)
+    : [Permission.BASIC_ACCESS];
+  const adminCapabilities =
+    view === "curator" ? [...permissions, ...scoped] : permissions;
+  return { isAdmin, permissions, adminCapabilities };
+}
+
+function previewUser(actual: ReturnType<typeof useUser>, view: View) {
+  if (!actual.user || view === "actual") return actual;
+  const { isAdmin, permissions, adminCapabilities } = previewPermissions(view);
+  return {
+    ...actual,
+    isAdmin,
+    permissions,
+    adminCapabilities,
+    hasAdminAccess: view !== "basic",
+    isCloudSuperuser: false,
+    user: {
+      ...actual.user,
+      is_admin: isAdmin,
+      is_superuser: false,
+      is_cloud_superuser: false,
+      is_group_manager: view === "curator",
+      effective_permissions: permissions,
+      admin_capabilities: adminCapabilities,
+    },
+  };
+}
+
+export function DevMode({ children }: { children: ReactNode }) {
+  const actual = useUser();
+  const path = useUrlPathname();
+  const params = useSearchParams();
+  const showReplay =
+    path === "/app" &&
+    !params.has(SEARCH_PARAM_NAMES.SHARED_CHAT_ID) &&
+    !params.has(SEARCH_PARAM_NAMES.SUBAGENT_ID);
+  const t = useTranslations("devMode");
+  const [open, setOpen] = useState(false);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const [preview, setPreview] = useState<{ id: string; view: View }>();
+  const id = actual.user?.id;
+  const view = preview && preview.id === id ? preview.view : "actual";
+  const context = previewUser(actual, view);
+  const examples = useExamples(id);
+  useEffect(() => {
+    function toggle(event: KeyboardEvent) {
+      if (
+        event.altKey &&
+        event.shiftKey &&
+        event.code === "KeyD" &&
+        !event.repeat
+      ) {
+        event.preventDefault();
+        setOpen((value) => !value);
+      }
+    }
+    window.addEventListener("keydown", toggle);
+    return () => window.removeEventListener("keydown", toggle);
+  }, []);
+
+  return (
+    <UserContext.Provider value={context}>
+      <SeedContext.Provider value={examples.rows}>
+        <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
+      </SeedContext.Provider>
+      {id && (
+        <Section
+          height="fit"
+          width="fit"
+          alignItems="end"
+          gap={2}
+          className="fixed bottom-4 end-4 z-50"
+        >
+          {open && (
+            <Section
+              height="fit"
+              alignItems="stretch"
+              width={23}
+              padding={3}
+              justifyContent="start"
+              gap={3}
+              className="max-h-[calc(100dvh-6rem)] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-16 border border-border-01 bg-background-tint-00 shadow-lg"
+            >
+              <Section
+                height="fit"
+                flexDirection="row"
+                wrap
+                justifyContent="between"
+                gap={2}
+              >
+                <Section flexDirection="row" width="fit" height="fit" gap={2}>
+                  <SvgDevKit className="size-5 stroke-theme-primary-05" />
+                  <Text font="main-content-emphasis">{t("title")}</Text>
+                </Section>
+                <Text
+                  font="secondary-body"
+                  color="text-03"
+                  maxLines={1}
+                  overflowTooltip
+                >
+                  {path}
+                </Text>
+                <Button
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgX}
+                  aria-label={t("close")}
+                  onClick={() => setOpen(false)}
+                />
+              </Section>
+              <Section
+                height="fit"
+                alignItems="stretch"
+                gap={2}
+                padding={2}
+                className="rounded-12 bg-background-tint-01"
+              >
+                <Section
+                  height="fit"
+                  flexDirection="row"
+                  wrap
+                  justifyContent="between"
+                  gap={1}
+                >
+                  {views.map((option) => (
+                    <Button
+                      key={option}
+                      size="md"
+                      prominence={option === view ? "primary" : "tertiary"}
+                      aria-pressed={option === view}
+                      onClick={() => setPreview({ id, view: option })}
+                    >
+                      {t(option)}
+                    </Button>
+                  ))}
+                </Section>
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("notice", { email: actual.user?.email ?? "" })}
+                </Text>
+              </Section>
+              {showReplay && <div ref={setSlot} className="empty:hidden" />}
+              <SeedControls {...examples} />
+            </Section>
+          )}
+          <Button
+            icon={SvgTerminal}
+            variant={view === "actual" ? "default" : "action"}
+            size="lg"
+            tooltip={t("title") + " · Alt ⇧ D"}
+            aria-label={t("title")}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {view === "actual" ? undefined : t(view)}
+          </Button>
+        </Section>
+      )}
+    </UserContext.Provider>
+  );
+}

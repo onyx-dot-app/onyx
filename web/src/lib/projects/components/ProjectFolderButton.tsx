@@ -12,6 +12,7 @@ import React, {
 import { useTranslations } from "next-intl";
 import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import { useDroppable } from "@dnd-kit/core";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
@@ -254,7 +255,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
     data: { type: DRAG_TYPES.PROJECT_ORDER },
     // The menu's rows are in the tab's React tree, so a press on one
     // would start a drag.
-    disabled: isEditing || menuOpen,
+    disabled: isFixtureId(project.id) || isEditing || menuOpen,
   });
   const pointerOrderListeners = Object.fromEntries(
     Object.entries(orderListeners ?? {}).filter(

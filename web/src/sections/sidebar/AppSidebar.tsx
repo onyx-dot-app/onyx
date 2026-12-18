@@ -54,6 +54,7 @@ import {
   restrictToVerticalAxis,
 } from "@dnd-kit/modifiers";
 import useChatSessions from "@/hooks/useChatSessions";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useProjects } from "@/lib/projects/hooks";
 import { ProjectFolderButton } from "@/lib/projects/components";
 import { CreateProjectModal } from "@/lib/projects/components";
@@ -271,6 +272,7 @@ export default function AppSidebar() {
   } = useChatSessions();
   const {
     projects,
+    accountProjects,
     refreshProjects,
     isLoading: isLoadingProjects,
   } = useProjects();
@@ -358,10 +360,10 @@ export default function AppSidebar() {
       const moved = projectIdOfOrderDrag(event.active.id);
       const target = event.over ? projectIdOfOrderDrag(event.over.id) : null;
       if (moved === null || target === null || moved === target) return;
-      const from = projects.findIndex((project) => project.id === moved);
-      const to = projects.findIndex((project) => project.id === target);
+      const from = accountProjects.findIndex((project) => project.id === moved);
+      const to = accountProjects.findIndex((project) => project.id === target);
       if (from === -1 || to === -1) return;
-      const ordered = arrayMove(projects, from, to);
+      const ordered = arrayMove(accountProjects, from, to);
       void refreshProjects(ordered, { revalidate: false });
       const saveId = ++lastOrderSave.current;
       const save = orderSaves.current.then(async () => {
@@ -378,7 +380,7 @@ export default function AppSidebar() {
       orderSaves.current = save;
       await save;
     },
-    [projects, refreshProjects, reorderProjectsErrorMessage]
+    [accountProjects, refreshProjects, reorderProjectsErrorMessage]
   );
 
   // The drop moves the chat to the list it was let go over. The lists order
@@ -395,6 +397,7 @@ export default function AppSidebar() {
       if (to === null || to === from) return;
 
       const targetProjectId = projectIdOfChatList(to);
+      if (isFixtureId(chat.id) || isFixtureId(targetProjectId)) return;
       if (targetProjectId === null) {
         const moveId = startMove(chat, from, to);
         try {

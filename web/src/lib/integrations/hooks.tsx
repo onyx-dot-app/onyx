@@ -1,4 +1,5 @@
 "use client";
+import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import {
   useCallback,
@@ -493,12 +494,19 @@ export function useOwnsPrivateIntegration(
   return !!integration?.private_to_you && canCreate;
 }
 
-export function useMemberIntegrations(enabled = true) {
-  return useSWR<MemberIntegration[], Error>(
+export function useMemberIntegrations(
+  enabled = true,
+  { includeExamples = false } = {}
+) {
+  const result = useSWR<MemberIntegration[], Error>(
     enabled ? SWR_KEYS.integrations : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
+  const examples = useSeeds().integrations;
+  const seeds = enabled && includeExamples ? examples : undefined;
+  const data = useSeedRows(seeds ? result.data : undefined, seeds);
+  return seeds ? { ...result, data } : result;
 }
 
 /** A tool call's integration: the one the call names, else the tool list's.

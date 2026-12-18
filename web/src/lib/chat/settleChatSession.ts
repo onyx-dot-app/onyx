@@ -105,6 +105,7 @@ export function preserveFailedMessages(
       isRetryable: node.isRetryable,
       errorDetails: node.errorDetails,
       packets: node.packets,
+      restoredPacketCount: node.restoredPacketCount,
       packetCount: node.packetCount,
       // A finished run waits for nothing, so its local stop is real.
       streamLost: node.streamLost && savedNode.responseStatus === "running",
@@ -157,6 +158,7 @@ export function prepareSavedChat(
         }),
         message: "",
         packets: [],
+        restoredPacketCount: undefined,
         packetCount: 0,
         replay: undefined,
       });

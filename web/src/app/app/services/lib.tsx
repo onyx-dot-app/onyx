@@ -550,6 +550,10 @@ export function processRawChatHistory(
       latestChildNodeId: messageInfo.latest_child_message,
       overridden_model: messageInfo.overridden_model,
       packets: packetsForMessage || [],
+      restoredPacketCount:
+        messageInfo.message_type === "assistant"
+          ? packetsForMessage?.length
+          : undefined,
       currentFeedback: messageInfo.current_feedback as FeedbackType | null,
       timeSent: messageInfo.time_sent,
       preferredResponseId: messageInfo.preferred_response_id ?? null,
