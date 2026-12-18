@@ -31,7 +31,7 @@ jest.mock("@/providers/UserProvider", () => ({
 afterEach(() => jest.restoreAllMocks());
 
 test("an empty catalog has one button with the test label", async () => {
-  mockFetch({ "/api/persona": [] });
+  mockFetch({ "/api/persona": [], "/api/persona/states": [] });
   render(<CustomizeAgentsPage />);
 
   expect(
