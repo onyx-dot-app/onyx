@@ -35,8 +35,25 @@ interface RunStatusBadgeProps {
   errorClass: string | null;
 }
 
+// No worker ran these runs, so the task did not fail.
+const DROPPED_ERROR_CLASSES = new Set(["no_worker", "worker_stopped", "stuck"]);
+
 export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
   const t = useTranslations("scheduledTasks");
+  if (
+    status === "FAILED" &&
+    errorClass &&
+    DROPPED_ERROR_CLASSES.has(errorClass)
+  ) {
+    return (
+      <Badge
+        icon={SvgXCircle}
+        color="default"
+        title={t("runDropped")}
+        tooltip={t("runDroppedTooltip")}
+      />
+    );
+  }
   if (status === "SUCCEEDED" && errorClass === "step_limit") {
     return (
       <Badge

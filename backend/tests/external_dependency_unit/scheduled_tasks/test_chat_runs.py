@@ -86,6 +86,7 @@ from onyx.db.question_request import (
 )
 from onyx.db.scheduled_task import (
     ANSWER_RESUME_GRACE,
+    FAILED_RUNS_BEFORE_PAUSE,
     create_scheduled_task,
     get_run,
     get_scheduled_task,
@@ -1211,7 +1212,9 @@ def test_a_queued_run_fails_only_after_the_scheduled_residency(
     db_session.expire_all()
     assert waiting.status == ScheduledTaskRunStatus.QUEUED
     assert stuck.status == ScheduledTaskRunStatus.FAILED
-    assert stuck.error_class == ScheduledTaskErrorClass.STUCK
+    assert stuck.error_class == ScheduledTaskErrorClass.NO_WORKER
+    # A dropped run is shown only in the run history.
+    assert _notifications(db_session, owner) == []
 
 
 def test_a_fire_skips_while_a_prior_run_is_queued(
@@ -1374,7 +1377,8 @@ def test_a_started_run_without_a_response_fails_after_the_start_limit(
     fresh, stuck = runs
     assert fresh.status == ScheduledTaskRunStatus.RUNNING
     assert stuck.status == ScheduledTaskRunStatus.FAILED
-    assert stuck.error_class == ScheduledTaskErrorClass.STUCK
+    assert stuck.error_class == ScheduledTaskErrorClass.WORKER_STOPPED
+    assert _notifications(db_session, owner) == []
 
 
 def test_a_fire_that_hits_a_passing_error_keeps_its_schedule(
@@ -1605,7 +1609,7 @@ def test_a_task_deleted_during_the_streak_check_sends_no_pause_notice(
         db_session=db_session,
         run_id=last.id,
         status=ScheduledTaskRunStatus.FAILED,
-        error_class=ScheduledTaskErrorClass.STUCK,
+        error_class=ScheduledTaskErrorClass.TIMEOUT,
     )
     db_session.commit()
 
@@ -1678,7 +1682,7 @@ def test_a_task_pauses_when_its_last_5_runs_failed(
         db_session=db_session,
         run_id=last.id,
         status=ScheduledTaskRunStatus.FAILED,
-        error_class=ScheduledTaskErrorClass.STUCK,
+        error_class=ScheduledTaskErrorClass.TIMEOUT,
     )
     db_session.commit()
 
@@ -1691,6 +1695,52 @@ def test_a_task_pauses_when_its_last_5_runs_failed(
         assert task.status == ScheduledTaskStatus.PAUSED
         assert task.next_run_at is None
         assert paused
+
+
+@pytest.mark.parametrize(
+    "dropped",
+    [ScheduledTaskErrorClass.NO_WORKER, ScheduledTaskErrorClass.WORKER_STOPPED],
+)
+def test_dropped_runs_do_not_pause_a_task(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+    dropped: ScheduledTaskErrorClass,
+) -> None:
+    task = _task(db_session, owner, due=True)
+    now = datetime.now(timezone.utc)
+    # Four real failures, then a dropped run: the dropped run does not count.
+    runs = [
+        insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+            status=ScheduledTaskRunStatus.QUEUED,
+        )
+        for _ in range(FAILED_RUNS_BEFORE_PAUSE)
+    ]
+    for hours_ago, run in zip(range(len(runs), 0, -1), runs, strict=True):
+        run.started_at = now - timedelta(hours=hours_ago)
+    db_session.commit()
+
+    for run in runs[:-1]:
+        mark_run_status(
+            db_session=db_session,
+            run_id=run.id,
+            status=ScheduledTaskRunStatus.FAILED,
+            error_class=ScheduledTaskErrorClass.TIMEOUT,
+        )
+    mark_run_status(
+        db_session=db_session,
+        run_id=runs[-1].id,
+        status=ScheduledTaskRunStatus.FAILED,
+        error_class=dropped,
+    )
+    db_session.commit()
+
+    db_session.expire_all()
+    assert task.status == ScheduledTaskStatus.ACTIVE
+    assert _notifications(db_session, owner) == []
 
 
 def test_only_a_connect_card_fails_a_finished_run(
