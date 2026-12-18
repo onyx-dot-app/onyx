@@ -19,6 +19,7 @@ from onyx.db.models import (
     LLMProvider,
     ModelConfiguration,
     TokenRateLimit,
+    TokenRateLimit__ModelConfiguration,
     TokenRateLimitUsageBaseline,
     User__UserGroup,
     UserGroup,
@@ -139,20 +140,13 @@ def replace_card_token_rate_limits(
     if (
         rows
         and all(row.model_configuration_ids is None for row in rows)
-        and any(old.model_configuration_ids for old in old_limits)
+        and any(len(old.model_ids) > 1 for old in old_limits)
     ):
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "Use model_configuration_ids to update a card with shared model limits.",
         )
-    # Preserve past spend on removed configurations in existing shared budgets.
-    retained = {model for old in old_limits for model in old.model_ids}
-    requested = {
-        model
-        for row in rows
-        for model in row.model_ids
-        if len(row.model_ids) == 1 or model not in retained
-    }
+    requested = {model for row in rows for model in row.model_ids}
     missing = requested - fetch_model_configuration_labels(db_session, requested).keys()
     if missing:
         raise OnyxError(
@@ -193,8 +187,11 @@ def replace_card_token_rate_limits(
             scope=scope,
             user_group_id=user_group_id,
             period=row.period,
-            model_configuration_id=model_ids[0] if len(model_ids) == 1 else None,
-            model_configuration_ids=list(model_ids) if len(model_ids) > 1 else None,
+            all_models=not model_ids,
+            model_links=[
+                TokenRateLimit__ModelConfiguration(model_configuration_id=model_id)
+                for model_id in model_ids
+            ],
             token_budget=row.token_budget,
             cost_budget_cents=row.cost_budget_cents,
             action=row.action,

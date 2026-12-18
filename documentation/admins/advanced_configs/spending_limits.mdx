@@ -33,7 +33,7 @@ Select **Workspace Limits**, **Group Limits**, or **User Limits** to see its car
 | **Group Limits → Shared Group Budget** | All members of one group together |
 | **Group Limits → Per-Member Limit** | Each member of one group on their own |
 
-Each card holds one or more limits. Each limit has a reset period and one budget: a cost limit or a token limit. When you enter one budget, the other field is disabled. A limit created through the API can have both budgets. It blocks when the first one is reached.
+Each card holds one or more limits. Each limit has a reset period and a cost limit, a token limit, or both. A limit with both budgets blocks when the first one is reached.
 
 ## Reset Periods
 
@@ -57,7 +57,7 @@ All periods use UTC.
     Under **Models**, select one or more models. Leave **Models** empty to limit all models.
   </Step>
   <Step title="Set the budget">
-    Select the **Reset Period**. Enter a **Cost Limit** in USD or a **Token Limit** in thousands of tokens. To use the other budget, clear the first field.
+    Select the **Reset Period**. Enter a **Cost Limit** in USD, a **Token Limit** in thousands of tokens, or both.
   </Step>
   <Step title="Check which models share the budget">
     The selected models share one budget. For example, two models with a \$100 daily budget can spend \$100 combined each day. When they reach the budget, Onyx blocks new requests for those models.

@@ -112,10 +112,12 @@ indexing pipeline (`check_global_token_rate_limits`, GLOBAL scope, no user).
 
 **Token and cost budgets.** Each `token_rate_limit` row sets a token budget, a
 cost budget or both, for one period: a UTC calendar day, a week from Monday, or
-a calendar month (`TokenRateLimitPeriod`). An all-models row has no model IDs.
-A model budget counts usage for its selected configuration IDs. Each ID
-identifies a model on one provider. A single model uses `model_configuration_id`,
-and a shared model budget stores a sorted set in `model_configuration_ids`.
+a calendar month (`TokenRateLimitPeriod`). An all-models row has
+`all_models = true`. A model budget has `all_models = false` and lists its
+configuration IDs in `token_rate_limit__model_configuration`; the models share
+the budget. Each ID identifies a model on one provider. Deleting a model removes
+it from each limit, and `delete_limits_without_models__no_commit` drops a model
+limit left with no models (provider removal and model sync call it).
 Enforcement reads enabled `BLOCK` rows. The database stores `ALERT_ONLY`
 rows for a future notification feature. The four scopes
 combine like this

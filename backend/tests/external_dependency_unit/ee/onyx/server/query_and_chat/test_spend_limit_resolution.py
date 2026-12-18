@@ -22,11 +22,13 @@ from onyx.configs.constants import (
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
+from onyx.db.llm import remove_llm_provider
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
     LLMProvider,
     ModelConfiguration,
     TokenRateLimit,
+    TokenRateLimit__ModelConfiguration,
     User,
     User__UserGroup,
     UserGroup,
@@ -140,10 +142,16 @@ def _limit(
         period=period,
         scope=scope,
         user_group_id=group_id,
-        model_configuration_id=model_configuration_id,
-        model_configuration_ids=model_configuration_ids,
         action=action,
     )
+    model_ids = model_configuration_ids or (
+        [model_configuration_id] if model_configuration_id is not None else []
+    )
+    limit.all_models = not model_ids
+    limit.model_links = [
+        TokenRateLimit__ModelConfiguration(model_configuration_id=model_id)
+        for model_id in model_ids
+    ]
     db_session.add(limit)
     db_session.commit()
     created.limit_ids.append(limit.id)
@@ -393,3 +401,48 @@ def test_legacy_replace_cannot_broaden_shared_budget(
     saved_limit = db_session.get(TokenRateLimit, limit_id)
     assert saved_limit is not None
     assert saved_limit.model_ids == tuple(models)
+
+
+def test_deleting_a_model_shrinks_its_limits_and_drops_a_limit_left_empty(
+    db_session: Session, created: _Created
+) -> None:
+    group = _group(db_session, created)
+    kept, deleted = _model(db_session, created), _model(db_session, created)
+    shared = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        100,
+        group_id=group,
+        model_configuration_ids=[kept, deleted],
+    ).id
+    solo = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        WEEKLY,
+        100,
+        group_id=group,
+        model_configuration_id=deleted,
+    ).id
+    everything = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        MONTHLY,
+        100,
+        group_id=group,
+    ).id
+
+    model = db_session.get(ModelConfiguration, deleted)
+    assert model is not None
+    remove_llm_provider(db_session, model.llm_provider_id)
+    db_session.expire_all()
+
+    shared_limit = db_session.get(TokenRateLimit, shared)
+    assert shared_limit is not None
+    assert shared_limit.model_ids == (kept,)
+    assert db_session.get(TokenRateLimit, solo) is None
+    all_models_limit = db_session.get(TokenRateLimit, everything)
+    assert all_models_limit is not None and all_models_limit.all_models

@@ -359,13 +359,7 @@ export default function LimitModal({
                 alignItems="stretch"
                 className="min-w-60 flex-1"
               >
-                <InputVertical
-                  title={t("row.cost.title")}
-                  disabled={
-                    row.costDollars === null && row.tokenThousands !== null
-                  }
-                  disabledTooltip={t("row.cost.locked")}
-                >
+                <InputVertical title={t("row.cost.title")}>
                   <InputCurrency
                     value={row.costDollars}
                     onChange={(costDollars) => update({ costDollars })}
@@ -381,19 +375,12 @@ export default function LimitModal({
                 alignItems="stretch"
                 className="min-w-60 flex-1"
               >
-                <InputVertical
-                  title={t("row.tokens.title")}
-                  disabled={
-                    row.tokenThousands === null && row.costDollars !== null
-                  }
-                  disabledTooltip={t("row.tokens.locked")}
-                >
+                <InputVertical title={t("row.tokens.title")}>
                   <InputNumber
                     value={row.tokenThousands}
                     onChange={(tokenThousands) => update({ tokenThousands })}
                     min={1}
                     max={MAX_TOKEN_BUDGET_THOUSANDS}
-                    nullOnClear
                     plain
                     valueSuffix={t("row.tokens.suffix")}
                     suffix={

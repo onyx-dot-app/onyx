@@ -9879,12 +9879,12 @@
         "title": "Límites del espacio de trabajo",
         "pool": {
           "title": "Presupuesto compartido",
-          "description": "Límite compartido entre todos por periodo de reinicio. Establece un límite de costo o un límite de tokens.",
+          "description": "Límite compartido entre todos por periodo de reinicio. Establece un límite de costo o de tokens, o ambos.",
           "emptyDescription": "Límite compartido entre todos por periodo de reinicio."
         },
         "perUser": {
           "title": "Límite por usuario",
-          "description": "Límite individual para cada usuario de la organización. Establece un límite de costo o un límite de tokens.",
+          "description": "Límite individual para cada usuario de la organización. Establece un límite de costo o de tokens, o ambos.",
           "emptyDescription": "Límite individual para cada usuario de la organización."
         },
         "empty": "No hay límite del espacio de trabajo",
@@ -9899,11 +9899,11 @@
         "empty": "No hay límites de grupo",
         "pool": {
           "title": "Presupuesto compartido del grupo",
-          "description": "Límite compartido para todos en este grupo. Establece un límite de costo o un límite de tokens."
+          "description": "Límite compartido para todos en este grupo. Establece un límite de costo o de tokens, o ambos."
         },
         "perMember": {
           "title": "Límite por miembro",
-          "description": "Límite individual para cada miembro de este grupo. Establece un límite de costo o un límite de tokens.",
+          "description": "Límite individual para cada miembro de este grupo. Establece un límite de costo o de tokens, o ambos.",
           "adminOnly": "Solo un administrador puede cambiar los límites por miembro, porque pueden subir a un miembro por encima del límite del espacio de trabajo."
         },
         "kind": {
@@ -9911,10 +9911,10 @@
         },
         "new": {
           "pool": {
-            "description": "Límite compartido para todos en un grupo específico. Establece un límite de costo o un límite de tokens."
+            "description": "Límite compartido para todos en un grupo específico. Establece un límite de costo o de tokens, o ambos."
           },
           "perMember": {
-            "description": "Límite individual para cada miembro de un grupo específico. Establece un límite de costo o un límite de tokens."
+            "description": "Límite individual para cada miembro de un grupo específico. Establece un límite de costo o de tokens, o ambos."
           }
         },
         "emptyDescription": "Haz clic en Añadir límite para definir un límite para un grupo."
@@ -10000,15 +10000,13 @@
         "cost": {
           "title": "Límite de coste",
           "placeholder": "Sin límite de costo",
-          "suffix": "USD",
-          "locked": "Borra el límite de tokens para establecer un límite de costo."
+          "suffix": "USD"
         },
         "tokens": {
           "title": "Límite de tokens",
           "placeholder": "Sin límite de tokens",
           "suffix": "K",
-          "unit": "tokens",
-          "locked": "Borra el límite de costo para establecer un límite de tokens."
+          "unit": "tokens"
         },
         "whenReached": {
           "blockAll": {
@@ -10019,7 +10017,7 @@
           }
         },
         "errors": {
-          "budgetRequired": "Establece un límite de coste o un límite de tokens.",
+          "budgetRequired": "Establece un límite de coste, de tokens o ambos.",
           "duplicate": "Ya existe un límite para estos modelos y este periodo de reinicio.",
           "costOutOfRange": "Establece un costo de al menos 0,01 $.",
           "tokensOutOfRange": "Establece un límite de tokens de 1K a 1 billón de tokens."

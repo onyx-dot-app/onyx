@@ -9879,12 +9879,12 @@
         "title": "Limites de l'espace de travail",
         "pool": {
           "title": "Budget partagé",
-          "description": "Limite partagée entre tous par période de réinitialisation. Définissez une limite de coût ou une limite de jetons.",
+          "description": "Limite partagée entre tous par période de réinitialisation. Définissez une limite de coût ou de jetons, ou les deux.",
           "emptyDescription": "Limite partagée entre tous par période de réinitialisation."
         },
         "perUser": {
           "title": "Limite par utilisateur",
-          "description": "Limite individuelle pour chaque utilisateur de l'organisation. Définissez une limite de coût ou une limite de jetons.",
+          "description": "Limite individuelle pour chaque utilisateur de l'organisation. Définissez une limite de coût ou de jetons, ou les deux.",
           "emptyDescription": "Limite individuelle pour chaque utilisateur de l'organisation."
         },
         "empty": "Aucune limite d'espace de travail",
@@ -9899,11 +9899,11 @@
         "empty": "Aucune limite de groupe",
         "pool": {
           "title": "Budget partagé du groupe",
-          "description": "Limite partagée pour tous les membres de ce groupe. Définissez une limite de coût ou une limite de jetons."
+          "description": "Limite partagée pour tous les membres de ce groupe. Définissez une limite de coût ou de jetons, ou les deux."
         },
         "perMember": {
           "title": "Limite par membre",
-          "description": "Limite individuelle pour chaque membre de ce groupe. Définissez une limite de coût ou une limite de jetons.",
+          "description": "Limite individuelle pour chaque membre de ce groupe. Définissez une limite de coût ou de jetons, ou les deux.",
           "adminOnly": "Seul un administrateur peut modifier les limites par membre, car elles peuvent placer un membre au-dessus de la limite de l'espace de travail."
         },
         "kind": {
@@ -9911,10 +9911,10 @@
         },
         "new": {
           "pool": {
-            "description": "Limite partagée pour tous les membres d'un groupe donné. Définissez une limite de coût ou une limite de jetons."
+            "description": "Limite partagée pour tous les membres d'un groupe donné. Définissez une limite de coût ou de jetons, ou les deux."
           },
           "perMember": {
-            "description": "Limite individuelle pour chaque membre d'un groupe donné. Définissez une limite de coût ou une limite de jetons."
+            "description": "Limite individuelle pour chaque membre d'un groupe donné. Définissez une limite de coût ou de jetons, ou les deux."
           }
         },
         "emptyDescription": "Cliquez sur Ajouter une limite pour définir une limite pour un groupe."
@@ -10000,15 +10000,13 @@
         "cost": {
           "title": "Limite de coût",
           "placeholder": "Aucune limite de coût",
-          "suffix": "USD",
-          "locked": "Effacez la limite de jetons pour définir une limite de coût."
+          "suffix": "USD"
         },
         "tokens": {
           "title": "Limite de jetons",
           "placeholder": "Aucune limite de jetons",
           "suffix": "k",
-          "unit": "jetons",
-          "locked": "Effacez la limite de coût pour définir une limite de jetons."
+          "unit": "jetons"
         },
         "whenReached": {
           "blockAll": {
@@ -10019,7 +10017,7 @@
           }
         },
         "errors": {
-          "budgetRequired": "Définissez une limite de coût ou une limite de jetons.",
+          "budgetRequired": "Définissez une limite de coût, de jetons, ou les deux.",
           "duplicate": "Une limite existe déjà pour ces modèles et cette période de réinitialisation.",
           "costOutOfRange": "Définissez un coût d'au moins 0,01 $.",
           "tokensOutOfRange": "Définissez une limite de jetons de 1K à 1 000 milliards de jetons."
