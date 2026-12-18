@@ -1,118 +1,179 @@
 ---
 title: "Custom Agents"
-description: "Create custom AI Agents for unique use cases"
+description: "Browse, pin, create, share, and run custom AI Agents for repeatable tasks"
 icon: "robot"
 ---
 
-An Agent combines your instructions, knowledge, and [Actions](/overview/core_features/plugins).
+A custom Agent packages instructions, knowledge, actions, integrations, and a default model for a specific task. Keep an Agent private for your own workflows, or share it with teammates, [User Groups](/admins/user_management/users_and_groups), or your whole organization.
 
-You can keep an Agent private or share it with other users or [user groups](/admins/user_management/users_and_groups) in Onyx.
+<video className="rounded-image" src="/assets/overview/core_features/agents_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of browsing, pinning, creating, and running custom Agents in Onyx" />
 
-{/* TODO Better to have a screenshot of the agent in action, coming soon */}
+## When to use a custom Agent
 
-<img
-  className="rounded-image"
-  src="/assets/overview/core_features/agent.webp"
-  alt="Agent Example"
-/>
+Use a custom Agent for repeatable work that needs a fixed set of instructions, a focused knowledge scope, or specific integrations, especially when you want to share that setup with your team.
 
-## When to use an Agent
+| Use case | Example |
+| --- | --- |
+| **Onboarding Agent** | Answer new-hire questions using your HR handbook, IT guides, and onboarding folders. |
+| **AI Helpdesk** | Triage support requests from internal runbooks and create or update tickets in Linear or Jira. |
+| **Engineering Copilot** | Review design docs against architecture standards using selected repositories and RFCs. |
+| **Legal Reviewer** | Check contracts against your standard clauses and flag terms that deviate from policy. |
 
-Use Agents for repeat use cases, especially ones you want to share with your team.
+Scope each Agent to one task. A focused instruction set and a narrow document scope produce more consistent answers.
 
-Common examples:
+- Use a [Project](/overview/core_features/chat#projects) instead when you want a private workspace for ongoing chats and files without sharing an Agent.
+- Use a [Skill](/overview/core_features/skills) instead when you want reusable instructions or templates that any chat can apply on demand.
 
-- Onboarding Assistant
-- AI Helpdesk
-- Engineer Copilot
-- Legal Reviewer
+## Browse, pin, and run Agents
 
-Scope each Agent to one task, such as checking documents against a security policy or filling out an RFP from past answers.
+Select **Agents** in the left rail (or **Explore Agents** in the sidebar) to open the Agents catalog.
 
-## Creating an Agent
+The catalog groups Agents into three sections:
 
-Select **Agents** in the rail, the thin column at the far left. The page shows the Agents shared with you, and you can create your own. The sidebar lists your pinned Agents. Admins manage all Agents at **Admin Panel → Agents**, and edit the default Agent that powers plain chats.
+- **Featured**: Agents highlighted by your workspace admins.
+- **Created by you**: Custom Agents that you own.
+- **Created by others**: Public Agents and Agents shared with you.
+
+Use the search bar to search by Agent name or label. Select **Filter** to narrow the list by **Created by** or **Actions**.
+
+### Pin Agents to your sidebar
+
+Select **Pin to Sidebar** on any Agent card to keep it in your sidebar. Select **Unpin from Sidebar** to remove it. Each user manages their own pinned Agents.
+
+New accounts start with admin-featured Agents pinned automatically. Featuring an Agent later does not change existing users' pins.
+
+### Run an Agent
+
+Select an Agent from your sidebar or the **Agents** page to start a chat with it. The chat uses the Agent's instructions, knowledge scope, default model, and linked actions.
+
+You can still invoke your enabled [Skills](/overview/core_features/skills) inside a custom Agent chat by typing `/` in the message box. If someone edits an Agent, the changes apply to the next turn of every chat using that Agent; earlier messages do not change.
+
+## Create a custom Agent
 
 <Note>
-  In the Community Edition, every user can create Agents. In the Enterprise Edition, admins can limit Agent creation to specific users or groups.
+  In Community Edition, every user can create Agents. On **Business**, **Enterprise**, or Onyx Cloud, admins can limit Agent creation to specific users or groups. Admins manage all Agents at **Admin Panel → Agents** and configure the default Agent at **Admin Panel → Chat Preferences**.
 </Note>
 
-The Agent editor has these sections:
+<Steps>
+  <Step title="Open the Agent editor">
+    Select **Agents** in the left rail, then select **New**. Enter a **Name**, an optional **Description**, and an optional **Agent Avatar** (choose an icon or **Upload Image**).
+  </Step>
+  <Step title="Write Instructions and Conversation Starters">
+    In **Instructions**, write plain-language rules for how the Agent should answer. Select the `{}` icon to insert user variables such as `{{user.name}}`, `{{user.email}}`, `{{user.department}}`, or `{{user.job_title}}`, which Onyx fills from each user's profile at chat time.
 
-| Section | What to set |
-| --- | --- |
-| **Instructions** | The system prompt that controls the Agent's behavior. |
-| **Conversation Starters** | Example prompts shown when a user opens the Agent. |
-| **Knowledge** | Connectors, Document Sets, and uploaded files the Agent can search. |
-| **Actions** | Built-in actions, and the plugins the Agent can use with a setting for each action. |
-| **Advanced Options** | Reminders that Onyx repeats to the model, the option to overwrite the default system prompt, and [tool argument overrides](#tool-argument-overrides). |
-| **Share** | Who can use the Agent. Admins can also feature an Agent and add labels. |
+    Add optional **Conversation Starters** so users see example prompts when they open the Agent.
+  </Step>
+  <Step title="Attach Knowledge">
+    Turn on **Knowledge** to limit what the Agent searches. Attach [Connectors](/overview/core_features/connectors), Document Sets, specific folders, individual documents, or uploaded files.
+  </Step>
+  <Step title="Configure Actions and Integrations">
+    Under **Actions**, turn on the built-in capabilities the Agent needs: **Web Search**, **Open URL**, and **Image Generation**.
 
-### Instructions (Prompting)
+    Under **Integrations**, select **Add an integration** to link connected MCP, OpenAPI, or GraphQL [integrations](/overview/core_features/plugins). Set **Default for Other Actions** and per-action policies (**Use the agent default**, **Use the integration setting**, **Allow**, **Ask**, or **Blocked**).
+  </Step>
+  <Step title="Set Advanced Options (optional)">
+    Expand **Advanced Options** to pick a **Default Model**, set a **Knowledge Cutoff Date**, add **Reminders** appended to each turn, toggle **Overwrite System Prompt**, or add [Tool Argument Overrides](#tool-argument-overrides).
+  </Step>
+  <Step title="Share and create">
+    Under **Share Agent**, choose who can view or edit the Agent, then select **Create** (or **Save** when updating an existing Agent).
+  </Step>
+</Steps>
 
-Instructions are plain language. Examples:
+### Instructions and Reminders
 
-- Always provide your results in a table.
-- Quote directly from the documents rather than rewording.
-- Flag information from documents that are older than 3 months.
+Write **Instructions** in clear, direct sentences. Examples:
 
-See the [default system prompt](/admins/managing_features/chat#system-prompt) for the instructions that apply across the workspace.
+- Always present findings in a Markdown table.
+- Quote directly from source documents instead of paraphrasing.
+- Flag information from documents last updated more than 90 days ago.
+
+See the [default system prompt](/admins/managing_features/chat#system-prompt) for workspace-wide instructions. Leave **Overwrite System Prompt** off unless you need to replace the base prompt completely, because turning it on removes built-in formatting and citation guidance.
+
+Use **Reminders** in **Advanced Options** for short rules that the model should re-read on every turn in long chats.
 
 ### Knowledge
 
 <Tip>
-  Include only the knowledge the Agent needs for its task. A smaller document scope gives more reliable answers.
+  Attach only the knowledge sources the Agent needs. A smaller document scope produces faster and more accurate answers.
 </Tip>
 
-An Agent can use knowledge from [Connectors](/overview/core_features/connectors), Document Sets, and uploaded files. You can also set a **Knowledge Cutoff Date** so the Agent ignores older documents.
+An Agent can search [Connectors](/overview/core_features/connectors), Document Sets, connector folders, single documents, and uploaded files. To ignore older content, set a **Knowledge Cutoff Date** under **Advanced Options** so Onyx excludes documents last updated before that date.
 
-### Actions
+### Actions and Integrations
 
 <Note>
-  Web Search, Image Generation, and Voice must be set up in the Admin Panel before Agents can use them.
+  **Web Search**, **Image Generation**, and **Voice** must be configured in the Admin Panel before Agents can use them. When your deployment runs chat sandboxes, Agents can also run shell commands and Python code in the user's sandbox.
 </Note>
 
-Actions let an Agent do more than answer from text. The built-in actions are **Internal Search**, **Web Search**, **Image Generation**, and **Open URL**. When the deployment runs chat sandboxes, an Agent can also run commands and Python code in the user's sandbox. [Plugins](/overview/core_features/plugins) add MCP and OpenAPI actions that work with external applications.
+Built-in actions let an Agent search the web, fetch web pages, and generate images. Linked [Plugins and Integrations](/overview/core_features/plugins) let an Agent interact with external apps, such as updating tickets, querying live service status, or updating CRM records.
 
-Common plugin actions:
+Linking an integration to an Agent does not grant users access to that integration. Each user who runs the Agent must have permission and an active connection for the integration; otherwise the chat runs without it.
 
-- Update a ticket status based on the conversation.
-- Check the status of a service to give a real-time answer.
-- Move a deal along a sales pipeline in a CRM from a call transcript or a user request.
+An Agent's action policies cannot override stricter admin rules. If an admin blocks an action or locks an integration setting, **Allow** is not available in the Agent editor.
 
-### Tool Argument Overrides
+## Share an Agent
 
-A tool argument override sets one argument of a plugin action for the Agent. The model sees that the Agent sets the argument, but it does not see the value. If the tool returns the value in its output, the model sees the value in that output. Onyx replaces any value that the model sends. Use an override when the model must not choose a value, for example the ID of the customer whose data a tool reads.
+Open **Share Agent** in the Agent editor, or select **Share Agent** on an Agent card in the catalog.
+
+- **Users**: Share with specific teammates as viewers or editors.
+- **Organization**: Make the Agent available to everyone in your workspace.
+- **User Groups (Business, Enterprise, or Onyx Cloud)**: Admins and group managers can share an Agent with specific [User Groups](/admins/user_management/users_and_groups).
+
+<Warning>
+  Sharing an Agent never shares access to its underlying documents. Internal Search always enforces each viewer's own document permissions.
+</Warning>
+
+Admins can also use **Share Agent** to **Feature This Agent** (pinning it to the top of **Featured** and auto-pinning it for new users) and add **Labels** for filtering. When editing an existing Agent, admins can select **Unlist Agent** in the **Unlist This Agent** card at the bottom of the editor (alongside **Delete This Agent**) to hide it from the catalog while keeping direct links working.
+
+## Tool Argument Overrides
+
+A tool argument override fixes one argument of an integration action for the Agent. The model sees that the Agent sets the argument, but it does not see the value. If the tool returns the value in its output, the model sees the value in that output. Onyx replaces any value that the model sends.
+
+Use an override when the model must not choose a value, such as the customer ID whose data an action reads.
 
 <Steps>
   <Step title="Add the override">
-    Open **Advanced Options** in the Agent editor. Under **Tool Argument Overrides**, click **Add override**.
+    Open **Advanced Options** in the Agent editor. Under **Tool Argument Overrides**, select **Add override**.
   </Step>
-  <Step title="Pick the action and the argument">
-    Pick the action, then the argument. The list shows the actions of the plugins on the Agent.
+  <Step title="Pick the action and argument">
+    Select the integration action, then select the argument. The list shows actions from integrations linked to the Agent.
   </Step>
   <Step title="Enter the value">
-    Enter a fixed value, such as `42`, or a value that reads a header of the chat request, such as `{{header.X-Visitor-Id}}`. You can mix text and placeholders, as in `visitor-{{header.X-Visitor-Id}}`.
+    Enter a fixed value, such as `42`, or a placeholder that reads a chat request header, such as `{{header.X-Visitor-Id}}`. You can combine text and placeholders, such as `visitor-{{header.X-Visitor-Id}}`.
   </Step>
 </Steps>
 
-Onyx converts the value to the argument's type. For an integer, number, boolean, array, object, or null argument, the value must be valid JSON, such as `42` or `true`.
+Onyx converts the value to the argument's type. For integer, number, boolean, array, object, or null arguments, enter valid JSON such as `42` or `true`.
 
-A fixed value means nobody can choose the argument. A header value means the caller of the chat API chooses it. Use a header value when a trusted server calls Onyx for many users, such as a [widget proxy](/deployment/configuration/website_widget#widget-proxy) that sends the signed-in visitor's ID. Any user who can chat with the Agent through the API can send their own header value, so limit who can use an Agent with a header value.
+A fixed value prevents any caller from changing the argument. A header value lets the API caller supply it, which is useful when a trusted server such as a [widget proxy](/deployment/configuration/website_widget#widget-proxy) forwards a signed-in visitor's ID. Any user who can call the chat API with the Agent can send their own header value, so restrict access to Agents that use header placeholders.
 
-Header values have these rules:
+Header values follow these rules:
 
-- `{{header.Name}}` is the only placeholder. Header names are not case sensitive.
-- If a request does not send the header and the chat has no saved value for it, each call of the action fails.
-- If a request does not send a header that an earlier request in the chat sent, Onyx uses the saved value. An incognito chat that keeps no conversation content saves no values.
-- The model never chooses the value.
-- The chat saves the values of the headers that its Agent's overrides read, and of the headers that the [preset hooks](/overview/core_features/plugins#preset-hooks) of the user's plugins read. Onyx saves no other headers.
-- A queued message uses only the header values of the request that queued it. It does not use the saved values, and its values replace the saved values. Send all the required headers with each request that queues a message.
-- Turns that Onyx continues later, such as a turn after a user approves an action, use the chat's saved values. In an incognito chat that keeps no conversation content, these turns have no values, so each call of an action with a header value fails.
-- Slack bots and automations send no request headers, so actions with header values fail there. Fixed values work everywhere.
+- `{{header.Name}}` is the only supported placeholder. Header names are not case sensitive.
+- If a request omits a required header and the chat has no saved value for it, calls to that action fail.
+- If a later request omits a header that an earlier request sent, Onyx reuses the saved value. Incognito chats that keep no conversation content save no header values.
+- The model never chooses or sees the override value.
+- A chat saves only the headers read by its Agent's overrides and by the [preset hooks](/overview/core_features/plugins#preset-hooks) of the user's plugins. Onyx saves no other headers.
+- A queued message uses only the headers sent with that request and replaces any saved values. Include all required headers with each queued request.
+- Resumed turns (such as turns after an approval) use the chat's saved header values. In incognito chats that keep no content, these turns have no saved values, so overridden calls fail.
+- Slack bots and automations send no request headers, so header-based overrides fail there. Fixed values work everywhere.
 
-Commands that the Agent runs in a chat sandbox cannot call an action that has overrides. Onyx cannot replace the arguments of those requests.
+Commands that an Agent runs inside a chat sandbox cannot call an action that has overrides, because Onyx cannot replace arguments on direct sandbox requests.
 
 <Warning>
-  Users who can use the Agent can read its override values through the API. Do not put secrets, such as API keys, in a fixed value. Use the plugin's sign-in settings for credentials.
+  Users who can use the Agent can read its override values through the API. Do not put secrets such as API keys in a fixed override value. Store credentials in the integration's sign-in settings instead.
 </Warning>
+
+<CardGroup cols={3}>
+  <Card title={"Plugins & Integrations"} icon="plug" href="/overview/core_features/plugins">
+    Connect external apps and configure action approval policies.
+  </Card>
+
+  <Card title="Skills" icon="wand-magic-sparkles" href="/overview/core_features/skills">
+    Create reusable instructions and templates for any chat.
+  </Card>
+
+  <Card title="Chat" icon="message" href="/overview/core_features/chat">
+    Organize ongoing work with Projects and chat controls.
+  </Card>
+</CardGroup>
