@@ -77,6 +77,15 @@ describe("postgresQueryChips", () => {
     expect(
       labels({ table: "document", count: true, group_by: "owner" })
     ).toEqual(["table.document", "countBy.owner"]);
+    expect(labels({ table: "document", count: true, group_by: "day" })).toEqual(
+      ["table.document", "countBy.day"]
+    );
+    expect(
+      labels({ table: "document", count: true, group_by: "week" })
+    ).toEqual(["table.document", "countBy.week"]);
+    expect(
+      labels({ table: "document", count: true, group_by: "month" })
+    ).toEqual(["table.document", "countBy.month"]);
     expect(labels({ table: "chat_session", count: true })).toEqual([
       "table.chat_session",
       "count",

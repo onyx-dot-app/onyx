@@ -188,7 +188,7 @@ It can also browse source folder structure. \
 With content_contains it also lists or counts every document whose text contains a phrase; that is slow, so use it only for exhaustive listings or counts by content. \
 Results are permission-scoped to the current user.
 Use this tool for questions about metadata or counts — things top-k search cannot answer exhaustively:
-- Counting/aggregation: "how many Salesforce docs changed last month", document counts broken down by source or owner.
+- Counting/aggregation: "how many Salesforce docs changed last month", document counts broken down by source, owner, or update date (day, week, month).
 - Exhaustive listing by metadata: every document matching a title substring, date range, owner, source, or folder — when completeness matters.
 - Verifying absence by metadata: before stating that no documents match a source, owner, date range, title, or folder, confirm with a count. A zero count says nothing about what documents discuss; check content with search.
 It sees metadata only (titles, dates, owners, sources, folder structure) — for questions about document *content* or meaning, use the internal search tool. \

@@ -19,6 +19,8 @@ export type PostgresQueryLabelKey =
   | "count"
   | "countBy.source"
   | "countBy.owner"
+  | "countBy.day"
+  | "countBy.week"
   | "countBy.month"
   | "titleContains"
   | "nameContains"
@@ -61,6 +63,8 @@ const TABLE_LABELS: Record<string, PostgresQueryLabelKey> = {
 const GROUP_LABELS: Record<string, PostgresQueryLabelKey> = {
   source: "countBy.source",
   owner: "countBy.owner",
+  day: "countBy.day",
+  week: "countBy.week",
   month: "countBy.month",
 };
 

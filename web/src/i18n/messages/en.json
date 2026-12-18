@@ -12835,6 +12835,8 @@
             "countBy": {
               "source": "Count by source",
               "owner": "Count by owner",
+              "day": "Count by day",
+              "week": "Count by week",
               "month": "Count by month"
             },
             "titleContains": "Title contains “{text}”",

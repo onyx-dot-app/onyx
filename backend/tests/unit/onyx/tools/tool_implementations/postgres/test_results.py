@@ -31,6 +31,19 @@ def test_group_counts_are_cut_at_the_cap() -> None:
     assert "owner-100: 1" not in lines
 
 
+def test_date_group_counts_cap_and_empty_message() -> None:
+    assert _format_group_counts([], "documents", "day").startswith(
+        "No matching documents have a recorded update date."
+    )
+    groups = [GroupCount(group=f"2026-01-{i:02d}", count=2) for i in range(101)]
+    text = _format_group_counts(groups, "documents", "day")
+    header, *lines = text.split("\n")
+    assert header.startswith(
+        f"Matching documents by day, latest {POSTGRES_TOOL_MAX_LIMIT} days"
+    )
+    assert len(lines) == POSTGRES_TOOL_MAX_LIMIT
+
+
 @pytest.mark.parametrize(
     ("cursor", "order"),
     [

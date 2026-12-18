@@ -413,6 +413,83 @@ def test_group_by_owner(db_session: Session, doc_env: DocEnv) -> None:
     }
 
 
+def test_group_by_date_buckets(db_session: Session, doc_env: DocEnv) -> None:
+    tag = f"datebucket_{doc_env.tag}"
+    _make_doc(
+        db_session,
+        doc_env.cc_public,
+        f"pgtool_db_1_{tag}",
+        f"Bucket 1 {tag}",
+        doc_updated_at=datetime(2026, 7, 1, 23, 30, tzinfo=timezone.utc),  # Wed
+    )
+    _make_doc(
+        db_session,
+        doc_env.cc_public,
+        f"pgtool_db_2_{tag}",
+        f"Bucket 2 {tag}",
+        doc_updated_at=datetime(2026, 7, 2, 0, 15, tzinfo=timezone.utc),  # Thu
+    )
+    _make_doc(
+        db_session,
+        doc_env.cc_public,
+        f"pgtool_db_3_{tag}",
+        f"Bucket 3 {tag}",
+        doc_updated_at=datetime(2026, 7, 2, 14, 0, tzinfo=timezone.utc),  # Thu
+    )
+    _make_doc(
+        db_session,
+        doc_env.cc_public,
+        f"pgtool_db_4_{tag}",
+        f"Bucket 4 {tag}",
+        doc_updated_at=datetime(2026, 6, 20, 10, 0, tzinfo=timezone.utc),  # Sat
+    )
+    _make_doc(
+        db_session,
+        doc_env.cc_public,
+        f"pgtool_db_nodate_{tag}",
+        f"Bucket Undated {tag}",
+    )
+
+    by_day = count_documents_grouped_for_tool(
+        db_session,
+        doc_env.alice,
+        [doc_env.group],
+        DocumentGroupBy.DAY,
+        title_contains=[tag],
+    )
+    assert [(g.group, g.count) for g in by_day] == [
+        ("2026-07-02", 2),
+        ("2026-07-01", 1),
+        ("2026-06-20", 1),
+    ]
+
+    by_week = count_documents_grouped_for_tool(
+        db_session,
+        doc_env.alice,
+        [doc_env.group],
+        DocumentGroupBy.WEEK,
+        title_contains=[tag],
+    )
+    # 2026-07-01 (Wed) and 2026-07-02 (Thu) share ISO week starting Mon 2026-06-29;
+    # 2026-06-20 (Sat) is in ISO week starting Mon 2026-06-15.
+    assert [(g.group, g.count) for g in by_week] == [
+        ("2026-06-29", 3),
+        ("2026-06-15", 1),
+    ]
+
+    by_month = count_documents_grouped_for_tool(
+        db_session,
+        doc_env.alice,
+        [doc_env.group],
+        DocumentGroupBy.MONTH,
+        title_contains=[tag],
+    )
+    assert [(g.group, g.count) for g in by_month] == [
+        ("2026-07", 3),
+        ("2026-06", 1),
+    ]
+
+
 def test_like_wildcards_treated_literally(db_session: Session, doc_env: DocEnv) -> None:
     tag = doc_env.tag
     # Unescaped, "%"/"_" would also match "100xydone"; escaped, only the

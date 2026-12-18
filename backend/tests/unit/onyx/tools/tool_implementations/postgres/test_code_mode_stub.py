@@ -31,3 +31,10 @@ def test_source_type_lists_the_source_ids_it_accepts() -> None:
 
 def test_group_by_says_it_does_not_take_content_contains() -> None:
     assert "Not with content_contains" in _PARAMETER_SCHEMA["group_by"]["description"]
+    assert _PARAMETER_SCHEMA["group_by"]["enum"] == [
+        "source",
+        "owner",
+        "day",
+        "week",
+        "month",
+    ]
