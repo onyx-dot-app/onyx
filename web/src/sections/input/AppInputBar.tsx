@@ -89,8 +89,8 @@ import {
   SvgArrowUp,
   SvgGlobe,
   SvgMicrophone,
-  SvgPaperclip,
   SvgSearch,
+  SvgPlus,
   SvgStop,
   SvgX,
   SvgRefreshCw,
@@ -1174,7 +1174,7 @@ const AppInputBar = React.memo(function AppInputBar({
           trigger={(open) => (
             <Button
               disabled={disabled}
-              icon={SvgPaperclip}
+              icon={SvgPlus}
               tooltip={t("appInputBar.attachFilesButton.tooltip")}
               interaction={open ? "hover" : "rest"}
               prominence="tertiary"
