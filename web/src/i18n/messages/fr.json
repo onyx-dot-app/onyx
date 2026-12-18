@@ -14132,6 +14132,7 @@
       },
       "control": {
         "you": "Vous contrôlez cet onglet",
+        "waiting": "Vous prendrez le contrôle à la fin de l'action en cours d'Onyx…",
         "agent": "L'agent contrôle cet onglet",
         "anotherViewer": "Une autre fenêtre contrôle cet onglet",
         "none": "Personne ne contrôle cet onglet",

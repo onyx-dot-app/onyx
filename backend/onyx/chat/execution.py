@@ -1390,7 +1390,10 @@ def construct_chat_tools(
                 response_id=setup.responses[response_index].message_id,
             )
         elif setup.browser_target is BrowserTarget.SANDBOX and turn is not None:
-            browser = SandboxBrowser(turn)
+            browser = SandboxBrowser(
+                turn,
+                asks_sites=setup.approval_mode is not ApprovalMode.RUN_WITHOUT_ASKING,
+            )
         if browser is not None:
             sandbox_tools += build_browser_tools(browser)
             if setup.browser_switch:

@@ -194,9 +194,16 @@ def test_the_browser_profile_is_restored_private_to_the_browser(
     )
 
 
-@pytest.mark.parametrize("protocol", [0, daemon_harness.BROWSER_SERVICE_PROTOCOL - 1])
+@pytest.mark.parametrize(
+    ("protocol", "refusal"),
+    [
+        (0, "older image"),
+        (daemon_harness.BROWSER_SERVICE_PROTOCOL - 1, "older image"),
+        (daemon_harness.BROWSER_SERVICE_PROTOCOL + 1, "newer browser"),
+    ],
+)
 def test_an_older_daemon_gets_no_profile_and_no_browser(
-    cache: FakeCache, ref: HarnessSandboxRef, protocol: int
+    cache: FakeCache, ref: HarnessSandboxRef, protocol: int, refusal: str
 ) -> None:
     """The protocol check comes before the profile restore and the start: an
     older image must not start Chrome with the saved sign-ins."""
@@ -208,7 +215,7 @@ def test_an_older_daemon_gets_no_profile_and_no_browser(
     harness_state.set_session_save(cache, ref.sandbox_id, save)
     backend.daemon.health.return_value.browser_service_protocol = protocol
     backend.daemon.browser_start.return_value = protocol
-    with pytest.raises(HarnessSandboxError, match="older image"):
+    with pytest.raises(HarnessSandboxError, match=refusal):
         backend._browser_instance(ref)
     for call in transfer.restore.call_args_list:
         assert call.kwargs["browser_profile"] is False
@@ -281,6 +288,47 @@ def test_a_resumed_view_finds_a_browser_only_where_it_started_for_the_chat(
     backend._browser_instance(ref)
     backend.running = False
     assert not backend.browser_running(ref)
+
+
+_OLDER = "This sandbox runs an older image without this browser"
+
+
+@pytest.mark.parametrize(
+    ("protocol", "message"),
+    [
+        # Protocol 2 has no `site` method, which the site approval needs.
+        # With no session saves, no idle stop restarts the sandbox.
+        (2, f"{_OLDER}. Session saves are off on this Onyx server, so the sandbox"),
+        # A backend rolled back behind its runtime.
+        (
+            daemon_harness.BROWSER_SERVICE_PROTOCOL + 1,
+            daemon_harness._NEWER_BROWSER_IMAGE,
+        ),
+    ],
+)
+def test_a_browser_on_another_protocol_does_not_start(
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+    protocol: int,
+    message: str,
+) -> None:
+    backend = _Backend(None)
+    backend.daemon.browser_start.return_value = protocol
+    with pytest.raises(HarnessSandboxError) as raised:
+        backend._browser_instance(ref)
+    assert str(raised.value).startswith(message)
+
+
+def test_an_older_image_with_session_saves_updates_at_a_restart(
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    backend = _Backend(None)
+    backend._archives = MagicMock()
+    backend.daemon.browser_start.return_value = 2
+    with pytest.raises(HarnessSandboxError) as raised:
+        backend._browser_instance(ref)
+    assert str(raised.value) == f"{_OLDER}; it updates after the sandbox restarts."
 
 
 def test_an_exec_session_ends_with_its_instance(

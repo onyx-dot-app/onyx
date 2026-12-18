@@ -69,6 +69,8 @@ interface BrowserViewState {
   viewport: BrowserViewport | null;
   // Who drives the selected tab; null until the service says
   control: BrowserViewerControl | null;
+  // The viewer took control, but the agent's current action still runs
+  controlWaiting: boolean;
   fileChooser: BrowserFileChooserState | null;
   agentPointer: { tab: string | null; pointer: BrowserPointer } | null;
 }
@@ -79,6 +81,7 @@ const INITIAL_BROWSER_VIEW: BrowserViewState = {
   selectedTabId: null,
   viewport: null,
   control: null,
+  controlWaiting: false,
   fileChooser: null,
   agentPointer: null,
 };
@@ -111,6 +114,7 @@ function browserViewReducer(
             ...state,
             connection: action.state,
             control: null,
+            controlWaiting: false,
             fileChooser: null,
           };
       }
@@ -129,6 +133,7 @@ function browserViewReducer(
         ...state,
         connection: "connecting",
         control: null,
+        controlWaiting: false,
         fileChooser: null,
       };
     case "message": {
@@ -156,6 +161,7 @@ function browserViewReducer(
           return {
             ...state,
             control: message.controller,
+            controlWaiting: message.waiting,
             fileChooser:
               message.controller === "you" ? state.fileChooser : null,
           };

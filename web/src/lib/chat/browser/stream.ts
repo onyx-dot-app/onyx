@@ -245,7 +245,11 @@ export function parseBrowserServerMessage(
         : null;
     case "control":
       return isViewerControl(m.controller)
-        ? { type: "control", controller: m.controller }
+        ? {
+            type: "control",
+            controller: m.controller,
+            waiting: m.waiting === true,
+          }
         : null;
     case "pointer":
       return (m.phase === "move" || m.phase === "click") &&

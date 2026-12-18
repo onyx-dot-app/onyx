@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { chromium } from "playwright-core";
 import { launchContext } from "./src/launch.ts";
+import { prepareProfile, SIGN_IN_MARKER, stampProfile } from "./src/profile.ts";
 import { BrowserService } from "./src/service.ts";
 import type { Log } from "./src/service.ts";
 
@@ -39,6 +40,7 @@ const main = async () => {
     log("uncaught_exception", { error: String(error), stack: error.stack?.split("\n").slice(0, 5).join(" | ") }),
   );
 
+  await prepareProfile(profile);
   const context = await launchContext({ binary, profile, args });
   let stopping = false;
   context.on("close", () => {
@@ -56,7 +58,8 @@ const main = async () => {
     if (stat?.isDirectory() && stat.uid === process.getuid?.()) await NodeFSP.rm(path, { recursive: true, force: true });
   }
   const downloadDir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), downloadPrefix));
-  const service = new BrowserService({ context, sessionsRoot, uploadsRoot, downloadDir, log });
+  const signInMarker = NodePath.join(profile, SIGN_IN_MARKER);
+  const service = new BrowserService({ context, sessionsRoot, uploadsRoot, downloadDir, log, signInMarker });
   await service.start();
 
   await NodeFSP.rm(socketPath, { force: true });
@@ -76,7 +79,11 @@ const main = async () => {
     server.close();
     void context
       .close()
-      .catch((error: unknown) => log("browser_close_failed", { error: String(error) }))
+      .then(
+        // Only a clean close stamps the profile: Chrome wrote all its files.
+        () => stampProfile(profile).catch((error: unknown) => log("profile_stamp_failed", { error: String(error) })),
+        (error: unknown) => log("browser_close_failed", { error: String(error) }),
+      )
       .then(() => NodeFSP.rm(socketPath, { force: true }))
       .then(() => NodeFSP.rm(downloadDir, { recursive: true, force: true }))
       .finally(() => process.exit(0));

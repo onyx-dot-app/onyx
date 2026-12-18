@@ -6,6 +6,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { PROFILE_STAMP } from "../src/profile.ts";
 import { chromeArgs, findChrome, ok, startSite } from "./helpers.ts";
 
 const MAIN = fileURLToPath(new URL("../main.ts", import.meta.url));
@@ -20,7 +21,7 @@ const chromeProcesses = (profile: string) =>
     .split("\n")
     .filter((line) => line.includes(`--user-data-dir=${profile}`));
 
-test("main.ts launches Chrome with no DevTools port, removes old download folders, serves calls and closes Chrome on SIGTERM", async () => {
+test("main.ts launches Chrome with no DevTools port, removes old download folders, serves calls and closes Chrome and stamps the profile on SIGTERM", async () => {
   const cleanups: Array<() => Promise<unknown>> = [];
   try {
     const site = await startSite();
@@ -95,6 +96,8 @@ test("main.ts launches Chrome with no DevTools port, removes old download folder
     assert.equal(ended, "exit 0", stderr);
     assert.deepEqual(chromeProcesses(profile), []);
     await NodeFSP.stat(NodePath.join(profile, "Default", "Cookies"));
+    // A clean close stamps the profile.
+    await NodeFSP.stat(NodePath.join(profile, PROFILE_STAMP));
     for (const line of stderr.trim().split("\n")) JSON.parse(line);
   } finally {
     for (const cleanup of cleanups) await cleanup().catch(() => {});

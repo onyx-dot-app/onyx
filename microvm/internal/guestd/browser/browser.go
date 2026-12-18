@@ -39,12 +39,14 @@ const DefaultServiceScript = "/opt/onyx/browser-service/main.ts"
 // socket.
 const RelayPort = 3011
 
-// ServiceProtocol is the version of the service protocol that RelayPort
-// relays: BrowserStartResponse.service_protocol and
-// HealthResponse.browser_service_protocol. The API server refuses a VM with
+// ServiceProtocol is the protocol of the browser service in this
+// repository's runtime image. Health reports it before a start
+// (HealthResponse.browser_service_protocol). BrowserStart reports the one
+// that the running service gives (Browser.ServiceProtocol), which an image
+// with an older service makes lower. The API server refuses a VM with
 // another protocol until it restarts, so a change needs the VMs of the older
 // image stopped or drained (guest daemon README, Browser).
-const ServiceProtocol = 2
+const ServiceProtocol = 3
 
 const socketName = "service.sock"
 

@@ -10,13 +10,13 @@ import ToolConnectCard, {
 } from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
-import { useWaitingToolRequests } from "@/lib/chat/hooks";
+import {
+  useOnToolRequestArrived,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import { isExampleRequest, useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { browserSwitchTarget, connectTarget } from "@/lib/chat/toolQuestions";
-import {
-  useChatSessionStore,
-  useIsFetchingChatMessages,
-} from "@/app/app/stores/useChatSessionStore";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 /** The request the dock shows, and where it was in the list. */
 export interface DockSelection {
@@ -111,33 +111,20 @@ function ChatRequestsDock({
       setSelected({ id: nudged, index: nudgedIndex });
   }, [nudged, nudgedIndex]);
 
-  // Says that a new request arrived, without moving the shown one. The
-  // requests that the chat's load brings are not new, also when they arrive
-  // after the dock mounts.
-  const loading = useIsFetchingChatMessages();
-  const known = useRef<ReadonlySet<string>>(new Set(ids));
+  // Says that a new request arrived, without moving the shown one.
   // A new node per announcement, so the same text twice is read twice.
   const [announcement, setAnnouncement] = useState({ text: "", seq: 0 });
-  const idsKey = ids.join(" ");
-  useEffect(() => {
-    if (!loading) known.current = new Set(idsKey ? idsKey.split(" ") : []);
-  }, [loading]);
-  useEffect(() => {
-    const arrived = loading
-      ? undefined
-      : requests.find((request) => !known.current.has(request.id));
-    known.current = new Set(idsKey ? idsKey.split(" ") : []);
-    if (arrived !== undefined)
-      setAnnouncement((previous) => ({
-        text: t("announce", {
-          name:
-            arrived.kind === "approval"
-              ? arrived.request.display_name
-              : (connectTarget(arrived.request)?.name ?? t("questionName")),
-        }),
-        seq: previous.seq + 1,
-      }));
-  }, [idsKey]);
+  useOnToolRequestArrived(requests, (arrived) =>
+    setAnnouncement((previous) => ({
+      text: t("announce", {
+        name:
+          arrived.kind === "approval"
+            ? arrived.request.display_name
+            : (connectTarget(arrived.request)?.name ?? t("questionName")),
+      }),
+      seq: previous.seq + 1,
+    }))
+  );
 
   const dockRef = useRef<HTMLDivElement>(null);
   // When the card on screen changes, the focus that it took along moves to

@@ -4,21 +4,33 @@
 package browsertest
 
 import (
-	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"testing"
+
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/browser/browserframe"
 )
 
 // EnvMode selects the fake service: ModeServe or ModeFail.
 const EnvMode = "GUESTD_FAKE_SERVICE"
+
+// EnvProtocol is the protocol that ModeServe gives to a protocol hello
+// (default Protocol). ProtocolNone closes the connection with no answer, as
+// a service from before the protocol hello does.
+const EnvProtocol = "GUESTD_FAKE_PROTOCOL"
+
+// Protocol is the default answer to a protocol hello.
+const Protocol = 3
+
+// ProtocolNone is the EnvProtocol of a service without the protocol hello.
+const ProtocolNone = "none"
 
 const (
 	// ModeServe writes LaunchedFile in ONYX_BROWSER_PROFILE and answers
@@ -94,9 +106,14 @@ func serviceMain() {
 		go func() {
 			defer func() { _ = conn.Close() }()
 			var call struct {
+				Op     string `json:"op"`
 				Method string `json:"method"`
 			}
 			if err := ReadJSON(conn, &call); err != nil {
+				return
+			}
+			if call.Op == "protocol" {
+				answerProtocol(conn)
 				return
 			}
 			_ = WriteJSON(conn, map[string]any{"ok": true, "result": map[string]any{
@@ -107,41 +124,20 @@ func serviceMain() {
 	}
 }
 
-const kindJSON = 1
-
-const maxFrame = 16 << 20
-
-// WriteJSON writes v as one JSON frame: a 4-byte big-endian length of the
-// rest, the kind byte, then the payload.
-func WriteJSON(w io.Writer, v any) error {
-	payload, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	buf := make([]byte, 5+len(payload))
-	binary.BigEndian.PutUint32(buf, uint32(1+len(payload)))
-	buf[4] = kindJSON
-	copy(buf[5:], payload)
-	_, err = w.Write(buf)
-	return err
-}
+// WriteJSON writes v as one JSON frame.
+func WriteJSON(w io.Writer, v any) error { return browserframe.WriteJSON(w, v) }
 
 // ReadJSON reads one frame, which must be JSON, into v.
-func ReadJSON(r io.Reader, v any) error {
-	var head [5]byte
-	if _, err := io.ReadFull(r, head[:]); err != nil {
-		return err
+func ReadJSON(r io.Reader, v any) error { return browserframe.ReadJSON(r, v) }
+
+func answerProtocol(conn net.Conn) {
+	v := os.Getenv(EnvProtocol)
+	if v == ProtocolNone {
+		return
 	}
-	n := binary.BigEndian.Uint32(head[:4])
-	if n == 0 || n > maxFrame {
-		return fmt.Errorf("bad frame length %d", n)
+	p := Protocol
+	if v != "" {
+		p, _ = strconv.Atoi(v)
 	}
-	payload := make([]byte, n-1)
-	if _, err := io.ReadFull(r, payload); err != nil {
-		return err
-	}
-	if head[4] != kindJSON {
-		return errors.New("not a JSON frame")
-	}
-	return json.Unmarshal(payload, v)
+	_ = WriteJSON(conn, map[string]any{"protocol": p})
 }

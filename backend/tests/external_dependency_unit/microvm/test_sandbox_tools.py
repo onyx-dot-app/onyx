@@ -1574,9 +1574,10 @@ def test_a_patch_that_fails_verification_changes_nothing(
 
 
 @pytest.mark.usefixtures("sandbox")
-def test_a_patch_on_an_older_root_drive_says_that_it_updates_after_a_restart(
+def test_a_patch_on_an_older_root_drive_says_that_an_admin_must_restart_it(
     node: RunningFakeAgent, make_tools: MakeTools
 ) -> None:
+    """The fixture has no session saves, so no idle stop restarts the VM."""
     tools = make_tools()
     tools.turn.sandbox.ensure_running(tools.ref)
     node.agent.stat_files_supported = False
@@ -1585,7 +1586,7 @@ def test_a_patch_on_an_older_root_drive_says_that_it_updates_after_a_restart(
 
     assert result.is_error
     assert "older image" in result.content
-    assert "updates after the sandbox restarts" in result.content
+    assert "Ask an admin to restart it" in result.content
     assert _files(node, tools.ref) == {}
 
 

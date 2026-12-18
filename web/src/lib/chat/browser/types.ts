@@ -61,7 +61,9 @@ export type BrowserServerMessage =
   | { type: "starting" }
   | { type: "tabs"; tabs: BrowserTab[]; selected: string | null }
   | ({ type: "viewport" } & BrowserViewport)
-  | { type: "control"; controller: BrowserViewerControl }
+  // `waiting`: the viewer has control, but its input waits until the
+  // agent's current action ends
+  | { type: "control"; controller: BrowserViewerControl; waiting: boolean }
   | ({ type: "pointer" } & BrowserPointer)
   | ({ type: "fileChooser" } & BrowserFileChooser)
   | { type: "fileChooserClosed"; id: string }

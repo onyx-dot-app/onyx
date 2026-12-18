@@ -42,7 +42,12 @@ type ScrollInput = Target & {
 };
 export type UploadInput = Target & Timed & { readonly files: ReadonlyArray<UploadFile> };
 export type WaitForInput = Target &
-  Timed & { readonly text?: string | undefined; readonly urlIncludes?: string | undefined };
+  Timed & {
+    readonly text?: string | undefined;
+    readonly urlIncludes?: string | undefined;
+    /** Runs as each check starts. When every condition holds, its result says if that check counts. */
+    readonly startCheck?: (() => () => Promise<boolean>) | undefined;
+  };
 
 const pageRefs = new WeakMap<Page, { generation: string; refs: Map<string, string> }>();
 // A runtime namespace keeps refs from an earlier service process from aliasing.
@@ -889,8 +894,9 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
   });
   try {
     for (;;) {
+      const counts = input.startCheck?.();
       const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
-      if (results.every(Boolean)) return;
+      if (results.every(Boolean) && (counts === undefined || (await Promise.race([counts(), expired])))) return;
       await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
     }
   } finally {

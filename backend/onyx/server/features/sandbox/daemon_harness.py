@@ -205,9 +205,9 @@ _SANDBOX_FILE_TYPES: dict[FileType, SandboxFileType] = {
 }
 # The tail of a failed render command's output that its log keeps.
 _RENDER_LOG_OUTPUT_BYTES = 2000
-_OLDER_BROWSER_IMAGE = (
-    "This sandbox runs an older image without the browser; it updates after "
-    "the sandbox restarts."
+_NEWER_BROWSER_IMAGE = (
+    "This sandbox runs a newer browser than this Onyx server supports. Update "
+    "Onyx to use the browser."
 )
 _STAT_ERRORS: dict[StatError, SandboxPathFault] = {
     StatError.ESCAPES: "escapes",
@@ -295,6 +295,21 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         self._archives = archive_store
         self._turn_end_save_interval = turn_end_save_interval_seconds
         self.turn_save = BackgroundTurnSave(self._save_after_turn)
+
+    def _older_image(self, missing: str) -> str:
+        """The refusal of a call that the sandbox's image cannot do. A
+        restart starts the new image, but without session saves no idle stop
+        restarts a sandbox, so an admin must."""
+        if self._archives is not None:
+            return (
+                f"This sandbox runs an older image without {missing}; it "
+                "updates after the sandbox restarts."
+            )
+        return (
+            f"This sandbox runs an older image without {missing}. Session "
+            "saves are off on this Onyx server, so the sandbox does not "
+            "restart by itself. Ask an admin to restart it."
+        )
 
     @abc.abstractmethod
     def _instance(self, sandbox: HarnessSandboxKey) -> InstanceT:
@@ -472,8 +487,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 protocol = chat_daemon.health().browser_service_protocol
             except (HostAgentError, SandboxDaemonError) as e:
                 raise HarnessSandboxError(f"The browser did not start: {e}") from e
+            if protocol > BROWSER_SERVICE_PROTOCOL:
+                raise HarnessSandboxError(_NEWER_BROWSER_IMAGE)
             if protocol != BROWSER_SERVICE_PROTOCOL:
-                raise HarnessSandboxError(_OLDER_BROWSER_IMAGE)
+                raise HarnessSandboxError(self._older_image("this browser"))
         # On the instance that was checked: a second placement lookup could
         # find a successor of an older image and restore the profile there.
         profile = ref.model_copy(update={"session_id": ref.sandbox_id})
@@ -492,10 +509,12 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 )
         except (HostAgentError, SandboxDaemonError) as e:
             if e.code is grpc.StatusCode.UNIMPLEMENTED:
-                raise HarnessSandboxError(_OLDER_BROWSER_IMAGE) from e
+                raise HarnessSandboxError(self._older_image("the browser")) from e
             raise HarnessSandboxError(f"The browser did not start: {e}") from e
+        if service_protocol > BROWSER_SERVICE_PROTOCOL:
+            raise HarnessSandboxError(_NEWER_BROWSER_IMAGE)
         if service_protocol != BROWSER_SERVICE_PROTOCOL:
-            raise HarnessSandboxError(_OLDER_BROWSER_IMAGE)
+            raise HarnessSandboxError(self._older_image("this browser"))
         note_browser_started(
             get_cache_backend(tenant_id=ref.tenant_id),
             ref.sandbox_id,
@@ -1137,10 +1156,7 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                     )
         except (HostAgentError, SandboxDaemonError) as e:
             if e.code is grpc.StatusCode.UNIMPLEMENTED:
-                raise HarnessSandboxError(
-                    "This sandbox runs an older image without file checks; it "
-                    "updates after the sandbox restarts."
-                ) from e
+                raise HarnessSandboxError(self._older_image("file checks")) from e
             raise
         return [
             SandboxPathInfo(

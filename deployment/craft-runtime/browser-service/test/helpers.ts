@@ -41,6 +41,7 @@ export type Service = {
   readonly socketPath: string;
   readonly sessionsRoot: string;
   readonly uploadsRoot: string;
+  readonly signInMarker: string;
   readonly context: BrowserContext;
   readonly events: Array<{ readonly event: string; readonly chat: unknown }>;
   readonly stop: () => Promise<void>;
@@ -53,6 +54,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
   const sessionsRoot = NodePath.join(dir, "sessions");
   const downloadDir = NodePath.join(dir, "downloads");
   const uploadsRoot = NodePath.join(dir, "uploads");
+  const signInMarker = NodePath.join(dir, "onyx-signed-in");
   await NodeFSP.mkdir(sessionsRoot, { recursive: true });
   await NodeFSP.mkdir(uploadsRoot, { recursive: true });
   await NodeFSP.mkdir(downloadDir, { recursive: true });
@@ -64,6 +66,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
     uploadsRoot,
     downloadDir,
     log: (event, fields) => events.push({ event, chat: fields?.chat }),
+    signInMarker,
   });
   await service.start();
   const server = NodeNet.createServer({ allowHalfOpen: true }, (socket) => service.handleConnection(socket));
@@ -72,6 +75,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
     socketPath,
     sessionsRoot,
     uploadsRoot,
+    signInMarker,
     context,
     events,
     stop: async () => {
@@ -91,12 +95,16 @@ export const call = (
   chat: string,
   method: string,
   params: Record<string, unknown> = {},
+  options: { readonly raw?: boolean } = {},
 ): Promise<CallReply> =>
   new Promise((resolve, reject) => {
     const socket = NodeNet.connect(socketPath);
     const decoder = new FrameDecoder();
     let reply: CallReply | null = null;
-    socket.on("connect", () => socket.write(encodeJson({ op: "call", chat, method, params })));
+    // The backend sends anySite on a turn that does not ask about sites; a test passes origins or anySite to
+    // change it, or `raw` to send the params as they are, as a call that the backend checked before a takeover.
+    const sent = options.raw || "origins" in params || "anySite" in params ? params : { ...params, anySite: true };
+    socket.on("connect", () => socket.write(encodeJson({ op: "call", chat, method, params: sent })));
     socket.on("data", (chunk: Buffer) => {
       for (const message of decoder.push(chunk))
         if (message.kind === 1) reply = message.value as CallReply;
@@ -232,6 +240,8 @@ const PAGES: Record<string, string> = {
   "/rewrite": `<!doctype html><title>Rewrite</title>
     <button id="go" onclick="this.textContent='clicked'">Go</button>
     <script>setTimeout(()=>history.replaceState(null,'','/rewrite?ready'),300)</script>`,
+  // Blocks its main thread before it has a title, so a title read fails.
+  "/hang": `<!doctype html><script>const end = Date.now() + 3000; while (Date.now() < end) {}</script><title>Hang</title>`,
   "/retitle": `<!doctype html><title>Before</title><script>setTimeout(()=>{document.title='After'},300)</script>`,
   "/alert": `<!doctype html><title>Alert</title><script>setTimeout(()=>alert('hi'),100)</script>`,
   "/download-storm": `<!doctype html><title>Storm</title><script>
@@ -255,6 +265,8 @@ const PAGES: Record<string, string> = {
 export type Site = {
   readonly url: string;
   readonly crossUrl: string;
+  /** Each request as `<host><path>`, in order. */
+  readonly requests: ReadonlyArray<string>;
   readonly stop: () => Promise<void>;
   readonly bigDownloadsStopped: number;
   readonly bigDownloadsPeak: number;
@@ -264,9 +276,11 @@ export const startSite = async (): Promise<Site> => {
   let bigDownloadsStopped = 0;
   let bigDownloadsRunning = 0;
   let bigDownloadsPeak = 0;
+  const requests: Array<string> = [];
   const server = NodeHttp.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://site");
     const path = url.pathname;
+    requests.push(`${request.headers.host ?? ""}${path}`);
     if (path === "/big-download") {
       response.writeHead(200, {
         "content-type": "application/octet-stream",
@@ -292,6 +306,10 @@ export const startSite = async (): Promise<Site> => {
       });
       return;
     }
+    if (path === "/redirect") {
+      response.writeHead(302, { location: url.searchParams.get("to") ?? "/" }).end();
+      return;
+    }
     if (path === "/file.txt") {
       response.writeHead(200, {
         "content-type": "application/octet-stream",
@@ -306,6 +324,14 @@ export const startSite = async (): Promise<Site> => {
         "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${"文".repeat(100)}.txt`)}`,
       });
       response.end("long");
+      return;
+    }
+    if (path === "/popup-to") {
+      const to = JSON.stringify(url.searchParams.get("to") ?? "/").replaceAll("<", "\\u003c");
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Popup opener</title>
+        <button id="pop" onclick="window.open(${to.replaceAll('"', "&quot;")}, '_blank')">Open</button>`,
+      );
       return;
     }
     if (path === "/cross-frame") {
@@ -329,6 +355,7 @@ export const startSite = async (): Promise<Site> => {
   return {
     url: `http://127.0.0.1:${address.port}`,
     crossUrl: `http://localhost:${address.port}`,
+    requests,
     get bigDownloadsStopped() {
       return bigDownloadsStopped;
     },

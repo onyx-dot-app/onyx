@@ -321,7 +321,11 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
         return _task_create(request.name, request.prompt, rrule, timezone)
 
     def approval_details(
-        self, arguments: dict[str, JsonValue]
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         try:
             task = self._new_task(arguments)
@@ -446,7 +450,11 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
         )
 
     def approval_details(
-        self, arguments: dict[str, JsonValue]
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         try:
             request = self._request(arguments)
