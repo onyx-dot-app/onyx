@@ -420,6 +420,32 @@ class TestSyncModelConfigurations:
         assert existing.max_input_tokens == 1048576
         session.commit.assert_called_once()
 
+    @pytest.mark.parametrize("listed", [-1, 0, 2**31])
+    def test_does_not_fill_unusable_max_input_tokens(self, listed: int) -> None:
+        existing = _make_existing_model("vendor/chat", [LLMModelFlowType.CHAT])
+        existing.max_input_tokens = None
+        provider = MagicMock()
+        provider.id = 1
+        provider.model_configurations = [existing]
+        provider.purpose = LLMProviderPurpose.CHAT
+        session = MagicMock()
+
+        with patch(
+            "onyx.db.llm.fetch_existing_llm_provider_by_id", return_value=provider
+        ):
+            sync_model_configurations(
+                db_session=session,
+                provider_id=1,
+                models=[
+                    SyncModelEntry(
+                        name="vendor/chat", display_name="Chat", max_input_tokens=listed
+                    )
+                ],
+            )
+
+        assert existing.max_input_tokens is None
+        session.commit.assert_not_called()
+
     def test_keeps_stored_max_input_tokens_on_existing_model(self) -> None:
         existing = _make_existing_model("vendor/chat", [LLMModelFlowType.CHAT])
         existing.max_input_tokens = 200000

@@ -1432,9 +1432,11 @@ def sync_model_configurations(
         # A stored value on Ollama becomes num_ctx, so filling it would change
         # how much context an existing model allocates. Bedrock's value can be
         # a 32k guess for a model it does not know, which a fill would freeze.
+        # The column is a 32-bit integer.
         if (
             existing.max_input_tokens is None
             and model.max_input_tokens is not None
+            and 0 < model.max_input_tokens < 2**31
             and provider.provider
             not in (LlmProviderNames.OLLAMA_CHAT, LlmProviderNames.BEDROCK)
         ):
