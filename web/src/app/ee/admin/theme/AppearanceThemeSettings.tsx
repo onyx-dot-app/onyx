@@ -511,6 +511,8 @@ export const AppearanceThemeSettings = forwardRef<
           valueProps={{
             "data-label": "custom-help-link-label-input",
             "aria-label": t("helpLinkLabel.label"),
+            // A label needs a URL, and the pair shows that error on the URL.
+            onBlur: () => setFieldTouched("custom_help_link_url"),
           }}
         />
       </InputVertical>
