@@ -3,19 +3,15 @@
 # TestSavesKVM requires a test S3 bucket and credentials and skips in CI.
 name: Sandbox Host Agent KVM Tests
 concurrency:
-  group: Sandbox-Host-Agent-KVM-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  group: Sandbox-Host-Agent-KVM-Tests-${{ inputs.lane || 'full' }}-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
-  pull_request:
-    paths:
-      - "microvm/**"
-      - "deployment/craft-fc/**"
-      - "backend/onyx/microvm/**"
-      - "backend/onyx/server/features/microvm/**"
-      - "backend/onyx/sandbox_proxy/**"
-      - ".github/workflows/pr-sandbox-host-agent-kvm-tests.yml"
-      - "!**/*.md"
+  workflow_call:
+    inputs:
+      lane:
+        type: string
+        required: true
   schedule:
     - cron: "0 9 * * *"
   push:
@@ -39,43 +35,18 @@ env:
   SOURCE_IMAGE: onyxdotapp/craft-runtime:nightly-latest-20261216
 
 jobs:
-  cancel-superseded:
-    # Keeps only the newest run for a same-repo PR (see the called workflow).
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      actions: write
-      contents: read
-    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
-
   select-lane:
     name: Select Sandbox Host Agent KVM Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
-    permissions:
-      pull-requests: read
+    permissions: {}
     outputs:
-      lane: ${{ github.event_name == 'pull_request' && steps.changes.outputs.full == 'false' && 'smoke' || inputs.lane || 'full' }}
+      lane: ${{ inputs.lane || 'full' }}
     steps:
-      - name: Identify changes that need the full suite
-        id: changes
-        if: github.event_name == 'pull_request'
-        uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706 # ratchet:dorny/paths-filter@v3
-        with:
-          filters: |
-            full:
-              - 'microvm/internal/kvmtest/**'
-              - 'microvm/internal/egressca/**'
-              - 'microvm/internal/egressrelay/**'
-              - 'microvm/cmd/egress-relay/**'
-              - 'microvm/internal/managed/**'
-              - 'microvm/internal/template/**'
-              - 'microvm/internal/tplbuild/**'
-              - 'microvm/check-kvm.sh'
-              - 'deployment/craft-fc/**'
-              - 'backend/onyx/microvm/**'
-              - 'backend/onyx/server/features/microvm/**'
-              - 'backend/onyx/sandbox_proxy/**'
-              - '.github/workflows/pr-sandbox-host-agent-kvm-tests.yml'
+      - name: Check the requested suite
+        env:
+          LANE: ${{ inputs.lane || 'full' }}
+        run: test "$LANE" = smoke || test "$LANE" = full
 
   kvm:
     name: Sandbox Host Agent KVM Tests (${{ matrix.shard }})
@@ -100,6 +71,8 @@ jobs:
     env:
       LANE: ${{ needs.select-lane.outputs.lane }}
       KVM_SHARD: ${{ matrix.shard }}
+      # PRs already run the smoke tests in the required job.
+      KVM_ONLY: ${{ github.event_name == 'pull_request' && matrix.shard == 'kit' && '^TestMaxVMsKVM$' || '' }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -195,7 +168,7 @@ jobs:
           kvm_python=""
           if [[ "${KVM_SHARD}" != smoke && "${KVM_SHARD}" != kit ]]; then kvm_python="$(command -v python)"; fi
           sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
-            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_PYTHON=${kvm_python}" "KVM_SHARD=${KVM_SHARD}" \
+            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_PYTHON=${kvm_python}" "KVM_SHARD=${KVM_SHARD}" "KVM_ONLY=${KVM_ONLY}" \
             "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" \
             bash microvm/check-kvm.sh "${LANE}" "${RUNNER_TEMP}/artifacts/craft-fc" "${SOURCE_IMAGE}"
 

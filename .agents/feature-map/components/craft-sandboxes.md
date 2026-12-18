@@ -613,6 +613,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 ## Verification
 
+- `.github/workflows/pr-sandbox-tests.yml` selects Compose, root drive, host agent,
+  container backend and KVM smoke tests for the PR stack. The `sandbox-required`
+  check waits for the selected suites. The full KVM suite reports separately.
 - Host agent: `.github/workflows/pr-sandbox-host-agent-kvm-tests.yml` runs smoke tests
   on microVM changes and the full suite for changes to the KVM harness and its integrations.
   Nightly and version-tag runs use the full suite. Manual runs can select either suite.
@@ -627,7 +630,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `CHECK_CONTAINER_RUNTIME` runs it on another OCI runtime, such as `runsc`.
 - Container harness backend: `.github/workflows/pr-sandbox-container-backend-tests.yml`
   builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`
-  against Docker and kind. Its `gvisor` job does not block; the results are in
+  against Docker and kind. Nightly and manual runs also probe gVisor. See
   `deployment/craft-runtime/README.md`.
 - Unit: `backend/tests/unit/onyx/server/features/sandbox/`, including firewall and Compose tests.
 - Helm callbacks and pod specs: `backend/tests/external_dependency_unit/craft_helm/`.
