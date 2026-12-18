@@ -10052,11 +10052,7 @@
         "save": "Save",
         "spent": "Spent",
         "tokensUsed": "Tokens used",
-        "usage": "Usage This Period",
-        "deleteConfirm": {
-          "title": "Delete this limit?",
-          "description": "Onyx stops enforcing it right away. You can't undo this."
-        }
+        "usage": "Usage This Period"
       }
     },
     "integrations": {

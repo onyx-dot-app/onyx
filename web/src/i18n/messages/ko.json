@@ -10052,11 +10052,7 @@
         "save": "저장",
         "spent": "사용 금액",
         "tokensUsed": "사용한 토큰",
-        "usage": "이번 기간 사용량",
-        "deleteConfirm": {
-          "title": "이 한도를 삭제할까요?",
-          "description": "Onyx가 즉시 적용을 중지합니다. 이 작업은 되돌릴 수 없습니다."
-        }
+        "usage": "이번 기간 사용량"
       }
     },
     "integrations": {

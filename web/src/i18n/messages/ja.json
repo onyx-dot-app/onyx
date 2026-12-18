@@ -10052,11 +10052,7 @@
         "save": "保存",
         "spent": "使用額",
         "tokensUsed": "使用トークン",
-        "usage": "この期間の使用量",
-        "deleteConfirm": {
-          "title": "この上限を削除しますか？",
-          "description": "Onyx はすぐに適用を停止します。この操作は元に戻せません。"
-        }
+        "usage": "この期間の使用量"
       }
     },
     "integrations": {

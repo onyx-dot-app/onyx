@@ -10052,11 +10052,7 @@
         "save": "Enregistrer",
         "spent": "Dépensé",
         "tokensUsed": "Jetons utilisés",
-        "usage": "Utilisation sur cette période",
-        "deleteConfirm": {
-          "title": "Supprimer cette limite ?",
-          "description": "Onyx cesse de l'appliquer immédiatement. Cette action est irréversible."
-        }
+        "usage": "Utilisation sur cette période"
       }
     },
     "integrations": {
