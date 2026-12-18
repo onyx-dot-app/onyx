@@ -56,8 +56,11 @@ import {
 import useChatSessions from "@/hooks/useChatSessions";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useProjects } from "@/lib/projects/hooks";
-import { ProjectFolderButton } from "@/lib/projects/components";
-import { CreateProjectModal } from "@/lib/projects/components";
+import {
+  CreateProjectModal,
+  ProjectDragPreview,
+  ProjectFolderButton,
+} from "@/lib/projects/components";
 import { MoveCustomAgentChatModal } from "@/lib/agents/components";
 import { useProjectsContext } from "@/lib/projects/providers";
 import {
@@ -339,9 +342,11 @@ export default function AppSidebar() {
           (project) => project.id === projectIdOfChatList(dragShownListId)
         );
 
-  // A dragged project moves by itself, with its chats, so the drag copy that
-  // a dragged chat uses is not there then.
-  const [projectDragged, setProjectDragged] = useState(false);
+  // The project that is dragged to a new place in the order, if one is.
+  const [draggedProjectId, setDraggedProjectId] = useState<number | null>(null);
+  const draggedProject =
+    projects.find((project) => project.id === draggedProjectId) ?? null;
+  const projectDragged = draggedProjectId !== null;
   const projectOrderIds = useMemo(
     () => projects.map((project) => projectOrderDragId(project.id)),
     [projects]
@@ -357,7 +362,7 @@ export default function AppSidebar() {
   // server's order again.
   const handleProjectDrop = useCallback(
     async (event: DragEndEvent) => {
-      setProjectDragged(false);
+      setDraggedProjectId(null);
       const moved = projectIdOfOrderDrag(event.active.id);
       const target = event.over ? projectIdOfOrderDrag(event.over.id) : null;
       if (moved === null || target === null || moved === target) return;
@@ -575,15 +580,13 @@ export default function AppSidebar() {
                     restrictToVerticalAxis,
                   ]}
                   onDragStart={(event) => {
-                    setProjectDragged(
-                      projectIdOfOrderDrag(event.active.id) !== null
-                    );
+                    setDraggedProjectId(projectIdOfOrderDrag(event.active.id));
                     chatDrag.onDragStart(event);
                   }}
                   onDragOver={chatDrag.onDragOver}
                   onDragEnd={handleChatDragEnd}
                   onDragCancel={() => {
-                    setProjectDragged(false);
+                    setDraggedProjectId(null);
                     chatDrag.cancel();
                   }}
                 >
@@ -638,13 +641,15 @@ export default function AppSidebar() {
                     onLoadMore={loadMore}
                   />
                   {/* The copy that follows the pointer; after a drop it glides
-                    to the chat's row. The floating shadow tells it apart from
-                    a list whose drop highlight shares its fill. */}
+                    to the row of the chat or the project. The floating shadow
+                    tells it apart from a list whose drop highlight shares its
+                    fill. */}
                   {typeof document !== "undefined" &&
-                    !projectDragged &&
                     createPortal(
                       <DragOverlay className="rounded-08 shadow-box-01">
-                        {activeDrag ? (
+                        {draggedProject ? (
+                          <ProjectDragPreview project={draggedProject} />
+                        ) : activeDrag ? (
                           <ChatButton
                             chatSession={activeDrag.chat}
                             project={dragShownProject}
