@@ -25,6 +25,10 @@ from onyx.cache.interface import (
     CacheLock,
     CacheLockLostError,
 )
+from onyx.configs.app_configs import (
+    TRIAL_INVITES_PER_ADMIN_PER_DAY,
+    TRIAL_INVITES_PER_TENANT_PER_DAY,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
@@ -37,15 +41,12 @@ _SECONDS_PER_DAY = 24 * 60 * 60
 # Rate limits apply to trial tenants only (enforced at call site). Paid tenants
 # bypass entirely — their guardrails are seat limits and the per-admin lifetime
 # counter. The limiter fails open when the cache is unavailable.
-# Values are sized against the trial lifetime cap
-# `NUM_FREE_TRIAL_USER_INVITES=10` and the invite -> remove -> invite bypass
-# attack: per-day caps stay tight so a compromised or scripted trial admin
-# cannot exceed the lifetime cap even across window rolls, and per-minute caps
-# block burst automation while leaving headroom for a human typing emails by
-# hand.
+# The daily limits are settings, sized against the trial lifetime cap
+# `NUM_FREE_TRIAL_USER_INVITES` and the invite -> remove -> invite bypass
+# attack: they stay tight so a compromised or scripted trial admin cannot
+# exceed the lifetime cap even across window rolls. The per-minute caps block
+# burst automation while leaving headroom for a human typing emails by hand.
 _INVITE_ADMIN_PER_MIN = 3
-_INVITE_ADMIN_PER_DAY = 10
-_INVITE_TENANT_PER_DAY = 15
 _REMOVE_ADMIN_PER_MIN = 3
 _REMOVE_ADMIN_PER_DAY = 30
 
@@ -204,14 +205,14 @@ def enforce_invite_rate_limit(
     buckets = [
         _Bucket(
             key=_INVITE_PUT_TENANT_DAY_KEY.format(tenant_id=tenant_id),
-            limit=_INVITE_TENANT_PER_DAY,
+            limit=TRIAL_INVITES_PER_TENANT_PER_DAY,
             ttl_seconds=_SECONDS_PER_DAY,
             scope="tenant/day",
             increment=daily_increment,
         ),
         _Bucket(
             key=_INVITE_PUT_ADMIN_DAY_KEY.format(user_id=user_key),
-            limit=_INVITE_ADMIN_PER_DAY,
+            limit=TRIAL_INVITES_PER_ADMIN_PER_DAY,
             ttl_seconds=_SECONDS_PER_DAY,
             scope="admin/day",
             increment=daily_increment,

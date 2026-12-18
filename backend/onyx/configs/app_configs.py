@@ -1948,6 +1948,14 @@ USER_DIRECTORY_ADMIN_ONLY = (
 
 # Limit on number of users a free trial tenant can invite (cloud only)
 NUM_FREE_TRIAL_USER_INVITES = int(os.environ.get("NUM_FREE_TRIAL_USER_INVITES", "10"))
+# Daily invite limits of a free trial tenant (cloud only). They stay under the
+# lifetime cap above, so raise them with it.
+TRIAL_INVITES_PER_ADMIN_PER_DAY = int(
+    os.environ.get("TRIAL_INVITES_PER_ADMIN_PER_DAY", "10")
+)
+TRIAL_INVITES_PER_TENANT_PER_DAY = int(
+    os.environ.get("TRIAL_INVITES_PER_TENANT_PER_DAY", "15")
+)
 
 DATA_PLANE_SECRET = os.environ.get(
     "DATA_PLANE_SECRET", ""

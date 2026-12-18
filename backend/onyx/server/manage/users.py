@@ -609,12 +609,23 @@ def bulk_invite_users(
                 db_session, seats_needed=len(emails_needing_seats)
             )
 
+        # The rate limit rejects without recording, and it runs before the
+        # reservation: a rejected batch must not use up trial invites.
+        on_trial = MULTI_TENANT and is_tenant_on_trial_fn(tenant_id)
+        if on_trial:
+            enforce_invite_rate_limit(
+                cache=get_cache_backend(tenant_id=tenant_id),
+                admin_user_id=current_user.id,
+                num_invites=len(emails_needing_seats),
+                tenant_id=tenant_id,
+            )
+
         # Enforce the trial invite cap via the monotonic `tenant_invite_counter`.
         # The UPSERT holds a row-level lock on `tenant_id` during the UPDATE, so
         # concurrent bulk-invite flows for the same tenant are serialized without
         # an advisory lock. On reject we ROLLBACK so the reservation does not stick.
         trial_invite_reservation = 0
-        if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
+        if on_trial:
             num_new_invites = len(emails_needing_seats)
             if num_new_invites > 0:
                 with get_session_with_shared_schema() as shared_session:
@@ -629,12 +640,6 @@ def bulk_invite_users(
                         )
                     shared_session.commit()
                     trial_invite_reservation = num_new_invites
-            enforce_invite_rate_limit(
-                cache=get_cache_backend(tenant_id=tenant_id),
-                admin_user_id=current_user.id,
-                num_invites=len(emails_needing_seats),
-                tenant_id=tenant_id,
-            )
 
         if MULTI_TENANT:
             try:

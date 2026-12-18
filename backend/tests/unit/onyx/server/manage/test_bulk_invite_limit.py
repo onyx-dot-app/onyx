@@ -40,6 +40,7 @@ def _make_shared_session_mock(next_total: int) -> MagicMock:
     new_callable=lambda: _make_shared_session_mock(next_total=6),
 )
 @patch("onyx.server.manage.users.enforce_invite_rate_limit")
+@patch("onyx.server.manage.users.get_cache_backend")
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=True)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
@@ -86,6 +87,38 @@ def test_trial_tenant_can_invite_within_limit(*_mocks: None) -> None:
 
     assert result.invited_count == 3
     assert result.email_invite_status == EmailInviteStatus.DISABLED
+
+
+@patch("onyx.server.manage.users.get_session_with_shared_schema")
+@patch(
+    "onyx.server.manage.users.enforce_invite_rate_limit",
+    side_effect=OnyxError(OnyxErrorCode.RATE_LIMITED, "Invite rate limit exceeded"),
+)
+@patch("onyx.server.manage.users.get_cache_backend")
+@patch("onyx.server.manage.users.MULTI_TENANT", True)
+@patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=True)
+@patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
+@patch("onyx.server.manage.users.get_invited_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
+@patch("onyx.server.manage.users.enforce_seat_limit_locked")
+def test_rate_limited_batch_reserves_no_trial_invites(
+    _seat_limit: MagicMock,
+    _get_all_user_emails: MagicMock,
+    _get_invited_users: MagicMock,
+    _get_tenant_id: MagicMock,
+    _is_trial: MagicMock,
+    _cache: MagicMock,
+    _rate_limit: MagicMock,
+    mock_get_session: MagicMock,
+) -> None:
+    """A batch the daily limit rejects leaves the lifetime counter unchanged."""
+    emails = [f"user{i}@example.com" for i in range(20)]
+
+    with pytest.raises(OnyxError) as exc_info:
+        bulk_invite_users(emails=emails, current_user=MagicMock())
+
+    assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED
+    mock_get_session.assert_not_called()
 
 
 @patch("onyx.server.manage.users.get_session_with_shared_schema")
