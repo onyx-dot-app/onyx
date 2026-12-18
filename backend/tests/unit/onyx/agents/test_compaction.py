@@ -13,7 +13,7 @@ from pydantic import JsonValue
 from onyx.agents.compaction import (
     IMAGE_TOKEN_ESTIMATE,
     MESSAGE_OVERHEAD_TOKENS,
-    RECALL_INDEX_HEADER,
+    RECALL_TOOL_NAME,
     SUMMARY_TIMEOUT_SECONDS,
     CheckpointMismatchError,
     ContextLimitError,
@@ -25,6 +25,7 @@ from onyx.agents.compaction import (
     history_boundaries,
     message_tokens,
     messages_after_compaction,
+    recall_index_header,
     request_tokens,
     working_messages,
 )
@@ -105,6 +106,7 @@ from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCh
 from tests.unit.onyx.agents.fakes import FakeModelClient, message_events
 
 TASK = "Compare the evidence and preserve citations."
+RECALL_INDEX_HEADER = recall_index_header(RECALL_TOOL_NAME)
 
 
 class ContextModel(LLM):
@@ -477,7 +479,9 @@ def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
     restored_checkpoint = CompactionCheckpoint.model_validate_json(
         checkpoint.model_dump_json()
     )
-    remaining = working_messages(reloaded, restored_checkpoint)
+    remaining = working_messages(
+        reloaded, restored_checkpoint, recall_name=RECALL_TOOL_NAME
+    )
     assert remaining[0].text == f"Conversation summary:\n{checkpoint.summary}"
     assert remaining[1].text.startswith(RECALL_INDEX_HEADER)
     assert remaining[-1].text == "Next question"
@@ -1467,6 +1471,37 @@ def test_step_request_is_the_first_request_of_a_run_without_input(
     )
 
 
+def test_step_request_lists_the_removed_messages_with_the_recall_name() -> None:
+    history = _cached_history()
+    history[2] = history[2].model_copy(update={"content": "Old evidence " * 300})
+    agent = Agent(
+        FakeModelClient(lambda *_: AssistantMessage(content=[])),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[
+            AgentTool(definition=definition, execute=lambda _: ToolResult(content=""))
+            for definition in CACHED_PREFIX_TOOLS
+        ],
+        feature=RunHooks(
+            prepare_step=lambda _: CACHED_PREFIX_STEP,
+            recall_name="tools.read_earlier_messages",
+        ),
+        state=AgentState(
+            messages=history[:4],
+            checkpoint=CompactionCheckpoint(
+                summary="The old question was answered.",
+                covered_through_message_id="answer",
+            ),
+        ),
+    )
+
+    texts = [message.text for message in agent.step_request(max_steps=2).messages]
+
+    assert any(
+        text.startswith(recall_index_header("tools.read_earlier_messages"))
+        for text in texts
+    )
+
+
 def test_cache_reading_source_is_the_range_that_compaction_summarizes() -> None:
     model = ContextModel(
         max_input_tokens=64000,
@@ -2163,6 +2198,7 @@ def test_tools_receive_the_messages_that_compaction_removed() -> None:
                 execute=execute,
             )
         ],
+        feature=RunHooks(recall_name="tools.read_earlier_messages"),
     )
     run = agent.start(max_steps=6)
     run.result()
@@ -2184,7 +2220,9 @@ def test_tools_receive_the_messages_that_compaction_removed() -> None:
         index = next(
             message.text
             for message in invocation.messages
-            if message.text.startswith(RECALL_INDEX_HEADER)
+            if message.text.startswith(
+                recall_index_header("tools.read_earlier_messages")
+            )
         )
         assert f"- {removed_ids[-1]} |" in index
 
@@ -2206,7 +2244,13 @@ def test_index_lists_long_removed_messages_newest_first() -> None:
         AssistantMessage(id="old-answer", content=[TextContent(text="Old answer")]),
         UserMessage(id="task", content=TASK),
     ]
-    messages = messages_after_compaction(history, 5, summary="Summary")
+    assert [
+        message.text
+        for message in messages_after_compaction(history, 5, summary="Summary")
+    ] == ["Keep the system instructions.", "Conversation summary:\nSummary", TASK]
+    messages = messages_after_compaction(
+        history, 5, summary="Summary", recall_name=RECALL_TOOL_NAME
+    )
     assert [message.text for message in messages[:2]] == [
         "Keep the system instructions.",
         "Conversation summary:\nSummary",
@@ -2224,7 +2268,9 @@ def test_index_lists_long_removed_messages_newest_first() -> None:
         AssistantMessage(id="answer", content=[TextContent(text="Hello")]),
         UserMessage(id="task", content=TASK),
     ]
-    assert messages_after_compaction(short, 2, summary="") == [short[2]]
+    assert messages_after_compaction(
+        short, 2, summary="", recall_name=RECALL_TOOL_NAME
+    ) == [short[2]]
 
 
 def test_a_later_compaction_of_short_messages_does_not_grow_the_context() -> None:
@@ -2241,11 +2287,15 @@ def test_a_later_compaction_of_short_messages_does_not_grow_the_context() -> Non
     def tokens(boundary: int) -> int:
         return sum(
             message_tokens(message)
-            for message in messages_after_compaction(history, boundary, summary="S")
+            for message in messages_after_compaction(
+                history, boundary, summary="S", recall_name=RECALL_TOOL_NAME
+            )
         )
 
     assert (
         RECALL_INDEX_HEADER
-        in messages_after_compaction(history, 2, summary="S")[1].text
+        in messages_after_compaction(
+            history, 2, summary="S", recall_name=RECALL_TOOL_NAME
+        )[1].text
     )
     assert tokens(4) < tokens(2)

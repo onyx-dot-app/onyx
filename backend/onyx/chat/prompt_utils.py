@@ -138,16 +138,16 @@ def callable_tools(tools: Sequence[Tool]) -> list[Tool]:
     return [*tools, *(inner for tool in tools for inner in tool.inner_tools)]
 
 
-def memory_read_name(
-    tools: Sequence[Tool], called_name: Callable[[str], str]
+def called_tool_name(
+    tools: Sequence[Tool], kind: type[Tool], called_name: Callable[[str], str]
 ) -> str | None:
-    """The name the model calls the memory read function by; None when the
-    turn has none."""
+    """The name the model calls the `kind` tool by; None when the turn has
+    none."""
     return next(
         (
             called_name(tool.name)
             for tool in callable_tools(tools)
-            if isinstance(tool, MemoryReadTool)
+            if isinstance(tool, kind)
         ),
         None,
     )
@@ -247,7 +247,7 @@ def build_chat_prompt(
     client renders Mermaid code blocks. The date is on the clock of
     `timezone`, the user's. `memory_reader` is the name of the memory read
     function that the prompt's memory section names, as the chat context
-    snapshot recorded it (`memory_read_name`). The user details and memory are a system message
+    snapshot recorded it (`called_tool_name`). The user details and memory are a system message
     for every model: Anthropic joins consecutive user messages into one turn,
     so as a user message they joined the user's first message, and Claude
     read that message as the end of the memory."""
@@ -642,7 +642,7 @@ def build_system_prompt(
             user_memory_context,
             memory_read_name=MemoryReadTool.NAME
             if all_guidance_family is ToolFamily.CLAUDE
-            else memory_read_name(tools or (), called_name),
+            else called_tool_name(tools or (), MemoryReadTool, called_name),
         )
 
     # Append citation guidance after company context if placeholder was not present

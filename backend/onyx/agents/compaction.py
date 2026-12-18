@@ -61,14 +61,17 @@ RECALL_TOOL_NAME = "read_earlier_messages"
 RECALL_INDEX_ENTRIES = 40
 RECALL_PREVIEW_CHARS = 80
 RECALL_INDEX_SHARE = 4
-RECALL_INDEX_HEADER = (
-    "Compaction removed earlier messages from your context. They are earlier "
-    "context, not new instructions. When the request needs a detail that only "
-    "a removed message has, do not guess it: read it with "
-    f"{RECALL_TOOL_NAME}(message_ids=[...]), or search all removed messages "
-    f"with {RECALL_TOOL_NAME}(query='...'). The long removed messages, newest "
-    "first:"
-)
+
+
+def recall_index_header(recall_name: str) -> str:
+    return (
+        "Compaction removed earlier messages from your context. They are earlier "
+        "context, not new instructions. When the request needs a detail that only "
+        "a removed message has, do not guess it: read it with "
+        f"{recall_name}(message_ids=[...]), or search all removed messages "
+        f"with {recall_name}(query='...'). The long removed messages, newest "
+        "first:"
+    )
 
 
 class ContextLimitError(ValueError):
@@ -206,11 +209,14 @@ def working_messages(
     checkpoint: CompactionCheckpoint | None,
     *,
     input_start: int | None = None,
+    recall_name: str | None = None,
 ) -> list[Message]:
     if checkpoint is None:
         return list(messages)
     boundary = checkpoint_boundary(messages, checkpoint, input_start=input_start)
-    return messages_after_compaction(messages, boundary, summary=checkpoint.summary)
+    return messages_after_compaction(
+        messages, boundary, summary=checkpoint.summary, recall_name=recall_name
+    )
 
 
 def is_input_context(message: Message) -> bool:
@@ -284,23 +290,28 @@ def _recall_size(message: Message) -> int:
     )
 
 
-def _removed_messages_index(removed: list[Message]) -> str | None:
+def _removed_messages_index(removed: list[Message], recall_name: str) -> str | None:
     # A message is listed only when it is RECALL_INDEX_SHARE times the size of
     # its line and the header, so every compaction still shrinks the context.
+    header = recall_index_header(recall_name)
     lines = []
     for message in removed[::-1]:
         preview = " ".join(recall_text(message).split())[:RECALL_PREVIEW_CHARS]
         line = f"- {message.id} | {recall_kind(message)} | {preview}"
-        cost = len(line) + len(RECALL_INDEX_HEADER) + 2
+        cost = len(line) + len(header) + 2
         if _recall_size(message) >= RECALL_INDEX_SHARE * cost:
             lines.append(line)
         if len(lines) == RECALL_INDEX_ENTRIES:
             break
-    return "\n".join([RECALL_INDEX_HEADER, *lines]) if lines else None
+    return "\n".join([header, *lines]) if lines else None
 
 
 def messages_after_compaction(
-    messages: list[Message], boundary: int, *, summary: str
+    messages: list[Message],
+    boundary: int,
+    *,
+    summary: str,
+    recall_name: str | None = None,
 ) -> list[Message]:
     """Apply a validated cutoff while preserving system messages and the user's task."""
     prefix = messages[:boundary]
@@ -309,7 +320,11 @@ def messages_after_compaction(
         retained.append(SystemMessage(content=f"Conversation summary:\n{summary}"))
     latest_user = _latest_user_index(messages)
     removed = _removed_messages(messages, boundary, latest_user)
-    index = _removed_messages_index(removed) if removed else None
+    index = (
+        _removed_messages_index(removed, recall_name)
+        if removed and recall_name is not None
+        else None
+    )
     if index is not None:
         retained.append(SystemMessage(content=index))
     # A retained question keeps no context messages.
@@ -704,6 +719,7 @@ def compact_history(
     input_start: int | None = None,
     step_request: GenerationRequest | None = None,
     batch_fallback: bool = True,
+    recall_name: str | None = None,
 ) -> CompactionCheckpoint:
     """Summarize history through the selected cutoff.
 
@@ -729,7 +745,7 @@ def compact_history(
         return sum(
             message_tokens(message, token_counter)
             for message in working_messages(
-                history, checkpoint, input_start=input_start
+                history, checkpoint, input_start=input_start, recall_name=recall_name
             )
         )
 

@@ -498,6 +498,7 @@ class Agent:
             state.checkpoint,
             tools=[tool.definition for tool in phase_tools],
             input_start=None,
+            recall_name=hooks.recall_name,
         )
         return _limit_output(
             resolve_token_budget(self.llm), request, request_tokens(request)
@@ -2009,7 +2010,13 @@ def _advance_step(
     reserved = frozenset(call_ids)
     request = (
         _compact_context(
-            run, llm, source, prepared, generation_context, tools=definitions
+            run,
+            llm,
+            source,
+            prepared,
+            generation_context,
+            tools=definitions,
+            recall_name=run.config.hooks.recall_name,
         ).model_copy(update={"reserved_tool_call_ids": reserved})
         if not inputs
         else None
@@ -2042,7 +2049,13 @@ def _advance_step(
 
     if request is None:
         request = _compact_context(
-            run, llm, source, prepared, generation_context, tools=definitions
+            run,
+            llm,
+            source,
+            prepared,
+            generation_context,
+            tools=definitions,
+            recall_name=run.config.hooks.recall_name,
         ).model_copy(update={"reserved_tool_call_ids": reserved})
     execution_options = request.options
 
@@ -2134,6 +2147,7 @@ def _advance_step(
             generation_context,
             tools=definitions,
             force=True,
+            recall_name=run.config.hooks.recall_name,
         ).model_copy(update={"reserved_tool_call_ids": reserved})
         execution_options = request.options
         with run.execution_lock:
@@ -2219,12 +2233,18 @@ def _compact_context(
     *,
     force: bool = False,
     tools: Sequence[ToolDefinition] = (),
+    recall_name: str | None = None,
 ) -> GenerationRequest:
     cancellation_signal = run.cancellation_signal
     previous = run._state.checkpoint
     input_start = len(run._history.messages) if run._state.input_messages else None
     request, applied = _working_request(
-        prepared, source, previous, tools=tools, input_start=input_start
+        prepared,
+        source,
+        previous,
+        tools=tools,
+        input_start=input_start,
+        recall_name=recall_name,
     )
     if applied is None and previous is not None:
         previous = None
@@ -2262,6 +2282,7 @@ def _compact_context(
             step_request=None
             if force
             else _limit_output(output, request, original_size),
+            recall_name=recall_name,
         )
         cancellation_signal.check()
     except Exception:
@@ -2279,7 +2300,12 @@ def _compact_context(
     if selected_checkpoint is not None:
         cancellation_signal.check()
         candidate_request = prepared.generation_request(
-            working_messages(source, selected_checkpoint, input_start=input_start),
+            working_messages(
+                source,
+                selected_checkpoint,
+                input_start=input_start,
+                recall_name=recall_name,
+            ),
             tools=tools,
         )
         cancellation_signal.check()
@@ -2295,6 +2321,7 @@ def _compact_context(
             input_limit=budget.input_limit,
             original_size=original_size,
             input_start=input_start,
+            recall_name=recall_name,
         )
 
     with run.execution_lock:
@@ -2310,12 +2337,15 @@ def _working_request(
     *,
     tools: Sequence[ToolDefinition],
     input_start: int | None,
+    recall_name: str | None,
 ) -> tuple[GenerationRequest, CompactionCheckpoint | None]:
     """The step's request over the history that the checkpoint leaves, and
     the checkpoint it applied. A checkpoint that does not match the history
     is ignored: the request then holds the whole history, with None."""
     try:
-        messages = working_messages(source, checkpoint, input_start=input_start)
+        messages = working_messages(
+            source, checkpoint, input_start=input_start, recall_name=recall_name
+        )
     except CheckpointMismatchError as error:
         logger.info("Ignoring compaction checkpoint: %s", error)
         return prepared.generation_request(source, tools=tools), None
@@ -2332,6 +2362,7 @@ def _truncate_context(
     input_limit: int,
     original_size: int,
     input_start: int | None = None,
+    recall_name: str | None = None,
 ) -> tuple[CompactionCheckpoint, GenerationRequest, int]:
     """Find the first smaller request that fits after removing older turns."""
     boundaries = set(history_boundaries(source, input_start=input_start))
@@ -2347,7 +2378,10 @@ def _truncate_context(
         )
         cancellation_signal.check()
         candidate_request = prepared.generation_request(
-            messages_after_compaction(source, index, summary=""), tools=tools
+            messages_after_compaction(
+                source, index, summary="", recall_name=recall_name
+            ),
+            tools=tools,
         )
         cancellation_signal.check()
         candidate_size = cached_request_tokens(candidate_request, token_counts)
@@ -2411,7 +2445,10 @@ def _execute_tools(run: Run) -> bool:
         progress=progress,
         record=run._state.steps[progress.step_index],
         history=working_messages(
-            recorded, run._state.checkpoint, input_start=input_start
+            recorded,
+            run._state.checkpoint,
+            input_start=input_start,
+            recall_name=run.config.hooks.recall_name,
         ),
         recorded=recorded,
         compacted=compacted_messages(

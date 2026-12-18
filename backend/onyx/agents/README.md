@@ -262,6 +262,7 @@ Optional tool callbacks cover interception and enrichment:
 | `after_tool_call` | Enrich an already accepted result. Failure preserves that result and fails the run. |
 | `prepare_tool_result` | Replace a completed result before the run records and streams it. Failure fails the run. An amendment's preparation runs under the run's cancellation signal; when it fails or stops, the amendment applies as the release hook made it. |
 | `unknown_tool_hint` | Give the result of a call of a tool that the agent does not offer; `None` keeps the default result. Chat agents say how to call a code mode function from a program, and name the tool that they offer for another tool family's name. |
+| `recall_name` | The name that the model calls the agent's `read_earlier_messages` tool by, such as `tools.read_earlier_messages` in code mode. `None`: the agent has no such tool, and compacted history does not list the removed messages. |
 
 Tool callbacks receive the run's objects, not copies, since history and results can be large. `ToolCallContext` is frozen.
 It holds the recorded call and the step's options. Its history is the step's model-view tuple, which the step's tools also get.
@@ -754,8 +755,8 @@ if its cutoff message is absent. Changes to message content do not invalidate th
 A summary records what the agent knew when it was created. It does not refresh when a
 previously pending file becomes available; rereading requires an available file-access tool.
 
-After the summary, a second system message lists the long messages that the checkpoint removed,
-newest first: ID, kind and an 80-character preview. Removed messages are every message before
+When the run's hooks give a `recall_name`, a second system message after the summary lists the
+long messages that the checkpoint removed, newest first: ID, kind and an 80-character preview. Removed messages are every message before
 the cutoff except system messages and the retained user task. A message is listed only when it
 is four times the size of its line and the list header, and the list holds at most 40 entries.
 So each compaction makes the context smaller, also a later one that removes only short messages.
@@ -764,7 +765,8 @@ so it stays the same, and keeps the prompt cache, until the next compaction.
 `ToolInvocation.compacted_messages` gives tools the removed messages. Chat's
 `read_earlier_messages` tool (`tools/tool_implementations/recall/recall_tool.py`) reads and
 searches them. It is a DEFERRED code mode function in every chat, so the tools do not change when
-a chat compacts. The list tells the model that it can call it.
+a chat compacts. The list names it as the model calls it (`RunHooks.recall_name`), and a turn
+without the tool, such as a restricted API key's, gets no list.
 
 Applications can attach `CompactionMetadata` to a message to provide replacement `compaction_text` for batch summaries.
 The summary request that extends the step's cacheable prefix sees the content as the model does.

@@ -201,7 +201,8 @@ Agent (history, checkpoint, tools, feature, on_drained)
   request, does not fit. It runs for every agent, child and model of a turn. A
   provider context-limit error before any output streams compacts and retries
   once. `agents/compaction.py:messages_after_compaction` adds a list of the
-  removed messages after the summary, and `_execute_tools` gives tools the
+  removed messages after the summary when `RunHooks.recall_name` names the
+  agent's recall tool, and `_execute_tools` gives tools the
   removed messages (`ToolInvocation.compacted_messages`;
   `backend/onyx/tools/tool_implementations/code_mode/cells.py` passes them to program calls).
 - `backend/onyx/agents/tool_execution.py:ToolBatch` runs a step's calls in
