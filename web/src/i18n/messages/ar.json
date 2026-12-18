@@ -16,20 +16,9 @@
     "adminData": "بيانات الإدارة",
     "populate": "إضافة أمثلة ({name})",
     "actions": {
-      "run": "تشغيل",
       "retry": "إعادة المحاولة",
       "cancel": "إلغاء",
-      "approve": "موافقة",
-      "reject": "رفض",
-      "resume": "متابعة",
-      "pause": "إيقاف مؤقت",
-      "sync": "مزامنة",
-      "revoke": "إبطال",
-      "install": "تثبيت",
-      "update": "تحديث",
-      "remove": "إزالة",
-      "restore": "استعادة",
-      "submit": "إرسال"
+      "sync": "مزامنة"
     },
     "local": {
       "title": "عمليات التكامل المحلية",

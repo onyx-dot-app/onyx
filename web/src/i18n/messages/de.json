@@ -16,20 +16,9 @@
     "adminData": "Admin-Daten",
     "populate": "{name} hinzufügen",
     "actions": {
-      "run": "Ausführen",
       "retry": "Wiederholen",
       "cancel": "Abbrechen",
-      "approve": "Genehmigen",
-      "reject": "Ablehnen",
-      "resume": "Fortsetzen",
-      "pause": "Pausieren",
-      "sync": "Synchronisieren",
-      "revoke": "Widerrufen",
-      "install": "Installieren",
-      "update": "Aktualisieren",
-      "remove": "Entfernen",
-      "restore": "Wiederherstellen",
-      "submit": "Einreichen"
+      "sync": "Synchronisieren"
     },
     "local": {
       "title": "Lokale Integrationen",

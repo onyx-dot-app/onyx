@@ -16,20 +16,9 @@
     "adminData": "admin data",
     "populate": "Seed {name}",
     "actions": {
-      "run": "Run",
       "retry": "Retry",
       "cancel": "Cancel",
-      "approve": "Approve",
-      "reject": "Reject",
-      "resume": "Continue",
-      "pause": "Pause",
-      "sync": "Sync",
-      "revoke": "Revoke",
-      "install": "Install",
-      "update": "Update",
-      "remove": "Remove",
-      "restore": "Restore",
-      "submit": "Submit"
+      "sync": "Sync"
     },
     "local": {
       "title": "Local Integrations",
