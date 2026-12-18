@@ -13,7 +13,8 @@ import {
   Text,
   TextButton,
 } from "@opal/components";
-import SvgArrowLeft from "@opal/icons/arrow-left";
+// From the barrel: its arrow mirrors in a right-to-left language.
+import { SvgArrowLeft } from "@opal/icons";
 import SvgChevronRight from "@opal/icons/chevron-right";
 import type { BadgeProps } from "@opal/components";
 import type {

@@ -57,7 +57,7 @@
   (`CreateSkillForm`), whose Continue opens the editor with `?draft=`. Every
   subpage is a `CustomizePanel` with a trail of `Crumb`s back to the pages
   above it, or for a page under Plugins the header's `back` link to its parent page
-  (`sections/customize/CustomizeDetailLayout.tsx`); the editor's `canLeave` makes a click on either with unsaved
+  (`sections/customize/useListCrumb.ts:useListBack`, guarded in `sections/customize/CustomizePanel.tsx`); the editor's `canLeave` makes a click on either with unsaved
   changes ask first. GitHub skills come in through a
   marketplace ([[#github-marketplaces]]). A custom skill
   opens at `/app/customize/skills/[id]` as a subpage (the `skills/(list)`
