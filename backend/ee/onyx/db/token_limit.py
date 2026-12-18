@@ -234,7 +234,9 @@ def _locked_limit(db_session: Session, limit_id: int) -> TokenRateLimit:
 
 
 def _visible_card(
-    db_session: Session, card: Sequence[TokenRateLimit]
+    db_session: Session,
+    card: Sequence[TokenRateLimit],
+    keep_id: int | None = None,
 ) -> list[TokenRateLimit]:
     """Enabled cards hide disabled leftovers; drop them so they cannot block
     writes on the visible card."""
@@ -242,7 +244,7 @@ def _visible_card(
         return list(card)
     visible: list[TokenRateLimit] = []
     for row in card:
-        if row.enabled:
+        if row.enabled or row.id == keep_id:
             visible.append(row)
         else:
             db_session.delete(row)
@@ -306,6 +308,7 @@ def update_token_rate_limit(
     card = _visible_card(
         db_session,
         fetch_card_token_rate_limits(db_session, limit.scope, limit.user_group_id),
+        keep_id=limit.id,
     )
     _check_bucket_free(card, request, limit.id)
     keeps_cost = (request.cost_budget_cents, request.model_ids) == (
