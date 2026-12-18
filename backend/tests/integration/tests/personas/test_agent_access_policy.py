@@ -158,17 +158,16 @@ def test_at_list_holds_agents_that_are_not_added(
 
 
 def test_private_agent_has_no_state_for_others(
-    user_factory: Callable[[], DATestUser],
+    admin_user: DATestUser, user_factory: Callable[[], DATestUser]
 ) -> None:
-    owner = user_factory()
     other = user_factory()
-    agent = PersonaManager.create(user_performing_action=owner, is_public=False)
+    agent = PersonaManager.create(user_performing_action=admin_user, is_public=False)
 
-    assert _states(owner)[agent.id]["active"] is False
+    assert _states(admin_user)[agent.id]["active"] is False
     assert agent.id not in _states(other)
     assert _set_preference(other, agent.id, True) == 404
-    assert _set_preference(owner, agent.id, True) == 200
-    assert _states(owner)[agent.id]["active"] is True
+    assert _set_preference(admin_user, agent.id, True) == 200
+    assert _states(admin_user)[agent.id]["active"] is True
 
 
 def test_agent_cannot_be_not_available(admin_user: DATestUser) -> None:
