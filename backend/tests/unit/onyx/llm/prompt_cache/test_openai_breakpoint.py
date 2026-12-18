@@ -512,6 +512,7 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
     )
     with patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False):
         request = GenerationRequest(
+            system_prompt="Stable instructions",
             messages=_turn(cacheable=True),
             options=GenerationOptions(reasoning_effort=ReasoningEffort.HIGH),
         )
@@ -531,6 +532,7 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
         assert bodies[-1]["reasoning"] == bodies[0]["reasoning"]
         assert bodies[-1]["reasoning"]["effort"] == "high"
         assert bodies[-1].get("temperature") == bodies[0].get("temperature")
+        assert bodies[-1]["instructions"] == "Stable instructions"
         assert "prompt_cache_options" not in bodies[-1]
         assert [
             item["output"]
@@ -556,7 +558,13 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
         for text in _RESULTS
     ]
 
-    assert bodies[0]["input"][0]["content"] == [
+    assert "instructions" not in bodies[0]
+    assert bodies[0]["input"][0] == {
+        "type": "message",
+        "role": "system",
+        "content": [{"type": "input_text", "text": "Stable instructions"}],
+    }
+    assert bodies[0]["input"][1]["content"] == [
         {**_MARKED_QUESTION[0], "type": "input_text"}
     ]
     assert bodies[0]["input"][-1]["content"] == [
