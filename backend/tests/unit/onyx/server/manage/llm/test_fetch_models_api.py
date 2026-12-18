@@ -1741,6 +1741,9 @@ class TestGetOpenAICompatibleAvailableModels:
                     "object": "model",
                     "metadata": {"context_length": 0, "tags": ["chat"]},
                 },
+                {"id": "acme/negative", "metadata": {"context_length": -1}},
+                {"id": "acme/boolean", "metadata": {"context_length": True}},
+                {"id": "acme/too-large", "metadata": {"context_length": 2**31}},
             ]
         }
 
@@ -1767,6 +1770,9 @@ class TestGetOpenAICompatibleAvailableModels:
         assert plain.max_input_tokens is None
         assert plain.supports_image_input is False
         assert plain.supports_reasoning is False
+
+        for name in ("acme/negative", "acme/boolean", "acme/too-large"):
+            assert by_name[name].max_input_tokens is None
 
 
 class _StopBeforeSend(Exception):

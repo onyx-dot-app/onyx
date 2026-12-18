@@ -3439,14 +3439,18 @@ def _catalog_backed_chat_models(
             tags = metadata.get("tags")
             if not isinstance(tags, list):
                 tags = []
+            context_length = model.get("context_length") or metadata.get(
+                "context_length"
+            )
+            # The column is a 32-bit integer. A bool is an int in Python.
+            if type(context_length) is not int or not 0 < context_length < 2**31:
+                context_length = None
             results.append(
                 OpenAICompatibleFinalModelResponse(
                     name=model_id,
                     base_model=base_model,
                     display_name=display_name,
-                    max_input_tokens=model.get("context_length")
-                    or metadata.get("context_length")
-                    or None,
+                    max_input_tokens=context_length,
                     supports_image_input="vision" in tags
                     or catalog_model_supports_image_input(
                         catalog_name, serving_provider
