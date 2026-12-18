@@ -114,7 +114,7 @@ export const ConnectorTitle = ({
   const mainSectionClassName = `text-blue-500 dark:text-blue-100 flex w-fit ${className}`;
   const mainDisplay = (
     <>
-      {sourceMetadata.icon({ size: 16 })}
+      <sourceMetadata.icon size={16} />
       <div className="ms-1 my-auto text-xs font-medium truncate">
         {ccPairName || sourceMetadata.displayName}
       </div>
