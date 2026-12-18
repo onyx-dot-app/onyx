@@ -510,17 +510,19 @@ def rekey_user_mapping_email(
         db_session.commit()
 
 
-def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
+def add_users_to_tenant(emails: list[str], tenant_id: str) -> list[str]:
     """
     Add users to a tenant. If a user has an active mapping elsewhere,
     they get an inactive (invitation) mapping until they accept.
 
     Calls ``enforce_cloud_seat_limit`` before inserting any new active
     mapping so Stripe auto-billing fails the request closed on decline.
+
+    Returns the addresses that got a row from this call.
     """
     unique_emails = {email.lower() for email in emails}
     if not unique_emails:
-        return
+        return []
 
     with get_catalog_session() as db_session:
         try:
@@ -568,9 +570,11 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
                 )
 
             # Add mappings for emails that don't already have one to this tenant
+            inserted_emails: list[str] = []
             for email in unique_emails:
                 if email in emails_with_mapping:
                     continue
+                inserted_emails.append(email)
 
                 # Create mapping: inactive if user belongs to another tenant (invitation),
                 # active otherwise
@@ -584,6 +588,7 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
 
             db_session.commit()
             logger.info("Successfully added users %s to tenant %s", emails, tenant_id)
+            return inserted_emails
 
         except Exception:
             logger.exception("Failed to add users to tenant %s", tenant_id)
@@ -866,14 +871,19 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
-def has_tenant_mapping(email: str, tenant_id: str) -> bool:
-    """True if the address is invited to the tenant or is already a member."""
+def has_tenant_mapping(email: str, tenant_id: str, active_only: bool = False) -> bool:
+    """True if the address is invited to the tenant or is already a member.
+
+    ``active_only`` leaves out a pending invitation and a retired membership."""
+    conditions = [
+        UserTenantMapping.email == email.lower(),
+        UserTenantMapping.tenant_id == tenant_id,
+    ]
+    if active_only:
+        conditions.append(UserTenantMapping.active.is_(True))
     with get_catalog_session() as db_session:
         found = db_session.scalar(
-            select(UserTenantMapping.tenant_id).where(
-                UserTenantMapping.email == email.lower(),
-                UserTenantMapping.tenant_id == tenant_id,
-            )
+            select(UserTenantMapping.tenant_id).where(*conditions)
         )
     return found is not None
 
