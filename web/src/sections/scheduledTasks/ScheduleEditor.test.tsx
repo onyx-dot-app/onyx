@@ -1,7 +1,20 @@
 import { useState } from "react";
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
+import { previewSchedule } from "@/lib/scheduledTasks/svc";
 import type { EditorMode, EditorPayload } from "@/lib/scheduledTasks/taskTypes";
+
+jest.mock("@/lib/scheduledTasks/svc", () => ({
+  previewSchedule: jest.fn(),
+}));
+
+beforeEach(() => {
+  // No answer yet: the summary words the schedule.
+  jest
+    .mocked(previewSchedule)
+    .mockReset()
+    .mockReturnValue(new Promise(() => {}));
+});
 
 function Editor({
   mode: startMode,
@@ -48,12 +61,27 @@ it("shows the preset of a stored schedule and sums it up with its time zone", as
   expect(frequency()).toHaveValue("Every weekday");
   expect(screen.queryByRole("group", { name: "Days" })).not.toBeInTheDocument();
   expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
-    "(America/Los_Angeles)"
+    /Mon, Tue, Wed, Thu, and Fri at 9:00\sAM/
   );
+  expect(screen.getByText("Times are in America/Los_Angeles.")).toBeVisible();
   await pick(user, "Cron expression");
-  expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
-    "(America/Los_Angeles)"
-  );
+  expect(screen.getByText("Times are in America/Los_Angeles.")).toBeVisible();
+});
+
+it("shows the next runs that the server gives for the schedule", async () => {
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValue(["2026-12-18T17:00:00Z", "2026-12-21T17:00:00Z"]);
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+
+  expect(
+    await screen.findByText(/^Next runs: Dec 18, 2026, 9:00\sAM · Dec 21/)
+  ).toBeVisible();
+  expect(previewSchedule).toHaveBeenCalledWith({
+    editor_mode: "daily_weekly",
+    editor_payload: WEEKDAYS,
+    timezone: "America/Los_Angeles",
+  });
 });
 
 it("keeps On chosen days when the chosen days are the weekdays", async () => {

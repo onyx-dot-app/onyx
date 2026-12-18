@@ -13,7 +13,10 @@ import { Section } from "@opal/layouts";
 import { SvgAlertTriangle, SvgClock } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import { scheduleError } from "@/lib/scheduledTasks/schedule";
-import { useScheduledTaskFormat } from "@/lib/scheduledTasks/hooks";
+import {
+  useSchedulePreview,
+  useScheduledTaskFormat,
+} from "@/lib/scheduledTasks/hooks";
 import type {
   DailyWeeklyPayload,
   EditorMode,
@@ -164,17 +167,25 @@ export default function ScheduleEditor({
     }
   }
 
+  const nextRuns = useSchedulePreview(
+    error
+      ? null
+      : { editor_mode: mode, editor_payload: payload, timezone: timeZone }
+  );
   // The error takes the place of the summary, so the card keeps its height
-  // while the user types.
+  // while the user types. The next runs show once the server gives them.
   const status =
     error ||
-    t("summary", {
-      schedule: timeFormat.schedule({
-        editor_state: { mode, payload },
-        human_readable_schedule: "",
-      }),
-      timeZone,
-    });
+    (nextRuns && nextRuns.length > 0
+      ? t("nextRuns", {
+          runs: nextRuns
+            .map((run) => timeFormat.absolute(run, timeZone))
+            .join(" · "),
+        })
+      : timeFormat.schedule({
+          editor_state: { mode, payload },
+          human_readable_schedule: "",
+        }));
   const StatusIcon = error ? SvgAlertTriangle : SvgClock;
 
   return (
@@ -229,15 +240,15 @@ export default function ScheduleEditor({
             />
           </Field>
         )}
+        {frequency === "weekly" && "weekdays" in payload && (
+          <DayPicker
+            days={payload.weekdays}
+            onChange={(weekdays) =>
+              change("daily_weekly", { ...payload, weekdays })
+            }
+          />
+        )}
       </Section>
-      {frequency === "weekly" && "weekdays" in payload && (
-        <DayPicker
-          days={payload.weekdays}
-          onChange={(weekdays) =>
-            change("daily_weekly", { ...payload, weekdays })
-          }
-        />
-      )}
       <Card padding={3} rounding={3} color="background-tint-01">
         <Section
           height="auto"
@@ -252,13 +263,20 @@ export default function ScheduleEditor({
               error ? "shrink-0 text-status-error-05" : "shrink-0 text-text-03"
             }
           />
-          <Text
-            font="secondary-body"
-            color={error ? "status-error-05" : "text-03"}
-            data-testid="schedule-summary"
-          >
-            {status}
-          </Text>
+          <Section height="auto" alignItems="start" gap={0}>
+            <Text
+              font="secondary-body"
+              color={error ? "status-error-05" : "text-03"}
+              data-testid="schedule-summary"
+            >
+              {status}
+            </Text>
+            {!error && (
+              <Text font="secondary-body" color="text-03">
+                {t("timeZoneNote", { timeZone })}
+              </Text>
+            )}
+          </Section>
         </Section>
       </Card>
     </Section>
@@ -375,7 +393,7 @@ function DayPicker({ days, onChange }: DayPickerProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   const selected = new Set(days);
   return (
-    <Section height="auto" alignItems="start" gap={1}>
+    <Section width="auto" height="auto" alignItems="start" gap={1}>
       <Text as="p" font="secondary-action" color="text-03">
         {t("dailyWeekly.daysLabel")}
       </Text>

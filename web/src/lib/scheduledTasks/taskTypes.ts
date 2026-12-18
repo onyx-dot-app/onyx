@@ -148,6 +148,16 @@ export interface ScheduledTaskCreateBody {
   integrations?: TaskIntegrationLink[];
 }
 
+export interface SchedulePreviewBody {
+  editor_mode: EditorMode;
+  editor_payload: EditorPayload;
+  timezone: string;
+}
+
+export interface SchedulePreview {
+  next_runs: string[];
+}
+
 export interface ScheduledTaskPatchBody {
   name?: string;
   prompt?: string;

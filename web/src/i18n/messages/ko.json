@@ -18259,7 +18259,8 @@
           "cron": "Cron 표현식"
         }
       },
-      "summary": "{schedule} ({timeZone})"
+      "nextRuns": "다음 실행: {runs}",
+      "timeZoneNote": "시간대: {timeZone}"
     },
     "approval": {
       "headline": {

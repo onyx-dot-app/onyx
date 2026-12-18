@@ -18259,7 +18259,8 @@
           "cron": "Cron 表达式"
         }
       },
-      "summary": "{schedule}（{timeZone}）"
+      "nextRuns": "下次运行：{runs}",
+      "timeZoneNote": "时间为 {timeZone}。"
     },
     "approval": {
       "headline": {

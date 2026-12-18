@@ -18259,7 +18259,8 @@
           "cron": "Cron式"
         }
       },
-      "summary": "{schedule}（{timeZone}）"
+      "nextRuns": "次回の実行: {runs}",
+      "timeZoneNote": "時刻は {timeZone} です。"
     },
     "approval": {
       "headline": {

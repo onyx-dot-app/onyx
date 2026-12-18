@@ -18259,7 +18259,8 @@
           "cron": "Cron-Ausdruck"
         }
       },
-      "summary": "{schedule} ({timeZone})"
+      "nextRuns": "Nächste Läufe: {runs}",
+      "timeZoneNote": "Zeiten in {timeZone}."
     },
     "approval": {
       "headline": {

@@ -200,6 +200,44 @@ def test_a_schedule_runs_at_local_times_of_its_timezone(
     assert (row.rrule, row.timezone) == (body["rrule"], "America/Los_Angeles")
 
 
+def test_a_schedule_preview_gives_the_next_runs_of_an_unsaved_schedule(
+    admin_user: DATestUser,
+) -> None:
+    response = client.post(
+        _url("schedule-preview"),
+        json={
+            "editor_mode": "daily_weekly",
+            "editor_payload": {"time_of_day": "09:00", "weekdays": [1, 2, 3, 4, 5]},
+            "timezone": "America/Los_Angeles",
+        },
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    )
+    response.raise_for_status()
+
+    runs = [
+        datetime.fromisoformat(run).astimezone(ZoneInfo("America/Los_Angeles"))
+        for run in response.json()["next_runs"]
+    ]
+    assert len(runs) == 3
+    assert all((run.hour, run.minute) == (9, 0) for run in runs)
+    assert all(run.isoweekday() <= 5 for run in runs)
+    assert runs == sorted(runs)
+
+
+def test_a_schedule_preview_refuses_a_cron_with_no_run(
+    admin_user: DATestUser,
+) -> None:
+    response = client.post(
+        _url("schedule-preview"),
+        json={"editor_mode": "advanced", "editor_payload": {"cron": "0 9 30 2 *"}},
+        headers=admin_user.headers,
+        cookies=admin_user.cookies,
+    )
+
+    assert response.status_code == 400
+
+
 def test_a_request_without_a_timezone_uses_utc(admin_user: DATestUser) -> None:
     response = _create_task(admin_user)
     response.raise_for_status()

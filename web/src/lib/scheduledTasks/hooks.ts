@@ -2,7 +2,7 @@
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import type { UnviewedTaskCountResponse } from "@onyx-ai/shared/api";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
 import { usePathname, useSearchParams } from "@opal/navigation";
@@ -11,6 +11,7 @@ import { locationKey } from "@/lib/routes";
 import type { SettingsTrailItem } from "@opal/layouts";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import type {
+  SchedulePreviewBody,
   TaskIntegrationProblem,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
@@ -21,6 +22,7 @@ import type {
 } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import { previewSchedule } from "@/lib/scheduledTasks/svc";
 
 const UNVIEWED_COUNT_REFRESH_INTERVAL_MS = 30000;
 export const RUN_IN_FLIGHT_REFRESH_INTERVAL_MS = 5000;
@@ -110,6 +112,36 @@ export function useBrowserTimeZone(): string {
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     () => "UTC"
   );
+}
+
+// The editor sends a schedule for its next runs once the user stops typing.
+const SCHEDULE_PREVIEW_DELAY_MS = 300;
+
+/** The next run times of the schedule in the editor, from the server, which
+ * compiles it as a save does. Null while the first answer loads, when the
+ * schedule has an error, and when the server refuses it. */
+export function useSchedulePreview(
+  schedule: SchedulePreviewBody | null
+): string[] | null {
+  const key = schedule ? JSON.stringify(schedule) : null;
+  const [settled, setSettled] = useState(schedule);
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setSettled(schedule),
+      SCHEDULE_PREVIEW_DELAY_MS
+    );
+    return () => clearTimeout(timer);
+  }, [key]);
+  const { data, error } = useSWR<
+    string[],
+    Error,
+    readonly ["schedule-preview", SchedulePreviewBody] | null
+  >(
+    settled ? ["schedule-preview", settled] : null,
+    ([, body]) => previewSchedule(body),
+    { keepPreviousData: true, revalidateOnFocus: false }
+  );
+  return key && !error ? (data ?? null) : null;
 }
 
 /** Formats task schedules and run times in the user's locale and time zone. */

@@ -233,7 +233,9 @@ mounted at `/scheduled-tasks`. It compiles the editor payload to a rule and
 calls `scheduled_tasks/operations.py` (create, list, get, update, delete, run
 now), which the agent tools call too; each operation commits its own change
 and raises `OnyxError`.
-`GET /scheduled-tasks/action-policies` is the new-task catalog (each
+`POST /scheduled-tasks/schedule-preview` gives the next runs of an unsaved
+editor schedule, compiled and checked as a save would (the form shows them
+under the schedule fields). `GET /scheduled-tasks/action-policies` is the new-task catalog (each
 integration enabled); a create with no `integrations` saves a link for each
 catalog integration, and
 `GET /scheduled-tasks/chat-sessions/{id}/run` feeds the banner (null for a
