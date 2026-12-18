@@ -2,7 +2,7 @@
 FAILED with the reason, so the admin UI stops showing a prune nothing runs."""
 
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.pruning import tasks as pruning_tasks
-from onyx.configs.constants import DocumentSource
+from onyx.configs.constants import PRUNING_GENERATOR_TASK_EXPIRES, DocumentSource
 from onyx.connectors.models import InputType
 from onyx.db.enums import (
     AccessType,
@@ -138,6 +138,92 @@ def test_validator_reset_fails_the_running_prune_record(
     record = _prune_records(db_session, cc_pair.id)[record_id]
     assert record.sync_status == SyncStatus.FAILED
     assert record.error_message == pruning_tasks.PRUNE_LOST_TASK_MSG
+
+
+_PAST_EXPIRY = (
+    timedelta(seconds=PRUNING_GENERATOR_TASK_EXPIRES)
+    + pruning_tasks.PRUNE_GENERATOR_EXPIRY_GRACE
+    + timedelta(minutes=1)
+)
+
+
+def _validate_with_generator_queued(
+    redis_connector: RedisConnector,
+    submitted: datetime,
+    started: datetime | None,
+) -> None:
+    """Sets a fence, then validates it while celery still holds the generator
+    message in the queue."""
+    tenant_id = get_current_tenant_id()
+    redis_connector.prune.set_fence(
+        RedisConnectorPrunePayload(
+            id="test",
+            submitted=submitted,
+            started=started,
+            celery_task_id=f"{redis_connector.prune.generator_task_key}_queued",
+        )
+    )
+    with patch.object(pruning_tasks, "celery_find_task", return_value=True):
+        pruning_tasks.validate_pruning_fence(
+            tenant_id,
+            redis_connector.prune.fence_key.encode(),
+            reserved_tasks=set(),
+            queued_tasks=set(),
+            r=get_redis_client(tenant_id=tenant_id),
+            r_celery=MagicMock(),
+        )
+
+
+def test_validator_drops_a_prune_whose_generator_expired_in_the_queue(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """Celery discards an expired generator only when a worker takes it. The
+    fence must not wait for that, and the prune that never ran leaves no
+    record to count against the pair's prune request."""
+    redis_connector = RedisConnector(get_current_tenant_id(), cc_pair.id)
+    record_id = insert_sync_record(db_session, cc_pair.id, SyncType.PRUNING).id
+
+    _validate_with_generator_queued(
+        redis_connector,
+        submitted=datetime.now(timezone.utc) - _PAST_EXPIRY,
+        started=None,
+    )
+
+    assert not redis_connector.prune.fenced
+    assert record_id not in _prune_records(db_session, cc_pair.id)
+
+
+def test_validator_keeps_a_queued_generator_before_it_expires(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    redis_connector = RedisConnector(get_current_tenant_id(), cc_pair.id)
+    record_id = insert_sync_record(db_session, cc_pair.id, SyncType.PRUNING).id
+
+    _validate_with_generator_queued(
+        redis_connector, submitted=datetime.now(timezone.utc), started=None
+    )
+
+    assert redis_connector.prune.fenced
+    record = _prune_records(db_session, cc_pair.id)[record_id]
+    assert record.sync_status == SyncStatus.IN_PROGRESS
+
+
+def test_validator_keeps_a_started_prune_past_the_generator_expiry(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """A generator that started before it expired runs for as long as the
+    crawl takes."""
+    redis_connector = RedisConnector(get_current_tenant_id(), cc_pair.id)
+    record_id = insert_sync_record(db_session, cc_pair.id, SyncType.PRUNING).id
+    submitted = datetime.now(timezone.utc) - _PAST_EXPIRY
+
+    _validate_with_generator_queued(
+        redis_connector, submitted=submitted, started=submitted
+    )
+
+    assert redis_connector.prune.fenced
+    record = _prune_records(db_session, cc_pair.id)[record_id]
+    assert record.sync_status == SyncStatus.IN_PROGRESS
 
 
 def test_startup_reset_holds_the_dispatch_lock_past_a_dispatch_hold(

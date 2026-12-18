@@ -78,6 +78,7 @@ from onyx.db.models import ConnectorCredentialPair
 from onyx.db.models import HierarchyNode as DBHierarchyNode
 from onyx.db.permission_sync_attempt import get_open_doc_permission_sync_attempt
 from onyx.db.sync_record import (
+    delete_in_progress_sync_records,
     delete_sync_record,
     fail_in_progress_sync_records,
     insert_sync_record,
@@ -128,6 +129,9 @@ PRUNE_LOST_STALE_FENCE_MSG = (
 PRUNE_LOST_ON_RESTART_MSG = (
     "Prune stopped without finishing: the primary worker restarted and reset its fence"
 )
+# Hosts' clocks differ a little; a generator this far past its expiry is one
+# Celery will not run.
+PRUNE_GENERATOR_EXPIRY_GRACE = timedelta(minutes=2)
 # Serializes prune dispatch (beat or API) with the startup reset of every
 # fence, so a prune never starts half inside that reset
 PRUNE_DISPATCH_LOCK_NAME = (
@@ -1045,6 +1049,38 @@ def fail_orphaned_prune_records(reason: str, cc_pair_id: int | None = None) -> N
         )
 
 
+def drop_expired_prune(
+    redis_connector: RedisConnector, r: TenantRedisClient, payload_id: str
+) -> None:
+    """Drops a prune whose generator expired before a worker took it. Its sync
+    record is deleted, not failed: the prune never ran, so it is not one of the
+    three attempts on the pair's prune request, and the beat dispatches again.
+    Under the dispatch lock, a prune an API call starts meanwhile keeps its
+    fence and record. The record goes first, so a failed write keeps the fence
+    up."""
+    lock: RedisLock = r.lock(
+        PRUNE_DISPATCH_LOCK_NAME, timeout=PRUNE_DISPATCH_LOCK_TIMEOUT
+    )
+    if not lock.acquire(blocking_timeout=PRUNE_DISPATCH_LOCK_TIMEOUT / 2):
+        return
+    try:
+        payload = redis_connector.prune.payload
+        if not payload or payload.id != payload_id:
+            return
+        with get_session_with_current_tenant() as db_session:
+            deleted_ids = delete_in_progress_sync_records(
+                db_session, SyncType.PRUNING, redis_connector.cc_pair_id
+            )
+        redis_connector.prune.reset()
+    finally:
+        if lock.owned():
+            lock.release()
+    task_logger.warning(
+        f"Dropped a prune whose generator expired in the queue: "
+        f"cc_pair={redis_connector.cc_pair_id} sync_records={deleted_ids}"
+    )
+
+
 def reset_prune_fences_on_startup(r: TenantRedisClient) -> None:
     """Fails every running prune record, then clears every prune fence. Holds
     the dispatch lock throughout, so a prune an API call starts meanwhile is
@@ -1157,6 +1193,17 @@ def validate_pruning_fence(
         return
 
     if not payload.celery_task_id:
+        return
+
+    # Celery drops an expired message only when a worker takes it. Until then
+    # the generator stays in the queue, and its fence holds off every other
+    # prune.
+    if payload.started is None and datetime.now(timezone.utc) > (
+        payload.submitted
+        + timedelta(seconds=PRUNING_GENERATOR_TASK_EXPIRES)
+        + PRUNE_GENERATOR_EXPIRY_GRACE
+    ):
+        drop_expired_prune(redis_connector, r, payload.id)
         return
 
     # OK, there's actually something for us to validate
