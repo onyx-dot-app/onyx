@@ -335,3 +335,22 @@ it("marks a run that no worker ran as dropped, with its reason", async () => {
     )
   ).toBeInTheDocument();
 });
+
+it("shows the full reason of a dropped run with no chat on a tap", async () => {
+  const user = setupUser();
+  const reason =
+    "Dropped: no worker started this run. Ask your admin to check the automation workers.";
+  serverRuns = [
+    run("queued", {
+      status: "FAILED",
+      error_class: "no_worker",
+      chat_session_id: null,
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  const detail = await screen.findByText(reason);
+  await user.pointer({ keys: "[TouchA]", target: detail });
+  expect((await screen.findAllByText(reason)).length).toBeGreaterThan(1);
+  expect(screen.queryByText(NO_CHAT)).not.toBeInTheDocument();
+});
