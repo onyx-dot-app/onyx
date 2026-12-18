@@ -1,6 +1,8 @@
 import type {
-  MinimalUserSnapshot,
   ActionSettings,
+  MinimalUserSnapshot,
+  PersonaSnapshot,
+  PersonaUpsertRequest,
   PluginInstallationPolicy,
 } from "@onyx-ai/shared/api";
 import { ValidSources } from "@/lib/connectors/types/source";
@@ -108,7 +110,8 @@ export type AnswerAgent = Pick<
   "id" | "name" | "icon_name" | "uploaded_image_id"
 >;
 
-export interface Agent extends MinimalAgent {
+export interface Agent
+  extends MinimalAgent, Pick<PersonaSnapshot, "allow_delegation"> {
   user_file_ids: string[];
   users: MinimalUserSnapshot[];
   groups: number[];
@@ -118,7 +121,6 @@ export interface Agent extends MinimalAgent {
   replace_base_system_prompt: boolean;
   task_prompt: string | null;
   datetime_aware: boolean;
-  allow_delegation: boolean;
 }
 
 export interface FullAgent extends Agent {
@@ -160,32 +162,8 @@ export interface AgentUpsertParameters {
   document_ids?: string[];
 }
 
-export interface AgentUpsertRequest {
-  name: string;
-  description: string;
-  system_prompt: string;
-  task_prompt: string;
-  datetime_aware: boolean;
-  document_set_ids: number[];
-  is_public?: boolean;
-  default_model_configuration_id: number | null;
-  starter_messages: AgentStarterMessage[] | null;
-  users?: string[];
-  groups?: number[];
-  tool_ids: number[];
-  integrations: AgentIntegrationInput[];
-  remove_image?: boolean;
-  uploaded_image_id: string | null;
-  icon_name: string | null;
-  search_start_date: Date | null;
-  display_priority: number | null;
-  label_ids: number[] | null;
-  user_file_ids: string[] | null;
-  replace_base_system_prompt: boolean;
-  allow_delegation: boolean;
-  hierarchy_node_ids: number[];
-  document_ids: string[];
-}
+/** The body of an agent create or update. */
+export type AgentUpsertRequest = PersonaUpsertRequest;
 
 export interface PaginatedAgentsResponse {
   items: Agent[];
