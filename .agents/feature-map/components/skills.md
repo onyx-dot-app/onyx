@@ -1124,12 +1124,19 @@ publishes.
     it. A skill delete, single or bulk, returns every version bundle and the
     route deletes them after the commit
     (`file_store/staging.py:delete_files_best_effort`).
-17. `version-history-api` **Version history uses the EDIT policy.** The
-    owner, editors and global `MANAGE_PLUGINS` list every version
-    (`GET /plugins/{id}/versions`), preview one
-    (`GET .../versions/{version_id}`) and restore one
-    (`POST .../versions/{version_id}/restore`); a viewer or a version of
-    another skill gets 404. `review_status` is `published`, `pending`,
+17. `version-history-api` **Viewers read their version and earlier
+    approved ones; changes use the EDIT policy.** The owner, editors and
+    global `MANAGE_PLUGINS` list, preview, read and download every version
+    (`GET /plugins/{id}/versions`, `GET .../versions/{version_id}`,
+    `.../file`, `.../bundle`). Anyone else who can view the skill reads the
+    version they run, whatever its review state, and each earlier version
+    whose own newest `plugin_review_request` row is not `PENDING` or
+    `DENIED` (a `PUBLISHED` row counts as approved)
+    (`db/plugin.py:list_versions_user_reads`, `get_version_user_reads`,
+    `viewer_reads_version`, `version_held_back`). Restore
+    (`POST .../versions/{version_id}/restore`), `/changes` and `/activity`
+    stay with editors. Any other version, or a version of another skill,
+    gets 404. `review_status` is `published`, `pending`,
     `denied` or `draft`, from the published pointer and the plugin's newest
     review request (`db/plugin_access.py:review_state`). Restore needs
     `base_version_id` (409 `PLUGIN_VERSION_STALE`) and saves through the
@@ -1173,6 +1180,11 @@ publishes.
     `plugin_review_request` table, one row per request: `PENDING`,
     `APPROVED`, `DENIED` (with the admin's optional `reason`) or
     `SUPERSEDED` (a newer request or a publish without review ended it).
+    A publish without review by a user (a manager's publish, or a member's
+    under `OPEN`) also writes a `PUBLISHED` row with no requester: it is the
+    version's newest decision, so an earlier denial no longer hides it from
+    viewers, and the activity list
+    (`db/plugin.py:list_plugin_activity`) and the request lists skip it.
     A partial unique index allows one `PENDING` row per plugin. The newest
     row is the plugin's state (`db/plugin_access.py:review_state`): a
     `DENIED` row stands until a newer request or a publish of that version
