@@ -1249,11 +1249,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     // a short screen scrolls the steps instead of overflowing.
                     <ShadowDiv
                       variant="mask"
-                      // 8px of side room: onboarding steps slide in from the
-                      // end side without being clipped or scrolling sideways.
+                      // The fade is as tall as the room above the header.
+                      shadowHeight={5}
+                      // 1.25rem of room at the top and the sides: the pinned
+                      // header card casts its shadow there, and onboarding
+                      // steps slide in from the end side, without being
+                      // clipped or scrolling sideways. A sticky box pins inside
+                      // the padding, so the header stays below the top room,
+                      // and steps that pass it fade out there.
                       // Contained only with steps to scroll: a contained
                       // area that fits still bounces under a trackpad.
-                      className="data-[overflowing]:overscroll-contain -mx-2 px-2 overflow-x-hidden"
+                      className="data-[overflowing]:overscroll-contain -mx-5 px-5 -mt-5 pt-5 overflow-x-hidden"
                     >
                       <Presence
                         show={onboardingVisible}
