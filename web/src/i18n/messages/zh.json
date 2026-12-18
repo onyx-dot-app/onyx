@@ -10005,7 +10005,6 @@
     },
     "integrations": {
       "title": "集成",
-      "description": "连接 MCP 服务器和 API，让聊天和智能体可以使用它们的操作。",
       "search": "搜索集成",
       "open": "打开 {name}",
       "loadFailed": "无法加载集成。",
@@ -10517,7 +10516,6 @@
     },
     "plugins": {
       "title": "插件",
-      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。",
       "usersLoadFailed": "无法加载每个插件的用户数。"
     },
     "serviceStatus": {
@@ -16961,8 +16959,7 @@
         "refreshFailed": "{name} 已更新，但技能列表无法刷新。",
         "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。",
         "pluginEnabled": "已启用 {name} 插件"
-      },
-      "description": "创建并上传教助手完成任务的技能，并选择谁可以使用它们。"
+      }
     },
     "sections": {
       "bundlePicker": {

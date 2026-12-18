@@ -46,7 +46,6 @@ export function CustomizeListLoading({ tab }: { tab: CustomizeTab }) {
   return (
     <CustomizeLayout
       tab={tab}
-      description={t(`${tab}.description`)}
       onQueryChange={ignoreQuery}
       adminLink={canManage}
       // The page's Add, in its place, so the header keeps it while the

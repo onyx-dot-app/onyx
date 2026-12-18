@@ -23,7 +23,6 @@ interface CustomizeLayoutProps {
   sectionTitle?: string;
   /** The pages between the tab and `sectionTitle`, outermost first. */
   sectionTrail?: readonly SettingsTrailItem[];
-  description?: string | RichStr;
   headerChildren?: ReactNode;
   /** With `onQueryChange`, the header has the search field under its title.
    * The admin pages leave it out: their table has the search. */
@@ -55,7 +54,6 @@ export default function CustomizeLayout({
   tab,
   sectionTitle,
   sectionTrail = [],
-  description,
   headerChildren,
   query = "",
   onQueryChange,
@@ -83,7 +81,12 @@ export default function CustomizeLayout({
     >
       <SettingsLayouts.Header
         {...(sectionTitle === undefined
-          ? { icon: TAB_ICONS[tab], title: t(`tabs.${tab}`), description }
+          ? {
+              icon: TAB_ICONS[tab],
+              title: t(`tabs.${tab}`),
+              // One description per tab, in Customize and in the admin panel.
+              description: t(`${tab}.description`),
+            }
           : {
               trail: [
                 { label: t(`tabs.${tab}`), href: customizeTabHref(tab) },

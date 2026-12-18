@@ -10005,7 +10005,6 @@
     },
     "integrations": {
       "title": "Integraciones",
-      "description": "Conecta servidores MCP y API para que el chat y los agentes puedan usar sus acciones.",
       "search": "Buscar integraciones",
       "open": "Abrir {name}",
       "loadFailed": "No se pudieron cargar las integraciones.",
@@ -10517,7 +10516,6 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Sube plugins o sincronízalos desde marketplaces de GitHub. Un plugin agrega habilidades y puede necesitar integraciones.",
       "usersLoadFailed": "No se pudo cargar el número de usuarios de cada plugin."
     },
     "serviceStatus": {
@@ -16961,8 +16959,7 @@
         "refreshFailed": "{name} se actualizó, pero no se pudo actualizar la lista de habilidades.",
         "listRefreshFailed": "No se pudo actualizar la lista de habilidades. Vuelve a cargar la página para ver el cambio.",
         "pluginEnabled": "Se activó el plugin {name}"
-      },
-      "description": "Crea y sube habilidades que enseñan una tarea al asistente, y elige quién puede usarlas."
+      }
     },
     "sections": {
       "bundlePicker": {

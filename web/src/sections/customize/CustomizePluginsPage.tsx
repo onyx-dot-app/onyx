@@ -311,7 +311,6 @@ export default function CustomizePluginsPage() {
     return (
       <CustomizeLayout
         tab="plugins"
-        description={adminCopy("description")}
         controls={
           <>
             {requestsButton}

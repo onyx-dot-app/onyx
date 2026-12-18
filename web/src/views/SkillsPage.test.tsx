@@ -486,11 +486,11 @@ describe("admin SkillsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the admin description on the admin page", () => {
+  it("shows the same description as the Customize tab", () => {
     render(<SkillsPage />);
     expect(
       screen.getByText(
-        "Create and upload skills that teach the assistant a task, and choose who can use them."
+        "Instructions that teach the assistant how to do a specific task."
       )
     ).toBeInTheDocument();
   });
