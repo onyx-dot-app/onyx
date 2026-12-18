@@ -1,13 +1,7 @@
 import type { FC } from "react";
 import { DOCS_ADMINS_PATH, DOCS_BASE_URL } from "@/lib/constants";
 import { SourceCategory, ValidSources } from "@/lib/connectors/types/source";
-import {
-  SvgFileText,
-  SvgGlobe,
-  SvgUploadCloud,
-  SvgMail,
-  SvgServer,
-} from "@opal/icons";
+import { SvgFileText, SvgGlobe, SvgUploadCloud, SvgMail } from "@opal/icons";
 import {
   SvgAirtable,
   SvgAsana,
@@ -139,7 +133,6 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.GoogleCloudStorage]: "sources.googleCloudStorage.description",
   [ValidSources.Xenforo]: "sources.xenforo.description",
   [ValidSources.OciStorage]: "sources.ociStorage.description",
-  [ValidSources.S3Compatible]: "sources.s3Compatible.description",
   [ValidSources.NotApplicable]: "sources.notApplicable.description",
   [ValidSources.IngestionApi]: "sources.ingestionApi.description",
   [ValidSources.Freshdesk]: "sources.freshdesk.description",
@@ -332,8 +325,18 @@ export const SOURCE_METADATA_MAP: SourceMap = {
   },
   s3: {
     icon: SvgAWS,
-    displayName: "Amazon S3",
-    searchAliases: ["AWS"],
+    displayName: "S3 Object Storage",
+    searchAliases: [
+      "AWS",
+      "Amazon S3",
+      "S3-compatible",
+      "MinIO",
+      "Ceph",
+      "Wasabi",
+      "Backblaze",
+      "Spaces",
+      "FlashBlade",
+    ],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/s3`,
   },
@@ -369,22 +372,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     displayName: "Oracle Storage",
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/oci_storage`,
-  },
-  s3_compatible: {
-    icon: SvgServer,
-    displayName: "S3-Compatible Storage",
-    searchAliases: [
-      "MinIO",
-      "Ceph",
-      "Wasabi",
-      "Backblaze",
-      "Spaces",
-      "FlashBlade",
-      "object store",
-    ],
-    category: SourceCategory.Storage,
-    docs: `${DOCS_ADMINS_PATH}/connectors/official/s3_compatible`,
-    selfHostedOnly: true,
   },
   r2: {
     icon: SvgCloudflare,

@@ -111,7 +111,7 @@ def connector(s3_client: "S3Client", bucket: str) -> BlobStorageConnector:
 def _s3_compatible_connector(bucket: str, prefix: str) -> BlobStorageConnector:
     assert S3_ENDPOINT_URL is not None
     connector = BlobStorageConnector(
-        bucket_type="s3_compatible",
+        bucket_type="s3",
         bucket_name=bucket,
         prefix=prefix,
         endpoint_url=S3_ENDPOINT_URL,
@@ -127,8 +127,8 @@ def _s3_compatible_connector(bucket: str, prefix: str) -> BlobStorageConnector:
     ):
         connector.load_credentials(
             {
-                "access_key_id": S3_AWS_ACCESS_KEY_ID,
-                "secret_access_key": S3_AWS_SECRET_ACCESS_KEY,
+                "aws_access_key_id": S3_AWS_ACCESS_KEY_ID,
+                "aws_secret_access_key": S3_AWS_SECRET_ACCESS_KEY,
             }
         )
     return connector

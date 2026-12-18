@@ -5,7 +5,7 @@ description: "Overview of the S3 connector"
 
 ## How it works
 
-The **Amazon S3** connector indexes the files in one S3 bucket, or in one prefix of that bucket. It reads common document formats such as PDF, DOCX, PPTX, XLSX, TXT, Markdown, and HTML. Onyx skips files in formats it cannot read and files larger than 20 MB.
+The **S3 Object Storage** connector indexes the files in one S3 bucket, or in one prefix of that bucket. It reads Amazon S3 by default. To read another object store that implements the S3 API, see [S3-compatible stores](./s3-compatible). It reads common document formats such as PDF, DOCX, PPTX, XLSX, TXT, Markdown, and HTML. Onyx skips files in formats it cannot read and files larger than 20 MB.
 
 Onyx checks the bucket for new and changed files on the connector's **Refresh Every** schedule. The default for this connector is **1 day**.
 
@@ -23,7 +23,7 @@ Onyx supports three ways to authorize access to the bucket. Pick the one that fi
 
 <Steps>
   <Step title="Create an authentication account">
-    In Onyx, go to **Admin Panel → Connectors** and select **Amazon S3**. Under **Authentication Account**, select a saved account, or select **Create New** and enter a **Display Name**. Then pick the tab for your authorization method:
+    In Onyx, go to **Admin Panel → Connectors** and select **S3 Object Storage**. Under **Authentication Account**, select a saved account, or select **New S3 Object Storage Account** and enter a **Display Name**. Then pick the tab for your authorization method:
 
     - **Access Key and Secret**: enter the **AWS Access Key ID** and **AWS Secret Access Key**
     - **IAM Role**: enter the **AWS Role ARN**
@@ -37,7 +37,7 @@ Onyx supports three ways to authorize access to the bucket. Pick the one that fi
     - **Display Name**: a name for the connector, such as `Contracts bucket`
     - **Bucket Name**: the S3 bucket to index
     - **Prefix** (optional): a folder path, to index only part of the bucket
-    - **AWS Region** (optional): the region of the bucket, such as `us-east-1`. Set it for a bucket in a non-default partition such as GovCloud (`us-gov-west-1`). Otherwise Onyx resolves the region itself.
+    - **Region** (optional): the AWS region of the bucket, such as `us-east-1`. Set it for a bucket in a non-default partition such as GovCloud (`us-gov-west-1`). Otherwise Onyx resolves the region itself.
 
     Under **Document Access**, choose who can see the indexed files. **Everyone in Your Organization** shows them to all Onyx users. **Specific Groups** limits them to the Onyx user groups you pick. **Specific Groups** is a paid feature: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted. The connector does not sync bucket permissions.
   </Step>

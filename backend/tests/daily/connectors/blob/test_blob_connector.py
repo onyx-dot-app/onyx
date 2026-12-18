@@ -95,13 +95,13 @@ def blob_connector(
     return connector
 
 
-def _s3_compatible_twin(
+def _endpoint_twin(
     dedicated: BlobStorageConnector,
     test_secrets: dict[TestSecret, str],
     virtual_hosted_style: bool,
 ) -> BlobStorageConnector:
-    """The S3-compatible connector for the bucket of ``dedicated``, on the same
-    store and with the same keys."""
+    """An S3 connector that reads the bucket of ``dedicated`` by the endpoint
+    URL of its store, with the same keys."""
     assert dedicated.s3_client is not None
     endpoint_url: str = dedicated.s3_client.meta.endpoint_url
     if dedicated.bucket_type == BlobType.S3:
@@ -121,13 +121,13 @@ def _s3_compatible_twin(
         ]
 
     twin = BlobStorageConnector(
-        bucket_type=BlobType.S3_COMPATIBLE,
+        bucket_type=BlobType.S3,
         bucket_name=dedicated.bucket_name,
         endpoint_url=endpoint_url,
         virtual_hosted_style=virtual_hosted_style,
     )
     twin.load_credentials(
-        {"access_key_id": access_key, "secret_access_key": secret_key}
+        {"aws_access_key_id": access_key, "aws_secret_access_key": secret_key}
     )
     return twin
 
@@ -345,16 +345,17 @@ def test_blob_gcs_connector(
     indirect=True,
 )
 @pytest.mark.parametrize("virtual_hosted_style", [False, True])
-def test_s3_compatible_connector_matches_the_dedicated_connector(
+def test_endpoint_connector_matches_the_dedicated_connector(
     mock_get_api_key: MagicMock,  # noqa: ARG001
     blob_connector: BlobStorageConnector,
     test_secrets: dict[TestSecret, str],
     virtual_hosted_style: bool,
 ) -> None:
-    """Amazon S3, Cloudflare R2 and Google Cloud Storage each have their own
-    connector. Pointed at the same endpoint, the S3-compatible connector must
-    index the same documents with the same content, in both addressing styles."""
-    twin = _s3_compatible_twin(blob_connector, test_secrets, virtual_hosted_style)
+    """Amazon S3, Cloudflare R2 and Google Cloud Storage each have a client
+    that Onyx builds for that store. An S3 connector that reads the same store
+    by its endpoint URL must index the same documents with the same content,
+    in both addressing styles."""
+    twin = _endpoint_twin(blob_connector, test_secrets, virtual_hosted_style)
     twin.validate_connector_settings()
 
     # The callback must be in place before the documents load.
@@ -368,7 +369,7 @@ def test_s3_compatible_connector_matches_the_dedicated_connector(
 
     assert twin.endpoint_url is not None
     host = urlparse(twin.endpoint_url).netloc
-    id_prefix = f"{BlobType.S3_COMPATIBLE}:{host}/{twin.bucket_name}:"
+    id_prefix = f"{BlobType.S3}:{host}/{twin.bucket_name}:"
     link_prefix = (
         f"https://{twin.bucket_name}.{host}/"
         if virtual_hosted_style

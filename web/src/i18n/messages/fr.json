@@ -494,7 +494,7 @@
           "description": "Gestion du travail"
         },
         "s3": {
-          "description": "Buckets de stockage AWS"
+          "description": "Buckets de stockage S3"
         },
         "azureDatalake": {
           "description": "Fichiers dans des conteneurs Azure Data Lake Storage"
@@ -513,9 +513,6 @@
         },
         "ociStorage": {
           "description": "Stockage d'objets OCI"
-        },
-        "s3Compatible": {
-          "description": "Buckets sur des stockages objet compatibles S3"
         },
         "notApplicable": {
           "description": "Aucune source"
@@ -3626,9 +3623,17 @@
             "prefix": {
               "label": "Préfixe"
             },
+            "endpoint_url": {
+              "label": "URL du point de terminaison",
+              "description": "Laissez vide pour Amazon S3. Pour un stockage compatible S3, saisissez l'URL de son API S3, par ex. https://s3.example.com. Onyx lit le bucket comme un chemin de cette URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Style hôte virtuel",
+              "description": "Adresser le bucket comme sous-domaine du point de terminaison (https://bucket.s3.example.com). À activer uniquement si le stockage refuse les requêtes de style chemin."
+            },
             "region_name": {
-              "label": "Région AWS",
-              "description": "La région AWS du bucket (par ex. us-east-1). Requise pour les buckets situés dans des partitions non par défaut, comme GovCloud (us-gov-west-1) ; sinon, la résolution de région par défaut est utilisée."
+              "label": "Région",
+              "description": "La région AWS du bucket (par ex. us-east-1). Requise pour les buckets situés dans des partitions non par défaut, comme GovCloud (us-gov-west-1) ; sinon, la résolution de région par défaut est utilisée. Avec une URL du point de terminaison : la région avec laquelle Onyx signe les requêtes. Laissez vide sauf si le stockage attend une région précise. La valeur par défaut est us-east-1."
             },
             "bucket_type": {
               "label": "Type de bucket"
@@ -3738,32 +3743,6 @@
             },
             "prefix": {
               "label": "Préfixe"
-            },
-            "bucket_type": {
-              "label": "Type de bucket"
-            }
-          }
-        },
-        "s3_compatible": {
-          "description": "Configurer le connecteur de stockage compatible S3",
-          "fields": {
-            "bucket_name": {
-              "label": "Nom du bucket"
-            },
-            "prefix": {
-              "label": "Préfixe"
-            },
-            "endpoint_url": {
-              "label": "URL du point de terminaison",
-              "description": "L'URL de l'API S3 du stockage, par ex. https://s3.example.com. Onyx lit le bucket comme un chemin de cette URL."
-            },
-            "region_name": {
-              "label": "Région",
-              "description": "La région avec laquelle Onyx signe les requêtes. Laissez vide sauf si le stockage attend une région précise. La valeur par défaut est us-east-1."
-            },
-            "virtual_hosted_style": {
-              "label": "Style hôte virtuel",
-              "description": "Adresser le bucket comme sous-domaine du point de terminaison (https://bucket.s3.example.com). À activer uniquement si le stockage refuse les requêtes de style chemin."
             },
             "bucket_type": {
               "label": "Type de bucket"

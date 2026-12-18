@@ -27,15 +27,15 @@ from onyx.utils.url import SSRFException
 
 ENDPOINT = "https://objects.example.edu"
 CREDENTIALS: dict[str, Any] = {
-    "access_key_id": "fake-key",
-    "secret_access_key": "fake-secret",
+    "aws_access_key_id": "fake-key",
+    "aws_secret_access_key": "fake-secret",
 }
 
 
 def _make_connector(
     endpoint_url: str | None = ENDPOINT,
     region_name: str | None = None,
-    bucket_type: BlobType = BlobType.S3_COMPATIBLE,
+    bucket_type: BlobType = BlobType.S3,
 ) -> BlobStorageConnector:
     return BlobStorageConnector(
         bucket_type=bucket_type.value,
@@ -94,27 +94,64 @@ def test_client_uses_the_endpoint_with_path_style_and_a_signing_region(
     assert kwargs["config"].response_checksum_validation == "when_required"
 
 
-def test_endpoint_is_required() -> None:
-    connector = _make_connector(endpoint_url="  ")
+@pytest.mark.parametrize("virtual_hosted_style", [False, True])
+def test_without_an_endpoint_the_connector_reads_amazon_s3(
+    virtual_hosted_style: bool,
+) -> None:
+    """The form keeps the value of the style switch when the endpoint is
+    cleared, so the switch alone changes nothing."""
+    connector = BlobStorageConnector(
+        bucket_type=BlobType.S3.value,
+        bucket_name="docs",
+        region_name="us-west-2",
+        endpoint_url="  ",
+        virtual_hosted_style=virtual_hosted_style,
+    )
 
-    with pytest.raises(ConnectorValidationError, match="needs the endpoint URL"):
-        _load_credentials(connector, CREDENTIALS)
+    with patch.object(BlobStorageConnector, "_detect_bucket_region"):
+        connector.load_credentials(CREDENTIALS)
+
+    assert connector.s3_client is not None
+    assert connector.s3_client.meta.endpoint_url == "https://s3.us-west-2.amazonaws.com"
+    assert connector._get_blob_link("a.txt") == (
+        "https://s3.console.aws.amazon.com/s3/object/docs?region=us-west-2&prefix=a.txt"
+    )
 
 
 def test_both_keys_are_required() -> None:
     connector = _make_connector()
 
     with pytest.raises(ConnectorMissingCredentialError):
-        _load_credentials(connector, {"access_key_id": "fake-key"})
+        _load_credentials(connector, {"aws_access_key_id": "fake-key"})
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [
+        {
+            "authentication_method": "iam_role",
+            "aws_role_arn": "arn:aws:iam::123456789012:role/onyx",
+        },
+        {"authentication_method": "assume_role"},
+    ],
+)
+def test_endpoint_refuses_the_role_methods(credentials: dict[str, Any]) -> None:
+    """A role would send the session token of Onyx's own AWS identity to the
+    endpoint."""
+    connector = _make_connector()
+
+    with (
+        patch("onyx.connectors.blob.connector.boto3.client") as mock_client,
+        pytest.raises(ConnectorValidationError, match="access key and secret"),
+    ):
+        connector.load_credentials(credentials)
+
+    mock_client.assert_not_called()
 
 
 @pytest.mark.parametrize(
     "bucket_type, credentials",
     [
-        (
-            BlobType.S3,
-            {"aws_access_key_id": "fake-key", "aws_secret_access_key": "fake-secret"},
-        ),
         (
             BlobType.R2,
             {
@@ -123,6 +160,10 @@ def test_both_keys_are_required() -> None:
                 "account_id": "fake-account",
             },
         ),
+        (
+            BlobType.GOOGLE_CLOUD_STORAGE,
+            {"access_key_id": "fake-key", "secret_access_key": "fake-secret"},
+        ),
     ],
 )
 def test_other_bucket_types_refuse_an_endpoint(
@@ -130,13 +171,11 @@ def test_other_bucket_types_refuse_an_endpoint(
 ) -> None:
     connector = _make_connector(bucket_type=bucket_type)
 
-    with pytest.raises(
-        ConnectorValidationError, match="can be set on the S3-compatible"
-    ):
+    with pytest.raises(ConnectorValidationError, match="on the S3 connector only"):
         _load_credentials(connector, credentials)
 
 
-def test_multi_tenant_refuses_the_connector() -> None:
+def test_multi_tenant_refuses_an_endpoint() -> None:
     connector = _make_connector()
 
     with (
@@ -248,28 +287,21 @@ def test_refusal_when_the_connection_opens_is_a_validation_error() -> None:
 def _real_client(
     endpoint_url: str = ENDPOINT,
     bucket_name: str = "docs",
-    bucket_type: BlobType = BlobType.S3_COMPATIBLE,
     virtual_hosted_style: bool = False,
 ) -> BlobStorageConnector:
     """A connector with a real boto3 client, which builds URLs and sends
     nothing until a request is made."""
     connector = BlobStorageConnector(
-        bucket_type=bucket_type.value,
+        bucket_type=BlobType.S3.value,
         bucket_name=bucket_name,
-        endpoint_url=endpoint_url if bucket_type == BlobType.S3_COMPATIBLE else None,
+        endpoint_url=endpoint_url,
         virtual_hosted_style=virtual_hosted_style,
-    )
-    credentials = (
-        CREDENTIALS
-        if bucket_type == BlobType.S3_COMPATIBLE
-        else {"aws_access_key_id": "fake-key", "aws_secret_access_key": "fake-secret"}
     )
     with (
         _ssrf_level(SSRFProtectionLevel.VALIDATE_LLM),
         patch("onyx.utils.url.socket.getaddrinfo", side_effect=socket.gaierror),
-        patch.object(BlobStorageConnector, "_detect_bucket_region"),
     ):
-        connector.load_credentials(credentials)
+        connector.load_credentials(CREDENTIALS)
     return connector
 
 
@@ -400,16 +432,14 @@ def test_truncated_first_page_with_no_object_and_no_token_fails() -> None:
 def test_link_is_the_object_url_that_boto3_requests(
     endpoint_url: str, bucket_name: str, virtual_hosted_style: bool, expected_link: str
 ) -> None:
-    connector = _real_client(
-        endpoint_url, bucket_name, BlobType.S3_COMPATIBLE, virtual_hosted_style
-    )
+    connector = _real_client(endpoint_url, bucket_name, virtual_hosted_style)
 
     assert connector._get_blob_link("reports/q1 plan.pdf") == expected_link
 
 
 def test_virtual_hosted_style_reaches_boto3_and_keeps_the_ids() -> None:
     connector = BlobStorageConnector(
-        bucket_type=BlobType.S3_COMPATIBLE.value,
+        bucket_type=BlobType.S3.value,
         bucket_name="docs",
         endpoint_url="https://8.8.8.8:9000/gateway",
         virtual_hosted_style=True,
@@ -420,23 +450,8 @@ def test_virtual_hosted_style_reaches_boto3_and_keeps_the_ids() -> None:
     assert mock_client.call_args.kwargs["config"].s3 == {"addressing_style": "virtual"}
     # The ids do not depend on the style, so a change of style keeps them.
     assert (
-        connector._document_id("a.txt")
-        == "BlobType.S3_COMPATIBLE:8.8.8.8:9000/gateway/docs:a.txt"
+        connector._document_id("a.txt") == "BlobType.S3:8.8.8.8:9000/gateway/docs:a.txt"
     )
-
-
-def test_other_bucket_types_refuse_virtual_hosted_style() -> None:
-    connector = BlobStorageConnector(
-        bucket_type=BlobType.S3.value, bucket_name="docs", virtual_hosted_style=True
-    )
-
-    with pytest.raises(
-        ConnectorValidationError, match="can be set on the S3-compatible"
-    ):
-        _load_credentials(
-            connector,
-            {"aws_access_key_id": "fake-key", "aws_secret_access_key": "fake-secret"},
-        )
 
 
 def test_connection_failure_reads_as_unreachable() -> None:
@@ -455,7 +470,7 @@ def test_document_ids_carry_the_endpoint() -> None:
 
     assert (
         connector._document_id("reports/q1 plan.pdf")
-        == "BlobType.S3_COMPATIBLE:objects.example.edu:8443/docs:reports/q1 plan.pdf"
+        == "BlobType.S3:objects.example.edu:8443/docs:reports/q1 plan.pdf"
     )
 
 
@@ -465,21 +480,31 @@ def test_stores_on_two_paths_of_one_host_get_different_ids() -> None:
 
     assert (
         team_a._document_id("a.txt")
-        == "BlobType.S3_COMPATIBLE:objects.example.edu/team-a/docs:a.txt"
+        == "BlobType.S3:objects.example.edu/team-a/docs:a.txt"
     )
     assert team_a._document_id("a.txt") != team_b._document_id("a.txt")
 
 
 def test_amazon_s3_document_ids_are_unchanged() -> None:
-    connector = _make_connector(endpoint_url=None, bucket_type=BlobType.S3)
+    connector = _make_connector(endpoint_url=None)
 
     assert connector._document_id("a/b.txt") == "BlobType.S3:docs:a/b.txt"
+
+
+def test_config_saved_before_the_endpoint_fields_is_still_valid() -> None:
+    """An Amazon S3 connector that exists already has none of the new keys."""
+    config = BlobStorageConnectorConfig.model_validate(
+        {"bucket_type": "s3", "bucket_name": "docs", "prefix": "reports/"}
+    )
+
+    assert config.endpoint_url is None
+    assert config.virtual_hosted_style is False
 
 
 @pytest.mark.parametrize("blank", ["", "   "])
 def test_config_reads_a_blank_endpoint_as_unset(blank: str) -> None:
     config = BlobStorageConnectorConfig(
-        bucket_type=BlobType.S3_COMPATIBLE, bucket_name="docs", endpoint_url=blank
+        bucket_type=BlobType.S3, bucket_name="docs", endpoint_url=blank
     )
 
     assert config.endpoint_url is None
@@ -487,7 +512,7 @@ def test_config_reads_a_blank_endpoint_as_unset(blank: str) -> None:
 
 def test_config_normalizes_the_endpoint() -> None:
     config = BlobStorageConnectorConfig(
-        bucket_type=BlobType.S3_COMPATIBLE,
+        bucket_type=BlobType.S3,
         bucket_name="docs",
         endpoint_url=f" {ENDPOINT}/ ",
     )
@@ -509,7 +534,7 @@ def test_config_normalizes_the_endpoint() -> None:
 def test_config_rejects_a_malformed_endpoint(endpoint_url: str) -> None:
     with pytest.raises(ValidationError, match=ENDPOINT_URL_FORMAT_ERROR):
         BlobStorageConnectorConfig(
-            bucket_type=BlobType.S3_COMPATIBLE,
+            bucket_type=BlobType.S3,
             bucket_name="docs",
             endpoint_url=endpoint_url,
         )

@@ -287,11 +287,6 @@ CONNECTOR_CLASS_MAP: dict[DocumentSource, ConnectorMapping] = {
         class_name="BlobStorageConnector",
         config_class=BlobStorageConnectorConfig,
     ),
-    DocumentSource.S3_COMPATIBLE: ConnectorMapping(
-        module_path="onyx.connectors.blob.connector",
-        class_name="BlobStorageConnector",
-        config_class=BlobStorageConnectorConfig,
-    ),
     DocumentSource.XENFORO: ConnectorMapping(
         module_path="onyx.connectors.xenforo.connector",
         class_name="XenforoConnector",

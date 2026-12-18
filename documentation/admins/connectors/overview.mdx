@@ -168,7 +168,7 @@ The status of a Connector can be:
 
 ### Connector Details
 
-Click a Connector to open its page. The **Indexing Status** card shows the indexing status and the number of indexed documents. It does not show an estimate of the documents left to index. Click the status, or the pruning or checks icon beside it, to go to that run on the **Indexing** tab. Google Drive, SharePoint, OneDrive, File Upload, AWS S3, Cloudflare R2, Google Storage, Oracle Storage, S3-Compatible Storage, Azure Data Lake Storage and Windows File Share (SMB) record each indexed document's file type and size. SharePoint site pages have no type. Documents indexed before Onyx recorded types get one on the next **Full Re-index**. The card shows the number of file types and, when every document has a type and a size, their total size. When every document has a type, click **View Details** to see the documents and size for each type. Types after the 11 largest show together as **Other**. Under the status, a scheduled Connector shows its position in the indexing queue, and a deleting Connector shows when the deletion started. Click the error count to see the latest run's errors in the **Activities** panel. The panel opens automatically when there are errors. When the panel is beside the page, use the panel button to show or hide it. A Connector with permission sync also shows a **Permissions Sync Status** card with the synced documents and, where the source syncs groups, the group memberships. Two tabs follow the status cards:
+Click a Connector to open its page. The **Indexing Status** card shows the indexing status and the number of indexed documents. It does not show an estimate of the documents left to index. Click the status, or the pruning or checks icon beside it, to go to that run on the **Indexing** tab. Google Drive, SharePoint, OneDrive, File Upload, AWS S3, Cloudflare R2, Google Storage, Oracle Storage, Azure Data Lake Storage and Windows File Share (SMB) record each indexed document's file type and size. SharePoint site pages have no type. Documents indexed before Onyx recorded types get one on the next **Full Re-index**. The card shows the number of file types and, when every document has a type and a size, their total size. When every document has a type, click **View Details** to see the documents and size for each type. Types after the 11 largest show together as **Other**. Under the status, a scheduled Connector shows its position in the indexing queue, and a deleting Connector shows when the deletion started. Click the error count to see the latest run's errors in the **Activities** panel. The panel opens automatically when there are errors. When the panel is beside the page, use the panel button to show or hide it. A Connector with permission sync also shows a **Permissions Sync Status** card with the synced documents and, where the source syncs groups, the group memberships. Two tabs follow the status cards:
 
 - **Connector Configurations**: the account, index configurations, sharing and schedule.
 - **Indexing**: the **Document Indexing** chart and the **Indexing Runs** list. The chart shows only when the selected time window has indexing. The tab is available after the first run starts.
@@ -288,9 +288,6 @@ An indexing run can finish with document-level errors. The Connector's page list
   </Card>
 
   <Card title="Cloudflare R2" icon="cloud" horizontal href="/admins/connectors/official/r2">
-  </Card>
-
-  <Card title="S3-Compatible Storage" icon="server" horizontal href="/admins/connectors/official/s3_compatible">
   </Card>
 </Columns>
 

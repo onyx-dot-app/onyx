@@ -79,7 +79,7 @@ def _validate_endpoint_url(endpoint_url: str) -> None:
     must never reach. Elsewhere the SSRF protection level decides."""
     if MULTI_TENANT:
         raise ConnectorValidationError(
-            "S3-compatible storage is available on self-hosted Onyx only."
+            "An endpoint URL is available on self-hosted Onyx only."
         )
     try:
         validate_connector_url(endpoint_url)
@@ -235,14 +235,13 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
         (2) S3: AWS Access Key ID, AWS Secret Access Key or IAM role or Assume Role
         (3) GOOGLE_CLOUD_STORAGE: Access Key ID, Secret Access Key, Project ID
         (4) OCI_STORAGE: Namespace, Region, Access Key ID, Secret Access Key
-        (5) S3_COMPATIBLE: Access Key ID, Secret Access Key
 
         For each bucket type, the method initializes the appropriate S3 client:
         - R2: Uses Cloudflare R2 endpoint with S3v4 signature
-        - S3: Creates a standard boto3 S3 client
+        - S3: Creates a standard boto3 S3 client, or one for the endpoint URL
+          in the connector settings (an S3-compatible store)
         - GOOGLE_CLOUD_STORAGE: Uses Google Cloud Storage endpoint
         - OCI_STORAGE: Uses Oracle Cloud Infrastructure Object Storage endpoint
-        - S3_COMPATIBLE: Uses the endpoint URL from the connector settings
 
         Raises ConnectorMissingCredentialError if required credentials are missing.
         Raises ValueError for unsupported bucket types.
@@ -252,12 +251,9 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             "Loading credentials for %s or type %s", self.bucket_name, self.bucket_type
         )
 
-        if (
-            self.endpoint_url or self.virtual_hosted_style
-        ) and self.bucket_type != BlobType.S3_COMPATIBLE:
+        if self.endpoint_url and self.bucket_type != BlobType.S3:
             raise ConnectorValidationError(
-                "An endpoint URL and virtual-hosted style can be set on the "
-                "S3-compatible storage connector only."
+                "An endpoint URL can be set on the S3 connector only."
             )
 
         if self.bucket_type == BlobType.R2:
@@ -277,6 +273,11 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
                 aws_secret_access_key=credentials["r2_secret_access_key"],
                 region_name="auto",
                 config=Config(signature_version="s3v4"),
+            )
+
+        elif self.bucket_type == BlobType.S3 and self.endpoint_url:
+            self.s3_client = self._build_s3_compatible_client(
+                self.endpoint_url, credentials
             )
 
         elif self.bucket_type == BlobType.S3:
@@ -375,31 +376,34 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
                 region_name=credentials["region"],
             )
 
-        elif self.bucket_type == BlobType.S3_COMPATIBLE:
-            self.s3_client = self._build_s3_compatible_client(credentials)
-
         else:
             raise ValueError(f"Unsupported bucket type: {self.bucket_type}")
 
         return None
 
-    def _build_s3_compatible_client(self, credentials: dict[str, Any]) -> "S3Client":
-        if not self.endpoint_url:
+    def _build_s3_compatible_client(
+        self, endpoint_url: str, credentials: dict[str, Any]
+    ) -> "S3Client":
+        # A role would send the session token of Onyx's own AWS identity to
+        # the endpoint.
+        if credentials.get("authentication_method", "access_key") != "access_key":
             raise ConnectorValidationError(
-                "S3-compatible storage needs the endpoint URL of the store."
+                "A connector with an endpoint URL needs an access key and secret. "
+                "The IAM role methods work with Amazon S3 only."
             )
         if not all(
-            credentials.get(key) for key in ["access_key_id", "secret_access_key"]
+            credentials.get(key)
+            for key in ["aws_access_key_id", "aws_secret_access_key"]
         ):
-            raise ConnectorMissingCredentialError("S3-compatible storage")
+            raise ConnectorMissingCredentialError("S3 Object Storage")
 
-        _validate_endpoint_url(self.endpoint_url)
+        _validate_endpoint_url(endpoint_url)
         try:
             client: "S3Client" = boto3.client(
                 "s3",
-                endpoint_url=self.endpoint_url,
-                aws_access_key_id=credentials["access_key_id"],
-                aws_secret_access_key=credentials["secret_access_key"],
+                endpoint_url=endpoint_url,
+                aws_access_key_id=credentials["aws_access_key_id"],
+                aws_secret_access_key=credentials["aws_secret_access_key"],
                 region_name=self.region_name or S3_COMPATIBLE_DEFAULT_REGION,
                 config=Config(
                     signature_version="s3v4",
@@ -419,7 +423,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
         except ValueError as e:
             # boto3 refuses some host names a URL allows, such as one with "_".
             raise ConnectorValidationError(
-                f"'{self.endpoint_url}' is not an endpoint Onyx can use: {e}"
+                f"'{endpoint_url}' is not an endpoint Onyx can use: {e}"
             ) from e
         _send_through_ssrf_guard(client)
         return client
@@ -488,6 +492,15 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             return f"https://dash.cloudflare.com/{account_id}/r2/{subdomain}buckets/{self.bucket_name}/objects/{encoded_key}/details"
 
         elif self.bucket_type == BlobType.S3:
+            if self.endpoint_url:
+                # The store has no console Onyx knows, so the link is the
+                # object URL. boto3 picks the path or the subdomain form by its
+                # own rules, so the URL comes from boto3, less the signature.
+                signed_url: str = self.s3_client.generate_presigned_url(
+                    "get_object", Params={"Bucket": self.bucket_name, "Key": key}
+                )
+                return signed_url.split("?", 1)[0]
+
             region = self.bucket_region or self.s3_client.meta.region_name
             if region and region.startswith("us-gov-"):
                 return f"https://console.amazonaws-us-gov.com/s3/object/{self.bucket_name}?region={region}&prefix={encoded_key}"
@@ -500,15 +513,6 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             namespace = self.s3_client.meta.endpoint_url.split("//")[1].split(".")[0]
             region = self.s3_client.meta.region_name
             return f"https://objectstorage.{region}.oraclecloud.com/n/{namespace}/b/{self.bucket_name}/o/{encoded_key}"
-
-        elif self.bucket_type == BlobType.S3_COMPATIBLE:
-            # The store has no console Onyx knows, so the link is the object
-            # URL. boto3 picks the path or the subdomain form by its own rules,
-            # so the URL comes from boto3, less the signature.
-            signed_url: str = self.s3_client.generate_presigned_url(
-                "get_object", Params={"Bucket": self.bucket_name, "Key": key}
-            )
-            return signed_url.split("?", 1)[0]
 
         else:
             # This should never happen!
@@ -762,7 +766,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             if error_code in ["InvalidAccessKeyId", "InvalidToken"]:
                 advice: str = (
                     "Verify the access key and the secret key."
-                    if self.bucket_type == BlobType.S3_COMPATIBLE
+                    if self.endpoint_url
                     else "Verify the credentials and that the configured AWS region "
                     "matches the bucket's partition (e.g. us-gov-west-1 for "
                     "GovCloud buckets)."

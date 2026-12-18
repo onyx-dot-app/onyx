@@ -494,7 +494,7 @@
           "description": "工作管理"
         },
         "s3": {
-          "description": "AWS 存储桶"
+          "description": "S3 存储桶"
         },
         "azureDatalake": {
           "description": "Azure Data Lake Storage 容器中的文件"
@@ -513,9 +513,6 @@
         },
         "ociStorage": {
           "description": "OCI 对象存储"
-        },
-        "s3Compatible": {
-          "description": "S3 兼容对象存储中的存储桶"
         },
         "notApplicable": {
           "description": "无来源"
@@ -3626,9 +3623,17 @@
             "prefix": {
               "label": "前缀"
             },
+            "endpoint_url": {
+              "label": "端点 URL",
+              "description": "使用 Amazon S3 时请留空。对于 S3 兼容存储，请输入其 S3 API 的 URL（例如 https://s3.example.com）。Onyx 将存储桶作为此 URL 下的路径读取。"
+            },
+            "virtual_hosted_style": {
+              "label": "虚拟托管样式",
+              "description": "将存储桶作为端点的子域名进行寻址（https://bucket.s3.example.com）。仅当该存储拒绝路径样式请求时才开启。"
+            },
             "region_name": {
-              "label": "AWS 区域",
-              "description": "存储桶所在的 AWS 区域（例如 us-east-1）。对于位于非默认分区（如 GovCloud，us-gov-west-1）的存储桶，此项为必填；否则将使用默认区域解析。"
+              "label": "区域",
+              "description": "存储桶所在的 AWS 区域（例如 us-east-1）。对于位于非默认分区（如 GovCloud，us-gov-west-1）的存储桶，此项为必填；否则将使用默认区域解析。设置端点 URL 时：Onyx 用于签署请求的区域。除非该存储要求特定区域，否则请留空。默认值为 us-east-1。"
             },
             "bucket_type": {
               "label": "存储桶类型"
@@ -3738,32 +3743,6 @@
             },
             "prefix": {
               "label": "前缀"
-            },
-            "bucket_type": {
-              "label": "存储桶类型"
-            }
-          }
-        },
-        "s3_compatible": {
-          "description": "配置 S3 兼容存储连接器",
-          "fields": {
-            "bucket_name": {
-              "label": "存储桶名称"
-            },
-            "prefix": {
-              "label": "前缀"
-            },
-            "endpoint_url": {
-              "label": "端点 URL",
-              "description": "该存储的 S3 API 的 URL（例如 https://s3.example.com）。Onyx 将存储桶作为此 URL 下的路径读取。"
-            },
-            "region_name": {
-              "label": "区域",
-              "description": "Onyx 用于签署请求的区域。除非该存储要求特定区域，否则请留空。默认值为 us-east-1。"
-            },
-            "virtual_hosted_style": {
-              "label": "虚拟托管样式",
-              "description": "将存储桶作为端点的子域名进行寻址（https://bucket.s3.example.com）。仅当该存储拒绝路径样式请求时才开启。"
             },
             "bucket_type": {
               "label": "存储桶类型"

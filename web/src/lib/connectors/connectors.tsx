@@ -1,5 +1,5 @@
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
-import { DOCS_ADMINS_PATH } from "@/lib/constants";
+import { DOCS_ADMINS_PATH, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
@@ -9,6 +9,7 @@ import type {
   GmailConfig,
   ListOption,
   NumberOption,
+  S3Config,
 } from "@/lib/connectors/types";
 import { OneDriveScope } from "@/lib/connectors/types";
 import {
@@ -1952,6 +1953,23 @@ export const connectorConfigs: Record<
       },
       {
         type: "text",
+        label: "connectors.s3.fields.endpoint_url.label",
+        name: "endpoint_url",
+        description: "connectors.s3.fields.endpoint_url.description",
+        optional: true,
+        visibleCondition: () => !NEXT_PUBLIC_CLOUD_ENABLED,
+      },
+      {
+        type: "checkbox",
+        label: "connectors.s3.fields.virtual_hosted_style.label",
+        name: "virtual_hosted_style",
+        description: "connectors.s3.fields.virtual_hosted_style.description",
+        optional: true,
+        default: false,
+        visibleCondition: (values: S3Config) => Boolean(values.endpoint_url),
+      },
+      {
+        type: "text",
         label: "connectors.s3.fields.region_name.label",
         name: "region_name",
         description: "connectors.s3.fields.region_name.description",
@@ -2175,55 +2193,6 @@ export const connectorConfigs: Record<
         name: "bucket_type",
         optional: false,
         default: "oci_storage",
-        hidden: true,
-      },
-    ],
-    advanced_values: [],
-  },
-  s3_compatible: {
-    description: "connectors.s3_compatible.description",
-    values: [
-      {
-        type: "text",
-        label: "connectors.s3_compatible.fields.endpoint_url.label",
-        name: "endpoint_url",
-        description: "connectors.s3_compatible.fields.endpoint_url.description",
-        optional: false,
-      },
-      {
-        type: "text",
-        label: "connectors.s3_compatible.fields.bucket_name.label",
-        name: "bucket_name",
-        optional: false,
-      },
-      {
-        type: "text",
-        label: "connectors.s3_compatible.fields.prefix.label",
-        name: "prefix",
-        optional: true,
-      },
-      {
-        type: "text",
-        label: "connectors.s3_compatible.fields.region_name.label",
-        name: "region_name",
-        description: "connectors.s3_compatible.fields.region_name.description",
-        optional: true,
-      },
-      {
-        type: "checkbox",
-        label: "connectors.s3_compatible.fields.virtual_hosted_style.label",
-        name: "virtual_hosted_style",
-        description:
-          "connectors.s3_compatible.fields.virtual_hosted_style.description",
-        optional: true,
-        default: false,
-      },
-      {
-        type: "text",
-        label: "connectors.s3_compatible.fields.bucket_type.label",
-        name: "bucket_type",
-        optional: false,
-        default: "s3_compatible",
         hidden: true,
       },
     ],

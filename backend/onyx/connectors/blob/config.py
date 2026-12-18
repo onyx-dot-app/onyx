@@ -32,7 +32,7 @@ class BlobStorageCredentialBinding(CredentialBinding):
     european_residency: Annotated[bool, _IDENTITY] = False
     region_name: Annotated[str | None, _IDENTITY] = None
     endpoint_url: Annotated[str | None, _IDENTITY] = None
-    # Changes the object links, not the document ids.
+    # Read only with an endpoint URL. Changes the object links, not the document ids.
     virtual_hosted_style: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = False
 
     @field_validator("endpoint_url", mode="before")

@@ -94,7 +94,6 @@ const SOURCE_META: Record<DocumentSource, SourceMeta> = {
   google_cloud_storage: { icon: SvgGoogleCloud, displayName: "Google Storage" },
   egnyte: { icon: SvgEgnyte, displayName: "Egnyte" },
   oci_storage: { icon: SvgOracle, displayName: "Oracle Storage" },
-  s3_compatible: { icon: SvgFolder, displayName: "S3-Compatible Storage" },
   r2: { icon: SvgCloudflare, displayName: "R2" },
   jira: { icon: SvgJira, displayName: "Jira" },
   zendesk: { icon: SvgZendesk, displayName: "Zendesk" },

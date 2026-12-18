@@ -494,7 +494,7 @@
           "description": "Work management"
         },
         "s3": {
-          "description": "AWS storage buckets"
+          "description": "S3 storage buckets"
         },
         "azureDatalake": {
           "description": "Files in Azure Data Lake Storage containers"
@@ -513,9 +513,6 @@
         },
         "ociStorage": {
           "description": "OCI object storage"
-        },
-        "s3Compatible": {
-          "description": "Buckets on S3-compatible object stores"
         },
         "notApplicable": {
           "description": "No source"
@@ -3626,9 +3623,17 @@
             "prefix": {
               "label": "Prefix"
             },
+            "endpoint_url": {
+              "label": "Endpoint URL",
+              "description": "Leave empty for Amazon S3. For an S3-compatible store, enter the URL of its S3 API, e.g. https://s3.example.com. Onyx reads the bucket as a path of this URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Virtual-Hosted Style",
+              "description": "Address the bucket as a subdomain of the endpoint (https://bucket.s3.example.com). Turn it on only if the store refuses path-style requests."
+            },
             "region_name": {
-              "label": "AWS Region",
-              "description": "The AWS region of the bucket (e.g. us-east-1). Required for buckets in non-default partitions such as GovCloud (us-gov-west-1); otherwise the default region resolution is used."
+              "label": "Region",
+              "description": "The AWS region of the bucket (e.g. us-east-1). Required for buckets in non-default partitions such as GovCloud (us-gov-west-1); otherwise the default region resolution is used. With an endpoint URL: the region Onyx signs requests with. Leave empty unless the store expects a specific region. The default is us-east-1."
             },
             "bucket_type": {
               "label": "Bucket Type"
@@ -3738,32 +3743,6 @@
             },
             "prefix": {
               "label": "Prefix"
-            },
-            "bucket_type": {
-              "label": "Bucket Type"
-            }
-          }
-        },
-        "s3_compatible": {
-          "description": "Configure S3-Compatible Storage connector",
-          "fields": {
-            "bucket_name": {
-              "label": "Bucket Name"
-            },
-            "prefix": {
-              "label": "Prefix"
-            },
-            "endpoint_url": {
-              "label": "Endpoint URL",
-              "description": "The URL of the store's S3 API, e.g. https://s3.example.com. Onyx reads the bucket as a path of this URL."
-            },
-            "region_name": {
-              "label": "Region",
-              "description": "The region Onyx signs requests with. Leave empty unless the store expects a specific region. The default is us-east-1."
-            },
-            "virtual_hosted_style": {
-              "label": "Virtual-Hosted Style",
-              "description": "Address the bucket as a subdomain of the endpoint (https://bucket.s3.example.com). Turn it on only if the store refuses path-style requests."
             },
             "bucket_type": {
               "label": "Bucket Type"
