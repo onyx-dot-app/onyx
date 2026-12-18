@@ -7,18 +7,15 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, text
+from sqlalchemy import Index, delete, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import seat_lock_id_for_tenant
 from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
-from ee.onyx.db.user_tenant_mapping import (
-    accept_user_invite,
-    count_tenant_seats,
-    get_tenant_count,
-)
+from ee.onyx.db.user_tenant_mapping import count_tenant_seats, get_tenant_count
 from ee.onyx.server.scim.tenant_membership import TenantMembership
+from ee.onyx.server.tenants.models import SubscriptionStatusResponse
 from onyx.db.engine.shard_registry import get_catalog_engine
 from onyx.db.engine.sql_engine import get_catalog_session
 from onyx.db.enums import AccountType
@@ -33,6 +30,7 @@ OTHER_TENANT_ID = "tenant_other_workspace"
 
 _MEMBERSHIP = "ee.onyx.server.scim.tenant_membership"
 _CATALOG = "ee.onyx.db.user_tenant_mapping"
+_USAGE_LIMITS = "ee.onyx.server.usage_limits"
 
 pytestmark = pytest.mark.usefixtures("catalog")
 
@@ -115,7 +113,7 @@ def test_a_new_active_user_is_billed_from_the_uncommitted_count(
         membership = TenantMembership(catalog_session, TENANT_ID)
         _add_user(db_session, email)
         membership.join(email)
-        membership.bill_added_seats(db_session)
+        membership.bill_added_seats(db_session, user_activated=True)
 
         billing.assert_called_once_with(TENANT_ID, seats_before + 1)
         # Neither side has committed, so nobody else counts the user yet.
@@ -141,7 +139,7 @@ def test_a_user_with_an_invitation_row_is_billed_when_it_starts_to_count(
         membership = TenantMembership(catalog_session, TENANT_ID)
         _add_user(db_session, email)
         membership.join(email)
-        membership.bill_added_seats(db_session)
+        membership.bill_added_seats(db_session, user_activated=True)
 
     billing.assert_called_once_with(TENANT_ID, seats_before + 1)
 
@@ -158,7 +156,7 @@ def test_a_write_that_adds_no_seat_bills_nothing(
         membership = TenantMembership(catalog_session, TENANT_ID)
         user.personal_name = "Renamed"
         membership.join(email)
-        membership.bill_added_seats(db_session)
+        membership.bill_added_seats(db_session, user_activated=True)
 
     billing.assert_not_called()
 
@@ -173,7 +171,7 @@ def test_an_address_active_in_another_workspace_joins_as_an_invitation(
         membership = TenantMembership(catalog_session, TENANT_ID)
         _add_user(db_session, email)
         membership.join(email)
-        membership.bill_added_seats(db_session)
+        membership.bill_added_seats(db_session, user_activated=True)
         db_session.commit()
         membership.commit()
 
@@ -192,7 +190,7 @@ def test_a_trial_tenant_is_not_billed(db_session: Session, emails: list[str]) ->
         membership = TenantMembership(catalog_session, TENANT_ID)
         _add_user(db_session, email)
         membership.join(email)
-        membership.bill_added_seats(db_session)
+        membership.bill_added_seats(db_session, user_activated=True)
 
     bill_seats.assert_not_called()
 
@@ -204,7 +202,7 @@ def test_unreadable_billing_fails_the_write(
     email = _new_email(emails)
     with (
         patch(
-            "ee.onyx.server.usage_limits.cached_fetch_billing_information",
+            f"{_USAGE_LIMITS}.cached_fetch_billing_information",
             side_effect=ConnectionError("control plane down"),
         ),
         patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
@@ -214,7 +212,7 @@ def test_unreadable_billing_fails_the_write(
         _add_user(db_session, email)
         membership.join(email)
         with pytest.raises(OnyxError) as raised:
-            membership.bill_added_seats(db_session)
+            membership.bill_added_seats(db_session, user_activated=True)
 
     assert raised.value.error_code is OnyxErrorCode.SERVICE_UNAVAILABLE
     bill_seats.assert_not_called()
@@ -231,7 +229,7 @@ def test_a_request_that_does_not_commit_leaves_no_row(
         _add_user(db_session, email)
         membership.join(email)
         with pytest.raises(OnyxError):
-            membership.bill_added_seats(db_session)
+            membership.bill_added_seats(db_session, user_activated=True)
         db_session.rollback()
 
     assert _row(email) is None
@@ -257,7 +255,7 @@ def test_the_seat_lock_is_held_until_the_catalog_commit(
         membership = TenantMembership(catalog_session, TENANT_ID)
         _add_user(db_session, email)
         membership.join(email)
-        membership.bill_added_seats(db_session)
+        membership.bill_added_seats(db_session, user_activated=True)
         db_session.commit()
         # The tenant commit has landed and the catalog commit has not.
         with pytest.raises(OperationalError):
@@ -293,64 +291,83 @@ def test_count_tenant_seats_needs_an_active_user_and_an_active_row(
         )
 
 
-def test_accepting_an_invitation_bills_a_user_that_scim_already_created(
+def test_a_tenant_without_a_subscription_gets_no_free_seat(
     db_session: Session, emails: list[str]
 ) -> None:
+    """The usage limits read a missing subscription as a trial. A seat must
+    not."""
     email = _new_email(emails)
-    _add_row(email, TENANT_ID, active=False)
-    _add_user(db_session, email)
-    db_session.commit()
-    seats_before = get_tenant_count(TENANT_ID)
-
     with (
-        patch("ee.onyx.server.usage_limits.is_tenant_on_trial_strict") as on_trial,
-        patch("ee.onyx.server.tenants.billing.bill_seats") as bill_seats,
-        patch(f"{_CATALOG}.get_invited_users", return_value=[]),
+        patch(
+            f"{_USAGE_LIMITS}.cached_fetch_billing_information",
+            return_value=SubscriptionStatusResponse(subscribed=False),
+        ),
+        patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
+        get_catalog_session() as catalog_session,
     ):
-        on_trial.return_value = False
-        accept_user_invite(email, TENANT_ID)
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        _add_user(db_session, email)
+        membership.join(email)
+        with pytest.raises(OnyxError) as raised:
+            membership.bill_added_seats(db_session, user_activated=True)
 
-    bill_seats.assert_called_once_with(TENANT_ID, seats_before + 1)
-    row = _row(email)
-    assert row is not None and row.active
+    assert raised.value.error_code is OnyxErrorCode.SEAT_LIMIT_EXCEEDED
+    bill_seats.assert_not_called()
 
 
-def test_accepting_an_invitation_with_a_declined_seat_stays_pending(
-    db_session: Session, emails: list[str]
+def test_a_write_that_activates_no_user_and_changes_no_row_counts_nothing(
+    db_session: Session, emails: list[str], billing: MagicMock
 ) -> None:
+    """Most writes are attribute updates. They must not count the tenant."""
     email = _new_email(emails)
-    _add_row(email, TENANT_ID, active=False)
+    _add_row(email, TENANT_ID, active=True)
     _add_user(db_session, email)
     db_session.commit()
 
     with (
-        patch(
-            "ee.onyx.server.usage_limits.is_tenant_on_trial_strict",
-            return_value=False,
-        ),
-        patch(
-            "ee.onyx.server.tenants.billing.bill_seats",
-            side_effect=OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "declined"),
-        ),
-        pytest.raises(OnyxError),
+        patch(f"{_MEMBERSHIP}.get_tenant_count") as committed_count,
+        patch(f"{_MEMBERSHIP}.count_tenant_seats") as request_count,
+        get_catalog_session() as catalog_session,
     ):
-        accept_user_invite(email, TENANT_ID)
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        membership.join(email)
+        membership.bill_added_seats(db_session, user_activated=False)
+
+    committed_count.assert_not_called()
+    request_count.assert_not_called()
+    billing.assert_not_called()
+
+
+def test_a_join_that_loses_the_address_to_another_workspace_is_an_invitation(
+    emails: list[str],
+) -> None:
+    """Two workspaces provision one address at the same time. The other one
+    committed its row after this one looked."""
+    email = _new_email(emails)
+    _add_row(email, OTHER_TENANT_ID, active=True)
+    # The index comes from the `schema_private` migrations, like the tables.
+    one_active_row_per_address = Index(
+        "uq_user_active_email_idx",
+        UserTenantMapping.email,
+        unique=True,
+        postgresql_where=UserTenantMapping.active.is_(True),
+    )
+    one_active_row_per_address.create(get_catalog_engine(), checkfirst=True)
+
+    try:
+        with (
+            patch(f"{_CATALOG}._is_address_active_elsewhere", return_value=False),
+            get_catalog_session() as catalog_session,
+        ):
+            membership = TenantMembership(catalog_session, TENANT_ID)
+            assert membership.join(email) is False
+            membership.commit()
+    finally:
+        one_active_row_per_address.drop(get_catalog_engine(), checkfirst=True)
+        # Building the index added it to the model's table.
+        UserTenantMapping.__table__.indexes.discard(  # ty: ignore[unresolved-attribute]
+            one_active_row_per_address
+        )
 
     row = _row(email)
     assert row is not None and not row.active
-
-
-def test_accepting_an_invitation_before_the_user_exists_bills_nothing(
-    emails: list[str],
-) -> None:
-    """No user counts until the first login."""
-    email = _new_email(emails)
-    _add_row(email, TENANT_ID, active=False)
-
-    with (
-        patch("ee.onyx.server.tenants.billing.bill_seats") as bill_seats,
-        patch(f"{_CATALOG}.get_invited_users", return_value=[]),
-    ):
-        accept_user_invite(email, TENANT_ID)
-
-    bill_seats.assert_not_called()

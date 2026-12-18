@@ -271,19 +271,30 @@ def _check_seat_availability(dal: ScimDAL) -> str | None:
     return None
 
 
+def _begin_user_write(db_session: Session, token: ScimToken) -> ScimDAL:
+    """Requests of one token queue on its row, and that wait has no bound.
+    Take the row before the seat lock, whose wait is bounded, so a burst of
+    provisioning waits here and does not time out there."""
+    dal = ScimDAL(db_session)
+    dal.update_token_last_used(token.id)
+    dal.flush()
+    return dal
+
+
 def _take_seat_or_error(
     dal: ScimDAL, membership: TenantMembership, user: User, join: bool
 ) -> ScimJSONResponse | None:
-    """Cloud only. ``join`` gives the user a membership row if it has none.
-    Call it after the request's last write that can fail, so a request that
-    fails validation bills no seat."""
+    """Cloud only. ``join`` says that the request made the user active, and
+    gives the user a membership row if it has none. Call it after the writes
+    that validate the request, so a request that fails validation bills no
+    seat."""
     # An inactive user holds no seat, and most writes are deactivations.
     if not user.is_active:
         return None
     try:
         if join:
             membership.join(user.email)
-        membership.bill_added_seats(dal.session)
+        membership.bill_added_seats(dal.session, user_activated=join)
     except OnyxError as e:
         dal.rollback()
         if e.error_code is OnyxErrorCode.SEAT_LIMIT_EXCEEDED:
@@ -798,20 +809,18 @@ def create_user(
     db_session: Session = Depends(get_session),
 ) -> ScimUserResource | ScimJSONResponse:
     """Create a new user from a SCIM provisioning request."""
+    dal = _begin_user_write(db_session, _token)
     with tenant_membership() as membership:
-        return _create_user(user_resource, _token, provider, db_session, membership)
+        return _create_user(user_resource, dal, provider, db_session, membership)
 
 
 def _create_user(
     user_resource: ScimUserResource,
-    _token: ScimToken,
+    dal: ScimDAL,
     provider: ScimProvider,
     db_session: Session,
     membership: TenantMembership,
 ) -> ScimUserResource | ScimJSONResponse:
-    dal = ScimDAL(db_session)
-    dal.update_token_last_used(_token.id)
-
     scim_username = user_resource.userName.strip()
     if not scim_username:
         return scim_error_response(400, "userName must not be empty")
@@ -966,23 +975,21 @@ def replace_user(
     db_session: Session = Depends(get_session),
 ) -> ScimUserResource | ScimJSONResponse:
     """Replace a user entirely (RFC 7644 §3.5.1)."""
+    dal = _begin_user_write(db_session, _token)
     with tenant_membership() as membership:
         return _replace_user(
-            user_id, user_resource, _token, provider, db_session, membership
+            user_id, user_resource, dal, provider, db_session, membership
         )
 
 
 def _replace_user(
     user_id: str,
     user_resource: ScimUserResource,
-    _token: ScimToken,
+    dal: ScimDAL,
     provider: ScimProvider,
     db_session: Session,
     membership: TenantMembership,
 ) -> ScimUserResource | ScimJSONResponse:
-    dal = ScimDAL(db_session)
-    dal.update_token_last_used(_token.id)
-
     result = _fetch_user_or_404(user_id, dal)
     if isinstance(result, ScimJSONResponse):
         return result
@@ -1082,23 +1089,21 @@ def patch_user(
     This is the primary endpoint for user deprovisioning — Okta sends
     ``PATCH {"active": false}`` rather than DELETE.
     """
+    dal = _begin_user_write(db_session, _token)
     with tenant_membership() as membership:
         return _patch_user(
-            user_id, patch_request, _token, provider, db_session, membership
+            user_id, patch_request, dal, provider, db_session, membership
         )
 
 
 def _patch_user(
     user_id: str,
     patch_request: ScimPatchRequest,
-    _token: ScimToken,
+    dal: ScimDAL,
     provider: ScimProvider,
     db_session: Session,
     membership: TenantMembership,
 ) -> ScimUserResource | ScimJSONResponse:
-    dal = ScimDAL(db_session)
-    dal.update_token_last_used(_token.id)
-
     result = _fetch_user_or_404(user_id, dal)
     if isinstance(result, ScimJSONResponse):
         return result

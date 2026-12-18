@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from fastapi_users import exceptions
 from sqlalchemy import delete, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -25,6 +26,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_tenant,
 )
 from onyx.db.models import User, UserTenantMapping, UserTenantMappingOAuthAccount
+from onyx.db.utils import is_unique_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.models import TenantSnapshot
@@ -79,7 +81,6 @@ def get_tenant_id_for_email(email: str) -> str:
             )
             if len(inactive_tenant_ids) == 1:
                 tenant_id = inactive_tenant_ids[0]
-                _take_seat_for_existing_user(db_session, email, tenant_id)
                 db_session.query(UserTenantMapping).filter(
                     UserTenantMapping.email == email,
                     UserTenantMapping.tenant_id == tenant_id,
@@ -536,6 +537,10 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
         try:
             db_session.begin()
 
+            # Before the row locks, as SCIM takes the two. The seat check
+            # below takes it again, which is a no-op in one transaction.
+            acquire_seat_lock(db_session, tenant_id)
+
             # Batch query 1: Get all existing mappings for these emails to this tenant
             # Lock rows to prevent concurrent modifications
             existing_mappings = (
@@ -601,26 +606,41 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             raise
 
 
-def join_tenant__no_commit(db_session: Session, email: str, tenant_id: str) -> None:
+def join_tenant__no_commit(
+    db_session: Session, email: str, tenant_id: str
+) -> bool | None:
     """Give the address a row in the tenant if it has none: a membership, or a
     pending invitation while another workspace holds its active row. Bills
-    nothing, so the caller owns the seat."""
+    nothing, so the caller owns the seat.
+
+    Returns whether the new row is active, or None when the address had one."""
     normalized_email = email.lower()
     existing = db_session.get(
         UserTenantMapping, (normalized_email, tenant_id), with_for_update=True
     )
     if existing is not None:
-        return
-    db_session.add(
-        UserTenantMapping(
-            email=normalized_email,
-            tenant_id=tenant_id,
-            active=not _is_address_active_elsewhere(
-                db_session, normalized_email, tenant_id
-            ),
-        )
-    )
-    db_session.flush()
+        return None
+
+    def insert(active: bool) -> None:
+        with db_session.begin_nested():
+            db_session.add(
+                UserTenantMapping(
+                    email=normalized_email, tenant_id=tenant_id, active=active
+                )
+            )
+
+    if _is_address_active_elsewhere(db_session, normalized_email, tenant_id):
+        insert(active=False)
+        return False
+    try:
+        insert(active=True)
+    except IntegrityError as e:
+        # Another workspace took the address between the check and the insert.
+        if not is_unique_violation(e, "uq_user_active_email_idx"):
+            raise
+        insert(active=False)
+        return False
+    return True
 
 
 def remove_users_from_tenant(emails: list[str], tenant_id: str) -> None:
@@ -657,25 +677,6 @@ def remove_all_users_from_tenant(tenant_id: str) -> None:
     with get_catalog_session() as db_session:
         delete_user_tenant_mappings__no_commit(db_session, tenant_id)
         db_session.commit()
-
-
-def _take_seat_for_existing_user(
-    db_session: Session, email: str, tenant_id: str
-) -> None:
-    """An invited address has no user until its first login, so accepting adds
-    no seat. SCIM creates the user first, and that user starts to count when
-    the invitation turns active here. Raises ``OnyxError`` when the seat
-    cannot be billed."""
-    from ee.onyx.server.tenants.billing import bill_seats
-    from ee.onyx.server.usage_limits import is_tenant_on_trial_strict
-
-    acquire_seat_lock(db_session, tenant_id)
-    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
-        if _count_active_users(tenant_session, [email]) == 0:
-            return
-    if is_tenant_on_trial_strict(tenant_id):
-        return
-    bill_seats(tenant_id, get_tenant_count(tenant_id) + 1)
 
 
 def approve_user_invite(email: str, tenant_id: str) -> None:
@@ -850,7 +851,6 @@ def accept_user_invite(
                 # uq_user_active_email_idx is immediate, so free the email
                 # address before the destination becomes active.
                 db_session.flush()
-                _take_seat_for_existing_user(db_session, email, tenant_id)
                 mapping.active = True
                 db_session.commit()
                 logger.info(

@@ -54,9 +54,11 @@ def is_tenant_on_trial(tenant_id: str) -> bool:
 def is_tenant_on_trial_strict(tenant_id: str) -> bool:
     """Whether the tenant is on a trial, for a write that takes a seat.
 
-    ``is_tenant_on_trial`` reads an unreachable control plane as a trial,
-    which is the safe side for a usage limit and a free seat here. This one
-    raises ``OnyxError(SERVICE_UNAVAILABLE)`` so the caller retries.
+    ``is_tenant_on_trial`` reads an unreachable control plane and a missing
+    subscription as a trial, which is the safe side for a usage limit and a
+    free seat here. This one raises ``OnyxError``: ``SERVICE_UNAVAILABLE``
+    when billing cannot be read, so the caller retries, and
+    ``SEAT_LIMIT_EXCEEDED`` when there is no subscription to bill.
     """
     try:
         info = cached_fetch_billing_information(tenant_id)
@@ -65,6 +67,11 @@ def is_tenant_on_trial_strict(tenant_id: str) -> bool:
         raise OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE,
             "Could not read the workspace's billing. Try again.",
+        )
+    if not isinstance(info, BillingInformation):
+        raise OnyxError(
+            OnyxErrorCode.SEAT_LIMIT_EXCEEDED,
+            "Could not add a new seat: this workspace has no active subscription.",
         )
     return billing_info_is_trial(info)
 

@@ -37,20 +37,33 @@ class TenantMembership:
     def __init__(self, catalog_session: Session | None, tenant_id: str) -> None:
         self._catalog_session = catalog_session
         self._tenant_id = tenant_id
+        self._rows_changed = False
         if catalog_session is not None:
             acquire_seat_lock(catalog_session, tenant_id)
 
-    def join(self, email: str) -> None:
+    def join(self, email: str) -> bool | None:
+        """Returns whether the new row is active, or None when the address
+        already had a row."""
+        if self._catalog_session is None:
+            return None
+        active = join_tenant__no_commit(self._catalog_session, email, self._tenant_id)
+        if active is not None:
+            self._rows_changed = True
+        return active
+
+    def bill_added_seats(self, tenant_session: Session, user_activated: bool) -> None:
+        """Bill the seats that the request adds, counted from what both
+        transactions have written. ``user_activated`` says that the request
+        made a user active. A request that did neither that nor change a row
+        adds no seat and is not counted.
+
+        Call it after the validation that can reject the request and before
+        the tenant commit. Raises ``OnyxError`` when the seats cannot be
+        billed. A request that fails after this call keeps the Stripe
+        quantity, which the next seat then uses."""
         if self._catalog_session is None:
             return
-        join_tenant__no_commit(self._catalog_session, email, self._tenant_id)
-
-    def bill_added_seats(self, tenant_session: Session) -> None:
-        """Bill the seats that the request adds, counted from what both
-        transactions have written. Call it after the last write that can fail
-        and before the tenant commit. Raises ``OnyxError`` when the seats
-        cannot be billed."""
-        if self._catalog_session is None:
+        if not (user_activated or self._rows_changed):
             return
         tenant_session.flush()
         seats_before = get_tenant_count(self._tenant_id)
