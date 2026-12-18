@@ -1167,6 +1167,25 @@ def test_a_count_keeps_its_runs_when_spring_forward_changes_their_order() -> Non
     ]
 
 
+def test_a_count_line_counts_on_the_clock_of_the_whole_schedule() -> None:
+    # Alone, the hourly line counts elapsed time. With the daily line, the
+    # schedule runs on the New York clock, where 01:00 on November 1, 2026
+    # occurs two times and maps to its first instance.
+    now = datetime(2026, 10, 31, 12, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        "DTSTART:20261101T000000\nRRULE:FREQ=HOURLY;COUNT=3\n"
+        "RRULE:FREQ=DAILY;BYHOUR=12;BYMINUTE=0",
+        "America/New_York",
+        now,
+    )
+
+    assert next_fires(rule, "America/New_York", now, 3) == [
+        datetime(2026, 11, 1, 4, 0, tzinfo=UTC),
+        datetime(2026, 11, 1, 5, 0, tzinfo=UTC),
+        datetime(2026, 11, 1, 7, 0, tzinfo=UTC),
+    ]
+
+
 def test_a_cron_count_that_does_not_fit_in_the_window_is_rejected() -> None:
     # Once a year on January 1: only ten runs fit in the ten-year window.
     with pytest.raises(ValueError, match="12 runs do not fit"):

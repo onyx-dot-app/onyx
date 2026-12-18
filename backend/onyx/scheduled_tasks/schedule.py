@@ -533,6 +533,17 @@ def next_fires(
         if all(line.until and line.until.tzinfo for line in parsed.lines)
         else None
     )
+    return _clock_fires(recurrence, zone, after, n, last_instant)
+
+
+def _clock_fires(
+    recurrence: Recurrence,
+    zone: ZoneInfo,
+    after: datetime,
+    n: int,
+    last_instant: datetime | None,
+) -> list[datetime]:
+    """``next_fires`` for a recurrence already on its clock ``zone``."""
     after = datetime_to_utc(after)
     local_after = after.astimezone(zone).replace(tzinfo=None)
     # A local time that the clock skips maps on the offset before the change,
@@ -570,20 +581,20 @@ def next_fires(
     return fires
 
 
-def _count_end(recurrence: Recurrence, line: RuleLine, timezone: str) -> datetime:
+def _count_end(clocked: Recurrence, clock: ZoneInfo, line: RuleLine) -> datetime:
     """The UTC instant of the COUNT-th fire of ``line`` in time order, which
-    ``next_fires`` keeps as a hard end. A time that a spring-forward change
-    skips maps later, so local order and time order can differ. Raises
-    ``ValueError`` when the fires do not all fit in the window."""
+    ``next_fires`` keeps as a hard end. ``line`` and ``clocked`` are on the
+    clock of the whole schedule, which one line alone can change. A time that
+    a spring-forward change skips maps later, so local order and time order
+    can differ. Raises ``ValueError`` when the fires do not all fit in the
+    window."""
     if line.count is None:
         raise ValueError("Bug: a line without COUNT has no COUNT end")
-    rule = format_rrule(
-        recurrence.model_copy(
-            update={"lines": (line.model_copy(update={"count": None}),)}
-        )
+    alone = clocked.model_copy(
+        update={"lines": (line.model_copy(update={"count": None}),)}
     )
-    start = recurrence.dtstart.replace(tzinfo=ZoneInfo(timezone)).astimezone(UTC)
-    fires = next_fires(rule, timezone, start - timedelta(seconds=1), line.count)
+    start = clocked.dtstart.replace(tzinfo=clock).astimezone(UTC)
+    fires = _clock_fires(alone, clock, start - timedelta(seconds=1), line.count, None)
     if len(fires) < line.count:
         raise ValueError(
             f"The {line.count} runs of COUNT do not fit in the next 10 years, "
@@ -602,6 +613,7 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
     """
     _check_timezone(timezone)
     recurrence = parse_rrule(rrule_text)
+    clocked, clock = _on_clock(recurrence, timezone)
     stored = format_rrule(
         recurrence.model_copy(
             update={
@@ -611,10 +623,12 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
                     else line.model_copy(
                         update={
                             "count": None,
-                            "until": _count_end(recurrence, line, timezone),
+                            "until": _count_end(clocked, clock, clocked_line),
                         }
                     )
-                    for line in recurrence.lines
+                    for line, clocked_line in zip(
+                        recurrence.lines, clocked.lines, strict=True
+                    )
                 )
             }
         )
