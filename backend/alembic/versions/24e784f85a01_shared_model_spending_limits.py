@@ -19,7 +19,7 @@ from alembic import op
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "24e784f85a01"
-down_revision = "c7483751bdac"
+down_revision = "4f5b64640f69"
 
 _OLD_INDEX = """
 CREATE UNIQUE INDEX uq_token_rate_limit_bucket ON token_rate_limit (
