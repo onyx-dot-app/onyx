@@ -18009,7 +18009,7 @@
       },
       "confirmDelete": {
         "title": "Eliminar *{name}*",
-        "description": "La automatización deja de ejecutarse. Se conservan los chats de sus ejecuciones anteriores.",
+        "description": "Esta automatización dejará de ejecutarse. Se conservan los chats de sus ejecuciones anteriores.",
         "submit": "Eliminar"
       }
     },

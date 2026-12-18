@@ -18009,7 +18009,7 @@
       },
       "confirmDelete": {
         "title": "Excluir *{name}*",
-        "description": "A automação deixa de ser executada. Os chats das execuções anteriores são mantidos.",
+        "description": "Esta automação deixará de ser executada. Os chats das execuções anteriores são mantidos.",
         "submit": "Excluir"
       }
     },

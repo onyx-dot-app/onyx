@@ -37,21 +37,26 @@ import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
 function ScheduleLine({ children }: { children: string }) {
   return (
     <Section
-      alignItems="stretch"
+      flexDirection="row"
+      alignItems="start"
       height="fit"
-      // The left side is the icon and its gap, so the line starts where the
-      // title starts.
-      padding={[0, 2, 2, 8]}
+      gap={0}
+      padding={[0, 2, 2, 2]}
     >
-      <Text
-        as="p"
-        font="secondary-body"
-        color="text-03"
-        maxLines={1}
-        overflowTooltip
-      >
-        {children}
-      </Text>
+      {/* The width of the icon and its gap, so the line starts where the
+          title starts, in each reading direction. */}
+      <Section width={1.5} height="fit" shrink={false} />
+      <Section grow={1} basis={0} alignItems="stretch" height="fit">
+        <Text
+          as="p"
+          font="secondary-body"
+          color="text-03"
+          maxLines={1}
+          overflowTooltip
+        >
+          {children}
+        </Text>
+      </Section>
     </Section>
   );
 }
