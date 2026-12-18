@@ -198,7 +198,8 @@ export default function BillingPage() {
             // After checkout, exchange session_id for license; after portal, re-sync license
             await claimLicense(sessionId ?? undefined);
             if (isCancelled()) return;
-            refreshLicense();
+            // A refresh that fails is not a claim that failed.
+            await refreshLicense().catch(() => undefined);
             // Refresh settings so EE-gated UI (e.g. sidebar) updates immediately.
             navigation.refresh();
             mutate(SWR_KEYS.settings);
@@ -227,7 +228,7 @@ export default function BillingPage() {
           setIsActivating(true);
         }
       }
-      if (!isCancelled()) refreshBilling();
+      if (!isCancelled()) await refreshBilling().catch(() => undefined);
     };
     setIsClaimingLicense(true);
     handleBillingReturn().finally(() => {
@@ -255,10 +256,10 @@ export default function BillingPage() {
       requestInFlight = true;
       try {
         await claimLicense(undefined);
+        // The renewed state has to be on the page before renewal is offered again.
+        await Promise.all([refreshLicense(), refreshBilling()]);
         sessionStorage.removeItem(BILLING_ACTIVATING_KEY);
         setIsActivating(false);
-        refreshLicense();
-        refreshBilling();
         // Refresh settings so EE-gated UI (e.g. sidebar) updates immediately.
         navigation.refresh();
         mutate(SWR_KEYS.settings);

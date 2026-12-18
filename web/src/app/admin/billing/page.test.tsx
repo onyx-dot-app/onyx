@@ -125,6 +125,9 @@ import BillingPage from "./page";
 import { useBillingInformation, useLicense } from "@/lib/billing";
 
 function setupHooks() {
+  // The real refresh is an SWR mutate, which returns a promise.
+  mockRefreshBilling.mockResolvedValue(undefined);
+  mockRefreshLicense.mockResolvedValue(undefined);
   (useBillingInformation as jest.Mock).mockReturnValue({
     data: null,
     isLoading: false,

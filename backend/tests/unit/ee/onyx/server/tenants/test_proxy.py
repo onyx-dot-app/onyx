@@ -501,7 +501,8 @@ class TestProxyCheckoutSessionWithSeats:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "license_payload", [None, make_license_payload(tenant_id="")]
+        "license_payload",
+        [None, make_license_payload(tenant_id=""), make_license_payload(tenant_id=" ")],
     )
     async def test_refuses_a_request_that_names_no_tenant(
         self, license_payload: LicensePayload | None
@@ -570,6 +571,34 @@ class TestProxyClaimLicense:
 
         mock_cache.assert_called_once_with(tenant_id="tenant_123")
         mock_cache.return_value.delete.assert_called_once_with(BILLING_INFO_CACHE_KEY)
+
+    @pytest.mark.asyncio
+    async def test_a_stalled_cache_does_not_hold_the_claimed_license(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import threading
+
+        from ee.onyx.server.tenants import proxy
+
+        release = threading.Event()
+        monkeypatch.setattr(proxy, "_SNAPSHOT_DROP_TIMEOUT_SEC", 0.05)
+        monkeypatch.setattr(
+            proxy, "_drop_billing_snapshot", lambda _tenant_id: release.wait(5)
+        )
+        monkeypatch.setattr(
+            proxy,
+            "forward_to_control_plane",
+            AsyncMock(return_value={"tenant_id": "tenant_123", "license": "signed"}),
+        )
+
+        try:
+            result = await proxy.proxy_claim_license(
+                proxy.ClaimLicenseRequest(session_id="cs_1")
+            )
+        finally:
+            release.set()
+
+        assert result.license == "signed"
 
     @pytest.mark.asyncio
     async def test_an_incomplete_claim_never_logs_the_license(
