@@ -146,8 +146,9 @@ export function ChatSidePanel({
       }
     >
       {reserve !== undefined ? (
-        // At its full width and on the panel's end edge, so a slide
-        // reveals the content instead of laying it out again on each frame.
+        // At the reserve's width and on the panel's end edge, so an open or
+        // close slide reveals the content instead of laying it out again on
+        // each frame. A slide to or from covering the page changes its width.
         // The same element in each shape, so the content stays mounted.
         <div
           className="absolute inset-y-0 end-0"

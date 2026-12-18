@@ -317,7 +317,13 @@ export function SubagentBar({ sessionId, agentId }: SubagentBarProps) {
           className="min-w-0 mt-0.5"
         >
           {agent?.model && (
-            <Text as="p" font="main-ui-body" color="text-05" maxLines={1}>
+            <Text
+              as="p"
+              font="main-ui-body"
+              color="text-05"
+              maxLines={1}
+              overflowTooltip
+            >
               {agent.model}
             </Text>
           )}

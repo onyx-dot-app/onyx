@@ -1223,8 +1223,10 @@ panel sits over the row's end: at the reserve's width at medium size, at the
 row's full width (`100%`) when it covers. A change of size moves only the
 panel's edge, never the page or the panel's position. Open, close and a
 switch to or from covering the page slide the width at the sidebar's fold
-duration. With a reserve, the content keeps its full width on the panel's end
-edge, so the slide reveals it instead of laying it out on each frame. A change
+duration. With a reserve, the content sits on the panel's end edge at the
+reserve's width, so an open or close slide reveals it instead of laying it out
+on each frame. While the panel covers the page, the content has the panel's
+width, so a slide to or from covering lays it out as the width changes. A change
 of the reserve alone, such as a window resize, applies in one frame. The panel
 carries transition timing only while it slides, because
 CSS `transition-property` defaults to `all`. The chat panel throws without the
