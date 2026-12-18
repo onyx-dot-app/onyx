@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -77,5 +78,43 @@ func TestUploadStagesArePerChat(t *testing.T) {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Fatalf("%s stayed: %v", gone, err)
 		}
+	}
+}
+
+// A stage that no upload took goes after stageMaxAge, also when no other
+// upload comes.
+func TestSweepRemovesOldStagesWithoutAnUpload(t *testing.T) {
+	b := New(Config{SocketDir: filepath.Join(shortDir(t), "sock")})
+	stage, dir, _, err := b.NewUploadStage("chat-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stage.Close()
+	fresh, freshDir, _, err := b.NewUploadStage("chat-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = fresh.Close()
+	old := time.Now().Add(-2 * stageMaxAge)
+	if err := errors.Join(os.Chtimes(dir, old, old), os.Chtimes(filepath.Dir(dir), old, old)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { b.SweepUploadStages(ctx, 10*time.Millisecond); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Dir(dir)); os.IsNotExist(err) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("old stage %s stayed", dir)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if _, err := os.Stat(freshDir); err != nil {
+		t.Fatalf("new stage removed: %v", err)
 	}
 }

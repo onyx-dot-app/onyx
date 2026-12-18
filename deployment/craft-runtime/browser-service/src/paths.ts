@@ -128,23 +128,30 @@ const stagedOutside = (path: string) =>
     `${path.slice(0, MAX_ECHO_CHARS)} is not a file that the sandbox staged for an upload. Pass the chat's file paths.`,
   );
 
+export type StagedUpload = { readonly files: Array<UploadFile>; readonly remove: () => Promise<void> };
+
 /**
  * Reads the files of an upload. The browser user never opens a chat file: the guest daemon copies
  * the chat's files into a new folder in the chat's folder of `uploadsRoot` (BrowserStageUpload),
- * and passes their paths. Only a stage of `chatId` goes to that chat's page. Each one is used once,
- * so the stage folders are deleted after the read.
+ * and passes their paths. Only a stage of `chatId` goes to that chat's page. Each one is used once:
+ * the caller calls `remove` when the page took the files. A read that fails removes the stages at
+ * once. A stage that is not removed stays until the daemon removes it after 10 minutes, so an
+ * answer that the service refuses can be sent again with the same paths.
  */
 export const readStagedFiles = async (
   uploadsRoot: string,
   chatId: string,
   paths: ReadonlyArray<string>,
-): Promise<Array<UploadFile>> => {
+): Promise<StagedUpload> => {
   const realRoot = await NodeFSP.realpath(uploadsRoot).catch(() => uploadsRoot);
   // The daemon stages a chat's files in <uploads root>/<chat>/<stage>/<n>/<name>.
   const chatRoot = NodePath.join(realRoot, chatId);
   const stages = new Set<string>();
   const files: Array<UploadFile> = [];
   let total = 0;
+  const remove = async () => {
+    for (const stage of stages) await NodeFSP.rm(stage, { recursive: true, force: true }).catch(() => {});
+  };
   try {
     for (const path of paths) {
       const relative = NodePath.isAbsolute(path) ? NodePath.relative(realRoot, path) : "";
@@ -186,10 +193,11 @@ export const readStagedFiles = async (
         await handle.close();
       }
     }
-  } finally {
-    for (const stage of stages) await NodeFSP.rm(stage, { recursive: true, force: true }).catch(() => {});
+  } catch (error) {
+    await remove();
+    throw error;
   }
-  return files;
+  return { files, remove };
 };
 
 /**

@@ -494,6 +494,18 @@ describe("browser service", () => {
         expression: "document.getElementById('picked').textContent",
       });
       assert.notEqual(text.value, "picked notes.txt");
+
+      // The refused answer kept the stage. The picker is still open, and the retake offers it
+      // again: the same paths answer it.
+      await NodeFSP.access(notes!);
+      const seen = viewer.messages.length;
+      const after = (m: unknown) => viewer.messages.indexOf(m as (typeof viewer.messages)[number]) >= seen;
+      viewer.send({ type: "takeControl" });
+      const again = await viewer.message("fileChooser", after);
+      viewer.send({ type: "fileChooser", id: again.id, paths: [notes] });
+      await viewer.message("fileChooserClosed", (m) => m.id === again.id && after(m));
+      await ok(service.socketPath, chat, "waitFor", { text: "picked notes.txt", timeoutMs: 5_000 });
+      assert.deepEqual(await NodeFSP.readdir(NodePath.join(service.uploadsRoot, chat)), []);
     } finally {
       viewer.close();
     }

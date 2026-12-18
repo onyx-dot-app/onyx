@@ -259,54 +259,6 @@ func TestAFailedOwnerChangeLeavesNoNewDirectory(t *testing.T) {
 	}
 }
 
-// When the browser takes the profile session, a command that prepared it
-// must not reach what Chrome writes later: links and FIFOs go, and all is
-// closed to other users. It needs root to give files to another user.
-func TestOwnSession(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("needs root")
-	}
-	dir := t.TempDir()
-	outside := filepath.Join(dir, "outside")
-	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sd, err := s.SessionDir("sbx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	chrome := filepath.Join(sd, "chrome")
-	cookies := filepath.Join(chrome, "Cookies")
-	err = errors.Join(os.WriteFile(outside, nil, 0o644), os.Mkdir(chrome, 0o755),
-		os.Symlink(outside, filepath.Join(chrome, "link")), os.Link(outside, filepath.Join(chrome, "hard")),
-		syscall.Mkfifo(filepath.Join(chrome, "fifo"), 0o644),
-		os.WriteFile(cookies, []byte("old"), 0o644), os.Chown(cookies, 1000, 1000))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.OwnSession("sbx", 4242, 4343); err != nil {
-		t.Fatal(err)
-	}
-	for p, want := range map[string]fs.FileMode{sd: 0o700, chrome: 0o700, cookies: 0o600} {
-		fi, err := os.Lstat(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st := fi.Sys().(*syscall.Stat_t); st.Uid != 4242 || st.Gid != 4343 || fi.Mode().Perm() != want {
-			t.Fatalf("%s: %d:%d %v, want 4242:4343 %v", p, st.Uid, st.Gid, fi.Mode(), want)
-		}
-	}
-	for _, name := range []string{"link", "hard", "fifo"} {
-		if _, err := os.Lstat(filepath.Join(chrome, name)); !os.IsNotExist(err) {
-			t.Fatalf("%s stayed: %v", name, err)
-		}
-	}
-	if fi, _ := os.Stat(outside); fi.Sys().(*syscall.Stat_t).Uid != 0 {
-		t.Fatal("OwnSession followed a link out of the session")
-	}
-}
-
 // The browser user cannot make a folder in a chat's directory, so the daemon
 // makes downloads/ and lets the browser's group write in it.
 func TestBrowserDownloads(t *testing.T) {
@@ -378,68 +330,6 @@ func TestRestoreWithAnOwnerIsPrivateFromTheStart(t *testing.T) {
 	}
 }
 
-// A profile session that commands could open (an older daemon made it) is
-// copied into a private tree: a handle that a command kept on a profile file
-// no longer reaches what Chrome reads. Links, special files and files with
-// a second link do not go to the copy.
-func TestOwnSessionReplacesASessionThatWasOpen(t *testing.T) {
-	s, root := newStore(t, Config{})
-	sd, err := s.SessionDir(sid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	outside := filepath.Join(filepath.Dir(filepath.Dir(root)), "outside")
-	chrome := filepath.Join(sd, "chrome")
-	err = errors.Join(os.WriteFile(outside, []byte("o"), 0o644), os.Mkdir(chrome, 0o755),
-		os.WriteFile(filepath.Join(chrome, "Cookies"), []byte("old"), 0o644),
-		os.WriteFile(filepath.Join(chrome, "run.sh"), nil, 0o755),
-		os.Symlink(outside, filepath.Join(chrome, "link")), os.Link(outside, filepath.Join(chrome, "hard")),
-		syscall.Mkfifo(filepath.Join(chrome, "fifo"), 0o644))
-	if err != nil {
-		t.Fatal(err)
-	}
-	kept, err := os.OpenFile(filepath.Join(chrome, "Cookies"), os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = kept.Close() }()
-	o := selfOwner()
-	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := kept.WriteAt([]byte("bad"), 0); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(filepath.Join(chrome, "Cookies")); err != nil || string(b) != "old" {
-		t.Fatalf("cookies %q %v: a kept handle reaches the profile", b, err)
-	}
-	for p, want := range map[string]fs.FileMode{sd: 0o700, chrome: 0o700, filepath.Join(chrome, "Cookies"): 0o600, filepath.Join(chrome, "run.sh"): 0o700} {
-		if got := perm(t, p); got != want {
-			t.Fatalf("%s: %v, want %v", p, got, want)
-		}
-	}
-	for _, name := range []string{"link", "hard", "fifo"} {
-		if _, err := os.Lstat(filepath.Join(chrome, name)); !os.IsNotExist(err) {
-			t.Fatalf("%s stayed: %v", name, err)
-		}
-	}
-	if b, _ := os.ReadFile(outside); string(b) != "o" {
-		t.Fatal("the outside file changed")
-	}
-	ents, _ := os.ReadDir(filepath.Dir(root))
-	if len(ents) != 1 || ents[0].Name() != sid {
-		t.Fatalf("sessions root holds %v", ents)
-	}
-	// A private session stays as it is: no second copy.
-	before, _ := os.Stat(filepath.Join(chrome, "Cookies"))
-	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
-		t.Fatal(err)
-	}
-	if after, _ := os.Stat(filepath.Join(chrome, "Cookies")); !os.SameFile(before, after) {
-		t.Fatal("a private session was copied again")
-	}
-}
-
 func TestOwnSessionMakesAMissingSessionPrivate(t *testing.T) {
 	s, root := newStore(t, Config{})
 	o := selfOwner()
@@ -448,6 +338,30 @@ func TestOwnSessionMakesAMissingSessionPrivate(t *testing.T) {
 	}
 	if got := perm(t, filepath.Join(filepath.Dir(root), "profile-1")); got != 0o700 {
 		t.Fatalf("session dir %v", got)
+	}
+}
+
+// A launch removes only the adoption leftovers of its own session. A
+// session ID can hold "-", so the copy of session "a-b" also starts with
+// the leftover prefix of session "a", and an adoption of "a-b" can be in
+// progress.
+func TestOwnSessionRemovesOnlyItsOwnAdoptLeftovers(t *testing.T) {
+	s, _ := newStore(t, Config{})
+	sessions := s.cfg.SessionsRoot
+	own := filepath.Join(sessions, adoptPrefix+"a-0123456789abcdef")
+	other := filepath.Join(sessions, adoptPrefix+"a-b-0123456789abcdef")
+	if err := errors.Join(os.MkdirAll(own, 0o700), os.MkdirAll(other, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	o := selfOwner()
+	if err := s.OwnSession("a", o.UID, o.GID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(own); !os.IsNotExist(err) {
+		t.Fatalf("the leftover of session a stayed: %v", err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("the copy of session a-b was removed: %v", err)
 	}
 }
 

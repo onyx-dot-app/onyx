@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -98,6 +99,9 @@ func TestBrowserStartFailed(t *testing.T) {
 // The browser user gets the profile session, which a restore or the file
 // calls may have made with other modes.
 func TestBrowserStartProfileSession(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the adoption of an open profile session needs Linux (RENAME_EXCHANGE)")
+	}
 	h, sessions := browserHarness(t, browsertest.ModeServe, true)
 	c := h.initialized()
 	ctx := keyed(context.Background())

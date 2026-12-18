@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -20,6 +21,8 @@ const (
 	uploadsName = "uploads"
 	// A stage that the service did not take in this time is removed.
 	stageMaxAge = 10 * time.Minute
+	// StageSweepInterval is how often the daemon removes old stages.
+	StageSweepInterval = time.Minute
 )
 
 // UploadsDir is where the daemon stages the files of an upload for the
@@ -90,6 +93,38 @@ func (b *Browser) NewUploadStage(chat string) (stage *os.Root, dir string, remov
 		return nil, "", nil, err
 	}
 	return stage, filepath.Join(b.UploadsDir(), chat, name), remove, nil
+}
+
+// SweepUploadStages removes the stages older than stageMaxAge every
+// interval until ctx ends, so a stage that no upload took goes in time
+// also when no other upload comes.
+func (b *Browser) SweepUploadStages(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			b.removeOldUploadStages()
+		}
+	}
+}
+
+func (b *Browser) removeOldUploadStages() {
+	b.stages.Lock()
+	defer b.stages.Unlock()
+	sock, err := os.OpenRoot(b.cfg.SocketDir)
+	if err != nil {
+		return
+	}
+	defer func() { _ = sock.Close() }()
+	up, err := sock.OpenRoot(uploadsName)
+	if err != nil {
+		return
+	}
+	defer func() { _ = up.Close() }()
+	removeOldStages(up)
 }
 
 // removeOldStages removes the stages older than stageMaxAge, and the chat

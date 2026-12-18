@@ -490,17 +490,31 @@ var errAdoptChanged = errors.New("the session changed during each copy")
 // of session id in the sessions root.
 func adoptName(id string) string { return adoptPrefix + id + "-" }
 
+// isAdoptLeftover tells if name is a copy or old tree of an adoption of
+// session id: adoptName(id) and then only the random hex part. A session ID
+// can hold "-", so ".craft-adopt-a-b-<hex>" of session "a-b" is not one of
+// session "a".
+func isAdoptLeftover(name, id string) bool {
+	rest, ok := strings.CutPrefix(name, adoptName(id))
+	if !ok || len(rest) != randHexLen {
+		return false
+	}
+	_, err := hex.DecodeString(rest)
+	return err == nil
+}
+
 // removeAdoptLeftovers removes what an adoption of session id left when the
 // daemon stopped: a copy that was not swapped in, or the old tree after the
 // swap. The session name holds the old tree or the private copy, never
-// nothing. Callers hold the session lock.
+// nothing. Callers hold the session lock of id, so it touches only the
+// leftovers of id: an adoption of another session can be in progress.
 func removeAdoptLeftovers(sessions *os.Root, id string) {
 	ents, err := fs.ReadDir(sessions.FS(), ".")
 	if err != nil {
 		return
 	}
 	for _, e := range ents {
-		if strings.HasPrefix(e.Name(), adoptName(id)) {
+		if isAdoptLeftover(e.Name(), id) {
 			_ = sessions.RemoveAll(e.Name())
 		}
 	}
@@ -1199,8 +1213,11 @@ func (s *Store) lock(ctx context.Context, id string) (func(), error) {
 	}
 }
 
+// randHexLen is the length of the random part of a randName.
+const randHexLen = 16
+
 func randName(prefix string) string {
-	var b [8]byte
+	var b [randHexLen / 2]byte
 	_, _ = rand.Read(b[:])
 	return prefix + hex.EncodeToString(b[:])
 }

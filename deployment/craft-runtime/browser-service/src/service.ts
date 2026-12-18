@@ -1019,8 +1019,13 @@ export class BrowserService {
       case "upload": {
         const paths = optStrings(params, "paths");
         if (paths === undefined) throw invalid("upload needs paths.");
-        const files = await readStagedFiles(this.uploadsRoot, tab.chat.id, paths);
-        await this.uploadFiles(tab, { ...target, files, timeoutMs });
+        const { files, remove } = await readStagedFiles(this.uploadsRoot, tab.chat.id, paths);
+        try {
+          await this.uploadFiles(tab, { ...target, files, timeoutMs });
+        } finally {
+          // The API server stages the files again for each upload call.
+          await remove();
+        }
         return `Uploaded ${files.length} file${files.length === 1 ? "" : "s"}.`;
       }
       default:
@@ -1584,10 +1589,12 @@ export class BrowserService {
           open.offeredTo === viewer.id &&
           tab.control.controller === viewer.id;
         if (!offered()) throw new OperationError("failed", "That file picker is no longer open.");
-        const files = await readStagedFiles(this.uploadsRoot, chat.id, paths);
+        const { files, remove } = await readStagedFiles(this.uploadsRoot, chat.id, paths);
+        // A refused answer keeps the stage, so the viewer can send the same paths again.
         if (!open || !offered()) throw new OperationError("failed", "That file picker is no longer open.");
         if (files.length > 0)
           await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1));
+        await remove();
         if (tab.fileChooser === open) this.closeFileChooser(tab);
         return;
       }

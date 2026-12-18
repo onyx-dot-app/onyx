@@ -204,7 +204,8 @@ Browser (`internal/guestd/browser`):
   command wrote through a kept handle), it copies again, at most 3 times, else the launch fails. The
   copy and the old tree change names in one step (`renameat2` with `RENAME_EXCHANGE`), and the daemon
   deletes the old files. A daemon that stops at any time leaves the old tree or the copy at the session
-  name, and the next launch removes the other (`.craft-adopt-<id>-*` in the sessions root). Before each launch, the daemon
+  name, and the next launch removes the other (`.craft-adopt-<id>-<16 hex digits>` in the sessions root;
+  only the names of the session that launches). Before each launch, the daemon
   (root) gives that session directory and everything in it to the browser user, closes it to other
   users (directories 0700, files without group and other bits) and removes links, other special files
   and files with a second link. It never follows a link. So no command can open a profile file. The profile stays after `BrowserStop` and after a daemon
@@ -241,7 +242,9 @@ Browser (`internal/guestd/browser`):
   `/run/onyx-browser/uploads/<chat_session_id>/<random>/<n>/<name>` (directories 0700, files 0600,
   owned by the browser user). It refuses a session that is private to the browser user (the profile).
   The service (`ONYX_BROWSER_UPLOADS`) reads only copies in the folder of the chat that asks, gives
-  Chrome the bytes and deletes the copies. The daemon deletes a copy that waits more than 10 minutes.
+  Chrome the bytes and deletes the copies when the page takes them. It keeps the copies of an answer
+  that it refuses (the picker closed or control changed), so the viewer can send the same paths again.
+  The daemon looks each minute and deletes a copy that waits more than 10 minutes.
 - All chats in the VM belong to one user and share one profile. The service keeps the tabs of each chat
   apart.
 - The wire format (length-prefixed JSON and JPEG frames) is the service's: see

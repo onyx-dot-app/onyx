@@ -322,6 +322,9 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	go reclaimer.Run(ctx)
+	if br != nil {
+		go br.SweepUploadStages(ctx, browser.StageSweepInterval)
+	}
 	go func() {
 		<-ctx.Done()
 		log.Info("stopping")

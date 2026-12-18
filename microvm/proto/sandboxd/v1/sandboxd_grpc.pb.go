@@ -197,7 +197,8 @@ type SandboxdClient interface {
 	// it, a file that only the command user can read is sent too, and a file
 	// that it cannot read fails (INVALID_ARGUMENT). At most 50 MiB in all
 	// (LIMIT_EXCEEDED), checked before the copy. The service deletes the
-	// folder when it takes the files; the daemon deletes a folder that waits
+	// folder when the page takes the files, and keeps it when it refuses an
+	// answer. The daemon looks each minute and deletes a folder that waits
 	// more than 10 minutes.
 	BrowserStageUpload(ctx context.Context, in *BrowserStageUploadRequest, opts ...grpc.CallOption) (*BrowserStageUploadResponse, error)
 	// ManagedStatus returns the slot that is mounted on the mount point and
@@ -680,7 +681,8 @@ type SandboxdServer interface {
 	// it, a file that only the command user can read is sent too, and a file
 	// that it cannot read fails (INVALID_ARGUMENT). At most 50 MiB in all
 	// (LIMIT_EXCEEDED), checked before the copy. The service deletes the
-	// folder when it takes the files; the daemon deletes a folder that waits
+	// folder when the page takes the files, and keeps it when it refuses an
+	// answer. The daemon looks each minute and deletes a folder that waits
 	// more than 10 minutes.
 	BrowserStageUpload(context.Context, *BrowserStageUploadRequest) (*BrowserStageUploadResponse, error)
 	// ManagedStatus returns the slot that is mounted on the mount point and
