@@ -1,7 +1,7 @@
 """Record the group sync attempt that last confirmed each external group row.
 
 Revision ID: 4f5b64640f69
-Revises: c7e3dabc835a
+Revises: c7483751bdac
 
 Group sync replaces the `stale` flag with `last_seen_attempt_id`. The sync no
 longer sets `stale` on every row of a cc-pair in one UPDATE, which ran past a
@@ -34,7 +34,7 @@ from onyx.db.engine.migration_catalog import table_is_empty
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "4f5b64640f69"
-down_revision = "c7e3dabc835a"
+down_revision = "c7483751bdac"
 branch_labels = None
 depends_on = None
 
