@@ -10015,6 +10015,9 @@
           "blockModel": {
             "description": "Die Nutzung der ausgewählten Modelle, einschließlich Chat, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen."
           },
+          "groupPool": {
+            "description": "Die Nutzung der Mitglieder stoppt bis zum nächsten Zurücksetzen. Ein Mitglied mehrerer Gruppen kann weiter nutzen, solange das gemeinsame Budget einer anderen Gruppe noch Spielraum hat."
+          },
           "title": "Bei Erreichen",
           "placeholder": "Auswählen, was passiert",
           "options": {

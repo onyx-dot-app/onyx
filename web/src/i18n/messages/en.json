@@ -10015,6 +10015,9 @@
           "blockModel": {
             "description": "Usage from the selected models stops in chat, bots, and the API until the next reset."
           },
+          "groupPool": {
+            "description": "Members' usage stops until the next reset. A member of several groups continues while another group's shared budget has room."
+          },
           "title": "When Reached",
           "placeholder": "Choose what happens",
           "options": {

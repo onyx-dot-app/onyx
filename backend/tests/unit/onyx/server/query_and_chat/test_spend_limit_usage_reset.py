@@ -207,3 +207,39 @@ def test_a_percent_alert_goes_with_the_block_it_is_a_share_of() -> None:
     )
     alert = next(window for window in allowance if window.limit_id == 4)
     assert alert.budget == 100
+
+
+def _percent_alert(limit_id: int, percent: int) -> TokenRateLimit:
+    alert = _limit(
+        DAILY, 0, scope=TokenRateLimitScope.USER, limit_id=limit_id, action=_ALERT
+    )
+    alert.threshold_percent = percent
+    alert.cost_budget_cents = None
+    return alert
+
+
+def test_a_percent_alert_is_reached_at_its_exact_share() -> None:
+    block = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
+    windows = budget_windows([block, _percent_alert(2, 7)])
+    alert = next(window for window in windows if window.limit_id == 2)
+    assert alert.budget == 7
+    today = get_usage_bucket_start(_NOW)
+    assert exhausted_windows([alert], _cost(today, 7.0))
+
+
+def test_two_percent_alerts_on_one_block_both_apply() -> None:
+    allowance = resolve_member_allowance(
+        [
+            _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1),
+            _percent_alert(2, 50),
+            _percent_alert(3, 80),
+        ],
+        {},
+    )
+    assert sorted(window.limit_id or 0 for window in allowance) == [1, 2, 3]
+
+
+def test_a_model_limit_left_with_no_models_is_not_an_all_models_limit() -> None:
+    limit = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
+    limit.all_models = False
+    assert budget_windows([limit]) == []

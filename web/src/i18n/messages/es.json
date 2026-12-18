@@ -10015,6 +10015,9 @@
           "blockModel": {
             "description": "El uso de los modelos seleccionados en el chat, los bots y la API se detiene hasta el próximo reinicio."
           },
+          "groupPool": {
+            "description": "El uso de los miembros se detiene hasta el próximo reinicio. Un miembro de varios grupos continúa mientras el presupuesto compartido de otro grupo tenga margen."
+          },
           "title": "Al Alcanzarlo",
           "placeholder": "Elige qué ocurre",
           "options": {

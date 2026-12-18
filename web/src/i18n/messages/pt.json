@@ -10015,6 +10015,9 @@
           "blockModel": {
             "description": "O uso dos modelos selecionados no chat, nos bots e na API para até a próxima redefinição."
           },
+          "groupPool": {
+            "description": "O uso dos membros para até a próxima redefinição. Um membro de vários grupos continua enquanto o orçamento compartilhado de outro grupo tiver margem."
+          },
           "title": "Ao Atingir",
           "placeholder": "Escolha o que acontece",
           "options": {

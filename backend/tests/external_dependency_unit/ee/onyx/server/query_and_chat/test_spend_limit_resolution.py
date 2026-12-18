@@ -681,6 +681,58 @@ def test_an_alert_notifies_admins_and_managers_once_and_never_blocks(
     assert len(_alerts(db_session, alert.id)) == len(alerts)
 
 
+def test_an_alert_reaches_a_new_admin_once_and_a_promoted_manager_never_twice(
+    db_session: Session, created: _Created, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dedupe is per recipient, limit and period, not per link: a manager who
+    becomes an admin gets no second alert, and an admin added later gets one."""
+    admin = _user(db_session, created, is_admin=True)
+    manager, newcomer = _user(db_session, created), _user(db_session, created)
+    group_id = _group(db_session, created, manager)
+    db_session.execute(
+        update(User__UserGroup)
+        .where(User__UserGroup.user_id == manager.id)
+        .values(is_manager=True)
+    )
+    db_session.commit()
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        100,
+        group_id=group_id,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    _spend(db_session, manager, 120)
+    ee_token_limit._user_is_rate_limited_by_group(manager.id, None)
+    first = _alerts(db_session, alert.id)
+    assert {admin.id, manager.id} <= set(first)
+    assert newcomer.id not in first
+
+    admin_ids = token_limit.get_active_admin_user_ids
+    monkeypatch.setattr(
+        token_limit,
+        "get_active_admin_user_ids",
+        lambda db: [*admin_ids(db), manager.id, newcomer.id],
+    )
+    token_limit._notified_alerts.clear()
+    ee_token_limit._user_is_rate_limited_by_group(manager.id, None)
+    alerts = _alerts(db_session, alert.id)
+    assert set(alerts) == set(first) | {newcomer.id}
+    assert (alerts[manager.id].additional_data or {}).get("link") == (
+        f"/admin/groups/{group_id}"
+    )
+    rows = db_session.scalars(
+        select(Notification).where(
+            Notification.notif_type == NotificationType.SPENDING_LIMIT_ALERT,
+            Notification.additional_data["limit_id"].as_integer() == alert.id,
+            Notification.user_id == manager.id,
+        )
+    ).all()
+    assert len(rows) == 1
+
+
 def test_a_percent_alert_fires_before_its_limit_blocks(
     db_session: Session, created: _Created
 ) -> None:

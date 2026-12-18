@@ -10015,6 +10015,9 @@
           "blockModel": {
             "description": "L'utilisation des modèles sélectionnés dans le chat, les bots et l'API s'arrête jusqu'à la prochaine réinitialisation."
           },
+          "groupPool": {
+            "description": "L'utilisation des membres s'arrête jusqu'à la prochaine réinitialisation. Un membre de plusieurs groupes continue tant que le budget partagé d'un autre groupe a de la marge."
+          },
           "title": "Une Fois Atteint",
           "placeholder": "Choisissez ce qui se passe",
           "options": {

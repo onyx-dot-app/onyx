@@ -130,6 +130,8 @@ export default function LimitModal({
       EMPTY_CARD;
   }
   const saved = row.saved;
+  // A member of several groups continues while another group's pool has room.
+  const groupPool = path !== null && /^groups\/\d+\/pool$/.test(path);
   // The card refetches while the modal is open; show its usage, not the
   // usage from when the modal opened.
   const current = saved && card.limits.find((limit) => limit.id === saved.id);
@@ -366,7 +368,11 @@ export default function LimitModal({
               options={LIMIT_ACTIONS.map((action) => ({
                 value: action,
                 title: t(`row.whenReached.options.${action}.title`),
-                description: t(`row.whenReached.options.${action}.description`),
+                description: t(
+                  groupPool && action === LimitAction.BLOCK
+                    ? "row.whenReached.groupPool.description"
+                    : `row.whenReached.options.${action}.description`
+                ),
               }))}
               disabled={busy}
             />
@@ -445,9 +451,11 @@ export default function LimitModal({
                 {t(
                   row.action === LimitAction.ALERT_ONLY
                     ? "row.whenReached.alert.description"
-                    : ids.length > 0
-                      ? "row.whenReached.blockModel.description"
-                      : "row.whenReached.blockAll.description"
+                    : groupPool
+                      ? "row.whenReached.groupPool.description"
+                      : ids.length > 0
+                        ? "row.whenReached.blockModel.description"
+                        : "row.whenReached.blockAll.description"
                 )}
               </Text>
             )}

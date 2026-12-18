@@ -10015,6 +10015,9 @@
           "blockModel": {
             "description": "在下次重置之前，聊天、机器人和 API 将停止使用所选模型。"
           },
+          "groupPool": {
+            "description": "成员的使用将停止，直至下次重置。属于多个组的成员在其他组的共享预算仍有余额时可继续使用。"
+          },
           "title": "达到时",
           "placeholder": "选择执行的操作",
           "options": {
