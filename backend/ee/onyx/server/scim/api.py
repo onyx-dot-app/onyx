@@ -336,7 +336,7 @@ def _retire_invite_of_former_address(replaced_email: str | None) -> None:
     """A consumed invite left under the former address would let that
     address's next holder into an invite-only workspace. The store commits
     apart from the request, so call it after the rename has committed. A
-    failure must not fail the request, which has already succeeded."""
+    failure must not fail the request, whose rename has already landed."""
     if not replaced_email:
         return
     try:
@@ -350,10 +350,14 @@ def _retire_invite_of_former_address(replaced_email: str | None) -> None:
 
 
 def _commit_or_conflict(
-    dal: ScimDAL, membership: TenantMembership, requested_username: str
+    dal: ScimDAL,
+    membership: TenantMembership,
+    requested_username: str,
+    replaced_email: str | None = None,
 ) -> ScimJSONResponse | None:
     """Commit the tenant and then the catalog, turning a uniqueness race that
-    surfaces at the commit into a SCIM 409."""
+    surfaces at the commit into a SCIM 409. ``replaced_email`` is the address
+    that the request renamed the user away from."""
     try:
         dal.commit()
     except IntegrityError as e:
@@ -363,6 +367,10 @@ def _commit_or_conflict(
                 409, f"User with userName {requested_username} already exists"
             )
         raise
+    # Between the commits: the rename is durable, and the seat lock still
+    # holds back an invite of the former address, which writes its catalog
+    # row under that lock before it records the invitation.
+    _retire_invite_of_former_address(replaced_email)
     membership.commit()
     return None
 
@@ -1106,10 +1114,9 @@ def _replace_user(
         if error:
             return error
 
-    error = _commit_or_conflict(dal, membership, scim_username)
+    error = _commit_or_conflict(dal, membership, scim_username, replaced_email)
     if error:
         return error
-    _retire_invite_of_former_address(replaced_email)
 
     return _scim_resource_response(
         provider.build_user_resource(
@@ -1286,10 +1293,9 @@ def _patch_user(
         if error:
             return error
 
-    error = _commit_or_conflict(dal, membership, requested_username)
+    error = _commit_or_conflict(dal, membership, requested_username, replaced_email)
     if error:
         return error
-    _retire_invite_of_former_address(replaced_email)
 
     return _scim_resource_response(
         provider.build_user_resource(
