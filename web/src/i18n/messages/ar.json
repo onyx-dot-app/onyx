@@ -11241,11 +11241,7 @@
       },
       "viewer": {
         "actions": {
-          "empty": {
-            "title": "لا توجد إجراءات"
-          },
-          "title": "الإجراءات والأدوات",
-          "noAccess": "لا يمكنك استخدام هذا التكامل. تعمل المحادثة مع هذا الوكيل بدونه."
+          "title": "الإجراءات والأدوات"
         },
         "conversationStarters": {
           "title": "بادئات المحادثة"
@@ -11261,61 +11257,33 @@
           "title": "التعليمات"
         },
         "knowledge": {
-          "empty": {
-            "title": "لا توجد معرفة"
-          },
           "title": "المعرفة"
         },
         "knowledgeCutoff": {
           "description": "سيتم تجاهل المستندات التي يسبق تاريخ آخر تحديث لها هذا التاريخ.",
           "title": "تاريخ حد المعرفة"
         },
-        "moreInfo": {
-          "title": "مزيد من المعلومات"
-        },
         "overwritePrompts": {
           "description": "إزالة مطالبة النظام الأساسية التي تتضمن تعليمات مفيدة (مثل \"يمكنك استخدام جداول Markdown\"). قد يؤثر هذا على جودة الإجابات.",
           "title": "استبدال مطالبات النظام"
         },
-        "promptReminders": {
-          "title": "تذكيرات المطالبة"
-        },
         "public": {
           "label": "متاح لمؤسستك"
+        },
+        "links": {
+          "chat": "محادثة",
+          "copyLink": "نسخ الرابط",
+          "copyAgentId": "نسخ معرّف الوكيل",
+          "apiDocs": "مستندات واجهة API"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "تظهر هنا الوكلاء التي تنشئها والوكلاء التي تمت مشاركتها معك.",
-        "filteredDescription": "لا يوجد وكلاء يطابقون عوامل التصفية المحددة.",
-        "item": "وكلاء"
-      },
-      "header": {
-        "title": "الوكلاء"
-      },
       "newAgent": {
         "label": "جديد",
         "noPermission": {
           "tooltip": "ليست لديك صلاحية إنشاء الوكلاء. تواصل مع المسؤول لطلب الوصول."
         }
-      },
-      "page": {
-        "ariaLabel": "صفحة الوكلاء"
-      },
-      "sections": {
-        "featured": {
-          "title": "مميزة"
-        },
-        "mine": {
-          "title": "أنشأتها أنت"
-        },
-        "others": {
-          "title": "أنشأها آخرون"
-        }
-      },
-      "search": {
-        "placeholder": "البحث عن الوكلاء"
       }
     },
     "userVariables": {
@@ -11324,15 +11292,21 @@
       }
     },
     "row": {
-      "source": {
-        "mine": "بواسطتك",
-        "owner": "بواسطة {email}",
-        "group": "بواسطة {group}",
-        "onyx": "بواسطة Onyx"
+      "menu": "المزيد لـ {name}"
+    },
+    "page": {
+      "owner": "المالك",
+      "access": "الوصول",
+      "private": "الأشخاص الذين تمت مشاركته معهم",
+      "none": "لا شيء",
+      "files": "{count, plural, zero {لا ملفات مرفوعة} one {ملف مرفوع واحد} two {ملفان مرفوعان} few {# ملفات مرفوعة} many {# ملفًا مرفوعًا} other {# ملف مرفوع}}",
+      "unusable": {
+        "label": "غير متاح لك",
+        "value": "{names}. تعمل المحادثة مع هذا الوكيل بدونها."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "المزيد لـ {name}",
-      "viewDetails": "عرض التفاصيل"
+      "agentId": "معرّف الوكيل",
+      "link": "رابط الدردشة",
+      "api": "الاستخدام عبر واجهة API"
     }
   },
   "auth": {
@@ -16521,9 +16495,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "الوكلاء"
-      },
       "chat": {
         "label": "المحادثات"
       },
@@ -16534,12 +16505,6 @@
     "appSidebar": {
       "adminPanel": {
         "label": "لوحة الإدارة"
-      },
-      "agents": {
-        "title": "الوكلاء"
-      },
-      "exploreAgents": {
-        "label": "استكشاف الوكلاء"
       },
       "moveChatError": {
         "message": "فشل نقل المحادثة. يرجى المحاولة مرة أخرى."
@@ -17847,7 +17812,8 @@
     "tabs": {
       "skills": "المهارات",
       "integrations": "عمليات التكامل",
-      "plugins": "الإضافات"
+      "plugins": "الإضافات",
+      "agents": "الوكلاء"
     },
     "skills": {
       "loadFailed": "تعذر تحميل مهاراتك.",
@@ -17935,7 +17901,7 @@
       "description": "الوصف",
       "noDescription": "لا يوجد وصف.",
       "notFound": "غير متاح",
-      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
+      "notFoundMessage": "{kind, select, skill {هذه المهارة غير متاحة} plugin {هذه الإضافة غير متاحة} integration {هذا التكامل غير متاح} agent {هذا الوكيل غير متاح} other {هذا العنصر غير متاح}} لك، أو تمت إزالته.",
       "source": {
         "label": "المصدر",
         "status": "الحالة"
@@ -18095,6 +18061,21 @@
     },
     "builtinNames": {
       "pptx": "العروض التقديمية"
+    },
+    "agents": {
+      "description": "مساعدون لكل منهم تعليماته ومعرفته وأدواته.",
+      "search": "البحث عن الوكلاء",
+      "loadFailed": "تعذر تحميل الوكلاء.",
+      "empty": {
+        "title": "لا توجد وكلاء بعد",
+        "description": "تظهر هنا الوكلاء التي تنشئها والوكلاء التي تمت مشاركتها معك."
+      },
+      "noMatches": {
+        "title": "لا توجد وكلاء مطابقة",
+        "description": "جرّب بحثًا أو عامل تصفية آخر.",
+        "clear": "مسح البحث"
+      },
+      "adminSettings": "إدارة الوكلاء لمؤسستك"
     }
   },
   "scheduledTasks": {

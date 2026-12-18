@@ -387,7 +387,9 @@ export function SlackChannelConfigFormFields({
                     <button
                       type="button"
                       onClick={() =>
-                        navigation.go(`/app/agents/edit/${persona.id}`)
+                        navigation.go(
+                          `/app/customize/agents/${persona.id}/edit`
+                        )
                       }
                       key={persona.id}
                       className="p-2 bg-background-100 cursor-pointer rounded-md flex items-center gap-2"

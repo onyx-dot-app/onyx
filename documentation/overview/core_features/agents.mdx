@@ -31,7 +31,9 @@ Scope each Agent to one task, such as checking documents against a security poli
 
 ## Creating an Agent
 
-Select **Agents** in the rail, the thin column at the far left. The page shows the Agents shared with you, and you can create your own. The sidebar lists your pinned Agents. Admins manage all Agents at **Admin Panel → Agents**, and edit the default Agent that powers plain chats.
+Open **Customize → Agents** from the rail, the thin column at the far left. **Discover** lists the Agents that are shared with you, and **Created by you** lists your own. Click **New Agent** to create one. Admins manage all Agents at **Admin Panel → Agents**, and edit the default Agent that powers plain chats.
+
+Click an Agent to open its page. **Chat** starts a chat with the Agent, and the gear opens the editor. The **Summary** shows the **Agent ID** and the **Chat link**, such as `/app?agentId=12`, each with a copy button. To make the Agent answer API chats, set `chat_session_info.persona_id` to that ID in `POST /api/chat/send-chat-message`. See [Send a Message to Onyx](/developers/guides/chat_new_guide).
 
 <Note>
   In the Community Edition, every user can create Agents. In the Enterprise Edition, admins can limit Agent creation to specific users or groups.

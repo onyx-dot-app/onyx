@@ -69,7 +69,6 @@ export function highlightMatch(text: string, query: string): React.ReactNode {
 /** A window of the app rail. Each window has its own sidebar. */
 export const SIDEBAR_WINDOWS = [
   "chat",
-  "agents",
   "scheduled",
   "customize",
   "settings",
@@ -96,7 +95,6 @@ export function hasSidebar(pathname: string): boolean {
 export function sidebarWindow(pathname: string): SidebarWindow {
   if (isUnder(pathname, "/admin") || isUnder(pathname, "/ee/admin"))
     return "admin";
-  if (isUnder(pathname, "/app/agents")) return "agents";
   if (isUnder(pathname, SCHEDULED_TASKS_PATH)) return "scheduled";
   if (isUnder(pathname, "/app/customize")) return "customize";
   if (isUnder(pathname, "/app/settings")) return "settings";

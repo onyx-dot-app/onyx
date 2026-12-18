@@ -1,6 +1,7 @@
 import { test, expect, Page, Browser } from "@tests/e2e/fixtures/base";
 import { loginAs, loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
 import { Permission } from "@/lib/types";
 import {
@@ -145,7 +146,7 @@ test.describe("Assistant Creation and Edit Verification", () => {
       const agentDescription = "Testing user file uploads without connectors";
       const assistantInstructions = "Help users with their documents.";
 
-      await page.goto("/app/agents/create");
+      await new AgentEditorPage(page).goto();
 
       await getNameInput(page).fill(agentName);
       await getDescriptionInput(page).fill(agentDescription);
@@ -247,7 +248,7 @@ test.describe("Assistant Creation and Edit Verification", () => {
       const editedAssistantReminder = "Edited reminder.";
       const editedAssistantStarterMessage = "Edited starter message?";
 
-      await page.goto("/app/agents/create");
+      await new AgentEditorPage(page).goto();
 
       await getNameInput(page).fill(agentName);
       await getDescriptionInput(page).fill(agentDescription);
@@ -285,25 +286,6 @@ test.describe("Assistant Creation and Edit Verification", () => {
         hide: ["[data-testid='model-selector']"],
       });
 
-      // Split the previous full-page screenshot into two scoped element
-      // screenshots. The full-page variant was flaky because the sidebar can
-      // pick up agents/projects/recents created by other tests; scoping to the
-      // Agents section and the main container isolates the relevant UI.
-      //
-      // Locate the Agents SidebarSection by its title rather than a dedicated
-      // test id: SidebarSection roots are the only elements carrying
-      // `data-hover-group="sidebar-section"`, and we filter to the one whose
-      // section title is exactly "Agents".
-      // An agent's welcome page is in the Agents window, so its sidebar
-      // already shows this section with the current agent.
-      const agentsSidebarSection = page
-        .locator('[data-hover-group="sidebar-section"]')
-        .filter({ has: page.getByText("Agents", { exact: true }) });
-      await expect(agentsSidebarSection).toBeVisible();
-      await expectElementScreenshot(agentsSidebarSection, {
-        name: "welcome-page-with-assistant-agents-sidebar",
-      });
-
       const createdAgent =
         await onyxApiClient.getAssistant(knowledgeAssistantId);
       expect(
@@ -311,8 +293,7 @@ test.describe("Assistant Creation and Edit Verification", () => {
         "Agent created with knowledge enabled should have SearchTool in tools"
       ).toBe(true);
 
-      await page.goto(`/app/agents/edit/${agentId}`);
-      await page.waitForURL(`**/app/agents/edit/${agentId}`);
+      await new AgentEditorPage(page).gotoEdit(knowledgeAssistantId);
 
       await expect(getNameInput(page)).toHaveValue(agentName);
       await expect(getDescriptionInput(page)).toHaveValue(agentDescription);
@@ -358,8 +339,7 @@ test.describe("Assistant Creation and Edit Verification", () => {
         "Agent should still have SearchTool after edit with knowledge enabled"
       ).toBe(true);
 
-      await page.goto(`/app/agents/edit/${agentId}`);
-      await page.waitForURL(`**/app/agents/edit/${agentId}`);
+      await new AgentEditorPage(page).gotoEdit(knowledgeAssistantId);
 
       await expect(getNameInput(page)).toHaveValue(editedAssistantName);
       await expect(getDescriptionInput(page)).toHaveValue(

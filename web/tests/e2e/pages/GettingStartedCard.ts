@@ -35,7 +35,7 @@ export class GettingStartedCard {
   /** On the Agents page the rail ring stands in for the card, and opens
    * Chats with it. */
   async openFromRail(): Promise<void> {
-    await this.page.goto("/app/agents");
+    await this.page.goto("/app/customize/agents");
     await expect(this.railTab).toBeVisible();
     await this.railTab.getByRole("link").click();
     await expect(this.card).toBeVisible();

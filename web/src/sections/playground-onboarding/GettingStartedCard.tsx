@@ -81,7 +81,7 @@ export default function GettingStartedCard({
     source: navigation.linkTo(ADMIN_ROUTES.CONNECTORS.path),
     question: homes.chat,
     file: newSessionLink(t(`steps.file.prompt.${useCase}`)),
-    agent: homes.agents,
+    agent: navigation.linkTo("/app/customize/agents"),
     scheduledTask: navigation.linkTo(
       newScheduledTaskFromTemplateHref(CHECKLIST_TASK_TEMPLATES[useCase])
     ),
@@ -148,7 +148,7 @@ export default function GettingStartedCard({
                 size="sm"
                 prominence="secondary"
                 icon={SvgSparkle}
-                {...homes.agents}
+                {...navigation.linkTo("/app/customize/agents")}
               >
                 {t("indexing.build.label", { agent })}
               </Button>

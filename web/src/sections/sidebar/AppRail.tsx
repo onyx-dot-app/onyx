@@ -8,7 +8,6 @@ import { isPlainClick, type LinkProps } from "@opal/navigation";
 import {
   SvgClock,
   SvgBubbleText,
-  SvgOnyxOctagon,
   SvgSettings,
   SvgActions,
 } from "@opal/icons";
@@ -41,14 +40,12 @@ function ScheduledUnseenIcon(props: IconProps) {
   );
 }
 
-/** The app's window rail: Chats, Agents, Scheduled and Customize, then
+/** The app's window rail: Chats, Automations and Customize, then
  * admin and account. */
 export default function AppRail() {
   const t = useTranslations("sidebar");
   const activeWindow = useSidebarWindow();
-  const { hasAdminAccess, user } = useUser();
-  // Customize holds the user's own settings; an anonymous user has none.
-  const anonymous = !!user?.is_anonymous_user;
+  const { hasAdminAccess } = useUser();
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
@@ -118,16 +115,6 @@ export default function AppRail() {
           selected={activeWindow === "chat"}
         >
           {t("appRail.chat.label")}
-        </SidebarTab>
-      )}
-      {peekTab(
-        "agents",
-        <SidebarTab
-          icon={SvgOnyxOctagon}
-          {...tab("agents")}
-          selected={activeWindow === "agents"}
-        >
-          {t("appRail.agents.label")}
         </SidebarTab>
       )}
       {peekTab(

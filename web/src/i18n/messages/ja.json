@@ -11241,11 +11241,7 @@
       },
       "viewer": {
         "actions": {
-          "empty": {
-            "title": "アクションなし"
-          },
-          "title": "アクションとツール",
-          "noAccess": "この統合は使用できません。このエージェントとのチャットは統合なしで動作します。"
+          "title": "アクションとツール"
         },
         "conversationStarters": {
           "title": "会話のきっかけ"
@@ -11261,61 +11257,33 @@
           "title": "指示"
         },
         "knowledge": {
-          "empty": {
-            "title": "ナレッジなし"
-          },
           "title": "ナレッジ"
         },
         "knowledgeCutoff": {
           "description": "この日付より前に最終更新されたドキュメントは無視されます。",
           "title": "ナレッジのカットオフ日"
         },
-        "moreInfo": {
-          "title": "詳細情報"
-        },
         "overwritePrompts": {
           "description": "有用な指示（例：「Markdown の表を使用できます」）を含む基本システムプロンプトを削除します。応答の品質に影響する場合があります。",
           "title": "システムプロンプトを上書き"
         },
-        "promptReminders": {
-          "title": "プロンプトリマインダー"
-        },
         "public": {
           "label": "組織で利用可能"
+        },
+        "links": {
+          "chat": "チャット",
+          "copyLink": "リンクをコピー",
+          "copyAgentId": "エージェント ID をコピー",
+          "apiDocs": "API ドキュメント"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "作成したエージェントと共有されたエージェントがここに表示されます。",
-        "filteredDescription": "選択したフィルターに一致するエージェントはありません。",
-        "item": "エージェント"
-      },
-      "header": {
-        "title": "エージェント"
-      },
       "newAgent": {
         "label": "新規",
         "noPermission": {
           "tooltip": "エージェントを作成する権限がありません。アクセスをリクエストするには管理者に連絡してください。"
         }
-      },
-      "page": {
-        "ariaLabel": "エージェントページ"
-      },
-      "sections": {
-        "featured": {
-          "title": "おすすめ"
-        },
-        "mine": {
-          "title": "自分が作成"
-        },
-        "others": {
-          "title": "他のユーザーが作成"
-        }
-      },
-      "search": {
-        "placeholder": "エージェントを検索"
       }
     },
     "userVariables": {
@@ -11324,15 +11292,21 @@
       }
     },
     "row": {
-      "source": {
-        "mine": "作成者: 自分",
-        "owner": "作成者: {email}",
-        "group": "作成者: {group}",
-        "onyx": "作成者: Onyx"
+      "menu": "{name} のその他の操作"
+    },
+    "page": {
+      "owner": "所有者",
+      "access": "アクセス",
+      "private": "共有されたユーザー",
+      "none": "なし",
+      "files": "{count, plural, other {アップロードしたファイル # 件}}",
+      "unusable": {
+        "label": "利用できません",
+        "value": "{names}。このエージェントとのチャットはこれらなしで動作します。"
       },
-      "subtitle": "{source} · {description}",
-      "menu": "{name} のその他の操作",
-      "viewDetails": "詳細を表示"
+      "agentId": "エージェント ID",
+      "link": "チャットリンク",
+      "api": "API で使用"
     }
   },
   "auth": {
@@ -16521,9 +16495,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "エージェント"
-      },
       "chat": {
         "label": "チャット"
       },
@@ -16534,12 +16505,6 @@
     "appSidebar": {
       "adminPanel": {
         "label": "管理パネル"
-      },
-      "agents": {
-        "title": "エージェント"
-      },
-      "exploreAgents": {
-        "label": "エージェントを探す"
       },
       "moveChatError": {
         "message": "チャットを移動できませんでした。もう一度お試しください。"
@@ -17847,7 +17812,8 @@
     "tabs": {
       "skills": "スキル",
       "integrations": "インテグレーション",
-      "plugins": "プラグイン"
+      "plugins": "プラグイン",
+      "agents": "エージェント"
     },
     "skills": {
       "loadFailed": "スキルを読み込めませんでした。",
@@ -17935,7 +17901,7 @@
       "description": "説明",
       "noDescription": "説明はありません。",
       "notFound": "利用できません",
-      "notFoundMessage": "この{kind, select, skill {スキル} plugin {プラグイン} integration {連携} other {項目}}は利用できないか、削除されました。",
+      "notFoundMessage": "この{kind, select, skill {スキル} plugin {プラグイン} integration {連携} agent {エージェント} other {項目}}は利用できないか、削除されました。",
       "source": {
         "label": "提供元",
         "status": "状態"
@@ -18095,6 +18061,21 @@
     },
     "builtinNames": {
       "pptx": "プレゼンテーション"
+    },
+    "agents": {
+      "description": "独自の指示、ナレッジ、ツールを持つアシスタントです。",
+      "search": "エージェントを検索",
+      "loadFailed": "エージェントを読み込めませんでした。",
+      "empty": {
+        "title": "エージェントはまだありません",
+        "description": "作成したエージェントと共有されたエージェントがここに表示されます。"
+      },
+      "noMatches": {
+        "title": "一致するエージェントはありません",
+        "description": "別の検索語またはフィルターを試してください。",
+        "clear": "検索をクリア"
+      },
+      "adminSettings": "組織のエージェントを管理"
     }
   },
   "scheduledTasks": {
