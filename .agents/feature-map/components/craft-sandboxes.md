@@ -101,8 +101,10 @@ This component owns:
   one exchange per agent browser call (`HarnessSandbox.browser_call`; a
   call with `origins` acts only on a tab whose main frame is on one of
   those sites, see code-execution.md. This is a site approval, not a network
-  allowlist: `open` and `navigate` check the URL or history destination
-  before the tab moves. While an agent write with `origins` runs, the tab's
+  allowlist: `navigate` and `open` in the current tab check the URL or
+  history destination before the tab moves. `open` with a new tab checks the
+  site only after the load; the request guard below stops the load of an
+  unapproved site first. While an agent write with `origins` runs, the tab's
   main frame requests no document from another site (CDP `Fetch`, since
   Playwright routes do not see redirects), so a redirect stops before its
   request, the call is refused and the tab shows Chrome's error page.

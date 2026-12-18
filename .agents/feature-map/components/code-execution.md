@@ -385,7 +385,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         repeat across runs. The call
                                         sends them as `origins`; the service refuses
                                         (site_not_allowed) a main frame on another site
-                                        before it acts, before and after open/navigate,
+                                        before it acts, before and after navigate and an
+                                        open in the current tab (a new tab: after the load),
                                         blocks the main frame's document requests to
                                         another site during agent writes (a redirect
                                         stops before its request; withSiteGuard),
