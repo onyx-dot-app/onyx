@@ -17758,7 +17758,8 @@
       "description": "教助手如何完成特定任务的指令。",
       "search": "搜索技能",
       "partlySupported": "部分支持",
-      "partlySupportedTooltip": "Onyx 不使用的部分：{parts}。其技能可以正常使用。"
+      "partlySupportedTooltip": "Onyx 不使用的部分：{parts}。其技能可以正常使用。",
+      "item": "技能"
     },
     "integrations": {
       "title": "集成",
@@ -17781,7 +17782,8 @@
         "graphql": "GraphQL"
       },
       "description": "连接到 MCP 服务器和 API，让助手能使用你的其他工具。",
-      "search": "搜索集成"
+      "search": "搜索集成",
+      "item": "集成"
     },
     "plugins": {
       "loadFailed": "无法加载你的插件。",
@@ -17806,7 +17808,8 @@
       },
       "adminSettings": "管理你组织的插件",
       "description": "一起添加的技能和集成组合。",
-      "search": "搜索插件"
+      "search": "搜索插件",
+      "item": "插件"
     },
     "detail": {
       "description": "描述",
@@ -17901,6 +17904,7 @@
       "disablePlugin": "停用插件"
     },
     "search": "搜索",
+    "manage": "管理",
     "catalog": {
       "marketplace": "{scope, select, personal {{name}（个人）} other {{name}}}",
       "viewPlugins": "查看插件",

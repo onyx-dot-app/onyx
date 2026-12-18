@@ -17758,7 +17758,8 @@
       "description": "アシスタントに特定のタスクのやり方を教える指示です。",
       "search": "スキルを検索",
       "partlySupported": "一部対応",
-      "partlySupportedTooltip": "Onyx では使用しない部分: {parts}。スキルは使えます。"
+      "partlySupportedTooltip": "Onyx では使用しない部分: {parts}。スキルは使えます。",
+      "item": "スキル"
     },
     "integrations": {
       "title": "インテグレーション",
@@ -17781,7 +17782,8 @@
         "graphql": "GraphQL"
       },
       "description": "MCP サーバーや API への接続で、アシスタントがほかのツールを使えるようにします。",
-      "search": "連携を検索"
+      "search": "連携を検索",
+      "item": "インテグレーション"
     },
     "plugins": {
       "loadFailed": "プラグインを読み込めませんでした。",
@@ -17806,7 +17808,8 @@
       },
       "adminSettings": "組織のプラグインを管理",
       "description": "一緒に追加するスキルと連携のセットです。",
-      "search": "プラグインを検索"
+      "search": "プラグインを検索",
+      "item": "プラグイン"
     },
     "detail": {
       "description": "説明",
@@ -17901,6 +17904,7 @@
       "disablePlugin": "プラグインを無効にする"
     },
     "search": "検索",
+    "manage": "管理",
     "catalog": {
       "marketplace": "{scope, select, personal {{name}（個人）} other {{name}}}",
       "viewPlugins": "プラグインを表示",

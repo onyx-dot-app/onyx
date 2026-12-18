@@ -17758,7 +17758,8 @@
       "description": "تعليمات تعلّم المساعد كيفية أداء مهمة محددة.",
       "search": "البحث في المهارات",
       "partlySupported": "مدعوم جزئيًا",
-      "partlySupportedTooltip": "غير مستخدم في Onyx: {parts}. مهاراتها تعمل."
+      "partlySupportedTooltip": "غير مستخدم في Onyx: {parts}. مهاراتها تعمل.",
+      "item": "المهارات"
     },
     "integrations": {
       "title": "عمليات التكامل",
@@ -17781,7 +17782,8 @@
         "graphql": "GraphQL"
       },
       "description": "اتصالات بخوادم MCP وواجهات API تتيح للمساعد استخدام أدواتك الأخرى.",
-      "search": "البحث في التكاملات"
+      "search": "البحث في التكاملات",
+      "item": "عمليات التكامل"
     },
     "plugins": {
       "loadFailed": "تعذر تحميل الإضافات.",
@@ -17806,7 +17808,8 @@
       },
       "adminSettings": "إدارة المكونات الإضافية لمؤسستك",
       "description": "حزم من المهارات والتكاملات تُضاف معًا.",
-      "search": "البحث في الإضافات"
+      "search": "البحث في الإضافات",
+      "item": "الإضافات"
     },
     "detail": {
       "description": "الوصف",
@@ -17901,6 +17904,7 @@
       "disablePlugin": "تعطيل الإضافة"
     },
     "search": "بحث",
+    "manage": "إدارة",
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (شخصي)} other {{name}}}",
       "viewPlugins": "عرض الإضافات",

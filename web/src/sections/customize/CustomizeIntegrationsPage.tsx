@@ -33,9 +33,7 @@ import {
   useMemberIntegrations,
 } from "@/lib/integrations/hooks";
 import { parsePositiveId } from "@/lib/integrations/utils";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
-import { Permission } from "@/lib/types";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import {
@@ -47,7 +45,10 @@ import {
   integrationSearchText,
 } from "@/lib/customize/integrations";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
-import { useIntegrationDescription } from "@/lib/customize/hooks";
+import {
+  useCustomizeTabAccess,
+  useIntegrationDescription,
+} from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
@@ -74,12 +75,7 @@ export default function CustomizeIntegrationsPage() {
     includeExamples: true,
   });
   const catalog = useIntegrationCatalog();
-  const createAuthority = usePermissionAuthority(
-    Permission.CREATE_INTEGRATIONS
-  );
-  // The member add route needs create:integrations outright. A group manager
-  // sets up integrations for their groups on the admin page.
-  const canAdd = createAuthority.isGlobalHolder;
+  const { canAdd, canManage } = useCustomizeTabAccess("integrations");
   const { isUserLoading } = useUser();
   const navigation = useNavigation();
   // The add page opened by its URL: a user who cannot add goes to the list.
@@ -90,9 +86,6 @@ export default function CustomizeIntegrationsPage() {
     toast.error(t("cannotAdd"), { id: "customize-cannot-add" });
     navigation.go(customizeTabHref("integrations"), { replace: true });
   }, [refuseAdd, navigation, t]);
-  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const canManage =
-    manageAuthority.isGlobalHolder || manageAuthority.isScopedManager;
   const [query, setQuery] = useCatalogQuery("integrations");
   const catalogCopy = useTranslations("admin.integrations.catalog");
   const finishCreate = useFinishIntegrationCreate();

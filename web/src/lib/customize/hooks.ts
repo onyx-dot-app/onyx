@@ -17,6 +17,7 @@ import {
   marketplacesHref,
   pluginHref,
   type CustomizePanel,
+  type CustomizeTab,
   type PluginPagePath,
 } from "@/lib/customize/paths";
 import {
@@ -24,7 +25,10 @@ import {
   type Placement,
 } from "@/lib/customize/placement";
 import { useMarketplaces } from "@/lib/marketplaces/hooks";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { hasPermission } from "@/lib/permissions/utils";
+import { useCanCreatePlugins } from "@/lib/plugins/hooks";
+import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
 import {
   isCustomSkill,
@@ -257,4 +261,26 @@ export function useSkillActions({
           : null,
     };
   };
+}
+
+/**
+ * What the user can do from a Customize tab's header: add an item, and open
+ * the tab's admin page. The tab's page and the frame that shows while it
+ * loads read it here, so both show the same buttons.
+ */
+export function useCustomizeTabAccess(tab: CustomizeTab) {
+  const { isAdmin } = useUser();
+  const canCreatePlugins = useCanCreatePlugins();
+  // The member add route needs create:integrations outright. A group manager
+  // sets up integrations for their groups on the admin page.
+  const createIntegrations = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
+  const manageActions = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  if (tab === "integrations")
+    return {
+      canAdd: createIntegrations.isGlobalHolder,
+      canManage: manageActions.isGlobalHolder || manageActions.isScopedManager,
+    };
+  return { canAdd: canCreatePlugins, canManage: isAdmin };
 }

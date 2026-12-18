@@ -15,7 +15,7 @@ import {
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
 import { Hoverable } from "@opal/core";
 import SvgNoResult from "@opal/illustrations/no-result";
-import { SvgArrowRight, SvgSettings } from "@opal/icons";
+import { SvgArrowRight } from "@opal/icons";
 import {
   NavLink,
   useNavigation,
@@ -192,6 +192,7 @@ function CatalogItem({
                 <NavLink
                   href={href}
                   className="min-w-0"
+                  data-customize-item=""
                   onClick={(event) => event.stopPropagation()}
                 >
                   <Text
@@ -606,22 +607,8 @@ export function CustomizeCatalog({
       onQueryChange={onQueryChange}
       loading={loading}
       error={error}
-      controls={
-        !open && (
-          <>
-            {adminLink && (
-              <Button
-                prominence="tertiary"
-                icon={SvgSettings}
-                aria-label={t(`${tab}.adminSettings`)}
-                tooltip={t(`${tab}.adminSettings`)}
-                {...navigation.linkTo(`/admin/${tab}` as const)}
-              />
-            )}
-            {controls}
-          </>
-        )
-      }
+      adminLink={!open && adminLink}
+      controls={!open && controls}
     >
       {children}
       {open ? sectionPage(open) : mainPage()}

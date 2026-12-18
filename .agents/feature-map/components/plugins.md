@@ -559,8 +559,8 @@ Group or user restriction needs EE.
   else the integration's own description, else its kind
   (`lib/customize/hooks.ts:useIntegrationDescription`); catalog
   cards in a section are all one height (`CardGrid` `equalRows`). The
-  header has a
-  gear to `/admin/integrations`
+  header has
+  **Manage**, before Add, to `/admin/integrations`
   for that user. Each logo comes from `sections/integrations/integrationLogo.ts`
   (server host, then a brand word in the name, else the kind's
   icon), also on the admin list and detail page.

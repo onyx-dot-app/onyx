@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { SvgClock } from "@opal/icons";
+import { Button } from "@opal/components";
+import { SvgClock, SvgPlus } from "@opal/icons";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { ChatInputLoader } from "@opal/loaders";
 import {
@@ -9,6 +10,7 @@ import {
   type CustomizeTab,
   customizeTabHref,
 } from "@/lib/customize/paths";
+import { useCustomizeTabAccess } from "@/lib/customize/hooks";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 
 /** The automations list while its route loads. */
@@ -38,11 +40,26 @@ function ignoreQuery() {}
  */
 export function CustomizeListLoading({ tab }: { tab: CustomizeTab }) {
   const t = useTranslations("customize");
+  const addSkillCopy = useTranslations("customize.skills.add");
+  const addIntegrationCopy = useTranslations("admin.integrations.add");
+  const { canAdd, canManage } = useCustomizeTabAccess(tab);
   return (
     <CustomizeLayout
       tab={tab}
       description={t(`${tab}.description`)}
       onQueryChange={ignoreQuery}
+      adminLink={canManage}
+      // The page's Add, in its place, so the header keeps it while the
+      // route loads. It opens nothing until the page shows.
+      controls={
+        canAdd && (
+          <Button icon={SvgPlus} tabIndex={-1} aria-hidden>
+            {tab === "integrations"
+              ? addIntegrationCopy("label")
+              : addSkillCopy("label")}
+          </Button>
+        )
+      }
       loading
     >
       {null}

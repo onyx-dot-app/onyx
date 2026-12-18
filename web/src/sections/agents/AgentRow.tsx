@@ -158,6 +158,7 @@ export function AgentRow({
       )}
       <Hoverable.Root group="AgentRow" data-testid="AgentRow">
         <LineItemButton
+          data-customize-item=""
           icon={(props) => <AgentAvatar agent={agent} {...props} />}
           title={agent.name}
           titleMaxLines={1}
