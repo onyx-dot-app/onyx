@@ -25,6 +25,7 @@ import {
 import { SvgEmpty } from "@opal/illustrations";
 import { IconLoader } from "@opal/loaders";
 import { clearBrowserData, uploadBrowserFiles } from "@/lib/chat/browser/api";
+import { fetchErrorDetail } from "@/lib/fetcher";
 import type { BrowserStream } from "@/lib/chat/browser/hooks";
 import {
   browserOriginLabel,
@@ -552,7 +553,8 @@ function FileChooserPrompt({
         error: uploadError,
       });
       if (!shownRef.current) return;
-      toast.error(t("fileChooser.error"));
+      // The API names the cap that refused the files, which a retry cannot pass
+      toast.error(fetchErrorDetail(uploadError) ?? t("fileChooser.error"));
       setUploading(false);
     }
   };
