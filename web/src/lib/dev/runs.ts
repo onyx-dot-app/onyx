@@ -1,4 +1,4 @@
-import type { WorkspaceSeedState } from "@onyx-ai/shared/api";
+import type { MockRun, WorkspaceSeedState } from "@onyx-ai/shared/api";
 import type {
   ScheduledTaskDetail,
   ScheduledRunStatus,
@@ -17,6 +17,23 @@ const outcomes: Record<string, ScheduledRunStatus> = {
   Failed: "FAILED",
 };
 
+function report(run: MockRun): ScheduledRunSummary {
+  return {
+    id: run.chat_session_id,
+    status: "SUCCEEDED",
+    trigger_source: "MANUAL_RUN_NOW",
+    started_at: run.started_at,
+    finished_at: run.finished_at,
+    chat_session_id: run.chat_session_id,
+    summary: run.summary,
+    error_detail: null,
+    error_class: null,
+    skip_reason: null,
+    revision: 1,
+    viewed_revision: 1,
+  };
+}
+
 export function recordedTask(
   task: ExampleTask,
   workspace: WorkspaceSeedState
@@ -26,6 +43,19 @@ export function recordedTask(
   );
   if (!example) return task;
   const paused = example.state === "Paused" || example.state === "Restricted";
+  const latest = workspace.runs?.find((run) => run.task_id === task.id);
+  if (latest)
+    return {
+      ...task,
+      status: paused
+        ? "PAUSED"
+        : task.status === "COMPLETED"
+          ? "COMPLETED"
+          : "ACTIVE",
+      last_run: report(latest),
+      unviewed_run_count: 0,
+      next_run_at: paused ? null : task.next_run_at,
+    };
   const status = outcomes[example.state];
   if (!status)
     return {
@@ -38,9 +68,7 @@ export function recordedTask(
   const prior = task.last_run;
   const index = Number(task.id.split("-").at(-1));
   const chat =
-    status === "SUCCEEDED" && workspace.run_chats.length
-      ? (workspace.run_chats[index % workspace.run_chats.length] ?? null)
-      : null;
+    status === "SUCCEEDED" ? (workspace.run_chats[task.id] ?? null) : null;
   const next =
     prior?.status === status
       ? prior
@@ -68,8 +96,9 @@ export function recordedTask(
 
 export function recordedRuns(
   task: ScheduledTaskDetail,
-  chatIds: readonly string[] = [],
-  large = false
+  chatIds: WorkspaceSeedState["run_chats"] = {},
+  large = false,
+  reports: readonly MockRun[] = []
 ): ScheduledRunSummary[] {
   const latest = task.last_run;
   if (!latest) return [];
@@ -89,10 +118,7 @@ export function recordedRuns(
       trigger_source: "SCHEDULED",
       started_at: new Date(start).toISOString(),
       finished_at: new Date(start + 42000).toISOString(),
-      chat_session_id:
-        failed || !chatIds.length
-          ? null
-          : (chatIds[(i - 1) % chatIds.length] ?? null),
+      chat_session_id: failed ? null : (chatIds[task.id] ?? null),
       summary: failed
         ? "The data source was unavailable."
         : "Review complete. Open the saved report for details.",
@@ -104,5 +130,6 @@ export function recordedRuns(
       viewed_revision: latest.revision,
     });
   }
-  return history;
+  const actual = reports.filter((run) => run.task_id === task.id).map(report);
+  return actual.length ? [...actual, ...history.slice(1)] : history;
 }

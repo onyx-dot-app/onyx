@@ -1,7 +1,11 @@
 {
   "devMode": {
+    "viewAs": "Afficher en tant que",
+    "demoData": "Données de démo",
     "workspace": "Espace de travail local",
-    "safe": "Les connecteurs et les automatisations utilisent des résultats enregistrés. Aucune indexation ni requête au modèle.",
+    "newMockChat": "Nouveau chat simulé",
+    "mock": "LLM simulé",
+    "safe": "Modèle de test local sans appels externes ni tâches planifiées.",
     "simulation": "Simulation",
     "populated": "Standard",
     "large": "Grand",

@@ -1,7 +1,11 @@
 {
   "devMode": {
+    "viewAs": "역할 미리보기",
+    "demoData": "데모 데이터",
     "workspace": "로컬 워크스페이스",
-    "safe": "커넥터와 자동화는 저장된 결과를 사용합니다. 색인 생성이나 모델 호출을 하지 않습니다.",
+    "newMockChat": "새 모의 채팅",
+    "mock": "모의 LLM",
+    "safe": "로컬 모의 모델입니다. 외부 호출이나 예약된 작업이 없습니다.",
     "simulation": "시뮬레이션",
     "populated": "표준",
     "large": "대규모",

@@ -47,6 +47,7 @@ import {
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
 import { StreamStopReason } from "@/lib/search/types";
+import { isMockChatId } from "@/lib/dev/fixtureIds";
 import { createChatSession, endIncognitoSession } from "@/app/app/services/lib";
 import {
   getFinalLLM,
@@ -353,6 +354,28 @@ export default function useChatController({
       returnTo,
     }: OnSubmitProps) => {
       const submissionStore = useChatSessionStore.getState();
+      const urlId = new URLSearchParams(window.location.search).get(
+        SEARCH_PARAM_NAMES.CHAT_ID
+      );
+      const mockChat = isMockChatId(existingChatSessionId);
+      // During navigation the route and store can name different chats. Never
+      // let a draft cross the boundary between a local model and a live one.
+      if (
+        (mockChat ||
+          isMockChatId(urlId) ||
+          isMockChatId(submissionStore.currentSessionId)) &&
+        (!mockChat ||
+          existingChatSessionId !== urlId ||
+          submissionStore.currentSessionId !== urlId)
+      ) {
+        (returnTo ?? restoreInputBar)({
+          message,
+          mentions,
+          files: currentMessageFiles,
+        });
+        return;
+      }
+      if (mockChat) selectedModels = undefined;
       if (
         (submissionStore.sessions.get(getCurrentSessionId())?.chatState ??
           "input") !== "input"
@@ -542,15 +565,16 @@ export default function useChatController({
       // chat session, it is unexpected for that model to be used when they
       // return to this session the next day.
       const finalLLM = llmManager.currentLlm;
-      updateLlmOverrideForChatSession(
-        currChatSessionId,
-        structureValue(
-          finalLLM.name || "",
-          finalLLM.provider || "",
-          finalLLM.modelName || "",
-          finalLLM.modelConfigurationId
-        )
-      );
+      if (!mockChat)
+        updateLlmOverrideForChatSession(
+          currChatSessionId,
+          structureValue(
+            finalLLM.name || "",
+            finalLLM.provider || "",
+            finalLLM.modelName || "",
+            finalLLM.modelConfigurationId
+          )
+        );
 
       // Publish the first send as a live session before the URL or the
       // composer can observe it. There is no earlier history to load.
@@ -567,6 +591,7 @@ export default function useChatController({
       if (stillOnComposer()) setCurrentSession(currChatSessionId);
 
       const shouldAutoNameChatSessionAfterResponse =
+        !mockChat &&
         !searchParamBasedChatSessionName &&
         !hadAnyUserMessagesBeforeSubmit &&
         !sessions.get(currChatSessionId)?.description;
@@ -1057,7 +1082,7 @@ export default function useChatController({
         // so the backend's session-row read during the send sees the current
         // selections. A failed write surfaces as a chat error and the next
         // send re-persists.
-        await llmManager.persistOverrides(currChatSessionId);
+        if (!mockChat) await llmManager.persistOverrides(currChatSessionId);
         if (controller.signal.aborted || !ownsStream()) return;
 
         // The send's mainline walk must see the assumed preference. An
@@ -1130,20 +1155,24 @@ export default function useChatController({
             internal_search_filters: searchFilters,
             approval_mode: toolConfiguration.approvalMode,
           },
-          modelProvider: isMultiModel ? undefined : finalLLM.name || undefined,
-          modelVersion: isMultiModel
-            ? undefined
-            : finalLLM.modelName ||
-              searchParams?.get(SEARCH_PARAM_NAMES.MODEL_VERSION) ||
-              undefined,
-          modelConfigurationId: isMultiModel
-            ? undefined
-            : (finalLLM.modelConfigurationId ?? undefined),
+          modelProvider:
+            mockChat || isMultiModel ? undefined : finalLLM.name || undefined,
+          modelVersion:
+            mockChat || isMultiModel
+              ? undefined
+              : finalLLM.modelName ||
+                searchParams?.get(SEARCH_PARAM_NAMES.MODEL_VERSION) ||
+                undefined,
+          modelConfigurationId:
+            mockChat || isMultiModel
+              ? undefined
+              : (finalLLM.modelConfigurationId ?? undefined),
           // Only a chosen temperature is sent, zero included. Without one the
           // backend resolves the admin default, then GEN_AI_TEMPERATURE.
-          temperature: llmManager.hasTemperatureOverride
-            ? llmManager.temperature
-            : undefined,
+          temperature:
+            !mockChat && llmManager.hasTemperatureOverride
+              ? llmManager.temperature
+              : undefined,
           origin: messageOrigin,
           additionalContext,
           chromeContext: sentChromeContext,

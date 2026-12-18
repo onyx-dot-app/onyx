@@ -1,3 +1,12 @@
+// These sessions use the real chat API. Never route them to fixture responses.
+export function isMockChatId(id: string | null | undefined) {
+  return (
+    process.env.NODE_ENV !== "production" &&
+    !!id &&
+    /^4f4e5958-[0-9a-f]{4}-8/i.test(id)
+  );
+}
+
 // Plugins require UUID syntax. Reserve a zero-version range for their examples.
 export function isFixtureId(id: string | number | undefined | null) {
   return (

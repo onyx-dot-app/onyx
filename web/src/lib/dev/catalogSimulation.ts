@@ -40,28 +40,14 @@ function review(skill: Skill, state: string): Skill {
 }
 
 function installation(skill: Skill, state: string): Skill {
-  const updated = state === "Updated";
-  const installed = updated || state === "Installed";
-  const version = updated ? 3 : 2;
   return {
     ...skill,
-    enabled: installed,
-    can_toggle: installed || state === "Available",
+    enabled: state === "Installed",
+    can_toggle: state === "Installed" || state === "Available",
     unavailable_reason:
-      state === "Removed"
-        ? "Removed from this workspace."
-        : state === "Restricted"
-          ? "Installation is restricted."
-          : null,
-    current_version_number: version,
-    published_version_number: version,
-    plugin:
-      updated && skill.plugin?.manifest
-        ? {
-            ...skill.plugin,
-            manifest: { ...skill.plugin.manifest, version: "1.3.0" },
-          }
-        : skill.plugin,
+      state === "Restricted"
+        ? "Installation is restricted."
+        : skill.unavailable_reason,
   };
 }
 
@@ -156,7 +142,7 @@ export function hasExampleContent(
   );
 }
 
-export function previousVersionId(version: string) {
+function previousVersionId(version: string) {
   return version.replace("dev-version-", "dev-version-1000");
 }
 
@@ -185,9 +171,7 @@ export function catalogHistory(skill: Skill) {
             : "draft",
     manifest_version: skill.plugin?.manifest
       ? index
-        ? number === 3
-          ? "1.2.0"
-          : "1.0.0"
+        ? "1.0.0"
         : skill.plugin.manifest.version
       : null,
   }));

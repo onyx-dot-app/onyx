@@ -1981,3 +1981,73 @@ test("Stop preserves a rejection when it releases the composer first", async () 
     await send;
   });
 });
+
+const mockSessionId = "4f4e5958-feca-8aaa-bbbb-000000000001";
+
+test.each([null, "session", mockSessionId])(
+  "keeps mock chat submissions scoped while the store points at %s",
+  async (storeId) => {
+    const llmManager = createLlmManager();
+    global.fetch = jest.fn(async () => new Response(null, { status: 200 }));
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: storeId,
+    });
+    if (storeId) useChatSessionStore.getState().createSession(storeId);
+    jest.mocked(sendMessage).mockImplementation(async function* () {
+      yield {
+        user_message_id: 11,
+        responses: [{ message_id: 12, model_name: "Mock LLM" }],
+      };
+      yield {
+        placement: { turn_index: 0, tab_index: 0, model_index: 0 },
+        obj: { type: "stop" },
+      };
+    });
+    const restoreInputBar = jest.fn();
+    const { result } = renderHook(() =>
+      useChatController({
+        llmManager,
+        toolConfiguration,
+        activeAgent: undefined,
+        availableAgents: [],
+        existingChatSessionId: mockSessionId,
+        searchParams: new ReadonlyURLSearchParams("chatId=" + mockSessionId),
+        resetInputBar: jest.fn(),
+        restoreInputBar,
+      })
+    );
+    const draft = {
+      message: "Local message",
+      mentions: [],
+      currentMessageFiles: [],
+    };
+    const previousUrl = window.location.href;
+    window.history.replaceState(null, "", "/app?chatId=" + mockSessionId);
+    try {
+      await act(async () => result.current.onSubmit(draft));
+    } finally {
+      window.history.replaceState(null, "", previousUrl);
+    }
+
+    expect(createChatSession).not.toHaveBeenCalled();
+    expect(llmManager.persistOverrides).not.toHaveBeenCalled();
+    if (storeId === mockSessionId) {
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      expect(jest.mocked(sendMessage).mock.calls[0]?.[0]).toMatchObject({
+        chatSessionId: mockSessionId,
+        modelProvider: undefined,
+        modelVersion: undefined,
+        modelConfigurationId: undefined,
+        llmOverrides: undefined,
+      });
+    } else {
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(restoreInputBar).toHaveBeenCalledWith({
+        message: draft.message,
+        mentions: [],
+        files: [],
+      });
+    }
+  }
+);

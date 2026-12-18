@@ -119,7 +119,8 @@ it.each(skills.filter((item) => item.plugin))(
     if (!manifest || manifest.directory) throw new Error("Missing manifest");
     const text = await manifest.getData(new TextWriter());
     await archive.close();
-    const { name } = JSON.parse(text);
+    const { name, version } = JSON.parse(text);
+    expect(version).toBe(plugin.plugin?.manifest?.version);
     expect(name).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     expect(name).toBe(plugin.name.toLowerCase().replaceAll(" ", "-"));
   }

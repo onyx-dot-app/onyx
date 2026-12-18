@@ -20,12 +20,12 @@ const records: DemoRecord[] = routes.map(([id, category]) => ({
   title: `Example ${category}`,
   detail: "Seeded record",
   state: category === "Connectors" ? "Indexed" : "",
-  actions: ["sync"],
 }));
 const workspace: WorkspaceSeedState = {
   profiles: { admin: "populated" },
   ids: {},
-  run_chats: [],
+  run_chats: {},
+  mock_chats: [],
   records: [
     ...records,
     {
@@ -35,21 +35,20 @@ const workspace: WorkspaceSeedState = {
       title: "Other scope",
       detail: "",
       state: "",
-      actions: [],
     },
   ],
   gallery: { ids: [], total: 0, kept: 0 },
-  history: [],
+  runs: [],
 };
 
 function show(pathname: string) {
-  const transition = jest.fn().mockResolvedValue(undefined);
+  const executeDemo = jest.fn().mockResolvedValue(undefined);
   render(
-    <SeedContext.Provider value={{ workspace, transition }}>
+    <SeedContext.Provider value={{ workspace, executeDemo }}>
       <AdminSimulation pathname={pathname} />
     </SeedContext.Provider>
   );
-  return transition;
+  return executeDemo;
 }
 
 it.each(routes)(
@@ -72,12 +71,12 @@ it("does not render outside the demo pages or without seeds", () => {
   expect(screen.queryByText("Simulation")).not.toBeInTheDocument();
 });
 
-it("sends only a recorded connector transition and can collapse the panel", async () => {
+it("sends only a local connector command and can collapse the panel", async () => {
   const user = setupUser();
-  const transition = show("/admin/connectors");
+  const executeDemo = show("/admin/connectors");
   await user.click(screen.getByRole("button", { name: "Sync" }));
-  expect(transition).toHaveBeenCalledTimes(1);
-  expect(transition).toHaveBeenCalledWith({
+  expect(executeDemo).toHaveBeenCalledTimes(1);
+  expect(executeDemo).toHaveBeenCalledWith({
     id: "/admin/connectors",
     action: "sync",
   });

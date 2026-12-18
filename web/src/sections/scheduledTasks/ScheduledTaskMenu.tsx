@@ -34,15 +34,17 @@ export function useScheduledTaskActions(
   const t = useTranslations("scheduledTasks.actions");
   const [busy, setBusy] = useState(false);
   const deleteModal = useCreateModal();
-  const { workspace, transition } = useSeeds();
+  const { workspace, executeDemo } = useSeeds();
   const demo = isFixtureId(task?.id);
-  const options = workspace?.records.find(
-    (row) => row.id === task?.id
-  )?.actions;
-  const runAction = options?.includes("retry") ? "retry" : "run";
+  const enabled =
+    !!executeDemo &&
+    workspace?.profiles.automations !== "restricted" &&
+    workspace?.records.some(
+      (row) => row.scope === "automations" && row.id === task?.id
+    );
   const toggleAction = task?.status === "ACTIVE" ? "pause" : "resume";
-  const canRun = !demo || !!options?.includes(runAction);
-  const canToggle = !demo || !!options?.includes(toggleAction);
+  const canRun = !demo || !!enabled;
+  const canToggle = canRun;
 
   async function act(work: () => Promise<string>, failure: string) {
     setBusy(true);
@@ -59,7 +61,7 @@ export function useScheduledTaskActions(
     if (!task || !canRun) return;
     void act(async () => {
       if (demo) {
-        await transition?.({ id: task.id, action: runAction });
+        await executeDemo?.({ id: task.id, action: "run" });
         return t("toasts.runQueued", { name: task.name });
       }
       await runScheduledTaskNow(task.id);
@@ -73,7 +75,7 @@ export function useScheduledTaskActions(
     const next = task.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
     void act(async () => {
       if (demo) {
-        await transition?.({ id: task.id, action: toggleAction });
+        await executeDemo?.({ id: task.id, action: toggleAction });
         return t(next === "ACTIVE" ? "toasts.resumed" : "toasts.paused");
       }
       const saved = await updateScheduledTask(task.id, { status: next });

@@ -9,6 +9,7 @@ from onyx.db.models import (
     ActionApproval,
     ApprovalRequest,
     ChatInput,
+    ChatSession,
     CloudEmbeddingProvider,
     Connector,
     ConnectorCredentialPair,
@@ -24,7 +25,7 @@ from onyx.db.models import (
     TargetedReindexJob,
 )
 from onyx.db.seeding import catalog, chat_history_seeding, workspace
-from onyx.db.seeding.models import DemoTransition, WorkspaceSeedRequest
+from onyx.db.seeding.models import DemoCommand, WorkspaceSeedRequest
 from tests.external_dependency_unit.conftest import create_test_user
 
 
@@ -83,24 +84,42 @@ def test_no_worker_queue_or_credentials_and_scoped_cleanup(local: Session) -> No
     assert _worker_rows(db) == before
     assert workspace.change_workspace(db, user, request) == seeded
     assert not workspace.workspace_status(db, other).profiles
-    for transition in [
-        DemoTransition(id="connector-1", action="retry"),
-        DemoTransition(id="connector-1", action="cancel"),
-        DemoTransition(id="dev-task-1", action="retry"),
-        DemoTransition(id="dev-task-1", action="resume"),
-        DemoTransition(id="dev-task-1", action="resume"),
-        DemoTransition(id="dev-task-1", action="approve"),
+    for command in [
+        DemoCommand(id="connector-1", action="sync"),
+        DemoCommand(id="dev-task-1", action="pause"),
+        DemoCommand(id="dev-task-1", action="resume"),
+        DemoCommand(id="plugin", action="remove"),
+        DemoCommand(id="plugin", action="install"),
     ]:
-        workspace.change_workspace(db, user, transition)
+        updated = workspace.change_workspace(db, user, command)
         assert _worker_rows(db) == before
+        assert not updated.runs
+    assert "Read 2 documents" in next(
+        r.detail for r in updated.records if r.id == "connector-1"
+    )
+    result = workspace.change_workspace(
+        db, user, DemoCommand(id="dev-task-1", action="run")
+    )
+    assert len(result.runs) == 1
+    report = result.runs[0]
+    assert report.task_id == "dev-task-1"
+    assert report.chat_session_id in result.mock_chats
+    assert "Northwind" in report.summary
+    assert _worker_rows(db) == before
     with pytest.raises(ValueError):
         workspace.change_workspace(
-            db, other, DemoTransition(id="dev-task-1", action="run")
+            db, other, DemoCommand(id="dev-task-1", action="run")
         )
     cleared = workspace.change_workspace(
         db, user, request.model_copy(update={"preset": "empty"})
     )
-    assert not cleared.records and not cleared.profiles and not cleared.history
+    assert (
+        not cleared.records
+        and not cleared.profiles
+        and not cleared.runs
+        and not cleared.mock_chats
+    )
+    assert db.get_one(ChatSession, report.chat_session_id).deleted
     assert not any(cleared.ids.values())
     assert _worker_rows(db) == before
 
@@ -133,7 +152,7 @@ def test_workspace_rejects_nonlocal_database(local: Session) -> None:
         )
 
 
-def test_workspace_api_only_accepts_recorded_actions(local: Session) -> None:
+def test_workspace_api_only_accepts_bounded_commands(local: Session) -> None:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -149,7 +168,7 @@ def test_workspace_api_only_accepts_recorded_actions(local: Session) -> None:
     before = _worker_rows(local)
     with TestClient(app) as client:
         for scope, key, action in [
-            ("admin", "connector-1", "retry"),
+            ("admin", "connector-1", "sync"),
             ("automations", "dev-task-0", "run"),
         ]:
             response = client.post(
@@ -162,6 +181,7 @@ def test_workspace_api_only_accepts_recorded_actions(local: Session) -> None:
                 {"url": "https://example.invalid"},
                 {"prompt": "test"},
                 {"action": "execute"},
+                {"action": "approve"},
             ]:
                 assert (
                     client.post("/dev/workspace", json={**command, **extra}).status_code
@@ -185,16 +205,117 @@ def test_token_scope_limits_persistent_catalog(local: Session) -> None:
     assert not result.ids["plugins"]
 
 
-def test_chat_only_seed_supports_recorded_approvals(local: Session) -> None:
-    user = create_test_user(local, "gallery-workspace")
-    chat_history_seeding.dev_chat_history(local, user.id, "seed")
-    request = DemoTransition(id="approval", action="approve")
-    result = workspace.change_workspace(local, user, request)
-    assert any(
-        row.id == "approval" and row.state == "Succeeded" for row in result.records
+def test_mock_chat_keeps_followups_on_clear(local: Session) -> None:
+    from onyx.db.seeding.mock_turn import mock_followup
+    from onyx.server.query_and_chat.models import SendMessageRequest
+
+    user = create_test_user(local, "mock-workspace")
+    before = _worker_rows(local)
+    create = DemoCommand(id="chat", action="create")
+    first = workspace.change_workspace(local, user, create).mock_chats[0]
+    second = workspace.change_workspace(local, user, create).mock_chats[0]
+    assert first != second
+    mock_followup(
+        local, user, SendMessageRequest(chat_session_id=first, message="Show a table")
     )
-    chat_history_seeding.dev_chat_history(local, user.id, "clear")
-    with pytest.raises(ValueError):
-        workspace.change_workspace(
-            local, user, DemoTransition(id="agent", action="cancel")
+    local.flush()
+    result = workspace.change_workspace(
+        local, user, WorkspaceSeedRequest(scope="chats", action="clear", preset="empty")
+    )
+    assert not result.mock_chats
+    assert not local.get_one(ChatSession, first).deleted
+    assert local.get_one(ChatSession, second).deleted
+    assert _worker_rows(local) == before
+
+
+def test_model_stream_through_chat_api(local: Session) -> None:
+    import json
+    from contextlib import nullcontext
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from onyx.auth.users import current_chat_accessible_user
+    from onyx.chat import process_message
+    from onyx.db.chat import get_selected_branch
+    from onyx.server.query_and_chat import chat_backend
+
+    user = create_test_user(local, "mock-stream")
+    before = _worker_rows(local)
+    result = workspace.change_workspace(
+        local, user, DemoCommand(id="chat", action="create")
+    )
+    chat_id = result.mock_chats[0]
+    app = FastAPI()
+    app.include_router(chat_backend.router)
+    app.dependency_overrides[current_chat_accessible_user] = lambda: user
+    app.dependency_overrides[chat_backend.check_token_rate_limits] = lambda: None
+    app.dependency_overrides[chat_backend.check_api_key_usage] = lambda: None
+    with (
+        patch.object(
+            chat_backend,
+            "get_session_with_current_tenant",
+            return_value=nullcontext(local),
+        ),
+        patch.object(
+            process_message,
+            "get_session_with_current_tenant",
+            return_value=nullcontext(local),
+        ),
+        patch.object(
+            process_message,
+            "get_llm_for_persona",
+            side_effect=AssertionError("provider resolution"),
+        ),
+        TestClient(app) as client,
+    ):
+        response = client.post(
+            "/chat/send-chat-message",
+            json={
+                "chat_session_id": str(chat_id),
+                "message": "Show a table",
+                "stream": True,
+                "origin": "webapp",
+                "accepts_follow_ups": True,
+            },
         )
+        assert response.status_code == 200, response.text
+        packets = [json.loads(line) for line in response.iter_lines() if line]
+        assert packets[-1]["obj"]["type"] == "stop", packets
+        saved, _ = get_selected_branch(local, chat_id)
+        assert saved and "Release readiness" in saved.message
+        assert packets[0]["reserved_assistant_message_id"] == saved.id
+        assert _worker_rows(local) == before
+
+
+def test_automations_own_their_saved_reports(local: Session) -> None:
+    from onyx.db.chat import get_selected_branch
+    from onyx.db.seeding.simulation import automation_answer
+
+    user = create_test_user(local, "standalone-reports")
+    before = _worker_rows(local)
+    request = WorkspaceSeedRequest(
+        scope="automations", action="seed", preset="populated"
+    )
+    seeded = workspace.change_workspace(local, user, request)
+    assert not seeded.ids["projects"]
+    assert not seeded.mock_chats
+    assert not seeded.runs
+    assert len(seeded.run_chats) == len(seeded.ids["automations"]) > 0
+    for task_id, chat_id in seeded.run_chats.items():
+        saved, _ = get_selected_branch(local, chat_id)
+        assert saved and saved.message == automation_answer(task_id)
+    assert workspace.change_workspace(local, user, request) == seeded
+    for scope in ("projects", "chats"):
+        cleared = workspace.change_workspace(
+            local, user, request.model_copy(update={"scope": scope, "action": "clear"})
+        )
+        assert cleared.run_chats == seeded.run_chats
+    cleared = workspace.change_workspace(
+        local, user, request.model_copy(update={"action": "clear"})
+    )
+    assert not cleared.run_chats
+    assert all(
+        local.get_one(ChatSession, id_).deleted for id_ in seeded.run_chats.values()
+    )
+    assert _worker_rows(local) == before

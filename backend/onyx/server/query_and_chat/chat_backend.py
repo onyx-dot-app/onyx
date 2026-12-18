@@ -193,6 +193,7 @@ from onyx.db.question_request import (
     resolve_question_requests__no_commit,
 )
 from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
+from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -790,6 +791,10 @@ def rename_chat_session(
             user_id=user_id,
             db_session=db_session,
         )
+        if is_mock_chat_id(chat_session_id):
+            return RenameChatSessionResponse(
+                new_name=chat_session.description or DEFAULT_CHAT_SESSION_NAME
+            )
         # Auto-naming derives a title from the conversation and writes it to the
         # session row. A non-persisting incognito mode keeps no content in
         # Postgres, so it keeps the fallback name and skips the LLM call.
@@ -2401,6 +2406,10 @@ def submit_pending_chat_message(
     _api_key_usage_check: None = Depends(check_api_key_usage),
 ) -> PendingChatMessage:
     """Submit text for the next step, normal completion, or interruption."""
+    if is_mock_chat_id(session_id):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Mock chats run one message at a time."
+        )
     chat_session = get_human_input_session(db_session, session_id, user)
     # A running response takes a sent message without a new turn's checks.
     key_scope = fetch_api_key_chat_scope(db_session, user)

@@ -1,7 +1,11 @@
 {
   "devMode": {
+    "viewAs": "View as",
+    "demoData": "Demo data",
     "workspace": "Local workspace",
-    "safe": "Connectors and automations use recorded results. No indexing or model calls.",
+    "newMockChat": "New mock chat",
+    "mock": "Mock LLM",
+    "safe": "Local mock model. No external calls or scheduled jobs.",
     "simulation": "Simulation",
     "populated": "Standard",
     "large": "Large",

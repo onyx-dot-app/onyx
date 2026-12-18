@@ -1,7 +1,11 @@
 {
   "devMode": {
+    "viewAs": "切换视角",
+    "demoData": "演示数据",
     "workspace": "本地工作区",
-    "safe": "连接器和自动化使用已保存的结果，不会创建索引或调用模型。",
+    "newMockChat": "新建模拟对话",
+    "mock": "模拟 LLM",
+    "safe": "本地模拟模型，不发起外部调用或创建定时任务。",
     "simulation": "模拟",
     "populated": "标准",
     "large": "大型",

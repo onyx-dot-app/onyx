@@ -9,9 +9,10 @@ import WorkspaceControls, { destinationAfterChange } from "./WorkspaceControls";
 const empty: WorkspaceSeedState = {
   profiles: {},
   ids: {},
-  run_chats: [],
+  run_chats: {},
+  mock_chats: [],
   records: [],
-  history: [],
+  runs: [],
   gallery: { ids: [], total: 0, kept: 0 },
 };
 const task = automations(1_800_000_000_000)[0]!;
@@ -23,14 +24,17 @@ const seeded: WorkspaceSeedState = {
     integrations: "populated",
     automations: "populated",
   },
-  ids: { integrations: ["21"], projects: ["7"] },
-  run_chats: ["report"],
+  ids: {
+    integrations: ["21"],
+    projects: ["7"],
+    project_chats: ["project-chat"],
+  },
+  run_chats: { "dev-task-1": "other", [task.id]: "report" },
   records: [
     {
       scope: "automations",
       id: task.id,
       state: "Succeeded",
-      actions: ["run", "pause"],
       category: "Automations",
       title: task.name,
       detail: "Recorded",
@@ -47,6 +51,7 @@ it.each([
   ],
   ["/app?projectId=7", "/app"],
   ["/app?chatId=report", "/app"],
+  ["/app?chatId=project-chat", "/app"],
   ["/app?chatId=ordinary", undefined],
   ["/app/automations/dev-task-0", "/app/automations"],
 ])("only leaves deleted details at %s", (path, expected) => {
@@ -67,7 +72,7 @@ function Controls() {
 
 it("never sends demo actions to the scheduler, even before hydration", async () => {
   const user = setupUser();
-  const transition = jest.fn().mockResolvedValue(undefined);
+  const executeDemo = jest.fn().mockResolvedValue(undefined);
   const fetch = jest
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("Unexpected request"));
@@ -76,13 +81,13 @@ it("never sends demo actions to the scheduler, even before hydration", async () 
     await user.click(screen.getByText("Run"));
     await user.click(screen.getByText("Pause"));
     rerender(
-      <SeedContext.Provider value={{ workspace: seeded, transition }}>
+      <SeedContext.Provider value={{ workspace: seeded, executeDemo }}>
         <Controls />
       </SeedContext.Provider>
     );
     await user.click(screen.getByText("Run"));
     await user.click(screen.getByText("Pause"));
-    expect(transition.mock.calls).toEqual([
+    expect(executeDemo.mock.calls).toEqual([
       [{ id: task.id, action: "run" }],
       [{ id: task.id, action: "pause" }],
     ]);
@@ -105,40 +110,60 @@ it("links only successful demo runs to saved reports and bounds large histories"
   );
 });
 
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual("@tests/setup/mocks/nextNavigation").nextNavigationMock,
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 jest.mock("@/hooks/useChatSessions", () => () => ({
   refreshChatSessions: jest.fn(),
 }));
 
-it("sends actions only for the selected simulation", async () => {
+it("keeps destructive workspace actions out of the current page controls", async () => {
   const user = setupUser();
   const change = jest.fn().mockResolvedValue(undefined);
-  const state: WorkspaceSeedState = {
-    ...seeded,
-    records: [
-      ...seeded.records,
-      {
-        ...seeded.records[0]!,
-        id: "dev-task-1",
-        title: "Weekly review",
-        state: "Failed",
-        actions: ["retry"],
-      },
-    ],
-  };
   window.history.replaceState(null, "", "/app/automations");
   try {
-    render(<WorkspaceControls state={state} saving={false} change={change} />);
-    expect(screen.queryByText("Retry")).not.toBeInTheDocument();
-    await user.click(screen.getAllByRole("button", { name: task.name })[0]!);
+    render(<WorkspaceControls state={seeded} saving={false} change={change} />);
+    expect(screen.queryByText("Clear all demos")).not.toBeInTheDocument();
     await user.click(
-      await screen.findByRole("option", { name: /Weekly review/ })
+      screen.getByRole("button", { name: "Clear demo automations" })
     );
-    expect(screen.queryByText("Run")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(change.mock.calls).toEqual([
-      [{ id: "dev-task-1", action: "retry" }],
-    ]);
+    expect(change).toHaveBeenCalledWith(
+      { scope: "automations", action: "clear", preset: "populated" },
+      expect.any(Function)
+    );
+    await user.click(screen.getByRole("button", { name: "Standard" }));
+    await user.click(await screen.findByRole("option", { name: "Degraded" }));
+    await user.click(screen.getByRole("button", { name: "Seed automations" }));
+    expect(change).toHaveBeenCalledWith(
+      { scope: "automations", action: "seed", preset: "degraded" },
+      expect.any(Function)
+    );
+    await user.click(screen.getByRole("button", { name: "Local workspace" }));
+    expect(await screen.findByText("Clear all demos")).toBeVisible();
   } finally {
     window.history.replaceState(null, "", "/");
   }
+});
+
+it("shows the actual mock model report before fixture history", () => {
+  const run = {
+    task_id: task.id,
+    chat_session_id: "local-chat",
+    started_at: task.created_at,
+    finished_at: task.updated_at,
+    summary: "Local response",
+  };
+  const updated = recordedTask(task, { ...seeded, runs: [run] });
+  const history = recordedRuns(updated, {}, false, [run]);
+  expect(history[0]).toMatchObject({
+    chat_session_id: "local-chat",
+    summary: "Local response",
+    trigger_source: "MANUAL_RUN_NOW",
+  });
+  expect(
+    history.filter((r) => r.chat_session_id === "local-chat")
+  ).toHaveLength(1);
 });

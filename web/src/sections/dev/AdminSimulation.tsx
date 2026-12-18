@@ -18,13 +18,13 @@ const categories = new Map<string, string>([
   [ADMIN_ROUTES.EXPORT_LOGS.path, "Audit log"],
 ]);
 
-export function adminDemoCategory(pathname: string) {
+function adminDemoCategory(pathname: string) {
   return categories.get(pathname.replace(/^\/ee\//, "/"));
 }
 
 export function AdminSimulation({ pathname }: { pathname: string }) {
   const t = useTranslations("devMode");
-  const { workspace, transition } = useSeeds();
+  const { workspace, executeDemo } = useSeeds();
   const [open, setOpen] = useState(true);
   const [pending, setPending] = useState(false);
   const category = adminDemoCategory(pathname);
@@ -95,17 +95,16 @@ export function AdminSimulation({ pathname }: { pathname: string }) {
               </Text>
               {row.state && <Text font="secondary-body">{row.state}</Text>}
               {connectors &&
-                transition &&
-                row.actions.map((action) => (
+                executeDemo &&
+                workspace?.profiles.admin !== "restricted" && (
                   <Button
-                    key={action}
                     size="sm"
                     prominence="secondary"
                     disabled={pending}
                     onClick={async () => {
                       setPending(true);
                       try {
-                        await transition({ id: row.id, action });
+                        await executeDemo({ id: row.id, action: "sync" });
                       } catch {
                         toast.error(t("actions.retry"));
                       } finally {
@@ -113,9 +112,9 @@ export function AdminSimulation({ pathname }: { pathname: string }) {
                       }
                     }}
                   >
-                    {t(`actions.${action}`)}
+                    {t("actions.sync")}
                   </Button>
-                ))}
+                )}
             </Section>
           ))}
         </Section>

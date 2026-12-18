@@ -21,7 +21,7 @@ from onyx.db.seeding.chat_history_seeding import (
     examples_by_id,
 )
 from onyx.db.seeding.models import (
-    DemoTransition,
+    DemoCommand,
     SeedState,
     Turn,
     WorkspaceSeedRequest,
@@ -62,7 +62,7 @@ def get_workspace(
 
 @router.post("/workspace")
 def update_workspace(
-    request: WorkspaceSeedRequest | DemoTransition,
+    request: WorkspaceSeedRequest | DemoCommand,
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> WorkspaceSeedState:

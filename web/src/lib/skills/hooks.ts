@@ -663,8 +663,8 @@ export function usePluginEnablement(
     try {
       if (isFixtureId(item.id)) {
         const demo = seeds.plugins?.find((plugin) => plugin.id === item.id);
-        if (!demo?.can_toggle || !seeds.transition) return;
-        await seeds.transition({
+        if (!demo?.can_toggle || !seeds.executeDemo) return;
+        await seeds.executeDemo({
           id: "plugin",
           action: enabled ? "install" : "remove",
         });

@@ -1662,11 +1662,14 @@ store projects, private agents, skills, plugins and disabled integrations.
 steps when the owner opens a gallery chat. The chat-only endpoint at
 `/api/chat/dev/chats` manages the same gallery.
 
-`backend/onyx/db/seeding/simulation.py` defines recorded actions. The
-workspace stores the results in the user's demo state. Connector and
-automation actions never create jobs or call models. The browser renders
-marketplaces, file states, run histories and additional catalog variations.
-Marketplace edits last for the current browser session.
+**Local model.** New mock chats and demo automation runs use
+`backend/onyx/db/seeding/mock_turn.py`. It runs one tool-free agent step with
+`DemoLLM`, presents the response and saves it in chat history. The chat API
+recognizes these sessions by their UUID and blocks live provider selection.
+The panel can also replay the last saved answer without running the agent.
+Demo connector sync parses built-in documents in memory. No demo action
+queues a worker or schedules a task. The browser renders marketplace,
+file and catalog examples. Marketplace edits last for the browser session.
 
 **Local integration providers.** On Customize → Integrations, the panel
 reads `/api/chat/dev/integrations` and posts to its `launch` and `teardown`

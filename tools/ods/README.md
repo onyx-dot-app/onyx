@@ -226,9 +226,12 @@ selected scope. Refresh the browser after changes.
 - The default `chats` preset returns the existing gallery IDs and counts.
   Clearing the gallery preserves chats you renamed, moved, or continued.
 
-Connectors, indexing, and automations use recorded results. Seeding or
-advancing a simulation does not schedule jobs, start services, or use model
-keys. The separate launch control on the Integrations page starts local
+In Dev mode, choose **New mock chat** or run a demo automation once. The
+local agent uses a text-only mock model. Ask for a table, code, a list, or
+Markdown. Only marked demo sessions use this model. Regular chats still use
+your configured provider. Connector sync reads built-in text documents.
+These actions do not schedule jobs, index files, or use model keys.
+The separate launch control on the Integrations page starts local
 providers. Use its teardown control to stop them. Marketplace examples use
 browser data so the server never needs to sync an example repository.
 

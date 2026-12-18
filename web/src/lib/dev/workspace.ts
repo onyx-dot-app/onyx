@@ -1,7 +1,7 @@
 import { startTransition, useCallback, useRef, useState } from "react";
 import useSWR from "swr";
 import type {
-  DemoTransition,
+  DemoCommand,
   WorkspaceSeedRequest,
   WorkspaceSeedState,
 } from "@onyx-ai/shared/api";
@@ -18,7 +18,7 @@ export function useWorkspace(userId: string | undefined) {
   const [saving, setSaving] = useState(false);
   const change = useCallback(
     async (
-      body: WorkspaceSeedRequest | DemoTransition,
+      body: WorkspaceSeedRequest | DemoCommand,
       beforeCommit?: (next: WorkspaceSeedState) => void
     ) => {
       if (pending.current)

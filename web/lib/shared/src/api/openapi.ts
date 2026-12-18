@@ -28353,6 +28353,16 @@ export interface components {
                 [key: string]: string | string[];
             } | null;
         };
+        /** DemoCommand */
+        DemoCommand: {
+            /** Id */
+            id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "run" | "pause" | "resume" | "sync" | "install" | "remove";
+        };
         /** DemoRecord */
         DemoRecord: {
             /** Id */
@@ -28370,18 +28380,6 @@ export interface components {
             detail: string;
             /** State */
             state: string;
-            /** Actions */
-            actions: ("run" | "retry" | "cancel" | "approve" | "reject" | "resume" | "pause" | "sync" | "revoke" | "install" | "update" | "remove" | "restore" | "submit")[];
-        };
-        /** DemoTransition */
-        DemoTransition: {
-            /** Id */
-            id: string;
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "run" | "retry" | "cancel" | "approve" | "reject" | "resume" | "pause" | "sync" | "revoke" | "install" | "update" | "remove" | "restore" | "submit";
         };
         /** LocalEndpoint */
         LocalEndpoint: {
@@ -28412,6 +28410,28 @@ export interface components {
              * @default []
              */
             providers: components["schemas"]["LocalEndpoint"][];
+        };
+        /** MockRun */
+        MockRun: {
+            /** Task Id */
+            task_id: string;
+            /**
+             * Chat Session Id
+             * Format: uuid
+             */
+            chat_session_id: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
         };
         /** SeedState */
         SeedState: {
@@ -28448,11 +28468,15 @@ export interface components {
                 [key: string]: string[];
             };
             /** Run Chats */
-            run_chats: string[];
+            run_chats: {
+                [key: string]: string;
+            };
             /** Records */
             records: components["schemas"]["DemoRecord"][];
-            /** History */
-            history: string[];
+            /** Mock Chats */
+            mock_chats: string[];
+            /** Runs */
+            runs: components["schemas"]["MockRun"][];
             gallery: components["schemas"]["SeedState"];
         };
     };
@@ -29553,10 +29577,11 @@ export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionRequest = compone
 export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionResponse = components['schemas']['ee__onyx__server__tenants__proxy__CreateCustomerPortalSessionResponse'];
 export type OnyxDocumentIndexOpensearchModelsSearchResult = components['schemas']['onyx__document_index__opensearch__models__SearchResult'];
 export type OnyxServerFeaturesSearchModelsSearchResult = components['schemas']['onyx__server__features__search__models__SearchResult'];
+export type DemoCommand = components['schemas']['DemoCommand'];
 export type DemoRecord = components['schemas']['DemoRecord'];
-export type DemoTransition = components['schemas']['DemoTransition'];
 export type LocalEndpoint = components['schemas']['LocalEndpoint'];
 export type LocalServices = components['schemas']['LocalServices'];
+export type MockRun = components['schemas']['MockRun'];
 export type SeedState = components['schemas']['SeedState'];
 export type WorkspaceSeedRequest = components['schemas']['WorkspaceSeedRequest'];
 export type WorkspaceSeedState = components['schemas']['WorkspaceSeedState'];

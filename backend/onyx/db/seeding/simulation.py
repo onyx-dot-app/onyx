@@ -1,46 +1,7 @@
-"""Recorded transitions only. No scheduler, connector, credentials or inference dependencies."""
+"""Read-only fixtures for the development workspace."""
 
-from onyx.db.seeding.models import (
-    DemoAction,
-    DemoRecord,
-    DemoTransition,
-    SeedPreset,
-    SeedScope,
-)
-
-# A transition chooses a recorded outcome. No embedded command, URL or user-provided
-# payload can be interpreted as work by a worker.
-_EDGES: dict[str, dict[DemoAction, str]] = {
-    "Ready": {"run": "Queued", "pause": "Paused"},
-    "Paused": {"resume": "Ready"},
-    "Queued": {"resume": "Running", "cancel": "Cancelled"},
-    "Running": {"resume": "Awaiting approval", "cancel": "Cancelled"},
-    "Awaiting approval": {
-        "approve": "Succeeded",
-        "reject": "Rejected",
-        "cancel": "Cancelled",
-    },
-    "Cancelled": {"retry": "Queued"},
-    "Rejected": {"retry": "Queued"},
-    "Failed": {"retry": "Queued"},
-    "Succeeded": {"run": "Queued", "pause": "Paused"},
-    "Indexed": {"sync": "Indexing", "revoke": "Disconnected"},
-    "Indexing": {"resume": "Indexed", "cancel": "Stopped"},
-    "Stopped": {"retry": "Indexing"},
-    "Index failed": {"retry": "Indexing", "revoke": "Disconnected"},
-    "Disconnected": {"restore": "Indexed"},
-    "Draft": {"submit": "Pending review"},
-    "Pending review": {"approve": "Published", "reject": "Changes requested"},
-    "Changes requested": {"submit": "Pending review"},
-    "Published": {"update": "Draft", "revoke": "Draft"},
-    "Available": {"install": "Installed"},
-    "Installed": {"update": "Updated", "remove": "Removed"},
-    "Updated": {"remove": "Removed"},
-    "Removed": {"restore": "Available"},
-    "Connected": {"revoke": "Expired"},
-    "Expired": {"restore": "Connected"},
-    "Restricted": {},
-}
+from onyx.db.seeding.mock_connector import CONNECTOR_TITLES
+from onyx.db.seeding.models import DemoRecord, SeedPreset, SeedScope
 
 
 def record(
@@ -53,21 +14,7 @@ def record(
         title=title,
         detail=detail,
         state=state,
-        actions=list(_EDGES.get(state, {})),
     )
-
-
-def simulate(rows: list[DemoRecord], change: DemoTransition) -> list[DemoRecord]:
-    row = next((item for item in rows if item.id == change.id), None)
-    if row is None or change.action not in _EDGES.get(row.state, {}):
-        raise ValueError("That demo action is no longer available.")
-    state = _EDGES[row.state][change.action]
-    return [
-        item.model_copy(update={"state": state, "actions": list(_EDGES[state])})
-        if item is row
-        else item
-        for item in rows
-    ]
 
 
 def examples(scope: SeedScope, preset: SeedPreset) -> list[DemoRecord]:
@@ -130,14 +77,12 @@ def examples(scope: SeedScope, preset: SeedPreset) -> list[DemoRecord]:
                     scope,
                     f"connector-{i}",
                     "Connectors",
-                    (
-                        "Handbook",
-                        "Support archive",
-                        "Research notes",
-                        "Roadmap",
-                        "Partner wiki",
-                    )[i % 5]
-                    + (f" {i // 5 + 1}" if i >= 5 else ""),
+                    CONNECTOR_TITLES[i % len(CONNECTOR_TITLES)]
+                    + (
+                        f" {i // len(CONNECTOR_TITLES) + 1}"
+                        if i >= len(CONNECTOR_TITLES)
+                        else ""
+                    ),
                     f"{i + 1} attempts · {24 * (i + 1)} documents",
                     "Restricted"
                     if restricted
@@ -154,69 +99,64 @@ def examples(scope: SeedScope, preset: SeedPreset) -> list[DemoRecord]:
                 f"dev-task-{i}",
                 "Automations",
                 name,
-                "Recorded run · no worker",
+                prompt,
                 "Restricted" if restricted else "Failed" if degraded else state,
             )
-            for i, (name, state) in enumerate(
+            for i, (name, prompt, state) in enumerate(
                 [
-                    ("Morning digest", "Succeeded"),
-                    ("Weekly pipeline review", "Failed"),
-                    ("Support queue recap", "Paused"),
-                    ("Launch retrospective", "Succeeded"),
-                    ("Design handoff", "Ready"),
-                    ("Alert monitor", "Running"),
-                    ("Invoice audit", "Queued"),
-                    ("Status report", "Awaiting approval"),
-                    ("Backlog cleanup", "Cancelled"),
-                    ("Contract renewal reminder", "Paused"),
+                    (
+                        "Morning digest",
+                        "Summarize overnight activity and list urgent follow-ups.",
+                        "Succeeded",
+                    ),
+                    (
+                        "Weekly pipeline review",
+                        "Compare open deals against last Monday and flag changes.",
+                        "Failed",
+                    ),
+                    (
+                        "Support queue recap",
+                        "Group new tickets by severity and highlight owners.",
+                        "Paused",
+                    ),
+                    (
+                        "Launch retrospective",
+                        "Collect launch feedback and summarize open questions.",
+                        "Succeeded",
+                    ),
+                    (
+                        "Design handoff",
+                        "List new review requests with links to the latest drafts.",
+                        "Ready",
+                    ),
+                    (
+                        "Alert monitor",
+                        "Summarize new alerts and group duplicate events.",
+                        "Running",
+                    ),
+                    (
+                        "Invoice audit",
+                        "Check recent invoices for missing tax codes.",
+                        "Queued",
+                    ),
+                    (
+                        "Status report",
+                        "Draft this week's status report for approval.",
+                        "Awaiting approval",
+                    ),
+                    (
+                        "Backlog cleanup",
+                        "Find stale issues and suggest labels.",
+                        "Cancelled",
+                    ),
+                    (
+                        "Contract renewal reminder",
+                        "List contracts expiring in the next month.",
+                        "Paused",
+                    ),
                 ]
             )
         ]
-    if scope == "chats":
-        rows = [
-            record(
-                scope,
-                "agent",
-                "Background agent",
-                "Research assistant",
-                "Compare the release notes and open issues.",
-                "Failed" if degraded else "Running",
-            ),
-            record(
-                scope,
-                "inbox",
-                "Queued input",
-                "Summarize the findings",
-                "Waiting for the current response.",
-                "Queued",
-            ),
-            record(
-                scope,
-                "approval",
-                "Tool approval",
-                "Post a status update",
-                "Review the recorded action before continuing.",
-                "Awaiting approval",
-            ),
-        ]
-        if restricted:
-            return [
-                item.model_copy(update={"state": "Restricted", "actions": []})
-                for item in rows
-            ]
-        if preset == "large":
-            rows.extend(
-                record(
-                    scope,
-                    f"inbox-{i}",
-                    "Queued input",
-                    f"Review attachment {i}",
-                    "Waiting for the current response.",
-                    "Queued",
-                )
-                for i in range(1, 21)
-            )
-        return rows
     if scope == "plugins":
         return [
             record(
@@ -251,3 +191,18 @@ def examples(scope: SeedScope, preset: SeedPreset) -> list[DemoRecord]:
             )
         ]
     return []
+
+
+def automation_answer(task_id: str) -> str:
+    return {
+        "dev-task-0": "Three overnight alerts cleared. **Follow up** with Support on the remaining sign-in issue before 10 AM.",
+        "dev-task-1": "Two opportunities advanced to review. The renewal for Northwind is still missing an owner.",
+        "dev-task-2": "12 tickets arrived. Two are urgent, both assigned to the identity team. The remaining ten are routine requests.",
+        "dev-task-3": "Launch feedback favors the new navigation. Confirm keyboard shortcuts and finish the accessibility review.",
+        "dev-task-4": "The sidebar and mobile layout are ready for review. The empty state still needs copy.",
+        "dev-task-5": "Four alerts share one cause. The staging database ran out of connections during a deploy.",
+        "dev-task-6": "Invoices 101 and 104 are missing tax codes. Confirm the billing region with Finance.",
+        "dev-task-7": "The team shipped the import wizard. Next week we will test larger files and resolve two accessibility issues.",
+        "dev-task-8": "Five issues have had no activity for 90 days. Review them with the component owners before closing.",
+        "dev-task-9": "Two contracts renew this month. Ask Procurement for quotes and confirm seat counts with the owners.",
+    }[task_id]

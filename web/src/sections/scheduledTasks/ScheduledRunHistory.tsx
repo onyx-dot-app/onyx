@@ -182,7 +182,8 @@ export default function ScheduledRunHistory({
     ? recordedRuns(
         example,
         workspace?.run_chats,
-        workspace?.profiles.automations === "large"
+        workspace?.profiles.automations === "large",
+        workspace?.runs
       )
     : [];
   const seen = new Set<string>();

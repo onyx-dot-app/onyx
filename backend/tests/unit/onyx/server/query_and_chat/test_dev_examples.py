@@ -113,31 +113,3 @@ def test_gallery_rejects_url_destination_overrides(
     monkeypatch.delenv("PGSERVICE", raising=False)
     monkeypatch.setattr(app_configs, field, value)
     assert not run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]
-
-
-def test_every_recorded_demo_action_has_a_reachable_result() -> None:
-    from onyx.db.seeding.models import DemoAction, DemoTransition, SeedPreset, SeedScope
-    from onyx.db.seeding.simulation import examples, simulate
-
-    seen: set[str] = set()
-    actions: set[str] = set()
-    for preset in get_args(SeedPreset):
-        rows = [
-            item for scope in get_args(SeedScope) for item in examples(scope, preset)
-        ]
-        assert len({r.id for r in rows}) == len(rows)
-        if preset == "empty":
-            assert not rows
-        if preset == "restricted":
-            assert all(not row.actions for row in rows)
-        while rows:
-            row = rows.pop()
-            if row.state in seen:
-                continue
-            seen.add(row.state)
-            for action in row.actions:
-                actions.add(action)
-                result = simulate([row], DemoTransition(id=row.id, action=action))
-                assert result[0].state != row.state
-                rows.extend(result)
-    assert actions == set(get_args(DemoAction))

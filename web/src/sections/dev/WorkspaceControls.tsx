@@ -1,22 +1,25 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import { Badge, Button, Dropdown, Text } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
+import { Button, Dropdown, Divider, LineItemButton } from "@opal/components";
+import { ContentAction, Section, toast } from "@opal/layouts";
 import {
   SvgPlus,
   SvgTrash,
-  SvgStackLine,
-  SvgActivity,
   SvgChevronDown,
-  SvgArrowUpRight,
-  SvgPlay,
-  SvgRefreshCw,
+  SvgMoreHorizontal,
+  SvgAgent,
+  SvgCalendar,
+  SvgBookOpen,
+  SvgPackage,
   SvgShield,
+  SvgPlug,
+  SvgMessageCircle,
+  SvgFolder,
+  SvgRefreshCw,
 } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import type {
-  DemoRecord,
   WorkspaceSeedRequest,
   WorkspaceSeedState,
 } from "@onyx-ai/shared/api";
@@ -29,11 +32,19 @@ import {
 } from "@/lib/customize/paths";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import type { useWorkspace } from "@/lib/dev/workspace";
-import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { adminDemoCategory } from "./AdminSimulation";
 import { listAfterClear, pageCollections } from "./Seeds";
 
+const icons = {
+  agents: SvgAgent,
+  chats: SvgMessageCircle,
+  projects: SvgFolder,
+  admin: SvgShield,
+  integrations: SvgPlug,
+  plugins: SvgPackage,
+  skills: SvgBookOpen,
+  automations: SvgCalendar,
+};
 type Preset = WorkspaceSeedRequest["preset"];
 const presets = [
   "populated",
@@ -61,11 +72,11 @@ export function destinationAfterChange(
   )
     return marketplacesHref(panel);
   const chat = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
-  if (
-    chat &&
-    before.run_chats.includes(chat) &&
-    !after.run_chats.includes(chat)
-  )
+  const tracksChat = (state: WorkspaceSeedState, id: string) =>
+    Object.values(state.run_chats).includes(id) ||
+    state.mock_chats.includes(id) ||
+    state.ids.project_chats?.includes(id);
+  if (chat && tracksChat(before, chat) && !tracksChat(after, chat))
     return "/app";
   const key =
     chat && pathname === "/app"
@@ -114,36 +125,17 @@ export default function WorkspaceControls({
 }) {
   const t = useTranslations("devMode");
   const [preset, setPreset] = useState<Preset>("populated");
-  const [selection, setSelection] = useState<{ path: string; id: string }>();
   const path = usePathname();
   const params = useSearchParams();
   const nav = useNavigation();
   const { mutate } = useSWRConfig();
   const { refreshChatSessions } = useChatSessions();
-  const relevant: DemoRecord["scope"][] = pageCollections(
+  const relevant: (keyof typeof icons)[] = pageCollections(
     path,
     params.has(SEARCH_PARAM_NAMES.AGENT_ID)
   );
-  if (path.startsWith("/admin") || !relevant.length) relevant.push("admin");
-  const category = adminDemoCategory(path);
-  const records = relevant.flatMap((scope) =>
-    state.records.filter(
-      (row) =>
-        row.scope === scope &&
-        (scope !== "admin" || !category || row.category === category) &&
-        (scope !== "automations" ||
-          !isFixtureId(path.split("/").at(-1)) ||
-          path === scheduledTaskHref(row.id))
-    )
-  );
-  const categories = Array.from(new Set(records.map((row) => row.category)));
-  const selected =
-    (selection?.path === path &&
-      records.find((row) => row.id === selection.id)) ||
-    records[0];
-  const lastEvent =
-    selected &&
-    state.history.find((event) => event.startsWith(selected.title + " · "));
+  if (path.startsWith("/admin") || path.startsWith("/ee/admin"))
+    relevant.push("admin");
   async function apply(scope: WorkspaceSeedRequest["scope"], clear: boolean) {
     try {
       await change(
@@ -177,275 +169,104 @@ export default function WorkspaceControls({
   }
   return (
     <>
-      <Section
-        height="fit"
-        alignItems="stretch"
-        gap={2}
-        padding={[3, 0, 0, 0]}
-        className="border-t border-border-01"
-      >
-        <Section
-          height="fit"
-          flexDirection="row"
-          justifyContent="between"
-          gap={2}
-        >
-          <Section height="fit" flexDirection="row" width="fit" gap={2}>
-            <SvgStackLine className="size-4 stroke-text-03" />
-            <Text font="main-ui-action">{t("workspace")}</Text>
-          </Section>
-          <Dropdown>
-            <Dropdown.Trigger asChild>
-              <Button
-                rightIcon={SvgChevronDown}
-                size="sm"
-                prominence="secondary"
-              >
-                {t(preset)}
-              </Button>
-            </Dropdown.Trigger>
-            <Dropdown.Data
-              label={t("workspace")}
-              value={preset}
-              items={presets.map((value) => ({
-                kind: "option",
-                value,
-                title: t(value),
-              }))}
-              onSelect={({ value }) =>
-                setPreset(presets.find((p) => p === value) ?? "populated")
-              }
-            />
-          </Dropdown>
-        </Section>
-        {relevant.map((scope) => {
-          const active = state.profiles[scope];
-          const name = t(scope === "admin" ? "adminData" : scope);
-          const clear = preset === "empty";
-          return (
-            <Section key={scope} height="fit" flexDirection="row" gap={2}>
-              <Section height="fit" className="min-w-0 flex-1">
+      <Divider />
+      <ContentAction
+        font="secondary-body"
+        title={t("demoData")}
+        rightChildren={
+          <Section width="fit" height="fit" flexDirection="row" gap={0}>
+            <Dropdown>
+              <Dropdown.Trigger asChild>
                 <Button
-                  width="full"
-                  size="lg"
-                  disabled={saving || (clear && !active)}
-                  icon={clear ? SvgTrash : active ? SvgRefreshCw : SvgPlus}
-                  variant={clear ? "danger" : "default"}
-                  prominence="secondary"
-                  onClick={() => apply(scope, clear)}
-                >
-                  {t(clear ? "clear" : "populate", { name })}
-                </Button>
-              </Section>
-              {active && !clear && (
-                <Button
-                  size="lg"
-                  variant="danger"
-                  prominence="tertiary"
-                  icon={SvgTrash}
-                  tooltip={t("clear", { name })}
-                  aria-label={t("clear", { name })}
-                  disabled={saving}
-                  onClick={() => apply(scope, true)}
-                />
-              )}
-            </Section>
-          );
-        })}
-        <Section
-          height="fit"
-          flexDirection="row"
-          justifyContent="between"
-          gap={1}
-          wrap
-        >
-          {preset !== "empty" && (
-            <Button
-              size="sm"
-              prominence="tertiary"
-              variant="action"
-              icon={SvgPlus}
-              disabled={saving}
-              onClick={() => apply("all", false)}
-            >
-              {t("all")}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            prominence="tertiary"
-            disabled={saving || !Object.keys(state.profiles).length}
-            onClick={() => apply("all", true)}
-          >
-            {t("reset")}
-          </Button>
-        </Section>
-      </Section>
-      {selected && (
-        <Section
-          height="fit"
-          alignItems="stretch"
-          gap={3}
-          padding={3}
-          className="rounded-12 bg-background-tint-01 border border-border-01"
-        >
-          <Section
-            height="fit"
-            flexDirection="row"
-            justifyContent="between"
-            gap={2}
-            wrap
-          >
-            <Section height="fit" flexDirection="row" width="fit" gap={2}>
-              <SvgActivity className="size-4 stroke-theme-blue-05" />
-              <Text font="main-ui-action">{t("simulation")}</Text>
-            </Section>
-            {selected.state && (
-              <Badge
-                size={5}
-                title={selected.state}
-                color={stateColor(selected.state)}
-              />
-            )}
-          </Section>
-          <Section
-            height="fit"
-            flexDirection="row"
-            justifyContent="start"
-            gap={1}
-          >
-            {records.length > 1 ? (
-              <Dropdown>
-                <Dropdown.Trigger asChild>
-                  <Button
-                    size="md"
-                    prominence="secondary"
-                    rightIcon={SvgChevronDown}
-                  >
-                    {selected.title}
-                  </Button>
-                </Dropdown.Trigger>
-                <Dropdown.Data
-                  label={t("simulation")}
-                  value={selected.id}
-                  items={categories.map((category) => ({
-                    kind: "group",
-                    title: category,
-                    items: records
-                      .filter((row) => row.category === category)
-                      .map((row) => ({
-                        kind: "option",
-                        value: row.id,
-                        title: row.title,
-                        info: row.state || undefined,
-                      })),
-                  }))}
-                  onSelect={({ value }) => setSelection({ path, id: value })}
-                />
-              </Dropdown>
-            ) : (
-              <Text font="main-content-emphasis">{selected.title}</Text>
-            )}
-            {selected.scope === "automations" &&
-              path !== scheduledTaskHref(selected.id) && (
-                <Button
-                  size="sm"
-                  prominence="tertiary"
-                  icon={SvgArrowUpRight}
-                  aria-label={selected.title}
-                  tooltip={selected.title}
-                  onClick={() => nav.go(scheduledTaskHref(selected.id))}
-                />
-              )}
-          </Section>
-          {selected.scope !== "automations" && (
-            <Text as="p" font="secondary-body" color="text-03">
-              {selected.detail}
-            </Text>
-          )}
-          {selected.actions.length > 0 && (
-            <Section
-              height="fit"
-              flexDirection="row"
-              justifyContent="start"
-              gap={2}
-              wrap
-            >
-              {selected.actions.map((action, index) => (
-                <Button
-                  key={action}
+                  rightIcon={SvgChevronDown}
                   size="md"
-                  disabled={saving}
-                  icon={
-                    action === "run"
-                      ? SvgPlay
-                      : action === "retry"
-                        ? SvgRefreshCw
-                        : undefined
-                  }
-                  variant={index === 0 ? "action" : "default"}
-                  prominence={index === 0 ? "primary" : "secondary"}
-                  onClick={() =>
-                    change({ id: selected.id, action }).catch(() =>
-                      toast.error(t("seedFailed"))
-                    )
-                  }
+                  prominence="tertiary"
                 >
-                  {t(`actions.${action}`)}
+                  {t(preset)}
                 </Button>
-              ))}
-            </Section>
-          )}
-          {lastEvent && (
-            <Text
-              as="p"
-              font="secondary-mono"
-              color="text-03"
-              wordWrap="wrap-anywhere"
-            >
-              {lastEvent}
-            </Text>
-          )}
-        </Section>
-      )}
-      {relevant.some(
-        (scope) => scope === "admin" || scope === "automations"
-      ) && (
-        <Section
-          height="fit"
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="start"
-          gap={2}
-        >
-          <SvgShield className="size-4 shrink-0 stroke-text-03" />
-          <Text as="p" font="secondary-body" color="text-03">
-            {t("safe")}
-          </Text>
-        </Section>
-      )}
+              </Dropdown.Trigger>
+              <Dropdown.Data
+                label={t("demoData")}
+                value={preset}
+                items={presets.map((value) => ({
+                  kind: "option",
+                  value,
+                  title: t(value),
+                }))}
+                onSelect={({ value }) => {
+                  const next = presets.find((p) => p === value);
+                  if (next) setPreset(next);
+                }}
+              />
+            </Dropdown>
+            <Dropdown>
+              <Dropdown.Trigger asChild>
+                <Button
+                  icon={SvgMoreHorizontal}
+                  prominence="tertiary"
+                  size="md"
+                  aria-label={t("workspace")}
+                  tooltip={t("workspace")}
+                />
+              </Dropdown.Trigger>
+              <Dropdown.Data
+                label={t("workspace")}
+                items={[
+                  {
+                    kind: "action",
+                    id: "seed",
+                    title: t("all"),
+                    icon: SvgPlus,
+                    disabled: saving || preset === "empty",
+                    onSelect: () => apply("all", false),
+                  },
+                  {
+                    kind: "action",
+                    id: "clear",
+                    title: t("reset"),
+                    icon: SvgTrash,
+                    danger: true,
+                    disabled:
+                      saving ||
+                      (!Object.keys(state.profiles).length &&
+                        !state.mock_chats.length),
+                    onSelect: () => apply("all", true),
+                  },
+                ]}
+              />
+            </Dropdown>
+          </Section>
+        }
+      />
+      {relevant.map((scope) => {
+        const active = state.profiles[scope];
+        const name = t(scope === "admin" ? "adminData" : scope);
+        const clear = preset === "empty" || active === preset;
+        return (
+          <LineItemButton
+            key={scope}
+            icon={icons[scope]}
+            title={t(clear ? "clear" : "populate", { name })}
+            font="main-ui-body"
+            disabled={
+              saving ||
+              (clear &&
+                !active &&
+                !(scope === "chats" && state.mock_chats.length))
+            }
+            rightChildren={
+              clear ? (
+                <SvgTrash className="size-4 stroke-text-03" />
+              ) : active ? (
+                <SvgRefreshCw className="size-4 stroke-text-03" />
+              ) : (
+                <SvgPlus className="size-4 stroke-text-03" />
+              )
+            }
+            onClick={() => apply(scope, clear)}
+          />
+        );
+      })}
     </>
   );
-}
-
-function stateColor(state: string) {
-  if (
-    [
-      "Succeeded",
-      "Connected",
-      "Indexed",
-      "Installed",
-      "Published",
-      "Updated",
-    ].includes(state)
-  )
-    return "success";
-  if (["Failed", "Index failed", "Expired", "Rejected"].includes(state))
-    return "error";
-  if (["Queued", "Running", "Indexing"].includes(state)) return "info";
-  if (
-    ["Awaiting approval", "Pending review", "Changes requested"].includes(state)
-  )
-    return "pending";
-  return "default";
 }

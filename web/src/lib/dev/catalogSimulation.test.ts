@@ -1,4 +1,6 @@
 import type { WorkspaceSeedState } from "@onyx-ai/shared/api";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { fixtureResponse } from "./fixtureRoutes";
 import { skillInstallState } from "@/lib/customize/skills";
 import { panelShowsSkill } from "@/lib/plugins/directory";
 import { integrations, skills } from "./catalogExamples";
@@ -14,12 +16,13 @@ function workspace(
   review: string,
   connection: string
 ): WorkspaceSeedState {
-  const record = { category: "", detail: "", title: "", actions: [] };
+  const record = { category: "", detail: "", title: "" };
   return {
     profiles: {},
     ids: {},
-    history: [],
-    run_chats: [],
+    runs: [],
+    run_chats: {},
+    mock_chats: [],
     gallery: { ids: [], total: 0, kept: 0 },
     records: [
       { ...record, id: "plugin", scope: "plugins", state: plugin },
@@ -29,12 +32,10 @@ function workspace(
   };
 }
 it.each([
-  ["Installed", "installed", "1.2.0"],
-  ["Updated", "installed", "1.3.0"],
-  ["Removed", "unavailable", "1.2.0"],
-  ["Available", "install", "1.2.0"],
-  ["Restricted", "unavailable", "1.2.0"],
-])("keeps the plugin listed once while %s", (state, install, version) => {
+  ["Installed", "installed"],
+  ["Available", "install"],
+  ["Restricted", "unavailable"],
+])("keeps the plugin listed once while %s", (state, install) => {
   const { plugins } = recordedCatalog(
     catalog,
     workspace(state, "Draft", "Connected")
@@ -43,8 +44,7 @@ it.each([
   const plugin = plugins.find((s) => s.name === "incident-review")!;
   expect(panelShowsSkill(plugin, "customize")).toBe(true);
   expect(skillInstallState(plugin)).toBe(install);
-  expect(plugin.plugin?.manifest?.version).toBe(version);
-  expect(catalogHistory(plugin).versions[0]?.manifest_version).toBe(version);
+
   const without = {
     ...catalog,
     plugins: catalog.plugins.filter((s) => s.id !== plugin.id),
@@ -53,6 +53,31 @@ it.each([
     recordedCatalog(without, workspace(state, "Draft", "Connected")).plugins
   ).toEqual(without.plugins);
 });
+
+it.each(["Installed", "Available", "Restricted", "Updated"])(
+  "keeps the %s plugin history consistent with its files",
+  async (state) => {
+    const { plugins } = recordedCatalog(
+      catalog,
+      workspace(state, "Draft", "Connected")
+    );
+    const plugin = plugins.find((s) => s.name === "incident-review")!;
+    for (const version of catalogHistory(plugin).versions) {
+      const { text } = await fixtureResponse(
+        SWR_KEYS.pluginVersionFile(
+          plugin.id,
+          version.id,
+          ".claude-plugin/plugin.json"
+        ),
+        "GET"
+      ).json();
+      expect(JSON.parse(text).version).toBe(version.manifest_version);
+      if (version.is_current) {
+        expect(version.manifest_version).toBe(plugin.plugin?.manifest?.version);
+      }
+    }
+  }
+);
 
 it.each([
   ["Pending review", "pending", "review_requested"],

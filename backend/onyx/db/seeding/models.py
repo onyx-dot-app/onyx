@@ -1,3 +1,4 @@
+from datetime import datetime
 from threading import Event, Thread
 from typing import Any, Literal
 from uuid import UUID
@@ -105,22 +106,14 @@ SeedScope = Literal[
     "admin",
 ]
 SeedPreset = Literal["populated", "large", "degraded", "restricted", "empty"]
-DemoAction = Literal[
-    "run",
-    "retry",
-    "cancel",
-    "approve",
-    "reject",
-    "resume",
-    "pause",
-    "sync",
-    "revoke",
-    "install",
-    "update",
-    "remove",
-    "restore",
-    "submit",
-]
+
+
+class MockRun(BaseModel):
+    task_id: str
+    chat_session_id: UUID
+    summary: str
+    started_at: datetime
+    finished_at: datetime
 
 
 class DemoRecord(BaseModel):
@@ -130,15 +123,15 @@ class DemoRecord(BaseModel):
     title: str
     detail: str
     state: str
-    actions: list[DemoAction]
 
 
 class WorkspaceSeedState(BaseModel):
     profiles: dict[str, SeedPreset]
     ids: dict[str, list[str]]
-    run_chats: list[UUID]
+    run_chats: dict[str, UUID]
     records: list[DemoRecord]
-    history: list[str]
+    mock_chats: list[UUID]
+    runs: list[MockRun]
     gallery: SeedState
 
 
@@ -149,7 +142,7 @@ class WorkspaceSeedRequest(BaseModel):
     action: Literal["seed", "clear"]
 
 
-class DemoTransition(BaseModel):
+class DemoCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=100)
-    action: DemoAction
+    action: Literal["create", "run", "pause", "resume", "sync", "install", "remove"]

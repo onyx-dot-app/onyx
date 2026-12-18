@@ -1,21 +1,36 @@
 """One local user's dev workspace, shared by the overlay and ODS."""
 
 import argparse
+from datetime import datetime, timezone
 from typing import get_args
+from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import Permission
-from onyx.db.models import KVStore, User
+from onyx.db.models import (
+    ChatInput,
+    ChatMessage,
+    ChatMessageFeedback,
+    ChatSession,
+    KVStore,
+    User,
+)
 from onyx.db.seeding import chat_history_seeding as gallery
-from onyx.db.seeding.catalog import apply_catalog, catalog_ids, clear_catalog
+from onyx.db.seeding.catalog import (
+    apply_catalog,
+    catalog_ids,
+    clear_catalog,
+    snapshot_rows,
+)
 from onyx.db.seeding.models import (
+    DemoCommand,
     DemoRecord,
-    DemoTransition,
+    MockRun,
     SeedPreset,
     SeedScope,
     SeedState,
@@ -28,7 +43,7 @@ from onyx.db.seeding.scenarios import (
     scenario_chat_ids,
     scenario_ids,
 )
-from onyx.db.seeding.simulation import examples, simulate
+from onyx.db.seeding.simulation import automation_answer, examples
 from onyx.db.users import get_user_by_email
 
 SCOPES: tuple[SeedScope, ...] = get_args(SeedScope)
@@ -43,7 +58,9 @@ _CREATE = {
 class _Preview(BaseModel):
     profiles: dict[str, SeedPreset] = {}
     records: list[DemoRecord] = []
-    history: list[str] = []
+    runs: list[MockRun] = []
+    run_chats: dict[str, UUID] = {}
+    snapshots: dict[UUID, str] = {}
 
 
 def _load(db: Session, user: User, *, lock: bool) -> tuple[str, _Preview]:
@@ -67,7 +84,109 @@ def _sync_gallery(preview: _Preview, chats: SeedState) -> None:
         preview.records = [r for r in preview.records if r.scope != "chats"]
     elif "chats" not in preview.profiles:
         preview.profiles["chats"] = "populated"
-        preview.records.extend(examples("chats", "populated"))
+
+
+def _snapshot(db: Session, chat_id: UUID) -> str:
+    messages = select(ChatMessage.id).where(ChatMessage.chat_session_id == chat_id)
+    return snapshot_rows(
+        db,
+        [
+            (ChatSession, ChatSession.id == chat_id),
+            (ChatMessage, ChatMessage.chat_session_id == chat_id),
+            (ChatMessageFeedback, ChatMessageFeedback.chat_message_id.in_(messages)),
+            (ChatInput, ChatInput.recipient_session_id == chat_id),
+        ],
+    )
+
+
+def _clear_mock_chats(
+    db: Session, user: User, preview: _Preview, scopes: set[str]
+) -> None:
+    reports = set(preview.run_chats.values()) | {
+        run.chat_session_id for run in preview.runs
+    }
+    for chat_id, digest in list(preview.snapshots.items()):
+        if ("automations" if chat_id in reports else "chats") not in scopes:
+            continue
+        chat = db.get(
+            ChatSession, chat_id, with_for_update=True, populate_existing=True
+        )
+        if chat and chat.user_id == user.id and _snapshot(db, chat_id) == digest:
+            chat.deleted = True
+        del preview.snapshots[chat_id]
+    if "automations" in scopes:
+        preview.runs.clear()
+        preview.run_chats.clear()
+
+
+def _seed_reports(db: Session, user: User, preview: _Preview) -> None:
+    from onyx.db.seeding.mock_turn import run_mock_turn
+
+    for task in preview.records:
+        if task.scope != "automations":
+            continue
+        chat_id, _ = run_mock_turn(
+            db,
+            user,
+            title=task.title,
+            prompt=task.detail,
+            answer=automation_answer(task.id),
+        )
+        db.flush()
+        preview.run_chats[task.id] = chat_id
+        preview.snapshots[chat_id] = _snapshot(db, chat_id)
+
+
+def _execute(db: Session, user: User, preview: _Preview, command: DemoCommand) -> None:
+    from onyx.db.seeding.mock_turn import run_mock_turn
+
+    row = next((r for r in preview.records if r.id == command.id), None)
+    if command.id == "chat" and command.action == "create":
+        title = "Mock LLM"
+        prompt = "What can I try in this local chat?"
+        answer = "Ask for a **table**, **code**, a **list** or **markdown** to test streaming and replay. This chat uses a local mock model with tools disabled."
+    elif row is None or preview.profiles.get(row.scope) in (None, "restricted"):
+        raise ValueError("This example is unavailable.")
+    elif row.scope == "plugins" and command.action in ("install", "remove"):
+        row.state = "Installed" if command.action == "install" else "Available"
+        return
+    elif (
+        row.scope == "admin"
+        and row.category == "Connectors"
+        and command.action == "sync"
+    ):
+        from onyx.db.seeding.mock_connector import sync_example
+
+        row.detail = sync_example(row.title)
+        row.state = "Parsed locally"
+        return
+    elif row.scope == "automations" and command.action in ("pause", "resume"):
+        row.state = "Paused" if command.action == "pause" else "Ready"
+        return
+    elif row.scope == "automations" and command.action == "run":
+        title = row.title
+        prompt = row.detail
+        answer = automation_answer(row.id)
+    else:
+        raise ValueError("Unsupported demo command.")
+
+    if len(preview.snapshots) - len(preview.run_chats) >= 50:
+        raise ValueError("Clear demo chats or automation reports before creating more.")
+    started = datetime.now(timezone.utc)
+    chat_id, result = run_mock_turn(db, user, title=title, prompt=prompt, answer=answer)
+    db.flush()
+    preview.snapshots[chat_id] = _snapshot(db, chat_id)
+    if row:
+        preview.runs.insert(
+            0,
+            MockRun(
+                task_id=row.id,
+                chat_session_id=chat_id,
+                summary=result,
+                started_at=started,
+                finished_at=datetime.now(timezone.utc),
+            ),
+        )
 
 
 def workspace_status(db: Session, user: User) -> WorkspaceSeedState:
@@ -77,14 +196,38 @@ def workspace_status(db: Session, user: User) -> WorkspaceSeedState:
         **scenario_ids(db, user),
         **catalog_ids(db, user),
         "chats": [str(id_) for id_ in chats.ids],
+        "project_chats": [str(id_) for id_ in scenario_chat_ids(db, user)],
     }
     for scope in ("admin", "automations"):
         ids[scope] = [r.id for r in preview.records if r.scope == scope]
     _sync_gallery(preview, chats)
+    active = list(
+        db.scalars(
+            select(ChatSession.id)
+            .where(
+                ChatSession.id.in_(preview.snapshots),
+                ChatSession.user_id == user.id,
+                ChatSession.deleted.is_(False),
+            )
+            .order_by(
+                select(func.min(ChatMessage.id))
+                .where(ChatMessage.chat_session_id == ChatSession.id)
+                .scalar_subquery()
+                .desc()
+            )
+        )
+    )
     return WorkspaceSeedState(
-        **preview.model_dump(),
+        profiles=preview.profiles,
+        records=preview.records,
+        mock_chats=[
+            chat_id for chat_id in active if chat_id not in preview.run_chats.values()
+        ],
+        runs=[r for r in preview.runs if r.chat_session_id in active],
         ids=ids,
-        run_chats=scenario_chat_ids(db, user),
+        run_chats={
+            task: chat for task, chat in preview.run_chats.items() if chat in active
+        },
         gallery=chats,
     )
 
@@ -92,22 +235,13 @@ def workspace_status(db: Session, user: User) -> WorkspaceSeedState:
 def change_workspace(
     db: Session,
     user: User,
-    request: WorkspaceSeedRequest | DemoTransition,
+    request: WorkspaceSeedRequest | DemoCommand,
     *,
     allowed: set[Permission] | None = None,
 ) -> WorkspaceSeedState:
     key, preview = _load(db, user, lock=True)
-    if isinstance(request, DemoTransition):
-        if not any(
-            row.id == request.id and row.scope != "chats" for row in preview.records
-        ):
-            _sync_gallery(preview, gallery.dev_chat_status(db, user.id))
-        preview.records = simulate(preview.records, request)
-        row = next(item for item in preview.records if item.id == request.id)
-        preview.history = [
-            f"{row.title} · {request.action} → {row.state}",
-            *preview.history[:19],
-        ]
+    if isinstance(request, DemoCommand):
+        _execute(db, user, preview, request)
     else:
         selected = SCOPES if request.scope == "all" else (request.scope,)
         clear = request.action == "clear" or request.preset == "empty"
@@ -117,6 +251,7 @@ def change_workspace(
             if clear or preview.profiles.get(scope) not in (None, request.preset)
         }
         if changed:
+            _clear_mock_chats(db, user, preview, changed)
             clear_scenarios(db, user, changed)
             db.flush()
             clear_catalog(db, user, changed)
@@ -145,15 +280,15 @@ def change_workspace(
             if clear or preview.profiles.get(scope) != request.preset
         }
         preview.records = [row for row in preview.records if row.scope not in reset]
-        if reset:
-            preview.history = []
         for scope in selected:
             if clear:
                 preview.profiles.pop(scope, None)
             elif scope in reset:
                 preview.profiles[scope] = request.preset
                 preview.records.extend(examples(scope, request.preset))
-    if preview.profiles:
+        if not clear and "automations" in reset:
+            _seed_reports(db, user, preview)
+    if preview.profiles or preview.snapshots:
         db.merge(KVStore(key=key, value=preview.model_dump(mode="json")))
     elif (row_to_delete := db.get(KVStore, key)) is not None:
         db.delete(row_to_delete)

@@ -1,6 +1,6 @@
 import { agents, integrations, automations, skills } from "./catalogExamples";
 import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
-import type { WorkspaceSeedState, DemoTransition } from "@onyx-ai/shared/api";
+import type { WorkspaceSeedState, DemoCommand } from "@onyx-ai/shared/api";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { chatExamples } from "./chatExamples";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
@@ -39,7 +39,7 @@ type SeedRows = Partial<SeedData> & {
     typeof useMarketplaceExamples
   >["marketplaceDemo"];
   workspace?: WorkspaceSeedState;
-  transition?: (change: DemoTransition) => Promise<void>;
+  executeDemo?: (change: DemoCommand) => Promise<void>;
 };
 export const SeedContext = createContext<SeedRows>({});
 export function useSeedRows<T>(
@@ -93,7 +93,7 @@ export function useExamples(
   id: string | undefined,
   canManagePlugins = false,
   workspace?: WorkspaceSeedState,
-  transition?: SeedRows["transition"]
+  executeDemo?: SeedRows["executeDemo"]
 ) {
   const [local, setEnabled] = useState<Collection[]>([]);
   const [now] = useState(Date.now);
@@ -136,11 +136,11 @@ export function useExamples(
     () => ({
       ...Object.fromEntries(enabled.map((key) => [key, data[key]])),
       workspace,
-      transition,
+      executeDemo,
       marketplaceDemo,
       marketplaces: enabled.includes("plugins") ? marketplaces : undefined,
     }),
-    [enabled, data, marketplaces, marketplaceDemo, workspace, transition]
+    [enabled, data, marketplaces, marketplaceDemo, workspace, executeDemo]
   );
   return { data, enabled, setEnabled, rows, marketplaces };
 }

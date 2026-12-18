@@ -11,14 +11,14 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("keeps open details current and sends install/remove only to the demo transition", async () => {
+it("keeps open details current and sends install/remove only to the demo command", async () => {
   const fetchMock = mockFetch({});
-  const transition = jest.fn().mockResolvedValue(undefined);
+  const executeDemo = jest.fn().mockResolvedValue(undefined);
   const plugin = skills.find((row) => row.name === "incident-review")!;
   let row = { ...plugin, enabled: false, can_toggle: true };
   function Provider({ children }: { children: ReactNode }) {
     return (
-      <SeedContext.Provider value={{ plugins: [row], transition }}>
+      <SeedContext.Provider value={{ plugins: [row], executeDemo }}>
         {children}
       </SeedContext.Provider>
     );
@@ -34,18 +34,20 @@ it("keeps open details current and sends install/remove only to the demo transit
   );
   expect(result.current.detail.data?.enabled).toBe(false);
   await act(() => result.current.toggle.setEnabled(row, true));
-  expect(transition).toHaveBeenCalledWith({ id: "plugin", action: "install" });
+  expect(executeDemo).toHaveBeenCalledWith({ id: "plugin", action: "install" });
   row = {
     ...row,
     enabled: true,
-    current_version_number: 3,
-    published_version_number: 3,
   };
   rerender();
   expect(result.current.detail.data?.enabled).toBe(true);
-  expect(result.current.versions.data?.[0]?.version_number).toBe(3);
-  expect(result.current.events.data?.[0]?.version_number).toBe(3);
+  expect(result.current.versions.data?.[0]?.version_number).toBe(
+    plugin.current_version_number
+  );
+  expect(result.current.events.data?.[0]?.version_number).toBe(
+    plugin.current_version_number
+  );
   await act(() => result.current.toggle.setEnabled(row, false));
-  expect(transition).toHaveBeenCalledWith({ id: "plugin", action: "remove" });
+  expect(executeDemo).toHaveBeenCalledWith({ id: "plugin", action: "remove" });
   expect(fetchMock).not.toHaveBeenCalled();
 });

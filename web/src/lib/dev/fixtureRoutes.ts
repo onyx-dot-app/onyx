@@ -1,4 +1,4 @@
-import { catalogHistory, previousVersionId } from "./catalogSimulation";
+import { catalogHistory } from "./catalogSimulation";
 import { recordedRuns } from "./runs";
 import type {
   AdminIntegrationDetail,
@@ -91,27 +91,28 @@ function versionResponse(
     updated_at: at,
   } = skill;
   if (!version || !number || !at) return;
-  const previousId = previousVersionId(version);
+  const { versions, events } = catalogHistory(skill);
+  const prior = versions[1];
+  if (!prior) return;
+  const previousId = prior.id;
   const previous: SkillEditableDetail = {
     ...skill,
     current_version_id: previousId,
-    current_version_number: number - 1,
+    current_version_number: prior.version_number,
     instructions_markdown: skill.description,
     plugin: skill.plugin && {
       ...skill.plugin,
       manifest: skill.plugin.manifest && {
         ...skill.plugin.manifest,
-        version: "1.0.0",
+        version: prior.manifest_version,
       },
       skills: skill.plugin.skills.slice(0, 1),
       hooks: [],
     },
   };
   const history = [skill, previous];
-  if (path === SWR_KEYS.pluginVersions(id))
-    return json(catalogHistory(skill).versions);
-  if (path === SWR_KEYS.pluginActivity(id))
-    return json(catalogHistory(skill).events);
+  if (path === SWR_KEYS.pluginVersions(id)) return json(versions);
+  if (path === SWR_KEYS.pluginActivity(id)) return json(events);
   const selected =
     path.startsWith(SWR_KEYS.pluginVersion(id, previousId) + "/") ||
     path === SWR_KEYS.pluginVersion(id, previousId)
