@@ -56,7 +56,8 @@ const main = async () => {
     if (stat?.isDirectory() && stat.uid === process.getuid?.()) await NodeFSP.rm(path, { recursive: true, force: true });
   }
   const downloadDir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), downloadPrefix));
-  const service = new BrowserService({ context, sessionsRoot, uploadsRoot, downloadDir, log });
+  const signInMarker = NodePath.join(profile, "onyx-signed-in");
+  const service = new BrowserService({ context, sessionsRoot, uploadsRoot, downloadDir, log, signInMarker });
   await service.start();
 
   await NodeFSP.rm(socketPath, { force: true });

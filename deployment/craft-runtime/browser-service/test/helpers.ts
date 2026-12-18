@@ -41,6 +41,7 @@ export type Service = {
   readonly socketPath: string;
   readonly sessionsRoot: string;
   readonly uploadsRoot: string;
+  readonly signInMarker: string;
   readonly context: BrowserContext;
   readonly events: Array<{ readonly event: string; readonly chat: unknown }>;
   readonly stop: () => Promise<void>;
@@ -53,6 +54,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
   const sessionsRoot = NodePath.join(dir, "sessions");
   const downloadDir = NodePath.join(dir, "downloads");
   const uploadsRoot = NodePath.join(dir, "uploads");
+  const signInMarker = NodePath.join(dir, "onyx-signed-in");
   await NodeFSP.mkdir(sessionsRoot, { recursive: true });
   await NodeFSP.mkdir(uploadsRoot, { recursive: true });
   await NodeFSP.mkdir(downloadDir, { recursive: true });
@@ -64,6 +66,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
     uploadsRoot,
     downloadDir,
     log: (event, fields) => events.push({ event, chat: fields?.chat }),
+    signInMarker,
   });
   await service.start();
   const server = NodeNet.createServer({ allowHalfOpen: true }, (socket) => service.handleConnection(socket));
@@ -72,6 +75,7 @@ export const startService = async (options: { dir?: string; context?: BrowserCon
     socketPath,
     sessionsRoot,
     uploadsRoot,
+    signInMarker,
     context,
     events,
     stop: async () => {
@@ -290,6 +294,10 @@ export const startSite = async (): Promise<Site> => {
         bigDownloadsRunning -= 1;
         if (!response.writableFinished) bigDownloadsStopped += 1;
       });
+      return;
+    }
+    if (path === "/redirect") {
+      response.writeHead(302, { location: url.searchParams.get("to") ?? "/" }).end();
       return;
     }
     if (path === "/file.txt") {

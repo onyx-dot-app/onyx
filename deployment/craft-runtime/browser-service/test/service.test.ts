@@ -251,6 +251,53 @@ describe("browser service", () => {
     }
   });
 
+  test("after a takeover, origins keep agent calls on approved sites", async () => {
+    // A service of its own, so no earlier takeover set its flag.
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    const at = (method: string, params: Record<string, unknown>) => call(own.socketPath, chat, method, params);
+    const refusedCode = async (method: string, params: Record<string, unknown>) => {
+      const reply = await at(method, params);
+      return reply.ok ? "ok" : reply.error.code;
+    };
+    const approved = [site.url];
+
+    assert.deepEqual(await ok(own.socketPath, chat, "site", { url: `${site.url}/form` }), {
+      signedIn: false,
+      origin: site.url,
+    });
+    await ok(own.socketPath, chat, "open", { url: `${site.crossUrl}/form` });
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+      viewer.send({ type: "releaseControl" });
+      await viewer.waitFor(() =>
+        viewer.messages.findLast((m) => m.type === "control")?.controller !== "you" ? true : undefined,
+      );
+    } finally {
+      viewer.close();
+    }
+    await NodeFSP.access(own.signInMarker);
+    assert.deepEqual(await ok(own.socketPath, chat, "site", {}), { signedIn: true, origin: site.crossUrl });
+
+    // A tab on another site: no act, no read, and status shows its origin only.
+    assert.equal(await refusedCode("act", { action: "click", selector: "#btn", origins: approved }), "site_not_allowed");
+    assert.equal(await refusedCode("snapshot", { origins: approved }), "site_not_allowed");
+    const status = await ok(own.socketPath, chat, "status", { origins: approved });
+    const [hidden] = status.tabs as Array<TabJson>;
+    assert.equal(hidden?.url, site.crossUrl);
+    assert.equal(hidden?.title, "");
+
+    // An approved site runs; a redirect to another site is refused after it opens.
+    assert.equal(await refusedCode("navigate", { url: `${site.url}/form`, origins: approved }), "ok");
+    assert.equal(await refusedCode("act", { action: "click", selector: "#btn", origins: approved }), "ok");
+    const redirect = `${site.url}/redirect?to=${encodeURIComponent(`${site.crossUrl}/second`)}`;
+    assert.equal(await refusedCode("open", { url: redirect, origins: approved }), "site_not_allowed");
+  });
+
   test("a takeover fails queued agent writes, but queued reads still run", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });

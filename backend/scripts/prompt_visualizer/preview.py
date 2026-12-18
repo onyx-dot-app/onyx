@@ -479,7 +479,7 @@ def sample_tools(
             spec=SandboxTurn, shell=toolset.shell, workdir=session_workspace(session_id)
         )
         tools.extend(tool(turn) for tool in toolset.tools)
-        tools.extend(build_browser_tools(SandboxBrowser(turn)))
+        tools.extend(build_browser_tools(SandboxBrowser(turn, asks_sites=True)))
         if skills_available:
             tools.append(LoadSkillTool(turn))
     if skills_available:

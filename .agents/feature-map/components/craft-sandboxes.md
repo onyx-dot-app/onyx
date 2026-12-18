@@ -98,7 +98,11 @@ This component owns:
   connections (its API port and 3011) only from the host (CID 2), so no
   process in the guest reaches the service through vsock loopback. The API server reaches the service
   through the node agent's `Dial`, in the service's length-prefixed frames:
-  one exchange per agent browser call (`HarnessSandbox.browser_call`), and
+  one exchange per agent browser call (`HarnessSandbox.browser_call`; a
+  call with `origins` acts only on a tab whose main frame is on one of
+  those sites, see code-execution.md; a takeover writes
+  `<profile>/onyx-signed-in`, which "clear browser data" deletes with the
+  profile), and
   one long stream per live view (`open_browser_stream`), which the chat's
   browser websocket route pumps to the owner's browser. The view re-reads the
   session cookie and the user at each lease renewal and closes on a logout,

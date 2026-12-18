@@ -293,6 +293,17 @@ const dialogPending = () =>
 
 class DownloadStarted extends OperationError {}
 
+/** The tab's main frame must be on one of `origins` when the call passes them. An opaque page passes. */
+const checkSite = (tab: Tab, origins: ReadonlyArray<string> | undefined) => {
+  const origin = originOf(tab.page.url());
+  if (origins === undefined || origin === null || origins.includes(origin)) return;
+  throw new OperationError(
+    "site_not_allowed",
+    `The tab is on ${new URL(origin).host}, a site that this chat may not use yet. ` +
+      "Call browser_snapshot on the tab, so Onyx asks the user about that site.",
+  );
+};
+
 export class BrowserService {
   private readonly context: BrowserContext;
   private readonly sessionsRoot: string;
@@ -305,24 +316,42 @@ export class BrowserService {
   private readonly activeDownloads = new Map<string, ActiveDownload>();
   private browserSession: CDPSession | null = null;
   private readonly downloadDir: string;
+  private readonly signInMarker: string | null;
+  private signedIn = false;
   private tabCounter = 0;
   private pointerSequence = 0;
 
+  /**
+   * `signInMarker` is a file in the profile. A takeover makes it, since the user signs in to sites
+   * that way, and "clear browser data" deletes it with the profile.
+   */
   constructor(options: {
     context: BrowserContext;
     sessionsRoot: string;
     uploadsRoot: string;
     downloadDir: string;
     log: Log;
+    signInMarker?: string;
   }) {
     this.context = options.context;
     this.sessionsRoot = options.sessionsRoot;
     this.uploadsRoot = options.uploadsRoot;
     this.downloadDir = options.downloadDir;
     this.log = options.log;
+    this.signInMarker = options.signInMarker ?? null;
+  }
+
+  private async markSignedIn() {
+    if (this.signedIn) return;
+    this.signedIn = true;
+    if (this.signInMarker === null) return;
+    await NodeFSP.writeFile(this.signInMarker, "").catch((error: unknown) =>
+      this.log("sign_in_marker_failed", { error: String(error) }),
+    );
   }
 
   async start() {
+    if (this.signInMarker !== null) this.signedIn = NodeFS.existsSync(this.signInMarker);
     const browser = this.context.browser();
     if (!browser) throw new Error("The browser context has no browser.");
     // A restarted service cannot know who owned the earlier pages or downloads, so it drops them.
@@ -472,10 +501,14 @@ export class BrowserService {
     };
   }
 
-  private async freshTabJson(tab: Tab) {
+  /** With `origins`, a tab on another site shows its origin only: no URL, title or dialog text. */
+  private async freshTabJson(tab: Tab, origins?: ReadonlyArray<string>): Promise<TabJson> {
     await this.refreshTitle(tab);
     if (tab.dialog) await Promise.race([tab.dialogOpened.promise, sleepUntil(Date.now() + STATUS_READ_MS)]);
-    return this.tabJson(tab);
+    const json = this.tabJson(tab);
+    const origin = originOf(tab.page.url());
+    if (origins === undefined || origin === null || origins.includes(origin)) return json;
+    return { ...json, url: origin, title: "", dialog: json.dialog && { ...json.dialog, message: "" } };
   }
 
   private async refreshTitle(tab: Tab) {
@@ -733,14 +766,28 @@ export class BrowserService {
     timeoutMs: number,
   ): Promise<unknown> {
     const deadlineMs = performance.now() + timeoutMs;
+    const origins = optStrings(params, "origins");
     switch (method) {
       case "status": {
         const current = chat.current;
-        const tabs = await Promise.all([...chat.tabs.values()].map((tab) => this.freshTabJson(tab)));
+        const tabs = await Promise.all([...chat.tabs.values()].map((tab) => this.freshTabJson(tab, origins)));
         return { tabs, current };
       }
+      case "site": {
+        // The backend asks about a site only after a sign-in, and names it as the browser does.
+        const url = optString(params, "url");
+        const id = optString(params, "tab") ?? chat.current;
+        const tab = id === null ? undefined : chat.tabs.get(id);
+        let origin: string | null = null;
+        try {
+          origin = url !== undefined ? originOf(normalizeUrl(url)) : tab ? originOf(tab.page.url()) : null;
+        } catch {
+          // The call that follows reports the bad URL.
+        }
+        return { signedIn: this.signedIn, origin };
+      }
       case "open":
-        return this.open(chat, params, deadlineMs);
+        return this.open(chat, params, origins, deadlineMs);
       case "navigate": {
         const tab = this.resolveTab(chat, params);
         const url = optString(params, "url");
@@ -751,17 +798,22 @@ export class BrowserService {
           throw invalid("history must be back, forward or reload.");
         const target =
           url === undefined ? { history: history as HistoryStep } : { url: normalizeUrl(url) };
-        await this.agentWrite(tab, deadlineMs, () => this.navigate(tab, target, "load", remainingMs(deadlineMs)));
-        return { tab: await this.freshTabJson(tab) };
+        await this.agentWrite(tab, deadlineMs, async () => {
+          await this.navigate(tab, target, "load", remainingMs(deadlineMs));
+          checkSite(tab, origins);
+        });
+        return { tab: await this.freshTabJson(tab, origins) };
       }
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
         const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
+          checkSite(tab, origins);
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
           const png = wantScreenshot
             ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
             : undefined;
+          checkSite(tab, origins);
           return {
             text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
               0,
@@ -770,15 +822,16 @@ export class BrowserService {
             screenshot: png,
           };
         });
-        return { tab: await this.freshTabJson(tab), text, ...(screenshot === undefined ? {} : { screenshot }) };
+        return { tab: await this.freshTabJson(tab, origins), text, ...(screenshot === undefined ? {} : { screenshot }) };
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, deadlineMs, () =>
-          this.act(tab, params, deadlineMs),
-        );
+        const message = await this.agentWrite(tab, deadlineMs, () => {
+          checkSite(tab, origins);
+          return this.act(tab, params, deadlineMs);
+        });
         return {
-          tab: await this.freshTabJson(tab),
+          tab: await this.freshTabJson(tab, origins),
           ...(message === undefined ? {} : { message }),
         };
       }
@@ -786,9 +839,10 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
-        const value = await this.agentWrite(tab, deadlineMs, () =>
-          BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs)),
-        );
+        const value = await this.agentWrite(tab, deadlineMs, () => {
+          checkSite(tab, origins);
+          return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+        });
         return { value };
       }
       case "waitFor": {
@@ -800,10 +854,11 @@ export class BrowserService {
         };
         if (!hasTarget(input) && input.text === undefined && input.urlIncludes === undefined)
           throw invalid("Pass ref, selector, text or urlIncludes.");
-        await this.agentRead(tab, deadlineMs, () =>
-          BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) }),
-        );
-        return { tab: await this.freshTabJson(tab) };
+        await this.agentRead(tab, deadlineMs, () => {
+          checkSite(tab, origins);
+          return BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) });
+        });
+        return { tab: await this.freshTabJson(tab, origins) };
       }
       case "dialog": {
         const tab = this.resolveTab(chat, params);
@@ -812,34 +867,42 @@ export class BrowserService {
         // Resolved outside the queue so it can unblock an action waiting on the dialog.
         if (tab.control.controller !== null)
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
+        checkSite(tab, origins);
         this.setCurrent(chat, tab);
         await this.resolveDialog(tab, accept, optString(params, "promptText"));
-        return { tab: await this.freshTabJson(tab) };
+        return { tab: await this.freshTabJson(tab, origins) };
       }
       default:
         throw invalid(`Unknown method ${method.slice(0, MAX_ECHO_CHARS)}.`);
     }
   }
 
-  private async open(chat: ChatState, params: Record<string, unknown>, deadlineMs: number) {
+  private async open(
+    chat: ChatState,
+    params: Record<string, unknown>,
+    origins: ReadonlyArray<string> | undefined,
+    deadlineMs: number,
+  ) {
     const rawUrl = optString(params, "url");
     const url = rawUrl === undefined ? undefined : normalizeUrl(rawUrl);
     const newTab = optBoolean(params, "newTab") ?? false;
     const existing = newTab || chat.current === null ? undefined : chat.tabs.get(chat.current);
     if (existing) {
       await this.agentWrite(existing, deadlineMs, async () => {
-        if (url !== undefined)
-          await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
+        if (url === undefined) return;
+        await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
+        checkSite(existing, origins);
       });
-      return { tab: await this.freshTabJson(existing) };
+      return { tab: await this.freshTabJson(existing, origins) };
     }
     const tab = await this.createTab(chat, true);
     this.setCurrent(chat, tab);
     if (url !== undefined && url !== "about:blank") {
       try {
-        await this.agentWrite(tab, deadlineMs, () =>
-          this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs)),
-        );
+        await this.agentWrite(tab, deadlineMs, async () => {
+          await this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs));
+          checkSite(tab, origins);
+        });
       } catch (cause) {
         // A failed open returns no tab; the download case keeps it so the file saves.
         if (!(cause instanceof DownloadStarted))
@@ -847,7 +910,7 @@ export class BrowserService {
         throw cause;
       }
     }
-    return { tab: await this.freshTabJson(tab) };
+    return { tab: await this.freshTabJson(tab, origins) };
   }
 
   /** Agent writes need the tab free of human control and dialogs. */
@@ -1558,6 +1621,7 @@ export class BrowserService {
       throw new OperationError("tab_required", "No tab is selected.");
     switch (message.type) {
       case "takeControl": {
+        await this.markSignedIn();
         const taking = tab.control.take(viewer.id);
         this.broadcastControl(tab);
         await taking;
