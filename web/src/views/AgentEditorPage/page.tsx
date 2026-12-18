@@ -69,6 +69,8 @@ import { InputAvatar } from "@opal/components";
 import SquareButton from "@/refresh-components/buttons/SquareButton";
 import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
 import { createAgent, updateAgent } from "@/lib/agents/svc";
+import { mutate } from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { AgentUpsertParameters } from "@/lib/agents/types";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
@@ -765,7 +767,8 @@ export default function AgentEditorPage({
         })
       );
 
-      await refreshAgents();
+      // A new agent is on for its creator, and sharing changes who gets it.
+      await Promise.all([refreshAgents(), mutate(SWR_KEYS.agentStates)]);
       if (refreshAgent) {
         refreshAgent();
       }

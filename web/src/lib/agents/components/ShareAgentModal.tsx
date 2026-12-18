@@ -188,6 +188,8 @@ async function refreshAgentShareCaches(agentId: number) {
   await Promise.all([
     mutate(SWR_KEYS.agents),
     mutate(SWR_KEYS.agent(agentId)),
+    // The sharing and the availability decide each user's agent states.
+    mutate(SWR_KEYS.agentStates),
     mutate(
       (key) => typeof key === "string" && key.startsWith(SWR_KEYS.adminAgents)
     ),

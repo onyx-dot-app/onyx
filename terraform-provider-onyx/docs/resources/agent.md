@@ -66,7 +66,8 @@ resource "onyx_agent" "hr_private" {
   users     = [var.hr_lead_user_id]
 }
 
-# Onyx promotes a featured agent to users. Ignoring documents from before a
+# An agent on by default is on for every user until they turn it off.
+# Ignoring documents from before a
 # migration keeps an agent off stale material.
 resource "onyx_agent" "onboarding" {
   name          = "Onboarding"
@@ -74,7 +75,7 @@ resource "onyx_agent" "onboarding" {
   system_prompt = "You help new employees get set up."
 
   document_set_ids  = [onyx_document_set.handbook.id]
-  is_featured       = true
+  installation_policy = "DEFAULT"
   display_priority  = 1
   icon_name         = "user"
   search_start_date = "2026-01-01"
@@ -97,7 +98,7 @@ resource "onyx_agent" "onboarding" {
 - `document_set_ids` (Set of String) Ids of the document sets the agent can search, e.g. `[onyx_document_set.handbook.id]`.
 - `groups` (Set of Number) User group ids that may use the agent when it is not public. Enterprise Edition only.
 - `icon_name` (String) Name of the built-in icon shown on the agent's card.
-- `is_featured` (Boolean) Whether Onyx promotes the agent to users. Requires agent-management permission.
+- `installation_policy` (String) How users with access get a public agent: `REQUIRED` (on for everyone, users cannot turn it off), `DEFAULT` (on until a user turns it off) or `AVAILABLE` (a user adds it). Requires agent-management permission.
 - `is_listed` (Boolean) Whether the agent appears in the assistant list. A hidden agent still works for anyone holding a link to it. Onyx sets this through its own endpoint, so Terraform applies it as a second call after the agent is written.
 - `is_public` (Boolean) Whether every user can use the agent. When `false`, only `users` and `groups` can.
 - `label_ids` (Set of Number) Ids of the labels the agent is filed under. Manage labels with `onyx_agent_label`.

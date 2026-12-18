@@ -39,7 +39,7 @@ type AgentWrite struct {
 	DatetimeAware               bool             `json:"datetime_aware"`
 	ReplaceBaseSystemPrompt     bool             `json:"replace_base_system_prompt"`
 	IsPublic                    *bool            `json:"is_public"`
-	IsFeatured                  *bool            `json:"is_featured"`
+	InstallationPolicy          *string          `json:"installation_policy"`
 	IconName                    *string          `json:"icon_name"`
 	DisplayPriority             *int64           `json:"display_priority"`
 	StarterMessages             []StarterMessage `json:"starter_messages"`
@@ -85,7 +85,7 @@ type Agent struct {
 	TaskPrompt                  *string               `json:"task_prompt"`
 	IsPublic                    bool                  `json:"is_public"`
 	IsListed                    bool                  `json:"is_listed"`
-	IsFeatured                  bool                  `json:"is_featured"`
+	InstallationPolicy          string                `json:"installation_policy"`
 	BuiltinAgent                bool                  `json:"builtin_persona"`
 	DatetimeAware               bool                  `json:"datetime_aware"`
 	ReplaceBaseSystemPrompt     bool                  `json:"replace_base_system_prompt"`
