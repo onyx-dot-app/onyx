@@ -876,10 +876,11 @@ def reserve_child_response__no_commit(
             id=UUID(agent.id),
             spawned_by_message_id=parent.id,
             user_id=root.chat_session.user_id,
-            # A delegated agent's child runs that agent. Any other child runs
-            # the agent that wrote the root response: the chat's, or the agent
-            # the question named.
+            # A delegated agent and its children run that agent. Any other
+            # child runs the agent that wrote the root response: the chat's,
+            # or the agent the question named.
             persona_id=delegated_persona_id(agent_type)
+            or delegated_persona_id(parent.chat_session.agent_type)
             or (
                 root.persona_id
                 if root.persona_id is not None
