@@ -1,5 +1,6 @@
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from typing import Protocol
 from uuid import UUID
 
@@ -105,10 +106,12 @@ def fetch_pool_usage_baselines(
     }
 
 
-def commit_token_rate_limit(db_session: Session) -> None:
-    """Commit, turning a second enabled limit for the same bucket into a 409."""
+@contextmanager
+def token_rate_limit_conflicts(db_session: Session) -> Iterator[None]:
+    """Turn a second enabled limit for the same bucket, written inside the
+    block, into a 409."""
     try:
-        db_session.commit()
+        yield
     except IntegrityError as e:
         db_session.rollback()
         if not is_unique_violation(e, TOKEN_RATE_LIMIT_BUCKET_INDEX):
@@ -117,6 +120,11 @@ def commit_token_rate_limit(db_session: Session) -> None:
             OnyxErrorCode.DUPLICATE_RESOURCE,
             "An enabled limit for this model and period already exists.",
         ) from e
+
+
+def commit_token_rate_limit(db_session: Session) -> None:
+    with token_rate_limit_conflicts(db_session):
+        db_session.commit()
 
 
 _ALL_MODELS = TokenRateLimit.all_models.is_(True)

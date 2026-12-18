@@ -126,6 +126,9 @@ export default function LimitModal({
       EMPTY_CARD;
   }
   const saved = row.saved;
+  // The card refetches while the modal is open; show its usage, not the
+  // usage from when the modal opened.
+  const current = saved && card.limits.find((limit) => limit.id === saved.id);
   const others = card.limits.filter((limit) => limit.id !== saved?.id);
   const error = draftError(row, others, unpricedModelIds);
   const shownError = edited ? error : undefined;
@@ -140,6 +143,12 @@ export default function LimitModal({
       (m) => m.id === undefined || !ids.includes(m.id)
     ),
   }));
+
+  // A request in flight closes the modal when it ends, so the modal stays
+  // open until then: an earlier request must never close a later editor.
+  const dismiss = () => {
+    if (!inFlight.current) onClose();
+  };
 
   async function run(
     action: (cardPath: CardPath) => Promise<SpendingLimitCard>,
@@ -183,24 +192,24 @@ export default function LimitModal({
     );
 
   const usageLines =
-    !isGroup && saved && keepsSavedBucket(row)
+    !isGroup && current && keepsSavedBucket(row)
       ? [
           target.showUsage &&
-            saved.cost_budget_cents !== null && [
+            current.cost_budget_cents !== null && [
               t("modal.spent"),
-              format.number((saved.used_cost_cents ?? 0) / 100, {
+              format.number((current.used_cost_cents ?? 0) / 100, {
                 style: "currency",
                 currency: "USD",
               }),
             ],
           target.showUsage &&
-            saved.token_budget !== null && [
+            current.token_budget !== null && [
               t("modal.tokensUsed"),
-              format.number(saved.used_tokens ?? 0, { notation: "compact" }),
+              format.number(current.used_tokens ?? 0, { notation: "compact" }),
             ],
           [
             t("row.nextReset"),
-            `${format.dateTime(new Date(saved.reset_at), {
+            `${format.dateTime(new Date(current.reset_at), {
               dateStyle: "medium",
               timeStyle: "short",
               timeZone: "UTC",
@@ -210,7 +219,7 @@ export default function LimitModal({
       : null;
 
   return (
-    <Modal open onOpenChange={(open) => !open && onClose()}>
+    <Modal open onOpenChange={(open) => !open && dismiss()}>
       <Modal.Content width="md">
         <Modal.Header
           icon={isGroup ? KIND_ICON[groupKind] : target.icon}
@@ -222,7 +231,7 @@ export default function LimitModal({
               ? t(`groups.new.${groupKind}.description`)
               : target.description
           }
-          onClose={onClose}
+          onClose={dismiss}
         />
         <Modal.Body twoTone={false} padding={2} gap={2} alignItems="stretch">
           {isGroup && (
@@ -438,7 +447,7 @@ export default function LimitModal({
                     prominence="secondary"
                     size="md"
                     disabled={busy}
-                    onClick={() => saved && void resetUsage(saved.id)}
+                    onClick={() => current && void resetUsage(current.id)}
                   >
                     {t("row.resetUsage.label")}
                   </Button>
@@ -463,7 +472,7 @@ export default function LimitModal({
               )
             }
             cancel={
-              <Button prominence="secondary" onClick={onClose}>
+              <Button prominence="secondary" disabled={busy} onClick={dismiss}>
                 {t("card.cancel")}
               </Button>
             }

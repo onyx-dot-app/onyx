@@ -3,6 +3,7 @@ deleted one at a time; a card is turned on or off as a whole; a cost budget on
 a model needs a price."""
 
 from collections.abc import Callable, Generator
+from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,7 @@ from ee.onyx.db.token_limit import (
     create_token_rate_limit,
     delete_token_rate_limit,
     fetch_card_token_rate_limits,
+    fetch_unpriced_model_ids,
     set_card_enabled,
     update_token_rate_limit,
 )
@@ -23,7 +25,11 @@ from ee.onyx.server.spending_limits.models import (
     MIN_COST_BUDGET_CENTS,
     SpendingLimitRequest,
 )
-from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
+from onyx.configs.constants import (
+    TokenRateLimitAction,
+    TokenRateLimitPeriod,
+    TokenRateLimitScope,
+)
 from onyx.db.models import (
     LLMProvider,
     ModelConfiguration,
@@ -192,6 +198,64 @@ def test_a_cost_budget_on_a_model_needs_a_price(
     create_token_rate_limit(
         db_session, _MEMBER, group_id, _request(WEEKLY, [model], cost=100)
     )
+
+
+def test_a_deployment_or_router_is_priced_like_its_usage(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    """Usage prices an aliased deployment by its base model, and a router by
+    the model it served."""
+    deployment_id, router_id = unpriced_models
+    deployment = db_session.get(ModelConfiguration, deployment_id)
+    router = db_session.get(ModelConfiguration, router_id)
+    assert deployment is not None and router is not None
+    deployment.base_model = "gpt-4o"
+    db_session.query(LLMProvider).filter(
+        LLMProvider.id == deployment.llm_provider_id
+    ).update({LLMProvider.provider: "openai"})
+    router.is_router = True
+    db_session.commit()
+
+    assert not set(unpriced_models) & set(fetch_unpriced_model_ids(db_session))
+    create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, unpriced_models, cost=100)
+    )
+
+
+def test_an_action_change_keeps_a_reset_and_a_new_period_drops_it(
+    db_session: Session, group_id: int
+) -> None:
+    limit = create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, cost=100)
+    )
+    limit.usage_reset_at = datetime.now(timezone.utc)
+    db_session.commit()
+
+    alert = _request(DAILY, cost=100)
+    alert.action = TokenRateLimitAction.ALERT_ONLY
+    assert update_token_rate_limit(db_session, limit.id, alert).usage_reset_at
+    weekly = _request(WEEKLY, cost=100)
+    assert update_token_rate_limit(db_session, limit.id, weekly).usage_reset_at is None
+
+
+def test_turning_on_a_card_with_two_limits_alike_is_a_conflict(
+    db_session: Session, group_id: int
+) -> None:
+    """Disabled rows are outside the unique index, so old data can hold two
+    all-models limits for one period."""
+    db_session.add_all(
+        TokenRateLimit(
+            enabled=False,
+            scope=_MEMBER,
+            user_group_id=group_id,
+            period=DAILY,
+            cost_budget_cents=cost,
+        )
+        for cost in (100, 200)
+    )
+    db_session.commit()
+    code = _error(lambda: set_card_enabled(db_session, _MEMBER, group_id, True))
+    assert code is OnyxErrorCode.DUPLICATE_RESOURCE
 
 
 def test_card_with_any_enabled_row_lists_only_enabled_rows(
