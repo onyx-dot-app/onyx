@@ -128,9 +128,61 @@ export function useScheduledTaskFormat() {
     );
   }
 
+  /** A time on some weekdays (0 is Sunday); every day for none or all. */
+  function onDays(time: string, weekdays: readonly number[]): string {
+    const days = Array.from(new Set(weekdays)).sort((a, b) => a - b);
+    if (days.length === 0 || days.length === 7) return t("daily", { time });
+    return t("weekly", {
+      time,
+      days: format.list(
+        days.map((day) =>
+          format.dateTime(
+            new Date(SUNDAY.year, SUNDAY.month, SUNDAY.day + day),
+            { weekday: "short", timeZone }
+          )
+        )
+      ),
+    });
+  }
+
+  /** A cron that runs at one time on some weekdays, such as `0 9 * * 1-5`,
+   * as a time and weekdays (0 is Sunday); null for another cron, which
+   * shows the server's description. */
+  function simpleCron(cron: string): { time: string; days: number[] } | null {
+    const [minute, hour, monthDay, month, weekday, ...rest] = cron
+      .trim()
+      .split(/\s+/);
+    if (
+      rest.length ||
+      minute === undefined ||
+      hour === undefined ||
+      weekday === undefined
+    )
+      return null;
+    if (monthDay !== "*" || month !== "*") return null;
+    if (!/^\d{1,2}$/.test(minute) || !/^\d{1,2}$/.test(hour)) return null;
+    if (Number(minute) > 59 || Number(hour) > 23) return null;
+    const days: number[] = [];
+    if (weekday !== "*") {
+      for (const part of weekday.split(",")) {
+        const range = /^(\d)(?:-(\d))?$/.exec(part);
+        if (!range) return null;
+        const from = Number(range[1]);
+        const to = Number(range[2] ?? range[1]);
+        if (from > to || to > 7) return null;
+        for (let day = from; day <= to; day++) days.push(day % 7);
+      }
+    }
+    return {
+      time: timeOfDay(`${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`),
+      days,
+    };
+  }
+
   return {
     /** The schedule in words. Times are local times of the task time zone.
-     * A rule that the editor cannot show uses the server's description. */
+     * A cron that `simpleCron` cannot read, and a rule that the editor
+     * cannot show, use the server's description, which is in English. */
     schedule(
       task: Pick<
         ScheduledTaskListItem,
@@ -139,7 +191,12 @@ export function useScheduledTaskFormat() {
     ): string {
       if (!task.editor_state) return task.human_readable_schedule;
       const { mode: shown, payload } = task.editor_state;
-      if ("cron" in payload) return t("cron", { cron: payload.cron });
+      if ("cron" in payload) {
+        const simple = simpleCron(payload.cron);
+        return simple
+          ? onDays(simple.time, simple.days)
+          : task.human_readable_schedule;
+      }
       if ("unit" in payload && shown === "interval") {
         if (payload.unit === "days")
           return t("everyDays", {
@@ -151,20 +208,7 @@ export function useScheduledTaskFormat() {
           : t("everyHours", { count: payload.every });
       }
       if (!("weekdays" in payload)) return task.human_readable_schedule;
-      const time = timeOfDay(payload.time_of_day);
-      const days = Array.from(new Set(payload.weekdays)).sort((a, b) => a - b);
-      if (days.length === 0 || days.length === 7) return t("daily", { time });
-      return t("weekly", {
-        time,
-        days: format.list(
-          days.map((day) =>
-            format.dateTime(
-              new Date(SUNDAY.year, SUNDAY.month, SUNDAY.day + day),
-              { weekday: "short", timeZone }
-            )
-          )
-        ),
-      });
+      return onDays(timeOfDay(payload.time_of_day), payload.weekdays);
     },
     /** A time in the viewer's zone. A time of a task's schedule passes the
      * task's zone, the zone that the schedule names. */

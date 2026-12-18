@@ -18017,7 +18017,6 @@
     "runStatus": "{status, select, QUEUED {排队中} RUNNING {运行中} AWAITING_APPROVAL {等待批准} SUCCEEDED {成功} FAILED {失败} CANCELLED {已取消} SKIPPED {已跳过} other {未知}}",
     "taskStatus": "{status, select, ACTIVE {活跃} COMPLETED {已完成} other {已暂停}}",
     "schedule": {
-      "cron": "Cron：{cron}",
       "everyMinutes": "{count, plural, =1 {每分钟} other {每 # 分钟}}",
       "everyHours": "{count, plural, =1 {每小时} other {每 # 小时}}",
       "everyDays": "{count, plural, =1 {每天 {time}} other {每 # 天 {time}}}",
@@ -18026,7 +18025,18 @@
     },
     "list": {
       "new": "新建自动化",
-      "newShort": "新建"
+      "newShort": "新建",
+      "fromScratch": {
+        "title": "从头开始",
+        "description": "编写提示词并选择计划。"
+      }
+    },
+    "buildWithChat": {
+      "button": "使用 {appName} 构建",
+      "prompt": "创建一个自动化任务，用于",
+      "promptWithDraft": "创建一个运行以下提示词的自动化任务：\n\n{prompt}",
+      "description": "描述你想要的内容，{appName} 会询问所需的信息。",
+      "footer": "不确定写什么？"
     },
     "actions": {
       "runNow": "运行一次",

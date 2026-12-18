@@ -18017,7 +18017,6 @@
     "runStatus": "{status, select, QUEUED {In Warteschlange} RUNNING {Läuft} AWAITING_APPROVAL {Wartet auf Genehmigung} SUCCEEDED {Erfolgreich} FAILED {Fehlgeschlagen} CANCELLED {Abgebrochen} SKIPPED {Übersprungen} other {Unbekannt}}",
     "taskStatus": "{status, select, ACTIVE {Aktiv} COMPLETED {Abgeschlossen} other {Pausiert}}",
     "schedule": {
-      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {Jede Minute} other {Alle # Minuten}}",
       "everyHours": "{count, plural, one {Jede Stunde} other {Alle # Stunden}}",
       "everyDays": "{count, plural, one {Jeden Tag um {time}} other {Alle # Tage um {time}}}",
@@ -18026,7 +18025,18 @@
     },
     "list": {
       "new": "Neue Automatisierung",
-      "newShort": "Neu"
+      "newShort": "Neu",
+      "fromScratch": {
+        "title": "Neu beginnen",
+        "description": "Schreibe den Prompt und wähle einen Zeitplan."
+      }
+    },
+    "buildWithChat": {
+      "button": "Mit {appName} erstellen",
+      "prompt": "Erstelle eine Automatisierung, die ",
+      "promptWithDraft": "Erstelle eine Automatisierung, die diesen Prompt ausführt:\n\n{prompt}",
+      "description": "Beschreibe, was du möchtest. {appName} fragt nach, was fehlt.",
+      "footer": "Nicht sicher, was du schreiben sollst?"
     },
     "actions": {
       "runNow": "Einmal ausführen",

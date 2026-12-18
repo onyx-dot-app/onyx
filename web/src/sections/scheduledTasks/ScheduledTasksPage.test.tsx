@@ -1,4 +1,5 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
 import ScheduledTasksPage from "@/sections/scheduledTasks/ScheduledTasksPage";
 import { useScheduledTasks } from "@/lib/scheduledTasks/hooks";
 import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
@@ -56,10 +57,6 @@ it("lists the user's tasks, then the suggestions", () => {
   expect(
     screen.getByRole("region", { name: "Suggested Automations" })
   ).toHaveTextContent("Industry News");
-  expect(screen.getByRole("link", { name: "New Automation" })).toHaveAttribute(
-    "href",
-    "/app/automations/new"
-  );
 });
 
 it("filters the tasks and the suggestions by the search", async () => {
@@ -76,4 +73,29 @@ it("filters the tasks and the suggestions by the search", async () => {
   });
   expect(suggested).toHaveTextContent("Industry News");
   expect(suggested).not.toHaveTextContent("Morning Briefing");
+});
+
+it("creates from scratch or with the chat from the New Automation menu", async () => {
+  const user = setupUser();
+  render(<ScheduledTasksPage />);
+
+  await user.click(screen.getByRole("button", { name: "New Automation" }));
+  await user.click(
+    await screen.findByRole("menuitem", { name: /Start from scratch/ })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/automations/new")
+  );
+
+  await user.click(screen.getByRole("button", { name: "New Automation" }));
+  await user.click(
+    await screen.findByRole("menuitem", { name: /Build with Onyx/ })
+  );
+  await waitFor(() => expect(window.location.pathname).toBe("/app"));
+  const params = new URLSearchParams(window.location.search);
+  expect(params.has("user-prompt")).toBe(false);
+  expect(params.has("send-on-load")).toBe(false);
+  expect(handedOffChatPrompt(params.get("prompt-handoff"))).toBe(
+    "Create an automation that "
+  );
 });

@@ -18017,7 +18017,6 @@
     "runStatus": "{status, select, QUEUED {대기 중} RUNNING {실행 중} AWAITING_APPROVAL {승인 대기 중} SUCCEEDED {성공} FAILED {실패} CANCELLED {취소됨} SKIPPED {건너뜀} other {알 수 없음}}",
     "taskStatus": "{status, select, ACTIVE {활성} COMPLETED {완료됨} other {일시 중지됨}}",
     "schedule": {
-      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, other {#분마다}}",
       "everyHours": "{count, plural, other {#시간마다}}",
       "everyDays": "{count, plural, other {#일마다 {time}}}",
@@ -18026,7 +18025,18 @@
     },
     "list": {
       "new": "새 자동화",
-      "newShort": "새로 만들기"
+      "newShort": "새로 만들기",
+      "fromScratch": {
+        "title": "처음부터 만들기",
+        "description": "프롬프트를 작성하고 일정을 선택합니다."
+      }
+    },
+    "buildWithChat": {
+      "button": "{appName}(으)로 만들기",
+      "prompt": "다음 작업을 하는 자동화를 만들어 주세요: ",
+      "promptWithDraft": "다음 프롬프트를 실행하는 자동화를 만들어 주세요:\n\n{prompt}",
+      "description": "원하는 내용을 설명하세요. {appName}이(가) 필요한 것을 질문합니다.",
+      "footer": "무엇을 쓸지 모르겠나요?"
     },
     "actions": {
       "runNow": "한 번 실행",

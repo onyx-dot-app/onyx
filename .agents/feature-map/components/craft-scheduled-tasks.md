@@ -113,7 +113,10 @@ signs in to an integration and adds it to the task without leaving the form.
 Runs from before the move to chat have no chat and do not open.
 
 The chat agent can also manage the user's tasks with tools, when the user asks
-in a chat; the operations depend on the model's tool family (Claude models
+in a chat (**Build with <app name>**, with the app logo, in the New menu (`web/src/sections/scheduledTasks/ScheduledTasksHeader.tsx`) of the Automations page and under the prompt of the new-task form
+opens a new chat with a create request in its composer, not sent, through
+`lib/scheduledTasks/paths.ts:handOffScheduledTaskToChat` (the text goes through session storage, `lib/chat/promptHandoff.ts`, not the URL); from the form it
+carries the typed prompt, and warns before leaving only for other edits); the operations depend on the model's tool family (Claude models
 create, list and delete; other models create, find, change and run). Creating a task and turning a
 paused task back on each wait for the user's approval in the chat; the card
 shows the task as it will run: its prompt, its schedule and time zone, and the

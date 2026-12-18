@@ -18017,7 +18017,6 @@
     "runStatus": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} other {Unknown}}",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Completed} other {Paused}}",
     "schedule": {
-      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {Every minute} other {Every # minutes}}",
       "everyHours": "{count, plural, one {Every hour} other {Every # hours}}",
       "everyDays": "{count, plural, one {Every day at {time}} other {Every # days at {time}}}",
@@ -18026,7 +18025,18 @@
     },
     "list": {
       "new": "New Automation",
-      "newShort": "New"
+      "newShort": "New",
+      "fromScratch": {
+        "title": "Start from scratch",
+        "description": "Write the prompt and choose a schedule."
+      }
+    },
+    "buildWithChat": {
+      "button": "Build with {appName}",
+      "prompt": "Create an automation that ",
+      "promptWithDraft": "Create an automation that runs this prompt:\n\n{prompt}",
+      "description": "Describe what you want. {appName} asks what it needs.",
+      "footer": "Not sure what to write?"
     },
     "actions": {
       "runNow": "Run once",

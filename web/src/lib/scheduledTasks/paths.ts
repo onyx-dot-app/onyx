@@ -1,3 +1,6 @@
+import { handOffChatPrompt } from "@/lib/chat/promptHandoff";
+import { routeWithQuery } from "@/lib/routes";
+
 export const SCHEDULED_TASKS_PATH = "/app/automations";
 
 export const NEW_SCHEDULED_TASK_PATH = "/app/automations/new";
@@ -24,4 +27,12 @@ export function editScheduledTaskHref(
   taskId: string
 ): `/app/automations/${string}/edit` {
   return `/app/automations/${taskId}/edit`;
+}
+
+/** A new chat with a request to create a task in its composer, not sent.
+ * The chat agent creates the task with its schedule tools, after the user
+ * approves the card. Call it on the click: it keeps the request in session
+ * storage (`handOffChatPrompt`). */
+export function handOffScheduledTaskToChat(message: string): `/app?${string}` {
+  return routeWithQuery("/app", handOffChatPrompt(message));
 }

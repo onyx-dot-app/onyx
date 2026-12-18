@@ -1,4 +1,5 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
 import { draftKey } from "@/hooks/useDraft";
 import ScheduledTaskEditor from "@/sections/scheduledTasks/ScheduledTaskEditor";
 import {
@@ -442,4 +443,73 @@ it("warns before leaving a restored draft even when only its integrations change
   );
   render(<ScheduledTaskEditor />);
   expect(leaveIsBlocked()).toBe(true);
+});
+
+function chatPrompt(): string | null {
+  expect(window.location.search).not.toContain("user-prompt");
+  return handedOffChatPrompt(
+    new URLSearchParams(window.location.search).get("prompt-handoff")
+  );
+}
+
+it("opens a chat that creates the automation", async () => {
+  const user = setupUser();
+  render(<ScheduledTaskEditor />);
+
+  await user.click(screen.getByRole("button", { name: "Build with Onyx" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/app"));
+  expect(chatPrompt()).toBe("Create an automation that ");
+});
+
+it("takes the typed prompt to the chat without a leave warning", async () => {
+  const user = setupUser();
+  render(<ScheduledTaskEditor />);
+
+  await user.type(screen.getByTestId("scheduled-task-prompt"), " Summarize ");
+  await user.click(screen.getByRole("button", { name: "Build with Onyx" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/app"));
+  expect(chatPrompt()).toBe(
+    "Create an automation that runs this prompt:\n\nSummarize"
+  );
+});
+
+it("warns before the chat entry drops edits other than the prompt", async () => {
+  const user = setupUser();
+  render(<ScheduledTaskEditor />);
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.click(screen.getByRole("button", { name: "Build with Onyx" }));
+
+  expect(
+    await screen.findByText("Discard unsaved changes?")
+  ).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/app/automations/new");
+});
+
+it("offers no chat entry when it edits a task", async () => {
+  mockTask = savedTask({});
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await screen.findByTestId("scheduled-task-form");
+  expect(
+    screen.queryByRole("button", { name: "Build with Onyx" })
+  ).not.toBeInTheDocument();
+});
+
+it("keeps a long prompt out of the chat URL", async () => {
+  const user = setupUser();
+  const long = "Summarize the incidents. ".repeat(400);
+  render(<ScheduledTaskEditor />);
+
+  await user.click(screen.getByTestId("scheduled-task-prompt"));
+  await user.paste(long);
+  await user.click(screen.getByRole("button", { name: "Build with Onyx" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/app"));
+  expect(window.location.search.length).toBeLessThan(100);
+  expect(chatPrompt()).toBe(
+    `Create an automation that runs this prompt:\n\n${long.trim()}`
+  );
 });

@@ -18017,7 +18017,6 @@
     "runStatus": "{status, select, QUEUED {في قائمة الانتظار} RUNNING {قيد التشغيل} AWAITING_APPROVAL {بانتظار الموافقة} SUCCEEDED {نجح} FAILED {فشل} CANCELLED {أُلغي} SKIPPED {تم التخطي} other {غير معروف}}",
     "taskStatus": "{status, select, ACTIVE {نشطة} COMPLETED {مكتملة} other {متوقفة مؤقتًا}}",
     "schedule": {
-      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {كل دقيقة} other {كل # دقائق}}",
       "everyHours": "{count, plural, one {كل ساعة} other {كل # ساعات}}",
       "everyDays": "{count, plural, one {كل يوم في {time}} other {كل # أيام في {time}}}",
@@ -18026,7 +18025,18 @@
     },
     "list": {
       "new": "أتمتة جديدة",
-      "newShort": "جديد"
+      "newShort": "جديد",
+      "fromScratch": {
+        "title": "البدء من الصفر",
+        "description": "اكتب المطالبة واختر جدولًا زمنيًا."
+      }
+    },
+    "buildWithChat": {
+      "button": "الإنشاء باستخدام {appName}",
+      "prompt": "أنشئ أتمتة تقوم بـ",
+      "promptWithDraft": "أنشئ أتمتة تشغّل هذه المطالبة:\n\n{prompt}",
+      "description": "صِف ما تريده، وسيسأل {appName} عمّا يحتاجه.",
+      "footer": "لست متأكدًا مما تكتبه؟"
     },
     "actions": {
       "runNow": "تشغيل مرة واحدة",
