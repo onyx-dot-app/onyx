@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import current_user, scope_exempt
-from onyx.configs.constants import PUBLIC_API_TAGS, TokenRateLimitScope
+from onyx.configs.constants import (
+    PUBLIC_API_TAGS,
+    TokenRateLimitAction,
+    TokenRateLimitScope,
+)
 from onyx.db.cost_override import (
     create_cost_override,
     delete_cost_override,
@@ -45,18 +49,20 @@ from onyx.db.token_limit import (
     usage_baseline,
 )
 from onyx.db.user_usage import (
+    COST_MICROS_PER_CENT,
     cost_budget_limits,
+    cost_micros,
     get_group_cost_cents_buckets_since,
+    get_model_usage_buckets_since,
     get_period_window_reset,
     get_total_cost_cents_buckets_since,
     get_usage_export,
     get_usage_reset_window_start,
-    get_user_cost_cents_buckets_since,
     get_user_cost_cents_since,
     get_user_usage_by_day_and_model,
     period_fetch_cutoff,
     reset_user_usage,
-    sum_limit_usage,
+    sum_limit_cost_micros,
 )
 from onyx.db.users import get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -131,7 +137,7 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
         for rl in limits:
             if rl.cost_budget_cents is None:
                 continue
-            used = sum_limit_usage(
+            used = sum_limit_cost_micros(
                 buckets,
                 now,
                 rl.period,
@@ -141,7 +147,8 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
             candidates.append(
                 EffectiveCostBudget(
                     budget_cents=rl.cost_budget_cents,
-                    remaining_cents=rl.cost_budget_cents - used,
+                    remaining_cents=(cost_micros(rl.cost_budget_cents) - used)
+                    / COST_MICROS_PER_CENT,
                     period=rl.period,
                     reset_at=get_period_window_reset(now, rl.period),
                 )
@@ -153,13 +160,15 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
         window
         for window in fetch_member_allowance(db_session, UUID(user_id), None)
         if window.unit == BudgetUnit.COST
+        and window.action == TokenRateLimitAction.BLOCK
     ]
     if allowance:
-        user_buckets = get_user_cost_cents_buckets_since(
+        user_buckets = get_model_usage_buckets_since(
             db_session,
-            user_id,
             min(window.usage_start(now) for window in allowance),
-        )
+            None,
+            user_id=user_id,
+        ).get(None, [])
         candidates.extend(
             EffectiveCostBudget(
                 budget_cents=window.budget,
@@ -201,9 +210,18 @@ def _group_cost_budget_candidate(
 ) -> EffectiveCostBudget | None:
     """Group cost headroom. Gate requires all groups over budget → pick most
     permissive; cost-exempt group exempts scope."""
-    group_limits = fetch_user_group_enforced_token_rate_limits(
-        db_session, UUID(user_id), TokenRateLimitScope.USER_GROUP
-    )
+    # Alert limits never block, so a group with only alerts has no budget here.
+    group_limits = {
+        group_id: blocks
+        for group_id, limits in fetch_user_group_enforced_token_rate_limits(
+            db_session, UUID(user_id), TokenRateLimitScope.USER_GROUP
+        ).items()
+        if (
+            blocks := [
+                limit for limit in limits if limit.action == TokenRateLimitAction.BLOCK
+            ]
+        )
+    }
     if not group_limits:
         return None
 
@@ -227,14 +245,16 @@ def _group_cost_budget_candidate(
         for rl in limits:
             if rl.cost_budget_cents is None:
                 continue
-            used = sum_limit_usage(
+            used = sum_limit_cost_micros(
                 group_buckets,
                 now,
                 rl.period,
                 rl.usage_reset_at,
                 usage_baseline(rl, baselines).cost_cents,
             )
-            remaining = rl.cost_budget_cents - used
+            remaining = (
+                cost_micros(rl.cost_budget_cents) - used
+            ) / COST_MICROS_PER_CENT
             if group_binding is None or remaining < group_binding.remaining_cents:
                 group_binding = EffectiveCostBudget(
                     budget_cents=rl.cost_budget_cents,

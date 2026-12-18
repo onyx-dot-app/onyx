@@ -9877,63 +9877,47 @@
       },
       "workspace": {
         "title": "Limites de l'espace de travail",
-        "description": "S'appliquent à tous les utilisateurs et comptes de cette organisation.",
         "pool": {
           "title": "Budget partagé",
           "description": "Limite partagée entre tous par période de réinitialisation. Définissez une limite de coût ou de jetons, ou les deux.",
-          "empty": "Aucune limite globale de l'espace de travail",
-          "target": "Limite globale de l'espace de travail",
           "emptyDescription": "Limite partagée entre tous par période de réinitialisation."
         },
         "perUser": {
           "title": "Limite par utilisateur",
           "description": "Limite individuelle pour chaque utilisateur de l'organisation. Définissez une limite de coût ou de jetons, ou les deux.",
-          "empty": "Aucune limite par utilisateur",
-          "target": "Limite globale par utilisateur",
           "emptyDescription": "Limite individuelle pour chaque utilisateur de l'organisation."
-        }
+        },
+        "empty": "Aucune limite d'espace de travail",
+        "emptyDescription": "Cliquez sur Ajouter une limite pour définir un budget partagé ou une limite par utilisateur pour l'espace de travail."
       },
       "groups": {
         "title": "Limites de groupe",
-        "description": "S'appliquent à certains groupes de cette organisation.",
-        "add": {
-          "label": "Ajouter une limite de groupe"
-        },
         "picker": {
-          "placeholder": "Sélectionnez un groupe",
-          "limitSet": "Limite définie :"
+          "placeholder": "Sélectionnez un groupe"
         },
         "members": "{count, plural, one {# membre} other {# membres}}",
-        "empty": "Définissez des limites de coût/jetons pour l'utilisation de l'espace de travail, des utilisateurs et des groupes.",
+        "empty": "Aucune limite de groupe",
         "pool": {
           "title": "Budget partagé du groupe",
-          "description": "Limite partagée pour tous les membres de ce groupe. Définissez une limite de coût ou de jetons, ou les deux.",
-          "empty": "Aucun budget partagé du groupe",
-          "target": "Limite de groupe",
-          "emptyDescription": "Limite partagée pour tous les membres de ce groupe.",
-          "members": "{count, plural, one {# membre} other {# membres}}"
+          "description": "Limite partagée pour tous les membres de ce groupe. Définissez une limite de coût ou de jetons, ou les deux."
         },
         "perMember": {
           "title": "Limite par membre",
           "description": "Limite individuelle pour chaque membre de ce groupe. Définissez une limite de coût ou de jetons, ou les deux.",
-          "adminOnly": "Seul un administrateur peut modifier les limites par membre, car elles peuvent placer un membre au-dessus de la limite de l'espace de travail.",
-          "empty": "Aucune limite par membre",
-          "target": "Limite de groupe par membre",
-          "emptyDescription": "Limite individuelle pour chaque membre de ce groupe.",
-          "members": "Limite par membre • {count, plural, one {# membre} other {# membres}}"
+          "adminOnly": "Seul un administrateur peut modifier les limites par membre, car elles peuvent placer un membre au-dessus de la limite de l'espace de travail."
         },
         "kind": {
           "placeholder": "Sélectionnez un type de limite"
         },
         "new": {
-          "title": "Nouvelle limite de groupe",
           "pool": {
             "description": "Limite partagée pour tous les membres d'un groupe donné. Définissez une limite de coût ou de jetons, ou les deux."
           },
           "perMember": {
             "description": "Limite individuelle pour chaque membre d'un groupe donné. Définissez une limite de coût ou de jetons, ou les deux."
           }
-        }
+        },
+        "emptyDescription": "Cliquez sur Ajouter une limite pour définir une limite pour un groupe."
       },
       "groupPage": {
         "title": "Limites de dépenses",
@@ -9941,26 +9925,11 @@
       },
       "card": {
         "addLimit": "Ajouter une limite",
-        "addModelBudget": "Ajouter un budget de modèle",
-        "modelBudget": {
-          "title": "Budget de modèle",
-          "description": "Plafonnez les dépenses sur des modèles précis. Elles comptent aussi dans le budget partagé."
-        },
         "cancel": "Annuler",
-        "save": "Enregistrer les modifications",
         "saved": "Limites de dépenses enregistrées",
         "saveFailed": "Impossible d'enregistrer les limites de dépenses : {error}",
         "create": "Créer la limite",
         "reenable": "Réactiver",
-        "disable": {
-          "tooltip": "Désactiver toutes les limites"
-        },
-        "expand": {
-          "tooltip": "Gérer"
-        },
-        "collapse": {
-          "tooltip": "Réduire"
-        },
         "summary": {
           "both": "<b>{cost}</b> ou <b>{tokens}</b> jetons / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9970,29 +9939,40 @@
             "WEEKLY": "semaine",
             "MONTHLY": "mois"
           },
-          "separator": " • ",
-          "target": "{target} • {count, plural, one {# budget de modèle} other {# budgets de modèle}}",
-          "nextReset": "Prochaine réinitialisation : {at}",
-          "inactive": "Limite inactive",
-          "used": "<b>{percent} %</b> utilisé",
-          "prefix": "{name} - "
-        }
+          "used": "{percent} % utilisé"
+        },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {Désactivée • } other {}}<summary></summary>",
+        "allModels": "Tous les modèles",
+        "someModels": "{models} et {count, plural, one {# autre modèle} other {# autres modèles}}",
+        "menu": "Plus d'actions",
+        "turnOff": {
+          "title": "Désactiver {name}",
+          "description": "Conserver les limites sans les appliquer."
+        },
+        "turnOn": {
+          "title": "Activer {name}"
+        },
+        "inactive": "Désactivées. Ces limites ne bloquent pas l'utilisation.",
+        "editLimit": "Modifier la limite : {models}{part, select, none {} other {, {part}}}, {period}",
+        "allLimits": "Limites"
       },
       "alerts": {
-        "title": "Alertes",
-        "description": "Limites d'alerte définies via l'API. Elles ne bloquent pas l'utilisation et restent inchangées lors d'un enregistrement ici.",
-        "row": "{model}, {period} : {target}",
-        "allModels": "Tous les modèles",
+        "description": "Alerte définie via l’API en pourcentage d’une limite. Modifiez-la via l’API.",
         "percent": "{percent} % de la limite",
-        "tokens": "{tokens} jetons"
+        "rowDescription": "Alerte à {target} / {period}",
+        "badge": "Alerte"
       },
       "row": {
         "model": {
-          "title": "Modèle",
-          "placeholder": "Rechercher des modèles…"
+          "title": "Modèles",
+          "placeholder": "Rechercher des modèles…",
+          "description": "Laissez vide pour limiter tous les modèles.",
+          "allModels": "Tous les modèles",
+          "placeholderMore": "Ajouter un modèle…"
         },
         "period": {
           "title": "Période de réinitialisation",
+          "placeholder": "Choisissez une période de réinitialisation",
           "options": {
             "DAILY": {
               "title": "Limite quotidienne",
@@ -10017,9 +9997,6 @@
           "done": "Utilisation réinitialisée. Cette limite compte à partir de maintenant jusqu'à sa prochaine réinitialisation.",
           "failed": "Impossible de réinitialiser l'utilisation : {error}"
         },
-        "remove": {
-          "tooltip": "Supprimer la limite"
-        },
         "cost": {
           "title": "Limite de coût",
           "placeholder": "Aucune limite de coût",
@@ -10031,36 +10008,63 @@
           "suffix": "k",
           "unit": "jetons"
         },
-        "usage": {
-          "spent": "<mono>{amount}</mono> dépensés",
-          "tokens": "<mono>{tokens}</mono> jetons utilisés",
-          "percent": "{percent} %",
-          "blocked": {
-            "all": "L'utilisation restera bloquée jusqu'à la prochaine réinitialisation.",
-            "model": "L'utilisation du modèle restera bloquée jusqu'à la prochaine réinitialisation."
-          }
-        },
         "whenReached": {
-          "title": "Quand cette limite est atteinte",
           "blockAll": {
-            "title": "Bloquer toute l'utilisation à la limite",
             "description": "L'utilisation de tous les modèles, y compris le chat, la recherche, le bot et les appels API, s'arrête jusqu'à la prochaine réinitialisation."
           },
           "blockModel": {
-            "title": "Bloquer l'utilisation du modèle à la limite",
-            "description": "L'utilisation de ce modèle, y compris le chat, le bot et les appels API, s'arrête jusqu'à la prochaine réinitialisation.",
-            "summary": "Bloquer l'utilisation du modèle à la limite"
+            "description": "L'utilisation des modèles sélectionnés dans le chat, les bots et l'API s'arrête jusqu'à la prochaine réinitialisation."
+          },
+          "groupPool": {
+            "description": "L'utilisation des membres s'arrête jusqu'à la prochaine réinitialisation. Un membre de plusieurs groupes continue tant que le budget partagé d'un autre groupe a de la marge."
+          },
+          "title": "Une Fois Atteint",
+          "placeholder": "Choisissez ce qui se passe",
+          "options": {
+            "BLOCK": {
+              "title": "Bloquer l’Utilisation",
+              "description": "L’utilisation s’arrête jusqu’à la prochaine réinitialisation."
+            },
+            "ALERT_ONLY": {
+              "title": "Notifier Seulement",
+              "description": "Les administrateurs reçoivent une notification. L’utilisation continue."
+            }
+          },
+          "alert": {
+            "description": "Onyx notifie les administrateurs une fois par période et, pour une limite de groupe, les responsables du groupe. L’utilisation ne s’arrête pas."
           }
         },
         "errors": {
-          "budgetOutOfRange": "Définissez un coût d'au moins 0,01 $ et au plus 1 000 milliards de jetons.",
           "budgetRequired": "Définissez une limite de coût, de jetons, ou les deux.",
-          "duplicate": "Une autre limite utilise déjà cette période.",
-          "modelRequired": "Choisissez un modèle."
-        },
-        "edit": {
-          "tooltip": "Modifier"
+          "duplicate": "Une limite existe déjà pour ces modèles et cette période de réinitialisation.",
+          "costOutOfRange": "Définissez un coût d'au moins 0,01 $.",
+          "tokensOutOfRange": "Définissez une limite de jetons de 1K à 1 000 milliards de jetons.",
+          "unpriced": "Onyx n’a pas de prix pour {models}, donc l’utilisation n’atteint jamais une limite de coût. Définissez un prix personnalisé dans [Modèles par défaut](/admin/default-models) ou utilisez une limite de jetons."
         }
+      },
+      "addMenu": {
+        "pool": {
+          "title": "Budget partagé",
+          "description": "Un budget partagé pour tous les membres de l'espace de travail."
+        },
+        "groups": {
+          "title": "Limite de groupe",
+          "description": "Un budget partagé ou par membre pour un groupe.",
+          "noGroups": "Créez d'abord un groupe pour ajouter une limite de groupe."
+        },
+        "perUser": {
+          "title": "Limite par utilisateur",
+          "description": "Un budget qui s'applique à chaque utilisateur séparément."
+        }
+      },
+      "modal": {
+        "editTitle": "Modifier la limite",
+        "delete": "Supprimer la limite",
+        "deleted": "Limite supprimée",
+        "save": "Enregistrer",
+        "spent": "Dépensé",
+        "tokensUsed": "Jetons utilisés",
+        "usage": "Utilisation sur cette période"
       }
     },
     "integrations": {

@@ -9877,63 +9877,47 @@
       },
       "workspace": {
         "title": "ワークスペースの上限",
-        "description": "この組織のすべてのユーザーとアカウントに適用されます。",
         "pool": {
           "title": "共有予算",
           "description": "リセット期間ごとに全員で共有する上限です。コスト上限、トークン上限、またはその両方を設定します。",
-          "empty": "ワークスペース全体の上限なし",
-          "target": "ワークスペース全体の上限",
           "emptyDescription": "リセット期間ごとに全員で共有する上限です。"
         },
         "perUser": {
           "title": "ユーザーごとの上限",
           "description": "組織内の各ユーザーに個別に適用される上限です。コスト上限、トークン上限、またはその両方を設定します。",
-          "empty": "ユーザーごとの上限なし",
-          "target": "ユーザーごとの上限",
           "emptyDescription": "組織内の各ユーザーに個別に適用される上限です。"
-        }
+        },
+        "empty": "ワークスペースの上限はありません",
+        "emptyDescription": "[上限を追加] をクリックして、ワークスペースの共有予算またはユーザーごとの上限を設定します。"
       },
       "groups": {
         "title": "グループの上限",
-        "description": "この組織の特定のグループに適用されます。",
-        "add": {
-          "label": "グループの上限を追加"
-        },
         "picker": {
-          "placeholder": "グループを選択",
-          "limitSet": "上限設定済み："
+          "placeholder": "グループを選択"
         },
         "members": "{count, plural, other {# 人のメンバー}}",
-        "empty": "ワークスペース、ユーザー、グループの利用にコスト/トークン上限を設定します。",
+        "empty": "グループの上限はありません",
         "pool": {
           "title": "グループの共有予算",
-          "description": "このグループの全員で共有する上限です。コスト上限、トークン上限、またはその両方を設定します。",
-          "empty": "グループ共有予算なし",
-          "target": "グループ上限",
-          "emptyDescription": "このグループの全員で共有する上限です。",
-          "members": "{count, plural, other {# 人のメンバー}}"
+          "description": "このグループの全員で共有する上限です。コスト上限、トークン上限、またはその両方を設定します。"
         },
         "perMember": {
           "title": "メンバーごとの上限",
           "description": "このグループの各メンバーに個別に適用される上限です。コスト上限、トークン上限、またはその両方を設定します。",
-          "adminOnly": "メンバーごとの上限はメンバーをワークスペースの上限より引き上げられるため、管理者のみが変更できます。",
-          "empty": "メンバーごとの上限なし",
-          "target": "メンバーごとのグループ上限",
-          "emptyDescription": "このグループの各メンバーに個別に適用される上限です。",
-          "members": "メンバーごとの上限 • {count, plural, other {# 人のメンバー}}"
+          "adminOnly": "メンバーごとの上限はメンバーをワークスペースの上限より引き上げられるため、管理者のみが変更できます。"
         },
         "kind": {
           "placeholder": "上限の種類を選択"
         },
         "new": {
-          "title": "新しいグループ上限",
           "pool": {
             "description": "特定のグループの全員で共有する上限です。コスト上限、トークン上限、またはその両方を設定します。"
           },
           "perMember": {
             "description": "特定のグループの各メンバーに個別に適用される上限です。コスト上限、トークン上限、またはその両方を設定します。"
           }
-        }
+        },
+        "emptyDescription": "[上限を追加] をクリックして、グループの上限を設定します。"
       },
       "groupPage": {
         "title": "支出上限",
@@ -9941,26 +9925,11 @@
       },
       "card": {
         "addLimit": "上限を追加",
-        "addModelBudget": "モデル予算を追加",
-        "modelBudget": {
-          "title": "モデル予算",
-          "description": "特定のモデルの支出に上限を設けます。これらは共有予算にも計上されます。"
-        },
         "cancel": "キャンセル",
-        "save": "変更を保存",
         "saved": "支出上限を保存しました",
         "saveFailed": "支出上限を保存できませんでした: {error}",
         "create": "上限を作成",
         "reenable": "再度有効にする",
-        "disable": {
-          "tooltip": "すべての上限をオフにする"
-        },
-        "expand": {
-          "tooltip": "管理"
-        },
-        "collapse": {
-          "tooltip": "折りたたむ"
-        },
         "summary": {
           "both": "<b>{cost}</b> または <b>{tokens}</b> トークン / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9970,29 +9939,40 @@
             "WEEKLY": "週",
             "MONTHLY": "月"
           },
-          "separator": " • ",
-          "target": "{target} • {count, plural, other {# 件のモデル予算}}",
-          "nextReset": "次回リセット: {at}",
-          "inactive": "無効な上限",
-          "used": "<b>{percent}%</b> 使用済み",
-          "prefix": "{name} - "
-        }
+          "used": "{percent}% 使用済み"
+        },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {オフ • } other {}}<summary></summary>",
+        "allModels": "すべてのモデル",
+        "someModels": "{models} ほか {count, plural, other {# モデル}}",
+        "menu": "その他の操作",
+        "turnOff": {
+          "title": "{name}をオフにする",
+          "description": "上限は残したまま、適用を停止します。"
+        },
+        "turnOn": {
+          "title": "{name}をオンにする"
+        },
+        "inactive": "オフ。これらの上限は使用をブロックしません。",
+        "editLimit": "上限を編集: {models}{part, select, none {} other {、{part}}}、{period}",
+        "allLimits": "上限"
       },
       "alerts": {
-        "title": "アラート",
-        "description": "API で設定されたアラートのみの上限です。利用はブロックされず、ここで保存しても変更されません。",
-        "row": "{model}、{period}: {target}",
-        "allModels": "すべてのモデル",
+        "description": "API で上限の割合として設定されたアラートです。API で変更してください。",
         "percent": "上限の {percent}%",
-        "tokens": "{tokens} トークン"
+        "rowDescription": "{target}でアラート / {period}",
+        "badge": "アラート"
       },
       "row": {
         "model": {
-          "title": "モデル",
-          "placeholder": "モデルを検索…"
+          "title": "対象モデル",
+          "placeholder": "モデルを検索…",
+          "description": "空欄のままにすると、すべてのモデルが対象になります。",
+          "allModels": "すべてのモデル",
+          "placeholderMore": "モデルを追加…"
         },
         "period": {
           "title": "リセット期間",
+          "placeholder": "リセット期間を選択",
           "options": {
             "DAILY": {
               "title": "日次上限",
@@ -10017,9 +9997,6 @@
           "done": "使用量をリセットしました。この上限は今から次回リセットまでの使用量を集計します。",
           "failed": "使用量をリセットできませんでした: {error}"
         },
-        "remove": {
-          "tooltip": "上限を削除"
-        },
         "cost": {
           "title": "コスト上限",
           "placeholder": "コスト上限なし",
@@ -10031,36 +10008,63 @@
           "suffix": "K",
           "unit": "トークン"
         },
-        "usage": {
-          "spent": "<mono>{amount}</mono> 使用済み",
-          "tokens": "<mono>{tokens}</mono> トークン使用済み",
-          "percent": "{percent}%",
-          "blocked": {
-            "all": "次のリセットまで利用はブロックされます。",
-            "model": "次のリセットまでモデルの利用はブロックされます。"
-          }
-        },
         "whenReached": {
-          "title": "この上限に達したとき",
           "blockAll": {
-            "title": "上限に達したらすべての使用をブロック",
             "description": "チャット、検索、ボット、API 呼び出しを含むすべてのモデルの利用が、次のリセットまで停止します。"
           },
           "blockModel": {
-            "title": "上限に達したらモデルの使用をブロック",
-            "description": "チャット、ボット、API 呼び出しを含むこのモデルの利用が、次のリセットまで停止します。",
-            "summary": "上限に達したらモデルの使用をブロック"
+            "description": "選択したモデルは、次のリセットまでチャット、ボット、API で使用できなくなります。"
+          },
+          "groupPool": {
+            "description": "メンバーの使用は次のリセットまで停止します。複数のグループに属するメンバーは、別のグループの共有予算に余裕がある間は使用を続けられます。"
+          },
+          "title": "到達時",
+          "placeholder": "実行する動作を選択",
+          "options": {
+            "BLOCK": {
+              "title": "使用をブロック",
+              "description": "次のリセットまで使用が停止します。"
+            },
+            "ALERT_ONLY": {
+              "title": "通知のみ",
+              "description": "管理者に通知が届きます。使用は継続します。"
+            }
+          },
+          "alert": {
+            "description": "Onyx はリセット期間ごとに 1 回管理者に通知し、グループ上限ではグループのマネージャーにも通知します。使用は停止しません。"
           }
         },
         "errors": {
-          "budgetOutOfRange": "コストは 0.01 ドル以上、トークンは 1 兆以下に設定してください。",
           "budgetRequired": "コスト上限、トークン上限、またはその両方を設定してください。",
-          "duplicate": "この期間は別の上限ですでに使用されています。",
-          "modelRequired": "モデルを選択してください。"
-        },
-        "edit": {
-          "tooltip": "編集"
+          "duplicate": "このモデルの組み合わせとリセット期間には、すでに上限が設定されています。",
+          "costOutOfRange": "コストは 0.01 ドル以上に設定してください。",
+          "tokensOutOfRange": "トークン上限は 1K から 1 兆トークンの範囲で設定してください。",
+          "unpriced": "Onyx には {models} の価格がないため、使用量がコスト上限に達することはありません。[デフォルトモデル](/admin/default-models) で価格の上書きを設定するか、トークン上限を使用してください。"
         }
+      },
+      "addMenu": {
+        "pool": {
+          "title": "共有予算",
+          "description": "ワークスペースの全員で共有する予算です。"
+        },
+        "groups": {
+          "title": "グループの上限",
+          "description": "1 つのグループの共有予算またはメンバーごとの予算です。",
+          "noGroups": "グループの上限を追加するには、先にグループを作成してください。"
+        },
+        "perUser": {
+          "title": "ユーザーごとの上限",
+          "description": "各ユーザーに個別に適用される予算です。"
+        }
+      },
+      "modal": {
+        "editTitle": "上限を編集",
+        "delete": "上限を削除",
+        "deleted": "上限を削除しました",
+        "save": "保存",
+        "spent": "使用額",
+        "tokensUsed": "使用トークン",
+        "usage": "この期間の使用量"
       }
     },
     "integrations": {

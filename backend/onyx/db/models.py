@@ -7551,9 +7551,26 @@ NOTE: `TokenRateLimit` is partially an MIT feature (global rate limit)
 """
 
 
+class TokenRateLimit__ModelConfiguration(Base):
+    """A model a spending limit covers. Code that deletes models calls
+    `release_models_from_limits__no_commit` first."""
+
+    __tablename__ = "token_rate_limit__model_configuration"
+
+    token_rate_limit_id: Mapped[int] = mapped_column(
+        ForeignKey("token_rate_limit.id", ondelete="CASCADE"), primary_key=True
+    )
+    model_configuration_id: Mapped[int] = mapped_column(
+        ForeignKey("model_configuration.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+
+
 class TokenRateLimit(Base):
-    """One spending limit: a budget for one period, for all models or one model.
-    At most one enabled row per (scope, group, model, period, action, threshold)."""
+    """One spending limit: a budget for one period, for all models or a set of
+    models that share it. At most one enabled row per (scope, group, model set,
+    period, action, threshold)."""
 
     __tablename__ = "token_rate_limit"
 
@@ -7575,10 +7592,20 @@ class TokenRateLimit(Base):
     user_group_id: Mapped[int | None] = mapped_column(
         ForeignKey("user_group.id", ondelete="CASCADE"), nullable=True
     )
-    # None: the limit counts usage of every model.
-    model_configuration_id: Mapped[int | None] = mapped_column(
-        ForeignKey("model_configuration.id", ondelete="CASCADE"), nullable=True
+    # True: the limit counts usage of every model. False: only the models in
+    # `model_links`; a limit whose last model was deleted matches nothing.
+    all_models: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
     )
+    model_links: Mapped[list[TokenRateLimit__ModelConfiguration]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
+
+    @property
+    def model_ids(self) -> tuple[int, ...]:
+        """Sorted ids of the covered models; empty for an all-models limit."""
+        return tuple(sorted(link.model_configuration_id for link in self.model_links))
+
     action: Mapped[TokenRateLimitAction] = mapped_column(
         Enum(TokenRateLimitAction, native_enum=False),
         nullable=False,
@@ -7612,17 +7639,18 @@ class TokenRateLimit(Base):
             "(scope IN ('USER_GROUP', 'USER_GROUP_MEMBER')) = (user_group_id IS NOT NULL)",
             name="ck_token_rate_limit_group",
         ),
-        # Nullable key columns are coalesced: Postgres before 15 has no NULLS NOT DISTINCT.
+        # Model sets are kept unique under the card lock; this covers the
+        # all-models rows. Nullable key columns are coalesced: Postgres before
+        # 15 has no NULLS NOT DISTINCT.
         Index(
             "uq_token_rate_limit_bucket",
             "scope",
             text("COALESCE(user_group_id, 0)"),
-            text("COALESCE(model_configuration_id, 0)"),
             "period",
             "action",
             text("COALESCE(threshold_percent, 0)"),
             unique=True,
-            postgresql_where=text("enabled"),
+            postgresql_where=text("enabled AND all_models"),
         ),
     )
 
@@ -7630,16 +7658,26 @@ class TokenRateLimit(Base):
 class TokenRateLimitUsageBaseline(Base):
     """A user's usage in the reset day's bucket when a limit was reset. A
     per-user limit subtracts the user's own; a pool subtracts the sum over the
-    users it covers now, so a member who leaves takes their share along."""
+    users it covers now, so a member who leaves takes their share along.
+    `user_id` None: usage with no user (system usage, or a deleted user's),
+    which only the workspace pool counts."""
 
     __tablename__ = "token_rate_limit_usage_baseline"
+    __table_args__ = (
+        Index(
+            "ix_token_rate_limit_usage_baseline_limit_user",
+            "token_rate_limit_id",
+            "user_id",
+        ),
+    )
 
+    id: Mapped[int] = mapped_column(primary_key=True)
     token_rate_limit_id: Mapped[int] = mapped_column(
-        ForeignKey("token_rate_limit.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("token_rate_limit.id", ondelete="CASCADE")
     )
     token_rate_limit: Mapped[TokenRateLimit] = relationship()
-    user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
     tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
     cost_cents: Mapped[float] = mapped_column(

@@ -1,281 +1,129 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
-  Divider,
-  Fold,
-  IconContainer,
+  Dropdown,
+  LineItemButton,
+  ProgressRing,
   Text,
   type SelectOption,
 } from "@opal/components";
-import { Content, Section, toast } from "@opal/layouts";
+import { ContentAction, Section, toast } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import {
-  SvgExpand,
-  SvgFold,
+  SvgAlertCircle,
+  SvgBell,
+  SvgChevronRight,
+  SvgMoreHorizontal,
   SvgPlug,
   SvgPlusCircle,
   SvgUnplug,
 } from "@opal/icons";
-import { prefersReducedMotion, richNodes } from "@opal/utils";
-import { formatCurrencyFromCents, formatTokenCount } from "@/lib/format";
-import {
-  resetSpendingLimitUsage,
-  saveSpendingLimitCard,
-} from "@/lib/spendingLimits/svc";
+import { richNodes } from "@opal/utils";
+import { setSpendingLimitCardEnabled } from "@/lib/spendingLimits/svc";
 import {
   LimitAction,
+  PERIODS,
+  spendingLimitModelIds,
   type CardPath,
   type SpendingLimit,
   type SpendingLimitCard,
 } from "@/lib/spendingLimits/types";
+import LimitModal from "@/views/admin/SpendingLimitsPage/LimitModal";
 import {
-  cardSignature,
-  emptyDraftLimit,
-  isDraftDirty,
-  toCardDraft,
-  toRequests,
-  validateDraft,
-  withSavedFrom,
-  type CardDraft,
-  type DraftLimit,
-} from "@/views/admin/SpendingLimitsPage/draft";
-import LimitRow from "@/views/admin/SpendingLimitsPage/LimitRow";
-import {
-  EMPHASIS,
-  cardSummaryLimits,
   useLimitSummary,
+  useModelsLabel,
 } from "@/views/admin/SpendingLimitsPage/summary";
-import UsageIcon, {
-  FULL_PERCENT,
-} from "@/views/admin/SpendingLimitsPage/UsageIcon";
 
-const TOKENS_PER_THOUSAND = 1000;
+const FULL_PERCENT = 100;
 
-interface AlertLimitRowProps {
-  limit: SpendingLimit;
-}
-
-/** Alert-only limits come from the API; the page shows them unchanged. */
-function AlertLimitRow({ limit }: AlertLimitRowProps) {
-  const t = useTranslations("admin.spendingLimits");
-  const locale = useLocale();
-  const period = t(`row.period.options.${limit.period}.title`);
-  const target =
-    limit.threshold_percent !== null
-      ? t("alerts.percent", { percent: limit.threshold_percent })
-      : [
-          limit.cost_budget_cents !== null
-            ? formatCurrencyFromCents(limit.cost_budget_cents, locale)
-            : null,
-          limit.token_budget !== null
-            ? t("alerts.tokens", {
-                tokens: formatTokenCount(
-                  limit.token_budget * TOKENS_PER_THOUSAND,
-                  locale
-                ),
-              })
-            : null,
-        ]
-          .filter((part): part is string => part !== null)
-          .join(" · ");
-  return (
-    <Text font="secondary-body" color="text-03">
-      {t("alerts.row", {
-        model: limit.model_name ?? t("alerts.allModels"),
-        period,
-        target,
-      })}
-    </Text>
-  );
-}
-
-/** The largest share of any budget used this period, as a percent. */
-function highestUsagePercent(limits: SpendingLimit[]): number | null {
-  const shares = limits.flatMap((limit) => [
-    limit.cost_budget_cents && limit.used_cost_cents !== null
+/** The largest share of the limit's budgets used this period, as a percent. */
+function usagePercent(limit: SpendingLimit): number | null {
+  const shares = [
+    limit.cost_budget_cents && limit.used_cost_cents != null
       ? limit.used_cost_cents / limit.cost_budget_cents
       : null,
-    limit.token_budget && limit.used_tokens !== null
-      ? limit.used_tokens / (limit.token_budget * TOKENS_PER_THOUSAND)
+    limit.token_budget && limit.used_tokens != null
+      ? limit.used_tokens / (limit.token_budget * 1000)
       : null,
-  ]);
-  const known = shares.filter((share): share is number => share !== null);
-  return known.length === 0 ? null : Math.max(...known) * FULL_PERCENT;
+  ].filter((share): share is number => share !== null);
+  return shares.length === 0 ? null : Math.max(...shares) * FULL_PERCENT;
 }
 
-function InsetDivider() {
+/** All-models limits first, then model limits, each from day to month;
+ *  alerts last. */
+function rowOrder(a: SpendingLimit, b: SpendingLimit): number {
+  const rank = (l: SpendingLimit) =>
+    Number(l.action !== LimitAction.BLOCK) * 2 +
+    Number(spendingLimitModelIds(l).length > 0);
   return (
-    <Section
-      width="auto"
-      gap={0}
-      alignItems="stretch"
-      height="auto"
-      padding={[0, 2]}
-    >
-      <Divider paddingParallel={0} paddingPerpendicular={0} />
-    </Section>
+    rank(a) - rank(b) ||
+    PERIODS.findIndex((p) => p === a.period) -
+      PERIODS.findIndex((p) => p === b.period)
   );
+}
+
+/** One stored card shown in a LimitCard, e.g. a group's shared budget. */
+export interface LimitCardPart {
+  path: CardPath;
+  card: SpendingLimitCard;
+  /** Leads each row's description when a card shows several parts. */
+  label?: string;
+  /** The edit modal's description, naming the card. */
+  modalDescription: string;
+  /** Pool cards track usage; per-user and per-member cards do not. */
+  showUsage: boolean;
+  /** Read-only when false: the caller can see the part but not change it. */
+  canEdit: boolean;
+  /** Shown in a read-only part to say why it can't be edited. */
+  readOnlyNote?: string | RichStr;
 }
 
 interface LimitCardProps {
   title: string | RichStr;
   description: string | RichStr;
   icon: IconFunctionComponent;
-  /** Shown while the card has no limits. */
-  emptyTitle: string | RichStr;
-  emptyDescription: string | RichStr;
-  /** Names the card's target in the folded summary, e.g. "Group limit". */
-  targetLabel: string;
-  /** Leads the folded summary line, e.g. the group's name. */
-  summaryPrefix?: string;
-  card: SpendingLimitCard;
-  /** null until the caller knows where to save, e.g. before a group is picked. */
-  path: CardPath | null;
-  showUsage: boolean;
+  parts: LimitCardPart[];
   modelOptions: SelectOption[];
-  /** Read-only when false: the caller can see the card but not change it. */
-  canEdit: boolean;
-  /** Shown in a read-only card to say why it can't be edited. */
-  readOnlyNote?: string | RichStr;
-  /** Content above the limits, e.g. the group the card applies to. */
-  targetField?: React.ReactNode;
-  /** A new card opens with one empty limit and drops on cancel. */
-  isNew?: boolean;
-  onCancelNew?: () => void;
+  /** Models Onyx has no price for; see LimitModal. */
+  unpricedModelIds: readonly number[];
   onSaved: () => void;
-  /** Each new value opens the card and scrolls to it. */
-  revealKey?: number;
+  /** Shows an Add Limit button in the header. */
+  onAdd?: () => void;
+  "data-testid"?: string;
 }
 
+/** Limits as a list, one row each. A row opens its limit in the edit modal. */
 export default function LimitCard({
   title,
   description,
   icon,
-  emptyTitle,
-  emptyDescription,
-  targetLabel,
-  summaryPrefix,
-  card,
-  path,
-  showUsage,
+  parts,
   modelOptions,
-  canEdit,
-  readOnlyNote,
-  targetField,
-  isNew = false,
-  onCancelNew,
+  unpricedModelIds,
   onSaved,
-  revealKey,
+  onAdd,
+  "data-testid": testId,
 }: LimitCardProps) {
   const t = useTranslations("admin.spendingLimits");
-  const format = useFormatter();
   const summarize = useLimitSummary();
-  const [draft, setDraft] = useState<CardDraft>(() => newDraft());
-  const [expanded, setExpanded] = useState(isNew);
-  const [openModelRows, setOpenModelRows] = useState<Set<number>>(
-    () => new Set()
-  );
-  // New rows hold their errors back until edited.
-  const [editedRows, setEditedRows] = useState<Set<number>>(() => new Set());
+  const modelsLabel = useModelsLabel(modelOptions);
+  // The path, not the part: the modal must see the card as last fetched.
+  const [editing, setEditing] = useState<[CardPath, number] | null>(null);
+  const editingPart = editing && parts.find((p) => p.path === editing[0]);
   const [saving, setSaving] = useState(false);
-  const [resetting, setResetting] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const filled = parts.filter((part) => part.card.limits.length > 0);
+  const toggles = filled.filter((part) => part.canEdit);
+  const allOff = filled.length > 0 && filled.every((p) => !p.card.enabled);
 
-  function newDraft(): CardDraft {
-    const loaded = toCardDraft(card);
-    return isNew
-      ? { ...loaded, limits: [emptyDraftLimit(false, loaded.limits)] }
-      : loaded;
-  }
-
-  // A change to the stored limits replaces the draft; a refetch that only
-  // moves usage keeps unsaved edits.
-  const signature = cardSignature(card);
-  useEffect(() => {
-    setDraft(newDraft());
-    setOpenModelRows(new Set());
-  }, [signature]);
-  useEffect(() => {
-    setDraft((prev) => withSavedFrom(prev, card));
-  }, [card]);
-
-  useEffect(() => {
-    if (revealKey === undefined) return;
-    setExpanded(true);
-    rootRef.current?.scrollIntoView({
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-      block: "start",
-    });
-  }, [revealKey]);
-
-  const errors = validateDraft(draft);
-  const dirty = isNew || isDraftDirty(draft, card);
-  const blockLimits = card.limits.filter(
-    (limit) => limit.action === LimitAction.BLOCK
-  );
-  const isEmpty = card.limits.length === 0;
-  // A save replaces the limit rows, so it waits for a reset, and back.
-  const busy = saving || resetting;
-  const disabled = !canEdit || busy;
-
-  function updateLimit(updated: DraftLimit) {
-    setEditedRows((prev) => new Set(prev).add(updated.key));
-    setDraft((prev) => ({
-      ...prev,
-      limits: prev.limits.map((limit) =>
-        limit.key === updated.key ? updated : limit
-      ),
-    }));
-  }
-
-  function removeLimit(key: number) {
-    setDraft((prev) => ({
-      ...prev,
-      limits: prev.limits.filter((limit) => limit.key !== key),
-    }));
-  }
-
-  function addLimit(isModelRow: boolean) {
-    const added = emptyDraftLimit(isModelRow, draft.limits);
-    setDraft((prev) => ({ ...prev, limits: [...prev.limits, added] }));
-    if (isModelRow) {
-      setOpenModelRows((prev) => new Set(prev).add(added.key));
-    }
-  }
-
-  function openModelRow(key: number) {
-    setOpenModelRows((prev) => new Set(prev).add(key));
-  }
-
-  function startFromEmpty() {
-    setDraft((prev) => ({
-      ...prev,
-      limits: [emptyDraftLimit(false, prev.limits)],
-    }));
-    setExpanded(true);
-  }
-
-  function cancel() {
-    if (isNew) {
-      onCancelNew?.();
-      return;
-    }
-    setDraft(toCardDraft(card));
-    setOpenModelRows(new Set());
-    setExpanded(false);
-  }
-
-  async function save(enabled: boolean, draftToSave: CardDraft) {
-    if (path === null) return;
+  async function setEnabled(part: LimitCardPart, enabled: boolean) {
     setSaving(true);
     try {
-      await saveSpendingLimitCard(path, enabled, toRequests(draftToSave));
+      await setSpendingLimitCardEnabled(part.path, enabled);
       toast.success(t("card.saved"));
-      setExpanded(false);
       onSaved();
     } catch (error) {
       toast.error(
@@ -288,456 +136,207 @@ export default function LimitCard({
     }
   }
 
-  async function resetUsage(cardPath: CardPath, limitId: number) {
-    setResetting(true);
-    try {
-      await resetSpendingLimitUsage(cardPath, limitId);
-      toast.success(t("row.resetUsage.done"));
-      onSaved();
-    } catch (error) {
-      toast.error(
-        t("row.resetUsage.failed", {
-          error: error instanceof Error ? error.message : String(error),
-        })
-      );
-    } finally {
-      setResetting(false);
-    }
+  async function enableAll() {
+    for (const part of toggles) await setEnabled(part, true);
   }
 
-  function setEnabled(enabled: boolean) {
-    void save(enabled, toCardDraft(card));
-  }
-
-  function rows(limits: DraftLimit[]) {
-    return limits.map((limit) => {
-      const savedId = limit.saved?.id;
+  function rows(part: LimitCardPart) {
+    const off = !part.card.enabled;
+    // ICU select arguments: "none" leaves the part out of the message.
+    const partName = part.label || "none";
+    return [...part.card.limits].sort(rowOrder).map((limit) => {
+      const label = modelsLabel(limit);
+      const alert = limit.action !== LimitAction.BLOCK;
+      // A percentage alert is set through the API; the modal edits budgets.
+      const percentAlert = limit.threshold_percent !== null;
+      const editable = part.canEdit && !percentAlert;
+      const percent =
+        part.showUsage && !off && !alert ? usagePercent(limit) : null;
+      const over = percent !== null && percent >= FULL_PERCENT;
       return (
-        <LimitRow
-          key={limit.key}
-          limit={limit}
-          error={
-            limit.saved !== null || editedRows.has(limit.key)
-              ? errors.get(limit.key)
+        <LineItemButton
+          key={limit.id}
+          rounding={3}
+          titleMaxLines={1}
+          title={label.title}
+          badge={
+            alert ? { title: t("alerts.badge"), icon: SvgBell } : undefined
+          }
+          tooltip={percentAlert ? t("alerts.description") : label.full}
+          description={richNodes(
+            t.rich("card.rowDescription", {
+              part: partName,
+              off: String(off && !allOff),
+              summary: () =>
+                limit.threshold_percent === null
+                  ? summarize(limit)
+                  : t("alerts.rowDescription", {
+                      target: t("alerts.percent", {
+                        percent: limit.threshold_percent,
+                      }),
+                      period: t(`card.summary.period.${limit.period}`),
+                    }),
+            })
+          )}
+          disabled={!editable}
+          onClick={
+            editable ? () => setEditing([part.path, limit.id]) : undefined
+          }
+          aria-label={
+            editable
+              ? t("card.editLimit", {
+                  models: label.title,
+                  part: partName,
+                  period: t(`row.period.options.${limit.period}.title`),
+                })
               : undefined
           }
-          showUsage={showUsage}
-          modelOptions={modelOptions}
-          open={openModelRows.has(limit.key)}
-          disabled={disabled}
-          onOpen={() => openModelRow(limit.key)}
-          onChange={updateLimit}
-          onRemove={() => removeLimit(limit.key)}
-          onResetUsage={
-            canEdit && path !== null && savedId !== undefined
-              ? () => void resetUsage(path, savedId)
-              : undefined
+          rightChildren={
+            <Section flexDirection="row" gap={1} width="fit" height="auto">
+              {percent !== null && (
+                <>
+                  <Text
+                    font="main-ui-muted"
+                    color={over ? "status-error-05" : "text-03"}
+                  >
+                    {t("card.summary.used", { percent: Math.round(percent) })}
+                  </Text>
+                  <Section
+                    gap={0}
+                    width={1.25}
+                    height={1.25}
+                    padding={over ? 0.5 : 0.25}
+                    className={over ? "text-status-error-05" : undefined}
+                  >
+                    {over ? (
+                      <SvgAlertCircle size={16} aria-hidden />
+                    ) : (
+                      <ProgressRing value={percent} aria-hidden />
+                    )}
+                  </Section>
+                </>
+              )}
+              {editable && (
+                <SvgChevronRight
+                  size={16}
+                  className="stroke-text-02"
+                  aria-hidden
+                />
+              )}
+            </Section>
           }
         />
       );
     });
   }
 
-  function addButton(label: string, isModelRow: boolean) {
-    if (!canEdit) return null;
-    return (
-      <Section
-        width="auto"
-        gap={0}
-        alignItems="start"
-        height="auto"
-        padding={[4, 2, 0, 2]}
-      >
-        <Button
-          icon={SvgPlusCircle}
-          prominence="secondary"
-          disabled={disabled}
-          onClick={() => addLimit(isModelRow)}
-        >
-          {label}
-        </Button>
-      </Section>
-    );
-  }
-
-  const testId = `spending-limit-card-${path ?? "new"}`;
-
-  if (isEmpty && !expanded) {
-    return (
-      <Card
-        padding={2}
-        rounding={4}
-        border="solid"
-        color="background-tint-01"
-        data-testid={testId}
-        ref={rootRef}
-      >
-        <Section gap={0} flexDirection="row" alignItems="start" height="auto">
-          <Section
-            flexDirection="row"
-            alignItems="start"
-            justifyContent="start"
-            gap={1}
-            padding={2}
-            height="auto"
-          >
-            <IconContainer icon={icon} />
-            <Section gap={0} alignItems="start" height="auto">
-              <Text font="main-ui-body" color="text-03">
-                {emptyTitle}
-              </Text>
-              <Text font="secondary-body" color="text-03">
-                {emptyDescription}
-              </Text>
-            </Section>
-          </Section>
-          {canEdit && (
-            <Section gap={0} width="fit" height="auto" padding={2}>
-              <Button icon={SvgPlusCircle} onClick={startFromEmpty}>
-                {t("card.addLimit")}
-              </Button>
-            </Section>
-          )}
-        </Section>
-      </Card>
-    );
-  }
-
-  const allModelLimits = draft.limits.filter((limit) => !limit.isModelRow);
-  const modelLimits = draft.limits.filter((limit) => limit.isModelRow);
-  const savedModelBudgets = blockLimits.filter(
-    (limit) => limit.model_configuration_id !== null
-  ).length;
-  const usagePercent = showUsage ? highestUsagePercent(blockLimits) : null;
-  const nextReset = blockLimits
-    .map((limit) => new Date(limit.reset_at))
-    .sort((a, b) => a.getTime() - b.getTime())[0];
-  const inactive = !card.enabled;
-  const summaryLimits = cardSummaryLimits(card);
-
-  const foldedHeader = (
-    <>
-      <Section
-        flexDirection="row"
-        alignItems="start"
-        justifyContent="start"
-        gap={1}
-        padding={2}
-        height="auto"
-      >
-        <IconContainer icon={icon} />
-        <Section
-          alignItems="start"
-          justifyContent="start"
-          gap={1}
-          height="auto"
-          className="max-w-120"
-        >
-          <Section gap={0} alignItems="start" height="auto">
-            <Text
-              font="main-ui-muted"
-              color={inactive ? "text-02" : "text-03"}
-              strikethrough={inactive}
-            >
-              {richNodes(
-                <>
-                  {summaryPrefix !== undefined && (
-                    <span className="font-main-ui-body">
-                      {t("card.summary.prefix", { name: summaryPrefix })}
-                    </span>
-                  )}
-                  {summarize(
-                    summaryLimits,
-                    inactive ? EMPHASIS.titleInactive : EMPHASIS.title
-                  )}
-                </>
-              )}
-            </Text>
-          </Section>
-          <Section gap={0} alignItems="start" height="auto">
-            <Text font="secondary-body" color="text-03">
-              {savedModelBudgets > 0
-                ? t("card.summary.target", {
-                    target: targetLabel,
-                    count: savedModelBudgets,
-                  })
-                : targetLabel}
-            </Text>
-            <Text font="secondary-body" color="text-03">
-              {inactive || nextReset === undefined
-                ? t("card.summary.inactive")
-                : t("card.summary.nextReset", {
-                    at: format.dateTime(nextReset, {
-                      weekday: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    }),
-                  })}
-            </Text>
-          </Section>
-        </Section>
-      </Section>
-      <Section
-        gap={0}
-        alignItems="end"
-        justifyContent="between"
-        width="fit"
-        height="auto"
-      >
-        <Section gap={0} flexDirection="row" width="fit" height="auto">
-          {inactive && canEdit && (
-            <Button
-              rightIcon={SvgPlug}
-              prominence="tertiary"
-              disabled={busy}
-              onClick={() => setEnabled(true)}
-            >
-              {t("card.reenable")}
-            </Button>
-          )}
-          <Section gap={0} width="fit" height="auto" padding={1}>
-            <Button
-              icon={SvgExpand}
-              prominence="tertiary"
-              size="md"
-              tooltip={t("card.expand.tooltip")}
-              aria-label={t("card.expand.tooltip")}
-              aria-expanded={false}
-              onClick={() => setExpanded(true)}
-            />
-          </Section>
-        </Section>
-        {usagePercent !== null && !inactive && (
-          <Section gap={0} width="auto" height="auto" padding={[0, 1, 1, 1]}>
-            <Section
-              flexDirection="row"
-              gap={1}
-              padding={1}
-              width="fit"
-              height="auto"
-            >
-              <Section gap={0} width="fit" height="auto">
-                <Text font="main-ui-muted" color="text-03">
-                  {richNodes(
-                    t.rich("card.summary.used", {
-                      percent: Math.round(usagePercent),
-                      b: (chunks) => (
-                        <span className={EMPHASIS.title}>{chunks}</span>
-                      ),
-                    })
-                  )}
-                </Text>
-              </Section>
-              <UsageIcon percent={usagePercent} />
-            </Section>
-          </Section>
-        )}
-      </Section>
-    </>
+  const reenable = allOff && toggles.length > 0 && (
+    <Button
+      prominence="secondary"
+      disabled={saving}
+      onClick={() => void enableAll()}
+    >
+      {t("card.reenable")}
+    </Button>
   );
-
-  const expandedHeader = (
-    <>
-      <Section gap={0} alignItems="start" padding={2} height="auto">
-        <Section gap={0} alignItems="start" height="auto" className="max-w-120">
-          <Content
-            font="main-ui-action"
-            icon={icon}
-            title={title}
-            description={description}
-          />
-        </Section>
-      </Section>
-      <Section
-        flexDirection="row"
-        gap={1}
-        padding={1}
-        width="fit"
-        height="auto"
-      >
-        {canEdit && !isNew && !isEmpty && !inactive && (
+  // A single fully-off part needs only Re-enable; parts can be turned on
+  // one at a time from the menu.
+  const toggleMenu =
+    toggles.length === 0 || (allOff && toggles.length === 1) ? null : (
+      <Dropdown>
+        <Dropdown.Trigger asChild>
           <Button
-            icon={SvgUnplug}
+            icon={SvgMoreHorizontal}
             prominence="tertiary"
-            size="md"
-            tooltip={t("card.disable.tooltip")}
-            aria-label={t("card.disable.tooltip")}
-            disabled={busy}
-            onClick={() => setEnabled(false)}
+            tooltip={t("card.menu")}
+            aria-label={t("card.menu")}
+            disabled={saving}
           />
-        )}
-        <Button
-          icon={SvgFold}
-          prominence="tertiary"
-          size="md"
-          tooltip={t("card.collapse.tooltip")}
-          aria-label={t("card.collapse.tooltip")}
-          aria-expanded
-          onClick={() => (isNew || isEmpty ? cancel() : setExpanded(false))}
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label={t("card.menu")}
+          items={toggles.map((part) => {
+            const on = part.card.enabled;
+            const name = part.label ?? t("card.allLimits");
+            return {
+              kind: "action" as const,
+              id: part.path,
+              icon: on ? SvgUnplug : SvgPlug,
+              title: t(on ? "card.turnOff.title" : "card.turnOn.title", {
+                name,
+              }),
+              description: on ? t("card.turnOff.description") : undefined,
+              onSelect: () => void setEnabled(part, !on),
+            };
+          })}
         />
-      </Section>
-    </>
-  );
+      </Dropdown>
+    );
 
   return (
     <Card
       padding={0}
       rounding={4}
       border="solid"
-      color={
-        inactive && !expanded ? "background-tint-02" : "background-tint-00"
-      }
-      data-testid={testId}
-      ref={rootRef}
+      color={allOff ? "background-tint-02" : "background-tint-00"}
+      data-testid={testId ?? `spending-limit-card-${parts[0]?.path}`}
     >
-      <Section
-        gap={0}
-        flexDirection="row"
-        alignItems="stretch"
-        justifyContent="between"
-        padding={2}
-        height="auto"
-      >
-        {expanded ? expandedHeader : foldedHeader}
-      </Section>
-      <Fold open={expanded}>
-        <Section gap={0} alignItems="stretch" height="auto">
-          <Section
-            width="auto"
-            gap={0}
-            alignItems="stretch"
-            height="auto"
-            padding={[0, 2, 2, 2]}
-          >
-            {!canEdit && readOnlyNote && (
-              <Section
-                width="auto"
-                gap={0}
-                alignItems="start"
-                height="auto"
-                padding={[0, 2, 4, 2]}
-              >
-                <Text font="secondary-body" color="text-03">
-                  {readOnlyNote}
-                </Text>
-              </Section>
-            )}
-            {targetField && (
-              <>
-                <Section
-                  width="auto"
-                  gap={0}
-                  alignItems="stretch"
-                  height="auto"
-                  padding={[2, 2, 4, 2]}
+      <Section gap={0} alignItems="stretch" height="auto" padding={2}>
+        <ContentAction
+          font="main-ui-action"
+          icon={icon}
+          title={title}
+          description={allOff ? t("card.inactive") : description}
+          rightChildren={
+            <Section flexDirection="row" gap={1} width="fit" height="auto">
+              {onAdd && parts.some((part) => part.canEdit) && (
+                <Button
+                  icon={SvgPlusCircle}
+                  prominence="secondary"
+                  onClick={onAdd}
                 >
-                  {targetField}
-                </Section>
-                <InsetDivider />
-                <Section gap={0} height="auto" padding={[0, 0, 2, 0]} />
-              </>
-            )}
-            <Section gap={2} alignItems="stretch" height="auto">
-              {rows(allModelLimits)}
+                  {t("card.addLimit")}
+                </Button>
+              )}
+              {reenable}
+              {toggleMenu}
             </Section>
-            {addButton(t("card.addLimit"), false)}
-
+          }
+        />
+        {filled
+          .filter((part) => !part.canEdit && part.readOnlyNote)
+          .map((part) => (
             <Section
-              alignItems="stretch"
-              gap={0}
-              height="auto"
-              padding={[4, 0]}
-            >
-              <InsetDivider />
-            </Section>
-            <Section
-              width="auto"
+              key={part.path}
               gap={0}
               alignItems="start"
               height="auto"
-              padding={[0, 2]}
+              padding={[0, 2, 2, 2]}
             >
-              <Text font="main-ui-action" color="text-04">
-                {t("card.modelBudget.title")}
-              </Text>
               <Text font="secondary-body" color="text-03">
-                {t("card.modelBudget.description")}
+                {part.readOnlyNote}
               </Text>
             </Section>
-            {modelLimits.length > 0 && (
-              <Section
-                gap={2}
-                alignItems="stretch"
-                height="auto"
-                padding={[2, 0, 0, 0]}
-              >
-                {rows(modelLimits)}
-              </Section>
-            )}
-            {addButton(t("card.addModelBudget"), true)}
-
-            {draft.alertLimits.length > 0 && (
-              <>
-                <Section
-                  alignItems="stretch"
-                  gap={0}
-                  height="auto"
-                  padding={[4, 0]}
-                >
-                  <InsetDivider />
-                </Section>
-                <Section
-                  width="auto"
-                  gap={0}
-                  alignItems="start"
-                  height="auto"
-                  padding={[0, 2]}
-                >
-                  <Text font="main-ui-action" color="text-04">
-                    {t("alerts.title")}
-                  </Text>
-                  <Text font="secondary-body" color="text-03">
-                    {t("alerts.description")}
-                  </Text>
-                  {draft.alertLimits.map((limit) => (
-                    <AlertLimitRow key={limit.id} limit={limit} />
-                  ))}
-                </Section>
-              </>
-            )}
-          </Section>
-          {canEdit && (
-            <>
-              <Section
-                alignItems="stretch"
-                width="auto"
-                gap={0}
-                height="auto"
-                padding={[2, 2, 0, 2]}
-              >
-                <InsetDivider />
-              </Section>
-              <Section
-                flexDirection="row"
-                justifyContent="end"
-                gap={2}
-                padding={4}
-                height="auto"
-              >
-                <Button prominence="secondary" disabled={busy} onClick={cancel}>
-                  {t("card.cancel")}
-                </Button>
-                <Button
-                  disabled={!dirty || errors.size > 0 || busy || path === null}
-                  onClick={() => void save(draft.enabled, draft)}
-                >
-                  {isNew ? t("card.create") : t("card.save")}
-                </Button>
-              </Section>
-            </>
-          )}
-        </Section>
-      </Fold>
+          ))}
+        {filled.flatMap(rows)}
+      </Section>
+      {editing && editingPart && (
+        <LimitModal
+          target={{
+            kind: "card",
+            path: editingPart.path,
+            card: editingPart.card,
+            limitId: editing[1],
+            description: editingPart.modalDescription,
+            icon,
+            showUsage: editingPart.showUsage,
+          }}
+          modelOptions={modelOptions}
+          unpricedModelIds={unpricedModelIds}
+          onClose={() => setEditing(null)}
+          onSaved={onSaved}
+        />
+      )}
     </Card>
   );
 }

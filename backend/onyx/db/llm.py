@@ -40,6 +40,7 @@ from onyx.db.models import (
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.db.models import Tool as ToolModel
 from onyx.db.persona import get_raw_personas_for_user
+from onyx.db.token_limit import release_models_from_limits__no_commit
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -1151,6 +1152,7 @@ def upsert_llm_provider(
     )
 
     if removed_ids:
+        release_models_from_limits__no_commit(db_session, removed_ids)
         db_session.query(ModelConfiguration).filter(
             ModelConfiguration.id.in_(removed_ids)
         ).delete(synchronize_session="fetch")
@@ -2086,6 +2088,9 @@ def remove_llm_provider(
 
     for persona in get_personas_using_provider(db_session, provider_id):
         persona.default_model_configuration_id = None
+    release_models_from_limits__no_commit(
+        db_session, [model.id for model in provider.model_configurations]
+    )
 
     # Clear personal default models referencing this provider. They are stored
     # as "<provider display name>__<provider type>__<model name>" strings, so
@@ -2272,6 +2277,14 @@ def sync_auto_mode_models(
             ~holds_a_role,
             ~is_image_model,
             ~model_has_voice_flow(),
+        )
+        # Before any model row is written: the release takes card locks, then
+        # model locks, in the order every other writer takes them.
+        release_models_from_limits__no_commit(
+            db_session,
+            db_session.scalars(
+                select(ModelConfiguration.id).where(*retired, ~chosen_elsewhere)
+            ).all(),
         )
         disabled = db_session.execute(
             update(ModelConfiguration)

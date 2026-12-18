@@ -9877,63 +9877,47 @@
       },
       "workspace": {
         "title": "工作区上限",
-        "description": "适用于该组织中的所有用户和账户。",
         "pool": {
           "title": "共享预算",
           "description": "每个重置周期内所有人共享的限额。设置费用限额、令牌限额或两者。",
-          "empty": "无全局工作区限额",
-          "target": "全局工作区限额",
           "emptyDescription": "每个重置周期内所有人共享的限额。"
         },
         "perUser": {
           "title": "每用户上限",
           "description": "组织中每位用户各自的限额。设置费用限额、令牌限额或两者。",
-          "empty": "无每用户限额",
-          "target": "全局每用户限额",
           "emptyDescription": "组织中每位用户各自的限额。"
-        }
+        },
+        "empty": "没有工作区上限",
+        "emptyDescription": "点击“添加上限”以为工作区设置共享预算或每用户上限。"
       },
       "groups": {
         "title": "组上限",
-        "description": "适用于该组织中的特定群组。",
-        "add": {
-          "label": "添加组上限"
-        },
         "picker": {
-          "placeholder": "选择组",
-          "limitSet": "已设限额："
+          "placeholder": "选择组"
         },
         "members": "{count, plural, other {# 名成员}}",
-        "empty": "为工作区、用户和群组的使用设置费用/令牌限额。",
+        "empty": "没有群组上限",
         "pool": {
           "title": "组共享预算",
-          "description": "该群组所有人共享的限额。设置费用限额、令牌限额或两者。",
-          "empty": "无群组共享预算",
-          "target": "群组限额",
-          "emptyDescription": "该群组所有人共享的限额。",
-          "members": "{count, plural, other {# 名成员}}"
+          "description": "该群组所有人共享的限额。设置费用限额、令牌限额或两者。"
         },
         "perMember": {
           "title": "每成员上限",
           "description": "该群组每位成员各自的限额。设置费用限额、令牌限额或两者。",
-          "adminOnly": "每成员上限可以让成员高于工作区上限，因此只有管理员可以更改。",
-          "empty": "无每成员限额",
-          "target": "群组每位成员限额",
-          "emptyDescription": "该群组每位成员各自的限额。",
-          "members": "每位成员限额 • {count, plural, other {# 名成员}}"
+          "adminOnly": "每成员上限可以让成员高于工作区上限，因此只有管理员可以更改。"
         },
         "kind": {
           "placeholder": "选择限额类型"
         },
         "new": {
-          "title": "新建群组限额",
           "pool": {
             "description": "特定群组所有人共享的限额。设置费用限额、令牌限额或两者。"
           },
           "perMember": {
             "description": "特定群组每位成员各自的限额。设置费用限额、令牌限额或两者。"
           }
-        }
+        },
+        "emptyDescription": "点击“添加上限”以为群组设置上限。"
       },
       "groupPage": {
         "title": "支出上限",
@@ -9941,26 +9925,11 @@
       },
       "card": {
         "addLimit": "添加上限",
-        "addModelBudget": "添加模型预算",
-        "modelBudget": {
-          "title": "模型预算",
-          "description": "为特定模型的支出设上限。这些支出也计入共享预算。"
-        },
         "cancel": "取消",
-        "save": "保存更改",
         "saved": "支出上限已保存",
         "saveFailed": "无法保存支出上限：{error}",
         "create": "创建限额",
         "reenable": "重新启用",
-        "disable": {
-          "tooltip": "关闭所有限额"
-        },
-        "expand": {
-          "tooltip": "管理"
-        },
-        "collapse": {
-          "tooltip": "收起"
-        },
         "summary": {
           "both": "<b>{cost}</b> 或 <b>{tokens}</b> 个令牌 / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9970,29 +9939,40 @@
             "WEEKLY": "周",
             "MONTHLY": "月"
           },
-          "separator": " • ",
-          "target": "{target} • {count, plural, other {# 个模型预算}}",
-          "nextReset": "下次重置：{at}",
-          "inactive": "已停用的限额",
-          "used": "已使用 <b>{percent}%</b>",
-          "prefix": "{name} - "
-        }
+          "used": "已使用 {percent}%"
+        },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {已关闭 • } other {}}<summary></summary>",
+        "allModels": "所有模型",
+        "someModels": "{models} 等另外 {count, plural, other {# 个模型}}",
+        "menu": "更多操作",
+        "turnOff": {
+          "title": "关闭{name}",
+          "description": "保留这些限额，但停止执行。"
+        },
+        "turnOn": {
+          "title": "开启{name}"
+        },
+        "inactive": "已关闭。这些限额不会阻止使用。",
+        "editLimit": "编辑限额：{models}{part, select, none {} other {，{part}}}，{period}",
+        "allLimits": "限额"
       },
       "alerts": {
-        "title": "提醒",
-        "description": "通过 API 设置的仅提醒上限。它们不会阻止使用，在此保存时也保持不变。",
-        "row": "{model}，{period}：{target}",
-        "allModels": "所有模型",
+        "description": "通过 API 设置为某个上限百分比的提醒。请通过 API 更改。",
         "percent": "上限的 {percent}%",
-        "tokens": "{tokens} 个令牌"
+        "rowDescription": "达到 {target} 时提醒 / {period}",
+        "badge": "提醒"
       },
       "row": {
         "model": {
-          "title": "模型",
-          "placeholder": "搜索模型…"
+          "title": "适用模型",
+          "placeholder": "搜索模型…",
+          "description": "留空则限制所有模型。",
+          "allModels": "所有模型",
+          "placeholderMore": "添加模型…"
         },
         "period": {
           "title": "重置周期",
+          "placeholder": "选择重置周期",
           "options": {
             "DAILY": {
               "title": "每日上限",
@@ -10017,9 +9997,6 @@
           "done": "用量已重置。此限额从现在起计算，直到下次重置。",
           "failed": "无法重置用量：{error}"
         },
-        "remove": {
-          "tooltip": "移除上限"
-        },
         "cost": {
           "title": "成本上限",
           "placeholder": "无费用限额",
@@ -10031,36 +10008,63 @@
           "suffix": "K",
           "unit": "令牌"
         },
-        "usage": {
-          "spent": "已花费 <mono>{amount}</mono>",
-          "tokens": "已使用 <mono>{tokens}</mono> 个令牌",
-          "percent": "{percent}%",
-          "blocked": {
-            "all": "在下次重置前将阻止使用。",
-            "model": "在下次重置前将阻止使用该模型。"
-          }
-        },
         "whenReached": {
-          "title": "达到此上限时",
           "blockAll": {
-            "title": "达到限额时阻止所有使用",
             "description": "所有模型的使用（包括聊天、搜索、机器人和 API 调用）都将停止，直至下次重置。"
           },
           "blockModel": {
-            "title": "达到限额时阻止模型使用",
-            "description": "该模型的使用（包括聊天、机器人和 API 调用）将停止，直到下次重置。",
-            "summary": "达到限额时阻止模型使用"
+            "description": "在下次重置之前，聊天、机器人和 API 将停止使用所选模型。"
+          },
+          "groupPool": {
+            "description": "成员的使用将停止，直至下次重置。属于多个组的成员在其他组的共享预算仍有余额时可继续使用。"
+          },
+          "title": "达到时",
+          "placeholder": "选择执行的操作",
+          "options": {
+            "BLOCK": {
+              "title": "阻止使用",
+              "description": "在下次重置前停止使用。"
+            },
+            "ALERT_ONLY": {
+              "title": "仅通知",
+              "description": "管理员会收到通知。使用继续。"
+            }
+          },
+          "alert": {
+            "description": "Onyx 在每个重置周期内通知管理员一次；对于组上限，也会通知该组的管理者。使用不会停止。"
           }
         },
         "errors": {
-          "budgetOutOfRange": "请将成本设为至少 0.01 美元，令牌数不超过 1 万亿。",
           "budgetRequired": "请设置成本上限、令牌上限或两者。",
-          "duplicate": "另一个上限已使用此周期。",
-          "modelRequired": "请选择一个模型。"
-        },
-        "edit": {
-          "tooltip": "编辑"
+          "duplicate": "这些模型和此重置周期已有上限。",
+          "costOutOfRange": "请将费用设置为至少 0.01 美元。",
+          "tokensOutOfRange": "请将令牌限额设置在 1K 到 1 万亿令牌之间。",
+          "unpriced": "Onyx 没有 {models} 的价格，因此用量永远不会达到费用上限。请在[默认模型](/admin/default-models)中设置价格覆盖，或改用令牌上限。"
         }
+      },
+      "addMenu": {
+        "pool": {
+          "title": "共享预算",
+          "description": "工作区内所有人共享的一份预算。"
+        },
+        "groups": {
+          "title": "群组限额",
+          "description": "某个群组的共享预算或每位成员的预算。",
+          "noGroups": "请先创建群组，再添加群组限额。"
+        },
+        "perUser": {
+          "title": "每用户上限",
+          "description": "分别适用于每位用户的预算。"
+        }
+      },
+      "modal": {
+        "editTitle": "编辑限额",
+        "delete": "删除限额",
+        "deleted": "限额已删除",
+        "save": "保存",
+        "spent": "已花费",
+        "tokensUsed": "已用令牌",
+        "usage": "本周期用量"
       }
     },
     "integrations": {

@@ -499,7 +499,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Spending Limits",
-      "words": 1032,
+      "words": 1197,
       "last_commit": "2026-12-01",
       "components": [
         "editions-and-gating",
@@ -5478,10 +5478,6 @@
         },
         {
           "src": "/assets/developers/llm_gateway_available_models.webp",
-          "kind": "onyx-ui"
-        },
-        {
-          "src": "/assets/developers/llm_gateway_spending_limits.webp",
           "kind": "onyx-ui"
         }
       ]

@@ -1,52 +1,43 @@
-from collections import defaultdict
-from collections.abc import Sequence
-from datetime import datetime, timezone
-from uuid import UUID
+from collections.abc import Collection, Sequence
+from datetime import datetime
 
-from pydantic import BaseModel
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.license import acquire_advisory_xact_lock, advisory_lock_id
-from ee.onyx.server.spending_limits.models import GroupWithLimits, SpendingLimitRequest
+from ee.onyx.server.spending_limits.models import (
+    GroupWithLimits,
+    SpendingLimitRequest,
+)
 from onyx.configs.constants import (
-    TokenRateLimitAction,
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
+from onyx.db.enums import LLMModelFlowType
 from onyx.db.models import (
+    LLMModelFlow,
+    LLMProvider,
     ModelConfiguration,
     TokenRateLimit,
+    TokenRateLimit__ModelConfiguration,
     TokenRateLimitUsageBaseline,
     User__UserGroup,
     UserGroup,
 )
-from onyx.db.token_limit import commit_token_rate_limit
+from onyx.db.token_limit import (
+    card_bucket_key,
+    commit_token_rate_limit,
+    lock_limit_card,
+    token_rate_limit_conflicts,
+)
 from onyx.db.user_usage import (
-    get_period_window_start,
     get_usage_bucket_start,
     insert_user_usage_baselines__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from shared_configs.contextvars import get_current_tenant_id
-
-_WORKSPACE_CARD_LOCK_NAMESPACE = "onyx_spending_limit_card"
-
-_CardBucketKey = tuple[
-    int | None, TokenRateLimitPeriod, TokenRateLimitAction, int | None
-]
-
-
-def _card_bucket_key(
-    limit: TokenRateLimit | SpendingLimitRequest,
-) -> _CardBucketKey:
-    return (
-        limit.model_configuration_id,
-        limit.period,
-        limit.action,
-        limit.threshold_percent,
-    )
+from onyx.llm.cost import has_effective_image_price, has_effective_price
+from onyx.llm.cost_overrides import get_override
+from onyx.llm.model_capabilities import model_identity_names
 
 
 def fetch_token_rate_limit(db_session: Session, limit_id: int) -> TokenRateLimit | None:
@@ -63,11 +54,7 @@ def fetch_card_token_rate_limits(
         select(TokenRateLimit)
         .where(
             TokenRateLimit.scope == scope,
-            (
-                TokenRateLimit.user_group_id.is_(None)
-                if user_group_id is None
-                else TokenRateLimit.user_group_id == user_group_id
-            ),
+            TokenRateLimit.user_group_id == user_group_id,
         )
         .order_by(TokenRateLimit.id)
     ).all()
@@ -96,182 +83,313 @@ def fetch_groups_with_token_rate_limits(db_session: Session) -> list[GroupWithLi
     ]
 
 
-def fetch_model_configuration_names(
-    db_session: Session, model_configuration_ids: set[int]
-) -> dict[int, str]:
-    """Display name per id; an id with no configuration is left out."""
-    if not model_configuration_ids:
-        return {}
-    rows = db_session.execute(
-        select(
-            ModelConfiguration.id,
-            func.coalesce(
-                ModelConfiguration.display_name,
-                ModelConfiguration.name,
-            ),
-        ).where(ModelConfiguration.id.in_(model_configuration_ids))
-    ).all()
-    return {row[0]: row[1] for row in rows}
-
-
 def _lock_card(
     db_session: Session, scope: TokenRateLimitScope, user_group_id: int | None
 ) -> None:
-    """Group cards lock the group row; workspace cards have no row to lock and
-    take an advisory lock on the scope. Released on commit or rollback."""
-    if user_group_id is None:
-        acquire_advisory_xact_lock(
-            db_session,
-            advisory_lock_id(
-                f"{_WORKSPACE_CARD_LOCK_NAMESPACE}:{scope.value}",
-                get_current_tenant_id(),
-            ),
-        )
-        return
-    locked_group_id = db_session.scalar(
-        select(UserGroup.id).where(UserGroup.id == user_group_id).with_for_update()
-    )
-    if locked_group_id is None:
+    if not lock_limit_card(db_session, scope, user_group_id):
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, f"User group {user_group_id} not found"
         )
 
 
-class _CarriedReset(BaseModel):
-    old_limit_id: int
-    usage_reset_at: datetime
-
-
-class _CarriedBaseline(BaseModel):
-    user_id: UUID
-    tokens: int
-    cost_cents: float
-
-
-def _carried_resets(
-    old_limits: Sequence[TokenRateLimit], now: datetime
-) -> dict[_CardBucketKey, _CarriedReset]:
-    """Per bucket, the reset of the old row with the latest reset in its
-    current period."""
-    carried: dict[_CardBucketKey, _CarriedReset] = {}
-    for old in old_limits:
-        reset = old.usage_reset_at
-        if reset is None or reset < get_period_window_start(now, old.period):
-            continue
-        key = _card_bucket_key(old)
-        current = carried.get(key)
-        if current is None or reset > current.usage_reset_at:
-            carried[key] = _CarriedReset(old_limit_id=old.id, usage_reset_at=reset)
-    return carried
-
-
-def _fetch_baselines(
-    db_session: Session, limit_ids: list[int]
-) -> dict[int, list[_CarriedBaseline]]:
-    baselines: dict[int, list[_CarriedBaseline]] = defaultdict(list)
-    if not limit_ids:
-        return baselines
-    for limit_id, user_id, tokens, cost_cents in db_session.execute(
-        select(
-            TokenRateLimitUsageBaseline.token_rate_limit_id,
-            TokenRateLimitUsageBaseline.user_id,
-            TokenRateLimitUsageBaseline.tokens,
-            TokenRateLimitUsageBaseline.cost_cents,
-        ).where(TokenRateLimitUsageBaseline.token_rate_limit_id.in_(limit_ids))
-    ):
-        baselines[limit_id].append(
-            _CarriedBaseline(user_id=user_id, tokens=tokens, cost_cents=cost_cents)
+def _unpriced_models(
+    db_session: Session, model_ids: Collection[int] | None = None
+) -> list[tuple[int, str]]:
+    """(id, name) of the models that usage records no cost for, so a cost
+    budget on them can never be reached. Priced by the same identity usage
+    is: an aliased deployment by its base model. A router records the price of
+    the model it served, so it counts as priced unless its own override
+    prices it. An image model is priced
+    when its image calls are. `model_ids` None: every enabled model, and every
+    model a limit still holds."""
+    generates_images = (
+        select(LLMModelFlow.model_configuration_id)
+        .where(
+            LLMModelFlow.model_configuration_id == ModelConfiguration.id,
+            LLMModelFlow.llm_model_flow_type == LLMModelFlowType.IMAGE_GENERATION,
         )
-    return baselines
+        .exists()
+    )
+    query = select(
+        ModelConfiguration.id,
+        ModelConfiguration.name,
+        ModelConfiguration.base_model,
+        ModelConfiguration.is_router,
+        LLMProvider.provider,
+        LLMProvider.deployment_name,
+        generates_images.label("generates_images"),
+    ).join(LLMProvider, LLMProvider.id == ModelConfiguration.llm_provider_id)
+    query = query.where(
+        or_(
+            ModelConfiguration.is_enabled.is_(True),
+            ModelConfiguration.id.in_(
+                select(TokenRateLimit__ModelConfiguration.model_configuration_id)
+            ),
+        )
+        if model_ids is None
+        else ModelConfiguration.id.in_(model_ids)
+    )
+    unpriced: list[tuple[int, str]] = []
+    for model in db_session.execute(query).all():
+        # A router records the price of the model it served, unless an admin
+        # override on the router itself sets the price.
+        if model.is_router and get_override(db_session, model.id) is None:
+            continue
+        name = model_identity_names(
+            model.name, model.deployment_name, model.base_model
+        )[0]
+        if has_effective_price(name, model.provider, db_session, model.id):
+            continue
+        if model.generates_images and has_effective_image_price(name, model.provider):
+            continue
+        unpriced.append((model.id, model.name))
+    return sorted(unpriced)
 
 
-def replace_card_token_rate_limits(
+def fetch_unpriced_model_ids(db_session: Session) -> list[int]:
+    """Models Onyx has no price for, enabled or held by a limit: a cost budget
+    on them is refused."""
+    return [model_id for model_id, _ in _unpriced_models(db_session)]
+
+
+def _check_bucket_free(
+    card: Sequence[TokenRateLimit],
+    request: SpendingLimitRequest,
+    limit_id: int | None = None,
+) -> None:
+    key = card_bucket_key(request)
+    if any(limit.id != limit_id and card_bucket_key(limit) == key for limit in card):
+        raise OnyxError(
+            OnyxErrorCode.DUPLICATE_RESOURCE,
+            "A limit already uses these models and this reset period.",
+        )
+
+
+def _check_models(
+    db_session: Session, request: SpendingLimitRequest, *, check_price: bool = True
+) -> None:
+    """The models exist, and a cost budget on them can be reached: each model
+    has a price. `check_price` False skips the price, for a change that keeps
+    a saved cost budget and its models."""
+    found = set(
+        db_session.scalars(
+            select(ModelConfiguration.id).where(
+                ModelConfiguration.id.in_(request.model_ids)
+            )
+        )
+    )
+    missing = set(request.model_ids) - found
+    if missing:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Unknown model configuration ids: {sorted(missing)}",
+        )
+    if not check_price or request.cost_budget_cents is None or not request.model_ids:
+        return
+    _check_prices(db_session, request.model_ids)
+
+
+def _check_prices(db_session: Session, model_ids: Collection[int]) -> None:
+    """A cost budget on these models can be reached: each has a price."""
+    if not model_ids:
+        return
+    unpriced = sorted(name for _, name in _unpriced_models(db_session, model_ids))
+    if unpriced:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Onyx has no price for {', '.join(unpriced)}, so a cost limit on "
+            "them can never be reached. Set a cost override under Default "
+            "Models, or use a token limit.",
+        )
+
+
+def _set_models(limit: TokenRateLimit, model_ids: Sequence[int]) -> None:
+    """Keep the links that stay, so no link is deleted and re-added."""
+    wanted = set(model_ids)
+    limit.all_models = not wanted
+    limit.model_links = [
+        link for link in limit.model_links if link.model_configuration_id in wanted
+    ] + [
+        TokenRateLimit__ModelConfiguration(model_configuration_id=model_id)
+        for model_id in sorted(wanted - set(limit.model_ids))
+    ]
+
+
+def _locked_limit(db_session: Session, limit_id: int) -> TokenRateLimit:
+    """The limit, read again and row-locked after taking its card lock.
+    Removing a model locks the limit row without the card lock."""
+    limit = db_session.get(TokenRateLimit, limit_id)
+    if limit is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
+    _lock_card(db_session, limit.scope, limit.user_group_id)
+    # Read again: an edit or delete may have committed while this waited.
+    db_session.expire(limit)
+    locked = db_session.scalar(
+        select(TokenRateLimit).where(TokenRateLimit.id == limit_id).with_for_update()
+    )
+    if locked is None:
+        db_session.rollback()
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
+    return locked
+
+
+def create_token_rate_limit(
+    db_session: Session,
+    scope: TokenRateLimitScope,
+    user_group_id: int | None,
+    request: SpendingLimitRequest,
+) -> TokenRateLimit:
+    """Add one limit to a card. It is on or off with the rest of the card."""
+    _lock_card(db_session, scope, user_group_id)
+    card = fetch_card_token_rate_limits(db_session, scope, user_group_id)
+    _check_bucket_free(card, request)
+    _check_models(db_session, request)
+    limit = TokenRateLimit(
+        enabled=not card or any(row.enabled for row in card),
+        scope=scope,
+        user_group_id=user_group_id,
+        period=request.period,
+        token_budget=request.token_budget,
+        cost_budget_cents=request.cost_budget_cents,
+        action=request.action,
+        threshold_percent=request.threshold_percent,
+    )
+    _set_models(limit, request.model_ids)
+    db_session.add(limit)
+    commit_token_rate_limit(db_session)
+    return limit
+
+
+def _check_expected(
+    limit: TokenRateLimit,
+    expected: tuple[TokenRateLimitPeriod, tuple[int, ...]] | None,
+) -> None:
+    if expected is not None and expected != (limit.period, limit.model_ids):
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "This limit changed since you opened it. Reload and try again.",
+        )
+
+
+def update_token_rate_limit(
+    db_session: Session,
+    limit_id: int,
+    request: SpendingLimitRequest,
+    expected: tuple[TokenRateLimitPeriod, tuple[int, ...]] | None = None,
+) -> TokenRateLimit:
+    """Change one limit. A new model set or period is a new budget, so it
+    counts usage from the start of its period; a new amount or action keeps a
+    reset. `expected`: the period and models the caller last saw; another
+    change since is a conflict."""
+    limit = _locked_limit(db_session, limit_id)
+    _check_expected(limit, expected)
+    card = fetch_card_token_rate_limits(db_session, limit.scope, limit.user_group_id)
+    _check_bucket_free(card, request, limit.id)
+    keeps_cost = (request.cost_budget_cents, request.model_ids) == (
+        limit.cost_budget_cents,
+        limit.model_ids,
+    )
+    _check_models(db_session, request, check_price=not keeps_cost)
+    if (limit.model_ids, limit.period) != (request.model_ids, request.period):
+        limit.usage_reset_at = None
+        db_session.execute(
+            delete(TokenRateLimitUsageBaseline).where(
+                TokenRateLimitUsageBaseline.token_rate_limit_id == limit.id
+            )
+        )
+    limit.period = request.period
+    limit.token_budget = request.token_budget
+    limit.cost_budget_cents = request.cost_budget_cents
+    limit.action = request.action
+    limit.threshold_percent = request.threshold_percent
+    _set_models(limit, request.model_ids)
+    commit_token_rate_limit(db_session)
+    return limit
+
+
+def delete_token_rate_limit(db_session: Session, limit_id: int) -> None:
+    db_session.delete(_locked_limit(db_session, limit_id))
+    db_session.commit()
+
+
+def set_card_enabled(
     db_session: Session,
     scope: TokenRateLimitScope,
     user_group_id: int | None,
     enabled: bool,
-    rows: Sequence[SpendingLimitRequest],
 ) -> None:
-    """Replace every row on one card in a single transaction. Locks the card
-    first, so concurrent replaces of one card serialize. A new row keeps the
-    usage reset and baselines of the old row in its bucket while that reset is
-    in the current period."""
+    """Turn every limit on one card on or off; the limits stay. Turning on
+    checks what a save checks: no two limits on the same key (the database
+    checks that only for all-models limits), and a price for each model cost
+    budget. Turning off a card that shows only its enabled rows deletes the
+    disabled rows it hides, so turning it on again enables only what the admin
+    saw."""
     _lock_card(db_session, scope, user_group_id)
-    carried = _carried_resets(
-        fetch_card_token_rate_limits(db_session, scope, user_group_id),
-        datetime.now(timezone.utc),
-    )
-    # Read before the delete: deleting the old rows cascades to their baselines.
-    baselines = _fetch_baselines(
-        db_session, [reset.old_limit_id for reset in carried.values()]
-    )
-    db_session.execute(
-        delete(TokenRateLimit).where(
-            TokenRateLimit.scope == scope,
-            (
-                TokenRateLimit.user_group_id.is_(None)
-                if user_group_id is None
-                else TokenRateLimit.user_group_id == user_group_id
-            ),
-        )
-    )
-    for row in rows:
-        limit = TokenRateLimit(
-            enabled=enabled,
-            scope=scope,
-            user_group_id=user_group_id,
-            period=row.period,
-            model_configuration_id=row.model_configuration_id,
-            token_budget=row.token_budget,
-            cost_budget_cents=row.cost_budget_cents,
-            action=row.action,
-            threshold_percent=row.threshold_percent,
-        )
-        db_session.add(limit)
-        reset = carried.get(_card_bucket_key(row))
-        if reset is None:
-            continue
-        limit.usage_reset_at = reset.usage_reset_at
-        db_session.add_all(
-            TokenRateLimitUsageBaseline(
-                token_rate_limit=limit,
-                user_id=baseline.user_id,
-                tokens=baseline.tokens,
-                cost_cents=baseline.cost_cents,
+    card = fetch_card_token_rate_limits(db_session, scope, user_group_id)
+    if not enabled:
+        if any(limit.enabled for limit in card):
+            for limit in card:
+                if not limit.enabled:
+                    db_session.delete(limit)
+            db_session.flush()
+    else:
+        keys = [card_bucket_key(limit) for limit in card]
+        if len(set(keys)) < len(keys):
+            raise OnyxError(
+                OnyxErrorCode.DUPLICATE_RESOURCE,
+                "Two limits on this card use the same models and reset period. "
+                "Delete one before you turn the card on.",
             )
-            for baseline in baselines[reset.old_limit_id]
+        _check_prices(
+            db_session,
+            {
+                model_id
+                for limit in card
+                if limit.cost_budget_cents is not None
+                for model_id in limit.model_ids
+            },
         )
-    commit_token_rate_limit(db_session)
+    with token_rate_limit_conflicts(db_session):
+        db_session.execute(
+            update(TokenRateLimit)
+            .where(
+                TokenRateLimit.scope == scope,
+                TokenRateLimit.user_group_id == user_group_id,
+            )
+            .values(enabled=enabled)
+        )
+        db_session.commit()
 
 
 def reset_token_rate_limit_usage(
-    db_session: Session, limit: TokenRateLimit, now: datetime
-) -> None:
+    db_session: Session,
+    limit_id: int,
+    now: datetime,
+    expected: tuple[TokenRateLimitPeriod, tuple[int, ...]] | None = None,
+) -> TokenRateLimit:
     """Count the limit's usage from `now`: store each user's usage in the
-    current bucket as the baseline to subtract from it. Takes the card lock, so
-    a reset and a card replace serialize and the replace carries the reset over."""
-    limit_id = limit.id
-    model_configuration_id = limit.model_configuration_id
-    _lock_card(db_session, limit.scope, limit.user_group_id)
-    # A replace that committed before the lock deleted the row.
-    updated_id = db_session.scalar(
-        update(TokenRateLimit)
-        .where(TokenRateLimit.id == limit_id)
-        .values(usage_reset_at=now)
-        .returning(TokenRateLimit.id)
-    )
-    if updated_id is None:
-        db_session.rollback()
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
+    current bucket as the baseline to subtract from it. Reads the limit after
+    taking the card lock, so the baselines count the models an edit that
+    committed first set."""
+    limit = _locked_limit(db_session, limit_id)
+    _check_expected(limit, expected)
+    if limit.threshold_percent is not None:
+        # It counts the usage of its BLOCK limit, from that limit's reset.
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "A percentage alert counts its limit's usage. Reset that limit.",
+        )
+    limit.usage_reset_at = now
     db_session.execute(
         delete(TokenRateLimitUsageBaseline).where(
             TokenRateLimitUsageBaseline.token_rate_limit_id == limit_id
         )
     )
     insert_user_usage_baselines__no_commit(
-        db_session, limit_id, get_usage_bucket_start(now), model_configuration_id
+        db_session, limit_id, get_usage_bucket_start(now), limit.model_ids or None
     )
     db_session.commit()
+    return limit
 
 
 def delete_group_token_rate_limits(db_session: Session, user_group_id: int) -> None:
