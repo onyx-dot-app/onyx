@@ -43,6 +43,15 @@ _CONFLICT_COLS = [
 _USER_ACTOR_INDEX_PREDICATE = text("actor_kind = 'USER'")
 
 
+def _rows_of_user(user_id: str) -> list[ColumnElement[bool]]:
+    """The actor kind lets Postgres use the partial user index
+    (uq_user_usage_dims); without it a user's read scans every user's rows."""
+    return [
+        UserUsage.actor_kind == UsageActorKind.USER,
+        UserUsage.user_id == user_id,
+    ]
+
+
 def get_period_window_start(now: datetime, period: TokenRateLimitPeriod) -> datetime:
     """Start of the current UTC calendar window for `period`."""
     today = get_window_start(now, USER_USAGE_BUCKET_SECONDS)
@@ -210,7 +219,7 @@ def get_user_usage_by_day_and_model(
             func.sum(UserUsage.cost_cents),
         )
         .where(
-            UserUsage.user_id == user_id,
+            *_rows_of_user(user_id),
             UserUsage.window_start >= since,
             UserUsage.window_start < until,
         )
@@ -370,7 +379,7 @@ def reset_user_usage(db_session: Session, user_id: str, window_start: datetime) 
         CursorResult[Any],
         db_session.execute(
             delete(UserUsage).where(
-                UserUsage.user_id == user_id,
+                *_rows_of_user(user_id),
                 UserUsage.window_start >= window_start,
             )
         ),
@@ -387,7 +396,7 @@ def get_user_cost_cents_in_window(
     """Exact-window total for display; enforcement uses get_user_cost_cents_since."""
     total = db_session.execute(
         select(func.coalesce(func.sum(UserUsage.cost_cents), 0.0)).where(
-            UserUsage.user_id == user_id,
+            *_rows_of_user(user_id),
             UserUsage.window_start == window_start,
         )
     ).scalar_one()
@@ -403,7 +412,7 @@ def get_user_cost_cents_since(
     (fixed grid → range scan, not exact-window match)."""
     total = db_session.execute(
         select(func.coalesce(func.sum(UserUsage.cost_cents), 0.0)).where(
-            UserUsage.user_id == user_id,
+            *_rows_of_user(user_id),
             UserUsage.window_start >= cutoff,
         )
     ).scalar_one()
@@ -527,7 +536,7 @@ def get_model_usage_buckets_since(
         )
     query = query.where(*_model_clause(model_ids), UserUsage.window_start >= cutoff)
     if user_id is not None:
-        query = query.where(UserUsage.user_id == user_id)
+        query = query.where(*_rows_of_user(user_id))
     result: dict[int | None, list[ModelUsageBucket]] = defaultdict(list)
     for group_id, window_start, model_id, tokens, cost in db_session.execute(query):
         result[group_id].append(
