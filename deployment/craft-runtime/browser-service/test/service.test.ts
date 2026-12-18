@@ -867,6 +867,59 @@ describe("browser service", () => {
     assert.equal(crossRequests(), before);
   });
 
+  test("a blank popup of a guarded write with no sites allows no site after the write", async () => {
+    const chat = newChat();
+    const crossHost = new URL(site.crossUrl).host;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
+    // A chat with no saved site grants sends an empty list.
+    const opened = await ok(service.socketPath, chat, "open", { newTab: true, origins: [] });
+    const openerId = (opened.tab as TabJson).id;
+    await openBlankPopup(service.socketPath, chat, {
+      tab: openerId,
+      expression: "(window.w = window.open('')) && 1",
+      origins: [],
+    });
+    const before = crossRequests();
+    await ok(service.socketPath, chat, "evaluate", {
+      tab: openerId,
+      expression: `(window.w.location.href = ${JSON.stringify(`${site.crossUrl}/second`)}) && 1`,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal(crossRequests(), before);
+  });
+
+  test("a failed takeover by a second viewer leaves the owner free to go to any site", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    const approved = [site.url];
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    const popup = await openBlankPopup(own.socketPath, chat, { expression: "window.open('') && 1", origins: approved });
+    const owner = await ViewerClient.connect(own.socketPath, chat);
+    const other = await ViewerClient.connect(own.socketPath, chat);
+    owner.autoAck = true;
+    other.autoAck = true;
+    try {
+      owner.send({ type: "selectTab", tab: popup.id });
+      await owner.message("tabs", (m) => m.selected === popup.id);
+      owner.send({ type: "takeControl" });
+      await owner.message("control", (m) => m.controller === "you");
+      other.send({ type: "selectTab", tab: popup.id });
+      await other.message("tabs", (m) => m.selected === popup.id);
+      other.send({ type: "takeControl" });
+      await other.message("error");
+      // The blank popup still has its opener's sites, so only a free owner loads another site.
+      owner.send({ type: "navigate", url: `${site.crossUrl}/second` });
+      await waitUntil(async () => {
+        const tabs = (await ok(own.socketPath, chat, "status")).tabs as Array<TabJson>;
+        return tabs.some((tab) => tab.id === popup.id && tab.url === `${site.crossUrl}/second`);
+      });
+    } finally {
+      owner.close();
+      other.close();
+    }
+  });
+
   test("a later guarded write cannot move a loaded popup of an earlier write to another site", async () => {
     const chat = newChat();
     const approved = [site.url];

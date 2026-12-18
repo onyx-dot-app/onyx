@@ -422,7 +422,8 @@ export class BrowserService {
     await this.markSignedIn();
     const run = viewer.selecting.then(() => {
       if (viewer.closed || tab.closing || viewer.selected !== tab) return null;
-      tab.viewerFree = false;
+      // Only a change of owner resets the flag: a takeover that fails, or the owner's own repeat, keeps it.
+      if (tab.control.controller === null) tab.viewerFree = false;
       const taking = tab.control.take(viewer.id);
       this.broadcastControl(tab);
       // A guarded write that runs now can still move this tab (also a popup, from its opener), so the
@@ -462,12 +463,17 @@ export class BrowserService {
       if (targetInfo.type !== "page") return;
       this.pageTargets.add(targetId);
       const chat = this.frameChats.get(targetId);
-      const origins = [
-        ...[...this.siteGuards].filter((guard) => guard.tab.chat === chat).flatMap((guard) => guard.origins),
-        ...[openerId, openerFrameId].flatMap((opener) => (opener === undefined ? [] : (this.openingPopups.get(opener) ?? []))),
+      if (chat === undefined) return;
+      // An empty list allows no site, so a write or opener with no sites still makes a record.
+      const sources = [
+        ...[...this.siteGuards].filter((guard) => guard.tab.chat === chat).map((guard) => guard.origins),
+        ...[openerId, openerFrameId].flatMap((opener) => {
+          const sites = opener === undefined ? undefined : this.openingPopups.get(opener);
+          return sites === undefined ? [] : [sites];
+        }),
       ];
-      if (chat !== undefined && origins.length > 0) {
-        this.openingPopups.set(targetId, origins);
+      if (sources.length > 0) {
+        this.openingPopups.set(targetId, sources.flat());
         void this.syncBrowserFetch();
       }
     });

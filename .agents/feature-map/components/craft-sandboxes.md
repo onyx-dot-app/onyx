@@ -116,12 +116,15 @@ This component owns:
   of other chats are not checked. A tab that a viewer controls goes to any
   site, but a takeover frees the tab only after the guarded writes of its
   chat that ran at that time end, and the viewer's input waits behind
-  them. With no guarded write, nothing is blocked: the next agent call
-  checks the site of its own page. One case needs more: a popup's first
+  them. Only a change of owner resets this: a takeover that another
+  viewer's control refuses leaves the owner free. With no guarded write,
+  nothing is blocked: the next agent call checks the site of its own page.
+  One case needs more: a popup's first
   request can leave after the write that opened it ends, so a page that a
   guarded write opens keeps that write's sites until it commits a document
   with a URL other than about:blank (`openingPopups`), or until an agent
-  write uses it.
+  write uses it. An empty `origins` list allows no site, also in this
+  record.
   The site of a main frame is its URL's origin; a URL with no origin
   (about:blank, data:) uses the origin that Chrome gives the main frame's
   page context (`Runtime.executionContextCreated`), so a blank popup counts
