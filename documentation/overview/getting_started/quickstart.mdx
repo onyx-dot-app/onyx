@@ -1,9 +1,65 @@
 ---
 title: "Quickstart"
-description: "Recommended way to deploy Onyx in minutes"
+description: "Start chatting, using skills, and running automations in Onyx in 5 minutes"
 icon: "bolt"
 ---
 
-import Quickstart from "/snippets/quickstart.mdx";
+This guide walks you through your first 5 minutes in Onyx as an end user.
 
-<Quickstart />
+<Note>
+  Self-hosting Onyx on your own infrastructure? Follow the [Deployment Quickstart](/deployment/getting_started/quickstart). To start a hosted workspace instead, sign up for [Onyx Cloud](https://cloud.onyx.app).
+</Note>
+
+<Steps>
+  <Step title="Sign in and set up your profile">
+    Open your Onyx workspace and sign in. On your first visit, enter your **Full Name**, **Nickname**, and **Role** so Onyx can tailor responses to your work.
+
+    If you are the first admin setting up a new workspace, connect an LLM provider when prompted. You can also configure **Web Search**, **Image Generation**, or **Invite Your Team** before clicking **Finish Setup**.
+
+    You can update your profile, theme, and default model at any time in **Settings**. See [Personalization](/overview/getting_started/personalization).
+  </Step>
+  <Step title="Ask your first question">
+    Select **Chats** in the left rail (or press **Ctrl+Shift+O** / **Cmd+Shift+O** to start a new session). Type a question in the input bar and press **Enter**.
+
+    - When your admin has connected data sources, Onyx uses **Internal Search** to find relevant documents and cites each source inline.
+    - Select **Sources** under an answer to inspect cited documents in the right panel.
+    - Open the model selector above the input bar (or press **Ctrl+/** / **Cmd+/**) to switch models or adjust **Reasoning Level** and **Temperature**.
+  </Step>
+  <Step title="Attach files and mention a skill">
+    Select **Attach Files** in the input bar, or drag files directly into the chat, to summarize documents, inspect spreadsheets, or ask questions about images.
+
+    Type **/** in the input bar to open the skills and integrations menu:
+
+    - Pick a skill to apply reusable instructions to your prompt. For example, type `/deep` and select `/onyx:deep-research:run` to run **Deep Research** for a detailed, multi-source report.
+    - Pick a connected integration, such as Google Calendar or Linear, to direct Onyx to that tool.
+
+    To browse or create skills, open **Customize → Skills** in the sidebar.
+  </Step>
+  <Step title="Connect an integration and run an automation">
+    Open **Customize → Integrations** in the sidebar to turn on apps your admin has made available, such as Slack, Gmail, GitHub, or Linear, and sign in to your account.
+
+    Then select **Automations** in the left rail and select **New → Start from scratch** (or pick a template under **Suggested Automations**, such as **Morning Briefing** or **Industry News**). Enter a **Name** and **Prompt**, choose a **Frequency**, keep on only the **Integrations** the automation needs, and select **Save and run now**.
+
+    Open the automation's **Runs** tab to read the result or continue the run as a chat.
+  </Step>
+</Steps>
+
+## Next Steps
+
+<Columns cols={2}>
+  <Card title="Personalize Onyx" icon="sliders" href="/overview/getting_started/personalization">
+    Configure your profile, theme colors, fonts, default model, and memory settings.
+  </Card>
+
+  <Card title="Chat UI" icon="comment" href="/overview/core_features/chat">
+    Learn about Projects, Inline Visuals, Activity tracking, and Incognito Chats.
+  </Card>
+
+  <Card title="Skills" icon="wand-magic-sparkles" href="/overview/core_features/skills">
+    Create and share reusable instructions and supporting files for repeatable work.
+  </Card>
+
+  <Card title="Agents" icon="robot" href="/overview/core_features/agents">
+    Build custom Agents with dedicated instructions, knowledge, and integrations.
+  </Card>
+</Columns>
