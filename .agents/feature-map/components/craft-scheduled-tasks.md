@@ -42,10 +42,15 @@ COMPLETED, after its last fire or on a resume after it: it keeps its runs and st
 or rescheduled. Delete hides the task but keeps its runs. It cancels the
 task's QUEUED runs, and stops each run in flight
 (`scheduled_tasks/cancel.py:stop_runs_of_deleted_task__no_commit`, also the
-work that an approval resumed); a run that has no chat response yet runs to
-its end. Pause cancels the QUEUED and parked (AWAITING_APPROVAL) runs of fires
-(`SCHEDULED`); a RUNNING run, and a Run once run, go on. The executor does not
-start a run of a deleted task, nor a fire of a paused task.
+work that an approval resumed); a run that has no chat response yet, or whose
+Connect follow-up turn has not started, runs to its end. Pause cancels the
+QUEUED and parked runs of fires (`SCHEDULED`), also a run whose response parked
+before its status followed; a running response, and a Run once run, go on. A
+repeated Pause cancels again. The executor does not start a run of a deleted
+task, nor a fire of a paused task. The hourly stuck-run sweep cancels a parked
+run of a deleted task, and a parked fire of a paused task, that the delete or
+the pause missed
+(`scheduled_tasks/cancel.py:cancel_parked_runs_of_stopped_tasks__no_commit`).
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
@@ -76,7 +81,9 @@ marks the run viewed. "Mark all viewed" marks every run of the task.
 A failed run sends an INFO notification. A fire that overlaps a run that still
 runs is recorded as skipped. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
-notifies the owner (`_pause_after_failures__no_commit`; no Celery task).
+notifies the owner (`_pause_after_failures__no_commit`; no Celery task). A
+task that another transaction holds then is not paused; the next failure
+checks again.
 
 A run starts without a check of its integrations. Its chat has the connector
 directory functions, so when it needs an integration of the task that it
@@ -186,6 +193,9 @@ Beat (per tenant, hourly, primary queue)
   cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck)
                                 AWAITING_APPROVAL, no approval request in
                                 24 h -> CANCELLED (approval_timeout)
+                                AWAITING_APPROVAL of a deleted task, or a
+                                fire of a paused task -> CANCELLED
+                                (user_cancelled)
 ```
 
 **Run status.** `db/scheduled_task.py:sync_chat_run__no_commit` maps the
@@ -387,7 +397,13 @@ desktop launcher's Ask send none (UTC).
 12. `task-lock-first` **Lock the task row before a run row.** A fire, a
     pause, a delete and `executor._start_run` (`lock_task_of_run`) lock the
     task first, so a pause or a delete and the start of a run serialize: the
-    pause cancels the QUEUED run, or the start sees the paused task.
+    pause cancels the QUEUED run, or the start sees the paused task. A path
+    that holds a run row and then pauses the task (the fifth failure in a
+    row) uses `pause_scheduled_task__no_commit`, which skips a task that
+    another transaction holds, so the two lock orders cannot deadlock. A
+    task lock is `FOR NO KEY UPDATE`: the foreign key check of a run update
+    does not wait for it. A pause or a delete skips a QUEUED run that another
+    transaction holds.
 
 ---
 
