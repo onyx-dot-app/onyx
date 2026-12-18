@@ -4865,8 +4865,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "커넥터를 불러오지 못했습니다: {details}",
-        "title": "오류"
+        "loadFailed": "커넥터를 불러오지 못했습니다: {details}"
       },
       "form": {
         "channelInput": {
@@ -4877,9 +4876,6 @@
         },
         "configSchemaLoadError": {
           "message": "구성 스키마를 불러오지 못했습니다: {error}"
-        },
-        "configTitle": {
-          "text": "페더레이션 커넥터 구성"
         },
         "configuration": {
           "heading": "구성"
@@ -4925,10 +4921,6 @@
         "listInput": {
           "placeholder": "입력 후 Enter 키를 눌러 항목을 추가하세요"
         },
-        "loadingSchema": {
-          "description": "이 커넥터 유형에 필요한 필드를 가져오는 중",
-          "title": "자격 증명 스키마를 불러오는 중..."
-        },
         "manageButton": {
           "label": "관리"
         },
@@ -4971,10 +4963,6 @@
           "invalid": "자격 증명이 유효하지 않습니다",
           "valid": "자격 증명이 유효합니다"
         }
-      },
-      "loading": {
-        "description": "커넥터 세부 정보와 자격 증명 스키마를 가져오는 중입니다",
-        "title": "커넥터 구성을 불러오는 중..."
       }
     },
     "federatedCallback": {
@@ -7033,9 +7021,6 @@
       "detail": {
         "ai": {
           "label": "AI"
-        },
-        "errorTitle": {
-          "title": "문제가 발생했습니다 :("
         },
         "feedback": {
           "title": "피드백"

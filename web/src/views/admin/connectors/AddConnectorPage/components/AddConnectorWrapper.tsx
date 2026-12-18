@@ -1275,13 +1275,7 @@ export default function AddConnectorWrapper({
   const showFederatedForm = mode === "federated" && supportsFederated;
 
   if (showFederatedForm) {
-    return (
-      <div className="flex justify-center w-full h-full">
-        <div className="mt-12 w-full max-w-4xl mx-auto">
-          <FederatedConnectorForm connector={connector} />
-        </div>
-      </div>
-    );
+    return <FederatedConnectorForm connector={connector} />;
   }
 
   return <AddConnectorForm connector={connector} />;

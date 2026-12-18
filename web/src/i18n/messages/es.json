@@ -4865,8 +4865,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "No se pudo cargar el conector: {details}",
-        "title": "Error"
+        "loadFailed": "No se pudo cargar el conector: {details}"
       },
       "form": {
         "channelInput": {
@@ -4877,9 +4876,6 @@
         },
         "configSchemaLoadError": {
           "message": "No se pudo cargar el esquema de configuración: {error}"
-        },
-        "configTitle": {
-          "text": "Configuración del conector federado"
         },
         "configuration": {
           "heading": "Configuración"
@@ -4925,10 +4921,6 @@
         "listInput": {
           "placeholder": "Escribe y pulsa Enter para añadir un elemento"
         },
-        "loadingSchema": {
-          "description": "Obteniendo los campos requeridos para este tipo de conector",
-          "title": "Cargando el esquema de credenciales..."
-        },
         "manageButton": {
           "label": "Administrar"
         },
@@ -4971,10 +4963,6 @@
           "invalid": "Las credenciales no son válidas",
           "valid": "Las credenciales son válidas"
         }
-      },
-      "loading": {
-        "description": "Obteniendo los detalles del conector y el esquema de credenciales",
-        "title": "Cargando la configuración del conector..."
       }
     },
     "federatedCallback": {
@@ -7033,9 +7021,6 @@
       "detail": {
         "ai": {
           "label": "IA"
-        },
-        "errorTitle": {
-          "title": "Algo salió mal :("
         },
         "feedback": {
           "title": "Comentarios"

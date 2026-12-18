@@ -4865,8 +4865,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "فشل تحميل الموصل: {details}",
-        "title": "خطأ"
+        "loadFailed": "فشل تحميل الموصل: {details}"
       },
       "form": {
         "channelInput": {
@@ -4877,9 +4876,6 @@
         },
         "configSchemaLoadError": {
           "message": "فشل تحميل مخطط الإعدادات: {error}"
-        },
-        "configTitle": {
-          "text": "إعدادات الموصّل الموحّد"
         },
         "configuration": {
           "heading": "الإعدادات"
@@ -4925,10 +4921,6 @@
         "listInput": {
           "placeholder": "اكتب واضغط Enter لإضافة عنصر"
         },
-        "loadingSchema": {
-          "description": "جارٍ استرداد الحقول المطلوبة لهذا النوع من الموصّلات",
-          "title": "جارٍ تحميل مخطط بيانات الاعتماد..."
-        },
         "manageButton": {
           "label": "إدارة"
         },
@@ -4971,10 +4963,6 @@
           "invalid": "بيانات الاعتماد غير صالحة",
           "valid": "بيانات الاعتماد صالحة"
         }
-      },
-      "loading": {
-        "description": "جارٍ جلب تفاصيل الموصل ومخطط بيانات الاعتماد",
-        "title": "جارٍ تحميل تهيئة الموصل..."
       }
     },
     "federatedCallback": {
@@ -7033,9 +7021,6 @@
       "detail": {
         "ai": {
           "label": "الذكاء الاصطناعي"
-        },
-        "errorTitle": {
-          "title": "حدث خطأ ما :("
         },
         "feedback": {
           "title": "الملاحظات"

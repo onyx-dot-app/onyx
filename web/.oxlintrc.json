@@ -438,7 +438,6 @@
         "src/app/admin/documents/sets/new/page.tsx",
         "src/app/admin/documents/sets/page.tsx",
         "src/app/admin/oauth-test/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/anonymous/[[]id]/AnonymousPage.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/lib/timeline/chat/message/FileDisplay.tsx",
@@ -583,10 +582,7 @@
         "src/views/admin/connectors/AddConnectorPage/sections/AuthenticationAccountSection.tsx",
         "src/views/admin/connectors/CatalogPage.tsx",
         "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
-        "src/views/admin/connectors/ConnectorDetailPage/SharingSettingsSection.tsx",
-        "src/views/admin/connectors/FederatedDetailPage/index.tsx",
-        "src/views/admin/connectors/OAuthCallbackPage/index.tsx",
-        "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
+        "src/views/admin/connectors/ConnectorDetailPage/SharingSettingsSection.tsx"
       ],
       "rules": {
         "opal/no-layout-div": "warn"
@@ -753,17 +749,13 @@
         "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
         "src/app/admin/documents/feedback/page.tsx",
         "src/app/admin/documents/sets/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/anonymous/[[]id]/AnonymousPage.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/app/app/components/files/images/FullImageModal.tsx",
         "src/app/ee/admin/standard-answer/page.tsx",
         "src/lib/timeline/chat/message/Resubmit.tsx",
         "src/lib/timeline/chat/message/messageComponents/markdownUtils.tsx",
-        "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
-        "src/views/admin/connectors/FederatedDetailPage/index.tsx",
-        "src/views/admin/connectors/OAuthCallbackPage/index.tsx",
-        "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
+        "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx"
       ],
       "rules": {
         "opal/no-theme-bypass-classes": "warn"
@@ -797,7 +789,6 @@
         "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
         "src/app/admin/documents/sets/DocumentSetCreationForm.tsx",
         "src/app/admin/documents/sets/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/app/app/components/files/images/InMessageImage.tsx",
         "src/app/auth/forgot-password/page.tsx",

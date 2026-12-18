@@ -4865,8 +4865,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "コネクターを読み込めませんでした: {details}",
-        "title": "エラー"
+        "loadFailed": "コネクターを読み込めませんでした: {details}"
       },
       "form": {
         "channelInput": {
@@ -4877,9 +4876,6 @@
         },
         "configSchemaLoadError": {
           "message": "設定スキーマの読み込みに失敗しました: {error}"
-        },
-        "configTitle": {
-          "text": "フェデレーテッドコネクタの設定"
         },
         "configuration": {
           "heading": "設定"
@@ -4925,10 +4921,6 @@
         "listInput": {
           "placeholder": "入力してEnterキーを押すと項目を追加できます"
         },
-        "loadingSchema": {
-          "description": "このコネクタタイプに必要なフィールドを取得しています",
-          "title": "認証情報スキーマを読み込み中..."
-        },
         "manageButton": {
           "label": "管理"
         },
@@ -4971,10 +4963,6 @@
           "invalid": "認証情報が無効です",
           "valid": "認証情報は有効です"
         }
-      },
-      "loading": {
-        "description": "コネクターの詳細と認証情報スキーマを取得しています",
-        "title": "コネクター設定を読み込んでいます..."
       }
     },
     "federatedCallback": {
@@ -7033,9 +7021,6 @@
       "detail": {
         "ai": {
           "label": "AI"
-        },
-        "errorTitle": {
-          "title": "問題が発生しました :("
         },
         "feedback": {
           "title": "フィードバック"

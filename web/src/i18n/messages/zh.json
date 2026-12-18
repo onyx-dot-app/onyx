@@ -4865,8 +4865,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "加载连接器失败：{details}",
-        "title": "错误"
+        "loadFailed": "加载连接器失败：{details}"
       },
       "form": {
         "channelInput": {
@@ -4877,9 +4876,6 @@
         },
         "configSchemaLoadError": {
           "message": "加载配置架构失败：{error}"
-        },
-        "configTitle": {
-          "text": "联合连接器配置"
         },
         "configuration": {
           "heading": "配置"
@@ -4925,10 +4921,6 @@
         "listInput": {
           "placeholder": "输入内容并按 Enter 添加条目"
         },
-        "loadingSchema": {
-          "description": "正在获取此连接器类型所需的字段",
-          "title": "正在加载凭据架构..."
-        },
         "manageButton": {
           "label": "管理"
         },
@@ -4971,10 +4963,6 @@
           "invalid": "凭据无效",
           "valid": "凭据有效"
         }
-      },
-      "loading": {
-        "description": "正在获取连接器详情和凭证结构",
-        "title": "正在加载连接器配置..."
       }
     },
     "federatedCallback": {
@@ -7033,9 +7021,6 @@
       "detail": {
         "ai": {
           "label": "AI"
-        },
-        "errorTitle": {
-          "title": "出错了 :("
         },
         "feedback": {
           "title": "反馈"

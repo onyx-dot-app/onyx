@@ -4865,8 +4865,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "Failed to load connector: {details}",
-        "title": "Error"
+        "loadFailed": "Failed to load connector: {details}"
       },
       "form": {
         "channelInput": {
@@ -4877,9 +4876,6 @@
         },
         "configSchemaLoadError": {
           "message": "Failed to load configuration schema: {error}"
-        },
-        "configTitle": {
-          "text": "Federated Connector Configuration"
         },
         "configuration": {
           "heading": "Configuration"
@@ -4925,10 +4921,6 @@
         "listInput": {
           "placeholder": "Type and press Enter to add an item"
         },
-        "loadingSchema": {
-          "description": "Retrieving required fields for this connector type",
-          "title": "Loading credential schema..."
-        },
         "manageButton": {
           "label": "Manage"
         },
@@ -4971,10 +4963,6 @@
           "invalid": "Credentials are invalid",
           "valid": "Credentials are valid"
         }
-      },
-      "loading": {
-        "description": "Retrieving connector details and credential schema",
-        "title": "Loading connector configuration..."
       }
     },
     "federatedCallback": {
@@ -7033,9 +7021,6 @@
       "detail": {
         "ai": {
           "label": "AI"
-        },
-        "errorTitle": {
-          "title": "Something went wrong :("
         },
         "feedback": {
           "title": "Feedback"

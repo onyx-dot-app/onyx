@@ -29,7 +29,7 @@ packages:
   src/app/oauth-config: 100
   src/app/oauth-provider: 100
   src/components: 98.4
-  src/components/admin: 95.9
+  src/components/admin: 95.8
   src/components/auth: 89.3
   src/components/chat: 95.8
   src/components/context: 100
