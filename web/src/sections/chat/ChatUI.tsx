@@ -138,12 +138,6 @@ export interface ChatUIProps {
   /** Node ID of the latest user message, the scroll anchor. Its row stays
    *  mounted. */
   anchorNodeId?: number;
-
-  /**
-   * When on, the chat uses the wide width's padding layout. The width itself
-   * comes from the page's `--app-chat-column-width`, not from this prop.
-   */
-  wideChat?: boolean;
 }
 
 interface AnswerSwapProps {
@@ -186,7 +180,6 @@ const ChatUI = React.memo(function ChatUI({
   onSubmit,
   onResubmit,
   anchorNodeId,
-  wideChat,
   onEditMessage,
 }: ChatUIProps) {
   const storeSource = useStoreChatViewSource();
@@ -591,12 +584,7 @@ const ChatUI = React.memo(function ChatUI({
 
   return (
     <>
-      <div
-        className={cn(
-          "flex flex-col w-full h-full pt-4 pb-8 gap-8",
-          !wideChat && "md:pe-1"
-        )}
-      >
+      <div className="flex flex-col w-full h-full pt-4 pb-8 gap-8">
         {hasOlderMessages && <OlderMessagesLoader className={msgWidth} />}
 
         {turns.map((turn, turnIndex) => {

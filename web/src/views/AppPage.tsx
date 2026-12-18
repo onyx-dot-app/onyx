@@ -942,7 +942,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     stopGenerating,
     onResubmit: handleResubmitLastMessage,
     anchorNodeId,
-    wideChat: wideChatActive,
     onEditMessage: editMessage,
   };
 

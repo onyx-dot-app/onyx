@@ -4,7 +4,13 @@ import { useIsPresent } from "motion/react";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { getModelIcon } from "@/lib/languageModels/utils";
-import { Button, Popover, Divider, Tooltip } from "@opal/components";
+import {
+  Button,
+  SelectButton,
+  Popover,
+  Divider,
+  Tooltip,
+} from "@opal/components";
 import { SvgPlusCircle, SvgSparkle, SvgX } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { cn } from "@opal/utils";
@@ -316,16 +322,10 @@ export default function MultiModelSelector({
                       }
                       className="flex items-center gap-1"
                     >
-                      {index > 0 && (
-                        <Divider
-                          orientation="vertical"
-                          paddingParallel={2}
-                          paddingPerpendicular={0}
-                        />
-                      )}
-                      <Button
+                      <SelectButton
                         disabled={disabled}
-                        prominence="tertiary"
+                        state="empty"
+                        variant="select-light"
                         icon={ProviderIcon}
                         rightIcon={isMultiModel ? SvgX : undefined}
                         interaction={
@@ -342,7 +342,7 @@ export default function MultiModelSelector({
                         }}
                       >
                         {isAutoModel ? t("autoItem.label") : model.displayName}
-                      </Button>
+                      </SelectButton>
                     </div>
                   );
                 })}
@@ -357,6 +357,8 @@ export default function MultiModelSelector({
         <Popover.Content
           side="top"
           align="end"
+          // Reaches past the trigger so the row content lines up with its own.
+          alignOffset={-4}
           width={70}
           onInteractOutside={keepOpenForRowButton}
           onCloseAutoFocus={returnFocus}
