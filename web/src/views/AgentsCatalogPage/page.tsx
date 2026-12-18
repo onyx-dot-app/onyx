@@ -4,23 +4,17 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { AgentViewer } from "@/lib/agents/components";
 import { useUser } from "@/providers/UserProvider";
-import { hasPermission } from "@/lib/permissions/utils";
-import { Permission } from "@/lib/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import { useAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { Section, SettingsLayouts } from "@opal/layouts";
-import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import { SearchableListBody } from "@/lib/common/components";
 import { useSearchableGrid } from "@opal/hooks";
 import { CUSTOMIZE_ITEM_SELECTOR } from "@/sections/customize/CustomizeLayout";
-import { useNavigation } from "@opal/navigation";
-import { Button } from "@opal/components";
-import { SvgOnyxOctagon, SvgPlus } from "@opal/icons";
 import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { AgentRow } from "@/sections/agents/AgentRow";
 import CustomizeGroup from "@/sections/customize/CustomizeGroup";
-
-const NEW_AGENT_BUTTON_ARIA_LABEL = "AgentsPage/new-agent-button";
+import AgentsCatalogHeader from "@/views/AgentsCatalogPage/AgentsCatalogHeader";
 
 const AGENT_GROUPS = ["featured", "mine", "others"] as const;
 type AgentGroup = (typeof AGENT_GROUPS)[number];
@@ -28,9 +22,7 @@ type AgentGroup = (typeof AGENT_GROUPS)[number];
 export default function AgentsCatalogPage() {
   const t = useTranslations("agents");
   const { agents, isLoading, error } = useAgents({ includeExamples: true });
-  const { user, permissions } = useUser();
-  const navigation = useNavigation();
-  const canCreateAgent = hasPermission(permissions, Permission.ADD_AGENTS);
+  const { user } = useUser();
   const [searchQuery, setSearchQuery] = useState("");
   // One viewer for the listing, so the id lives here rather than in whichever
   // row happened to be clicked.
@@ -90,38 +82,12 @@ export default function AgentsCatalogPage() {
       aria-label={t("navigation.page.ariaLabel")}
     >
       <AgentViewer agentId={viewedAgentId} onClose={closeViewer} />
-      <SettingsLayouts.Header
-        icon={SvgOnyxOctagon}
-        title={t("navigation.header.title")}
-        stackActionsOnMobile
-        actions={[
-          <Button
-            key="primary"
-            {...(canCreateAgent ? navigation.linkTo("/app/agents/create") : {})}
-            icon={SvgPlus}
-            aria-label={NEW_AGENT_BUTTON_ARIA_LABEL}
-            disabled={!canCreateAgent}
-            tooltip={
-              !canCreateAgent
-                ? t("navigation.newAgent.noPermission.tooltip")
-                : undefined
-            }
-          >
-            {t("navigation.newAgent.label")}
-          </Button>,
-        ]}
-      >
-        <Section flexDirection="row" alignItems="center" height="auto" gap={2}>
-          <GridSearchInput
-            search={search}
-            value={searchQuery}
-            onChange={setSearchQuery}
-            item={t("navigation.empty.item")}
-            label={t("navigation.search.placeholder")}
-          />
-          {filterButton}
-        </Section>
-      </SettingsLayouts.Header>
+      <AgentsCatalogHeader
+        search={search}
+        query={searchQuery}
+        onQueryChange={setSearchQuery}
+        filterButton={filterButton}
+      />
 
       <SettingsLayouts.Body>
         {/* The arrow keys move between the rows in here. It has a box, so

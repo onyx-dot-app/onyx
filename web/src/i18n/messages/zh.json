@@ -11182,7 +11182,7 @@
         "title": "智能体"
       },
       "newAgent": {
-        "label": "新建智能体",
+        "label": "新建",
         "noPermission": {
           "tooltip": "您没有创建智能体的权限。请联系管理员申请访问权限。"
         }
@@ -17987,7 +17987,8 @@
       "weekly": "{days} {time}"
     },
     "list": {
-      "new": "新建自动化"
+      "new": "新建自动化",
+      "newShort": "新建"
     },
     "actions": {
       "runNow": "运行一次",

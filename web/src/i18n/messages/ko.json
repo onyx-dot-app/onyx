@@ -11182,7 +11182,7 @@
         "title": "에이전트"
       },
       "newAgent": {
-        "label": "새 에이전트",
+        "label": "새로 만들기",
         "noPermission": {
           "tooltip": "에이전트를 생성할 권한이 없습니다. 관리자에게 문의하여 액세스를 요청하세요."
         }
@@ -17987,7 +17987,8 @@
       "weekly": "{days} {time}"
     },
     "list": {
-      "new": "새 자동화"
+      "new": "새 자동화",
+      "newShort": "새로 만들기"
     },
     "actions": {
       "runNow": "한 번 실행",

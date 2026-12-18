@@ -2,19 +2,18 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, LineItemButton } from "@opal/components";
+import { LineItemButton } from "@opal/components";
 import { useSearchableGrid } from "@opal/hooks";
 import { Section, SettingsLayouts } from "@opal/layouts";
-import { SvgClock, SvgPlus } from "@opal/icons";
+import { SvgClock } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import { SearchableListBody } from "@/lib/common/components";
 import { CUSTOMIZE_ITEM_SELECTOR } from "@/sections/customize/CustomizeLayout";
 import {
   useScheduledTaskFormat,
   useScheduledTasks,
 } from "@/lib/scheduledTasks/hooks";
 import {
-  NEW_SCHEDULED_TASK_PATH,
   newScheduledTaskFromTemplateHref,
   scheduledTaskHref,
 } from "@/lib/scheduledTasks/paths";
@@ -23,6 +22,7 @@ import {
   SCHEDULED_TASK_TEMPLATES,
 } from "@/lib/scheduledTasks/templates";
 import CustomizeGroup from "@/sections/customize/CustomizeGroup";
+import ScheduledTasksHeader from "@/sections/scheduledTasks/ScheduledTasksHeader";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
 import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
 
@@ -59,29 +59,11 @@ export default function ScheduledTasksPage() {
       error={!!error && !data}
       data-testid="ScheduledTasksPage"
     >
-      <SettingsLayouts.Header
-        icon={SvgClock}
-        title={t("home.title")}
-        stackActionsOnMobile
-        actions={[
-          <Button
-            key="primary"
-            icon={SvgPlus}
-            {...navigation.linkTo(NEW_SCHEDULED_TASK_PATH)}
-            data-testid="new-scheduled-task"
-          >
-            {t("list.new")}
-          </Button>,
-        ]}
-      >
-        <GridSearchInput
-          search={search}
-          value={searchQuery}
-          onChange={setSearchQuery}
-          item={t("home.empty")}
-          label={t("home.search")}
-        />
-      </SettingsLayouts.Header>
+      <ScheduledTasksHeader
+        search={search}
+        query={searchQuery}
+        onQueryChange={setSearchQuery}
+      />
       <SettingsLayouts.Body>
         {/* The arrow keys move between the rows in here. It has a box, so
             the pointer reaches it and ends keyboard mode. */}
