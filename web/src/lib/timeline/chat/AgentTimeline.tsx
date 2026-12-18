@@ -133,7 +133,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   isFirstRun = true,
   stepOpenState: sharedOpenState,
 }: AgentTimelineProps) {
-  const { headerText, userStopped } = useTimelineHeader(
+  const { headerText: stepHeader, userStopped } = useTimelineHeader(
     turnGroups,
     stopReason,
     codeModeWorking,
@@ -161,10 +161,19 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const waitShownByStep = steps.some(
     (step) => step.status === "waiting" && step.note
   );
+  // The root stream ends at a wait for subagents, but the answer is not done.
+  const waitingForAgents =
+    activeWait !== undefined &&
+    steps.some(({ step }) => step.packets.includes(activeWait));
+  const tTimeline = useTranslations("chat.messages.timeline");
+  const headerText = waitingForAgents
+    ? tTimeline("agentTool.wait.running")
+    : stepHeader;
   // The run works until the stream ends or text follows it. A wait for an
   // approval or an answer keeps it working after text.
   const isActive =
-    !stopPacketSeen && (!hasDisplayContent || awaitingUser !== null);
+    waitingForAgents ||
+    (!stopPacketSeen && (!hasDisplayContent || awaitingUser !== null));
   // A finished run says what it did by kind, in the order it first did each:
   // "Searched the web, ran 2 commands".
   const tSummary = useTranslations("chat.messages.timeline.runSummary");

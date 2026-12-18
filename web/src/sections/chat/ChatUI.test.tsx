@@ -1140,6 +1140,68 @@ test.each(["wait_agent", "wait_agents"])(
   }
 );
 
+test("a folded run with more than five steps shows its active subagent wait", async () => {
+  const toolCall = (
+    turn_index: number,
+    tool_name: string,
+    args: Record<string, unknown>
+  ): Packet[] => {
+    const placement = { turn_index, tab_index: 0 };
+    return [
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name,
+          display_name: tool_name,
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_ARGS,
+          tool_name,
+          tool_args: args,
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ];
+  };
+  const answer = savedAnswer(2, "Checking sources", "Test model", false);
+  answer.packets.splice(
+    -1,
+    0,
+    ...[1, 2, 3, 4, 5].flatMap((turn) =>
+      toolCall(turn, "lookup", { query: `q${turn}` })
+    ),
+    ...toolCall(6, "wait_agent", { targets: ["/root/alpha"] })
+  );
+  useChatSessionStore.getState().updateSessionMessageTree(
+    "session",
+    new Map([
+      [1, question],
+      [2, answer],
+    ])
+  );
+  fetchMock.mockRestore();
+  fetchMock = mockFetch({
+    [SWR_KEYS.chatSessionStatus("session")]: {
+      ...IDLE_STATUS,
+      latest_response_id: 2,
+      has_active_subagents: true,
+    },
+    [SWR_KEYS.chatSessionAgents("session")]: () => [
+      { id: "1", path: "/root/alpha", status: "running" },
+    ],
+  });
+  render(<ChatUI {...props} />);
+
+  const [runHeader] = await screen.findAllByText("Waiting for subagents");
+  expect(runHeader).toBeVisible();
+  expect(screen.getByText("6 steps")).toBeVisible();
+  expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+});
+
 test("the latest answer hides its footer while chatState is not input", async () => {
   const tree = new Map<number, Message>([
     [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
