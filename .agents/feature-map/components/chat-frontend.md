@@ -757,7 +757,7 @@
   shared chats opened in this page load in a Shared section between Projects
   and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
   only: the server keeps no list of the chats shared with a user). Its rows
-  (`sections/sidebar/SharedChatButton.tsx`) read as a chat's own row: the
+  (`sections/sidebar/SharedChatButton.tsx`) show the
   time, a mark while unread and a menu to copy the link, mark and export. Each
   row polls `GET /chat/chat-session/{id}/shared-status` (any reader of a public
   shared chat; running or not, the last update time and the newest message's id): its title shimmers
@@ -1706,12 +1706,12 @@ sidebar's header shows the full logo: the mark and the wordmark together, so a
 whitelabel logo and name stay side by side (a `logo_only` style shows no name,
 and `name_only` no mark, so its folded corner is always the open button). Under the rail, that logo links to the shown window's home, also in a peek; in Admin it returns to Chats, where the Chats tab goes (`lib/sidebar/hooks.ts:useRailLink`, which the rail tabs use too). `lib/sidebar/hooks.ts:useWindowHomes` is the one table of window homes: the open window's rail tab and the New Session tab use it too, while another window's rail tab returns to that window's last page. Chats' home also clears a new session's query. Fold (⌘⇧S or the button) hides the
 sidebar fully and keeps the rail; the corner then shows the square logo mark,
-and hovering the rail (or a peek) shows the open button in its place. Folded on desktop, hovering a
-window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
-holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
-`peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Folded,
-a window tab under the pointer shows its peek and no name tooltip; keyboard focus and an open sidebar show the tooltip. The admin sidebar
-does not peek. Clicking a window's rail tab, or the admin gear, opens the
+and hovering the rail (or a peek) shows the open button in its place. Folded on desktop and at middle widths, hovering the
+rail peeks the shown window's sidebar as a card over the page, on a backdrop that blurs the page (`AppSidebar`
+and `AdminSidebar` hold the peek; `SidebarLayouts.Root`
+`peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Only the
+shown window's tab peeks, and it shows no name tooltip under the pointer; another window's tab shows its tooltip, as keyboard focus and an open sidebar do. The admin sidebar
+peeks too. At middle widths the fold button closes the peek and, with nothing open, opens it; the fold state set at full width comes back when the window is wide again, and a plain click on a link in the panel ends the peek. Clicking a window's rail tab, or the admin gear, opens the
 sidebar; a click while peeking docks the card in place. A window's tab returns
 to the page the user last had in that window, and the tab of the window shown
 goes to its home (Chats: a new session); folded, that click only opens the
@@ -1735,12 +1735,11 @@ branding.
 **Run status on chat rows.** Each chat row (`sections/sidebar/ChatButton.tsx`)
 shows live status from the session store and unseen Done or Failed status
 from a separate store. The row has no tooltip; the status mark carries the
-status as its label. With no status mark, the row shows the relative update time
-at its end until hover. Right-click, or the context-menu key, opens the options
+status as its label. A row shows no update time. Right-click, or the context-menu key, opens the options
 menu at the pointer. Double-click renames. The menu has Regenerate Title (a
 rename with `name: null` and `regenerate: true`, which replaces a saved name) and Mark as Unread or Mark as Read. Working shimmers
 the title (`SidebarTab` `loading`). The other statuses put a mark at the row's
-end: a blue alert circle for Needs approval, a help circle for Question
+end: an amber hand for Needs approval, an amber question bubble for Question
 waiting, a red alert circle for Failed, or a blue unseen dot for Done. On hover,
 the options button replaces it. Working (`loading`, `streaming` or `cancelling`), Needs
 approval or Question waiting (`lib/chat/runStatus.ts:liveRunStatus`, from
