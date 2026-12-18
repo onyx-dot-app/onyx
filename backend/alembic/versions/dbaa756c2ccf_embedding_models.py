@@ -91,7 +91,7 @@ def upgrade() -> None:
     )
     # since all index attempts must be associated with an embedding model,
     # need to put something in here to avoid nulls. On server startup,
-    # this value will be overriden
+    # this value will be overridden
     EmbeddingModel = table(
         "embedding_model",
         column("id", Integer),
@@ -108,7 +108,7 @@ def upgrade() -> None:
     # insert an embedding model row that corresponds to the embedding model
     # the user selected via env variables before this change. This is needed since
     # all index_attempts must be associated with an embedding model, so without this
-    # we will run into violations of non-null contraints
+    # we will run into violations of non-null constraints
     old_embedding_model = _get_old_default_embedding_model()
     op.bulk_insert(
         EmbeddingModel,

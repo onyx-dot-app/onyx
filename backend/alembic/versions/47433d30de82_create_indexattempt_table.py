@@ -27,7 +27,7 @@ def upgrade() -> None:
             sa.String(),
             nullable=False,
         ),
-        # String type to easily accomodate new ways of pulling
+        # String type to easily accommodate new ways of pulling
         # in documents
         sa.Column(
             "input_type",
