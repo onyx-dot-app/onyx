@@ -259,14 +259,20 @@ class RedisConnectorPrune:
         return len(doc_ids)
 
     def reset(self) -> None:
-        self.redis.srem(OnyxRedisConstants.ACTIVE_FENCES, self.fence_key)
-        self.redis.delete(self.active_key)
-        self.redis.delete(self.generator_progress_key)
-        self.redis.delete(self.generator_complete_key)
-        self.redis.delete(self.generator_failed_key)
-        self.redis.delete(self.failed_docs_key)
-        self.redis.delete(self.taskset_key)
-        self.redis.delete(self.fence_key)
+        # One transaction: a fence left without its ACTIVE_FENCES entry blocks
+        # the pair's prunes, and validation cannot find it to reset it.
+        with self.redis.pipeline() as pipe:
+            pipe.srem(OnyxRedisConstants.ACTIVE_FENCES, self.fence_key)
+            pipe.delete(
+                self.active_key,
+                self.generator_progress_key,
+                self.generator_complete_key,
+                self.generator_failed_key,
+                self.failed_docs_key,
+                self.taskset_key,
+                self.fence_key,
+            )
+            pipe.execute()
 
     @staticmethod
     def remove_from_taskset(id: int, task_id: str, r: TenantRedisClient) -> None:
