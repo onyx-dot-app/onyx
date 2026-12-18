@@ -313,3 +313,21 @@ def test_a_message_override_does_not_hide_an_exhausted_quota() -> None:
         (False, {"insufficient_quota": "Contact your administrator."}),
     ):
         assert _is_quota_error(error)
+
+
+def test_a_retry_after_in_the_litellm_headers_sets_the_wait() -> None:
+    # LiteLLM's Anthropic mapping raises without the provider response.
+    error = RateLimitError("rate limited", "anthropic", "claude-test")
+    error.litellm_response_headers = httpx.Headers({"retry-after": "9"})  # ty: ignore[unresolved-attribute]
+
+    assert _rate_limit_backoff_s(_mapped(error), attempt=0) == 9.0
+
+
+def test_an_exhausted_litellm_proxy_budget_is_a_quota_error() -> None:
+    error = _mapped(
+        _rate_limit(
+            message="Budget has been exceeded! Current cost: 10.0, Max budget: 5.0"
+        )
+    )
+
+    assert _is_quota_error(error)
