@@ -28,6 +28,7 @@ from onyx.db.models import (
     ModelConfiguration,
     ModelCostOverride,
     TokenRateLimit,
+    TokenRateLimit__ModelConfiguration,
     TokenRateLimitScope,
     User__UserGroup,
     UserUsage,
@@ -73,6 +74,7 @@ def db_session() -> Generator[Session, None, None]:
         LLMModelFlow,
         ModelCostOverride,
         TokenRateLimit,
+        TokenRateLimit__ModelConfiguration,
         User__UserGroup,
     ):
         cast(Table, model.__table__).create(bind=engine)
