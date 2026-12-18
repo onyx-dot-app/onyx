@@ -69,3 +69,22 @@ test("the fold state set at full width comes back after a small screen", () => {
   view.rerender(<Sidebar />);
   expect(screen.getByText("unfolded")).toBeInTheDocument();
 });
+
+test("a touch outside the sidebar closes a peek the fold button opened", async () => {
+  screenSize.isSmallScreen = true;
+  const user = userEvent.setup();
+  render(
+    <>
+      <Sidebar />
+      <p>page</p>
+    </>
+  );
+  await user.click(screen.getByRole("button", { name: "Open Sidebar" }));
+  expect(screen.getByText("peek")).toBeInTheDocument();
+
+  await user.pointer({
+    keys: "[TouchA]",
+    target: screen.getByText("page"),
+  });
+  expect(await screen.findByText("no peek")).toBeInTheDocument();
+});

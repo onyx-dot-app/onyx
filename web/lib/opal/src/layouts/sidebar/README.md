@@ -99,7 +99,7 @@ With no `logo` (for example, a whitelabel `name_only` style), the folded corner
 is always the open button too. On a small screen with a `Root` that peeks,
 the sidebar cannot stay open beside the page, so the button closes and opens
 the peek: it closes a peek (or folds an open overlay), and with nothing open it
-opens the peek, which closes when the pointer leaves it. The rail's
+opens the peek, which closes when the pointer leaves it or a touch lands outside the sidebar. The rail's
 tabs keep their own spacing and do not line up with the sidebar's rows.
 
 | Prop       | Type        | Default | Description                                       |

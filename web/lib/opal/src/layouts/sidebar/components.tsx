@@ -227,9 +227,27 @@ function useRailPeek({
         closePeekLater();
       }
     };
+    // Touch has no pointer to leave with: a tap outside the sidebar closes
+    // the peek.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      const target = event.target;
+      if (
+        !(target instanceof Element) ||
+        target.closest(".opal-sidebar-rail") ||
+        panelRef.current?.contains(target) ||
+        holdsOpen()
+      )
+        return;
+      fadeOut();
+    };
     document.addEventListener("pointermove", onPointerMove);
-    return () => document.removeEventListener("pointermove", onPointerMove);
-  }, [peeking, keepPeek, closePeekLater, panelRef]);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [peeking, keepPeek, closePeekLater, fadeOut, holdsOpen, panelRef]);
 
   const handlersFor = useCallback(
     (key: string): RailPeekHandlers =>
