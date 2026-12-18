@@ -7152,6 +7152,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "SCIM ベース URL をコピー"
+          },
+          "description": "この URL を ID プロバイダーの SCIM 設定に入力します。",
+          "title": "SCIM ベース URL"
+        },
         "connected": {
           "label": "接続済み"
         },
