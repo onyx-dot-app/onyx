@@ -26,7 +26,7 @@ Use a dedicated Jira account for the connector. This makes its access easier to 
 
 ### 2. Learn where to check and grant access
 
-Use the checks below to troubleshoot missing content or grant the permission sync access in step 4.
+Use the checks below to troubleshoot missing content or grant Jira permission sync access in step 4.
 
 Ask a Jira administrator to complete these steps while signed in to Jira:
 
@@ -67,6 +67,8 @@ A standard Jira user can run the connector if the user has all required access.
 
 ### 4. Add permission sync access
 
+These privilege-granting steps apply only to the **Jira** connector. Skip permission sync setup when configuring **Jira Service Management**.
+
 <Warning>
   Onyx treats everything inside a Jira project as accessible to everyone who can see the project. It does not sync Jira issue security levels or restricted comment visibility. Do not enable permission sync for projects that use these restrictions.
 </Warning>
@@ -88,7 +90,7 @@ Create an API token from the connector account. Follow Atlassian's [API token in
 
 If you create a token with scopes, enable **Scoped API Token** when you configure the connector in Onyx.
 
-For indexing, grant the token the `read:jira-work` scope. For permission sync, also grant `read:jira-user` and `manage:jira-configuration`. Alternatively, grant the complete granular read scopes listed for these Jira APIs:
+For indexing, grant the token the `read:jira-work` scope. For **Jira** permission sync, also grant `read:jira-user` and `manage:jira-configuration`. **Jira Service Management** does not use permission sync scopes. Alternatively, grant the complete granular read scopes listed for these Jira APIs:
 
 - [Issue search and fetch](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/)
 - [Project permission schemes](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-permission-schemes/)
@@ -107,7 +109,7 @@ Use a dedicated Jira account for the connector. This makes its access easier to 
 
 ### 2. Learn where to check and grant access
 
-Use the checks below to troubleshoot missing content or grant the permission sync access in step 4.
+Use the checks below to troubleshoot missing content or grant Jira permission sync access in step 4.
 
 Ask a Jira administrator to complete these steps while signed in to Jira:
 
@@ -142,6 +144,8 @@ A standard Jira user can run the connector if the user has all required access.
 
 ### 4. Add permission sync access
 
+These privilege-granting steps apply only to the **Jira** connector. Skip permission sync setup when configuring **Jira Service Management**.
+
 <Warning>
   Onyx treats everything inside a Jira project as accessible to everyone who can see the project. It does not sync Jira issue security levels or restricted comment visibility. Do not enable permission sync for projects that use these restrictions.
 </Warning>
@@ -161,7 +165,7 @@ The token has the same access as its Jira account. Jira Data Center personal acc
 
 ## Permission sync limitations
 
-Review these limitations before you enable permission sync:
+Permission sync applies only to the **Jira** connector. Review these limitations before you enable permission sync:
 
 - Onyx maps Jira users to Onyx users by email address. Jira Cloud profile visibility can hide `emailAddress`, even from an administrator's API token. Jira Data Center can also hide or mask user email addresses. A missing, hidden, or masked email prevents Onyx from mapping that user. If a user's Atlassian email is different from the email they sign in with, send the Atlassian email as another `emails` value through [SCIM](/deployment/authentication/scim#behavior-notes). Review Atlassian's [profile visibility documentation](https://developer.atlassian.com/cloud/jira/platform/profile-visibility/) and [Data Center email visibility settings](https://confluence.atlassian.com/adminjiraserver0912/configuring-jira-application-options-1346048127.html).
 - Onyx supports static **Browse Projects** grants to users, groups, and project roles. Dynamic grants such as Reporter, Assignee, Project Lead, and custom user fields cannot map to a static Onyx access list.
