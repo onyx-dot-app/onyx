@@ -66,3 +66,25 @@ test("an overflowing table expands from the keyboard and retains its copy action
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(trigger).toHaveFocus());
 });
+
+test("a table taller than its scroller is a keyboard stop", () => {
+  const { container } = render(
+    <MarkdownTable>
+      <tbody>
+        <tr>
+          <td>Budget</td>
+        </tr>
+      </tbody>
+    </MarkdownTable>
+  );
+  const scroller = container.querySelector(".markdown-table-breakout");
+  if (!(scroller instanceof HTMLElement))
+    throw new Error("Missing table scroller");
+  expect(scroller).not.toHaveAttribute("tabindex");
+  Object.defineProperties(scroller, {
+    scrollHeight: { value: 900 },
+    clientHeight: { value: 384 },
+  });
+  fireEvent.resize(window);
+  expect(scroller).toHaveAttribute("tabindex", "0");
+});
