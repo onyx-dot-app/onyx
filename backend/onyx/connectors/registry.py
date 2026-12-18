@@ -18,6 +18,7 @@ from onyx.connectors.clickup.config import ClickupConnectorConfig
 from onyx.connectors.coda.config import CodaConnectorConfig
 from onyx.connectors.confluence.config import ConfluenceConnectorConfig
 from onyx.connectors.connector_config import ConnectorConfig
+from onyx.connectors.directory.config import DirectoryConnectorConfig
 from onyx.connectors.discord.config import DiscordConnectorConfig
 from onyx.connectors.discourse.config import DiscourseConnectorConfig
 from onyx.connectors.document360.config import Document360ConnectorConfig
@@ -81,6 +82,11 @@ CONNECTOR_CLASS_MAP: dict[DocumentSource, ConnectorMapping] = {
         module_path="onyx.connectors.file.connector",
         class_name="LocalFileConnector",
         config_class=LocalFileConnectorConfig,
+    ),
+    DocumentSource.DIRECTORY: ConnectorMapping(
+        module_path="onyx.connectors.directory.connector",
+        class_name="DirectoryConnector",
+        config_class=DirectoryConnectorConfig,
     ),
     DocumentSource.SLACK: ConnectorMapping(
         module_path="onyx.connectors.slack.connector",

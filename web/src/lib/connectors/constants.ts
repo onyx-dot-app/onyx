@@ -3,6 +3,7 @@ import { DOCS_ADMINS_PATH, DOCS_BASE_URL } from "@/lib/constants";
 import { SourceCategory, ValidSources } from "@/lib/connectors/types/source";
 import {
   SvgFileText,
+  SvgFolder,
   SvgGlobe,
   SvgUploadCloud,
   SvgMail,
@@ -115,6 +116,7 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.Hubspot]: "sources.hubspot.description",
   [ValidSources.Document360]: "sources.document360.description",
   [ValidSources.File]: "sources.file.description",
+  [ValidSources.Directory]: "sources.directory.description",
   [ValidSources.UserFile]: "sources.userFile.description",
   [ValidSources.ChatArtifact]: "sources.chatArtifact.description",
   [ValidSources.GoogleSites]: "sources.googleSites.description",
@@ -572,6 +574,11 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.Other,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/file`,
     isPopular: true,
+  },
+  directory: {
+    icon: SvgFolder,
+    displayName: "Directory",
+    category: SourceCategory.Other,
   },
   user_file: {
     icon: SvgUploadCloud,

@@ -107,16 +107,17 @@ export function findConfigField(
 }
 
 /** A list's entries as the config takes them: with the field's `transform`
- * applied. */
+ * applied. A field marked `omitWhenEmpty` yields `undefined` for an empty
+ * value: the key stays out of the config and the backend default applies. */
 export function listConfigValue(
   configuration: ConnectionConfiguration,
   name: string,
   entries: string[]
-): string[] | string {
+): string[] | string | undefined {
   const field = findConfigField(configuration, name);
-  return field?.type === "list" && field.transform
-    ? field.transform(entries)
-    : entries;
+  if (field?.type !== "list") return entries;
+  const value = field.transform ? field.transform(entries) : entries;
+  return field.omitWhenEmpty && value.length === 0 ? undefined : value;
 }
 
 function withoutBlankEntries(items: readonly unknown[]): unknown[] {
@@ -154,11 +155,12 @@ export function connectorConfigFromForm(
   for (const [key, raw] of Object.entries(values)) {
     if (formControlFieldNames.has(key)) continue;
     const value: unknown = Array.isArray(raw) ? withoutBlankEntries(raw) : raw;
-    config[key] =
+    const configValue =
       Array.isArray(value) &&
       value.every((entry): entry is string => typeof entry === "string")
         ? listConfigValue(configuration, key, value)
         : value;
+    if (configValue !== undefined) config[key] = configValue;
   }
   return withoutFormOnlyFields(source, config);
 }
