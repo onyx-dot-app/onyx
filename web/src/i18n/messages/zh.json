@@ -17760,6 +17760,7 @@
         },
         "notes": {
           "off": "已关闭",
+          "notPinned": "未固定",
           "shared": "已共享",
           "waitingForReview": "等待审核",
           "signInExpired": "登录已过期",

@@ -17760,6 +17760,7 @@
         },
         "notes": {
           "off": "Desativado",
+          "notPinned": "Não fixado",
           "shared": "Compartilhado",
           "waitingForReview": "Aguardando revisão",
           "signInExpired": "Login expirado",

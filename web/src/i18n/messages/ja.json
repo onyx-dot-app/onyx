@@ -17760,6 +17760,7 @@
         },
         "notes": {
           "off": "オフ",
+          "notPinned": "ピン留めなし",
           "shared": "共有中",
           "waitingForReview": "レビュー待ち",
           "signInExpired": "サインインの期限切れ",

@@ -44,7 +44,7 @@ export type RowHeading =
  * its source, then the states that matter, such as "From your
  * organization · Required". Nothing repeats the heading the row sits under:
  * the organization's or Onyx's source under its own section, a marketplace
- * under its name, Off under Not active. Undefined when nothing is left. */
+ * under its name, Off and Not pinned under Not active. Undefined when nothing is left. */
 export function usePlacementLine(): (
   placement: Placement,
   heading: RowHeading,
@@ -64,7 +64,13 @@ export function usePlacementLine(): (
       ...(prefix ? [prefix] : []),
       ...(repeatsHeading ? [] : [words(source)]),
       ...placement.notes
-        .filter((note) => !(heading === "notActive" && note.kind === "off"))
+        .filter(
+          (note) =>
+            !(
+              heading === "notActive" &&
+              (note.kind === "off" || note.kind === "notPinned")
+            )
+        )
         .map((note) =>
           note.kind === "needs"
             ? t("notes.needs", {

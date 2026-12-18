@@ -17760,6 +17760,7 @@
         },
         "notes": {
           "off": "Off",
+          "notPinned": "Not pinned",
           "shared": "Shared",
           "waitingForReview": "Waiting for review",
           "signInExpired": "Sign-in expired",

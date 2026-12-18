@@ -40,6 +40,8 @@ type PlacementNote =
         | "required"
         | "alwaysOn"
         | "off"
+        /** An agent of the user's that is not in their sidebar. */
+        | "notPinned"
         | "shared"
         | "waitingForReview"
         | "hasErrors"
@@ -321,7 +323,7 @@ function placeAgent(
     active: pinned,
     needsYou: false,
     source,
-    notes: [],
+    notes: mine && !pinned ? [{ kind: "notPinned" }] : [],
     primary: pinned ? null : "pin",
     removable: pinned,
   };
