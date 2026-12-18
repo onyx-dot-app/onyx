@@ -135,8 +135,9 @@ def has_effective_price(
     model_configuration_id: int,
 ) -> bool:
     """Whether usage of the model records a non-zero cost, so a cost budget on
-    it can be reached: an admin override or catalog rate above zero, or, for a
-    model the catalog does not price, the deployment's default rates."""
+    it can be reached: an admin override or catalog rate above zero (input,
+    output or cache), or, for a model the catalog does not price, the
+    deployment's default rates."""
     price = get_model_price_per_million(
         model, provider, db_session, model_configuration_id
     )
@@ -144,7 +145,13 @@ def has_effective_price(
         return (
             DEFAULT_LLM_INPUT_COST_PER_MTOK > 0 or DEFAULT_LLM_OUTPUT_COST_PER_MTOK > 0
         )
-    return (price.input_per_mtok or 0) > 0 or (price.output_per_mtok or 0) > 0
+    rates = (
+        price.input_per_mtok,
+        price.output_per_mtok,
+        price.cache_per_mtok,
+        price.cache_write_per_mtok,
+    )
+    return any((rate or 0) > 0 for rate in rates)
 
 
 def _image_cost_cents(model: str, provider: str | None, image_count: int) -> float:

@@ -7,7 +7,7 @@ import {
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
   draftRequest,
-  keepsSavedBucket,
+  sharesBucket,
   newDraft,
   toDraft,
 } from "@/views/admin/SpendingLimitsPage/draft";
@@ -120,9 +120,15 @@ test("an unedited cost goes back as stored; an edited one rounds to cents", () =
 test("usage applies only while the models and period stay the same", () => {
   const draft = toDraft(opusMonthly);
 
-  expect(keepsSavedBucket(draft)).toBe(true);
-  expect(keepsSavedBucket({ ...draft, period: Period.DAILY })).toBe(false);
-  expect(keepsSavedBucket(newDraft(card))).toBe(false);
+  expect(sharesBucket(draft, opusMonthly)).toBe(true);
+  expect(sharesBucket({ ...draft, period: Period.DAILY }, opusMonthly)).toBe(
+    false
+  );
+  expect(sharesBucket(newDraft(card), undefined)).toBe(false);
+  // Another admin changed the limit to daily after the draft opened.
+  expect(sharesBucket(draft, { ...opusMonthly, period: Period.DAILY })).toBe(
+    false
+  );
 });
 
 test("a cost budget needs a price for every chosen model; a token budget does not", () => {

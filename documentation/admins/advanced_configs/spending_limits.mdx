@@ -143,7 +143,7 @@ The `/admin/spending-limits` API manages the same cards. It replaces the `/admin
 | `DELETE /admin/spending-limits/groups/{group_id}` | Removes all of a group's limits |
 | `GET /admin/spending-limits/users/{user_id}/effective` | Shows the limits that apply to one user |
 
-Each write returns the card that holds the limit. A group manager can call the routes for their group's shared budget and its limits. All other writes need an admin.
+Each write returns the card that holds the limit, except `DELETE /admin/spending-limits/groups/{group_id}`, which returns no card. A group manager can call the routes for their group's shared budget and its limits. All other writes need an admin.
 
 <Warning>
   Onyx removed the `PUT` routes that replaced every limit on a card, and the `POST /admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage` route. Update scripts and Terraform to add, change, and remove one limit at a time, and to reset usage through `POST /admin/spending-limits/limits/{limit_id}/reset-usage`.

@@ -67,13 +67,16 @@ function bucket(ids: readonly number[], period: string): string {
 const savedBucket = (limit: SpendingLimit) =>
   bucket(spendingLimitModelIds(limit), limit.period);
 
-/** Whether the draft keeps its saved models and period, so the saved usage
- *  and reset still apply. */
-export function keepsSavedBucket(draft: DraftLimit): boolean {
+/** Whether the draft has the limit's models and period, so the limit's usage
+ *  and reset apply to it. Pass the limit as it is now: another admin can
+ *  change it after the draft opens. */
+export function sharesBucket(
+  draft: DraftLimit,
+  limit: SpendingLimit | undefined
+): boolean {
   return (
-    draft.saved !== null &&
-    bucket(draft.modelConfigurationIds, draft.period) ===
-      savedBucket(draft.saved)
+    limit !== undefined &&
+    bucket(draft.modelConfigurationIds, draft.period) === savedBucket(limit)
   );
 }
 

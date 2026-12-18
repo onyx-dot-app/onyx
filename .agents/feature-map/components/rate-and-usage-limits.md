@@ -720,9 +720,13 @@ rejected signup attempt still counts.
 - `trip-budget-by-hand` **Trip a budget by hand.** Do this only on a
   disposable test workspace, and delete the limit afterwards. On an EE build,
   `POST /admin/spending-limits/workspace/pool/limits` with one DAILY limit of
-  `cost_budget_cents: 0.001`; one chat message spends more. Send a message, wait
-  2 s for the usage flush, and send another. The second gets the 429 and the
-  banner. A token budget is at least 1,000 tokens, more than one short message.
+  `cost_budget_cents: 0.001`; one chat message spends more. The POST adds a row
+  and fails with `DUPLICATE_RESOURCE` if the card already has a DAILY
+  all-models `BLOCK` limit with no threshold, so delete that row first. The
+  card must be on: if it holds only disabled rows, the new row is disabled too,
+  so turn the card on (`PATCH /admin/spending-limits/workspace/pool`). Send a
+  message, wait 2 s for the usage flush, and send another. The second gets the
+  429 and the banner. A token budget is at least 1,000 tokens, more than one short message.
 - `investigate-limit-not-applied` **Investigate "my limit did not apply".** Check, in order: the entry point
   calls the check ([[#every-entry-point-checks]]); the call ran inside a root
   trace ([[#untraced-call-not-counted]]); the principal is not shared

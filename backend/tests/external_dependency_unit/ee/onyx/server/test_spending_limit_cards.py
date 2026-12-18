@@ -200,6 +200,44 @@ def test_a_cost_budget_on_a_model_needs_a_price(
     )
 
 
+def test_an_override_that_prices_only_cached_tokens_is_a_price(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    """Cached prompt tokens bill at the cache rate, so usage reaches a cost
+    budget on a model priced only for them."""
+    model = unpriced_models[0]
+    db_session.add(
+        ModelCostOverride(
+            model_configuration_id=model,
+            input_cost_per_mtok=0.0,
+            output_cost_per_mtok=0.0,
+            cache_read_cost_per_mtok=1.0,
+        )
+    )
+    db_session.commit()
+    invalidate_override_cache()
+    create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, [model], cost=100)
+    )
+
+
+def test_a_disabled_model_a_limit_holds_is_listed_as_unpriced(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    """The modal warns before a save the API would refuse: a cost budget on a
+    limit that still holds a disabled unpriced model."""
+    model = unpriced_models[0]
+    create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, [model], tokens=5)
+    )
+    disabled = db_session.get(ModelConfiguration, model)
+    assert disabled is not None
+    disabled.is_enabled = False
+    db_session.commit()
+    assert model in fetch_unpriced_model_ids(db_session)
+    assert unpriced_models[1] in fetch_unpriced_model_ids(db_session)
+
+
 def test_a_deployment_or_router_is_priced_like_its_usage(
     db_session: Session, group_id: int, unpriced_models: list[int]
 ) -> None:

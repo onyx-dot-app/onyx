@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ee.onyx.server.spending_limits.models import (
@@ -116,7 +116,7 @@ def _unpriced_models(
     budget on them can never be reached. Priced by the same identity usage
     is: an aliased deployment by its base model. A router records the price of
     the model it served, so it counts as priced. `model_ids` None: every
-    enabled model."""
+    enabled model, and every model a limit still holds."""
     query = select(
         ModelConfiguration.id,
         ModelConfiguration.name,
@@ -126,7 +126,12 @@ def _unpriced_models(
         LLMProvider.deployment_name,
     ).join(LLMProvider, LLMProvider.id == ModelConfiguration.llm_provider_id)
     query = query.where(
-        ModelConfiguration.is_enabled.is_(True)
+        or_(
+            ModelConfiguration.is_enabled.is_(True),
+            ModelConfiguration.id.in_(
+                select(TokenRateLimit__ModelConfiguration.model_configuration_id)
+            ),
+        )
         if model_ids is None
         else ModelConfiguration.id.in_(model_ids)
     )
@@ -146,7 +151,8 @@ def _unpriced_models(
 
 
 def fetch_unpriced_model_ids(db_session: Session) -> list[int]:
-    """Enabled models Onyx has no price for: a cost budget on them is refused."""
+    """Models Onyx has no price for, enabled or held by a limit: a cost budget
+    on them is refused."""
     return [model_id for model_id, _ in _unpriced_models(db_session)]
 
 

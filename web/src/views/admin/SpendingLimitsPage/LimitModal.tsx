@@ -34,7 +34,7 @@ import {
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
   draftRequest,
-  keepsSavedBucket,
+  sharesBucket,
   newDraft,
   toDraft,
   unpricedModels,
@@ -192,7 +192,7 @@ export default function LimitModal({
     );
 
   const usageLines =
-    !isGroup && current && keepsSavedBucket(row)
+    !isGroup && current && sharesBucket(row, current)
       ? [
           target.showUsage &&
             current.cost_budget_cents !== null && [
