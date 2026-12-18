@@ -98,15 +98,6 @@ export const AppearanceThemeSettings = forwardRef<
   const accentColorInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementHeaderInputRef = useRef<HTMLInputElement>(null);
   const systemAnnouncementContentInputRef = useRef<HTMLTextAreaElement>(null);
-  const prevShowFirstVisitNoticeRef = useRef<boolean>(
-    Boolean(values.show_first_visit_notice)
-  );
-  const prevEnableConsentScreenRef = useRef<boolean>(
-    Boolean(values.enable_consent_screen)
-  );
-  const prevSystemAnnouncementEnabledRef = useRef<boolean>(
-    Boolean(values.system_announcement_enabled)
-  );
   const [focusedPreviewTarget, setFocusedPreviewTarget] =
     useState<PreviewHighlightTarget | null>(null);
   const [hoveredPreviewTarget, setHoveredPreviewTarget] =
@@ -172,45 +163,6 @@ export const AppearanceThemeSettings = forwardRef<
       }
     },
   }));
-
-  useEffect(() => {
-    const prev = prevShowFirstVisitNoticeRef.current;
-    const next = Boolean(values.show_first_visit_notice);
-
-    if (!prev && next) {
-      requestAnimationFrame(() => {
-        noticeHeaderInputRef.current?.focus();
-      });
-    }
-
-    prevShowFirstVisitNoticeRef.current = next;
-  }, [values.show_first_visit_notice]);
-
-  useEffect(() => {
-    const prev = prevEnableConsentScreenRef.current;
-    const next = Boolean(values.enable_consent_screen);
-
-    if (!prev && next) {
-      requestAnimationFrame(() => {
-        consentPromptTextAreaRef.current?.focus();
-      });
-    }
-
-    prevEnableConsentScreenRef.current = next;
-  }, [values.enable_consent_screen]);
-
-  useEffect(() => {
-    const prev = prevSystemAnnouncementEnabledRef.current;
-    const next = Boolean(values.system_announcement_enabled);
-
-    if (!prev && next) {
-      requestAnimationFrame(() => {
-        systemAnnouncementHeaderInputRef.current?.focus();
-      });
-    }
-
-    prevSystemAnnouncementEnabledRef.current = next;
-  }, [values.system_announcement_enabled]);
 
   const handleLogoEdit = () => {
     fileInputRef.current?.click();
