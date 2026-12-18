@@ -18068,6 +18068,7 @@
       "pause": "Pause",
       "resume": "Resume",
       "edit": "Edit",
+      "duplicate": "Duplicate",
       "delete": "Delete",
       "menu": "Actions for {name}",
       "toasts": {
@@ -18148,6 +18149,7 @@
       "loadFailed": "Could not load this automation.",
       "save": "Save",
       "saveAndRun": "Save and run now",
+      "copyName": "Copy of {name}",
       "errors": {
         "nameRequired": "Enter a name.",
         "promptRequired": "Enter a prompt.",
@@ -18167,7 +18169,8 @@
         "prompt": {
           "label": "Prompt",
           "description": "Each run sends this message to a new chat.",
-          "placeholder": "Describe what to do on each run"
+          "placeholder": "Describe what to do on each run",
+          "placeholders": "Replace {placeholders} with your own words."
         },
         "schedule": {
           "label": "Schedule",

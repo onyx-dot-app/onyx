@@ -1,5 +1,5 @@
 import { SeedContext } from "@/lib/dev/hooks";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 import ScheduledTaskPage from "@/sections/scheduledTasks/ScheduledTaskPage";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
@@ -83,7 +83,8 @@ it("shows the next run in the time zone of the task and names the zone", () => {
   ).toBeInTheDocument();
 });
 
-it("shows Completed and offers no Pause or Resume, and so no menu, for a completed task", () => {
+it("shows Completed and offers Duplicate but no Pause or Resume for a completed task", async () => {
+  const user = setupUser();
   mockTask = task("COMPLETED");
   render(<ScheduledTaskPage taskId="task" />);
 
@@ -92,10 +93,19 @@ it("shows Completed and offers no Pause or Resume, and so no menu, for a complet
     "Edit automation",
     "Delete automation",
     "Run once",
+    "More actions",
   ]);
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  const duplicate = await screen.findByRole("menuitem", { name: "Duplicate" });
   expect(
-    screen.queryByRole("button", { name: "More actions" })
+    screen.queryByRole("menuitem", { name: /Pause|Resume/ })
   ).not.toBeInTheDocument();
+  await user.click(duplicate);
+  await waitFor(() =>
+    expect(window.location.pathname + window.location.search).toBe(
+      "/app/automations/new?duplicate=task"
+    )
+  );
 });
 
 it("has the gear, the trash and Run once, with Pause in the menu at the end", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useDeadline } from "@opal/hooks";
 import { useFormatter, useTranslations } from "next-intl";
@@ -23,6 +23,7 @@ import { scheduleError } from "@/lib/scheduledTasks/schedule";
 import type {
   EditorMode,
   EditorPayload,
+  EditorState,
   TaskIntegrationLink,
 } from "@/lib/scheduledTasks/taskTypes";
 import { errorHandlingFetcher } from "@/lib/fetcher";
@@ -43,6 +44,7 @@ import {
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 import {
   isScheduledTaskTemplateId,
+  promptPlaceholders,
   SCHEDULED_TASK_TEMPLATES,
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -86,6 +88,29 @@ interface TaskDraft {
   prompt: string;
   mode: EditorMode;
   payload: EditorPayload;
+  /** The integrations of the task that the draft copies. */
+  integrations?: TaskIntegrationLink[];
+}
+
+// The cron limit of the create API. A saved rule can decode to a longer cron.
+const CRON_MAX_CHARS = 256;
+
+/** The schedule of a task as the editor shows it. A rule that the editor
+ * cannot show copies as its cron form. With no cron form that a create
+ * accepts, the copy starts with the default. */
+function copiedSchedule(task: ScheduledTaskDetail): EditorState {
+  const schedule: EditorState | null =
+    task.editor_state ??
+    (task.cron_expression
+      ? { mode: "advanced", payload: { cron: task.cron_expression } }
+      : null);
+  if (
+    !schedule ||
+    ("cron" in schedule.payload &&
+      schedule.payload.cron.length > CRON_MAX_CHARS)
+  )
+    return DEFAULT_SCHEDULE;
+  return schedule;
 }
 
 // How long the form waits to ask again for a task whose pending run the
@@ -98,29 +123,79 @@ export default function ScheduledTaskEditor({
   const t = useTranslations("scheduledTasks.editor");
   const tTemplates = useTranslations("scheduledTasks.templates");
   const tasksCrumb = useTasksCrumb();
-  const templateId = useSearchParams().get("template");
-  const draft: TaskDraft | undefined =
-    !taskId && isScheduledTaskTemplateId(templateId)
-      ? {
-          name: tTemplates(`${templateId}.title`),
-          prompt: tTemplates(`${templateId}.prompt`),
-          mode: "daily_weekly",
-          payload: SCHEDULED_TASK_TEMPLATES[templateId].schedule,
-        }
-      : undefined;
+  const searchParams = useSearchParams();
+  const templateId = searchParams.get("template");
+  // A new task can copy a task the user owns.
+  const duplicateId = taskId ? null : searchParams.get("duplicate");
+  const sourceId = taskId ?? duplicateId;
+  // A copy takes one fresh read of the source: the cache can hold the task
+  // from before a chat edit, and a later read must not change the form.
+  const [copied, setCopied] = useState<{
+    id: string;
+    task: ScheduledTaskDetail;
+  } | null>(null);
+  // A copy has its own key, so a request of the task page for the same task
+  // cannot take the place of its fresh read.
+  const openingId = useId();
+  const sourceUrl = sourceId ? SWR_KEYS.chatScheduledTask(sourceId) : null;
   const { data, error, isLoading } = useSWR<ScheduledTaskDetail>(
-    taskId ? SWR_KEYS.chatScheduledTask(taskId) : null,
-    errorHandlingFetcher,
-    { revalidateOnFocus: false }
+    sourceUrl && duplicateId ? [sourceUrl, openingId] : sourceUrl,
+    (key: string | [string, string]) =>
+      errorHandlingFetcher(typeof key === "string" ? key : key[0]),
+    {
+      revalidateOnFocus: false,
+      ...(duplicateId && { dedupingInterval: 0 }),
+      onSuccess: (task: ScheduledTaskDetail) => {
+        if (!duplicateId) return;
+        setCopied((current) =>
+          current?.id === duplicateId ? current : { id: duplicateId, task }
+        );
+      },
+    }
   );
+  const source = copied?.id === duplicateId ? copied.task : undefined;
+  let draft: TaskDraft | undefined;
+  if (source) {
+    const schedule = copiedSchedule(source);
+    draft = {
+      // The name is cut, not the marker, which can come after the name.
+      name: t("copyName", {
+        name: Array.from(source.name)
+          .slice(
+            0,
+            NAME_MAX_CHARS - Array.from(t("copyName", { name: "" })).length
+          )
+          .join(""),
+      }),
+      prompt: source.prompt,
+      mode: schedule.mode,
+      payload: schedule.payload,
+      integrations: source.integrations,
+    };
+  } else if (!sourceId && isScheduledTaskTemplateId(templateId)) {
+    draft = {
+      name: tTemplates(`${templateId}.title`),
+      prompt: tTemplates(`${templateId}.prompt`),
+      mode: "daily_weekly",
+      payload: SCHEDULED_TASK_TEMPLATES[templateId].schedule,
+    };
+  }
   // The form reads its sign-in draft once, under the user's key, so it waits
   // for the user that a full-page sign-in return loads again.
   const userResolution = useUser().userResolution;
-  if ((taskId && !data) || userResolution !== "resolved")
+  if (
+    (taskId && !data) ||
+    (duplicateId && !source) ||
+    userResolution !== "resolved"
+  )
     return (
       <SettingsLayouts.Root
         width="lg"
-        loading={isLoading || userResolution === "loading"}
+        loading={
+          isLoading ||
+          (duplicateId !== null && !source && !error) ||
+          userResolution === "loading"
+        }
         error={
           error
             ? t("loadFailed")
@@ -138,8 +213,11 @@ export default function ScheduledTaskEditor({
     );
   return (
     <TaskForm
-      key={data?.id ?? `new-${draft ? templateId : ""}`}
-      task={data}
+      key={
+        taskId ??
+        (duplicateId ? `duplicate-${duplicateId}` : `new-${templateId ?? ""}`)
+      }
+      task={taskId ? data : undefined}
       draft={draft}
     />
   );
@@ -270,6 +348,8 @@ function TaskForm({ task, draft }: TaskFormProps) {
     scheduleChanged ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const dirty = editsBesidesPrompt || prompt !== basePrompt;
+  const placeholders = promptPlaceholders(prompt);
+  const placeholderList = format.list(placeholders);
   const unsaved = useUnsavedChangesGuard({ isDirty: dirty && !saving });
 
   function buildInChat() {
@@ -450,10 +530,23 @@ function TaskForm({ task, draft }: TaskFormProps) {
               variant={touched.prompt && promptError ? "error" : undefined}
               data-testid="scheduled-task-prompt"
             />
-            {touched.prompt && promptError && (
+            {touched.prompt && promptError ? (
               <Text as="p" font="secondary-body" color="status-error-05">
                 {promptError}
               </Text>
+            ) : (
+              placeholders.length > 0 && (
+                <Text
+                  as="p"
+                  font="secondary-body"
+                  color="status-warning-05"
+                  data-testid="scheduled-task-placeholders"
+                >
+                  {t("fields.prompt.placeholders", {
+                    placeholders: placeholderList,
+                  })}
+                </Text>
+              )
             )}
             {!task && (
               <Text as="p" font="secondary-body" color="text-03">
@@ -546,7 +639,19 @@ function TaskForm({ task, draft }: TaskFormProps) {
               : SWR_KEYS.chatScheduledTaskCatalog
           }
           problems={task?.integration_problems}
-          restored={restored?.integrations}
+          restored={
+            restored
+              ? {
+                  ...restored.integrations,
+                  // A redirect before the list loaded kept no links.
+                  links:
+                    restored.integrations.links ?? draft?.integrations ?? null,
+                  copied: draft?.integrations,
+                }
+              : draft?.integrations
+                ? { links: draft.integrations, connectingId: null }
+                : null
+          }
           onRedirect={keepDraftForRedirect}
         />
       </SettingsLayouts.Body>

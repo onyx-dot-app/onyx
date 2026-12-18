@@ -18068,6 +18068,7 @@
       "pause": "一時停止",
       "resume": "再開",
       "edit": "編集",
+      "duplicate": "複製",
       "delete": "削除",
       "menu": "{name} の操作",
       "toasts": {
@@ -18148,6 +18149,7 @@
       "loadFailed": "このオートメーションを読み込めませんでした。",
       "save": "保存",
       "saveAndRun": "保存して今すぐ実行",
+      "copyName": "{name} のコピー",
       "errors": {
         "nameRequired": "名前を入力してください。",
         "promptRequired": "プロンプトを入力してください。",
@@ -18167,7 +18169,8 @@
         "prompt": {
           "label": "プロンプト",
           "description": "各実行は、このメッセージを新しいチャットに送信します。",
-          "placeholder": "各実行で行うことを説明してください"
+          "placeholder": "各実行で行うことを説明してください",
+          "placeholders": "{placeholders} をご自身の内容に置き換えてください。"
         },
         "schedule": {
           "label": "スケジュール",

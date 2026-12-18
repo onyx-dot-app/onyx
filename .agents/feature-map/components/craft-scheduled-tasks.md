@@ -21,7 +21,10 @@ A user opens the Automations window of the app rail (`/app/automations`; the old
 `ScheduledTasksPage` lists them with search), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
-in), writes a prompt, picks a
+in) or Duplicate in a task's menu (`/app/automations/new?duplicate=<task_id>` fills the
+new-task form with "Copy of" the name, the prompt, the schedule, or its cron form when the editor
+cannot show it (the default when there is no cron form of at most 256 characters), and the integration links; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
+prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. The list shows only the
 integrations that are on for the user and connected, plus any integration the
@@ -34,7 +37,9 @@ user sets Allow, Ask or Blocked per action, or for all actions at once
 (`sections/scheduledTasks/TaskAppActionsModal.tsx`, in Read and Write groups
 when the integration marks read-only actions; Customize lists the actions in
 the shared actions table with its type filter instead), or resets them to the integration settings, within the
-limits the admin set. "Run once"
+limits the admin set. While the prompt holds bracketed placeholders
+(`lib/scheduledTasks/templates.ts:promptPlaceholders`, such as `[your industry]` in a suggestion), the form names them
+under the prompt; a save does not ask, and the server does not check them. "Run once"
 fires the task at once, even when it is paused. Pause or Resume in the task
 actions menu or the list row menu stops and starts the fires; Resume schedules the next fire from the time of resume, so missed fires
 do not run. A task whose rule has no more fires (`COUNT`, `UNTIL`) becomes

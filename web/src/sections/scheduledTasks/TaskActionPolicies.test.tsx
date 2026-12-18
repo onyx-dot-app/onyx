@@ -669,6 +669,30 @@ it.each<[string, RestoredIntegrations, TaskIntegrationLink[]]>([
   await expectSaved(user, ...expected);
 });
 
+it("keeps the copied settings of an integration that joins the list later", async () => {
+  const user = setupUser();
+  const copied = link(8, { default: "ask", actions: { 2: "blocked" } });
+  await renderLoaded({ restored: { links: [copied], connectingId: null } });
+  await expectSaved(user);
+
+  refetch([integrationView(), integrationView({ id: 8, name: "GitHub" })]);
+  await screen.findByRole("switch", {
+    name: "Enable GitHub for this automation",
+  });
+  await expectSaved(user, copied);
+});
+
+it("keeps the copied settings of the integration that a sign-in redirect connected", async () => {
+  const user = setupUser();
+  const copied = link(9, { default: "ask", actions: { 2: "blocked" } });
+  mockData = [integrationView({ id: 9, name: "Jira" })];
+  render(<Form restored={{ links: [], connectingId: 9, copied: [copied] }} />);
+  await screen.findByRole("switch", {
+    name: "Enable Jira for this automation",
+  });
+  await expectSaved(user, copied);
+});
+
 it("offers Connect and the task switch on a row whose integration needs sign-in", async () => {
   const user = setupUser();
   const signedOut = {
