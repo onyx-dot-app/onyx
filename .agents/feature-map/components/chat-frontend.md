@@ -14,10 +14,11 @@
 
 - **A new user meets first-run onboarding** on the chat page. A user with no
   name gives one. An admin also connects an LLM provider, then sees optional
-  setup cards and a final step. The chat input stays locked until the optional
-  setup step. An admin who leaves part way resumes at the saved step, or at the
+  setup cards and a final step. The chat input is locked only while there is
+  no provider. An admin who leaves part way resumes at the saved step, or at the
   optional setup step when the required steps are done. Finishing or hiding
-  the steps, or sending a message, ends onboarding in that browser.
+  the steps ends onboarding in that browser. A sent message does not: the chat
+  hides the steps, and they show again on the next new session.
 - **A user sends a message** and watches it work: reasoning, search and other
   tool steps appear as a timeline, then the answer streams with citation chips.
   The user can stop the answer until its stop packet arrives. The partial

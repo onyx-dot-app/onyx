@@ -648,7 +648,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
           ? multiModel.selectedModels
           : undefined,
       });
-      if (showOnboarding || !onboardingDismissed) {
+      // A message must not end onboarding that is still in progress: the
+      // chat hides its steps, and they show again on the next new session.
+      // Only the user ends it. A user who never got onboarding is done.
+      if (!showOnboarding && !onboardingDismissed) {
         finishOnboarding();
       }
     },
