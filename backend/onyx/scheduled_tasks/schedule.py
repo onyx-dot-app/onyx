@@ -570,6 +570,28 @@ def next_fires(
     return fires
 
 
+def _count_end(recurrence: Recurrence, line: RuleLine, timezone: str) -> datetime:
+    """The UTC instant of the COUNT-th fire of ``line`` in time order, which
+    ``next_fires`` keeps as a hard end. A time that a spring-forward change
+    skips maps later, so local order and time order can differ. Raises
+    ``ValueError`` when the fires do not all fit in the window."""
+    if line.count is None:
+        raise ValueError("Bug: a line without COUNT has no COUNT end")
+    rule = format_rrule(
+        recurrence.model_copy(
+            update={"lines": (line.model_copy(update={"count": None}),)}
+        )
+    )
+    start = recurrence.dtstart.replace(tzinfo=ZoneInfo(timezone)).astimezone(UTC)
+    fires = next_fires(rule, timezone, start - timedelta(seconds=1), line.count)
+    if len(fires) < line.count:
+        raise ValueError(
+            f"The {line.count} runs of COUNT do not fit in the next 10 years, "
+            "which Onyx looks ahead. Use a smaller COUNT or an UNTIL date."
+        )
+    return fires[-1]
+
+
 def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
     """The stored form of a rule. COUNT becomes the UNTIL instant (UTC) of its
     last fire, so the evaluation cost does not grow with COUNT, and the end
@@ -580,7 +602,6 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
     """
     _check_timezone(timezone)
     recurrence = parse_rrule(rrule_text)
-    clocked, clock = _on_clock(recurrence, timezone)
     stored = format_rrule(
         recurrence.model_copy(
             update={
@@ -590,14 +611,10 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
                     else line.model_copy(
                         update={
                             "count": None,
-                            "until": _count_until(clocked_line, clocked.dtstart)
-                            .replace(tzinfo=clock)
-                            .astimezone(UTC),
+                            "until": _count_end(recurrence, line, timezone),
                         }
                     )
-                    for line, clocked_line in zip(
-                        recurrence.lines, clocked.lines, strict=True
-                    )
+                    for line in recurrence.lines
                 )
             }
         )
@@ -866,7 +883,13 @@ def cron_schedule_rrule(
     if until is not None:
         if until < local_now.date():
             raise ValueError(f"The end date {until.isoformat()} has passed.")
-        return _with_until(rule, datetime.combine(until, time(23, 59, 59)))
+        # The instant before the next local date starts, so a match that a
+        # spring-forward change moves to the next date does not run. 23:59:59
+        # itself can be a skipped time.
+        next_day = datetime.combine(
+            until + timedelta(days=1), time(0), tzinfo=ZoneInfo(timezone)
+        )
+        return _with_until(rule, next_day.astimezone(UTC) - timedelta(seconds=1))
     if recurring:
         return rule
     fires = next_fires(rule, timezone, now, 1)

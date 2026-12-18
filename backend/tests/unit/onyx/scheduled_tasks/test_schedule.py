@@ -1132,6 +1132,41 @@ def test_a_count_does_not_run_a_time_that_spring_forward_skips_after_it() -> Non
     assert next_fires(rule, LA, now, 5) == [datetime(2027, 3, 14, 10, 0, tzinfo=UTC)]
 
 
+def test_an_until_date_does_not_run_a_match_that_spring_forward_moves_past_it() -> None:
+    # On March 27, 2027 Nuuk skips 23:00-24:00. The 23:30 match of that date
+    # maps to 01:30 UTC, which is 00:30 on March 28.
+    nuuk = "America/Nuuk"
+    now = datetime(2027, 3, 25, 12, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        cron_schedule_rrule("30 23 * * *", True, nuuk, now, until=date(2027, 3, 27)),
+        nuuk,
+        now,
+    )
+
+    assert next_fires(rule, nuuk, now, 5) == [
+        datetime(2027, 3, 26, 1, 30, tzinfo=UTC),
+        datetime(2027, 3, 27, 1, 30, tzinfo=UTC),
+    ]
+
+
+def test_a_count_keeps_its_runs_when_spring_forward_changes_their_order() -> None:
+    # On October 4, 2026 Lord Howe skips 02:00-02:30. 02:00 and 02:20 map
+    # later (15:30 and 15:50 UTC), so 02:40 (15:40 UTC) comes between them.
+    lord_howe = "Australia/Lord_Howe"
+    now = datetime(2026, 10, 1, tzinfo=UTC)
+    rule = validate_rrule(
+        "DTSTART:20261004T000000\nRRULE:FREQ=DAILY;BYHOUR=2;BYMINUTE=0,20,40;COUNT=3",
+        lord_howe,
+        now,
+    )
+
+    assert next_fires(rule, lord_howe, now, 5) == [
+        datetime(2026, 10, 3, 15, 30, tzinfo=UTC),
+        datetime(2026, 10, 3, 15, 40, tzinfo=UTC),
+        datetime(2026, 10, 3, 15, 50, tzinfo=UTC),
+    ]
+
+
 def test_a_cron_count_that_does_not_fit_in_the_window_is_rejected() -> None:
     # Once a year on January 1: only ten runs fit in the ten-year window.
     with pytest.raises(ValueError, match="12 runs do not fit"):
