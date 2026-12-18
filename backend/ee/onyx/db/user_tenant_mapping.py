@@ -1060,23 +1060,24 @@ def has_tenant_mapping(email: str, tenant_id: str) -> bool:
     return found is not None
 
 
-def get_tenant_mapping_emails(tenant_id: str) -> set[str]:
+def get_tenant_mapping_emails(
+    tenant_id: str, include_inactive: bool = False
+) -> set[str]:
     """The addresses of the tenant's members.
 
     This includes people who accepted an invite but have not signed in yet.
-    It leaves out people who left for another tenant."""
+    It leaves out people who left for another tenant, unless
+    ``include_inactive`` asks for every row."""
     from onyx.configs.constants import ANONYMOUS_USER_EMAIL
 
+    conditions = [
+        UserTenantMapping.tenant_id == tenant_id,
+        UserTenantMapping.email != ANONYMOUS_USER_EMAIL,
+    ]
+    if not include_inactive:
+        conditions.append(UserTenantMapping.active == True)  # noqa: E712
     with get_catalog_session() as db_session:
-        rows = (
-            db_session.query(UserTenantMapping.email)
-            .filter(
-                UserTenantMapping.tenant_id == tenant_id,
-                UserTenantMapping.email != ANONYMOUS_USER_EMAIL,
-                UserTenantMapping.active == True,  # noqa: E712
-            )
-            .all()
-        )
+        rows = db_session.query(UserTenantMapping.email).filter(*conditions).all()
     return {email.lower() for (email,) in rows}
 
 
