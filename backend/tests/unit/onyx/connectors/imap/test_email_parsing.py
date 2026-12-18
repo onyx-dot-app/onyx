@@ -104,6 +104,7 @@ def test_converter_skips_attribution_when_sender_unparseable() -> None:
     doc = _convert_email_headers_and_body_into_document(
         email_msg=_message(),
         email_headers=_headers(sender='"', recipients=None),
+        document_id="imap:test",
         include_perm_sync=False,
     )
     assert doc.primary_owners == []
@@ -113,6 +114,7 @@ def test_converter_still_attributes_recipients_when_sender_fails() -> None:
     doc = _convert_email_headers_and_body_into_document(
         email_msg=_message(),
         email_headers=_headers(sender='"', recipients="Bob <bob@example.com>"),
+        document_id="imap:test",
         include_perm_sync=False,
     )
     assert doc.primary_owners is not None
@@ -125,6 +127,7 @@ def test_converter_regression_from_issue_7620() -> None:
     doc = _convert_email_headers_and_body_into_document(
         email_msg=_message(),
         email_headers=_headers(sender='"'),
+        document_id="imap:test",
         include_perm_sync=False,
     )
-    assert doc.id == "<msg-1@example.com>"
+    assert doc.id == "imap:test"
