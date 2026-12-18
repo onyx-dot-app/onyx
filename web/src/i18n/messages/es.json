@@ -18259,7 +18259,9 @@
           "cron": "Expresión cron"
         }
       },
-      "summary": "{schedule} ({timeZone})"
+      "nextRuns": "Próximas ejecuciones: {runs}",
+      "nextRunsIfSavedNow": "Próximas ejecuciones si guarda ahora: {runs}",
+      "timeZoneNote": "Horas en {timeZone}."
     },
     "approval": {
       "headline": {

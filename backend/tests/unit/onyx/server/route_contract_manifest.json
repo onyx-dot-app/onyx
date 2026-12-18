@@ -656,6 +656,7 @@
   "POST /proxy/create-customer-portal-session": "get_license_payload_allow_expired",
   "POST /proxy/seats/update": "get_license_payload",
   "POST /scheduled-tasks": "basic",
+  "POST /scheduled-tasks/schedule-preview": "basic",
   "POST /scheduled-tasks/{task_id}/run-now": "basic",
   "POST /scim/v2/Groups": "verify_scim_token",
   "POST /scim/v2/Users": "verify_scim_token",

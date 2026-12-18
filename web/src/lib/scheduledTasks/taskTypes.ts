@@ -130,6 +130,8 @@ export interface ScheduledTaskDetail {
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   next_runs: string[];
+  /** When the dispatcher starts the next run; null when none is pending. */
+  pending_dispatch_at: string | null;
   last_run: ScheduledRunSummary | null;
   integration_problems: TaskIntegrationProblem[];
   integrations: TaskIntegrationLink[];

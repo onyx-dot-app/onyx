@@ -1,7 +1,26 @@
 import { useState } from "react";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
+import { previewSchedule } from "@/lib/scheduledTasks/svc";
 import type { EditorMode, EditorPayload } from "@/lib/scheduledTasks/taskTypes";
+
+jest.mock("@/lib/scheduledTasks/svc", () => ({
+  previewSchedule: jest.fn(),
+}));
+
+beforeEach(() => {
+  // No answer yet: the summary words the schedule.
+  jest
+    .mocked(previewSchedule)
+    .mockReset()
+    .mockReturnValue(new Promise(() => {}));
+});
 
 function Editor({
   mode: startMode,
@@ -48,12 +67,27 @@ it("shows the preset of a stored schedule and sums it up with its time zone", as
   expect(frequency()).toHaveValue("Every weekday");
   expect(screen.queryByRole("group", { name: "Days" })).not.toBeInTheDocument();
   expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
-    "(America/Los_Angeles)"
+    /Mon, Tue, Wed, Thu, and Fri at 9:00\sAM/
   );
+  expect(screen.getByText("Times are in America/Los_Angeles.")).toBeVisible();
   await pick(user, "Cron expression");
-  expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
-    "(America/Los_Angeles)"
-  );
+  expect(screen.getByText("Times are in America/Los_Angeles.")).toBeVisible();
+});
+
+it("shows the next runs that the server gives for the schedule", async () => {
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValue(["2099-12-18T17:00:00Z", "2099-12-21T17:00:00Z"]);
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+
+  expect(
+    await screen.findByText(/^Next runs: Dec 18, 2099, 9:00\sAM · Dec 21/)
+  ).toBeVisible();
+  expect(previewSchedule).toHaveBeenCalledWith({
+    editor_mode: "daily_weekly",
+    editor_payload: WEEKDAYS,
+    timezone: "America/Los_Angeles",
+  });
 });
 
 it("keeps On chosen days when the chosen days are the weekdays", async () => {
@@ -160,4 +194,154 @@ it("drops the time of day when a day interval changes to hours", async () => {
   await user.click(await screen.findByRole("option", { name: "hours" }));
 
   expect(schedule().payload).toEqual({ unit: "hours", every: 2 });
+});
+
+it("shows the saved next runs, not a preview, while the schedule is unchanged", async () => {
+  render(
+    <ScheduleEditor
+      mode="interval"
+      payload={{ every: 2, unit: "hours" }}
+      onChange={() => {}}
+      timeZone="UTC"
+      savedRuns={["2099-12-18T11:15:00Z", "2099-12-18T13:15:00Z"]}
+    />
+  );
+
+  expect(
+    await screen.findByText(/^Next runs: Dec 18, 2099, 11:15\sAM · Dec 18/)
+  ).toBeVisible();
+  expect(previewSchedule).not.toHaveBeenCalled();
+});
+
+it("says that the runs of a new interval hold for a save now", async () => {
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValue(["2099-12-18T17:00:00Z", "2099-12-18T19:00:00Z"]);
+  render(<Editor mode="interval" payload={{ every: 2, unit: "hours" }} />);
+
+  expect(
+    await screen.findByText(/^Next runs if you save now: Dec 18, 2099/)
+  ).toBeVisible();
+});
+
+it("shows a cron that has no words as typed while its runs load", () => {
+  render(<Editor mode="advanced" payload={{ cron: "*/15 9-17 * * 1-5" }} />);
+
+  expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
+    "*/15 9-17 * * 1-5"
+  );
+});
+
+it("hides the runs of the earlier schedule while the new one loads", async () => {
+  const user = setupUser();
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
+    .mockReturnValue(new Promise(() => {}));
+  // The app's SWR deduplicates requests for two seconds.
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, {
+    swrConfig: { dedupingInterval: 2000 },
+  });
+  await screen.findByText(/^Next runs: Dec 18, 2099/);
+
+  await pick(user, "Cron expression");
+
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
+});
+
+it("does not show cached runs again until a new answer comes", async () => {
+  const user = setupUser();
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
+    .mockReturnValue(new Promise(() => {}));
+  // The app's SWR deduplicates requests for two seconds.
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, {
+    swrConfig: { dedupingInterval: 2000 },
+  });
+  await screen.findByText(/^Next runs: Dec 18, 2099/);
+
+  await pick(user, "Cron expression");
+  await waitFor(() => expect(previewSchedule).toHaveBeenCalledTimes(2));
+  await pick(user, "Every weekday");
+
+  expect(schedule()).toEqual({ mode: "daily_weekly", payload: WEEKDAYS });
+  // The weekday answer is in the cache; a new request checks it again.
+  await waitFor(() => expect(previewSchedule).toHaveBeenCalledTimes(3));
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
+});
+
+it("shows no next runs for a paused task", () => {
+  render(
+    <ScheduleEditor
+      mode="daily_weekly"
+      payload={WEEKDAYS}
+      onChange={() => {}}
+      timeZone="UTC"
+      savedRuns={["2099-01-01T09:00:00Z"]}
+      paused
+    />
+  );
+
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
+  expect(previewSchedule).not.toHaveBeenCalled();
+});
+
+it("does not show a cached answer from before the editor opened", async () => {
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
+    .mockReturnValue(new Promise(() => {}));
+  // The two editors share one SWR cache, as in the app.
+  const cache = new Map();
+  const swrConfig = { provider: () => cache };
+  const first = render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, {
+    swrConfig,
+  });
+  await screen.findByText(/^Next runs: Dec 18, 2099/);
+  first.unmount();
+
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, { swrConfig });
+
+  await waitFor(() => expect(previewSchedule).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
+});
+
+it("shows a saved schedule in words when its runs are not known", () => {
+  render(
+    <ScheduleEditor
+      mode="daily_weekly"
+      payload={WEEKDAYS}
+      onChange={() => {}}
+      timeZone="UTC"
+      savedRuns={null}
+    />
+  );
+
+  expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
+    /Mon, Tue, Wed, Thu, and Fri at 9:00\sAM/
+  );
+  expect(previewSchedule).not.toHaveBeenCalled();
+});
+
+it("asks again when the first previewed run passes", async () => {
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce([new Date(Date.now() + 500).toISOString()])
+    .mockReturnValue(new Promise(() => {}));
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+  await screen.findByText(/^Next runs: /);
+
+  await waitFor(() => expect(previewSchedule).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
 });

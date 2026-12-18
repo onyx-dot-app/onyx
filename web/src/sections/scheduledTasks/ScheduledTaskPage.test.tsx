@@ -43,6 +43,7 @@ function task(status: ScheduledTaskDetail["status"]): ScheduledTaskDetail {
     status,
     next_run_at: null,
     next_runs: [],
+    pending_dispatch_at: null,
     last_run: null,
     integrations: [],
     integration_problems: [],

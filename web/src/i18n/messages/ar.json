@@ -18259,7 +18259,9 @@
           "cron": "تعبير Cron"
         }
       },
-      "summary": "{schedule} ({timeZone})"
+      "nextRuns": "التشغيلات التالية: {runs}",
+      "nextRunsIfSavedNow": "التشغيلات التالية إذا حفظت الآن: {runs}",
+      "timeZoneNote": "الأوقات بتوقيت {timeZone}."
     },
     "approval": {
       "headline": {

@@ -1,10 +1,14 @@
 "use client";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
-import type { UnviewedTaskCountResponse } from "@onyx-ai/shared/api";
-import { useMemo, useSyncExternalStore } from "react";
+import type {
+  SchedulePreviewRequest,
+  UnviewedTaskCountResponse,
+} from "@onyx-ai/shared/api";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
+import { useDeadline, useDebouncedValue } from "@opal/hooks";
 import { usePathname, useSearchParams } from "@opal/navigation";
 import { subscribeToNothing } from "@/lib/app/hooks";
 import { locationKey } from "@/lib/routes";
@@ -21,6 +25,7 @@ import type {
 } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import { previewSchedule } from "@/lib/scheduledTasks/svc";
 
 const UNVIEWED_COUNT_REFRESH_INTERVAL_MS = 30000;
 export const RUN_IN_FLIGHT_REFRESH_INTERVAL_MS = 5000;
@@ -110,6 +115,53 @@ export function useBrowserTimeZone(): string {
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     () => "UTC"
   );
+}
+
+// The editor sends a schedule for its next runs once the user stops typing.
+const SCHEDULE_PREVIEW_DELAY_MS = 300;
+
+/** The next run times of the schedule in the editor, from the server, which
+ * compiles it as a save does. Null until the answer to this editor's request
+ * for this schedule arrives, when the schedule has an error, and when the
+ * server refuses it. An answer expires at its first run, and the editor then
+ * asks again. */
+export function useSchedulePreview(
+  schedule: SchedulePreviewRequest | null
+): string[] | null {
+  const key = schedule ? JSON.stringify(schedule) : null;
+  // One object per schedule, so the debounce sees a value change only when
+  // the schedule changes.
+  const stable = useMemo(() => schedule, [key]);
+  const settled = useDebouncedValue(stable, SCHEDULE_PREVIEW_DELAY_MS);
+  const settledKey = settled ? JSON.stringify(settled) : null;
+  // Each request owns its answer; a request that a newer one replaces, or
+  // that the editor drops, sets nothing.
+  const [answer, setAnswer] = useState<{
+    key: string;
+    runs: string[];
+  } | null>(null);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (settled === null || settledKey === null) return;
+    let live = true;
+    previewSchedule(settled).then(
+      (runs) => {
+        if (live) setAnswer({ key: settledKey, runs });
+      },
+      () => {
+        if (live) setAnswer(null);
+      }
+    );
+    return () => {
+      live = false;
+      setAnswer(null);
+    };
+  }, [settledKey, round]);
+  const firstRun = answer?.runs[0];
+  useDeadline(firstRun ? Date.parse(firstRun) : null, () =>
+    setRound((was) => was + 1)
+  );
+  return answer && answer.key === key ? answer.runs : null;
 }
 
 /** Formats task schedules and run times in the user's locale and time zone. */

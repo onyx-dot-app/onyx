@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   Card,
@@ -13,7 +13,10 @@ import { Section } from "@opal/layouts";
 import { SvgAlertTriangle, SvgClock } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import { scheduleError } from "@/lib/scheduledTasks/schedule";
-import { useScheduledTaskFormat } from "@/lib/scheduledTasks/hooks";
+import {
+  useSchedulePreview,
+  useScheduledTaskFormat,
+} from "@/lib/scheduledTasks/hooks";
 import type {
   DailyWeeklyPayload,
   EditorMode,
@@ -90,6 +93,13 @@ interface ScheduleEditorProps {
   allowAdvanced?: boolean;
   /** The IANA time zone of the times in the editor. */
   timeZone: string;
+  /** The next runs of the saved schedule, while the user has not changed
+   * it: the task decides which run is still pending. A preview counts an
+   * interval from now, not from the saved start. Null: the schedule is
+   * saved, but its runs are not known, so the editor shows it in words. */
+  savedRuns?: string[] | null;
+  /** A paused task runs at none of its times until the user resumes it. */
+  paused?: boolean;
 }
 
 export default function ScheduleEditor({
@@ -99,6 +109,8 @@ export default function ScheduleEditor({
   error,
   allowAdvanced = false,
   timeZone,
+  savedRuns,
+  paused = false,
 }: ScheduleEditorProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   const tInputSelect = useTranslations("common.inputSelect");
@@ -164,17 +176,29 @@ export default function ScheduleEditor({
     }
   }
 
+  const saved = savedRuns !== undefined;
+  const preview = useSchedulePreview(
+    error || saved || paused
+      ? null
+      : { editor_mode: mode, editor_payload: payload, timezone: timeZone }
+  );
+  const nextRuns = paused ? null : saved ? savedRuns : preview;
   // The error takes the place of the summary, so the card keeps its height
-  // while the user types.
+  // while the user types. The next runs show once the server gives them.
   const status =
     error ||
-    t("summary", {
-      schedule: timeFormat.schedule({
-        editor_state: { mode, payload },
-        human_readable_schedule: "",
-      }),
-      timeZone,
-    });
+    (nextRuns && nextRuns.length > 0
+      ? // An interval counts from the save, so its times hold for a save now.
+        t(mode === "interval" && !saved ? "nextRunsIfSavedNow" : "nextRuns", {
+          runs: nextRuns
+            .map((run) => timeFormat.absolute(run, timeZone))
+            .join(" · "),
+        })
+      : timeFormat.schedule({
+          editor_state: { mode, payload },
+          // A cron that has no words shows as typed.
+          human_readable_schedule: "cron" in payload ? payload.cron : "",
+        }));
   const StatusIcon = error ? SvgAlertTriangle : SvgClock;
 
   return (
@@ -229,15 +253,15 @@ export default function ScheduleEditor({
             />
           </Field>
         )}
+        {frequency === "weekly" && "weekdays" in payload && (
+          <DayPicker
+            days={payload.weekdays}
+            onChange={(weekdays) =>
+              change("daily_weekly", { ...payload, weekdays })
+            }
+          />
+        )}
       </Section>
-      {frequency === "weekly" && "weekdays" in payload && (
-        <DayPicker
-          days={payload.weekdays}
-          onChange={(weekdays) =>
-            change("daily_weekly", { ...payload, weekdays })
-          }
-        />
-      )}
       <Card padding={3} rounding={3} color="background-tint-01">
         <Section
           height="auto"
@@ -252,13 +276,21 @@ export default function ScheduleEditor({
               error ? "shrink-0 text-status-error-05" : "shrink-0 text-text-03"
             }
           />
-          <Text
-            font="secondary-body"
-            color={error ? "status-error-05" : "text-03"}
-            data-testid="schedule-summary"
-          >
-            {status}
-          </Text>
+          <Section height="auto" alignItems="start" gap={0}>
+            <Text
+              as="p"
+              font="secondary-body"
+              color={error ? "status-error-05" : "text-03"}
+              data-testid="schedule-summary"
+            >
+              {status}
+            </Text>
+            {!error && (
+              <Text as="p" font="secondary-body" color="text-03">
+                {t("timeZoneNote", { timeZone })}
+              </Text>
+            )}
+          </Section>
         </Section>
       </Card>
     </Section>
@@ -375,7 +407,7 @@ function DayPicker({ days, onChange }: DayPickerProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   const selected = new Set(days);
   return (
-    <Section height="auto" alignItems="start" gap={1}>
+    <Section width="auto" height="auto" alignItems="start" gap={1}>
       <Text as="p" font="secondary-action" color="text-03">
         {t("dailyWeekly.daysLabel")}
       </Text>

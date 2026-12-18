@@ -8,6 +8,7 @@ import {
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
+import { mutate } from "swr";
 
 // A fixed browser zone that is not UTC, so a test on a UTC machine sees a
 // value that only the browser zone can give.
@@ -27,6 +28,7 @@ function savedTask(fields: Partial<ScheduledTaskDetail>): ScheduledTaskDetail {
     status: "ACTIVE",
     next_run_at: null,
     next_runs: [],
+    pending_dispatch_at: null,
     last_run: null,
     integrations: [],
     integration_problems: [],
@@ -79,13 +81,18 @@ jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
     payload,
     onChange,
     timeZone,
+    savedRuns,
   }: {
     payload: unknown;
     onChange: (mode: string, payload: unknown) => void;
     timeZone: string;
+    savedRuns?: string[];
   }) {
     return (
       <>
+        <output data-testid="schedule-saved-runs">
+          {JSON.stringify(savedRuns ?? null)}
+        </output>
         <output data-testid="schedule-payload">
           {JSON.stringify(payload)}
         </output>
@@ -538,5 +545,39 @@ it("keeps a long prompt out of the chat URL", async () => {
   expect(window.location.search.length).toBeLessThan(100);
   expect(chatPrompt()).toBe(
     `Create an automation that runs this prompt:\n\n${long.trim()}`
+  );
+});
+
+it("shows the fetched runs of the loaded rule, and words for a rule saved elsewhere", () => {
+  mockTask = savedTask({ next_runs: ["2099-01-01T10:00:00Z"] });
+  const { rerender } = render(<ScheduledTaskEditor taskId="task" />);
+
+  mockTask = savedTask({ next_runs: ["2099-01-01T11:00:00Z"] });
+  rerender(<ScheduledTaskEditor taskId="task" />);
+  expect(screen.getByTestId("schedule-saved-runs")).toHaveTextContent(
+    '["2099-01-01T11:00:00Z"]'
+  );
+
+  mockTask = savedTask({
+    rrule: "DTSTART:20260101T000000\nRRULE:FREQ=DAILY",
+    timezone: OTHER_ZONE,
+    next_runs: ["2099-01-02T00:00:00Z"],
+  });
+  rerender(<ScheduledTaskEditor taskId="task" />);
+  expect(screen.getByTestId("schedule-saved-runs")).toHaveTextContent("null");
+  expect(screen.getByTestId("schedule-editor-time-zone")).toHaveTextContent(
+    mockBrowserZone
+  );
+});
+
+it("fetches the task again when the server's pending run starts", async () => {
+  mockTask = savedTask({
+    next_runs: ["2026-01-01T10:00:00Z"],
+    pending_dispatch_at: new Date(Date.now() - 1000).toISOString(),
+  });
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await waitFor(() =>
+    expect(mutate).toHaveBeenCalledWith("/api/scheduled-tasks/task")
   );
 });

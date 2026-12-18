@@ -51,6 +51,8 @@ from onyx.scheduled_tasks.schedule import (
     EditorPayload,
     TimezoneName,
     compile_to_rrule,
+    next_fires,
+    validate_rrule,
 )
 from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
 from onyx.tools.models import IntegrationLinkConfiguration
@@ -262,6 +264,43 @@ def create_task(
             run_immediately=request.run_immediately,
             integrations=request.integrations,
         ),
+    )
+
+
+class SchedulePreviewRequest(_Forbid):
+    """Request body for ``POST /scheduled-tasks/schedule-preview``."""
+
+    editor_mode: EditorMode
+    editor_payload: EditorPayload
+    timezone: TimezoneName = "UTC"
+
+    _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
+
+
+class SchedulePreview(BaseModel):
+    next_runs: list[datetime]
+
+
+@router.post("/schedule-preview")
+def preview_schedule(
+    request: SchedulePreviewRequest,
+    _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> SchedulePreview:
+    """The next fires of a schedule that the editor has not saved, compiled
+    and checked as a save would, so the form can show them."""
+    now = datetime.now(tz=UTC)
+    try:
+        rule = validate_rrule(
+            compile_to_rrule(request.editor_payload, request.timezone, now),
+            request.timezone,
+            now,
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    return SchedulePreview(
+        next_runs=next_fires(
+            rule, request.timezone, now, operations.NEXT_RUNS_PREVIEW_COUNT
+        )
     )
 
 

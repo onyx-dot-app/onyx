@@ -132,6 +132,7 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         ]
         if next_run is not None
         else [],
+        pending_dispatch_at=task.next_run_at,
         integrations=[
             IntegrationLinkConfiguration(
                 integration_id=integration_id, action_settings=settings
