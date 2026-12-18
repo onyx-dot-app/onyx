@@ -110,6 +110,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     clearLastFailedFiles,
   } = useProjectsContext();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- posts the failed upload toast and clears the projects context entry
   useEffect(() => {
     if (lastFailedFiles && lastFailedFiles.length > 0) {
       const names = lastFailedFiles.map((f) => f.name).join(", ");
@@ -143,6 +144,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   // uses the correct provider/version (mirrors AppPage behaviour).
   // Skip when unchanged — otherwise the initial [] -> [currentLlmModel]
   // sync would flag a manual override before the agent's default loads.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- applies the single selected model to the manager used for chat requests
   useEffect(() => {
     if (multiModel.selectedModels.length === 1) {
       const model = multiModel.selectedModels[0]!;
@@ -171,7 +173,11 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const tabReading =
     isSidePanel && (!chrome_browser_available || multiModel.isMultiModelActive);
 
-  const [linkContent, setLinkContent] = useState<ComposedMessage | null>(null);
+  // The Chrome extension can open the page with a prompt in the URL.
+  const [linkContent, setLinkContent] = useState<ComposedMessage | null>(() => {
+    const userPrompt = searchParams.get("user-prompt");
+    return userPrompt ? { message: userPrompt, mentions: [] } : null;
+  });
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [tabReadingEnabled, setTabReadingEnabled] = useState<boolean>(false);
   const [currentTabUrl, setCurrentTabUrl] = useState<string | null>(null);
@@ -201,17 +207,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const handleDocumentSidebarClose = useCallback(() => {
     updateCurrentRightPanel({ type: "closePanel" });
   }, [updateCurrentRightPanel]);
-
-  const initializedRef = useRef(false);
-  useEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-    const urlParams = new URLSearchParams(window.location.search);
-    const userPrompt = urlParams.get("user-prompt");
-    if (userPrompt) {
-      setLinkContent({ message: userPrompt, mentions: [] });
-    }
-  }, []);
 
   const { hasBackground, appBackgroundUrl } = useAppBackground();
 
@@ -262,6 +257,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   // Sign-in from this embedded page happens in another tab, so re-check the
   // session whenever the user comes back to this one.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refreshes the user session when the signed-out page regains focus
   useEffect(() => {
     if (user) return;
 
@@ -277,6 +273,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     };
   }, [user, refreshUser]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for browser tab updates from the Chrome extension parent
   useEffect(() => {
     if (!isSidePanel) return;
 

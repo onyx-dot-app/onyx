@@ -101,6 +101,7 @@ function LLMGatewayDetails() {
     canCreatePAT &&
     scopeOptions.some((option) => option.scope === "use:llm_gateway");
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the browser origin after hydration
   useEffect(() => {
     setGatewayUrl(`${window.location.origin}/api/gateway/v1`);
   }, []);
@@ -257,6 +258,7 @@ export default function LLMGatewaySection() {
   );
   const { llmProviders, isLoading, error } = useLanguageModels();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- logs the SWR language model fetch failure to the console
   useEffect(() => {
     if (error) {
       console.error("Failed to load LLM Gateway models", error);

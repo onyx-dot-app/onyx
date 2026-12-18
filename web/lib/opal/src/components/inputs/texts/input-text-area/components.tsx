@@ -105,12 +105,14 @@ function InputTextArea({
   }, [autoResize, rows, maxRows]);
 
   // `loading` narrows the field, so wrapping can change.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the textarea scrollHeight and resizes it after the value renders
   React.useEffect(() => {
     adjustHeight();
   }, [adjustHeight, props.value, loading]);
 
   // A new width rewraps the text. The height it sets is not a new width, so
   // this does not loop.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- a ResizeObserver on the textarea that resizes it when its width changes
   React.useEffect(() => {
     const textarea = internalRef.current;
     if (!textarea || !autoResize) return;

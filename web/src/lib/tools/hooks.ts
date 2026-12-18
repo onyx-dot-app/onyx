@@ -859,6 +859,7 @@ export function useToolConfiguration(
   // The key whose read found a handed-off configuration. Its approval mode
   // then wins over the account's stored one.
   const handedOffModeKey = useRef<string | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads, then removes, the new chat's tool configuration in browser storage after hydration
   useEffect(() => {
     if (key !== null && isChatKey(key)) return;
     // Kept only until it is read: a chat that does not exist yet keeps
@@ -871,6 +872,7 @@ export function useToolConfiguration(
 
   // Apart from the read above: the user's id arrives after the first read,
   // and a second read would find the handoff already cleared.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the account's stored approval mode from browser storage once the user id is known
   useEffect(() => {
     if (key === null || isChatKey(key) || handedOffModeKey.current === key)
       return;
@@ -883,6 +885,7 @@ export function useToolConfiguration(
     );
   }, [key, storageUserId]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves a handed-off configuration into the chat session store
   useEffect(() => {
     if (
       key === null ||
@@ -1130,6 +1133,7 @@ export function useToolConfiguration(
 
   // Edits in an existing chat are saved on the server at once, which decides
   // whether the chat keeps them. Only a signed-in user saves.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- saves the chat session store's pending tool option edits to the server for an existing chat
   useEffect(() => {
     if (chatSessionId === null || !signedIn || optionsEdits === undefined) {
       return;

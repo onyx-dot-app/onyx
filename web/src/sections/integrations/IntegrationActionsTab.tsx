@@ -86,6 +86,7 @@ export default function IntegrationActionsTab({
   // values when it runs.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef(data);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest SWR values for queued saves that run after later renders
   useEffect(() => {
     latest.current = data;
   }, [data]);

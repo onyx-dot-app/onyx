@@ -48,6 +48,7 @@ export function DetailsCloseButton({
 }: DetailsCloseButtonProps) {
   const ref = useRef<HTMLElement>(null);
   const inline = onClose !== undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus into the newly opened inline details
   useEffect(() => {
     if (inline) ref.current?.focus();
   }, [inline]);

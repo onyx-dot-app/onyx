@@ -171,6 +171,7 @@ export default function ChatShell({
   // The greeting and the selector are on one line with no chat yet, in
   // boxes of their own: the greeting keeps clear of the selector's width.
   const [selector, setSelector] = useState<HTMLDivElement | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes the model selector width and publishes it as a CSS variable on the shell
   useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
@@ -188,6 +189,7 @@ export default function ChatShell({
     return () => observer.disconnect();
   }, [selector]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the composer layout before paint and starts the glide animations on the DOM
   useLayoutEffect(() => {
     const shell = shellRef.current;
     const anchor = anchorRef.current;

@@ -84,6 +84,7 @@ export function useIntegrationUrlCheck<R>({
   const [error, setError] = useState<string | null>(null);
   // The check in flight. Leaving the page drops it.
   const run = useRef<AbortController | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- aborts the URL check request in flight on unmount
   useEffect(
     () => () => {
       run.current?.abort();

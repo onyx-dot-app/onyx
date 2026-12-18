@@ -111,6 +111,7 @@ export const WidgetCard = memo(function WidgetCard({
 
   const hasCode = code.trim().length > 0;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver that mounts the visual once its card nears the view
   useEffect(() => {
     if (!element || near) return;
     // In the chat, the transcript's own observer knows its scroll box.
@@ -128,6 +129,7 @@ export const WidgetCard = memo(function WidgetCard({
     return () => observer.disconnect();
   }, [element, near, observeNearViewport]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- builds the frame document from the theme tokens and fonts that the page DOM holds after commit
   useEffect(() => {
     if (!near || mount !== null || lost || (!hasCode && state !== "streaming"))
       return;
@@ -158,6 +160,7 @@ export const WidgetCard = memo(function WidgetCard({
 
   // A document that did not load gets one more try, as a new document with
   // the code as it is then.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ready timer for the frame document, which reads the latest retry state when it fires
   useEffect(() => {
     if (mount === null || ready || lost) return;
     const timer = setTimeout(() => {
@@ -173,6 +176,7 @@ export const WidgetCard = memo(function WidgetCard({
 
   // Listens from the commit that mounts the frame, so its first messages
   // cannot arrive before the listener.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- window message listener for the frame, added in the commit that mounts the frame
   useLayoutEffect(() => {
     if (!frame || !mount) return;
     const onMessage = (event: MessageEvent) => {
@@ -250,6 +254,7 @@ export const WidgetCard = memo(function WidgetCard({
 
   // A hidden page slows the frame's timers, so only a visible page counts
   // the silence, from when it shows again.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- watches the frame heartbeat with a timer and restarts its deadline on visibility changes
   useEffect(() => {
     if (!ready || lost) return;
     const onVisibility = () => {
@@ -270,6 +275,7 @@ export const WidgetCard = memo(function WidgetCard({
     };
   }, [ready, lost]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- posts the streamed code to the live frame document
   useEffect(() => {
     if (!mount?.live || !ready || lost || rendered.current?.final) return;
     const final = state === "complete";
@@ -284,6 +290,7 @@ export const WidgetCard = memo(function WidgetCard({
   }, [mount, ready, lost, state, code, frame]);
 
   // A theme change goes to the visual as a message, so it keeps its state.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- posts a theme change to the frame document after the page's theme class updates
   useEffect(() => {
     const key = `${mode} ${reducedMotion}`;
     if (!frame || !ready || frameTheme.current === key) return;

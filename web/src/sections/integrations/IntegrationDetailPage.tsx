@@ -76,6 +76,7 @@ export default function IntegrationDetailPage({
   // React runs mount effects twice in development; the ref keeps one test.
   const testStarted = useRef(false);
   const loaded = data !== undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the connection test once when the URL asks for it, and drops the param from the router URL
   useEffect(() => {
     if (!testRequested || !loaded || testStarted.current) return;
     testStarted.current = true;

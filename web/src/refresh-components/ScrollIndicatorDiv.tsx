@@ -92,6 +92,7 @@ export default function ScrollIndicatorDiv({
     }, SCROLL_THROTTLE_MS);
   }, [updateScrollIndicators]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the scroll container, listens for scroll and resize, and cancels the throttle timer
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -118,6 +119,7 @@ export default function ScrollIndicatorDiv({
     };
   }, [updateScrollIndicators, handleScroll]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures scroll height after the children commit
   useEffect(() => {
     updateScrollIndicators();
   }, [children]);

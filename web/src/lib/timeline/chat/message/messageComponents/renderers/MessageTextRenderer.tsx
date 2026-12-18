@@ -137,6 +137,7 @@ export const MessageTextRenderer: MessageRenderer<
     activeMessageNodeId === messageNodeId;
 
   // Start/clear the timeout when voice sync activates/deactivates.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts the voice sync fallback timer and clears it when the wait ends
   useEffect(() => {
     if (shouldUseAutoPlaybackSync && isAwaitingAutoPlaybackStart) {
       if (!voiceSyncTimeoutRef.current) {
@@ -163,6 +164,7 @@ export const MessageTextRenderer: MessageRenderer<
     isAwaitingAutoPlaybackStart,
     isAudioSyncActive,
     voiceSyncTimedOut,
+    autoPlayback,
   ]);
 
   // Normal streaming hands full text to the typewriter. Voice-sync
@@ -268,6 +270,7 @@ export const MessageTextRenderer: MessageRenderer<
   const [sessionIdAtMount] = useState(
     state?.isReplay ? null : currentChatSessionId
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- notifies the timeline after the typewriter finishes displaying the stream
   useEffect(() => {
     if (streamFullyDisplayed) onComplete();
   }, [streamFullyDisplayed, onComplete]);
@@ -276,6 +279,7 @@ export const MessageTextRenderer: MessageRenderer<
   // ChatScrollContainer can pause auto-scroll while the drain runs. Only
   // the actively-animating renderer writes — historical mounts never
   // enter the drain branch in useTypewriter.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the typewriter drain state to the chat session store for the scroll container
   useEffect(() => {
     if (!wasEverAnimatingRef.current || !sessionIdAtMount) return;
     setIsStreamDraining(sessionIdAtMount, isDraining);
@@ -283,16 +287,8 @@ export const MessageTextRenderer: MessageRenderer<
 
   const processedContent = stripPartialCitations(displayedContent);
 
-  // Components for ReactMarkdown. Their identities change only with `docs`
-  // and `citations`, so memoized blocks re-render on a citation update. The
-  // other `state` fields flow through a ref, so a typewriter tick does not
-  // invalidate reconciliation of the markdown subtree.
-  const stateRef = useRef(state);
-  useLayoutEffect(() => {
-    stateRef.current = state;
-  });
-  // Finished answer blocks are memoized and re-render only when these
-  // components change, so new citation data must change their identity.
+  const setPresentingDocument = state?.setPresentingDocument;
+  const userFiles = state?.userFiles;
   const docs = state?.docs;
   const citations = state?.citations;
 
@@ -300,7 +296,6 @@ export const MessageTextRenderer: MessageRenderer<
     () => ({
       img: MarkdownImage,
       a: ({ href, children }) => {
-        const s = stateRef.current;
         const imageFileId = extractChatImageFileId(
           href,
           String(children ?? "")
@@ -316,9 +311,9 @@ export const MessageTextRenderer: MessageRenderer<
         return (
           <MarkdownLinkContent>
             <MemoizedAnchor
-              updatePresentingDocument={s?.setPresentingDocument || (() => {})}
+              updatePresentingDocument={setPresentingDocument || (() => {})}
               docs={docs || []}
-              userFiles={s?.userFiles || []}
+              userFiles={userFiles || []}
               citations={citations}
               href={href}
             >
@@ -347,7 +342,7 @@ export const MessageTextRenderer: MessageRenderer<
         />
       ),
     }),
-    [docs, citations]
+    [docs, citations, setPresentingDocument, userFiles]
   );
 
   const shouldShowThinkingPlaceholder =

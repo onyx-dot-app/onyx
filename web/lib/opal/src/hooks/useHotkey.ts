@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 export interface UseHotkeyOptions {
   /** Whether the hotkey is bound. @default true */
@@ -106,12 +106,9 @@ export default function useHotkey(
   handler: (event: KeyboardEvent) => void,
   { enabled = true, whileTyping = false, shouldHandle }: UseHotkeyOptions = {}
 ): void {
-  // The latest handler, so an inline callback does not rebind the listener.
-  const handlerRef = useRef(handler);
-  useEffect(() => {
-    handlerRef.current = handler;
-  });
+  const onHotkey = useEffectEvent(handler);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- binds the parsed keyboard shortcut to the document
   useEffect(() => {
     if (!enabled) return;
     const parsed = parseHotkey(hotkey);
@@ -121,7 +118,7 @@ export default function useHotkey(
       if (!whileTyping && isTypingTarget(event.target)) return;
       if (!matches(event, parsed) || shouldHandle?.(event) === false) return;
       event.preventDefault();
-      handlerRef.current(event);
+      onHotkey(event);
     }
 
     document.addEventListener("keydown", handleKeyDown);

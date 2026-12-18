@@ -113,6 +113,7 @@ jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
     const { useEffect } = jest.requireActual("react");
     mockPolicyUrls.push(url);
     mockRedirect = onRedirect;
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports an empty policy list after mount, like the real policy field
     useEffect(() => onChange([]), [onChange]);
     return <button onClick={() => onRedirect?.(9)}>sign in in this tab</button>;
   },

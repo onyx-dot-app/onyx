@@ -51,9 +51,10 @@ function usePaginatedFetch<T extends PaginatedType>({
   const currentPath = usePathname();
   const searchParams = useSearchParams();
 
-  const [currentPage, setCurrentPage] = useState(() =>
-    disableUrlSync ? 1 : parseInt(searchParams?.get("page") || "1", 10)
-  );
+  const [currentPage, setCurrentPage] = useState(() => {
+    const page = disableUrlSync ? 1 : Number(searchParams?.get("page"));
+    return Number.isSafeInteger(page) && page > 0 ? page : 1;
+  });
   const [currentPageData, setCurrentPageData] = useState<T[] | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -68,7 +69,13 @@ function usePaginatedFetch<T extends PaginatedType>({
       JSON.stringify({ endpoint, query, filter, itemsPerPage, pagesPerBatch }),
     [endpoint, query, filter, itemsPerPage, pagesPerBatch]
   );
+  const cacheScope = useMemo(
+    () => JSON.stringify({ currentPath, query, filter, itemsPerPage }),
+    [currentPath, query, filter, itemsPerPage]
+  );
+  const cacheScopeRef = useRef(cacheScope);
   const requestKeyRef = useRef(requestKey);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the committed request key for async batch responses
   useEffect(() => {
     requestKeyRef.current = requestKey;
   }, [requestKey]);
@@ -86,6 +93,7 @@ function usePaginatedFetch<T extends PaginatedType>({
   }, [currentPage, pagesPerBatch]);
 
   const currentBatchRef = useRef(batchAndPageIndices.batchNum);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the committed batch number for async fetch errors
   useEffect(() => {
     currentBatchRef.current = batchAndPageIndices.batchNum;
   }, [batchAndPageIndices]);
@@ -127,15 +135,15 @@ function usePaginatedFetch<T extends PaginatedType>({
         }
 
         if (
-          !Array.isArray(
-            responseData.items || typeof responseData.total_items !== "number"
-          )
+          !Array.isArray(responseData.items) ||
+          typeof responseData.total_items !== "number"
         ) {
           throw new Error(
             "Sorry, we encountered an issue with the data format. Please try again or contact support if the problem persists."
           );
         }
 
+        if (batchNum === currentBatchRef.current) setError(null);
         setTotalItems(responseData.total_items);
 
         const pagesInBatch = Array.from({ length: pagesPerBatch }, (_, i) => {
@@ -191,6 +199,7 @@ function usePaginatedFetch<T extends PaginatedType>({
     [updatePageUrl]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fetches the current and nearby batches from the server
   useEffect(() => {
     const { batchNum } = batchAndPageIndices;
     const nextBatchNum = batchNum + 1;
@@ -221,6 +230,7 @@ function usePaginatedFetch<T extends PaginatedType>({
   }, [currentPage, cachedBatches, totalPages, pagesPerBatch, fetchBatchData]);
 
   // Updates current page data from the cache
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- shows the current page from the fetched batch cache
   useEffect(() => {
     const { batchNum, batchPageNum } = batchAndPageIndices;
 
@@ -246,12 +256,15 @@ function usePaginatedFetch<T extends PaginatedType>({
   }, [currentPage, pagesPerBatch, fetchBatchData]);
 
   // Cache invalidation
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the batch cache when the route or fetch inputs change
   useEffect(() => {
+    if (cacheScopeRef.current === cacheScope) return;
+    cacheScopeRef.current = cacheScope;
     setCachedBatches({});
     setTotalItems(0);
     setCurrentPage(1);
     setError(null);
-  }, [currentPath, query, filter, itemsPerPage]);
+  }, [cacheScope]);
 
   return {
     currentPage,

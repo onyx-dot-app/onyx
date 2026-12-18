@@ -159,11 +159,13 @@ export default function DocumentAccessField({
   // `touched` flag, so it survives a remount of this component.
   const userChose: boolean = keepInitialAccess || accessTypeMeta.touched;
   const syncAvailable = showAutoSync && !isSyncDisabledByAuth;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- applies the default when plan and account permissions offer Auto Sync
   useEffect(() => {
     if (userChose || !syncAvailable) return;
     if (accessType.value !== "sync") accessTypeHelpers.setValue("sync");
   }, [userChose, syncAvailable, accessType.value, accessTypeHelpers]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- replaces a selection that the loaded plan or account no longer allows
   useEffect(() => {
     if (!businessTier || !options.length) return;
     if (

@@ -233,6 +233,7 @@ function InputCurrency({
   // onChange never reformats the segment being typed in. A precision change
   // always rebuilds: the draft may hold digits the new precision hides.
   const precisionRef = React.useRef({ maxFraction, minFraction });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reformats the editable DOM segments after an external amount or precision change
   React.useEffect(() => {
     const precisionChanged =
       precisionRef.current.maxFraction !== maxFraction ||

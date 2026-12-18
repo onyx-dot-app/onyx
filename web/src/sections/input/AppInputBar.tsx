@@ -293,6 +293,7 @@ const AppInputBar = React.memo(function AppInputBar({
   };
   // A kept chat page stays mounted, hidden, while another page shows.
   const pageShown = useKeptPageShown();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for Escape on the window while the visible composer can stop a response
   useEffect(() => {
     if (!canStopGeneration || !pageShown) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -314,6 +315,7 @@ const AppInputBar = React.memo(function AppInputBar({
   if (queue.error && queue.error !== shownQueueError)
     setShownQueueError(queue.error);
   const editingRef = useRef(editing);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest edit in a ref for the scope-change effect (useEffectEvent goes stale in memo components under npm react-dom 19.2)
   useEffect(() => {
     editingRef.current = editing;
   }, [editing]);
@@ -435,6 +437,7 @@ const AppInputBar = React.memo(function AppInputBar({
     onSelect: insertMention,
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the mention picker when code empties the contentEditable editor, which fires no input event
   useEffect(() => {
     if (!message) mentionPicker.reset();
   }, [message, mentionPicker.reset]);
@@ -559,6 +562,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const isRecordingRef = useRef(isRecording);
   // Text returned after an unmount goes to the chat's draft instead.
   const mountedRef = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks mount so dictation text that returns after unmount goes to the chat draft
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -566,15 +570,18 @@ const AppInputBar = React.memo(function AppInputBar({
     };
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest composed message in a ref that handlers read after awaits and the draft effects read without re-running
   useEffect(() => {
     composedRef.current = composed;
   }, [composed]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- re-arms the seed and save guards of the chat draft storage sync when its storage key changes
   useEffect(() => {
     draftSeededRef.current = false;
     skipNextDraftSaveRef.current = false;
   }, [composerScope]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the contentEditable editor, held uploads and the shared attachment list when the composer moves to another chat
   useEffect(() => {
     if (previousScopeRef.current === editorScope) return;
     previousScopeRef.current = editorScope;
@@ -592,6 +599,7 @@ const AppInputBar = React.memo(function AppInputBar({
   // for the new chat. Text the user typed while it waited stays, and the
   // link fills nothing.
   const seededContent = useRef<string | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes a link's content into the contentEditable editor once the composer takes input and offers its skills
   useEffect(() => {
     if (!initialContent) {
       seededContent.current = null;
@@ -617,6 +625,7 @@ const AppInputBar = React.memo(function AppInputBar({
 
   // Restore once read: a URL prompt wins and a non-empty input is never
   // clobbered.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- seeds the contentEditable editor from the stored chat draft once storage loads
   useEffect(() => {
     if (!chatDraftLoaded || draftSeededRef.current) return;
     draftSeededRef.current = true;
@@ -683,6 +692,7 @@ const AppInputBar = React.memo(function AppInputBar({
   // An upload of the set-aside draft that settles updates the draft, so the
   // saved draft keeps the uploaded file.
   const heldUploadsSettled = useHeldUploadsSettled();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- folds uploads that settled in the held-upload store into the edit's stashed files
   useEffect(() => {
     if (
       !editing?.stash.files?.some(
@@ -726,6 +736,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setMessage,
     inputRef,
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest history markEdited in the ref that the stable editor content callback reads
   useEffect(() => {
     composerEditedRef.current = composerHistory.markEdited;
   });
@@ -733,6 +744,7 @@ const AppInputBar = React.memo(function AppInputBar({
   // typed before the first Up.
   const draftToSave = composerHistory.heldDraft ?? composed;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- persists the composed draft to chat draft storage
   useEffect(() => {
     if (
       !chatDraftLoaded ||
@@ -764,6 +776,7 @@ const AppInputBar = React.memo(function AppInputBar({
       messageHistory.some((message) => message.messageId === editedMessageId)
     );
   }, [editedMessageId, messageTree, messageHistory]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ends the edit and writes the stashed draft into the contentEditable editor when the chat's message tree hides the edited message
   useEffect(() => {
     if (editing && !editedMessageShown) endEdit(editing.stash);
   }, [editedMessageShown]);
@@ -875,6 +888,7 @@ const AppInputBar = React.memo(function AppInputBar({
 
   // A new chat starts empty, unless a link fills it.
   const fromLink = initialContent !== null;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the contentEditable editor when a new session starts without link content
   useEffect(() => {
     if (isNewSession && !fromLink) {
       clearMessage();
@@ -901,6 +915,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const acceptsSend =
     chatState === "input" && !disabled && !isClassifying && !hasPendingFiles;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the held message once the server's tool options and file processing finish loading
   useEffect(() => {
     if (
       heldSendKey !== submitScope ||
@@ -1090,6 +1105,7 @@ const AppInputBar = React.memo(function AppInputBar({
   // Animate attached files wrapper to its content height so CSS transitions
   // can interpolate between concrete pixel values (0px ↔ Npx).
   const showFiles = !isSearchMode && currentMessageFiles.length > 0;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sets the files wrapper DOM height from its measured content so the height transition runs
   useEffect(() => {
     const wrapper = filesWrapperRef.current;
     const content = filesContentRef.current;

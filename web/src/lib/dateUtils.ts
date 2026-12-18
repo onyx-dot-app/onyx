@@ -7,6 +7,7 @@ import { humanReadableFormatShort } from "@opal/time";
 export const useNightTime = () => {
   const [isNight, setIsNight] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the local clock every minute
   useEffect(() => {
     const checkNightTime = () => {
       const currentHour = new Date().getHours();

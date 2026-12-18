@@ -256,6 +256,7 @@ export function useChatList(
 export function useRemeasureDropTargets(): () => void {
   const { droppableContainers, measureDroppableContainers } = useDndContext();
   const latest = useRef({ droppableContainers, measureDroppableContainers });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest dnd-kit measure in a ref that the stable callback reads during animation frames
   useLayoutEffect(() => {
     latest.current = { droppableContainers, measureDroppableContainers };
   });
@@ -286,6 +287,7 @@ function LeavingSlot() {
   const remeasure = useRemeasureDropTargets();
   const ref = useRef<HTMLDivElement>(null);
   const [from] = useState(() => active?.rect.current.initial?.height ?? 0);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the slot shrink with the Web Animations API and re-measures the dnd drop targets each frame
   useLayoutEffect(() => {
     const shrink = ref.current?.animate(
       // oxlint-disable-next-line react-doctor/no-layout-property-animation -- the rows below must move with the slot, as with an accordion
@@ -457,6 +459,7 @@ export function useChatDrag({ recents, projects }: UseChatDragOptions) {
 
   // A dropped chat shows in its new list until the server's lists show it
   // there and not where it was, or until its wait runs out.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- timer that drops a settled chat move when the server lists catch up or its wait ends
   useEffect(() => {
     if (moves.length === 0) return;
     const prune = (now: number) => {

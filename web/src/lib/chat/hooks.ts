@@ -351,6 +351,7 @@ export function useAwaitingUser(rawPackets: Packet[]): AwaitingUser | null {
     .filter((entry) => entry.outcome !== null)
     .map((entry) => entry.id)
     .join(" ");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops resolved request statuses from the tool request UI store
   useEffect(() => {
     if (resolvedIds)
       useToolRequestUi.getState().forgetStatuses(resolvedIds.split(" "));
@@ -374,6 +375,7 @@ export function useNudgedCard(requestId: string) {
   );
   const ref = useRef<HTMLDivElement>(null);
   const [shaking, setShaking] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the nudged request into view and restarts its shake on the next animation frame
   useEffect(() => {
     if (nudge === null) return;
     useToolRequestUi.getState().clearNudge(nudge);
@@ -882,6 +884,7 @@ export function useChatSessionQueue(
   // An idle chat can miss work started elsewhere. Before its first load a
   // new chat has the empty approvals version, so a clean send keeps its tree.
   const checkFailed = tReadiness("checkFailed");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refreshes the chat session from the server when its status shows a turn the client lacks
   useEffect(() => {
     if (!sessionId || !status || !idle) return;
     const session = useChatSessionStore.getState().sessions.get(sessionId);
@@ -920,6 +923,7 @@ export function useChatSessionQueue(
     sessionId: string | null;
     responseId: number | null | undefined;
   }>({ sessionId, responseId: latestResponseId });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revalidates the SWR pending requests when a new response arrives in the same session
   useEffect(() => {
     const previous = seenResponse.current;
     seenResponse.current = { sessionId, responseId: latestResponseId };
@@ -1171,6 +1175,7 @@ export function useSendChatMessageFromURL({
   // the query is processed — without this the effect re-runs inside that
   // window and queues the same prompt twice.
   const sentForRef = useRef<string | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- queues the send-on-load query from the URL once per query
   useEffect(() => {
     if (!searchParams?.get(SEARCH_PARAM_NAMES.SEND_ON_LOAD)) {
       // The kept chat page outlives the send, so the same hand-off can come again.
@@ -1184,6 +1189,7 @@ export function useSendChatMessageFromURL({
   }, [searchParams, setQueuedQuery]);
 
   // The extension navigating the embedded page without a reload.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- receives navigation messages from the browser extension
   useEffect(() => {
     function onPageChange(event: MessageEvent) {
       // Only the extension that embeds the page may send prompts: a frame
@@ -1205,6 +1211,7 @@ export function useSendChatMessageFromURL({
   // Processes the queued query once every dimension it names has settled.
   // Re-runs as the loading flags flip, so a query that arrived early waits
   // here instead of resolving names against half-fetched lists.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- applies the queued URL query to the tool configuration and strips it from the URL once its lists load
   useEffect(() => {
     if (queuedQuery === null) return;
     if (window.location.pathname !== queuedPathnameRef.current) {
@@ -1268,7 +1275,10 @@ export function useSendChatMessageFromURL({
       setPendingMessage({
         message: queuedRequest.message,
         mentions: queuedRequest.skills.map(
-          (name): Mention => ({ type: "skill", name })
+          (name): Mention => ({
+            type: "skill",
+            name,
+          })
         ),
       });
   }, [
@@ -1288,6 +1298,7 @@ export function useSendChatMessageFromURL({
 
   // Submits one render after the filter write above landed, so `onSubmit`'s
   // closure reads the configuration the query scoped, not the previous one.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the queued URL prompt one commit after its filters land, so onSubmit reads them
   useEffect(() => {
     if (pendingMessage === null) return;
     setPendingMessage(null);
@@ -1488,6 +1499,7 @@ export function useOpenArtifactFromUrl(
   const pinVersion = link?.version != null;
   // A hidden page keeps its old query, which `go` would put on the shown page.
   const shown = useKeptPageShown();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- opens the artifact the URL names once SWR loads it, then strips it from the router URL
   useEffect(() => {
     if (!shown || !artifactId || isValidating || !searchParams) return;
     // A cached response of an earlier visit can name an older version, or a
@@ -1661,11 +1673,13 @@ export function useTrackChatRuns(): void {
   const visibleChatId = useAppPosition().chat();
   const visibleChatIdRef = useRef(visibleChatId);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the visible chat for run subscriptions and clears its unseen marker
   useEffect(() => {
     visibleChatIdRef.current = visibleChatId;
     if (visibleChatId) useUnseenRuns.getState().markSeen(visibleChatId);
   }, [visibleChatId]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- subscribes to run completions so the sidebar can mark unseen chats
   useEffect(
     () =>
       useChatSessionStore.subscribe((state, prev) => {
@@ -1798,6 +1812,7 @@ export function useSubagentTranscript(
   const followed = stream?.stream_id ?? null;
   const liveResponseId = stream?.response_ids[0] ?? null;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revalidates the SWR history when the agents list names another stream
   useEffect(() => {
     if (streamId !== followed) void mutate();
   }, [streamId, followed, mutate]);
@@ -1806,6 +1821,7 @@ export function useSubagentTranscript(
     streamId: 0,
     packets: [],
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the agent's live packet stream over fetch, batched per animation frame
   useEffect(() => {
     if (followed === null) return;
     const controller = new AbortController();
@@ -2083,6 +2099,7 @@ export function useSharedChatSession(initial: BackendChatSession | null): {
     view.source === initial
       ? view
       : { source: initial, page: initial, liveTree: null };
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- follows the owner's live answer stream over fetch
   useEffect(() => {
     // A page can name a stream that started after its `is_processing` read
     if (!initial?.is_processing && !initial?.current_stream) return;

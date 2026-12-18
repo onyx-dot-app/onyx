@@ -29,6 +29,7 @@ function UpdateCloudURLOnCloudIdChange({
     cloud_url: string;
   }>();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the selected site's metadata when the OAuth resource list changes
   useEffect(() => {
     if (values.cloud_id) {
       const selectedResource = accessibleResources.find(
@@ -75,6 +76,7 @@ export default function OAuthFinalizePage() {
   const credential = credentialParam ? parseInt(credentialParam, 10) : NaN;
   const connector = pathname.split("/")[3];
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the OAuth finalize request for the credential and connector in the URL on load
   useEffect(() => {
     const onFirstLoad = async () => {
       if (isNaN(credential) || !connector) {
@@ -133,8 +135,6 @@ export default function OAuthFinalizePage() {
 
     onFirstLoad();
   }, [credential, connector, t]);
-
-  useEffect(() => {}, [redirectUrl]);
 
   return (
     <SettingsLayouts.Root width="sm">

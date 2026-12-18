@@ -111,6 +111,7 @@ function ExistingProviderCard({
       providerModal.isPresent && needsFullProvider ? provider.id : null
     );
   const fullProvider = needsFullProvider ? fetchedProvider : provider;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- raises a toast, closes the edit modal and drops the cached failure when the SWR provider fetch fails
   useEffect(() => {
     if (!fullProviderError) return;
     toast.error(

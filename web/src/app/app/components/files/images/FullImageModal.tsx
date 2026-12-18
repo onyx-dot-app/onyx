@@ -32,6 +32,7 @@ export function FullImageModal({
     count > 0 ? (((initialIndex + offset) % count) + count) % count : 0;
   const current = images[index];
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- preloads full-size images when the gallery changes
   useEffect(() => {
     for (const { url } of images) {
       const img = new Image();

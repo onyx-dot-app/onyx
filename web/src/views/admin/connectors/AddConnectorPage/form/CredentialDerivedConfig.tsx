@@ -24,6 +24,7 @@ export function CredentialDerivedConfig({
   // `derivedKey` holds everything the effect writes, so equal values are not
   // written again.
   const derivedKey = JSON.stringify(derived);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps credential-derived binding fields in the form seen by connector checks
   useEffect(() => {
     for (const [name, value] of Object.entries(derived)) {
       void setFieldValue(name, value);

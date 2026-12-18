@@ -33,6 +33,7 @@ import { useEffect, useState } from "react";
 export default function useOnMount(f?: React.EffectCallback): boolean {
   const [mounted, setMounted] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the mount callback and releases its browser resources on unmount
   useEffect(() => {
     setMounted(true);
     return f?.();

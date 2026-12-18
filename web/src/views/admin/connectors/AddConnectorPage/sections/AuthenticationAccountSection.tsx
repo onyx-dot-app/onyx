@@ -171,6 +171,7 @@ export default function AuthenticationAccountSection({
     );
   const pickOutsideRealm: boolean =
     currentCredential !== null && !isSelectable(currentCredential);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops the selected account when the credential realm rules it out
   useEffect(() => {
     if (pickOutsideRealm) onCredentialChange(null);
   }, [pickOutsideRealm, onCredentialChange]);
@@ -178,6 +179,7 @@ export default function AuthenticationAccountSection({
   // Typing into the new account chooses it: the saved pick is dropped.
   const newAccountKey: string = JSON.stringify(newAccountValues ?? null);
   const lastNewAccountKey = useRef<string>(newAccountKey);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops the saved account when the new credential form changes outside a saved account swap
   useEffect(() => {
     if (newAccountKey === lastNewAccountKey.current) return;
     lastNewAccountKey.current = newAccountKey;
@@ -189,6 +191,7 @@ export default function AuthenticationAccountSection({
   // shown counts, so a just-created pick waits for the list to catch up.
   const pickSeenRef = useRef<number | null>(null);
   const deletingIdRef = useRef<number | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops the pick and raises a toast when the polled account list loses the picked account
   useEffect(() => {
     if (credentials === undefined || selectedSavedId === null) return;
     if (credentials.some((credential) => credential.id === selectedSavedId)) {
@@ -316,6 +319,7 @@ export default function AuthenticationAccountSection({
   // With no saved account to pick, the new-account card starts open. With
   // saved accounts, it starts closed, so the user picks one first.
   const startedRef = useRef<boolean>(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- opens the default setup when the loaded account list is empty
   useEffect(() => {
     if (startedRef.current || credentials === undefined) return;
     startedRef.current = true;

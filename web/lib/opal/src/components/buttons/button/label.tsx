@@ -51,10 +51,12 @@ function ButtonLabel({
   const [fromWidth, setFromWidth] = useState(0);
   // The newest label, for steps that finish after a later render.
   const latestRef = useRef(children);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the latest label for the DOM transition fallback timer
   useLayoutEffect(() => {
     latestRef.current = children;
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the outgoing label before animating its width
   useLayoutEffect(() => {
     const changed = textOf(children) !== textOf(shown);
     const sameTextNewKind = !changed && typeof children !== typeof shown;
@@ -78,6 +80,7 @@ function ButtonLabel({
   // button must not run an action its label does not show yet. A capture
   // listener on the button stops the click before React's handler sees it,
   // and `aria-disabled` marks the button as unavailable.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- blocks native clicks while the control shows its previous label
   useLayoutEffect(() => {
     if (phase !== "out" && phase !== "resize") return;
     const control = ref.current?.closest("button, a");
@@ -96,6 +99,7 @@ function ButtonLabel({
     };
   }, [phase, disabled]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- animates the measured width of the label in the DOM
   useLayoutEffect(() => {
     const label = ref.current;
     if (phase !== "resize" || !label) return;
@@ -128,9 +132,11 @@ function ButtonLabel({
   }
 
   const advanceRef = useRef(advance);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the latest transition callback for the fallback timer
   useLayoutEffect(() => {
     advanceRef.current = advance;
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts and clears the fallback timer for each DOM transition step
   useEffect(() => {
     if (phase === "idle") return;
     const fallback = window.setTimeout(

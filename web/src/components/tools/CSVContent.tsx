@@ -79,6 +79,7 @@ const CsvContent: React.FC<ContentComponentProps> = ({
     }
   };
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads and caches the chat file to display the CSV rows
   useEffect(() => {
     if (cached) {
       setHeaders(cached.headers);

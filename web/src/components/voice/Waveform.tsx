@@ -44,10 +44,12 @@ function Waveform({
   const stopLabel = t("tts.stopButton.tooltip");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const audioLevelRef = useRef(audioLevel);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- passes the current recording level to the animation frame callback
   useEffect(() => {
     audioLevelRef.current = audioLevel;
   }, [audioLevel]);
   const isMutedRef = useRef(isMuted);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- passes the current mute state to the animation frame callback
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
@@ -56,6 +58,7 @@ function Waveform({
   // The bars fill the row's width, whole bars only.
   const [barCount, setBarCount] = useState(0);
   const rowRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes the active waveform row to size the set of bars
   useEffect(() => {
     const element = rowRef.current;
     if (!isActive || element === null) return;
@@ -80,6 +83,7 @@ function Waveform({
   const barRefs = useRef<(HTMLDivElement | null)[]>([]);
   const levelsRef = useRef<number[]>([]);
   const [isLive, setIsLive] = useState(!speaking);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- animates the waveform bars with the browser frame loop
   useEffect(() => {
     if (!isActive) return;
     let frame = 0;
@@ -118,6 +122,7 @@ function Waveform({
     return () => cancelAnimationFrame(frame);
   }, [speaking, isActive]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the elapsed time timer while recording
   useEffect(() => {
     if (variant !== "recording") return;
 

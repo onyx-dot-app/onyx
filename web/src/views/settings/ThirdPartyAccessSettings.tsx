@@ -108,12 +108,14 @@ function PersonalAccessTokensSection() {
     filtered: filteredPats,
   } = useFilter(pats, (pat) => `${pat.name} ${pat.token_display}`);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- shows the token fetch failure after SWR publishes it
   useEffect(() => {
     if (error) {
       toast.error(t("apiKeys.toasts.loadFailed"));
     }
   }, [error, t]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- shows the scope fetch failure after SWR publishes it
   useEffect(() => {
     if (scopeOptionsError) {
       toast.error(t("apiKeys.toasts.loadPermissionsFailed"));

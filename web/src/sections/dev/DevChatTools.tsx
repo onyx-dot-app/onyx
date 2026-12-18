@@ -118,6 +118,7 @@ export function DevChatTools({
   const active = replay && replay.answer === last && idle ? replay : null;
   const done = active !== null && active.count === active.packets.length;
   const readOnly = example || !!active;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- timer that advances the packet replay
   useEffect(() => {
     if (!active || !slot) {
       setReplay(null);

@@ -87,6 +87,7 @@ function GateForUser({ onShowing }: GateForUserProps) {
     [data]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- remembers blockers reported by the server until the user continues
   useEffect(() => {
     setTrackedIds((current) => {
       const added = blockingIds.filter((id) => !current.includes(id));
@@ -111,6 +112,7 @@ function GateForUser({ onShowing }: GateForUserProps) {
 
   const showing = rows.length > 0;
   // Before paint, so the app and the gate never show together.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports to the parent before paint whether the gate covers the app, and clears it on unmount
   useLayoutEffect(() => {
     onShowing(showing);
     return () => onShowing(false);
@@ -155,6 +157,7 @@ function RequiredIntegrationGateView({
   // The gate takes focus when it shows, because the app that held the focus
   // goes away. After that, a connected row loses its Connect button, so
   // focus moves to the next one, but never off an element the user is on.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus into the gate when it shows and to the next Connect button when a row connects
   useEffect(() => {
     const active = document.activeElement;
     if (tookFocus.current && active && active !== document.body) return;

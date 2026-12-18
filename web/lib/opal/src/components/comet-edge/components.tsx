@@ -91,6 +91,7 @@ function CometEdge({ active = true, children }: CometEdgeProps) {
   // outlives the effect, so the comet fades out where it stopped.
   const headRef = useRef(0);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- draws on the canvas each animation frame, and follows the host's size and the reduced-motion preference
   useEffect(() => {
     const canvas = canvasRef.current;
     const host = canvas?.parentElement;

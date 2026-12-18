@@ -48,6 +48,7 @@ export function QueryControllerProvider({
 
   const persistedMode = user?.preferences?.default_app_mode;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- copies the saved app mode and search tier into the refs that the stable reset callback reads after commit
   useEffect(() => {
     searchAvailableRef.current = businessTier && searchUiEnabled;
     let mode: AppMode = "chat";
@@ -316,6 +317,7 @@ export function QueryControllerProvider({
     ]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the query controller when the router's app position changes
   useEffect(reset, [appPosition, reset]);
 
   return (

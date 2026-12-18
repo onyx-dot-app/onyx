@@ -87,6 +87,32 @@ test("a search in a chat with older pages loads them first", async () => {
   expect(screen.getByText("Searched the last 2 messages")).toBeInTheDocument();
 });
 
+test("older pages that turn up after the search starts still load", async () => {
+  mockLoadOlderPages.mockResolvedValue(false);
+  const user = setupUser();
+  function Chat() {
+    return (
+      <ChatScrollContainer sessionId="chat-1" overlay={<ChatFind />}>
+        <div />
+      </ChatScrollContainer>
+    );
+  }
+  const { rerender } = render(<Chat />);
+
+  await user.keyboard("{Control>}f{/Control}");
+  await user.type(
+    screen.getByRole("textbox", { name: "Find in session" }),
+    "foo"
+  );
+  expect(await screen.findByText("1 of 3")).toBeInTheDocument();
+  expect(mockLoadOlderPages).not.toHaveBeenCalled();
+
+  mockHasOlderMessages = true;
+  rerender(<Chat />);
+  await waitFor(() => expect(mockLoadOlderPages).toHaveBeenCalledTimes(1));
+  expect(mockLoadOlderPages).toHaveBeenCalledWith("chat-1");
+});
+
 test("Ctrl+F finds text in the whole chat and Enter steps to the next match", async () => {
   const user = setupUser();
   render(

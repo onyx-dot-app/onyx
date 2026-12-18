@@ -27,10 +27,12 @@ export default function useLatestAction<Args extends unknown[]>(
   const runningRef = useRef(false);
   const nextRef = useRef<Args | null>(null);
   const actionRef = useRef(action);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the action the running async queue will call next
   useEffect(() => {
     actionRef.current = action;
   }, [action]);
   const mountedRef = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- stops the running async queue from setting pending state after unmount
   useEffect(() => {
     mountedRef.current = true;
     return () => {

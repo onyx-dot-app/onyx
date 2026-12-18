@@ -1,7 +1,7 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
-import { useEffect, useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Pagination, Text } from "@opal/components";
 import {
@@ -82,9 +82,8 @@ export default function InlineFileManagement({
     Math.ceil(totalFilesOnServer / CONNECTOR_FILES_PAGE_SIZE)
   );
 
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  // A save can shrink the list under an open page.
+  if (page > totalPages) setPage(totalPages);
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = event.target.files;

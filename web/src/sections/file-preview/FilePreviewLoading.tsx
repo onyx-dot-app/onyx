@@ -14,6 +14,7 @@ interface FilePreviewLoadingProps {
 
 export function FilePreviewLoading({ status }: FilePreviewLoadingProps) {
   const [visible, setVisible] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts the loader delay timer and clears it when the preview unmounts
   useEffect(() => {
     const timer = window.setTimeout(() => setVisible(true), LOADER_DELAY_MS);
     return () => window.clearTimeout(timer);

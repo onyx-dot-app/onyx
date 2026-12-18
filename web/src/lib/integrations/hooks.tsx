@@ -259,6 +259,7 @@ export function useOpenConfiguration(
     element.focus({ preventScroll: true });
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls to and focuses the pending section DOM target once the Configuration tab shows
   useEffect(() => {
     shown.current = onConfiguration;
     focusPending();
@@ -373,6 +374,7 @@ export function useConnectionTest(
   const [running, setRunning] = useState<number | "all" | null>(null);
   // A test that starts on page load ends after the user's integrations load.
   const latestOptions = useRef(options);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest options in a ref that a connection test reads when its request ends
   useEffect(() => {
     latestOptions.current = options;
   });

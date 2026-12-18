@@ -59,6 +59,7 @@ export default function ChatPreferencesSettings() {
     user?.preferences.voice_playback_speed ?? 1
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the speed draft when saved preferences refresh
   useEffect(() => {
     setDraftVoicePlaybackSpeed(user?.preferences.voice_playback_speed ?? 1);
   }, [user?.preferences.voice_playback_speed]);
@@ -89,11 +90,13 @@ export default function ChatPreferencesSettings() {
     return stop >= 0 ? stop : UNSET_REASONING_STOP;
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the temperature draft when a saved default arrives
   useEffect(() => {
     if (userTemperatureDefault != null) {
       setDraftTemperature(userTemperatureDefault);
     }
   }, [userTemperatureDefault]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the reasoning draft when a saved default arrives
   useEffect(() => {
     const stop = reasoningStopIndex(userEffortDefault);
     if (stop >= 0) setDraftEffortStop(stop);

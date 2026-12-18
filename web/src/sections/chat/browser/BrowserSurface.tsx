@@ -193,6 +193,7 @@ export function BrowserSurface({
   };
 
   // Losing control drops the input in flight and the key field's focus
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the queued input flush timers and blurs the DOM key field when control of the browser stream is lost
   useEffect(() => {
     if (controlling) return;
     dropInput();
@@ -201,6 +202,7 @@ export function BrowserSurface({
     inputRef.current?.blur();
   }, [controlling, dropInput, inputRef]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes dropInput on the stream's imperative ref and drops queued input on unmount
   useEffect(() => {
     dropInputRef.current = dropInput;
     return () => {
@@ -214,6 +216,7 @@ export function BrowserSurface({
     width: number;
     height: number;
   } | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes the canvas size and measures it once when observing starts
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -231,6 +234,7 @@ export function BrowserSurface({
     width: number;
     height: number;
   } | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the canvas frame dimensions written by the browser painter
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const width = canvas ? canvas.width : null;
@@ -257,6 +261,7 @@ export function BrowserSurface({
       browserModifiers(event)
     );
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- adds a native non-passive wheel listener to the browser canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -425,6 +430,7 @@ export function BrowserSurface({
     event.preventDefault();
     if (controlling) send({ type: "history", delta });
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- catches native thumb-button releases before the browser navigates the app
   useEffect(() => {
     const surface = surfaceRef.current;
     if (!surface) return;

@@ -1,3 +1,4 @@
+import React from "react";
 import { render } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import { act } from "@testing-library/react";
@@ -43,6 +44,30 @@ test("an older read ending does not end a newer one", async () => {
 
     act(() => second!.finish());
     expect(onReadingChange).toHaveBeenLastCalledWith(false);
+  } finally {
+    global.FileReader = original;
+  }
+});
+
+test("the file name stays when the parent stores the value later", async () => {
+  const original = global.FileReader;
+  global.FileReader = DeferredReader as unknown as typeof FileReader;
+  DeferredReader.all = [];
+  try {
+    let store: (text: string) => void = () => {};
+    function Parent() {
+      const [value, setValue] = React.useState("");
+      store = setValue;
+      return <InputSingleUpload value={value} setValue={() => {}} />;
+    }
+    const { container, getByText } = render(<Parent />);
+    const input =
+      container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, new File(["a"], "a.json"));
+
+    act(() => DeferredReader.all[0]!.finish());
+    act(() => store('{"name": "a.json"}'));
+    expect(getByText("a.json")).toBeTruthy();
   } finally {
     global.FileReader = original;
   }

@@ -426,6 +426,7 @@ function Content({
   const lineHeight = FONT_LINE_HEIGHT[font];
   const editLabel = editTooltip || strings.edit;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the title input and places the cursor after it mounts
   useEffect(() => {
     if (!editing) return;
     const input = inputRef.current;

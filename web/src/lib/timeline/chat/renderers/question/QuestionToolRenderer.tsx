@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, useEffect } from "react";
+import { type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { type Packet, PacketType } from "@/app/app/services/streamingModels";
 import type { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
@@ -24,21 +24,12 @@ export function isQuestionPacket(packet: Packet): boolean {
  */
 export function QuestionToolRenderer({
   packets,
-  onComplete,
   children,
 }: ComponentProps<MessageRenderer<Packet, {}>>) {
   const t = useTranslations("chat.messages.toolQuestion");
   const { lines, doneStatus } = useQuestionRecord(
     readToolQuestions(packets).entries
   );
-  const isComplete = packets.some(
-    (packet) => packet.obj.type === PacketType.SECTION_END
-  );
-
-  useEffect(() => {
-    if (isComplete) onComplete();
-  }, [isComplete, onComplete]);
-
   return children([
     {
       icon: STEP_ICONS.request,

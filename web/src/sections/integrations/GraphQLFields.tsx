@@ -53,6 +53,7 @@ export default function GraphQLFields({
   // the page, and end the busy state that they reported.
   const mounted = useRef(true);
   const busy = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks unmount so async file and schema reads stop reporting to the page, and ends the busy state they reported
   useEffect(() => {
     mounted.current = true;
     return () => {

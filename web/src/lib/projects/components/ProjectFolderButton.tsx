@@ -220,13 +220,14 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   // sticks, because the effect does not re-run until the active project changes.
   // A remounted row keeps its saved expansion, even when it is the active
   // project; only becoming active opens it.
-  const restoredRef = useRef(expandedProjects.has(project.id));
+  const wasActiveRef = useRef(
+    isActiveProject && expandedProjects.has(project.id)
+  );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- opens the project on navigation and saves its expansion for the next mount
   useEffect(() => {
-    if (restoredRef.current) {
-      restoredRef.current = false;
-      return;
-    }
-    if (isActiveProject) setOpen(true);
+    const becameActive = isActiveProject && !wasActiveRef.current;
+    wasActiveRef.current = isActiveProject;
+    if (becameActive) setOpen(true);
   }, [isActiveProject, setOpen]);
 
   const dropId = chatListId(project.id);
@@ -242,6 +243,7 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   const { drag, moves } = useChatDragState();
   const dragOverThis = drag !== null && drag.to === dropId;
   const [peek, setPeek] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts a drag-hover timer and clears it when the drag leaves
   useEffect(() => {
     if (!dragOverThis || open) return;
     const timer = setTimeout(() => setPeek(true), DRAG_HOVER_OPEN_MS);

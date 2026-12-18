@@ -3,7 +3,7 @@ import type {
   CustomToolStart,
   ToolResultFile,
 } from "@onyx-ai/shared/api";
-import React, { useEffect, useMemo } from "react";
+import React, { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
   PacketType,
@@ -316,7 +316,6 @@ function ToolFiles({ files }: { files: ToolFile[] }) {
 
 export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   packets,
-  onComplete,
   renderType,
   children,
 }) => {
@@ -361,12 +360,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   );
   const hasOmitted = omitted.length > 0;
 
-  useEffect(() => {
-    if (isComplete) {
-      onComplete();
-    }
-  }, [isComplete, onComplete]);
-
   const { integration } = useToolIntegration(toolId, integrationId);
 
   // The title names the tool and its integration. A tool with no known
@@ -383,8 +376,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
           app: `**${escapeMarkdown(integrationName)}**`,
         });
   }, [toolName, integrationName, tApproval]);
-  // A stopped step keeps the running title. A done or failed one says how it
-  // ended, the tool's own errors included.
+  // A stopped step keeps the running title; a done or failed one says how it
+  // ended, the tool's own errors included. The tool's name is a code span.
   const status = markdown(
     t("customTool.runningStatus.text", { toolName: named })
   );

@@ -86,6 +86,7 @@ function Onboarding({ record, mutate }: OnboardingProps) {
   // nor a save can make SWR drop the other's write.
   const lookupNeeded =
     !record.lookup_done && LOOKUP_STEPS.includes(record.step);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts the company lookup request once and writes its answer into the SWR cache
   useEffect(() => {
     if (!lookupNeeded || lookupStarted.current) return;
     lookupStarted.current = true;

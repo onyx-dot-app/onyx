@@ -202,15 +202,16 @@ function TagField({
     [rootRef]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the field once after mount so later ref changes do not move focus
   useEffect(() => {
     if (focusOnMount) focusField();
-    // Mount only: later prop changes must not steal focus back.
   }, []);
 
   // A new chip lands on the last row, next to the input or the trigger.
   // Past `maxRows` that row is below the fold, so follow it. Removals keep
   // the scroll position: the chip the user is looking at must not move.
   const prevTagCount = useRef(tags.length);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the chip list to the newest chip after the DOM grows
   useEffect(() => {
     const grew = tags.length > prevTagCount.current;
     prevTagCount.current = tags.length;

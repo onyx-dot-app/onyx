@@ -54,6 +54,7 @@ export function useValidation({
     return { isValid: true, errorMessage: null };
   }, [externalIsError, strict, value, options, strings]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the current validation result to the caller's form library
   useEffect(() => {
     onValidationError?.(errorMessage);
   }, [errorMessage, onValidationError]);

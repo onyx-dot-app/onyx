@@ -248,6 +248,7 @@ function CodePanelOutput({
   const ref = useRef<HTMLDivElement>(null);
   // Whether the view is at the bottom; scrolling up leaves it there.
   const atBottom = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the output DOM to the bottom before paint after new output renders
   useLayoutEffect(() => {
     const output = ref.current;
     if (follow && atBottom.current && output) {

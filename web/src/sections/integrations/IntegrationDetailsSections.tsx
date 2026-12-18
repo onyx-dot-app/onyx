@@ -87,6 +87,7 @@ export default function IntegrationDetailsSections({
     editingDescription &&
     (descriptionDraft.trim() || null) !==
       (integration.description?.trim() || null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus into the description field when editing starts
   useEffect(() => {
     if (editingDescription) descriptionField.current?.focus();
   }, [editingDescription]);

@@ -137,6 +137,7 @@ export function useRecordWindowPlace(): void {
   const href = search ? `${pathname}?${search}` : pathname;
   const known = incognito !== undefined && !runLoading;
   const kept = incognito === false && !appPosition.isSharedChat();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the page shown to the window places in sessionStorage
   useEffect(() => {
     if (!known) return;
     if (kept) rememberWindowPlace(activeWindow, href);
@@ -289,6 +290,7 @@ export default function useChatSearchOptimistic(
     );
   }, [chatSessions, projects]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- waits for the search query to settle before the next search request
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchQuery), DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -352,6 +354,7 @@ export default function useChatSearchOptimistic(
     await setSize(size + 1);
   }, [enabled, isValidating, hasMore, setSize, size]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver that loads the next page when the sentinel scrolls into view
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel || !enabled) return;

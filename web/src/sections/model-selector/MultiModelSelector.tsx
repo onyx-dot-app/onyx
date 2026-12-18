@@ -79,6 +79,7 @@ export default function MultiModelSelector({
     getBoundingClientRect: () => openerRectRef.current,
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- remeasures the opener on window resize while the model picker is open
   useEffect(() => {
     if (!open) return;
     const remeasure = () => {

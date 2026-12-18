@@ -2,7 +2,7 @@
 
 import { useNavigation } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import useGroupMemberCandidates from "./useGroupMemberCandidates";
@@ -141,8 +141,9 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [initialized, setInitialized] = useState(false);
   const [isAddingMembers, setIsAddingMembers] = useState(false);
-  const initialAgentIdsRef = useRef<number[]>([]);
-  const initialDocSetIdsRef = useRef<number[]>([]);
+  // The sharing last saved, so each save diffs against it.
+  const [initialAgentIds, setInitialAgentIds] = useState<number[]>([]);
+  const [initialDocSetIds, setInitialDocSetIds] = useState<number[]>([]);
 
   const {
     rows: allRows,
@@ -154,31 +155,27 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   const error =
     (isNotFoundError(groupError) ? undefined : groupError) ?? candidatesError;
 
-  useEffect(() => {
-    if (group && !initialized) {
-      setGroupName(group.name);
-      setSelectedUserIds(group.users.map((u) => u.id));
-      setSelectedCcPairIds(group.cc_pairs.map((cc) => cc.id));
-      const docSetIds = group.document_sets.map((ds) => ds.id);
-      setSelectedDocSetIds(docSetIds);
-      initialDocSetIdsRef.current = docSetIds;
-      const agentIds = group.personas.map((p) => p.id);
-      setSelectedAgentIds(agentIds);
-      initialAgentIdsRef.current = agentIds;
-      setIncognitoEnabled(group.incognito_enabled);
-      setInitialized(true);
-    }
-  }, [group, initialized]);
+  if (group && !initialized) {
+    setGroupName(group.name);
+    setSelectedUserIds(group.users.map((u) => u.id));
+    setSelectedCcPairIds(group.cc_pairs.map((cc) => cc.id));
+    const docSetIds = group.document_sets.map((ds) => ds.id);
+    setSelectedDocSetIds(docSetIds);
+    setInitialDocSetIds(docSetIds);
+    const agentIds = group.personas.map((p) => p.id);
+    setSelectedAgentIds(agentIds);
+    setInitialAgentIds(agentIds);
+    setIncognitoEnabled(group.incognito_enabled);
+    setInitialized(true);
+  }
 
   // Pre-populate permissions once. Re-seeding on later revalidations (focus,
   // reconnect, a concurrent edit) would silently discard unsaved toggles.
-  const permissionsSeededRef = useRef(false);
-  useEffect(() => {
-    if (groupPermissions && !permissionsSeededRef.current) {
-      permissionsSeededRef.current = true;
-      setEnabledPermissions(new Set(groupPermissions));
-    }
-  }, [groupPermissions]);
+  const [permissionsSeeded, setPermissionsSeeded] = useState(false);
+  if (groupPermissions && !permissionsSeeded) {
+    setPermissionsSeeded(true);
+    setEnabledPermissions(new Set(groupPermissions));
+  }
 
   const memberRows = useMemo(() => {
     const selected = new Set(selectedUserIds);
@@ -435,13 +432,13 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
       if (canManage) {
         await updateAgentGroupSharing(
           groupId,
-          initialAgentIdsRef.current,
+          initialAgentIds,
           selectedAgentIds
         );
 
         await updateDocSetGroupSharing(
           groupId,
-          initialDocSetIdsRef.current,
+          initialDocSetIds,
           selectedDocSetIds
         );
       }
@@ -457,9 +454,9 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
         await setGroupIncognito(groupId, incognitoEnabled);
       }
 
-      // Update refs so subsequent saves diff correctly
-      initialAgentIdsRef.current = selectedAgentIds;
-      initialDocSetIdsRef.current = selectedDocSetIds;
+      // Subsequent saves diff against what this one saved
+      setInitialAgentIds(selectedAgentIds);
+      setInitialDocSetIds(selectedDocSetIds);
 
       refreshGroupLists(mutate);
       if (canEditPermissions) {

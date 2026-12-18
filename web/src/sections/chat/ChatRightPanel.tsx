@@ -274,6 +274,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   if (!browserOpen && sandboxTurn !== null) setSandboxTurn(null);
   const redirectBrowser = chromeShared && sandboxTurn !== turnKey;
   const refreshChrome = chrome.mutate;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- rereads the chat's Chrome share from the server while the sandbox browser is open
   useEffect(() => {
     if (!browserOpen || chromeShared || sandboxTurn === turnKey) return;
     // A turn binds Chrome as it starts, before the panel's next poll
@@ -317,6 +318,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     },
   });
   const closeBrowser = browser.closeTab;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- closes the sandbox browser tab, which also drops the pages queued for the sandbox
   useEffect(() => {
     if (!redirectBrowser || !browserOpen) return;
     // The browser's close also drops pages queued for the sandbox
@@ -400,6 +402,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   // as seen
   const { seenFileIds, seenInitialized } = state;
   const showsFiles = shown === RIGHT_PANEL_FILES_TAB || shownFile !== undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- snapshots the loaded file list into the parent's panel reducer the first time the panel shows files; the parent owns the state, so render cannot dispatch
   useEffect(() => {
     if (filesLoaded && open && showsFiles && !seenInitialized)
       dispatch({
@@ -408,6 +411,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       });
   }, [filesLoaded, open, showsFiles, seenInitialized, files, dispatch]);
   const shownFileId = open ? shownFile?.file_id : undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks the shown file as seen in the parent's panel reducer, also when a tab follows a new version from the file list
   useEffect(() => {
     if (shownFileId !== undefined && !seenFileIds.includes(shownFileId))
       dispatch({ type: "markSeen", fileId: shownFileId });
@@ -438,6 +442,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     pinned: shownPinned,
   });
   const { dragging } = layout;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the shown tab or preview after the panel's open state or shown tab changes
   useEffect(() => {
     const previous = shownRef.current;
     shownRef.current = {
@@ -541,6 +546,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
 
   const closedByToggleRef = useRef(false);
   // The open panel holds the toggle, so the page needs no room for it
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sets the toggle reserve CSS variable on the page DOM node before paint while the panel is open
   useLayoutEffect(() => {
     const page = workspace.page.current;
     if (!open || !page) return;
@@ -571,6 +577,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   );
   const asideRef = useRef<HTMLElement>(null);
   const wasOpenRef = useRef(open);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- gives DOM focus back to the panel toggle when the panel closes
   useLayoutEffect(() => {
     const wasOpen = wasOpenRef.current;
     wasOpenRef.current = open;

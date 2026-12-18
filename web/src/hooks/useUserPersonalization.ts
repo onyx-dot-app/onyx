@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { User, UserPersonalization } from "@/lib/types";
 
 const DEFAULT_PERSONALIZATION: UserPersonalization = {
@@ -118,9 +118,12 @@ export default function useUserPersonalization(
     [user]
   );
 
-  useEffect(() => {
+  // A new user object replaces the local values.
+  const [syncedBase, setSyncedBase] = useState(basePersonalization);
+  if (syncedBase !== basePersonalization) {
+    setSyncedBase(basePersonalization);
     setPersonalizationValues(basePersonalization);
-  }, [basePersonalization]);
+  }
 
   const updatePersonalizationField = useCallback(
     (field: "name" | "preferred_name" | "role", value: string) => {

@@ -7,14 +7,7 @@ import {
 } from "@/lib/connectors/returnTo";
 import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useMemo,
-} from "react";
+import { type ReactNode, useCallback, useRef, useState, useMemo } from "react";
 import {
   getSourceDisplayName,
   getSourceDocLink,
@@ -183,8 +176,6 @@ interface ConnectorChecksGateProps {
   credential: CredentialRef | null;
   /** Set when the form edits this pair: the checks are dry runs of it. */
   ccPairId: number | null;
-  /** Told whether the source has checks of its own, once the plan says. */
-  onNamedChecksChange: (hasNamedChecks: boolean) => void;
   children: (gates: ConnectorChecksGates) => ReactNode;
 }
 
@@ -197,7 +188,6 @@ function ConnectorChecksGate({
   source,
   credential,
   ccPairId,
-  onNamedChecksChange,
   children,
 }: ConnectorChecksGateProps) {
   const { createReady, results, plan, runCheck, status, begin } =
@@ -211,9 +201,6 @@ function ConnectorChecksGate({
   ).length;
   const hasNamedChecks: boolean =
     plan?.checks.some((check) => !check.is_fallback) ?? false;
-  useEffect(() => {
-    onNamedChecksChange(hasNamedChecks);
-  }, [hasNamedChecks, onNamedChecksChange]);
   const actions: ConnectorCheckActions = useMemo(
     () => ({ runCheck }),
     [runCheck]
@@ -266,7 +253,9 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   const keyValueT = useTranslations("opal.keyValue");
   const navigation = useNavigation();
   const settings = useSettings();
-  const [hasNamedChecks, setHasNamedChecks] = useState(false);
+  // Whether the source had checks of its own when Create was clicked; the
+  // checks gate knows, and Formik's submit takes no arguments.
+  const namedChecksAtSubmit = useRef(false);
 
   const { isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
@@ -604,7 +593,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
         // Only a source with checks of its own runs them on a schedule.
         // Cleared, it is null: the checks run only on request.
         check_freq:
-          hasNamedChecks && typeof checkFreq === "number"
+          namedChecksAtSubmit.current && typeof checkFreq === "number"
             ? Math.round(checkFreq * 3600)
             : null,
         groups: groups,
@@ -830,7 +819,6 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
             source={connector}
             credential={toCredentialRef(checkedCredential)}
             ccPairId={edit?.ccPair.id ?? null}
-            onNamedChecksChange={setHasNamedChecks}
           >
             {(checks) => {
               // Only a missing account locks the configuration. The bound
@@ -957,12 +945,16 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                                 advisoryModal.toggle(true);
                                 return;
                               }
+                              namedChecksAtSubmit.current =
+                                checks.hasNamedChecks;
                               await formikProps.submitForm();
                             } else {
                               // The failing field can sit in a folded section, so name it.
                               const message = firstFormikError(errors);
                               if (message !== null) toast.error(message);
                               // Marks every field touched, so its error shows.
+                              namedChecksAtSubmit.current =
+                                checks.hasNamedChecks;
                               formikProps.handleSubmit();
                             }
                           }}
@@ -1187,6 +1179,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                           }}
                           onProceed={async () => {
                             advisoryModal.toggle(false);
+                            namedChecksAtSubmit.current = checks.hasNamedChecks;
                             await formikProps.submitForm();
                           }}
                         />

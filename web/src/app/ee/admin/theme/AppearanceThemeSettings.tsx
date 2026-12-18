@@ -162,6 +162,7 @@ export const AppearanceThemeSettings = forwardRef<
     },
   }));
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the notice header after the notice is enabled
   useEffect(() => {
     const prev = prevShowFirstVisitNoticeRef.current;
     const next = Boolean(values.show_first_visit_notice);
@@ -175,6 +176,7 @@ export const AppearanceThemeSettings = forwardRef<
     prevShowFirstVisitNoticeRef.current = next;
   }, [values.show_first_visit_notice]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the consent prompt after consent is enabled
   useEffect(() => {
     const prev = prevEnableConsentScreenRef.current;
     const next = Boolean(values.enable_consent_screen);
@@ -188,6 +190,7 @@ export const AppearanceThemeSettings = forwardRef<
     prevEnableConsentScreenRef.current = next;
   }, [values.enable_consent_screen]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the announcement header after the announcement is enabled
   useEffect(() => {
     const prev = prevSystemAnnouncementEnabledRef.current;
     const next = Boolean(values.system_announcement_enabled);
@@ -226,6 +229,7 @@ export const AppearanceThemeSettings = forwardRef<
     return null;
   }, [selectedLogo]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revokes the logo blob URL when it changes or on unmount
   useEffect(() => {
     return () => {
       if (logoObjectUrl) {
@@ -247,6 +251,7 @@ export const AppearanceThemeSettings = forwardRef<
   const hasLogo = Boolean(selectedLogo || values.use_custom_logo);
   const hasApplicationName = Boolean(values.application_name?.trim());
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the logo display setting valid when Formik loads or resets values
   useEffect(() => {
     if (values.logo_display_style === "logo_only" && !hasLogo) {
       setFieldValue("logo_display_style", "logo_and_name");
@@ -910,10 +915,12 @@ function ThemeModePreviewField() {
   const userMode: ThemeMode = resolvedTheme === "dark" ? "dark" : "light";
   // Declared before the preview effect so cleanup restores the latest mode.
   const userModeRef = useRef(userMode);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest admin mode available to the document preview cleanup
   useEffect(() => {
     userModeRef.current = userMode;
   }, [userMode]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the preview mode to the document root and restores the admin mode on cleanup
   useEffect(() => {
     if (!preview) return;
     applyMode(preview);

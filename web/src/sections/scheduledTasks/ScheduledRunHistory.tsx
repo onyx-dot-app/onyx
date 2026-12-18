@@ -66,6 +66,7 @@ function ClosedCell({ run, children }: ClosedCellProps) {
   const [hovered, setHovered] = useState(false);
   const [tapped, setTapped] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for document presses outside the open run status cell
   useEffect(() => {
     if (!tapped) return;
     function closeOnOutsidePress(event: PointerEvent) {

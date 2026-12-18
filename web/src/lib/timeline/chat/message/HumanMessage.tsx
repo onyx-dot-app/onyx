@@ -80,6 +80,7 @@ export function HumanMessageBubble({
   // Whether the text is taller than a folded bubble. It reads the text and
   // not the fold's box, so it holds while the fold opens and closes.
   const [foldable, setFoldable] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the text DOM node immediately and observes its height to decide when to fold
   useEffect(() => {
     if (!textElement) return;
     const measure = () => {
@@ -99,6 +100,7 @@ export function HumanMessageBubble({
   // at the end of a page that is still short. So each way to unfold sets
   // `opening`, and the fold's height clears it.
   const [opening, setOpening] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens on the fold for find in chat's custom unfold DOM event and for focus below its edge
   useEffect(() => {
     if (!foldElement) return;
     const unfold = () => {
@@ -124,6 +126,7 @@ export function HumanMessageBubble({
       foldElement.removeEventListener("focusin", showFocused);
     };
   }, [foldElement]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver on the opening fold; checks once now because the observer reports later
   useEffect(() => {
     if (!opening || !foldElement || !textElement) return;
     const check = () => {

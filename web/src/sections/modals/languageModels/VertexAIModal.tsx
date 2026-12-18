@@ -72,6 +72,7 @@ function VertexAIModalInternals({
   const settings = useSettings();
   const isMultiTenant = !settings.hooks_enabled;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the Formik credential field that the selected auth method does not use, including the method the form opens with
   useEffect(() => {
     if (authMethod === AUTH_METHOD_WORKLOAD_IDENTITY) {
       formikProps.setFieldValue(FIELD_VERTEX_CREDENTIALS, "");

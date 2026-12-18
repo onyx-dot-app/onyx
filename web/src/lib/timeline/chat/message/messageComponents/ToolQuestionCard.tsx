@@ -141,6 +141,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
   const [page, setPage] = useState(draft?.page ?? 0);
   // A card that the user only looks at saves no draft.
   const mounting = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- saves the draft to the tool request store, which keeps it while the dock swaps this card out
   useEffect(() => {
     if (mounting.current) {
       mounting.current = false;
@@ -199,6 +200,7 @@ function ToolQuestionCard({ request }: ToolQuestionCardProps) {
     setPage(next);
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the new question page after it commits
   useEffect(() => {
     if (!pageTurned.current) return;
     pageTurned.current = false;

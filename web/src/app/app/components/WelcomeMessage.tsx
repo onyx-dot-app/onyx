@@ -33,6 +33,7 @@ export default function WelcomeMessage({
   // Use a stable default for SSR, then randomize on client after hydration
   const [greeting, setGreeting] = useState(t("greeting.helpText"));
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- uses browser randomness for the default greeting after hydration
   useEffect(() => {
     if (settings.enterprise?.custom_greeting_message) {
       setGreeting(settings.enterprise.custom_greeting_message);

@@ -128,6 +128,7 @@ function SingleSelectFieldInner({
     ? ""
     : (selectedOption?.title ?? (strict ? "" : effectiveValue));
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- warns in the developer console if the default option is missing
   useEffect(() => {
     if (
       process.env.NODE_ENV !== "production" &&
@@ -145,14 +146,10 @@ function SingleSelectFieldInner({
   // `value` is the only value-typed state. Closed, the text mirrors the
   // selection's label; open, only a value-prop change may overwrite it.
   const [inputValue, setInputValue] = useState(selectedLabel);
+  if (!isOpen && inputValue !== selectedLabel) setInputValue(selectedLabel);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the open DOM input when the caller changes the selected option
   useEffect(() => {
-    if (!isOpen) setInputValue(selectedLabel);
-  }, [selectedLabel, isOpen]);
-  useEffect(() => {
-    if (isOpen && options.some((opt) => opt.value === effectiveValue)) {
-      setInputValue(selectedLabel);
-    }
-    // Only react to value prop changes while open, not inputValue changes
+    if (isOpen && selectedOption !== undefined) setInputValue(selectedLabel);
   }, [value]);
 
   // A committed free-form value (open mode, outside the set) appears in the
@@ -277,7 +274,8 @@ function SingleSelectFieldInner({
   // EXPERIMENT(commit-attempt errors): Enter on text matching no option in
   // closed mode flags the error variant and keeps the dropdown open; any
   // typing, selection, or close (blur/outside/Tab already close) clears it,
-  // and the close-sync effect drops the invalid text back to the selection.
+  // and the close reset drops the invalid text back to the selection.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the invalid-entry state after the popup closes and focus returns
   useEffect(() => {
     if (!isOpen) setInvalidCommit(false);
   }, [isOpen]);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import MoreMenu from "@/sections/customize/MoreMenu";
@@ -65,9 +65,7 @@ export function usePluginBulkActions({
 
   // A sync can remove every selected plugin; Share has nothing left to save.
   const nothingSelected = selectedItems.length === 0;
-  useEffect(() => {
-    if (nothingSelected) setSharingOpen(false);
-  }, [nothingSelected, setSharingOpen]);
+  if (nothingSelected && sharingOpen) setSharingOpen(false);
 
   const toolbarActions = selectedItems.length > 0 && (
     <MoreMenu

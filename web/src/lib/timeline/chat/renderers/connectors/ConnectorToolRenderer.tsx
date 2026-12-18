@@ -1,4 +1,4 @@
-import { type ComponentProps, useEffect } from "react";
+import { type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -100,7 +100,6 @@ function refusal(data: JsonValue | undefined): string | null {
  */
 export function ConnectorToolRenderer({
   packets,
-  onComplete,
   children,
 }: ComponentProps<MessageRenderer<CustomToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline.connectors");
@@ -123,10 +122,6 @@ export function ConnectorToolRenderer({
     return target === null ? [] : [{ entry, target }];
   });
   const localAnswers = useToolRequestUi((state) => state.localAnswers);
-
-  useEffect(() => {
-    if (isComplete) onComplete();
-  }, [isComplete, onComplete]);
 
   const dismissed = offers.flatMap(({ entry, target }): RendererResult[] => {
     const local = localAnswers.get(entry.request.question_request_id);
@@ -206,7 +201,6 @@ export function ConnectorToolRenderer({
  *  agent learned of it there. */
 export function IntegrationConnectedRenderer({
   packets,
-  onComplete,
   children,
 }: ComponentProps<MessageRenderer<Packet, {}>>) {
   const t = useTranslations("chat.messages.toolConnect");
@@ -214,9 +208,6 @@ export function IntegrationConnectedRenderer({
     (packet): packet is Packet & { obj: IntegrationConnected } =>
       packet.obj.type === PacketType.INTEGRATION_CONNECTED
   )?.obj;
-  useEffect(() => {
-    onComplete();
-  }, [onComplete]);
   return children([
     {
       icon: STEP_ICONS.connect,

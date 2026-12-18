@@ -71,6 +71,7 @@ export function useCatalogQuery(
   // behind the address bar, so the live URL decides whether a change came
   // from outside.
   const written = useRef(urlQuery);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- Read the live browser URL after a navigation and record the list query for the crumb.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     // Only the list's own URL, and not a subview on the same path.

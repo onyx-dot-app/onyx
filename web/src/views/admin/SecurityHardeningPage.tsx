@@ -117,6 +117,7 @@ function JwtTextRow({
   // Commit only text the user typed this focus. A frozen unedited field must
   // not overwrite a value that moved underneath it (another tab, env change).
   const dirty = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- syncs the JWT input with the effective server value after blur or a save
   useEffect(() => {
     if (!focused) setText(value);
   }, [value, revision, focused]);
@@ -246,6 +247,7 @@ export default function SecurityHardeningPage() {
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const savesQueued = useRef(0);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- adopts the latest SWR security settings while the save queue is empty
   useEffect(() => {
     // Queued saves own the draft, their optimistic state must survive a cache
     // update landing mid-queue.

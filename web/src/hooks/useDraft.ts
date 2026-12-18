@@ -112,10 +112,12 @@ export function useDraft<T>({
   const writeRef = useRef<(() => void) | null>(null);
   const isEmptyRef = useRef(isEmpty);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- passes the current empty check to the debounced storage write
   useEffect(() => {
     isEmptyRef.current = isEmpty;
   }, [isEmpty]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the draft from storage when its key or storage area changes
   useEffect(() => {
     setEntry(
       key === null ? null : { key, storage, draft: readDraft<T>(key, storage) }
@@ -124,6 +126,7 @@ export function useDraft<T>({
 
   // Cancel a pending write on key change/unmount so it can't land under the old
   // key.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the pending draft write when the storage entry changes or unmounts
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) {
@@ -135,6 +138,7 @@ export function useDraft<T>({
 
   // A page unload skips React cleanup, so write the pending value before the
   // timer is lost.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- flushes the pending draft write when the browser hides the page
   useEffect(() => {
     const flush = () => {
       if (timerRef.current === null) return;

@@ -29,6 +29,7 @@ export default function FailedChecksAdvisoryModal({
 }: FailedChecksAdvisoryModalProps) {
   const t = useTranslations("admin.connectorChecks.advisory");
   // A refresh can drop the picked account while the modal is open.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- closes the dialog owner when refreshed checks block Create
   useEffect(() => {
     if (!canCreate) onClose();
   }, [canCreate, onClose]);

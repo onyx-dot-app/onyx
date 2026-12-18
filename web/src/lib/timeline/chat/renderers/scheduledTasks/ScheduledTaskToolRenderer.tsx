@@ -59,7 +59,6 @@ type ScheduleToolRendererProps = ComponentProps<
  *  with their schedules, next runs and links. */
 export function ScheduledTaskToolRenderer({
   packets,
-  onComplete,
   renderType,
   stopPacketSeen,
   children,
@@ -120,10 +119,6 @@ export function ScheduledTaskToolRenderer({
     };
   }, [packets]);
 
-  useEffect(() => {
-    if (call.isComplete) onComplete();
-  }, [call.isComplete, onComplete]);
-
   // A call that a Stop ended before its result has no result.
   const phase: Phase = call.isComplete
     ? call.failed
@@ -141,6 +136,7 @@ export function ScheduledTaskToolRenderer({
       : kind === "delete"
         ? (deletedId ?? "")
         : tasks.map((task) => task.id).join(",");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revalidates the scheduled task SWR caches once a streamed tool result changes tasks
   useEffect(() => {
     if (!changedIds) return;
     void Promise.all(

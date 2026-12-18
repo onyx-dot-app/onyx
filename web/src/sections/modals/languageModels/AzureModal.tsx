@@ -140,6 +140,7 @@ function AzureModelSelection({
       ? null
       : chatName;
   const { setValues } = formikProps;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the fixed chat model of the deployment into the Formik values that validation and save read
   useEffect(() => {
     if (fixedChatModel === undefined) return;
     void setValues((values) => {

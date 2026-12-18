@@ -183,6 +183,7 @@ function useRailPeek({
     };
     closeTimer.current = window.setTimeout(tryClose, PEEK_CLOSE_DELAY_MS);
   }, [fadeOut, holdsOpen]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- gives the pending fade timer the latest delayed close callback
   useLayoutEffect(() => {
     closePeekLaterRef.current = closePeekLater;
   }, [closePeekLater]);
@@ -191,6 +192,7 @@ function useRailPeek({
   // it stays over a peeking tab or the card, and the rest of the rail and the
   // page close it. React counts a portaled menu or dialog as inside the
   // column, so the column's own events cannot decide this.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for document pointer movement while the peek is open
   useEffect(() => {
     if (!peeking) return;
     const onPointerMove = (event: PointerEvent) => {
@@ -288,6 +290,7 @@ function useRailPeek({
   const [docking, setDocking] = useState(0);
   const dockingRef = useRef(false);
   const wasPeekingRef = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears pending close and fade timers when the peek docks
   useLayoutEffect(() => {
     if (wasPeekingRef.current && !folded) {
       // A close scheduled or fading just before the unfold would end the
@@ -304,6 +307,7 @@ function useRailPeek({
     }
     wasPeekingRef.current = peeking;
   }, [peeking, folded, cancelFade]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the timer that ends the dock animation
   useEffect(() => {
     if (!docking) return;
     const timer = window.setTimeout(() => {
@@ -313,6 +317,7 @@ function useRailPeek({
     return () => window.clearTimeout(timer);
   }, [docking]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears pending timers and closes a peek when the viewport or fold state rules it out
   useEffect(() => {
     if (enabled) return;
     // A pending open, switch or close would act on a later peek without a
@@ -326,6 +331,7 @@ function useRailPeek({
     }
   }, [enabled, peek, docking, onPeekChange, cancelFade]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the peek's open, close and fade timers on unmount
   useEffect(
     () => () => {
       window.clearTimeout(openTimer.current);
@@ -433,6 +439,7 @@ function SidebarRoot({
   // On the overlays, picking a page in the panel closes the sidebar, so the
   // page is not left under the backdrop. A rail tab only switches the panel.
   const overlaid = isMobile || isSmallScreen;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- closes the overlay when a link in the panel is clicked
   useEffect(() => {
     const panelElement = panelRef.current;
     if (!overlaid || !panelElement) return;
@@ -465,6 +472,7 @@ function SidebarRoot({
     whileTyping: true,
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- folds the sidebar when the browser viewport becomes mobile or small
   useEffect(() => {
     // Before mount the screen size reports desktop. Act on the real size only,
     // or every mount unfolds the overlay on mobile and small screens.
@@ -920,6 +928,7 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- saves the sidebar scroll position in sessionStorage
   useEffect(() => {
     const scrollElement = scrollRef.current;
     if (!scrollElement) return;
@@ -933,6 +942,7 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
     return () => scrollElement.removeEventListener("scroll", handleScroll);
   }, [scrollKey]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- restores the sidebar scroll position and observes content growth
   useLayoutEffect(() => {
     const scrollElement = scrollRef.current;
     if (!scrollElement) return;

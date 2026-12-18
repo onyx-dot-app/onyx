@@ -47,7 +47,7 @@ import {
   showErrorNotification,
 } from "@/lib/sidebar/utils";
 import { handleMoveOperation } from "@/lib/sidebar/svc";
-import { useNowMinute } from "@opal/hooks";
+import { useIsClient, useNowMinute } from "@opal/hooks";
 import { timeAgo } from "@opal/time";
 import ButtonRenaming from "@/refresh-components/buttons/ButtonRenaming";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -67,7 +67,6 @@ import {
   SvgShare,
   SvgTrash,
 } from "@opal/icons";
-import useOnMount from "@/hooks/useOnMount";
 import { markRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
 import { usePinChatAgent } from "@/lib/agents/hooks";
 import { useChatExportMenu, useChatRunStatus } from "@/lib/chat/hooks";
@@ -136,7 +135,7 @@ const ChatButton = memo(
       () => appPosition.isChat() && appPosition.chat() === chatSession.id,
       [appPosition, chatSession.id]
     );
-    const mounted = useOnMount();
+    const mounted = useIsClient();
     const runStatus = useChatRunStatus(chatSession.id);
     const [displayName, setDisplayName] = useState(
       chatSession.name || UNNAMED_CHAT
@@ -167,11 +166,13 @@ const ChatButton = memo(
     const shown = useKeptPageShown();
     const optionsRef = useRef<HTMLDivElement>(null);
     const prefetchTimer = useRef<number | undefined>(undefined);
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the pending prefetch timer on unmount
     useEffect(() => () => window.clearTimeout(prefetchTimer.current), []);
     const focusOptionsOnOpen = useRef(false);
 
     // The menu's keys are handled on its trigger, so a menu opened from the
     // row needs focus there.
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the options trigger after a context-menu open, after the menu's own open focus runs
     useEffect(() => {
       if (!menuOpen) {
         focusOptionsOnOpen.current = false;
@@ -220,6 +221,7 @@ const ChatButton = memo(
     const rowRef = useRef<HTMLDivElement | null>(null);
     const remeasure = useRemeasureDropTargets();
     const joinedWhileDragged = useRef(isDragging);
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the Web Animations grow on the row before paint
     useLayoutEffect(() => {
       const row = rowRef.current;
       if (!joinedWhileDragged.current || !row) return;
@@ -239,6 +241,7 @@ const ChatButton = memo(
     }, [remeasure]);
 
     // Sync local name state when chatSession.name changes (e.g., after auto-naming)
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- interval that types out the auto-generated chat name
     useEffect(() => {
       const newName = chatSession.name || UNNAMED_CHAT;
       const oldName = displayName;

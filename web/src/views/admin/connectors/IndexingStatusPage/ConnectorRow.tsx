@@ -122,9 +122,11 @@ export default function ConnectorRow({
   const focused = stagesOpen || runsFocused;
   const ccPairId = row.cc_pair_id;
   const connectorHref = `/admin/connector/${ccPairId}` as const;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the combined stage and run focus after both surfaces commit
   useEffect(() => {
     onFocusChange(ccPairId, focused);
   }, [ccPairId, focused, onFocusChange]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tells the parent the row lost focus when it unmounts
   useEffect(
     () => () => onFocusChange(ccPairId, false),
     [ccPairId, onFocusChange]

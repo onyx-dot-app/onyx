@@ -102,6 +102,7 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
 
   const prevItemsRevisionRef = useRef(itemsRevision);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the menu registry and highlight when the dialog closes
   useEffect(() => {
     if (!open) {
       setHighlightedValue(null);
@@ -112,6 +113,7 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
   }, [open]);
 
   // Ensure valid highlight when menu is open and items change
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- selects a valid highlight from the committed menu rows on the next frame
   useEffect(() => {
     if (open) {
       const frame = requestAnimationFrame(() => {
@@ -284,6 +286,7 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
   // Scroll highlighted item into view on keyboard nav
   // Uses manual scroll calculation instead of scrollIntoView to only scroll
   // the list container, not the modal or other ancestors
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the committed keyboard highlight into view
   useEffect(() => {
     if (isKeyboardNav && highlightedValue) {
       const container = document.querySelector("[data-command-menu-list]");
@@ -516,6 +519,7 @@ function CommandMenuFilter({
     onItemClick,
   } = useCommandMenuContext();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers and removes the mounted filter's selection callback
   useEffect(() => {
     if (!isApplied && onSelect) {
       registerItem(value, () => onSelect(), "filter");
@@ -571,6 +575,7 @@ function CommandMenuItem({
     onItemClick,
   } = useCommandMenuContext();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers and removes the mounted item's selection callback
   useEffect(() => {
     registerItem(value, () => onSelect?.(value));
     return () => unregisterItem(value);
@@ -624,6 +629,7 @@ function CommandMenuAction({
     onItemClick,
   } = useCommandMenuContext();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers and removes the mounted action's selection callback
   useEffect(() => {
     registerItem(value, () => onSelect?.(value), "action", defaultHighlight);
     return () => unregisterItem(value);

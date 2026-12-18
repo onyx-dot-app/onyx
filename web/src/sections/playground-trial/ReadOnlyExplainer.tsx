@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Modal, Text } from "@opal/components";
 import { SvgCheck, SvgEye, SvgX } from "@opal/icons";
@@ -65,22 +65,30 @@ export default function ReadOnlyExplainer() {
   const readOnly = usePlaygroundReadOnly();
   const { user } = useUser();
   const handoff = useSalesHandoff("read-only");
-  const [open, setOpen] = useState(false);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const dismissedKey = useRef<string | null>(null);
   const seenKey = user ? `${SEEN_KEY_PREFIX}:${user.id}` : null;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the current user's dismissal from local storage when read-only mode starts
   useEffect(() => {
-    if (readOnly && seenKey && !seenBefore(seenKey)) setOpen(true);
+    if (readOnly && seenKey)
+      setOpenKey(
+        seenKey !== dismissedKey.current && !seenBefore(seenKey)
+          ? seenKey
+          : null
+      );
   }, [readOnly, seenKey]);
 
   // Gone once the workspace is open again, as after a sales extension.
-  if (!open || !readOnly) return null;
+  if (!readOnly || !seenKey || openKey !== seenKey) return null;
   const { text, action } = salesHandoffParts(t("description"), handoff);
   // Remembered once dismissed, so a reload before that shows it again.
   const close = () => {
-    setOpen(false);
+    dismissedKey.current = seenKey;
+    setOpenKey(null);
     // Best effort: with storage full it shows again on the next visit.
     try {
-      if (seenKey) localStorage.setItem(seenKey, "1");
+      localStorage.setItem(seenKey, "1");
     } catch {
       // Nothing to do; the dialog is closed either way.
     }

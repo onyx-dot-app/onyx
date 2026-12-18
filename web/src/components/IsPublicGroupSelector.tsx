@@ -43,6 +43,7 @@ export const IsPublicGroupSelector = <T extends IsPublicGroupSelectorFormType>({
   // A scoped manager can only create non-public objects. Group selection stays
   // theirs to make — auto-assigning the org's only group and hiding the picker
   // was curator-era behaviour that silently scoped objects without consent.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates Formik when the account, groups, tier, or permissions change
   useEffect(() => {
     if (!user || !businessTier) return;
     if (!canActGlobally) {

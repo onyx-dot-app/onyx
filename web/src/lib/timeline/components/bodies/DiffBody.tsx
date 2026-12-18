@@ -91,6 +91,7 @@ export function DiffBody(props: DiffBodyProps) {
   const empty = given === null && !newText && !oldText;
   const frame = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver on the frame DOM node, set up before paint so a narrow panel never flashes side by side
   useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;

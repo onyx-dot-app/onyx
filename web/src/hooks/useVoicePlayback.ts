@@ -31,6 +31,7 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
   const stopRef = useRef<() => void>(() => {});
   const [stopHandler] = useState(() => () => stopRef.current());
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers the player's mute handler with the voice mode provider until unmount
   useEffect(() => {
     registerManualTTSMuteHandler((muted) => {
       playerRef.current?.setMuted(muted);
@@ -44,6 +45,7 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
   // that unmounts plays to its end with no control. Rely on stop() to report
   // onPlayingChange(false) when this player was playing, so unmounting an idle
   // button does not clear another button's playback state.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- stops the audio player and unregisters its stop handler on unmount
   useEffect(
     () => () => {
       suppressPlayerErrorsRef.current = true;
@@ -65,6 +67,7 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
     setIsPlaying(false);
     setIsLoading(false);
   }, [unregisterManualTTSStopHandler, stopHandler]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest stop for the handler registered with the voice mode provider
   useEffect(() => {
     stopRef.current = stop;
   }, [stop]);

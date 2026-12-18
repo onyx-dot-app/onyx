@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useState } from "react";
-import { render, screen } from "@tests/setup/test-utils";
+import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { Button, Dropdown, InputTypeIn } from "@opal/components";
@@ -432,6 +432,7 @@ interface ReopenHarnessProps {
 function ReopenHarness({ onOpenCommit }: ReopenHarnessProps) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState("apple");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the rendered DOM in the commit that opens the list
   useLayoutEffect(() => {
     if (!open) return;
     onOpenCommit(
@@ -753,6 +754,170 @@ function ViewsHarness({
 function menuItem(name: string) {
   return screen.getByRole("menuitem", { name });
 }
+
+interface DisableHarnessProps {
+  controlled: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onSearchChange: (text: string) => void;
+}
+
+/** A list with a search field, and a switch outside it that disables it. */
+function DisableHarness({
+  controlled,
+  onOpenChange,
+  onSearchChange,
+}: DisableHarnessProps) {
+  const [open, setOpen] = useState(false);
+  const [disabled, setDisabled] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setDisabled((prev) => !prev)}>
+        Toggle disabled
+      </button>
+      <Dropdown
+        disabled={disabled}
+        open={controlled ? open : undefined}
+        onOpenChange={(next) => {
+          setOpen(next);
+          onOpenChange?.(next);
+        }}
+      >
+        <Dropdown.Trigger asChild>
+          <button type="button">Actions</button>
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label="Actions"
+          items={[
+            {
+              kind: "action",
+              id: "rename",
+              title: "Rename",
+              onSelect: () => {},
+            },
+          ]}
+          search={{ placeholder: "Search actions", onChange: onSearchChange }}
+        />
+      </Dropdown>
+    </>
+  );
+}
+
+describe("Dropdown disabled", () => {
+  test.each([true, false])(
+    "disabling an open list (controlled: %s) tells the parent and clears the search",
+    async (controlled) => {
+      const user = setupUser();
+      const onOpenChange = jest.fn();
+      const onSearchChange = jest.fn();
+      render(
+        <DisableHarness
+          controlled={controlled}
+          onOpenChange={onOpenChange}
+          onSearchChange={onSearchChange}
+        />
+      );
+      const trigger = screen.getByRole("button", { name: "Actions" });
+      await user.click(trigger);
+      await user.type(
+        screen.getByRole("searchbox", { name: "Search actions" }),
+        "re"
+      );
+      onSearchChange.mockClear();
+
+      // No mousedown: an outside press would close the list on its own.
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Toggle disabled" })
+        );
+      });
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      expect(onSearchChange).toHaveBeenCalledWith("");
+
+      // Enabled again, the list stays closed.
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Toggle disabled" })
+        );
+      });
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+    }
+  );
+
+  test("a call that closes the list clears the search once", async () => {
+    const user = setupUser();
+    const onSearchChange = jest.fn();
+    render(<DisableHarness controlled onSearchChange={onSearchChange} />);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search actions" }),
+      "re"
+    );
+    onSearchChange.mockClear();
+
+    await user.keyboard("{Escape}");
+    expect(onSearchChange.mock.calls).toEqual([[""]]);
+  });
+
+  test("disabling an open list clears the search of the view on top", async () => {
+    const user = setupUser();
+    const onViewSearchChange = jest.fn();
+    function Harness() {
+      const [disabled, setDisabled] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setDisabled(true)}>
+            Disable
+          </button>
+          <Dropdown disabled={disabled}>
+            <Dropdown.Trigger asChild>
+              <button type="button">Actions</button>
+            </Dropdown.Trigger>
+            <Dropdown.Data
+              label="Actions"
+              items={[
+                {
+                  kind: "action",
+                  id: "skills",
+                  title: "Skills",
+                  onSelect: (views) =>
+                    views.push({
+                      key: "skills",
+                      search: {
+                        placeholder: "Search skills",
+                        onChange: onViewSearchChange,
+                      },
+                      items: [
+                        {
+                          kind: "action",
+                          id: "write",
+                          title: "Write",
+                          onSelect: () => {},
+                        },
+                      ],
+                    }),
+                },
+              ]}
+            />
+          </Dropdown>
+        </>
+      );
+    }
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    await user.click(menuItem("Skills"));
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search skills" }),
+      "wr"
+    );
+    onViewSearchChange.mockClear();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Disable" }));
+    });
+    expect(onViewSearchChange).toHaveBeenCalledWith("");
+  });
+});
 
 describe("Dropdown views", () => {
   test("a row pushes a view over the rows and a row in it pops back", async () => {

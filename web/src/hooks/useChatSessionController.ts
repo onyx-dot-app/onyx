@@ -138,6 +138,7 @@ export default function useChatSessionController({
   // A chat that is already loaded shows in the render that follows the click;
   // the effect below would show it one render later. For another chat, the
   // request starts now and not after that render.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- subscribes to browser URL changes and loads or shows the chat in the chat session store
   useEffect(
     () =>
       subscribeUrl(() => {
@@ -165,6 +166,7 @@ export default function useChatSessionController({
     []
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads the chat session from the server into the chat session store when the session id changes
   useEffect(() => {
     const priorChatSessionId = chatSessionIdRef.current;
     const loadedSessionId = loadedIdSessionRef.current;

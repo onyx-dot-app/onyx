@@ -191,6 +191,7 @@ function AddedFileView({
   links,
 }: AddedFileViewProps) {
   const [read, setRead] = useState<ReadFile | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the text of the added file from its upload, and drops a read that finishes after the file changed
   useEffect(() => {
     let current = true;
     readUploadedFileText(upload, path).then(

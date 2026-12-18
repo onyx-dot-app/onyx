@@ -97,19 +97,17 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 
   // The sequence follows the role alone, so a failed provider request never
   // leaves a member in the admin sequence.
-  useEffect(() => {
-    // The playground picks the sequence, so wait for the settings.
-    if (isLoadingSettings) return;
-    dispatch({
-      type: OnboardingActionType.SET_STEPS,
-      steps: onboardingSteps(isAdmin, isPlayground),
-    });
-  }, [isAdmin, isPlayground, isLoadingSettings]);
+  // The playground picks the sequence, so wait for the settings.
+  const roleSteps = onboardingSteps(isAdmin, isPlayground);
+  if (!isLoadingSettings && state.steps !== roleSteps) {
+    dispatch({ type: OnboardingActionType.SET_STEPS, steps: roleSteps });
+  }
 
   // Initialize onboarding to the earliest incomplete step — runs once per user
   // after both user data and provider data have loaded.  After initialization,
   // user actions (Next / Prev / goToStep) drive navigation; the effect never
   // re-runs so it cannot override user-driven state (e.g. button active).
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- seeds the onboarding reducer once per user from the loaded providers and the step saved in localStorage
   useEffect(() => {
     if (
       isLoadingProviders ||
@@ -236,6 +234,7 @@ export function useShowOnboarding({
   // sequence (members see only the name step).
   const needsName = !!user && !getUserAddressedName(user);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the completion flag from localStorage when the user changes
   useEffect(() => {
     if (userId !== undefined && readOnboardingCompleted(userId)) {
       setDismissedUserId(userId);
@@ -258,6 +257,7 @@ export function useShowOnboarding({
   // Evaluate onboarding once per user after data loads. A user without a
   // name always gets it. Otherwise only an admin does, when no LLM provider
   // is configured and they have no chat sessions yet.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- decides once per user, after the provider and chat session fetches load, whether onboarding shows, reading the saved progress from localStorage
   useEffect(() => {
     if (userId === undefined) return;
 
@@ -334,6 +334,7 @@ export function useShowOnboarding({
   // On a user switch, the first run still holds the previous user's step, so
   // it saves nothing.
   const progressUserIdRef = useRef(userId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the current onboarding step to localStorage
   useEffect(() => {
     if (progressUserIdRef.current !== userId) {
       progressUserIdRef.current = userId;

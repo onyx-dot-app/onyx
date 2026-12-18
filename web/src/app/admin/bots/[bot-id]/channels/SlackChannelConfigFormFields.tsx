@@ -162,6 +162,7 @@ export function SlackChannelConfigFormFields({
     [nonSearchAgents]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- removes auto-synced document sets from a loaded config and tells the admin with a toast
   useEffect(() => {
     const invalidSelected = values.document_sets.filter((dsId: number) =>
       unselectableSets.some((us) => us.id === dsId)

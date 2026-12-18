@@ -135,6 +135,7 @@ function useStepListScroll(
     };
   }, []);
   const runningRef = useRef(isRunning);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- gives the step list resize observer the current run status
   useEffect(() => {
     runningRef.current = isRunning;
   }, [isRunning]);
@@ -146,6 +147,7 @@ function useStepListScroll(
   // opens, the list then stops following its end, so the step stays in view
   // also when it already fits.
   const pendingInitialIdRef = useRef(initialOpenId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls to the handover step once the step list mounts
   useEffect(() => {
     const id = pendingInitialIdRef.current;
     if (!list || id === undefined) return;
@@ -157,6 +159,7 @@ function useStepListScroll(
     lastTopRef.current = list.scrollTop;
   }, [list]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes the step list DOM and follows its end while the run is active
   useEffect(() => {
     if (!list) return;
     lastTopRef.current = list.scrollTop;
@@ -274,6 +277,7 @@ export function RunCard<S extends RunCardStep>({
 
   // Fold closed once text follows; fire once so a manual re-open sticks.
   const didAutoCollapse = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- closes the run fold after text arrives without overriding a user toggle
   useEffect(() => {
     if (autoCollapse && !didAutoCollapse.current) {
       didAutoCollapse.current = true;
@@ -285,6 +289,7 @@ export function RunCard<S extends RunCardStep>({
   // waiting card that folded under text and is reused by the first call.
   // Only on that change, so a later fold sticks.
   const wasRunning = useRef(isRunning);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- opens the run fold when a settled run starts again
   useEffect(() => {
     if (isRunning && !wasRunning.current && !userToggled.current) {
       setIsOpen(true);
@@ -298,6 +303,7 @@ export function RunCard<S extends RunCardStep>({
     isRunning ? (streamingStartTime ?? Date.now()) : undefined
   );
   // A card that mounted settled starts its timer when its run starts here.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- samples the clock when a settled card starts a run
   useEffect(() => {
     if (isRunning && startedAt === undefined) {
       setStartedAt(streamingStartTime ?? Date.now());

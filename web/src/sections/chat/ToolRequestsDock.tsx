@@ -71,6 +71,13 @@ function ChatRequestsDock({
   const index = dockIndex(ids, selected);
   const shown = requests[index];
   const shownId = shown?.id ?? null;
+  // Keep the request on screen at its current position, so a newer request
+  // waits behind it. An empty dock picks the newest next time.
+  if (shownId === null) {
+    if (selected !== null) setSelected(null);
+  } else if (shownId !== selected?.id || index !== selected.index) {
+    setSelected({ id: shownId, index });
+  }
   // The card on screen. It stays after the last request leaves, so the card
   // can play its exit (`Presence`) before the dock closes.
   const [lastShown, setLastShown] = useState(shown);
@@ -84,20 +91,12 @@ function ChatRequestsDock({
     direction: "forward" | "back";
   } | null>(null);
 
-  // Keep the request on screen at its current position, so a newer request
-  // waits behind it. An empty dock picks the newest next time.
-  useEffect(() => {
-    if (shownId === null) {
-      if (selected !== null) setSelected(null);
-    } else if (shownId !== selected?.id || index !== selected.index) {
-      setSelected({ id: shownId, index });
-    }
-  }, [shownId, index, selected]);
-
   // The request on screen, so its step shows that it is the one in focus.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the shown request id to the tool request UI store
   useEffect(() => {
     useToolRequestUi.getState().setShownRequestId(shownId);
   }, [shownId]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the shown request id in the tool request UI store on unmount
   useEffect(
     () => () => useToolRequestUi.getState().setShownRequestId(null),
     []
@@ -106,6 +105,7 @@ function ChatRequestsDock({
   // A blocked send or an activity row points at a request: show it, and its
   // card handles the nudge.
   const nudgedIndex = nudged === null ? -1 : ids.indexOf(nudged);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- selects the request pointed to by a nudge from the tool request UI store
   useEffect(() => {
     if (nudged !== null && nudgedIndex !== -1)
       setSelected({ id: nudged, index: nudgedIndex });
@@ -119,9 +119,11 @@ function ChatRequestsDock({
   // A new node per announcement, so the same text twice is read twice.
   const [announcement, setAnnouncement] = useState({ text: "", seq: 0 });
   const idsKey = ids.join(" ");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the requests that arrived with the server's chat history
   useEffect(() => {
     if (!loading) known.current = new Set(idsKey ? idsKey.split(" ") : []);
   }, [loading]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- announces new requests after the screen reader live region mounts
   useEffect(() => {
     const arrived = loading
       ? undefined
@@ -147,6 +149,24 @@ function ChatRequestsDock({
   const previousId = useRef<string | null>(null);
   const focusOnMount = useRef<string | null>(null);
   const cardMountedAt = useRef(0);
+  const mountedCard = useRef<{ id: string; element: HTMLDivElement } | null>(
+    null
+  );
+  function focusMountedCard() {
+    const card = mountedCard.current;
+    if (card === null || focusOnMount.current !== card.id) return;
+    focusOnMount.current = null;
+    // The user can move the focus elsewhere while the cards swap.
+    const focus = document.activeElement;
+    const inDock =
+      focus instanceof Node && dockRef.current?.contains(focus) === true;
+    if (focus !== null && focus !== document.body && !inDock) return;
+    (
+      card.element.querySelector<HTMLElement>("[data-request-title]") ??
+      card.element
+    ).focus();
+  }
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus from a card that left the dock before paint
   useLayoutEffect(() => {
     const left = previousId.current;
     previousId.current = shownId;
@@ -157,7 +177,11 @@ function ChatRequestsDock({
       focus instanceof Node && dockRef.current?.contains(focus) === true;
     if (focus !== null && focus !== document.body && !inDock) return;
     if (shownId === null) onEmptied?.();
-    else focusOnMount.current = shownId;
+    else {
+      focusOnMount.current = shownId;
+      // Without a swap animation, the next card mounted in this commit.
+      focusMountedCard();
+    }
   }, [shownId]);
   // Steps to the newer (-1) or older (+1) request. Focus in the dock follows
   // to the new card's title.
@@ -174,10 +198,12 @@ function ChatRequestsDock({
   // The arrow keys step through the requests while the focus is in the dock,
   // except in a text field.
   const stepRef = useRef(step);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest step in the ref that the native dock keydown listener reads
   useLayoutEffect(() => {
     stepRef.current = step;
   });
   const dockShown = lastShown !== undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- native keydown listener on the dock DOM node, added once the dock mounts
   useEffect(() => {
     const dock = dockRef.current;
     if (dock === null) return;
@@ -211,19 +237,13 @@ function ChatRequestsDock({
   // The title, or the card when it marks none: never a decision that Enter
   // would submit.
   const focusCard = (id: string) => (element: HTMLDivElement | null) => {
-    if (element === null || focusOnMount.current !== id) return;
-    focusOnMount.current = null;
-    // The user can move the focus elsewhere while the cards swap.
-    const focus = document.activeElement;
-    const inDock =
-      focus instanceof Node && dockRef.current?.contains(focus) === true;
-    if (focus !== null && focus !== document.body && !inDock) return;
-    (
-      element.querySelector<HTMLElement>("[data-request-title]") ?? element
-    ).focus();
+    if (element !== null) mountedCard.current = { id, element };
+    else if (mountedCard.current?.id === id) mountedCard.current = null;
+    focusMountedCard();
   };
 
   const hasCard = shownId !== null;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- native capture-phase pointer and click listeners on the dock DOM node
   useEffect(() => {
     const dock = dockRef.current;
     if (dock === null) return;

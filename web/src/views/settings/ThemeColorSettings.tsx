@@ -71,6 +71,7 @@ export default function ThemeColorSettings({ saved }: ThemeColorSettingsProps) {
   const sent = useRef(saved);
   const accepted = useRef(saved);
   const latest = useRef({ draft, updatePreferences });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the committed draft in a ref that the async save and the unmount save read
   useEffect(() => {
     latest.current = { draft, updatePreferences };
   });
@@ -101,10 +102,12 @@ export default function ThemeColorSettings({ saved }: ThemeColorSettingsProps) {
     );
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the debounced draft to the user preferences API
   useEffect(() => {
     void save(pending);
   }, [pending, save]);
   // Leaving the page before the save delay ends still saves the last change.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the last draft to the user preferences API when the page unmounts
   useEffect(() => () => void save(latest.current.draft), [save]);
 
   const update = (patch: Partial<ThemeDraft>) =>

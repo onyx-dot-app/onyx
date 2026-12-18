@@ -53,6 +53,7 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
 
   const prevErrorRef = useRef<string | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- raises a toast in the global toast store for each new search error while the results show
   useEffect(() => {
     if (error && error !== prevErrorRef.current) {
       toast.error(error);
@@ -89,10 +90,12 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
     };
   };
 
-  useEffect(() => {
+  const [syncedResults, setSyncedResults] = useState(results);
+  if (syncedResults !== results) {
+    setSyncedResults(results);
     setSelectedSources([]);
     setCurrentPage(1);
-  }, [results]);
+  }
 
   const llmSelectedSet = useMemo(
     () => new Set(llmSelectedDocIds ?? []),

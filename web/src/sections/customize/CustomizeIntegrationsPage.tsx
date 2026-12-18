@@ -88,6 +88,7 @@ export default function CustomizeIntegrationsPage() {
   const navigation = useNavigation();
   // The add page opened by its URL: a user who cannot add goes to the list.
   const refuseAdd = openAdd && !canAdd && !isUserLoading;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- redirects through the router, with a toast, when the add URL opens for a user who cannot add
   useEffect(() => {
     if (!refuseAdd) return;
     // Strict Mode runs the effect twice; the id keeps one toast.

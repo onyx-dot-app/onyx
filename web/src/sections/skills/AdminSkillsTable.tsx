@@ -187,6 +187,7 @@ export default function AdminSkillsTable({
   // come back on its own when the item does.
   const group = groupFilter.active;
   const { audience: audienceFilter } = filters;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the dropped filters back to the parent's state, which a render must not set
   useEffect(() => {
     if (source !== filters.source || group !== filters.group)
       onFiltersChange({ ...filters, source, group });

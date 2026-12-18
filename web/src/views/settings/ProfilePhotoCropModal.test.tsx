@@ -27,6 +27,7 @@ function areaFor(crop: Point): Area {
 function mockCropper(props: CropperProps) {
   const { crop, onCropComplete, onCropAreaChange } = props;
   const lastCrop = useRef<Point | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports crop areas after commit, like react-easy-crop does
   useEffect(() => {
     const area = areaFor(crop);
     if (lastCrop.current === null) {

@@ -243,7 +243,9 @@ export function FederatedConnectorForm({
     Record<string, string>
   >({});
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads the credential schema when the source has no preloaded schema
   useEffect(() => {
+    let cancelled = false;
     const fetchCredentialSchema = async () => {
       if (!preloadedCredentialSchema) {
         setIsLoadingSchema(true);
@@ -259,27 +261,34 @@ export function FederatedConnectorForm({
           }
 
           const responseData = await response.json();
+          if (cancelled) return;
           setFormState((prev) => ({
             ...prev,
             schema: responseData.credentials,
             schemaError: null,
           }));
         } catch (error) {
+          if (cancelled) return;
           console.error("Error fetching credential schema:", error);
           setFormState((prev) => ({
             ...prev,
             schemaError: t("schemaLoadError.message", { error: String(error) }),
           }));
         } finally {
-          setIsLoadingSchema(false);
+          if (!cancelled) setIsLoadingSchema(false);
         }
       }
     };
 
     fetchCredentialSchema();
+    return () => {
+      cancelled = true;
+    };
   }, [connector, preloadedCredentialSchema]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads the configuration schema and applies its defaults
   useEffect(() => {
+    let cancelled = false;
     const fetchConfigurationSchema = async () => {
       try {
         const response = await fetch(
@@ -293,6 +302,7 @@ export function FederatedConnectorForm({
         }
 
         const responseData = await response.json();
+        if (cancelled) return;
         const configurationSchema = responseData.configuration;
 
         // Initialize config with defaults - merge with existing config
@@ -322,6 +332,7 @@ export function FederatedConnectorForm({
           }));
         }
       } catch (error) {
+        if (cancelled) return;
         console.error("Error fetching configuration schema:", error);
         setFormState((prev) => ({
           ...prev,
@@ -333,6 +344,9 @@ export function FederatedConnectorForm({
     };
 
     fetchConfigurationSchema();
+    return () => {
+      cancelled = true;
+    };
   }, [connector, isEditMode]);
 
   const title = isEditMode

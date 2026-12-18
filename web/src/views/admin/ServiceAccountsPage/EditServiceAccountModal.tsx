@@ -68,6 +68,7 @@ export default function EditServiceAccountModal({
     initialMemberGroupIds
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks live group membership from the server until the admin edits it
   useEffect(() => {
     if (editedGroupIds === null) {
       setBaselineGroupIds((prev) =>

@@ -80,11 +80,14 @@ export default function GroupsCell({
     setVisibleCount(Math.max(1, count));
   }, [groups]);
 
-  useLayoutEffect(() => {
+  const [measuredGroups, setMeasuredGroups] = useState(groups);
+  if (measuredGroups !== groups) {
+    setMeasuredGroups(groups);
     setVisibleCount(null);
-  }, [groups]);
+  }
 
   // Measure after the "show all" render
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the rendered tags in the DOM before paint to count how many fit
   useLayoutEffect(() => {
     if (visibleCount !== null) return;
     computeVisibleCount();
@@ -95,6 +98,7 @@ export default function GroupsCell({
   // visible tags) don't cause an infinite render loop.
   const lastWidthRef = useRef(0);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes container width and remeasures the tags when it changes
   useEffect(() => {
     const node = containerRef.current;
     if (!node) return;

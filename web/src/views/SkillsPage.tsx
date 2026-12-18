@@ -10,7 +10,7 @@ import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgEdit, SvgPlus, SvgUploadCloud } from "@opal/icons";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
-import useOnMount from "@/hooks/useOnMount";
+import useOnMount from "@opal/hooks/useOnMount";
 import useUserSkills from "@/hooks/useUserSkills";
 import AdminSkillsTable, {
   NO_ADMIN_SKILLS_FILTERS,

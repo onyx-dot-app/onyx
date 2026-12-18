@@ -78,6 +78,7 @@ export default function SourceStep({
   const connectorsLoading = loadingPairs || loadingFederated;
   // Moves on by itself once, when no other save runs; "Continue" retries.
   const movedOn = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- saves the next onboarding step once, when the connector lists load with a connector
   useEffect(() => {
     if (!hasConnector || disabled || movedOn.current) return;
     movedOn.current = true;

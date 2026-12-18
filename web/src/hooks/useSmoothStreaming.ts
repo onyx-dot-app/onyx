@@ -19,10 +19,9 @@ interface UseSmoothStreamingResult {
 }
 
 export function useSmoothStreaming(): UseSmoothStreamingResult {
-  const [enabled, setEnabledState] = useState<boolean>(() =>
-    typeof window === "undefined" ? DEFAULT_ENABLED : readCookie()
-  );
+  const [enabled, setEnabledState] = useState(DEFAULT_ENABLED);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the browser cookie and listens for preference changes
   useEffect(() => {
     setEnabledState(readCookie());
     const handler = () => setEnabledState(readCookie());

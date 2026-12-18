@@ -1,7 +1,7 @@
 "use client";
 
 import "@opal/hooks/useGridNavigation.css";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
 export type GridDirection = "up" | "down" | "left" | "right";
 
@@ -143,10 +143,7 @@ export default function useGridNavigation(
   const [container, setContainer] = useState<HTMLElement | null>(null);
 
   // The latest options, so inline callbacks do not rebind the listener.
-  const optionsRef = useRef(options);
-  useEffect(() => {
-    optionsRef.current = options;
-  });
+  const latestOptions = useEffectEvent(() => options);
 
   const { itemSelector, enabled = true } = options;
 
@@ -156,6 +153,7 @@ export default function useGridNavigation(
     [container, itemSelector]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keydown listener on the container that moves focus between grid items
   useEffect(() => {
     if (!enabled || !container) return;
 
@@ -166,7 +164,7 @@ export default function useGridNavigation(
       }
       if (event.defaultPrevented || event.isComposing) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const { onExit, onEscape, onTypeAhead } = optionsRef.current;
+      const { onExit, onEscape, onTypeAhead } = latestOptions();
 
       const direction = DIRECTIONS[event.key];
       if (direction) {

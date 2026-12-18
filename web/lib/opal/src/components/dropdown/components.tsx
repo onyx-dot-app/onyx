@@ -550,6 +550,7 @@ function DropdownData(props: DropdownDataProps) {
   const strings = useOpalStrings();
 
   // The trigger reads the mode for its role, before the first paint.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the mode to the trigger before paint so its DOM role matches
   useLayoutEffect(() => {
     setMode(isPicker ? "picker" : "menu");
   }, [isPicker, setMode]);
@@ -563,6 +564,7 @@ function DropdownData(props: DropdownDataProps) {
   );
   const stackRef = useRef(stack);
   const registryRef = useRef(viewRegistry);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the committed view stack to the search and keyboard handlers
   useLayoutEffect(() => {
     stackRef.current = stack;
     registryRef.current = viewRegistry;
@@ -578,6 +580,7 @@ function DropdownData(props: DropdownDataProps) {
   // closing: the stack resets under the exit fade, and the width must not
   // snap with it. The next open starts at the root and sets it then.
   const topWidth = topView?.width;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- feeds the current width to floating-ui before it measures the list
   useLayoutEffect(() => {
     if (isOpen) setViewWidth(topWidth);
   }, [isOpen, topWidth, setViewWidth]);
@@ -589,8 +592,12 @@ function DropdownData(props: DropdownDataProps) {
 
   const [rootSearchText, setRootSearchText] = useState("");
   const rootSearchOnChange = rootSearch?.onChange;
+  const wasOpenRef = useRef(isOpen);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the search fields and the caller-owned filters when the list closes
   useEffect(() => {
-    if (isOpen) return;
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (!wasOpen || isOpen) return;
     setRootSearchText("");
     rootSearchOnChange?.("");
     for (const entry of stackRef.current) {
@@ -623,6 +630,7 @@ function DropdownData(props: DropdownDataProps) {
   const pendingHighlightRef = useRef<PendingHighlight | null>(null);
   // Read at event time, so Escape can count as the keyboard before a pop.
   const isKeyboardNavRef = useRef(isKeyboardNav);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the keyboard navigation mode for handlers that change views
   useLayoutEffect(() => {
     isKeyboardNavRef.current = isKeyboardNav;
   });
@@ -676,6 +684,7 @@ function DropdownData(props: DropdownDataProps) {
   // field that just left does not drop focus on the body.
   const hasSearch = search !== undefined;
   const lastViewKeyRef = useRef(currentViewKey);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- returns DOM focus to the trigger when a view has no search field
   useEffect(() => {
     if (lastViewKeyRef.current === currentViewKey) return;
     lastViewKeyRef.current = currentViewKey;
@@ -811,9 +820,11 @@ function DropdownData(props: DropdownDataProps) {
 
   // The keyboard reads the stops through the ref at event time; the
   // trigger reads the highlighted stop's id for aria-activedescendant.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the committed rows and handlers to DOM keyboard events
   useLayoutEffect(() => {
     listRef.current = { items: navItems, activate, secondary, back };
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the highlighted row's id to aria-activedescendant on the trigger
   useLayoutEffect(() => {
     setActiveId(
       highlightedIndex >= 0
@@ -827,6 +838,7 @@ function DropdownData(props: DropdownDataProps) {
   // clear the highlight when it filtered out. A highlight the caller moved
   // in the same render (typing resets it to the first row) is theirs.
   const lastNavRef = useRef<{ items: NavItem[]; index: number } | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the DOM highlight on the same row when the stops change
   useLayoutEffect(() => {
     const last = lastNavRef.current;
     lastNavRef.current = { items: navItems, index: highlightedIndex };
@@ -842,6 +854,7 @@ function DropdownData(props: DropdownDataProps) {
 
   // The stops now reflect a view change: the keyboard lands on the view's
   // first row, or back on the row that pushed it; the pointer on nothing.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves the DOM highlight once the new view's rows are committed
   useLayoutEffect(() => {
     const pending = pendingHighlightRef.current;
     if (!pending) return;
@@ -861,6 +874,7 @@ function DropdownData(props: DropdownDataProps) {
 
   // A type-in combobox highlights the option its text matches exactly; the
   // keyboard, once it drives, keeps its own stop.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- highlights an exact search match after the input and list commit
   useEffect(() => {
     if (!highlightExactQuery || isKeyboardNav || !isOpen || !searching) {
       return;

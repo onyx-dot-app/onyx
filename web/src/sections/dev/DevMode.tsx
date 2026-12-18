@@ -87,6 +87,7 @@ export function DevMode({ children }: { children: ReactNode }) {
   const view = preview && preview.id === id ? preview.view : "actual";
   const context = previewUser(actual, view);
   const examples = useExamples(id);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- window keydown listener for the dev mode shortcut
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
       if (

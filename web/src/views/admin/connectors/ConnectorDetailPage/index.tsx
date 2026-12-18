@@ -147,6 +147,7 @@ function Main({ ccPairId }: { ccPairId: number }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [errorsRequest, setErrorsRequest] = useState(0);
   // Stacked under the column, the panel is out of view, so it scrolls there.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the stacked activity panel into view on each View Errors click
   useEffect(() => {
     if (errorsRequest > 0) {
       panelRef.current?.scrollIntoView({
@@ -198,6 +199,7 @@ function Main({ ccPairId }: { ccPairId: number }) {
   const linkedRun = parseRunParams(searchParams);
   const linkedRunId = linkedRun?.id ?? null;
   const linkedRunKind = linkedRun?.kind ?? null;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- follows browser history and same-page links to a tab or run
   useEffect(() => {
     showTab(parseTab(linkedTab));
     if (linkedRunId === null || linkedRunKind === null) {
@@ -327,9 +329,13 @@ function Main({ ccPairId }: { ccPairId: number }) {
     refresh();
   };
 
+  if (!hasLoadedOnce && !isLoadingCCPair && ccPair && !ccPairError) {
+    setHasLoadedOnce(true);
+  }
+
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- leaves the page through the router once polling shows the connector is deleted
   useEffect(() => {
     if (isLoadingCCPair) return;
-    if (ccPair && !ccPairError) setHasLoadedOnce(true);
 
     // Redirect only when the cc-pair is genuinely gone, a real 404 (deleted)
     // or DELETING state, never on a transient poll error.
