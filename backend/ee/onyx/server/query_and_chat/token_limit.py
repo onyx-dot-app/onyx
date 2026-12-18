@@ -35,6 +35,7 @@ from onyx.server.query_and_chat.token_limit import (
     latest_reset,
     notify_reached_alerts,
     raise_rate_limited,
+    read_usage_for_windows,
     usage_scope,
 )
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
@@ -132,11 +133,15 @@ def _user_is_rate_limited_by_group(
         now = datetime.now(timezone.utc)
         scope = usage_scope(windows, now)
         usage = (
-            get_model_usage_buckets_since(
-                db_session,
-                scope.cutoff,
-                scope.model_ids,
-                user_group_ids=list(limits_by_group),
+            read_usage_for_windows(
+                windows,
+                lambda: get_model_usage_buckets_since(
+                    db_session,
+                    scope.cutoff,
+                    scope.model_ids,
+                    user_group_ids=list(limits_by_group),
+                ),
+                {},
             )
             if scope
             else {}

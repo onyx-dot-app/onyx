@@ -131,12 +131,15 @@ Each check reads every enabled row. A `BLOCK` row stops usage. An
 group limit's managers, once per recipient, limit and period
 (`backend/onyx/server/query_and_chat/token_limit.py:notify_reached_alerts`).
 Before it writes, it skips each recipient who already has a notification for
-that limit, period and period start, whatever its link
+that limit, its models, period and period start, whatever its link
 (`fetch_notified_user_ids`). A process-local cache skips the whole check for
 5 minutes, so a recipient added during the period gets the alert soon after. A
 percentage alert (`threshold_percent`) takes its budgets from the card's
 `BLOCK` row for the same models and period, and has none without one. Its
-reset is that row's reset, so the reset route refuses it. In the per-user allowance
+reset is that row's reset, so the reset route refuses it. Its budget is in whole micro-cents, rounded up, so a share
+of a tiny budget stays above zero. A check with only alert windows logs a
+failed usage read and goes on (`read_usage_for_windows`); a check with a
+`BLOCK` window raises. In the per-user allowance
 (`resolve_member_allowance`), blocks and alerts each take the most specific
 row per slot, so an alert never replaces a block, and a percentage alert
 applies only while its `BLOCK` row is the one in effect. A threshold is part of

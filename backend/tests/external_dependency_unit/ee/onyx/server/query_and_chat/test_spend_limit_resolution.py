@@ -733,6 +733,43 @@ def test_an_alert_reaches_a_new_admin_once_and_a_promoted_manager_never_twice(
     assert len(rows) == 1
 
 
+def test_an_alert_edited_to_other_models_alerts_again_in_the_period(
+    db_session: Session, created: _Created
+) -> None:
+    """New models are a new budget: its alert is not the old one's."""
+    admin = _user(db_session, created, is_admin=True)
+    first, second = _model(db_session, created), _model(db_session, created)
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.GLOBAL,
+        DAILY,
+        100,
+        model_configuration_id=first,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    now = datetime.now(timezone.utc)
+    window = token_limit.BudgetWindow(
+        period=DAILY,
+        unit=BudgetUnit.COST,
+        budget=100,
+        model_ids=(first,),
+        limit_id=alert.id,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    token_limit.notify_reached_alerts([(window, now)], now)
+    edited = window.model_copy(update={"model_ids": (second,)})
+    token_limit.notify_reached_alerts([(edited, now)], now)
+    rows = db_session.scalars(
+        select(Notification).where(
+            Notification.notif_type == NotificationType.SPENDING_LIMIT_ALERT,
+            Notification.additional_data["limit_id"].as_integer() == alert.id,
+            Notification.user_id == admin.id,
+        )
+    ).all()
+    assert len(rows) == 2
+
+
 def test_a_percent_alert_fires_before_its_limit_blocks(
     db_session: Session, created: _Created
 ) -> None:

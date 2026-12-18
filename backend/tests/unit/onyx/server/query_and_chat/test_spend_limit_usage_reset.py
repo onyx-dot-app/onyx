@@ -7,6 +7,7 @@ over the covered users for a pool."""
 from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
+from sqlalchemy.orm import Session
 
 import onyx.server.query_and_chat.token_limit as token_limit
 from onyx.configs.constants import (
@@ -243,3 +244,37 @@ def test_a_model_limit_left_with_no_models_is_not_an_all_models_limit() -> None:
     limit = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
     limit.all_models = False
     assert budget_windows([limit]) == []
+
+
+def test_a_model_limit_left_with_no_models_is_not_the_base_of_a_percent_alert() -> None:
+    block = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
+    stale = _limit(DAILY, 1_000, scope=TokenRateLimitScope.USER, limit_id=2)
+    stale.all_models = False
+    windows = budget_windows([block, stale, _percent_alert(3, 50)])
+    alert = next(window for window in windows if window.limit_id == 3)
+    assert alert.budget == 50
+
+
+def test_a_percent_of_a_tiny_budget_stays_above_zero() -> None:
+    block = _limit(DAILY, 0.000001, scope=TokenRateLimitScope.USER, limit_id=1)
+    windows = budget_windows([block, _percent_alert(2, 1)])
+    alert = next(window for window in windows if window.limit_id == 2)
+    assert alert.budget > 0
+    assert not exhausted_windows([alert], [])
+
+
+def test_a_failed_usage_read_skips_alerts_but_never_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _fail(*_: object, **__: object) -> dict:
+        raise RuntimeError("usage read failed")
+
+    monkeypatch.setattr(token_limit, "get_model_usage_buckets_since", _fail)
+    block = _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)
+    alert = _limit(DAILY, 50, scope=TokenRateLimitScope.USER, limit_id=2, action=_ALERT)
+    alert_only = budget_windows([alert])
+    assert token_limit.check_budget_windows(Session(), alert_only, _NOW) == []
+    with pytest.raises(RuntimeError):
+        token_limit.check_budget_windows(
+            Session(), budget_windows([block, alert]), _NOW
+        )

@@ -6,11 +6,12 @@ all-models limits before a request runs, and `check_model_spend_limits` checks
 the limits on one model once the request has picked it."""
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from enum import Enum
 from math import ceil
 from threading import RLock
+from typing import TypeVar
 from uuid import UUID
 
 from cachetools import TTLCache
@@ -47,7 +48,6 @@ from onyx.db.token_limit import (
 )
 from onyx.db.user_usage import (
     COST_MICROS_PER_CENT,
-    USAGE_COST_DECIMALS,
     ModelUsageBucket,
     cost_micros,
     get_limit_usage_start,
@@ -170,17 +170,20 @@ def budget_windows(
     actions = {
         id(limit): limit.action or TokenRateLimitAction.BLOCK for limit in rate_limits
     }
+    # A model removal that commits between loading a row and its links leaves
+    # a model row with no models. It is not an all-models row.
+    live = [
+        limit
+        for limit in rate_limits
+        if not (limit.all_models is False and not limit.model_ids)
+    ]
     blocks = {
         (limit.model_ids, limit.period): limit
-        for limit in rate_limits
+        for limit in live
         if actions[id(limit)] == TokenRateLimitAction.BLOCK
     }
     windows: list[BudgetWindow] = []
-    for limit in rate_limits:
-        # A model removal that commits between loading the row and its links
-        # leaves a model row with no models. It is not an all-models row.
-        if limit.all_models is False and not limit.model_ids:
-            continue
+    for limit in live:
         source: TokenRateLimit | None = limit
         percent = 100
         if limit.threshold_percent is not None:
@@ -220,11 +223,12 @@ def budget_windows(
                 base.model_copy(
                     update={
                         "unit": BudgetUnit.COST,
-                        # Multiply first: 7 / 100 is not exact in binary.
-                        "budget": round(
-                            source.cost_budget_cents * percent / 100,
-                            USAGE_COST_DECIMALS,
-                        ),
+                        # In whole micro-cents, rounded up: exact for 7% of
+                        # 100, and a share of a tiny budget stays above zero.
+                        "budget": -(
+                            -cost_micros(source.cost_budget_cents) * percent // 100
+                        )
+                        / COST_MICROS_PER_CENT,
                         "usage_baseline": baseline.cost_cents,
                     }
                 )
@@ -406,10 +410,32 @@ def check_budget_windows(
     scope = usage_scope(windows, now)
     if scope is None:
         return []
-    usage = get_model_usage_buckets_since(
-        db_session, scope.cutoff, scope.model_ids, user_id=user_id
+    usage = read_usage_for_windows(
+        windows,
+        lambda: get_model_usage_buckets_since(
+            db_session, scope.cutoff, scope.model_ids, user_id=user_id
+        ),
+        {},
     ).get(None, [])
     return exhausted_windows(windows, usage, now)
+
+
+_Usage = TypeVar("_Usage")
+
+
+def read_usage_for_windows(
+    windows: Sequence[BudgetWindow], read: Callable[[], _Usage], empty: _Usage
+) -> _Usage:
+    """An alert never fails a request. With no BLOCK window to enforce, a
+    failed usage read is logged and counts as no usage; with one, it raises,
+    so a block is never skipped."""
+    if any(window.action == TokenRateLimitAction.BLOCK for window in windows):
+        return read()
+    try:
+        return read()
+    except Exception:
+        logger.exception("Failed to read usage for spending limit alerts")
+        return empty
 
 
 def latest_reset(exhausted: Sequence[tuple[BudgetWindow, datetime]]) -> datetime | None:
@@ -471,14 +497,13 @@ _PERIOD_PHRASES: dict[TokenRateLimitPeriod, str] = {
     TokenRateLimitPeriod.MONTHLY: "this month",
 }
 _ADMIN_LINK = "/admin/spending-limits"
-# (tenant, limit id, period, period start) this process sent. Each request
+# (tenant, limit id, models, period, period start) this process sent. Each request
 # with a reached alert would otherwise query the recipients. The short TTL lets
 # an admin or manager added during the period get the alert within minutes.
 # The period is in the key: a daily and a weekly period can start at the same
 # time.
-_notified_alerts: TTLCache[tuple[str, int, str, str], bool] = TTLCache(
-    maxsize=10_000, ttl=5 * 60
-)
+_AlertKey = tuple[str, int, tuple[int, ...], str, str]
+_notified_alerts: TTLCache[_AlertKey, bool] = TTLCache(maxsize=10_000, ttl=5 * 60)
 _notified_alerts_lock = RLock()
 
 
@@ -531,12 +556,18 @@ def notify_reached_alerts(
     limits. A failure is logged: an alert never fails the request it was
     checked for."""
     tenant_id = get_current_tenant_id()
-    pending: dict[tuple[str, int, str, str], BudgetWindow] = {}
+    pending: dict[_AlertKey, BudgetWindow] = {}
     for window, _ in exhausted:
         if window.action != TokenRateLimitAction.ALERT_ONLY or window.limit_id is None:
             continue
         period_start = get_period_window_start(now, window.period).isoformat()
-        key = (tenant_id, window.limit_id, window.period.value, period_start)
+        key = (
+            tenant_id,
+            window.limit_id,
+            window.model_ids,
+            window.period.value,
+            period_start,
+        )
         with _notified_alerts_lock:
             if key in _notified_alerts:
                 continue
@@ -553,10 +584,13 @@ def notify_reached_alerts(
                         db_session, window.user_group_id
                     ):
                         links.setdefault(manager_id, group_link)
+                # The models are part of the identity: an alert edited to other
+                # models is a new budget and alerts again in the same period.
                 alert = {
                     "limit_id": window.limit_id,
+                    "model_ids": list(window.model_ids),
                     "period": window.period.value,
-                    "period_start": key[3],
+                    "period_start": key[4],
                 }
                 # Once per recipient, limit and period. The link is left out:
                 # it changes when a manager becomes an admin.
