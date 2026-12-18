@@ -92,6 +92,7 @@ from onyx.db.scheduled_task import (
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
+    lock_task_of_run,
     mark_run_status,
     pause_scheduled_task__no_commit,
     resume_needs_integration_run__no_commit,
@@ -2613,3 +2614,75 @@ def test_a_failure_does_not_wait_to_pause_a_task_that_another_session_holds(
     db_session.commit()
     db_session.expire_all()
     assert task.status == ScheduledTaskStatus.PAUSED
+
+
+def test_the_sweep_leaves_a_parked_fire_of_a_task_that_a_resume_holds(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run, _ = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    sync_chat_run__no_commit(db_session, run)
+    pause_scheduled_task__no_commit(db_session, task.id)
+    db_session.commit()
+    # A Resume holds the task.
+    get_scheduled_task(
+        db_session=db_session, task_id=task.id, user_id=owner.id, lock=True
+    )
+    task.status = ScheduledTaskStatus.ACTIVE
+    db_session.flush()
+
+    cleanup_stuck_scheduled_runs.run(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE  # ty: ignore[invalid-argument-type]
+    )
+
+    db_session.commit()
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+
+
+def test_a_connect_answer_locks_the_task_before_the_run(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """A start that holds the task waits for the run; the Connect answer
+    must not hold that run while it waits for the task."""
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        status=ScheduledTaskRunStatus.FAILED,
+    )
+    chat = create_chat_session(
+        db_session,
+        description=task.name,
+        user_id=owner.id,
+        persona_id=DEFAULT_PERSONA_ID,
+    )
+    run.chat_session_id = chat.id
+    run.error_class = ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    db_session.commit()
+    lock_task_of_run(db_session, run.id)
+
+    def answer() -> None:
+        with get_session_with_current_tenant() as other:
+            resume_needs_integration_run__no_commit(other, chat.id, owner)
+            other.rollback()
+
+    thread = threading.Thread(target=answer)
+    thread.start()
+    try:
+        blocked = _blocked_by(db_session, thread)
+        with get_session_with_current_tenant() as probe:
+            probe.execute(text("SET LOCAL lock_timeout = '1s'"))
+            get_run(db_session=probe, run_id=run.id, for_update=True)
+            probe.rollback()
+    finally:
+        db_session.commit()
+        thread.join(timeout=10)
+
+    assert blocked
+    assert not thread.is_alive()

@@ -402,8 +402,8 @@ desktop launcher's Ask send none (UTC).
     row) uses `pause_scheduled_task__no_commit`, which skips a task that
     another transaction holds, so the two lock orders cannot deadlock. A
     task lock is `FOR NO KEY UPDATE`: the foreign key check of a run update
-    does not wait for it. A pause or a delete skips a QUEUED run that another
-    transaction holds.
+    does not wait for it. A Connect answer that resumes a failed run
+    (`resume_needs_integration_run__no_commit`) locks the task first too.
 
 ---
 

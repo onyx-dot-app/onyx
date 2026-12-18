@@ -368,8 +368,7 @@ def cancel_queued_runs__no_commit(
 ) -> list[ScheduledTaskRun]:
     """Cancel the QUEUED runs of a task (only those of ``trigger_source``
     when it is given). The executor then does not start them. The caller
-    holds the task row lock. A run that another transaction holds (the
-    stuck-run sweep fails it) is left, so this does not wait for a run row."""
+    holds the task row lock."""
     stmt = select(ScheduledTaskRun.id).where(
         ScheduledTaskRun.task_id == task_id,
         ScheduledTaskRun.status == ScheduledTaskRunStatus.QUEUED,
@@ -384,7 +383,7 @@ def cancel_queued_runs__no_commit(
             error_class=ScheduledTaskErrorClass.USER_CANCELLED,
             error_detail=error_detail,
         )
-        for run_id in db_session.scalars(stmt.with_for_update(skip_locked=True)).all()
+        for run_id in db_session.scalars(stmt.with_for_update()).all()
     ]
 
 
@@ -846,7 +845,9 @@ def list_parked_runs_of_stopped_tasks(
 ) -> list[ScheduledTaskRun]:
     """AWAITING_APPROVAL runs of deleted tasks, or (``deleted=False``) the
     AWAITING_APPROVAL fires of paused tasks. A pause or a delete cancels
-    these runs; one that it missed stays here."""
+    these runs; one that it missed stays here. Locks the tasks until the
+    commit, so a Resume waits for the caller; a task that another
+    transaction holds is left for the next sweep."""
     stmt = (
         select(ScheduledTaskRun)
         .join(ScheduledTask, ScheduledTask.id == ScheduledTaskRun.task_id)
@@ -863,7 +864,11 @@ def list_parked_runs_of_stopped_tasks(
             ScheduledTask.status == ScheduledTaskStatus.PAUSED,
             ScheduledTaskRun.trigger_source == ScheduledTaskTriggerSource.SCHEDULED,
         )
-    return list(db_session.scalars(stmt))
+    return list(
+        db_session.scalars(
+            stmt.with_for_update(of=ScheduledTask, key_share=True, skip_locked=True)
+        )
+    )
 
 
 _CHAT_IN_FLIGHT = (
@@ -1173,9 +1178,15 @@ def resume_needs_integration_run__no_commit(
 
     Raises OnyxError(INVALID_INPUT) while another run of the task is in
     flight: the card shows the message and stays open. A 409 would close it."""
-    # Lock the run whatever its status: a sync that holds it can be about to
-    # fail it on this card. Then lock the task, as the sync does when it
-    # pauses one, so that run-now cannot start a second run meanwhile.
+    # Lock the task first (`task-lock-first`), so that run-now cannot start
+    # a second run meanwhile. Then lock the run whatever its status: a sync
+    # that holds it can be about to fail it on this card.
+    db_session.execute(
+        select(ScheduledTask.id)
+        .join(ScheduledTaskRun, ScheduledTaskRun.task_id == ScheduledTask.id)
+        .where(ScheduledTaskRun.chat_session_id == chat_session_id)
+        .with_for_update(of=ScheduledTask, key_share=True)
+    )
     run = db_session.scalar(
         select(ScheduledTaskRun)
         .where(ScheduledTaskRun.chat_session_id == chat_session_id)
@@ -1195,11 +1206,6 @@ def resume_needs_integration_run__no_commit(
         )
     ):
         return
-    db_session.execute(
-        select(ScheduledTask.id)
-        .where(ScheduledTask.id == run.task_id)
-        .with_for_update()
-    )
     if db_session.scalar(
         select(
             exists().where(
