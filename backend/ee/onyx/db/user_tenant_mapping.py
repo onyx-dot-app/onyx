@@ -8,11 +8,13 @@ at that provider. It is the `(oauth_name, account_id)` pair.
 from collections.abc import Sequence
 
 from fastapi_users import exceptions
-from sqlalchemy import delete, or_, select, tuple_
+from sqlalchemy import delete, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
+from ee.onyx.db.license import acquire_seat_lock
 from onyx.auth.invited_users import (
     get_invited_users,
     get_pending_users,
@@ -23,7 +25,8 @@ from onyx.db.engine.sql_engine import (
     get_catalog_session,
     get_session_with_tenant,
 )
-from onyx.db.models import UserTenantMapping, UserTenantMappingOAuthAccount
+from onyx.db.models import User, UserTenantMapping, UserTenantMappingOAuthAccount
+from onyx.db.utils import is_unique_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.models import TenantSnapshot
@@ -360,6 +363,21 @@ def _association_ownership_filter(
     )
 
 
+def _is_address_active_elsewhere(
+    db_session: Session, email: str, tenant_id: str
+) -> bool:
+    """Whether another workspace holds the active row for the address, which
+    uq_user_active_email_idx allows only one of."""
+    held_elsewhere = db_session.scalar(
+        select(UserTenantMapping.tenant_id).where(
+            UserTenantMapping.email == email,
+            UserTenantMapping.tenant_id != tenant_id,
+            UserTenantMapping.active == True,  # noqa: E712
+        )
+    )
+    return held_elsewhere is not None
+
+
 def rekey_user_mapping_email(
     new_email: str,
     tenant_id: str,
@@ -390,14 +408,7 @@ def rekey_user_mapping_email(
         # uq_user_active_email_idx spans tenants, so the address may already be
         # held. Moving the row onto it anyway would make the other tenant's row
         # answer this user's next login, and the subject link still resolves it.
-        held_elsewhere = db_session.scalar(
-            select(UserTenantMapping.tenant_id).where(
-                UserTenantMapping.email == normalized_new_email,
-                UserTenantMapping.tenant_id != tenant_id,
-                UserTenantMapping.active == True,  # noqa: E712
-            )
-        )
-        if held_elsewhere is not None:
+        if _is_address_active_elsewhere(db_session, normalized_new_email, tenant_id):
             logger.warning(
                 "Renamed address is active in another workspace, leaving the "
                 "tenant %s mapping under its current address",
@@ -526,6 +537,10 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
         try:
             db_session.begin()
 
+            # Before the row locks, as SCIM takes the two. The seat check
+            # below takes it again, which is a no-op in one transaction.
+            acquire_seat_lock(db_session, tenant_id)
+
             # Batch query 1: Get all existing mappings for these emails to this tenant
             # Lock rows to prevent concurrent modifications
             existing_mappings = (
@@ -589,6 +604,43 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             logger.exception("Failed to add users to tenant %s", tenant_id)
             db_session.rollback()
             raise
+
+
+def join_tenant__no_commit(
+    db_session: Session, email: str, tenant_id: str
+) -> bool | None:
+    """Give the address a row in the tenant if it has none: a membership, or a
+    pending invitation while another workspace holds its active row. Bills
+    nothing, so the caller owns the seat.
+
+    Returns whether the new row is active, or None when the address had one."""
+    normalized_email = email.lower()
+    existing = db_session.get(
+        UserTenantMapping, (normalized_email, tenant_id), with_for_update=True
+    )
+    if existing is not None:
+        return None
+
+    def insert(active: bool) -> None:
+        with db_session.begin_nested():
+            db_session.add(
+                UserTenantMapping(
+                    email=normalized_email, tenant_id=tenant_id, active=active
+                )
+            )
+
+    if _is_address_active_elsewhere(db_session, normalized_email, tenant_id):
+        insert(active=False)
+        return False
+    try:
+        insert(active=True)
+    except IntegrityError as e:
+        # Another workspace took the address between the check and the insert.
+        if not is_unique_violation(e, "uq_user_active_email_idx"):
+            raise
+        insert(active=False)
+        return False
+    return True
 
 
 def remove_users_from_tenant(emails: list[str], tenant_id: str) -> None:
@@ -911,37 +963,51 @@ def get_tenant_count(tenant_id: str) -> int:
     users with emails like `__DANSWER_API_KEY_*` that should not count toward
     seat limits. See: https://linear.app/onyx-app/issue/ENG-3518
     """
-    from onyx.configs.constants import ANONYMOUS_USER_EMAIL
-    from onyx.db.models import User
+    with get_catalog_session() as catalog_session:
+        emails = _active_member_emails(catalog_session, tenant_id)
 
-    # First get all emails with active mappings to this tenant
-    with get_catalog_session() as db_session:
-        active_mapping_emails = (
-            db_session.query(UserTenantMapping.email)
-            .filter(
+    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
+        return _count_active_users(tenant_session, emails)
+
+
+def count_tenant_seats(
+    catalog_session: Session, tenant_session: Session, tenant_id: str
+) -> int:
+    """``get_tenant_count`` as the two transactions see it, so it includes
+    what they have written and not yet committed."""
+    return _count_active_users(
+        tenant_session, _active_member_emails(catalog_session, tenant_id)
+    )
+
+
+def _active_member_emails(catalog_session: Session, tenant_id: str) -> list[str]:
+    from onyx.configs.constants import ANONYMOUS_USER_EMAIL
+
+    return list(
+        catalog_session.scalars(
+            select(UserTenantMapping.email).where(
                 UserTenantMapping.tenant_id == tenant_id,
                 UserTenantMapping.active == True,  # noqa: E712
                 UserTenantMapping.email != ANONYMOUS_USER_EMAIL,
             )
-            .all()
         )
-        emails = [email for (email,) in active_mapping_emails]
+    )
 
+
+def _count_active_users(tenant_session: Session, emails: list[str]) -> int:
     if not emails:
         return 0
-
-    with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        user_count = (
-            db_session.query(User)
-            .filter(
+    return (
+        tenant_session.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(
                 User.email.in_(emails),  # ty: ignore[unresolved-attribute]
-                User.is_active  # noqa: E712  # ty: ignore[invalid-argument-type]
-                == True,
+                User.is_active.is_(True),  # ty: ignore[unresolved-attribute]
             )
-            .count()
         )
-
-        return user_count
+        or 0
+    )
 
 
 def get_tenant_invitation(email: str) -> TenantSnapshot | None:

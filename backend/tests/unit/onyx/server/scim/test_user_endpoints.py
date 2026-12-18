@@ -444,7 +444,7 @@ class TestCreateUser:
 
         assert_scim_error(result, 500)
         mock_dal.rollback.assert_called_once()
-        mock_dal.create_user_mapping.assert_not_called()
+        mock_dal.commit.assert_not_called()
 
     @patch("ee.onyx.server.scim.api._check_seat_availability", return_value=None)
     def test_integrity_error_returns_409(
