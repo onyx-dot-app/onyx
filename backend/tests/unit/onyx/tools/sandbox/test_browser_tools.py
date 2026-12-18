@@ -160,6 +160,10 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
     assert sandbox.browser_call.call_args.args[1:] == ("snapshot", {"screenshot": True})
     _, path, data = sandbox.write_file.call_args.args
     assert (path, data) == ("shots/page.png", b"\x89PNG\r\n")
+    # The write stays inside the call's time.
+    write_timeout = sandbox.write_file.call_args.kwargs["timeout_seconds"]
+    timeout = sandbox.browser_call.call_args.kwargs["timeout_seconds"]
+    assert 0 < write_timeout <= timeout
     assert result.content == '{"tab":{"id":"t2"}}\nTitle: Example'
 
     turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})

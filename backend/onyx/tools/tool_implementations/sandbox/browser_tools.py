@@ -14,6 +14,7 @@ packet of a `browser_open` call, so that name must stay.
 import abc
 import base64
 import json
+import time
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -139,6 +140,7 @@ class SandboxBrowser(BrowserBackend):
                     ref, method, params, timeout_seconds=timeout_seconds
                 )
             # The browser user may not write in the chat's folder.
+            deadline = time.monotonic() + timeout_seconds
             result = self._turn.sandbox.browser_call(
                 ref,
                 method,
@@ -148,7 +150,12 @@ class SandboxBrowser(BrowserBackend):
             png = result.pop("screenshot", None)
             if not isinstance(png, str):
                 raise HarnessSandboxError("The browser returned no screenshot.")
-            self._turn.sandbox.write_file(ref, screenshot_path, base64.b64decode(png))
+            self._turn.sandbox.write_file(
+                ref,
+                screenshot_path,
+                base64.b64decode(png),
+                timeout_seconds=max(deadline - time.monotonic(), 1.0),
+            )
             return result
 
 
