@@ -48,12 +48,7 @@ func (b *Browser) NewUploadStage() (stage *os.Root, dir string, remove func(), e
 	if err != nil {
 		return nil, "", nil, err
 	}
-	keep := false
-	defer func() {
-		if !keep {
-			_ = up.Close()
-		}
-	}()
+	defer func() { _ = up.Close() }()
 	if err := b.ownDir(up, "."); err != nil {
 		return nil, "", nil, err
 	}
@@ -70,10 +65,7 @@ func (b *Browser) NewUploadStage() (stage *os.Root, dir string, remove func(), e
 	if err := up.Mkdir(name, 0o700); err != nil {
 		return nil, "", nil, err
 	}
-	remove = func() {
-		_ = up.RemoveAll(name)
-		_ = up.Close()
-	}
+	remove = func() { b.removeUploadStage(name) }
 	if err := b.ownDir(up, name); err != nil {
 		remove()
 		return nil, "", nil, err
@@ -83,8 +75,24 @@ func (b *Browser) NewUploadStage() (stage *os.Root, dir string, remove func(), e
 		remove()
 		return nil, "", nil, err
 	}
-	keep = true
 	return stage, filepath.Join(b.UploadsDir(), name), remove, nil
+}
+
+// removeUploadStage removes one stage. It opens the uploads directory again
+// through the socket dir, so it holds no handle between the stage and its
+// removal, and a link that the browser user put there leads nowhere.
+func (b *Browser) removeUploadStage(name string) {
+	sock, err := os.OpenRoot(b.cfg.SocketDir)
+	if err != nil {
+		return
+	}
+	defer func() { _ = sock.Close() }()
+	up, err := sock.OpenRoot(uploadsName)
+	if err != nil {
+		return
+	}
+	defer func() { _ = up.Close() }()
+	_ = up.RemoveAll(name)
 }
 
 // ownDir gives the directory name in root to the browser user, through an
