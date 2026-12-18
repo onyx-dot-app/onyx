@@ -1915,9 +1915,12 @@ def dispatch_pending_chat_messages(
                             raise
                         # Like a queued turn's error response, failed runs keep
                         # the work from retrying on every poll; their results
-                        # reach the agents that sent it.
+                        # reach the agents that sent it. Work of another agent
+                        # waits for its own host.
                         with get_session_with_current_tenant() as db_session:
                             for work in inbox.child_work:
+                                if work.persona_id != host_persona_id:
+                                    continue
                                 fail_inbox_start__no_commit(
                                     db_session,
                                     inbox.branch,

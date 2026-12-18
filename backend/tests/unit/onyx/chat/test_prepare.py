@@ -24,8 +24,11 @@ from onyx.chat.mention_models import (
     SkillMention,
 )
 from onyx.chat.models import (
+    AgentInboxWork,
+    ChatBranch,
     ChatHistoryMessage,
     ChatHistoryResult,
+    ChatInbox,
     ChatTurnSetup,
     ContextUserFiles,
     IncognitoAgentResponse,
@@ -36,6 +39,7 @@ from onyx.chat.models import (
     mention_messages,
 )
 from onyx.chat.process_message import (
+    dispatch_pending_chat_messages,
     prepare_chat_turn,
     process_chat_query,
 )
@@ -2248,3 +2252,58 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
     )
     assert research_check.kwargs["pending_amount"] == 0
     setup.admission.release()
+
+
+def test_a_host_that_cannot_start_fails_only_the_work_of_its_agent() -> None:
+    """Idle children of two agents have queued work. The host runs as the
+    first work's agent; when it cannot start, only that agent's work fails,
+    and the other agent's work waits for its own host."""
+    chat_session_id = uuid4()
+    work = [
+        AgentInboxWork(
+            agent_id=str(uuid4()),
+            message=None,
+            max_steps=None,
+            total_timeout_s=None,
+            parent_run_id="1",
+            parent_message_id="m",
+            parent_tool_call_id="c",
+            persona_id=persona_id,
+        )
+        for persona_id in (7, 8)
+    ]
+    inbox = ChatInbox(
+        branch=ChatBranch(chat_session_id=chat_session_id, message_ids=[1]),
+        selected_response_id=1,
+        child_work=work,
+    )
+    host_agents: list[int | None] = []
+
+    def refuse(**kwargs: Any) -> None:
+        host_agents.append(kwargs["host_persona_id"])
+        raise OnyxError(OnyxErrorCode.AGENT_ACCESS_DENIED)
+
+    def run_now(target: Callable[[], None], **_kwargs: Any) -> Mock:
+        target()
+        return Mock()
+
+    with (
+        patch("onyx.chat.process_message.get_cache_backend"),
+        patch(
+            "onyx.chat.process_message.is_chat_session_processing", return_value=False
+        ),
+        patch("onyx.chat.process_message.read_repaired_chat_inbox", return_value=inbox),
+        patch("onyx.chat.process_message.get_session_with_current_tenant"),
+        patch(
+            "onyx.chat.process_message.fetch_user_by_id",
+            return_value=Mock(is_active=True),
+        ),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.prepare_chat_turn", side_effect=refuse),
+        patch("onyx.chat.process_message.fail_inbox_start__no_commit") as fail,
+        patch("onyx.chat.process_message.start_thread_future", side_effect=run_now),
+    ):
+        dispatch_pending_chat_messages(chat_session_id, uuid4())
+
+    assert host_agents == [7]
+    assert [call.args[2] for call in fail.call_args_list] == [work[0].agent_id]
