@@ -1246,13 +1246,19 @@ describe("connector page layout edges", () => {
     await waitFor(() => expect(line).toHaveAttribute("data-shadow", "none"));
   });
 
-  it("puts the back link in the admin top bar while there is one", async () => {
+  it("keeps the back link in the header while there is an admin top bar", async () => {
     const topBar = document.createElement("div");
     document.body.appendChild(topBar);
     await renderPage({ topBar });
+    await loaded();
     expect(
-      within(topBar).getByRole("link", { name: /All Connectors/ })
-    ).toBeInTheDocument();
+      within(topBar).queryByRole("link", { name: /All Connectors/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen
+        .getByRole("link", { name: /All Connectors/ })
+        .closest("[data-opal-settings-header]")
+    ).not.toBeNull();
     topBar.remove();
   });
 });
@@ -1424,7 +1430,7 @@ describe("connector page status cards", () => {
     const show = copy("admin.connector.statusCard.actions.showActivities");
     const header = screen
       .getByLabelText("admin-page-title")
-      .closest('[class~="z-settings-header"]');
+      .closest("[data-opal-settings-header]");
     expect(header).not.toBeNull();
     const backLink = screen.getByRole("link", { name: /All Connectors/ });
     const columnCap = "@min-[53rem]/settings-page:max-w-(--app-container-sm)";

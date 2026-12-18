@@ -280,3 +280,22 @@ test("Regenerate Title in a project also refreshes the projects", async () => {
   );
   await waitFor(() => expect(mockFetchProjects).toHaveBeenCalled());
 });
+
+test("a demo chat shows its timestamp without rename or menu actions", () => {
+  render(<ChatButton chatSession={{ ...chatSession, id: "dev-chat-1" }} />);
+  fireEvent.doubleClick(screen.getByTestId("ChatButton"));
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("ChatButton/options")).not.toBeInTheDocument();
+  expect(screen.getByText("2h")).toBeInTheDocument();
+});
+
+test("a demo chat shows its shortcut instead of the timestamp", () => {
+  render(
+    <ChatButton
+      chatSession={{ ...chatSession, id: "dev-chat-1" }}
+      jumpShortcut={{ label: "⌘1", width: "2rem" }}
+    />
+  );
+  expect(screen.getByText("⌘1")).toBeInTheDocument();
+  expect(screen.queryByText("2h")).not.toBeInTheDocument();
+});

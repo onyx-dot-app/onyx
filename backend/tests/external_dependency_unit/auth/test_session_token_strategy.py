@@ -313,3 +313,22 @@ def test_first_stored_value_rejection_wins() -> None:
 
     # copy_context so this sync test doesn't leak the var into later tests
     contextvars.copy_context().run(scenario)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("tenant_context")
+async def test_session_cannot_authenticate_in_another_workspace(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = create_test_user(db_session, "session_other_workspace")
+    monkeypatch.setattr("onyx.auth.users.MULTI_TENANT", True)
+    token = secrets.token_urlsafe()
+    get_raw_redis_client().set(
+        _redis_key(token),
+        json.dumps({"sub": str(user.id), "tenant_id": "tenant_dev"}),
+        ex=SESSION_EXPIRE_TIME_SECONDS,
+    )
+    try:
+        assert await _read_token(TenantAwareRedisStrategy(), token) is None
+    finally:
+        _delete_key(token)

@@ -6,7 +6,7 @@ import { InputHorizontal, InputVertical, Section, toast } from "@opal/layouts";
 import {
   InputSingleSelect,
   InputSwitch,
-  SelectButton,
+  InputChoice,
   SelectCard,
   Text,
 } from "@opal/components";
@@ -168,30 +168,21 @@ export default function AppearanceSettings() {
           description={t("appearance.colorMode.description")}
           center
         >
-          <Section
-            flexDirection="row"
-            width="fit"
-            height="auto"
-            gap={0.25}
+          <InputChoice
             data-testid="theme-preference"
-          >
-            {THEME_OPTIONS.map((option) => {
-              const selected = theme === option.value;
-              return (
-                <SelectButton
-                  key={option.value}
-                  icon={option.icon}
-                  state={selected ? "selected" : "empty"}
-                  tooltip={t(option.labelKey)}
-                  aria-label={t(option.labelKey)}
-                  aria-pressed={selected}
-                  onClick={() => {
-                    void chooseTheme(option.value);
-                  }}
-                />
-              );
-            })}
-          </Section>
+            label={t("appearance.colorMode.title")}
+            iconOnly
+            options={THEME_OPTIONS.map(({ value, icon, labelKey }) => ({
+              value,
+              icon,
+              label: t(labelKey),
+            }))}
+            value={
+              THEME_OPTIONS.find((option) => option.value === theme)?.value ??
+              null
+            }
+            onValueChange={(value) => void chooseTheme(value)}
+          />
         </InputHorizontal>
 
         <InputHorizontal

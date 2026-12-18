@@ -7,17 +7,23 @@ import pytest
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
+    AssistantMessage,
     GenerationOptions,
     GenerationRequest,
     ReasoningEffort,
+    ToolCall,
     ToolCallDeltaEvent,
     ToolCallEndEvent,
     ToolChoiceOptions,
+    ToolResultMessage,
     UserMessage,
 )
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
-from onyx.tools.tool_implementations.widgets.widget_tools import ShowWidgetTool
+from onyx.tools.tool_implementations.widgets.widget_tools import (
+    ShowWidgetTool,
+    WidgetGuideTool,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.common.models import CI_ANTHROPIC_EAGER_STREAMING_MODEL
 from tests.utils.secret_names import TestSecret
@@ -33,19 +39,37 @@ def test_claude_streams_the_code_of_a_visual_while_it_writes_it(
         model_name=CI_ANTHROPIC_EAGER_STREAMING_MODEL,
         max_input_tokens=200000,
     )
-    tool = ShowWidgetTool(WIDGET_SHAPES[ToolFamily.CLAUDE]).tool_definition()
+    shape = WIDGET_SHAPES[ToolFamily.CLAUDE]
+    guide_tool = WidgetGuideTool(shape).tool_definition()
+    show_tool = ShowWidgetTool(shape).tool_definition()
     request = GenerationRequest(
         messages=[
             UserMessage(
                 content=(
-                    "You have already read the visuals guide. Use the show_widget "
-                    "tool now: draw an SVG bar chart titled "
-                    "monthly_sales of 12 monthly values, with one labeled <rect> "
-                    "and <text> per month. Do not answer in text."
+                    "Draw an SVG bar chart titled monthly_sales of 12 monthly "
+                    "values, with one labeled <rect> and <text> per month. "
+                    "Call show_widget directly; do not answer in text."
                 )
-            )
+            ),
+            AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="toolu_read_me_1",
+                        name=guide_tool.name,
+                        arguments={"modules": ["chart"]},
+                    )
+                ]
+            ),
+            ToolResultMessage(
+                tool_call_id="toolu_read_me_1",
+                tool_name=guide_tool.name,
+                content=(
+                    "Visuals guide loaded. Call show_widget now with an inline "
+                    "<svg> root element."
+                ),
+            ),
         ],
-        tools=[tool],
+        tools=[guide_tool, show_tool],
         options=GenerationOptions(
             tool_choice=ToolChoiceOptions.AUTO,
             reasoning_effort=ReasoningEffort.OFF,

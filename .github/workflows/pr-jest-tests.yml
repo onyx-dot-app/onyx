@@ -155,6 +155,13 @@ jobs:
         working-directory: ./mobile
         run: bun install --frozen-lockfile
 
+      # Run from the checkout root. Git can skip patch paths outside a subdirectory.
+      - name: Verify Android WebView restrictions on the installed version
+        run: |
+          version=$(bun -p "require('./mobile/node_modules/react-native-webview/package.json').version")
+          git apply --reverse --check --directory=mobile/node_modules/react-native-webview \
+            "mobile/patches/react-native-webview@$version.patch"
+
       # Offline, the check compares against the locked expo package, not the
       # current online list, so the result depends only on the PR.
       - name: Check Expo SDK versions

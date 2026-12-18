@@ -438,8 +438,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Larger runner (5-core M2 Pro, billed even for public repos): the
+          # universal build compiles the app twice, about 8 minutes on the
+          # standard 3-core runner.
           - name: macOS universal
-            platform: macos-latest
+            platform: macos-latest-xlarge
             args: "--target universal-apple-darwin --bundles app,dmg"
             rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin"
             bundle-dir: desktop/src-tauri/target/universal-apple-darwin/release/bundle

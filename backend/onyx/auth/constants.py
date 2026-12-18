@@ -36,6 +36,15 @@ NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 SCIM_TOKEN_PREFIX = "onyx_scim_"
 SCIM_TOKEN_LENGTH = 48
 
+# In a multi-tenant deployment each of these tokens names its workspace:
+# <prefix><tenant>.<random>.
+WORKSPACE_TOKEN_PREFIXES = [
+    API_KEY_PREFIX,
+    DEPRECATED_API_KEY_PREFIX,
+    PAT_PREFIX,
+    SCIM_TOKEN_PREFIX,
+]
+
 API_KEY_HEADER_NAME = "Authorization"
 API_KEY_HEADER_ALTERNATIVE_NAME = "X-Onyx-Authorization"
 BEARER_PREFIX = "Bearer "

@@ -110,6 +110,7 @@ from onyx.skills.hook_runtime import (
     tool_presets,
 )
 from onyx.skills.models import PluginServers
+from onyx.tools.constants import INTERNAL_SEARCH_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.plugin_hooks import (
@@ -139,6 +140,7 @@ from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOO
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserBackend,
+    BrowserSwitchTool,
     SandboxBrowser,
     build_browser_tools,
 )
@@ -766,6 +768,7 @@ class ChatTurnExecution:
             # results to follow.
             with_subagents = (
                 self._dispatch_pending_messages is not None
+                and not self.setup.search_only
                 and self.setup.new_msg_req.accepts_follow_ups
                 and len(self.setup.responses) == 1
             )
@@ -1103,7 +1106,9 @@ def bind_run_store(
             use_memories=setup.use_memories,
             on_root_drained=on_root_drained,
             on_root_restored=on_root_restored,
-            question_tool=lambda response_id, shape: QuestionTool(
+            question_tool=None
+            if setup.search_only
+            else lambda response_id, shape: QuestionTool(
                 shape,
                 tenant_id=tenant_id,
                 chat_session_id=setup.chat_session_id,
@@ -1112,10 +1117,12 @@ def bind_run_store(
             has_unread_agent_result=partial(
                 _has_unread_agent_result, tenant_id, setup.chat_session_id
             ),
-            schedule_tools=_schedule_tools(setup, user),
+            schedule_tools=None if setup.search_only else _schedule_tools(setup, user),
             chat_skills=setup.chat_skills,
             attach_tool_hooks=attach_tool_hooks,
             connections=connections,
+            # A run saved before its key was restricted continues restricted.
+            with_subagents=not setup.search_only,
             subagent_factory=lambda depth: chat_subagent_factory(
                 setup=setup,
                 llm=llm,
@@ -1285,6 +1292,17 @@ def construct_chat_tools(
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
         )
+        # A restricted API key's turn gets the agent's search tool and
+        # nothing else: none of the tools below and no sandbox. The plugin
+        # hooks of the organization still run around the search.
+        if setup.search_only:
+            search_tools = [
+                tool for tool in tools if tool.name == INTERNAL_SEARCH_TOOL_NAME
+            ]
+            attach = _plugin_hook_attacher(user, None, setup.argument_headers)
+            if attach is not None:
+                attach(search_tools)
+            return search_tools, None, attach
         # The agent searches the apps that this chat does not load, and
         # offers them on a connect card.
         if setup.connector_tools:
@@ -1370,6 +1388,10 @@ def construct_chat_tools(
             browser = SandboxBrowser(turn)
         if browser is not None:
             sandbox_tools += build_browser_tools(browser)
+            if setup.browser_switch:
+                sandbox_tools.append(
+                    BrowserSwitchTool(setup.chat_session_id, browser.target)
+                )
         # A turn that runs without asking (evals) gates no built-in action,
         # as integration policies allow its Ask actions.
         if setup.approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:

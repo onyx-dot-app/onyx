@@ -1,11 +1,11 @@
 /**
  * @jest-environment jsdom
  */
+import { readWidgetFontFaces } from "@/lib/widgets/theme";
 import {
-  readWidgetFontFaces,
   WIDGET_VARIABLE_TOKENS,
   widgetThemeVariables,
-} from "@/lib/widgets/theme";
+} from "@onyx-ai/shared/widgets";
 
 describe("widgetThemeVariables", () => {
   const tokens: Record<string, string> = {
@@ -25,6 +25,7 @@ describe("widgetThemeVariables", () => {
   test("gives each widget variable its token's value in the mode", () => {
     expect(widgetThemeVariables(token, "light")).toEqual({
       "--color-text": "#000000e6",
+      "--diagram-node": "#fafafa",
       "--color-background": "#fafafa",
       "--color-surface": "#f5f5f5",
       "--color-accent": "#286df8",

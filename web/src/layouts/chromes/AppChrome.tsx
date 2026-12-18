@@ -62,9 +62,7 @@ import {
   PendingRoute,
   useNavigation,
   usePathname,
-  useSearchParams,
-  useUrlPathname,
-  useUrlQuery,
+  useQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import {
@@ -249,8 +247,8 @@ function Header({ titleSlotRef }: HeaderProps) {
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
-        isMobile ||
         appPosition.isSharedChat() ||
+        isMobile ||
         hasHeaderEnd) && (
         <RootLayout.Header>
           <div
@@ -508,24 +506,17 @@ function Footer() {
           // the Text below then lets an unbroken run split, which ordinary
           // wrapping will not do — it only breaks at whitespace, so a
           // pasted URL or one long token would still overflow.
-          "relative w-full flex flex-row justify-center items-center gap-2 px-2 sm:px-4 mt-auto [&>*]:min-w-0",
-          // # Note (from @raunakab):
-          //
-          // The conditional rendering of vertical padding based on the current page is intentional.
-          // The `AppInputBar` has `shadow-box-01` applied, which extends ~14px below it.
-          // Because the content area in `AppChrome` uses `overflow-auto`, the shadow would be
-          // clipped at the container boundary — causing a visible rendering artefact.
-          //
-          // To fix this, `AppPage.tsx` uses animated spacer divs around `AppInputBar` to
-          // give the shadow breathing room. However, that extra space adds visible gap
-          // between the input and the Footer. To compensate, we remove the Footer's top
-          // padding on a chat page, the user's own or a shared one: both
-          // render `ChatShell`. The bottom padding equals that 14px spacer, so
-          // the text sits midway between the input and the window's edge.
-          //
-          // There is a corresponding note inside `AppInputBar.tsx` and `AppPage.tsx`
-          // explaining this. Please refer to those notes as well.
-          appPosition.isChattable() ? "pb-3.5" : "py-2"
+          // The same 14px above and below the text on every page, so the text
+          // is in the middle of the footer and does not move between pages.
+          "relative w-full flex flex-row justify-center items-center gap-2 px-2 sm:px-4 py-3.5 [&>*]:min-w-0",
+          // The `AppInputBar` has `shadow-box-01`, which extends ~14px below
+          // it, and the content area in `AppChrome` clips at its boundary. So
+          // `ChatShell` puts a 14px spacer below the bar on a chat page, the
+          // user's own or a shared one. The footer's top padding lies over
+          // that spacer there: the text then sits midway between the input
+          // and the window's edge, and not 14px lower. There is a
+          // corresponding note in `AppInputBar.tsx`.
+          appPosition.isChattable() ? "-mt-3.5" : "mt-auto"
         )}
       >
         <Text
@@ -550,7 +541,7 @@ const CHAT_PATH = "/app";
 
 /** /app shows a chat: the user's own, or with `sharedChatId` a shared one. */
 function useOnChatPath(): boolean {
-  return useUrlPathname() === CHAT_PATH;
+  return usePathname() === CHAT_PATH;
 }
 
 /**
@@ -560,7 +551,7 @@ function useOnChatPath(): boolean {
  */
 function useOnOwnChat(): boolean {
   const onChatPath = useOnChatPath();
-  const query = useUrlQuery();
+  const query = useQuery();
   return onChatPath && !namesSharedChat(query);
 }
 
@@ -571,7 +562,7 @@ function useOnOwnChat(): boolean {
  */
 const SharedChatPage = memo(function SharedChatPage() {
   const onChatPath = useOnChatPath();
-  const query = useUrlQuery();
+  const query = useQuery();
   if (!onChatPath || !namesSharedChat(query)) return null;
   return <SharedAppPageLoader />;
 });
@@ -584,14 +575,13 @@ function RoutedPages({ children }: { children: ReactNode }) {
 
 function KeptAppPage() {
   const onChat = useOnOwnChat();
-  const searchParams = useSearchParams();
-  const firstMessage = searchParams.get("firstMessage") ?? undefined;
-  // The first mount waits for Next's URL: the page reads its chat from it.
-  const rendered =
-    usePathname() === CHAT_PATH &&
-    !searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
-  const [visited, setVisited] = useState(rendered);
-  if (rendered && !visited) setVisited(true);
+  // The URL as `go` wrote it, which `KeptPage` gives the page too: the first
+  // mount does not wait for Next, so the page shows in the click's frame.
+  const query = useQuery();
+  const firstMessage =
+    new URLSearchParams(query).get("firstMessage") ?? undefined;
+  const [visited, setVisited] = useState(onChat);
+  if (onChat && !visited) setVisited(true);
   if (!visited) return null;
   return (
     <KeptPage shown={onChat}>

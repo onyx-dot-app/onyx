@@ -45,12 +45,12 @@ import {
   regenerateApiKey,
   updateApiKey,
 } from "@/views/admin/ServiceAccountsPage/svc";
-import type { APIKey } from "@/views/admin/ServiceAccountsPage/types";
-import { DISCORD_SERVICE_API_KEY_NAME } from "@/views/admin/ServiceAccountsPage/types";
+import type { ApiKeyDescriptor } from "@onyx-ai/shared/api";
 import ApiKeyFormModal from "@/views/admin/ServiceAccountsPage/ApiKeyFormModal";
 import EditServiceAccountModal from "@/views/admin/ServiceAccountsPage/EditServiceAccountModal";
 
 const API_KEY_SWR_KEY = SWR_KEYS.adminApiKeys;
+const DISCORD_SERVICE_API_KEY_NAME = "discord-bot-service";
 const route = ADMIN_ROUTES.API_KEYS;
 
 export default function ServiceAccountsPage() {
@@ -61,7 +61,7 @@ export default function ServiceAccountsPage() {
     data: apiKeys,
     isLoading,
     error,
-  } = useSWR<APIKey[]>(API_KEY_SWR_KEY, errorHandlingFetcher);
+  } = useSWR<ApiKeyDescriptor[]>(API_KEY_SWR_KEY, errorHandlingFetcher);
 
   const { data: billingData } = useBillingInformation();
   const isTrialing =
@@ -71,13 +71,17 @@ export default function ServiceAccountsPage() {
 
   const [fullApiKey, setFullApiKey] = useState<string | null>(null);
   const formModal = useCreateModal();
-  const [selectedApiKey, setSelectedApiKey] = useState<APIKey | undefined>();
+  const [selectedApiKey, setSelectedApiKey] = useState<
+    ApiKeyDescriptor | undefined
+  >();
   const [search, setSearch] = useState("");
-  const [regenerateTarget, setRegenerateTarget] = useState<APIKey | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<APIKey | null>(null);
-  const [groupsRolesTarget, setGroupsRolesTarget] = useState<APIKey | null>(
+  const [regenerateTarget, setRegenerateTarget] =
+    useState<ApiKeyDescriptor | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ApiKeyDescriptor | null>(
     null
   );
+  const [groupsRolesTarget, setGroupsRolesTarget] =
+    useState<ApiKeyDescriptor | null>(null);
   // Targets stay set on close so each modal stays mounted while it animates out.
   const regenerateModal = useCreateModal();
   const deleteModal = useCreateModal();
@@ -94,7 +98,7 @@ export default function ServiceAccountsPage() {
       key.api_key_display.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleRegenerate = async (apiKey: APIKey) => {
+  const handleRegenerate = async (apiKey: ApiKeyDescriptor) => {
     try {
       const response = await regenerateApiKey(apiKey);
       if (!response.ok) {
@@ -104,8 +108,8 @@ export default function ServiceAccountsPage() {
         );
         return;
       }
-      const newKey: APIKey = await response.json();
-      setFullApiKey(newKey.api_key);
+      const newKey: ApiKeyDescriptor = await response.json();
+      setFullApiKey(newKey.api_key ?? null);
       mutate(API_KEY_SWR_KEY);
     } catch (e) {
       toast.error(
@@ -114,7 +118,7 @@ export default function ServiceAccountsPage() {
     }
   };
 
-  const handleDelete = async (apiKey: APIKey) => {
+  const handleDelete = async (apiKey: ApiKeyDescriptor) => {
     try {
       const response = await deleteApiKey(apiKey.api_key_id);
       if (!response.ok) {
@@ -129,7 +133,7 @@ export default function ServiceAccountsPage() {
   };
 
   const columns = useMemo(
-    (): TableColumn<APIKey>[] => [
+    (): TableColumn<ApiKeyDescriptor>[] => [
       {
         kind: "qualifier",
         content: "icon",
@@ -140,10 +144,18 @@ export default function ServiceAccountsPage() {
         field: "api_key_name",
         title: t("table.columns.name.header"),
         weight: 25,
-        cell: (value) => (
+        cell: (value, row) => (
           <Content
             font="main-ui-body"
             title={value || t("table.name.unnamed")}
+            badge={
+              row.restrict_personas
+                ? {
+                    title: t("table.name.restrictedBadge.label"),
+                    tooltip: t("table.name.restrictedBadge.tooltip"),
+                  }
+                : undefined
+            }
           />
         ),
       },
@@ -353,7 +365,7 @@ export default function ServiceAccountsPage() {
       <formModal.Provider>
         <ApiKeyFormModal
           onCreateApiKey={(apiKey) => {
-            setFullApiKey(apiKey.api_key);
+            setFullApiKey(apiKey.api_key ?? null);
           }}
           onClose={() => {
             // `selectedApiKey` stays set until the next open, so the modal

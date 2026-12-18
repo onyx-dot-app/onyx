@@ -29,6 +29,7 @@ import {
   type DropdownMenuItem,
   type DropdownView,
 } from "@opal/components";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import type { Project } from "@/lib/projects/types";
 import {
   removeChatSessionFromProject,
@@ -157,6 +158,7 @@ const ChatButton = memo(
       currentProjectId,
       createProject,
     } = useProjectsContext();
+    const example = isFixtureId(chatSession.id);
     const pinChatAgent = usePinChatAgent();
     const { exportMenuItem } = useChatExportMenu(chatSession);
     const markUnseen = useUnseenRuns((state) => state.markUnseen);
@@ -595,7 +597,9 @@ const ChatButton = memo(
       </Dropdown.Trigger>
     );
 
-    const rightMenu = (
+    const rightMenu = example ? (
+      restingMarker
+    ) : (
       <>
         <div
           role="presentation"
@@ -670,8 +674,8 @@ const ChatButton = memo(
         <Hoverable.Root
           group="ChatButton"
           data-testid="ChatButton"
-          onContextMenu={handleContextMenu}
-          onDoubleClick={handleDoubleClick}
+          onContextMenu={example ? undefined : handleContextMenu}
+          onDoubleClick={example ? undefined : handleDoubleClick}
           onPointerEnter={() => {
             if (active || renaming) return;
             prefetchTimer.current = window.setTimeout(
@@ -702,16 +706,17 @@ const ChatButton = memo(
                 (runStatusMarker ? true : timeLabel ? "2rem" : false))
             }
             nested={!!project}
+            labelEditor={
+              renaming && (
+                <ButtonRenaming
+                  initialName={chatSession.name}
+                  onRename={handleRename}
+                  onClose={() => setRenaming(false)}
+                />
+              )
+            }
           >
-            {renaming ? (
-              <ButtonRenaming
-                initialName={chatSession.name}
-                onRename={handleRename}
-                onClose={() => setRenaming(false)}
-              />
-            ) : (
-              displayName
-            )}
+            {displayName}
           </SidebarTab>
         </Hoverable.Root>
       </Dropdown>

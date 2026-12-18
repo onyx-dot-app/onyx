@@ -221,7 +221,9 @@ describe("a visual that is complete when it first shows", () => {
     const srcDoc = iframe.getAttribute("srcdoc")!;
     expect(srcDoc).toContain("Content-Security-Policy");
     expect(srcDoc).not.toContain("/widget-libs/morphdom.js");
-    expect(srcDoc).toContain(SVG);
+    expect(srcDoc).toContain(
+      JSON.stringify(SVG).slice(1).replace(/</g, "\\u003c")
+    );
   });
 
   test("a stopped visual draws the markup it has, without scripts", () => {

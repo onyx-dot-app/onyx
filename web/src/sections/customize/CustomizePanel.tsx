@@ -14,11 +14,11 @@ import {
 import {
   Section,
   SettingsLayouts,
+  type SettingsHeaderBack,
   type SettingsTrailItem,
 } from "@opal/layouts";
 import { SvgSettings, SvgTrash } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { CanLeaveContext } from "@/sections/customize/CustomizeDetailLayout";
 import HeaderPrimaryButton from "@/sections/customize/HeaderPrimaryButton";
 import MoreMenu from "@/sections/customize/MoreMenu";
 
@@ -122,9 +122,9 @@ type CustomizePanelProps<T extends string> = (
     }
   | { trail?: undefined; icon?: IconFunctionComponent }
 ) & {
-  /** In place of a trail, a link back to the parent page. A `BackLink` asks
+  /** In place of a trail, a link back to the parent page. It asks
    * `canLeave` before it opens. */
-  back?: ReactNode;
+  back?: SettingsHeaderBack;
   title: string | RichStr;
   /** Makes the title editable in place: a pencil on hover, then a field
    * with Save and Cancel. Resolves to the error the field shows, or to null
@@ -274,14 +274,16 @@ export default function CustomizePanel<T extends string = string>({
         editable={onTitleSave !== undefined}
         onTitleSave={onTitleSave}
         description={description}
+        // The back link and a trail page ask `canLeave` before they open.
         back={
-          back && (
-            <CanLeaveContext.Provider value={canLeave}>
-              {back}
-            </CanLeaveContext.Provider>
-          )
+          back && {
+            ...back,
+            onClick: (event) => {
+              if (canLeave?.() === false) event.preventDefault();
+              else back.onClick?.(event);
+            },
+          }
         }
-        // A trail page asks `canLeave` before it opens.
         {...(trail
           ? {
               trail: trail.map((item) => ({
@@ -372,7 +374,7 @@ export function PanelSection({ title, action, children }: PanelSectionProps) {
  * link back to its parent page. */
 export type CreatePageChrome = (
   | { trail: SettingsTrailItem[]; back?: undefined }
-  | { trail?: undefined; back: ReactNode }
+  | { trail?: undefined; back: SettingsHeaderBack }
 ) & { canLeave?: () => boolean };
 
 type CreatePageProps = CreatePageChrome & {

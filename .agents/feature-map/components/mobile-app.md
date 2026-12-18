@@ -119,6 +119,32 @@ the waiting tool approval requests. So when the stopped response still shows
 a request without an outcome, the send reloads the saved session once the
 server is idle. The device never marks a card rejected by itself.
 
+**Visuals and diagrams.** `chat/messageProcessor.ts` collects `show_widget`
+argument deltas by placement in `widgets`. Direct calls and guide calls have
+no timeline step. `MessageRow` places visuals by turn with `orderCardsByTurn`.
+`MessageTextRenderer` uses the Markdown syntax tree in `chat/splitMermaid.ts` to
+separate closed top-level Mermaid fences and preserve reference links across cards.
+Web and mobile use `parseCodeFence` to read fence languages and file names.
+`components/chat/widgets/WidgetFrame.tsx` loads each document in a WebView.
+Web and mobile use the same `@onyx-ai/shared/widgets` document and message
+contract. The runtime, libraries and policy use `widget-libs/` under the
+instance URL, including its path prefix. Only API calls add the API prefix.
+Expo web points readers to the web app. If the server lacks the frame runtime,
+the native app links to the web app for visuals and shows the source for Mermaid diagrams.
+On a missing runtime, the native prologue signals `unavailable` before any visual code runs.
+
+The WebView loads a blank document with no bearer token. The host validates the
+document secret and requires a recent touch for each direct send. Keyboard
+sends and links require native confirmation. `ChatSurface` submits visual
+text without draft files. `useChatController` reports acceptance on the
+message ID. If the stream ends before that ID arrives, the controller restores
+the previous transcript. Recovery can then load a saved turn.
+`VisualCard` owns Retry across frame replacements and offers
+it only after a confirmed refusal. An uncertain result asks the user to
+check the chat. The Android patch in `mobile/patches/`
+blocks navigation even if the JS callback times out. A new native build
+must include the WebView module and patch.
+
 **Readiness.** When delivery ends, the session goes to `settling` and
 `chat/sessionReadiness.ts:waitForSessionIdle` polls
 `GET /chat/chat-session/{id}/status` until `is_processing` is `false`. Only
@@ -373,17 +399,9 @@ search off clears the sources.
 
 ## Known issues
 
-- **Tool timeline details are not rendered.** Every tool family except
-  visuals falls through to `null` in
-  `components/chat/renderers/findRenderer.ts`. The comments mark each slot as
-  planned work. Generated images render separately above the answer. A
-  visual (`show_widget_start`) shows its title and a note to open the chat on
-  the web (`components/chat/renderers/ShowWidgetRenderer.tsx`): mobile has no
-  sandboxed web view. Mobile turns are offered the visuals tools like other
-  turns of an Onyx chat session, so a visual drawn from mobile shows in full
-  on the web. The
-  widget guide step (`widget_guide_start`) is not a tool packet on mobile, so
-  its group is dropped.
+- **Tool timeline details are not rendered.** Tool families fall through to
+  `null` in `components/chat/renderers/findRenderer.ts`. Generated images
+  render separately above the answer. Visuals render in the answer.
 - **The mobile enum keeps packet types that the backend never sends**
   (`MESSAGE_END`, `TOP_LEVEL_BRANCHING`), and `chat/messageProcessor.ts` still
   checks `MESSAGE_END` for `isComplete` ([[streaming-protocol]]).

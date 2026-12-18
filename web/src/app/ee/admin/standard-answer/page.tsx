@@ -6,7 +6,6 @@ import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
 import { SettingsLayouts, toast } from "@opal/layouts";
 import { useStandardAnswers, useStandardAnswerCategories } from "./hooks";
-import { PageLoader } from "@opal/loaders";
 import { ErrorCallout } from "@/components/ErrorCallout";
 import { Divider } from "@opal/components";
 import {
@@ -353,18 +352,12 @@ function Main() {
   const {
     data: standardAnswers,
     error: standardAnswersError,
-    isLoading: standardAnswersIsLoading,
     refreshStandardAnswers,
   } = useStandardAnswers();
   const {
     data: standardAnswerCategories,
     error: standardAnswerCategoriesError,
-    isLoading: standardAnswerCategoriesIsLoading,
   } = useStandardAnswerCategories();
-
-  if (standardAnswersIsLoading || standardAnswerCategoriesIsLoading) {
-    return <PageLoader />;
-  }
 
   if (standardAnswersError || !standardAnswers) {
     return (
@@ -426,8 +419,10 @@ function Main() {
 
 export default function Page() {
   const adminRouteTitle = useAdminRouteTitle();
+  const { isLoading: answersLoading } = useStandardAnswers();
+  const { isLoading: categoriesLoading } = useStandardAnswerCategories();
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={answersLoading || categoriesLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}

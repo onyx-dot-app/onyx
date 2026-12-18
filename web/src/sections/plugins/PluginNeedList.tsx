@@ -1,5 +1,7 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text, type TableColumn } from "@opal/components";
@@ -136,7 +138,9 @@ export default function PluginNeedList({
   const columnsCopy = useTranslations("admin.integrations.columns");
   const integrationsCopy = useTranslations("admin.integrations");
   const stateCopy = useIntegrationStateCopy();
-  const integrations = useMemberIntegrations();
+  const integrations = useMemberIntegrations(true, {
+    includeExamples: needs.some((need) => isFixtureId(need.integration_id)),
+  });
   const panel = usePanel();
   const navigation = useNavigation();
   const rows = useMemo((): Row[] => {

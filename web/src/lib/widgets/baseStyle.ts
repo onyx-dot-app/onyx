@@ -1,100 +1,3 @@
-import { WIDGET_BRIDGE_SCRIPT } from "@/lib/widgets/bridge";
-import type { WidgetTheme } from "@/lib/widgets/theme";
-
-/** Where the chat serves the libraries that a visual can load. */
-export const WIDGET_LIBRARY_PATH = "/widget-libs/";
-
-/** The library that morphs a visual's document as the model writes it. */
-export const WIDGET_MORPH_LIBRARY = "morphdom.js";
-
-/**
- * The outline icon font's style sheet, which the bridge loads when a
- * visual uses its `ti` classes, for compatibility with Claude models.
- */
-export const WIDGET_ICON_STYLES = "tabler-icons.css";
-
-// The font files of the page: Onyx's own, and those that Next.js serves.
-const FONT_PATHS = ["/fonts/", "/_next/static/media/"];
-
-/**
- * The frame's content security policy, for its `<meta>` and the iframe's
- * `csp` attribute. It allows inline scripts and styles, the chat's own
- * libraries and fonts, and data and blob images and media. It blocks every
- * connection, child frame, worker, form and `<base>`. An opaque-origin
- * document matches nothing with `'self'`, so the policy names `origin`.
- */
-export function widgetContentPolicy(origin: string): string {
-  return [
-    "default-src 'none'",
-    `script-src 'unsafe-inline' ${origin}${WIDGET_LIBRARY_PATH}`,
-    `style-src 'unsafe-inline' ${origin}${WIDGET_LIBRARY_PATH}${WIDGET_ICON_STYLES}`,
-    "img-src data: blob:",
-    `font-src data: ${[...FONT_PATHS, WIDGET_LIBRARY_PATH].map((path) => origin + path).join(" ")}`,
-    "media-src data: blob:",
-    "connect-src 'none'",
-    "frame-src 'none'",
-    "worker-src 'none'",
-    "form-action 'none'",
-    "base-uri 'none'",
-  ].join("; ");
-}
-
-// Library URLs that models write from habit, for compatibility with Claude
-// models: the frame loads its own copy of the same library instead.
-const CDN_LIBRARIES: ReadonlyArray<readonly [RegExp, string]> = [
-  [
-    /https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/Chart\.js\/|(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/chart\.js(?=[@/"'\s>]))[^"'\s>]*/gi,
-    "chart.js",
-  ],
-  [
-    /https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/chartjs-adapter-date-fns\/|(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/chartjs-adapter-date-fns(?=[@/"'\s>]))[^"'\s>]*/gi,
-    "chartjs-adapter-date-fns.js",
-  ],
-  [
-    /https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/d3\/|(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/d3(?=[@/"'\s>]))[^"'\s>]*/gi,
-    "d3.js",
-  ],
-];
-
-/**
- * A visual's code with the Chart.js, its date adapter and D3 URLs of public
- * CDNs pointing at
- * the frame's own copies, and without web font links: the frame already
- * has the interface fonts.
- */
-export function compatibleWidgetCode(code: string): string {
-  return (
-    CDN_LIBRARIES.reduce(
-      (text, [pattern, name]) =>
-        text.replace(pattern, `${WIDGET_LIBRARY_PATH}${name}`),
-      code
-    )
-      // The frame's copy is another build, served without CORS: the CDN
-      // file's integrity hash and a CORS request would block it.
-      .replace(/<script\b[^>]*>/gi, (tag) =>
-        tag.includes(WIDGET_LIBRARY_PATH)
-          ? tag.replace(
-              /\s+(?:integrity|crossorigin)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi,
-              ""
-            )
-          : tag
-      )
-      .replace(/<link\b[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi, "")
-  );
-}
-
-/**
- * The part of a visual's code that can show while the model still writes
- * it: without scripts, which run only once the code is complete, and
- * without a last tag that is not closed yet. The bridge removes inline
- * event handlers from what it parses.
- */
-export function partialWidgetMarkup(code: string): string {
-  const markup = code.replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, "");
-  const lastTag = markup.lastIndexOf("<");
-  return lastTag > markup.lastIndexOf(">") ? markup.slice(0, lastTag) : markup;
-}
-
 // The tone classes, by name: a class that only contains "tone-" defines no
 // tone.
 const TONES = Array.from({ length: 8 }, (_, i) => `.tone-${i + 1}`).join(", ");
@@ -145,11 +48,16 @@ function svgDefaults(
  * nodes and edges. Code that is one `<svg>` root element is an SVG drawing:
  * it fills the width. The `onyx-` rules style what the frame adds itself.
  */
-const BASE_STYLE = `
+export const BASE_STYLE = `
+:root[data-mode="dark"] {
+  --surface-2: color-mix(in srgb, var(--color-text) 6%, var(--color-background));
+  --slider-thumb: #d4d4d4;
+}
 :root {
+  --slider-thumb: #ffffff;
   --surface-0: color-mix(in srgb, var(--color-text) 4%, var(--color-background));
   --surface-1: var(--color-background);
-  --surface-2: light-dark(#ffffff, color-mix(in srgb, var(--color-text) 6%, var(--color-background)));
+  --surface-2: #ffffff;
   --bg-neutral: var(--color-surface);
   --bg-accent: color-mix(in srgb, var(--color-accent) 14%, transparent);
   --bg-danger: color-mix(in srgb, var(--color-negative) 14%, transparent);
@@ -266,10 +174,10 @@ ${svgDefaults([`:where(${RAMP_CLASSES}) > :where(text.ts, text ~ text)`], { fill
 :where(label) { color: var(--color-text); }
 :where(input[type="range"]) { --onyx-range-track: color-mix(in srgb, var(--color-text) 12%, transparent); appearance: none; -webkit-appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
 :where(input[type="range"])::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--onyx-range-track); }
-:where(input[type="range"])::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: light-dark(#ffffff, #d4d4d4); border: 1px solid color-mix(in srgb, var(--color-text) 24%, transparent); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); box-sizing: border-box; transition: box-shadow 0.15s; }
+:where(input[type="range"])::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--slider-thumb); border: 1px solid color-mix(in srgb, var(--color-text) 24%, transparent); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); box-sizing: border-box; transition: box-shadow 0.15s; }
 :where(input[type="range"]:hover)::-webkit-slider-thumb { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 4px color-mix(in srgb, var(--color-text) 8%, transparent); }
 :where(input[type="range"])::-moz-range-track { height: 4px; border-radius: 2px; background: var(--onyx-range-track); }
-:where(input[type="range"])::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: light-dark(#ffffff, #d4d4d4); border: 1px solid color-mix(in srgb, var(--color-text) 24%, transparent); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+:where(input[type="range"])::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--slider-thumb); border: 1px solid color-mix(in srgb, var(--color-text) 24%, transparent); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 :where(input[type="range"]:hover)::-moz-range-thumb { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 0 0 4px color-mix(in srgb, var(--color-text) 8%, transparent); }
 :where(.question) { display: grid; gap: 10px; padding: 16px 20px; }
 :where(.question + .question) { border-top: 1px solid var(--color-border); }
@@ -320,62 +228,10 @@ table.onyx-wide :is(th, td) { white-space: nowrap; }
   :where(.slider-row) { grid-template-columns: 1fr auto; row-gap: 4px; }
   :where(.slider-row > :nth-child(2)) { grid-column: 1 / -1; grid-row: 2; }
 }
+@media (max-width: 400px) {
+  :where(.card) { padding: 16px; }
+  :where(.card > .question, .card > .actions) { margin-inline: -16px; }
+}
 .onyx-chart-table th, .onyx-chart-table td { padding: 8px 0; }
 .onyx-chart-table :is(th, td) + :is(th, td) { text-align: end; }
 `;
-
-interface WidgetDocumentOptions {
-  /** The visual's code, written in full. */
-  code: string;
-  /**
-   * The document starts empty and takes its content from `render` messages:
-   * a visual that is still being written, or one that stopped part way.
-   */
-  live: boolean;
-  theme: WidgetTheme;
-  /** The chat page's origin, such as `https://onyx.example.com`. */
-  origin: string;
-  /** The frame's secret, which marks its bridge's messages. */
-  secret: string;
-  /** `@font-face` rules for the theme's fonts (`readWidgetFontFaces`). */
-  fontFaces?: string;
-}
-
-/**
- * A visual's whole document, for the frame's `srcdoc`. A fixed prologue
- * comes before any of the visual's code: the doctype, the content security
- * policy, the theme and base style, and the bridge script. The code follows
- * as the body. A doctype, `<head>`, `<meta>` or `<base>` in the code cannot
- * come before the policy, and the policy can only be made stricter by the
- * code.
- */
-export function buildWidgetDocument({
-  code,
-  live,
-  theme,
-  origin,
-  secret,
-  fontFaces = "",
-}: WidgetDocumentOptions): string {
-  const variables = Object.entries(theme.variables)
-    .map(([name, value]) => `${name}: ${value};`)
-    .join(" ");
-  const style = `${fontFaces}\n:root { ${variables} color-scheme: ${theme.mode}; }${BASE_STYLE}`;
-  // `<` cannot end the script element from inside a JSON string.
-  const init = JSON.stringify({ theme, secret }).replace(/</g, "\\u003c");
-  const morph = live
-    ? `<script src="${origin}${WIDGET_LIBRARY_PATH}${WIDGET_MORPH_LIBRARY}"></script>`
-    : "";
-  const body = live ? "" : compatibleWidgetCode(code);
-  return (
-    `<!DOCTYPE html><html data-theme="${theme.mode}" data-mode="${theme.mode}"${theme.reducedMotion ? ' data-motion="reduced"' : ""}><head>` +
-    `<meta charset="utf-8">` +
-    `<meta http-equiv="Content-Security-Policy" content="${widgetContentPolicy(origin)}">` +
-    `<meta name="referrer" content="no-referrer">` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<style>${style}</style>` +
-    morph +
-    `<script>(${WIDGET_BRIDGE_SCRIPT})(${init});</script>` +
-    `</head><body>${body}</body></html>`
-  );
-}

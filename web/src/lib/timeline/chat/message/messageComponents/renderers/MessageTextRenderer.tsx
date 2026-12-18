@@ -130,6 +130,7 @@ export const MessageTextRenderer: MessageRenderer<
   const fullContent = getTextContent(packets);
 
   const shouldUseAutoPlaybackSync =
+    !state?.isReplay &&
     autoPlayback &&
     !voiceSyncTimedOut &&
     typeof messageNodeId === "number" &&
@@ -264,7 +265,9 @@ export const MessageTextRenderer: MessageRenderer<
   const wasEverAnimatingRef = useRef(animate);
 
   // Keep scroll-draining updates on the session that mounted this renderer.
-  const [sessionIdAtMount] = useState(currentChatSessionId);
+  const [sessionIdAtMount] = useState(
+    state?.isReplay ? null : currentChatSessionId
+  );
   useEffect(() => {
     if (streamFullyDisplayed) onComplete();
   }, [streamFullyDisplayed, onComplete]);

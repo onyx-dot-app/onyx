@@ -1,6 +1,6 @@
 "use client";
 
-import { IconLoader } from "@opal/loaders";
+import { LineLoader } from "@opal/loaders";
 import React, { useCallback, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { deleteChatSession } from "@/app/app/services/lib";
@@ -330,7 +330,7 @@ export default function ProjectChatSessionList() {
         </div>
 
         {isLoadingProjectDetails && !currentProjectDetails ? (
-          <IconLoader className="mx-4" />
+          <LineLoader height={9} />
         ) : projectChats.length === 0 ? (
           <Card rounding={3} border="dashed" color="transparent" padding={2}>
             <div className="p-1">

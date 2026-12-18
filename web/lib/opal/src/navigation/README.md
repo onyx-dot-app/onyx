@@ -52,12 +52,32 @@ Options for `go` and `linkTo`:
 A link to another origin and a URL that is not http(s) are not navigations of
 the app: `go` loads another origin in full and refuses the rest.
 
+## The URL
+
+There is one URL: the one that the last click wrote. `usePathname()`,
+`useSearchParams()`, `useQuery()` and `useUrl(select)` read it, in the frame of
+the click. So what shows where the user is (a rail, a sidebar, a title) is
+correct with no choice to make. Next stays the source of the URL: the click's
+URL covers only the time until Next's URL moves, to the new page or to a
+redirect.
+
+- `useUrl(select)` renders the caller again only when the selected value
+  changes. Use it for one fact from the URL.
+- `subscribeUrl(listener)` calls `listener` on each `go`, Back and Forward.
+- A subtree can have its own URL in place of the app's (`SubtreeUrlContext`).
+  `PendingRoute` gives the page being left the URL that it had, `KeptPage`
+  gives a hidden page its last one, and `CurrentUrl` gives a list item the URL
+  only while the item is the current one.
+- `useRoutePathname()` and `useRouteSearchParams()` read the route that Next
+  has rendered, which follows a click late. `RouteUrl` gives its children that
+  URL. They are only for code that decides what is mounted for the rendered
+  route. A lint rule bans them in app code.
+
 ## Next's helpers
 
-`usePathname`, `useSearchParams`, `useParams`, `useSelectedLayoutSegment(s)`,
-`redirect`, `permanentRedirect`, `notFound`, `RedirectType` and
-`ReadonlyURLSearchParams` are Next's own, re-exported unchanged. `go` writes the
-URL first, so `usePathname` and `useSearchParams` follow a click at once.
+`useParams`, `useSelectedLayoutSegment(s)`, `redirect`, `permanentRedirect`,
+`notFound`, `RedirectType` and `ReadonlyURLSearchParams` are Next's own,
+re-exported unchanged.
 
 ## NavLink
 
@@ -99,11 +119,9 @@ does not render it again. Hidden, it keeps the URL it last showed at.
 - `useKeptPageShown()` tells the same, for an effect that must not act while
   hidden. A hidden page's effects keep running, and `go` from a hidden page
   changes the shown page's URL.
-- `useUrl(select)`, `useUrlPathname()` and `useUrlQuery()` read the URL at once
-  after `go`, before `usePathname` and `useSearchParams` follow.
-  `subscribeUrl(listener)` calls `listener` on each `go`, Back and Forward.
 - `CurrentUrl` wraps one item of a long list of links. The item gets the URL
-  only while it is current, so a navigation renders two items, not the list.
+  only while it is current, so a click renders two items, not the list. The
+  list renders one time more when Next shows the new route.
 
 ```tsx
 <KeptPage shown={chatShown}>

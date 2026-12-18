@@ -1,48 +1,16 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Button, CopyButton, Text } from "@opal/components";
+import { CopyButton, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { Section } from "@opal/layouts";
-import { SvgArrowLeft } from "@opal/icons";
-import type { Route } from "next";
-import { useNavigation } from "@opal/navigation";
 import { isRichNodes } from "@opal/utils";
 import type { RichNodes, RichStr } from "@opal/types";
 import DetailSection, {
   DetailColumns,
   DetailSectionRow,
 } from "@/sections/customize/DetailSection";
-
-interface BackLinkProps<T extends string> {
-  to: Route<T>;
-  label: string | RichStr;
-}
-
-/** Whether the user can leave the page, which a `BackLink` under it asks
- * before it opens. False keeps the user on the page, as while a save runs. */
-export const CanLeaveContext = createContext<(() => boolean) | undefined>(
-  undefined
-);
-
-export function BackLink<T extends string>({ to, label }: BackLinkProps<T>) {
-  const link = useNavigation().linkTo(to);
-  const canLeave = useContext(CanLeaveContext);
-  return (
-    <Button
-      prominence="tertiary"
-      icon={SvgArrowLeft}
-      href={link.href}
-      onClick={(event) => {
-        if (canLeave?.() === false) event.preventDefault();
-        else link.onClick(event);
-      }}
-    >
-      {label}
-    </Button>
-  );
-}
 
 export interface DetailFact {
   label: string | RichStr;

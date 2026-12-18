@@ -351,7 +351,7 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message._select_models",
-        lambda *_args: [(ScriptedLLM([]), "Test")],
+        lambda *_args, **_kwargs: [(ScriptedLLM([]), "Test")],
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.load_message_branch",
@@ -551,7 +551,7 @@ def test_admission_precedes_model_setup_and_releases_after_setup_failure() -> No
     session_id = uuid4()
     request = SendMessageRequest(message="hello", chat_session_id=session_id)
 
-    def fail_model_setup(*_args: object) -> None:
+    def fail_model_setup(*_args: object, **_kwargs: object) -> None:
         assert is_chat_session_processing(session_id, cache)
         raise RuntimeError("model setup failed")
 
@@ -1194,7 +1194,8 @@ def test_the_deep_research_option_runs_on_a_small_model(
 ) -> None:
     model = ScriptedLLM([], max_input_tokens=4096)
     monkeypatch.setattr(
-        "onyx.chat.process_message._select_models", lambda *_args: [(model, "Test")]
+        "onyx.chat.process_message._select_models",
+        lambda *_args, **_kwargs: [(model, "Test")],
     )
 
     setup, _ = _prepare_deep_research(

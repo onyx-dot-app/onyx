@@ -48,6 +48,7 @@ from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamBufferWriter
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.search.models import BaseFilters
+from onyx.db.api_key import ApiKeyChatScope
 from onyx.db.chat import delete_chat_session, reserve_chat_response_ids
 from onyx.db.chat_inputs import (
     MAX_PENDING_MESSAGE_BYTES,
@@ -1257,6 +1258,7 @@ def test_a_send_after_a_failed_turn_continues_the_conversation(
     [
         ("message", "token_rate_limit"),
         ("message", "write_access"),
+        ("message", "key_restricted"),
         ("message", "model_setup"),
         ("message", "file_loading"),
         ("results", "token_rate_limit"),
@@ -1321,6 +1323,15 @@ def test_queued_start_failure_saves_error_and_pauses_queue(
         monkeypatch.setattr(
             "onyx.chat.process_message.has_global_permission",
             lambda _user, _permission: False,
+        )
+    elif failure == "key_restricted":
+        # An admin can restrict the API key to other agents while the
+        # message waits.
+        monkeypatch.setattr(
+            "onyx.chat.process_message.fetch_api_key_chat_scope",
+            lambda _db_session, _user: ApiKeyChatScope(
+                allowed_persona_ids=[], can_read_chat_history=True
+            ),
         )
     else:
         monkeypatch.setattr(

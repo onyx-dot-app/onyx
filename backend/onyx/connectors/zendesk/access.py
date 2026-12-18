@@ -5,17 +5,21 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any, cast
 
 from onyx.access.models import ExternalAccess
+from onyx.connectors.exceptions import InsufficientPermissionsError
 from onyx.connectors.zendesk.models import (
+    ZendeskBrandMembers,
     ZendeskGroup,
     ZendeskOrganization,
     ZendeskUser,
 )
+from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation,
     global_version,
 )
 
 _EE_ACCESS_MODULE: str = "onyx.external_permissions.zendesk.access"
+MAX_BRAND_MEMBERSHIPS: int = 500_000
 
 
 def access_enabled() -> bool:
@@ -40,6 +44,7 @@ def get_ticket_access(
     users: Mapping[int, ZendeskUser],
     groups: Mapping[int, ZendeskGroup],
     organizations: Mapping[int, ZendeskOrganization],
+    brand_members: ZendeskBrandMembers,
     internal_note: bool,
 ) -> ExternalAccess | None:
     if not access_enabled():
@@ -52,6 +57,7 @@ def get_ticket_access(
                 Mapping[int, ZendeskUser],
                 Mapping[int, ZendeskGroup],
                 Mapping[int, ZendeskOrganization],
+                ZendeskBrandMembers,
                 bool,
             ],
             ExternalAccess,
@@ -59,18 +65,59 @@ def get_ticket_access(
         fetch_versioned_implementation(_EE_ACCESS_MODULE, "ticket_access"),
     )
     return ee_ticket_access(
-        subdomain, ticket, users, groups, organizations, internal_note
+        subdomain, ticket, users, groups, organizations, brand_members, internal_note
     )
+
+
+def require_brand_memberships(brand_ids: Iterable[int], any_listed: bool) -> None:
+    """Admins belong to every brand, so a working listing is never empty. With
+    one brand, an empty listing only means that the plan has no memberships.
+    With more, the agents' limits are unknown."""
+    if not any_listed and len(set(brand_ids)) > 1:
+        raise InsufficientPermissionsError(
+            "This Zendesk account has more than one brand, but Zendesk did not list "
+            "which agents belong to which brand, so ticket access cannot be copied."
+        )
+
+
+def read_brand_members(
+    ops: ZendeskSourceOperations, on_page: Callable[[], None] | None = None
+) -> ZendeskBrandMembers:
+    """`on_page` runs after each page, for callers with a deadline."""
+    brand_ids: list[int] = ops.list_brand_ids()
+    members: dict[int, set[int]] = {brand_id: set() for brand_id in brand_ids}
+    count: int = 0
+    for page in ops.iterate_brand_memberships():
+        if on_page is not None:
+            on_page()
+        for membership in page:
+            members.setdefault(membership.container_id, set()).add(membership.user_id)
+        count += len(page)
+        if count > MAX_BRAND_MEMBERSHIPS:
+            raise RuntimeError(
+                f"Zendesk listed more than {MAX_BRAND_MEMBERSHIPS} brand "
+                "memberships, the most a sync holds in memory"
+            )
+    require_brand_memberships(brand_ids, any_listed=count > 0)
+    if count == 0:
+        return ZendeskBrandMembers(by_brand=dict.fromkeys(brand_ids))
+    return ZendeskBrandMembers(by_brand=dict(members))
+
+
+def ticket_watcher_ids(ticket: Mapping[str, Any]) -> set[int]:
+    """CCs and followers, who read a ticket even outside their brands."""
+    ids: set[int] = set()
+    for key in ("email_cc_ids", "follower_ids", "collaborator_ids"):
+        ids.update(ticket.get(key) or [])
+    return ids
 
 
 def ticket_user_ids(ticket: Mapping[str, Any]) -> set[int]:
     """The users a ticket names who read it whatever their role allows."""
-    ids: set[int] = set()
+    ids: set[int] = ticket_watcher_ids(ticket)
     for key in ("requester_id", "assignee_id"):
         if ticket.get(key):
             ids.add(ticket[key])
-    for key in ("email_cc_ids", "follower_ids", "collaborator_ids"):
-        ids.update(ticket.get(key) or [])
     return ids
 
 

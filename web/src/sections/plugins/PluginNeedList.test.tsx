@@ -1,3 +1,5 @@
+import { SeedContext } from "@/lib/dev/hooks";
+import { integrations, skills } from "@/lib/dev/catalogExamples";
 import {
   render,
   screen,
@@ -574,4 +576,18 @@ test("Connect in a row connects without opening the integration", async () => {
     enabled: true,
   });
   expect(window.location.pathname).toBe("/app/customize/plugins/p1");
+});
+
+test("demo plugin needs open example integrations without starting a real connection", async () => {
+  mockFetch({ "/api/integrations": [] });
+  const research = skills.find((s) => s.name === "Research desk")!;
+  render(
+    <SeedContext.Provider value={{ integrations }}>
+      <PluginNeedList interactive openRows needs={research.plugin!.needs} />
+    </SeedContext.Provider>
+  );
+  const row = await screen.findByRole("row", { name: "Open Studio files" });
+  expect(
+    within(row).getByRole("button", { name: "Connect Studio files" })
+  ).toBeDisabled();
 });

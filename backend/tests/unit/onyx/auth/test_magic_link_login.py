@@ -101,7 +101,7 @@ def tenant_work() -> Iterator[_TenantWork]:
 
     def ee(_module: str, attribute: str, *_args: Any) -> Any:
         if attribute == "get_or_provision_tenant":
-            return AsyncMock(return_value="public")
+            return AsyncMock(return_value="tenant_dev")
         return MagicMock()
 
     settings = MagicMock()
@@ -264,3 +264,19 @@ async def test_an_unreadable_allowlist_asks_for_a_new_link(
     assert "new link" in excinfo.value.detail
     tenant_work.user_db.get_by_email.assert_not_awaited()
     tenant_work.insert.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_new_account_keeps_the_workspace_that_consumed_the_link(
+    tenant_work: _TenantWork,
+) -> None:
+    tenant_work.user_db.get_by_email.return_value = None
+    tenant_work.insert.return_value = _row()
+    manager = tenant_work.manager
+    with patch(
+        f"{_MODULE}.resolve_tenant_for_user", return_value="tenant_moved"
+    ) as resolve:
+        user = await manager.magic_link_login(EMAIL, None)
+        assert await manager.session_tenant(user) == "tenant_dev"
+        resolve.assert_not_awaited()
+    tenant_work.on_after_register.assert_awaited_once_with(user, None)

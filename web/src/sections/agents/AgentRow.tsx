@@ -1,5 +1,6 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -188,7 +189,7 @@ export function AgentRow({
                     size="sm"
                     icon={RotatingPinIcon}
                     prominence="tertiary"
-                    disabled={!canWritePins}
+                    disabled={!canWritePins || isFixtureId(agent.id)}
                     onClick={noProp(() => void setPinned(!pinned))}
                     aria-label={
                       pinned ? t("card.unpin.tooltip") : t("card.pin.tooltip")

@@ -1,4 +1,45 @@
 {
+  "devMode": {
+    "local": {
+      "title": "Local Integrations",
+      "description": "Read-only services run locally without credentials or external requests. Clearing demo data leaves them running.",
+      "blocked": "Local services are running. Workspace policy blocks automatic registration.",
+      "launch": "Launch local integrations",
+      "teardown": "Tear down local integrations",
+      "endpoints": "Provider URLs ({count})",
+      "copy": "Copy URL for {name}",
+      "retry": "Retry status check",
+      "failed": "Could not update local integrations."
+    },
+    "title": "Dev mode",
+    "close": "Close",
+    "actual": "Actual",
+    "basic": "Basic",
+    "curator": "Curator",
+    "admin": "Admin",
+    "notice": "UI preview only. Requests still use {email}.",
+    "replay": "Stream replay",
+    "restart": "Restart",
+    "play": "Play",
+    "pause": "Pause",
+    "step": "Next packet",
+    "latest": "Replay last answer",
+    "seed": "Seed {count} {name}",
+    "clear": "Clear demo {name}",
+    "stop": "Exit replay",
+    "chats": "chats",
+    "projects": "projects",
+    "agents": "agents",
+    "automations": "automations",
+    "skills": "skills",
+    "integrations": "integrations",
+    "plugins": "plugins",
+    "all": "Seed all",
+    "kept": "Kept {count} edited chats.",
+    "seedFailed": "Could not update demo chats.",
+    "stored": "Demo chats stay in your local database until cleared.",
+    "reset": "Clear all demos"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Connect to Onyx",
@@ -494,7 +535,7 @@
           "description": "Work management"
         },
         "s3": {
-          "description": "AWS storage buckets"
+          "description": "S3 storage buckets"
         },
         "azureDatalake": {
           "description": "Files in Azure Data Lake Storage containers"
@@ -3623,9 +3664,17 @@
             "prefix": {
               "label": "Prefix"
             },
+            "endpoint_url": {
+              "label": "Endpoint URL",
+              "description": "Leave empty for Amazon S3. For an S3-compatible store, enter the URL of its S3 API, e.g. https://s3.example.com. Onyx reads the bucket as a path of this URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Virtual-Hosted Style",
+              "description": "Address the bucket as a subdomain of the endpoint (https://bucket.s3.example.com). Turn it on only if the store refuses path-style requests."
+            },
             "region_name": {
-              "label": "AWS Region",
-              "description": "The AWS region of the bucket (e.g. us-east-1). Required for buckets in non-default partitions such as GovCloud (us-gov-west-1); otherwise the default region resolution is used."
+              "label": "Region",
+              "description": "The AWS region of the bucket (e.g. us-east-1). Required for buckets in non-default partitions such as GovCloud (us-gov-west-1); otherwise the default region resolution is used. With an endpoint URL: the region Onyx signs requests with. Leave empty unless the store expects a specific region. The default is us-east-1."
             },
             "bucket_type": {
               "label": "Bucket Type"
@@ -4824,8 +4873,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "Failed to load connector: {details}",
-        "title": "Error"
+        "loadFailed": "Failed to load connector: {details}"
       },
       "form": {
         "channelInput": {
@@ -4836,9 +4884,6 @@
         },
         "configSchemaLoadError": {
           "message": "Failed to load configuration schema: {error}"
-        },
-        "configTitle": {
-          "text": "Federated Connector Configuration"
         },
         "configuration": {
           "heading": "Configuration"
@@ -4884,10 +4929,6 @@
         "listInput": {
           "placeholder": "Type and press Enter to add an item"
         },
-        "loadingSchema": {
-          "description": "Retrieving required fields for this connector type",
-          "title": "Loading credential schema..."
-        },
         "manageButton": {
           "label": "Manage"
         },
@@ -4930,10 +4971,6 @@
           "invalid": "Credentials are invalid",
           "valid": "Credentials are valid"
         }
-      },
-      "loading": {
-        "description": "Retrieving connector details and credential schema",
-        "title": "Loading connector configuration..."
       }
     },
     "federatedCallback": {
@@ -6993,9 +7030,6 @@
         "ai": {
           "label": "AI"
         },
-        "errorTitle": {
-          "title": "Something went wrong :("
-        },
         "feedback": {
           "title": "Feedback"
         },
@@ -7620,6 +7654,25 @@
           "unexpectedError": "An unexpected error occurred.",
           "updateFailed": "Error updating service account - {detail}",
           "updated": "Successfully updated service account!"
+        },
+        "publicKeyHint": "A key in public HTML, such as a website widget, should allow only the widget's agent and turn chat history off.",
+        "agents": {
+          "restrict": {
+            "title": "Restrict to Specific Agents",
+            "description": "The key can chat only with the agents you pick. Its chats use only the agent's search tool."
+          },
+          "select": {
+            "title": "Allowed Agents",
+            "placeholder": "Pick agents",
+            "loading": "Loading agents…",
+            "loadError": "The agents did not load.",
+            "retry": "Retry"
+          },
+          "required": "Pick at least one agent"
+        },
+        "chatHistory": {
+          "title": "Can Read Chat History",
+          "description": "When this is off, the key cannot list or search its chats. It can still open a chat by its ID."
         }
       },
       "keyModal": {
@@ -7688,7 +7741,11 @@
           "tooltip": "More"
         },
         "name": {
-          "unnamed": "Unnamed"
+          "unnamed": "Unnamed",
+          "restrictedBadge": {
+            "label": "Restricted",
+            "tooltip": "This key can chat only with specific agents."
+          }
         },
         "regenerateButton": {
           "tooltip": "Regenerate"
@@ -14097,6 +14154,13 @@
         "error": "Could not upload the files. Try again."
       },
       "answerError": "Could not answer the page. Try again."
+    },
+    "browserSwitch": {
+      "chromeTitle": "{requester} wants to use your Chrome",
+      "sandboxTitle": "{requester} wants to use the sandbox browser",
+      "chromeDescription": "Uses your sign-ins only on sites you approve.",
+      "sandboxDescription": "Chrome access ends. Tabs and sign-ins stay in Chrome.",
+      "switchButton": "Switch and continue"
     },
     "chromeBrowser": {
       "switch": {

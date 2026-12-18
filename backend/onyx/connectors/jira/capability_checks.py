@@ -53,6 +53,7 @@ from onyx.connectors.jira.models import (
     JiraGroupMemberSample,
     JiraIssueIdPage,
     JiraProjectSample,
+    JiraSampledIssue,
 )
 from onyx.connectors.jira.source_operations import (
     JiraApiError,
@@ -71,7 +72,8 @@ from onyx.connectors.jira.utils import (
     HOLDER_TYPE_GROUP,
     HOLDER_TYPE_PROJECT_ROLE,
     HOLDER_TYPE_USER,
-    SUPPORTED_STATIC_HOLDER_TYPES,
+    ISSUE_FIELD_HOLDER_TYPES,
+    MAPPABLE_HOLDER_TYPES,
     get_issue_field,
 )
 from onyx.connectors.models import CheckRowText, counted
@@ -100,6 +102,9 @@ _INDEXING_SCOPE = "read:jira-work"
 _BROWSE_NEED = "Browse Projects on the projects to index"
 # Statuses at which a Cloud site turns away a credential without an email.
 _SIGN_IN_REFUSED_STATUSES = frozenset({401, 403, 404})
+# Issue ids the Cloud sample search reads. An issue can leave the scope between
+# the search and the fetch, so the check fetches a few and reads the first.
+_SAMPLE_ISSUE_IDS = 5
 
 
 def _gateway(context: CapabilityCheckContext) -> JiraSourceOperations:
@@ -646,23 +651,32 @@ class _ConfiguredProjectCheck(_JiraCheck):
         ) from error
 
 
-def _search_one_issue(gateway: JiraSourceOperations, jql: str) -> dict[str, Any] | None:
+def _issue_label(issue: dict[str, Any]) -> str:
+    return str(issue.get("key") or issue.get("id") or "?")
+
+
+def _search_one_issue(
+    gateway: JiraSourceOperations, jql: str
+) -> JiraSampledIssue | None:
     """The first issue the query matches, with all fields, read through the
-    API family the connector uses. Raises ``JiraApiError``."""
+    API family the connector uses. None when the query matches no issue.
+    Raises ``JiraApiError``."""
     if is_cloud_gateway(gateway):
         page: JiraIssueIdPage = gateway.search_issue_ids(
-            jql=jql, max_results=1, fast=True
+            jql=jql, max_results=_SAMPLE_ISSUE_IDS, fast=True
         )
         if not page.issue_ids:
             return None
         issues: list[dict[str, Any]] = gateway.bulk_fetch_issues(
-            issue_ids=page.issue_ids[:1], fast=True
+            issue_ids=page.issue_ids, fast=True
         )
-        return issues[0] if issues else {}
-    issues: list[dict[str, Any]] = gateway.search_issues(
-        jql=jql, start_at=0, max_results=1, fast=True
-    )
-    return issues[0] if issues else None
+        return JiraSampledIssue(
+            issue=issues[0] if issues else None, issue_ids=page.issue_ids
+        )
+    issues = gateway.search_issues(jql=jql, start_at=0, max_results=1, fast=True)
+    if not issues:
+        return None
+    return JiraSampledIssue(issue=issues[0], issue_ids=[_issue_label(issues[0])])
 
 
 class _JqlQueryCheck(_JiraCheck):
@@ -682,7 +696,7 @@ class _JqlQueryCheck(_JiraCheck):
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         config: JiraConnectorConfig = self.config(context)
         try:
-            issue: dict[str, Any] | None = _search_one_issue(
+            sample: JiraSampledIssue | None = _search_one_issue(
                 _gateway(context), _scope_jql(config)
             )
         except JiraApiError as e:
@@ -705,9 +719,8 @@ class _JqlQueryCheck(_JiraCheck):
                     ),
                 ),
             )
-        # An empty issue is an id the fetch did not return: the account cannot
-        # read it. An empty scope fails the first check that reads it.
-        if not issue:
+        # An empty scope fails the first check that reads it.
+        if sample is None:
             raise ConnectorValidationError(
                 "The JQL query matched no issue that this credential can read. "
                 "Jira accepted the query. If issues exist, check the query.",
@@ -742,7 +755,7 @@ class _IssueReadCheck(_JiraCheck):
         )
         need: str = _need(config, scope=_INDEXING_SCOPE, user_permission=_BROWSE_NEED)
         try:
-            issue: dict[str, Any] | None = _search_one_issue(
+            sample: JiraSampledIssue | None = _search_one_issue(
                 _gateway(context), _scope_jql(config)
             )
         except JiraApiError as e:
@@ -764,7 +777,7 @@ class _IssueReadCheck(_JiraCheck):
                     description=f"Jira refused the issue search. (HTTP 403)\n{need}",
                 ),
             )
-        if issue is None:
+        if sample is None:
             # An empty scope fails the first check that reads it: the
             # connector would index nothing.
             if not _project_key(config) and not _jql(config):
@@ -786,12 +799,27 @@ class _IssueReadCheck(_JiraCheck):
                     f"If the scope should have issues: {need}"
                 ),
             )
+        issue: dict[str, Any] | None = sample.issue
+        if issue is None:
+            ids: str = ", ".join(sample.issue_ids)
+            raise ConnectorValidationError(
+                f"Jira's search matched the issues with ids {ids}, but fetching "
+                "them returned none. Issues deleted or moved just after the "
+                "search do this: run the checks again. If the same ids fail "
+                "again, open them in Jira.",
+                summary="Matched issues could not be fetched",
+                description=(
+                    f"Jira did not return the matched issues (ids {ids}).\n"
+                    "Run the checks again. If the same ids fail, open them in Jira."
+                ),
+            )
+        label: str = _issue_label(issue)
         fields: Any = issue.get("fields")
         if not isinstance(fields, dict) or "summary" not in fields:
             raise InsufficientPermissionsError(
-                "Jira found an issue but did not return its fields, so issues "
+                f"Jira returned the issue {label} without its fields, so issues "
                 f"would index without content. {hint}",
-                summary="Issue came back without its content",
+                summary=f"Issue {label} came back without its content",
                 description=(
                     "Issues would index empty.\n"
                     "Give the token's account access to the issue security levels."
@@ -1171,8 +1199,8 @@ class _PermissionSchemeReadCheck(_JiraCheck):
 
 
 class _ProjectAccessMappableCheck(_JiraCheck):
-    """Warns when Browse Projects is granted only through holders that have no
-    static Onyx equivalent (Reporter, Assignee, Project Lead, user fields)."""
+    """Warns when Browse Projects is granted through holders that Onyx cannot
+    map: neither a static grant nor an issue field (e.g. Project Lead)."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -1181,9 +1209,9 @@ class _ProjectAccessMappableCheck(_JiraCheck):
             display_name="Map project access",
             required=False,
             remediation=(
-                "Grant Browse Projects to users, groups or project roles. Onyx "
-                "cannot map Reporter, Assignee, Project Lead or user-field grants, "
-                "so those users get no access in Onyx."
+                "Grant Browse Projects to users, groups, project roles, Reporter, "
+                "Assignee, or a user or group picker field. Onyx cannot map other "
+                "grants, such as Project Lead, so those users get no access in Onyx."
             ),
         )
 
@@ -1193,7 +1221,7 @@ class _ProjectAccessMappableCheck(_JiraCheck):
         project_key: str = sample.project_keys[0]
         holders: list[dict[str, Any]] = _browse_holders(scheme)
         holder_types: set[str] = {str(holder.get("type")) for holder in holders}
-        unsupported: list[str] = sorted(holder_types - SUPPORTED_STATIC_HOLDER_TYPES)
+        unsupported: list[str] = sorted(holder_types - MAPPABLE_HOLDER_TYPES)
         if unsupported:
             raise ConnectorValidationError(
                 f"The project `{project_key}` grants Browse Projects through "
@@ -1203,16 +1231,20 @@ class _ProjectAccessMappableCheck(_JiraCheck):
                 description=(
                     f"{project_key} grants Browse Projects through "
                     f"{', '.join(unsupported)}.\nGrant Browse Projects to users, "
-                    "groups or project roles instead."
+                    "groups, project roles or issue fields instead."
                 ),
             )
-        return CheckOutput(
-            summary=(
-                "The grant maps to users"
-                if len(holders) == 1
-                else f"All {len(holders)} grants map to users"
-            )
+        issue_field_grants: int = sum(
+            1 for holder in holders if holder.get("type") in ISSUE_FIELD_HOLDER_TYPES
         )
+        summary: str = (
+            "The grant maps to users"
+            if len(holders) == 1
+            else f"All {len(holders)} grants map to users"
+        )
+        if issue_field_grants:
+            summary += f" ({issue_field_grants} per issue)"
+        return CheckOutput(summary=summary)
 
 
 def _role_actor_user(actor: dict[str, Any]) -> dict[str, Any] | None:

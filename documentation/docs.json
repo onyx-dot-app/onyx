@@ -292,7 +292,8 @@
                       "admins/connectors/official/s3/overview",
                       "admins/connectors/official/s3/access-keys",
                       "admins/connectors/official/s3/assume-role",
-                      "admins/connectors/official/s3/iam-role"
+                      "admins/connectors/official/s3/iam-role",
+                      "admins/connectors/official/s3/s3-compatible"
                     ]
                   },
                   {

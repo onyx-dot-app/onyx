@@ -1,13 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { BASE_STYLE } from "@/lib/widgets/baseStyle";
 import { WIDGET_BRIDGE_SCRIPT } from "@/lib/widgets/bridge";
-import { WIDGET_VARIABLE_TOKENS } from "@/lib/widgets/theme";
 import {
-  buildWidgetDocument,
+  WIDGET_VARIABLE_TOKENS,
   WIDGET_ICON_STYLES,
   WIDGET_LIBRARY_PATH,
   WIDGET_MORPH_LIBRARY,
-} from "@/lib/widgets/document";
+} from "@onyx-ai/shared/widgets";
 
 // The model's guidance for visuals teaches the frame's variables, classes,
 // libraries, icons and functions; this keeps it and the web in step.
@@ -31,20 +31,6 @@ function guidanceFiles(): string[] {
 
 function guidanceText(): string {
   return guidanceFiles().join("\n");
-}
-
-function baseStyle(): string {
-  const document = buildWidgetDocument({
-    code: "",
-    live: false,
-    secret: "s",
-    theme: { mode: "light", variables: {}, reducedMotion: false },
-    origin: "https://onyx.example.com",
-  });
-  return document.slice(
-    document.indexOf("<style>"),
-    document.indexOf("</style>")
-  );
 }
 
 // "`tone-1` … `tone-8`" names the whole range.
@@ -108,7 +94,7 @@ test("each served library comes from an installed package", () => {
 });
 
 test("each class that the guidance uses has a base style or its own", () => {
-  const style = baseStyle();
+  const style = BASE_STYLE;
   const missing = guidanceFiles().flatMap((file) => {
     const used = new Set<string>();
     const fromTable = file.slice(file.indexOf("| Class |"));
@@ -146,9 +132,9 @@ test("the guidance names each helper class of the base style", () => {
   expandRanges(text, named);
   const helpers = new Set(
     Array.from(
-      baseStyle()
-        .replace(/url\([^)]*\)/g, "")
-        .matchAll(/\.([a-z][a-z0-9-]*)(?![\w-])/g),
+      BASE_STYLE.replace(/url\([^)]*\)/g, "").matchAll(
+        /\.([a-z][a-z0-9-]*)(?![\w-])/g
+      ),
       ([, n]) => n!
     ).filter(
       // The frame supports the colour ramp and elicit form classes for

@@ -97,9 +97,11 @@
   in a field, Space on a button, and keys while a dialog, menu or listbox is
   open stay where they are (`web/src/lib/chat/typeToFocus.ts`). The handlers
   are React props on the page's root element in `views/AppPage.tsx`, which
-  takes focus (`tabIndex={-1}`) on a click in empty space. So only keys with
-  focus inside the page count: not keys on the sidebar, or on `body` before
-  the first click.
+  takes focus (`tabIndex={-1}`) on a click in empty space. Keys and pastes
+  with focus outside the page (a sidebar tab after a click on it, or `body`)
+  follow the same rules through a document listener
+  (`useTypeToFocusOutsidePage`), which is on only while the page is shown.
+  With no chat input on the page, the keys stay where they are.
 - **The composer keeps a draft for each chat** and one for the new chat
   (`sections/input/AppInputBar.tsx`, `useDraft` with `storage: "local"`). The
   draft holds the text, its `/` picks and the uploaded files, and survives
@@ -185,8 +187,14 @@
   input bar and its model selector row (`sections/chat/ToolRequestsDock.tsx`,
   rendered by `views/AppPage.tsx`, also above `SubagentBar` in the subagent
   view, and by the extension page `app/nrf/NRFPage.tsx`): the requests of every reply of the chat, of their background
-  subagents and of multi-model answers, newest first. App offers (connect
-  cards, which pause nothing; the server keeps one open card per app and the
+  subagents and of multi-model answers, newest first. Offers (`kind: "offer"`
+  in `readToolRequests`, which pause nothing: connect cards, and browser
+  switch cards, whose question has `browser_switch` set, whose `question` is
+  the reason, and whose "Switch" answer makes the server change the chat's
+  Chrome switch, after which the card rereads the chat's Chrome state and
+  drops a saved choice for the other browser via `useOffer` in `lib/chat/hooks.ts` —
+  `lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`;
+  the server keeps one open connect card per app and the
   stream ends the one that a new offer supersedes, also when an earlier
   response holds it, since a question's resolution on any response of the
   branch counts) show only while
@@ -502,6 +510,11 @@
   sandbox browser. A sandbox browser that was open before the access began
   stays until the next send starts a turn (`turnCount`, from the chat leaving
   `input`); then `ChatRightPanel` closes it.
+  The agent can offer a browser change with `browser_switch` in a web chat.
+  The dock shows `ToolBrowserSwitchCard` with the same priority as an app offer.
+  The offer belongs to the latest reply and does not pause it. A card answer
+  of Switch changes only this chat and starts a follow-up after the reply ends.
+  Not now dismisses the offer. Site approval still applies.
   The Actions menu's "Your Chrome" switch (`ChromeSwitchLineItem`) is the
   chat's `ChatSession.use_chrome`, set with `PUT /browser/chrome`; off also
   ends access, and every stop (the activity menu, the popup, the debugging bar)
@@ -657,7 +670,9 @@
   session, the default system prompt's
   `{{DIAGRAM_GUIDANCE}}` (`backend/onyx/prompts/chat_prompts.py`) tells the
   model that Mermaid blocks render; turns of another surface (`backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS`)
-  get nothing, and the mobile app shows the source as code.
+  omit this guidance. The [[mobile-app]] renders closed top-level Mermaid
+  fences in a WebView. Open and nested fences stay in Markdown. If a
+  diagram fails to render, the app shows its source.
 - **A user sees a visual that the model drew.** A `show_widget` call has
   no timeline step: `ProcessorState.steplessGroupKeys` keeps
   its group out of `toolTurnGroups`, and its visual is placed by its turn
@@ -666,21 +681,19 @@
   column's width, in `<iframe srcdoc sandbox="allow-scripts" csp=…>`. A card
   that first renders while the arguments stream (`tool_call_argument_delta`
   with `tool_type: "show_widget"`) mounts at once with an empty live document
-  and posts `render` messages: `lib/widgets/document.ts:partialWidgetMarkup`
+  and posts `render` messages: `web/lib/shared/src/widgets/document.ts:partialWidgetMarkup`
   (no scripts, no unclosed last tag), and the full code once
   `show_widget_start` has `complete: true`. The bridge morphs the body with
   morphdom (new elements fade in) and runs the scripts once, in order, on the
   final render. Other cards mount near the view (the transcript's
   `observeNearViewport`) with their code in the document; a stopped or failed
   call keeps its markup without scripts and a quiet notice.
-  `lib/widgets/document.ts` builds the document: a fixed prologue (doctype, a
-  CSP that names the page's absolute origin and allows only inline code and
-  `/widget-libs/` scripts, the theme variables and a base style sheet in
-  `:where()` that styles plain HTML and the helper classes that the guide's core
-  table lists (cards, tiles, charts, slider rows, tones, diagram
-  nodes and edges, form options; `lib/widgets/guidance.test.ts` checks the
-  two agree), and the bridge script of `lib/widgets/bridge.ts`), then the
-  code. After each render the bridge lays out diagrams: it centers node
+  `web/lib/shared/src/widgets/document.ts` builds the document for both clients.
+  The prologue sets the CSP and theme variables, loads `/widget-libs/frame.js`
+  and starts the bridge before it writes the visual's code. The runtime
+  installs the styles from `lib/widgets/baseStyle.ts` and the bridge from
+  `lib/widgets/bridge.ts`. `lib/widgets/guidance.test.ts` checks the helper
+  classes against the guide. After each render the bridge lays out diagrams: it centers node
   texts, routes `.edge` paths named by `data-from`/`data-to` (and any edge
   through a box that is not one of its ends) around the boxes with
   orthogonal segments, keeps edge labels clear of boxes, edges and
@@ -689,7 +702,7 @@
   CSS variable aliases and `data-mode`, SVG classes (`t`, `ts`, `th`, `box`,
   `arr`, `leader`, `c-*` ramps), `.elicit-*` forms that send their answers
   without a script, Chart.js and D3 CDN script tags
-  (`lib/widgets/document.ts:compatibleWidgetCode`), Tabler `ti` icons, a
+  (`web/lib/shared/src/widgets/document.ts:compatibleWidgetCode`), Tabler `ti` icons, a
   global `sendPrompt`, and `openLink` or web link clicks, which the card
   opens only after the user confirms them.
   The bridge adds the `#onyx-arrow` marker outside the body, and
@@ -716,10 +729,11 @@
   `useSubmitUserText`, the entry the composer also uses (answer a waiting question, send, or queue). It sends with
   `OnSubmitProps.returnTo`, so the composer's draft stays; a refused send
   shows a notice with Retry. Shared chats provide no context, so their visuals
-  send nothing. Colours come from `web/src/lib/appearance/answerPalette.ts`, which
+  send nothing. Colours come from `web/lib/shared/src/widgets/answerPalette.ts`, which
   Mermaid's theme also reads. The guide call (`widget_guide_start`) is a
   silent setup call: its group is in `steplessGroupKeys` too, so the
-  timeline shows nothing for it. `web/tools/prepare-public-assets.cjs` copies the
+  timeline shows nothing for it. `web/tools/prepare-public-assets.cjs` builds the runtime
+  for both clients and a second bundle for mobile diagrams. It copies the
   Chart.js, D3 and morphdom UMD builds into the gitignored `/widget-libs/`
   folder of the web app's public files before `dev` and `build`;
   `next.config.js` serves the font files with `Access-Control-Allow-Origin: *`
@@ -907,25 +921,31 @@ from the server again when the user opens it, so state kept only in the store
 does not survive it. Navigation goes through
 `web/lib/opal/src/navigation/hooks.ts:Navigation.go`: it writes the URL with the
 history API first, so the tabs follow the click, then asks Next to render a new
-route, with `PendingRoute` showing the URL's loader meanwhile. Within `/app`,
+route, with `PendingRoute` showing the URL's loader meanwhile. The loader starts
+in the click's frame, so the page being left never stays on screen, and that
+page keeps the URL that it had until its route is the URL's again. Within `/app`,
 `web/src/lib/navigation/hooks.ts:AppPosition` changes only the query, which
 `AppPage` renders itself, so writing the URL is the whole switch; in-app links
 use its `linkTo*` props. `AppPage` mounts in `AppChrome` (`KeptAppPage`), not
 in `/app`'s page, and the Chat sidebar stays mounted too: on another window both
 are hidden, and `@opal/navigation`'s `KeptPage` gives the hidden chat the URL it
 last showed, so it does not reset and the Chat tab shows it again without a new
-render. Which kept page and which sidebar window show follows
-`@opal/navigation`'s `useUrl`, which `go` updates in the click itself; Next's
-`usePathname` and `useSearchParams` follow in a transition, so code that pairs a
-window with a URL reads both from the same source
-(`lib/sidebar/hooks.ts:useRecordWindowPlace`). A sidebar chat row sits in
+render. There is one URL, the one that the click wrote:
+`@opal/navigation`'s `usePathname`, `useSearchParams` and `useUrl` all read it
+in the click's frame, and so does `useAppPosition`. So the rail, the sidebar,
+a selected tab and a title follow a click with no choice to make. The route
+that Next has rendered (`useRoutePathname`) is only for code that decides what
+is mounted (`layouts/chromes/AppShell.tsx`), and a lint rule bans it elsewhere.
+A URL in the admin panel is the `admin` position, so the app's chrome shows no
+chat header for it. A sidebar chat row sits in
 `CurrentUrl`, so it reads a new URL only while it is the current chat. Hiding
 a kept page does not stop what acts outside its own box (a modal, a menu, a
 portal, the right panel slot, a document hotkey such as `ChatFind`'s Cmd/Ctrl+F,
 an effect that calls `go`, which a hidden page aims at the shown page's URL):
 wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
-`ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A shown
-`KeptPage` has the `useUrl` URL, so a chat switch renders in the click's frame.
+`ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A chat switch renders in the click's frame.
+`lib/projects/providers.tsx:LastProject` gives a project's page its last
+project while the provider loads the same one again.
 In that frame, `useChatSessionController` makes a chat the store has loaded the
 current one (`subscribeUrl`). For another chat, a sidebar row requests its page
 when the pointer rests on it or presses it (`lib/chat/prefetch.ts`), and the
@@ -945,7 +965,14 @@ case. `AppChrome`'s `PendingRoute` loader is
 `web/src/layouts/chromes/AppChromeLoader.tsx:AppChromeLoader`, which picks the
 URL's page loader (the agents catalog, the agent editor, the page loader, or
 blank for a view of `/app`). `/app/loading.tsx` re-exports it, so the same
-loader shows while Next commits the route.
+loader shows while Next commits the route. `AdminChrome`'s loader is
+`web/src/layouts/chromes/AdminChromeLoader.tsx:AdminChromeLoader`: a page with
+an entry in `ADMIN_ROUTES` shows its header at once over the page loader, with
+the description, divider and width from `lib/adminNavLabels.tsx:useAdminRouteFrame`.
+Keep that hook in step with the page's own header. A page gives
+`SettingsLayouts.Root` its `loading` state, so the header shows at once and the
+body arrives behind the page loader; it does not return a loader of its own
+from inside the body.
 
 **The message tree.** `app/app/services/messageTree.ts` mirrors the server tree:
 nodes keyed by `nodeId`, each with `latestChildNodeId`.
@@ -1556,7 +1583,12 @@ state while not completed, the run time or saved duration, and a chevron.
 A single spawn renders as the card alone, with no step header
 (`lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx`, `timelineLayout: "content"`); send, interrupt and wait
 steps keep their header, which names the agent by the last part of its path, as
-its card does. A wait step has no body. Consecutive spawns of one turn form one step
+its card does. A wait step has no body. When the latest reply ends with a
+successful wait, `useAgentWaitProgress` matches its targets to the live agents
+on the branch. In the owner's chat, the wait step shows “Waiting for subagents”
+and hides response actions until the selected agents finish. While the follow-up
+streams, only the usual response cursor shows. Other background work leaves
+the finished reply's actions available. Consecutive spawns of one turn form one step
 (`lib/timeline/chat/transformers.ts:groupSpawnSteps`) that
 `lib/timeline/chat/renderers/agent/AgentGroupRenderer.tsx` draws as T3 Code's
 subagent group: the count, a summary such as "2 working · 1 done · 1 failed"
@@ -1626,8 +1658,26 @@ preserves the selected preference for later messages in that chat. Each request
 sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
+**Development chat examples.** On a local single-tenant development server,
+the panel calls `/api/chat/dev/chats` for status and posts to its `seed` and
+`clear` actions. `backend/onyx/db/seeding/chat_history_seeding.py` stores the
+signed-in user's example chats. `backend/onyx/server/query_and_chat/dev_examples.py`
+rebuilds simulated tool steps when that user loads a seeded chat. Project
+examples and the other catalogs stay in browser memory.
+
+**Local integration providers.** On Customize → Integrations, the panel
+reads `/api/chat/dev/integrations` and posts to its `launch` and `teardown`
+actions. `backend/onyx/server/query_and_chat/dev_integrations.py` owns a
+loopback listener per creator in the local API process. The providers serve
+read-only MCP, OpenAPI, and GraphQL examples. Private registration uses the
+workspace network policy. Clearing catalog previews leaves services running.
+
 **The development `/api` proxy.**
-`web/src/app/api/[...path]/route.ts` forwards every method under `/api` to
+`web/src/app/api/[...path]/route.ts` handles development examples locally
+when a path segment matches a reserved ID in `web/src/lib/dev/fixtureIds.ts`.
+`web/src/lib/dev/fixtureRoutes.ts` serves read-only details and uses the
+`path` query parameter to select a bundled skill. Writes to example paths
+return 409. The proxy forwards other requests under `/api` to
 `INTERNAL_URL` with the `/api` prefix removed. It passes the request body as a
 stream, forwards each `set-cookie` header, and returns redirects to the
 browser. For a streamed response it turns off caching and proxy buffering, so
@@ -1644,9 +1694,14 @@ maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
 that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
-Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
-`AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
-and admin pages. Open, the rail's top corner is the close button, and the
+Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebarContent`). `AppSidebar` holds each window's
+content, the admin pages included, under one `SidebarLayouts.Root` with `AppRail` as its `rail`.
+The root layout mounts it one time, in `layouts/chromes/AppShell.tsx`, above the app's chrome and
+`AdminChrome`, for a rendered path under `/app`, `/admin` or `/ee/admin`
+(`lib/sidebar/utils.ts:hasSidebar`). So the sidebar follows a click at once, before the next
+chrome mounts, and a rail button stays the same element between the app and the admin panel. The
+shell also holds `ProjectsProvider` and `RequiredIntegrationGate`, which is off in the admin
+panel. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
 whitelabel logo and name stay side by side (a `logo_only` style shows no name,
 and `name_only` no mark, so its folded corner is always the open button). Under the rail, that logo links to the shown window's home, also in a peek; in Admin it returns to Chats, where the Chats tab goes (`lib/sidebar/hooks.ts:useRailLink`, which the rail tabs use too). `lib/sidebar/hooks.ts:useWindowHomes` is the one table of window homes: the open window's rail tab and the New Session tab use it too, while another window's rail tab returns to that window's last page. Chats' home also clears a new session's query. Fold (⌘⇧S or the button) hides the
@@ -1888,6 +1943,19 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     chat's end clear of the composer: a footer spacer (not content, so "at the
     bottom" ignores it), the latest turn's minimum height, and
     `scroll-padding-bottom` for focus and `scrollIntoView`.
+    `sections/chat/ChatShell.tsx` owns the page's layouts (chat, welcome,
+    project, search, onboarding). A change of layout takes effect at once, and
+    the shell glides the composer row and the cell below it from the old
+    place to the new one. The model selector's row over the input bar (`composerTop`)
+    is the composer's own; the shell sets its distance from the bar per
+    layout (1.5rem with no chat yet, 0.25rem in a chat or a project) and
+    glides that change too. The greeting (`greeting`) stays 1.5rem over the
+    composer in every layout, so it moves at the bar's speed. While the
+    composer glides, what the new layout brings in (the chat, a project's
+    panel) waits unseen, and fades in when the glide ends. The chat's cell is the whole
+    shell in every layout, so a chat that leaves fades where it was.
+    A glide is for a change of layout that the user sees. The page's entry
+    has none: a hidden shell forgets each part's place.
     The button names why to return (`lib/chat/hooks.ts:useJumpToLatestReason`):
     a waiting approval, a waiting question, or new output from a run that went
     on after the button appeared and has ended. Output that only loads, such

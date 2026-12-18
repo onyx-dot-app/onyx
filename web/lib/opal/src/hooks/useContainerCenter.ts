@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { usePathname } from "@opal/navigation/next";
+import { useRoutePathname } from "@opal/navigation/hooks";
 import useScreenSize from "@opal/hooks/useScreenSize";
 
 const SELECTOR = "[data-main-container]";
@@ -37,7 +37,9 @@ function measure(el: HTMLElement): { x: number; y: number } | null {
  * page renders its own `AppLayouts.Root`, replacing the DOM element.
  */
 export default function useContainerCenter(): ContainerCenter {
-  const pathname = usePathname();
+  // The rendered route: its page has the container, which comes after the
+  // click.
+  const pathname = useRoutePathname();
   const { isMediumScreen } = useScreenSize();
   const [center, setCenter] = useState<{ x: number | null; y: number | null }>(
     () => {

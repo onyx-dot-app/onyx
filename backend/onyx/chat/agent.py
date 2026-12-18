@@ -1128,6 +1128,11 @@ def build_chat_agent(
     responses, such as the web chat, enable them. `depth` counts levels below
     the root; an agent at `MAX_CHILD_DEPTH` cannot start agents.
     """
+    # A restricted API key's agents, new or restored, get none of these.
+    if setup.search_only:
+        with_subagents = False
+        question_tool = None
+        schedule_tools = None
     feature = ChatFeature(
         create_subagent=chat_subagent_factory(
             setup=setup,

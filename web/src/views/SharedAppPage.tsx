@@ -316,7 +316,7 @@ export default function SharedAppPage({
                 show: showScrollButton && !shownSubagentId,
                 onClick: () => scrollRef.current?.scrollToBottom(),
               }}
-              top={
+              transcript={
                 <Section justifyContent="start" gap={0}>
                   {shownSubagentId ? (
                     // One of the chat's agents, read-only as the chat is

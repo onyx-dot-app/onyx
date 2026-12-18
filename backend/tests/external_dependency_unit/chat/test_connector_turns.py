@@ -7,7 +7,7 @@ the card."""
 import threading
 from collections.abc import Generator
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -74,7 +74,10 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionResolved,
 )
 from onyx.skills.built_in import skills_for_tools
-from onyx.tools.tool_implementations.code_mode.shapes import CLAUDE_CODE_MODE
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    CLAUDE_CODE_MODE,
+    CODE_MODE_SHAPES,
+)
 from onyx.tools.tool_implementations.question.models import (
     CONNECT_QUESTION_ID,
     CONNECTED_LABEL,
@@ -84,6 +87,7 @@ from onyx.tools.tool_implementations.question.models import (
     ToolQuestionAnswer,
     ToolQuestionOption,
 )
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.skills.skill_tools import SkillsListTool
 from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.code_mode_helpers import (
@@ -274,7 +278,7 @@ def _answer(
         ChatQuestionAnswersRequest(
             answers=[
                 ToolQuestionAnswer(
-                    question_id=CONNECT_QUESTION_ID, option_labels=[label]
+                    question_id=str(offer.questions[0]["id"]), option_labels=[label]
                 )
             ]
         ),
@@ -1014,4 +1018,92 @@ def test_picking_the_other_model_after_the_follow_up_starts_no_turn(
     assert not _starts_a_turn(db_session, session)
 
     set_preferred_response(db_session, first.parent_message_id, other.id)
+    assert not _starts_a_turn(db_session, session)
+
+
+@pytest.mark.parametrize("family", [ToolFamily.CLAUDE, ToolFamily.OPENAI])
+@pytest.mark.parametrize("target", list(BrowserTarget))
+@pytest.mark.parametrize("accept", [True, False])
+def test_browser_switch_stream_replay_and_follow_up(
+    accept: bool,
+    db_session: Session,
+    chat: tuple[User, ChatSession],
+    family: ToolFamily,
+    target: BrowserTarget,
+) -> None:
+    user, session = chat
+    session.use_chrome = target is BrowserTarget.SANDBOX
+    db_session.commit()
+    llm = ChatLLM(
+        [
+            code_step(
+                CODE_MODE_SHAPES[family],
+                "program",
+                f"await tools.browser_switch(browser='{target.value}', reason='Use the requested browser.')\n",
+            ),
+            Delta(content="Choose a browser."),
+            code_step(
+                CODE_MODE_SHAPES[family],
+                "status",
+                "print(await tools.browser_status())\n",
+            ),
+            Delta(content="Continuing."),
+        ],
+        family=family,
+    )
+    with (
+        patch.multiple(
+            "onyx.chat.process_message",
+            connected_installations=Mock(return_value=[object()]),
+            bind_chat=Mock(),
+            load_browser_enabled=Mock(return_value=True),
+            sandbox_tools_available=Mock(return_value=True),
+            browser_tools_available=Mock(return_value=True),
+            get_llm_for_persona=Mock(return_value=llm),
+        ),
+        patch.multiple(
+            "onyx.server.query_and_chat.chat_backend",
+            connected_installations=Mock(return_value=[object()]),
+            load_browser_enabled=Mock(return_value=True),
+            sandbox_tools_available=Mock(return_value=True),
+            browser_tools_available=Mock(return_value=True),
+        ),
+        patch("onyx.server.query_and_chat.chat_backend.end_grant") as stop,
+        patch("onyx.chat.agent.CODE_MODE_ENABLED", True),
+        patch.object(
+            execution.SandboxBrowser, "call", return_value={"tabs": []}
+        ) as sandbox,
+        patch.object(
+            execution.ChromeBrowser, "call", return_value={"tabs": []}
+        ) as chrome,
+    ):
+        parts = send(session.id, user, llm, f"Use {target.value}")
+        for packets in (parts, _replayed(db_session, user, session)):
+            offers = [
+                p.obj
+                for p in packets
+                if isinstance(p, Packet) and isinstance(p.obj, ToolQuestionRequest)
+            ]
+            assert len(offers) == 1
+            assert offers[0].questions[0].browser_switch == target
+        offer = _offer(db_session, session)
+        assert not _starts_a_turn(db_session, session)
+        assert not resolve_question_requests__no_commit(
+            db_session,
+            QuestionOutcome.ANSWERED,
+            chat_message_ids=[offer.chat_message_id],
+            answered_via=QuestionAnsweredVia.MESSAGE,
+            message="Switch",
+        )
+        for _ in range(2):
+            _answer(db_session, user, offer, "Switch" if accept else "Not now")
+        assert chat_turn_work.wait_idle(timeout=60)
+    db_session.refresh(session)
+    assert session.use_chrome is (accept == (target is BrowserTarget.CHROME))
+    assert stop.call_count == int(accept and target is BrowserTarget.SANDBOX)
+    assert chrome.call_count == int(accept and target is BrowserTarget.CHROME)
+    assert sandbox.call_count == int(accept and target is BrowserTarget.SANDBOX)
+    assert len(llm.requests) == (4 if accept else 2)
+    if accept:
+        assert "accepted the browser switch" in str(llm.requests[2]["prompt"])
     assert not _starts_a_turn(db_session, session)

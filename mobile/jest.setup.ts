@@ -9,3 +9,9 @@ beforeEach(() => {
   secureStoreMock.__resetSecureStore();
   jest.clearAllMocks();
 });
+
+// Native modules are absent in Jest. Frame tests supply the message transport.
+jest.mock("react-native-webview", () => ({
+  WebView:
+    jest.requireActual<typeof import("react-native")>("react-native").View,
+}));

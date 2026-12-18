@@ -328,10 +328,11 @@ export default function SecurityHardeningPage() {
 
   if (settingsLoading || !draft) {
     return (
-      <SettingsLayouts.Root>
+      <SettingsLayouts.Root loading>
         <SettingsLayouts.Header
           icon={route.icon}
           title={adminRouteTitle(route)}
+          description={t("page.description")}
           divider
         />
         <SettingsLayouts.Body />
