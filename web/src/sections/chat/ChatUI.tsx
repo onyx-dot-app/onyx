@@ -7,7 +7,11 @@ import React, {
   useRef,
   useState,
 } from "react";
-import type { ChatState, Message } from "@/app/app/types";
+import {
+  RATE_LIMITED_ERROR_CODE,
+  type ChatState,
+  type Message,
+} from "@/app/app/types";
 import type { MessageTreeState } from "@/app/app/services/messageTree";
 import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
@@ -463,6 +467,15 @@ const ChatUI = React.memo(function ChatUI({
       // An answer with other versions keeps one row for all of them, so a
       // switch swaps the answer inside the row and does not remount the row.
       const switchable = !!parentMessage && siblings.length > 1;
+      // Retry runs on the last message, after the user's own message.
+      const canResubmitError =
+        chatState === "input" &&
+        previousMessage?.type === "user" &&
+        i === messages.length - 1;
+      const canRetryError =
+        canResubmitError &&
+        (message.isRetryable ?? true) &&
+        message.errorCode !== RATE_LIMITED_ERROR_CODE;
       const answer = (
         // Keyed by the answer: a swap without animation (reduced motion)
         // keeps the instance, and one answer's local state must not show
@@ -485,9 +498,7 @@ const ChatUI = React.memo(function ChatUI({
               onMessageSelection={onMessageSelection}
               // A failed response offers Regenerate only when Retry can run.
               onRegenerate={
-                onSubmit &&
-                (message.type !== "error" ||
-                  (chatState === "input" && (message.isRetryable ?? true)))
+                onSubmit && (message.type !== "error" || canRetryError)
                   ? createRegenerator
                   : undefined
               }
@@ -507,13 +518,7 @@ const ChatUI = React.memo(function ChatUI({
           )}
           {message.type === "error" && (
             <ErrorBanner
-              resubmit={
-                chatState === "input" &&
-                previousMessage?.type === "user" &&
-                i === messages.length - 1
-                  ? onResubmit
-                  : undefined
-              }
+              resubmit={canResubmitError ? onResubmit : undefined}
               error={message.errorMessage ?? ""}
               errorCode={message.errorCode ?? undefined}
               isRetryable={message.isRetryable ?? true}

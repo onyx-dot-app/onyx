@@ -366,6 +366,61 @@ test("a failed response keeps partial text and ends search activity", async () =
   });
 });
 
+test.each([
+  ["a retryable failure", {}, true],
+  ["a rate-limited failure", { errorCode: "RATE_LIMITED" }, false],
+])(
+  "the partial text of %s offers Regenerate as Retry does",
+  async (_name, error, offered) => {
+    act(() =>
+      useChatSessionStore.getState().updateSessionData("session", {
+        messageTree: new Map([
+          [1, question],
+          [2, { ...failed, isRetryable: true, ...error }],
+        ]),
+      })
+    );
+    render(<ChatUI {...props} />);
+    await act(async () => {});
+    expect(screen.queryAllByTestId("AgentMessage/regenerate")).toHaveLength(
+      offered ? 1 : 0
+    );
+  }
+);
+
+test("an earlier failed response offers no Regenerate", async () => {
+  act(() =>
+    useChatSessionStore.getState().updateSessionData("session", {
+      messageTree: new Map<number, Message>([
+        [1, question],
+        [
+          2,
+          {
+            ...failed,
+            isRetryable: true,
+            childrenNodeIds: [3],
+            latestChildNodeId: 3,
+          },
+        ],
+        [
+          3,
+          {
+            ...question,
+            nodeId: 3,
+            messageId: 3,
+            parentNodeId: 2,
+            childrenNodeIds: [],
+            latestChildNodeId: null,
+          },
+        ],
+      ]),
+    })
+  );
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+  expect(screen.queryByTestId("AgentMessage/regenerate")).toBeNull();
+});
+
 test("readiness errors do not offer regeneration before input is available", async () => {
   useChatSessionStore.getState().updateSessionData("session", {
     chatState: "unconfirmed",
