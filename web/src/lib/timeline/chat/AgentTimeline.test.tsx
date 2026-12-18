@@ -257,6 +257,69 @@ describe("AgentTimeline's collapsed run card", () => {
     expect(screen.getByText("Searched the web, ran 3 commands")).toBeVisible();
   });
 
+  it("counts grouped same-table queries by call count in the run summary", () => {
+    // Web searches, a command, then two consecutive document queries that group into one row.
+    const mixed = [
+      ...longRun,
+      queryTurn(MAX_HOISTED_STEPS + 1, "document"),
+      queryTurn(MAX_HOISTED_STEPS + 2, "document"),
+    ];
+    render(
+      <AgentTimeline turnGroups={mixed} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(screen.getByText("Searched the web, ran 3 commands")).toBeVisible();
+  });
+
+  it("excludes failed calls inside a grouped query step from the run summary count", () => {
+    const failedTurnIndex = MAX_HOISTED_STEPS + 2;
+    const failedPlacement = { turn_index: failedTurnIndex, tab_index: 0 };
+    const failedPackets: Packet[] = [
+      {
+        placement: failedPlacement,
+        obj: {
+          type: PacketType.POSTGRES_TOOL_START,
+          query: { table: "document" },
+        },
+      },
+      {
+        placement: failedPlacement,
+        obj: {
+          type: PacketType.POSTGRES_TOOL_DOCUMENTS,
+          documents: [],
+          error: "query timed out",
+        },
+      },
+      { placement: failedPlacement, obj: { type: PacketType.SECTION_END } },
+    ];
+    const failedQueryTurn: TurnGroup = {
+      turnIndex: failedTurnIndex,
+      steps: [
+        {
+          key: `query-${failedTurnIndex}`,
+          groupKey: `query-${failedTurnIndex}`,
+          turnIndex: failedTurnIndex,
+          tabIndex: 0,
+          packets: failedPackets,
+          nestedCalls: [],
+          streamPackets: failedPackets,
+          codeMode: null,
+        },
+      ],
+    };
+    const mixed = [
+      ...longRun,
+      queryTurn(MAX_HOISTED_STEPS + 1, "document"),
+      failedQueryTurn,
+    ];
+    render(
+      <AgentTimeline turnGroups={mixed} chatState={{ agent }} stopPacketSeen />
+    );
+
+    // 1 shell command + 1 succeeded document query (the failed query is excluded).
+    expect(screen.getByText("Searched the web, ran 2 commands")).toBeVisible();
+  });
+
   // A memory step of `command`, as its own turn.
   function memoryTurn(
     turnIndex: number,

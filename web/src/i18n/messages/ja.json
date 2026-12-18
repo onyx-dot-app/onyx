@@ -12822,10 +12822,10 @@
         },
         "postgres": {
           "queried": {
-            "status": "ナレッジベースを照会しました"
+            "status": "{count, plural, =1 {ナレッジベースを照会しました} other {ナレッジベースを照会しました (#)}}"
           },
           "querying": {
-            "status": "ナレッジベースを照会中..."
+            "status": "{count, plural, =1 {ナレッジベースを照会中...} other {ナレッジベースを照会中 (#)...}}"
           },
           "query": {
             "table": {
@@ -12870,17 +12870,17 @@
             "nextPage": "次のページ"
           },
           "failed": {
-            "status": "ナレッジベースを照会できませんでした"
+            "status": "{count, plural, =1 {ナレッジベースを照会できませんでした} other {ナレッジベースを照会できませんでした (#)}}"
           },
           "chatHistory": {
             "querying": {
-              "status": "チャット履歴を検索中..."
+              "status": "{count, plural, =1 {チャット履歴を検索中...} other {チャット履歴を検索中 (#)...}}"
             },
             "queried": {
-              "status": "チャット履歴を検索しました"
+              "status": "{count, plural, =1 {チャット履歴を検索しました} other {チャット履歴を検索しました (#)}}"
             },
             "failed": {
-              "status": "チャット履歴を検索できませんでした"
+              "status": "{count, plural, =1 {チャット履歴を検索できませんでした} other {チャット履歴を検索できませんでした (#)}}"
             }
           }
         },
