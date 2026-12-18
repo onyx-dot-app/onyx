@@ -46,7 +46,9 @@ A self-hosted deployment with a Stripe subscription fetches its license after a 
 
 ## Renew an Expired Subscription (Self-Hosted)
 
-If the license of a self-hosted Stripe subscription expires, the billing page shows **Renew Plan**. **Update Seats** is not available until the license is renewed. Set the number of seats in the renewal form.
+If the license of a self-hosted Stripe subscription expires and the subscription has ended, the billing page shows **Renew Plan**. **Update Seats** is not available until the license is renewed. Set the number of seats in the renewal form.
+
+If the subscription still exists in Stripe, for example after a failed payment, the page shows no **Renew Plan**. Click **Manage Plan** to fix the payment in the Stripe customer portal, then click **Sync License**.
 
 <Steps>
   <Step title="Open the renewal form">
