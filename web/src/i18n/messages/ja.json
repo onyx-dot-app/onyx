@@ -12534,9 +12534,6 @@
       "resubmit": {
         "regenerateButton": {
           "label": "再試行"
-        },
-        "responseError": {
-          "text": "応答でエラーが発生しました。"
         }
       },
       "text": {

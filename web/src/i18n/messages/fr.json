@@ -12534,9 +12534,6 @@
       "resubmit": {
         "regenerateButton": {
           "label": "Réessayer"
-        },
-        "responseError": {
-          "text": "Une erreur s'est produite avec la réponse."
         }
       },
       "text": {

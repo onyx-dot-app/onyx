@@ -12534,9 +12534,6 @@
       "resubmit": {
         "regenerateButton": {
           "label": "다시 시도"
-        },
-        "responseError": {
-          "text": "응답에 오류가 발생했습니다."
         }
       },
       "text": {

@@ -14,8 +14,7 @@ import {
   MessageCard,
   Text,
 } from "@opal/components";
-import { IllustrationContent, Section } from "@opal/layouts";
-import { SvgPlugBroken } from "@opal/illustrations";
+import { Section } from "@opal/layouts";
 import { Hoverable } from "@opal/core";
 import {
   getErrorIcon,
@@ -209,9 +208,8 @@ interface FailedResponseProps {
 }
 
 /**
- * A response that stopped on an error: a neutral headline with an
- * illustration, the error in a card with the error message colors, then the way to try again. The
- * card's icon sits on the step icon rail and its text on the step text rail.
+ * A response that stopped on an error: the error in a card with the error
+ * message colors, then the way to try again. The card's icon sits on the step icon rail and its text on the step text rail.
  */
 function FailedResponse({
   icon: Icon,
@@ -224,10 +222,6 @@ function FailedResponse({
   const t = useTranslations("chat.messages");
   return (
     <Section gap={1} alignItems="stretch" height="fit">
-      <IllustrationContent
-        illustration={SvgPlugBroken}
-        title={t("resubmit.responseError.text")}
-      />
       <div className="rounded-16 border border-status-error-02 bg-status-error-00 p-[calc(0.25rem-1px)]">
         <Section
           flexDirection="row"

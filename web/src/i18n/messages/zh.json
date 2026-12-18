@@ -12534,9 +12534,6 @@
       "resubmit": {
         "regenerateButton": {
           "label": "重试"
-        },
-        "responseError": {
-          "text": "回复出现错误。"
         }
       },
       "text": {

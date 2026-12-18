@@ -12534,9 +12534,6 @@
       "resubmit": {
         "regenerateButton": {
           "label": "Reintentar"
-        },
-        "responseError": {
-          "text": "Hubo un error con la respuesta."
         }
       },
       "text": {
