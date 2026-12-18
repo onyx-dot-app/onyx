@@ -217,3 +217,11 @@ it("says that the runs of a new interval hold for a save now", async () => {
     await screen.findByText(/^Next runs if you save now: Dec 18, 2026/)
   ).toBeVisible();
 });
+
+it("shows a cron that has no words as typed while its runs load", () => {
+  render(<Editor mode="advanced" payload={{ cron: "*/15 9-17 * * 1-5" }} />);
+
+  expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
+    "*/15 9-17 * * 1-5"
+  );
+});

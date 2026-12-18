@@ -193,7 +193,8 @@ export default function ScheduleEditor({
         )
       : timeFormat.schedule({
           editor_state: { mode, payload },
-          human_readable_schedule: "",
+          // A cron that has no words shows as typed.
+          human_readable_schedule: "cron" in payload ? payload.cron : "",
         }));
   const StatusIcon = error ? SvgAlertTriangle : SvgClock;
 
