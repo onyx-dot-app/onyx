@@ -109,10 +109,10 @@ func main() {
 		fmt.Fprintf(os.Stderr, "--command-user=%s needs a root daemon; run as root or set --command-user=\n", *cmdUser)
 		os.Exit(2)
 	}
-	// When commands run as another user, the browser runs as its own user,
-	// so no command can drive Chrome or read its profile.
+	// A root daemon runs the browser as its own user, so no command can
+	// drive Chrome or read its profile.
 	var bident *commandIdentity
-	if ident != nil {
+	if os.Geteuid() == 0 && !*container {
 		bident, _ = parseUser(browserUser, lookupAccount, fallbackBrowserHome, fallbackBrowserName)
 	}
 	if err := checkPorts(*port, *listen, *browserBin); err != nil {
