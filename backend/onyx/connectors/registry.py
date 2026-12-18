@@ -18,9 +18,9 @@ from onyx.connectors.clickup.config import ClickupConnectorConfig
 from onyx.connectors.coda.config import CodaConnectorConfig
 from onyx.connectors.confluence.config import ConfluenceConnectorConfig
 from onyx.connectors.connector_config import ConnectorConfig
+from onyx.connectors.directory.config import DirectoryConnectorConfig
 from onyx.connectors.discord.config import DiscordConnectorConfig
 from onyx.connectors.discourse.config import DiscourseConnectorConfig
-from onyx.connectors.directory.config import DirectoryConnectorConfig
 from onyx.connectors.document360.config import Document360ConnectorConfig
 from onyx.connectors.dropbox.config import DropboxConnectorConfig
 from onyx.connectors.drupal_wiki.config import DrupalWikiConnectorConfig
