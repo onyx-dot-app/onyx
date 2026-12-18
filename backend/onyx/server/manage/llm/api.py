@@ -3409,8 +3409,9 @@ def _catalog_backed_chat_models(
 ) -> list[OpenAICompatibleFinalModelResponse]:
     """Map an OpenAI-shaped `/models` listing to sorted chat model configs.
 
-    The listing has no capability flags, so image and reasoning support come
-    from the model catalog. Syncs into the provider when `provider_id` is given.
+    The standard listing has no capability flags, so image and reasoning
+    support come from the model catalog unless the entry's `metadata` (as on
+    DeepInfra) tags them. Syncs into the provider when `provider_id` is given.
     """
     models = response_json.get("data", [])
     if not isinstance(models, list) or len(models) == 0:
@@ -3432,19 +3433,27 @@ def _catalog_backed_chat_models(
                 provider, model_id, None, base_model
             )
             display_name = model.get("name") or model_id
+            metadata = model.get("metadata")
+            if not isinstance(metadata, dict):
+                metadata = {}
+            tags = metadata.get("tags")
+            if not isinstance(tags, list):
+                tags = []
             results.append(
                 OpenAICompatibleFinalModelResponse(
                     name=model_id,
                     base_model=base_model,
                     display_name=display_name,
-                    max_input_tokens=model.get("context_length"),
-                    supports_image_input=catalog_model_supports_image_input(
+                    max_input_tokens=model.get("context_length")
+                    or metadata.get("context_length")
+                    or None,
+                    supports_image_input="vision" in tags
+                    or catalog_model_supports_image_input(
                         catalog_name, serving_provider
                     ),
                     # The substring heuristic covers models LiteLLM doesn't know.
-                    supports_reasoning=model_is_reasoning_model(
-                        catalog_name, serving_provider
-                    )
+                    supports_reasoning="reasoning" in tags
+                    or model_is_reasoning_model(catalog_name, serving_provider)
                     or is_reasoning_model(catalog_name, display_name),
                 )
             )
