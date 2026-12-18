@@ -10052,7 +10052,11 @@
         "save": "Speichern",
         "spent": "Ausgegeben",
         "tokensUsed": "Verbrauchte Tokens",
-        "usage": "Nutzung in diesem Zeitraum"
+        "usage": "Nutzung in diesem Zeitraum",
+        "deleteConfirm": {
+          "title": "Dieses Limit löschen?",
+          "description": "Onyx wendet es sofort nicht mehr an. Sie können das nicht rückgängig machen."
+        }
       }
     },
     "integrations": {

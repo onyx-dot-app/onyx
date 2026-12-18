@@ -10052,7 +10052,11 @@
         "save": "Salvar",
         "spent": "Gasto",
         "tokensUsed": "Tokens usados",
-        "usage": "Uso neste período"
+        "usage": "Uso neste período",
+        "deleteConfirm": {
+          "title": "Excluir este limite?",
+          "description": "O Onyx para de aplicá-lo imediatamente. Não é possível desfazer."
+        }
       }
     },
     "integrations": {
