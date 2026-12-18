@@ -615,7 +615,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 - `.github/workflows/pr-sandbox-tests.yml` selects Compose, root drive, host agent,
   container backend and KVM smoke tests on each ready PR. The `sandbox-required`
-  check waits for the selected suites. The merge queue checks that PR's own tested base.
+  check waits for the selected suites. The merge queue selects and runs the fast suites again
+  against the queued changes.
   Full KVM reports separately on the ready stack tip.
 - Host agent: `.github/workflows/pr-sandbox-host-agent-kvm-tests.yml` runs smoke tests
   on microVM changes and the full suite for changes to the KVM harness and its integrations.

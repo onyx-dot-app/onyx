@@ -3,7 +3,7 @@
 # TestSavesKVM requires a test S3 bucket and credentials and skips in CI.
 name: Sandbox Host Agent KVM Tests
 concurrency:
-  group: Sandbox-Host-Agent-KVM-Tests-${{ inputs.lane || 'full' }}-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  group: Sandbox-Host-Agent-KVM-Tests-${{ inputs.lane || 'full' }}-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:

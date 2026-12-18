@@ -8,7 +8,7 @@
 # works and does not block the PR (gVisor on Compose is not supported yet).
 name: Sandbox Container Backend Tests
 concurrency:
-  group: Sandbox-Container-Backend-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  group: Sandbox-Container-Backend-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 on:
