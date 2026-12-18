@@ -3,10 +3,10 @@ import SvgFileText from "@/icons/file-text";
 import SvgFolder from "@/icons/folder";
 import SvgGlobe from "@/icons/globe";
 import SvgMail from "@/icons/mail";
+import SvgServer from "@/icons/server";
 import SvgUploadCloud from "@/icons/upload-cloud";
 import SvgAirtable from "@/logos/airtable";
 import SvgAsana from "@/logos/asana";
-import SvgAws from "@/logos/aws";
 import SvgAxero from "@/logos/axero";
 import SvgBitbucket from "@/logos/bitbucket";
 import SvgBookstack from "@/logos/bookstack";
@@ -90,7 +90,7 @@ const SOURCE_META: Record<DocumentSource, SourceMeta> = {
   google_drive: { icon: SvgGoogleDrive, displayName: "Google Drive" },
   box: { icon: SvgFolder, displayName: "Box" },
   dropbox: { icon: SvgDropbox, displayName: "Dropbox" },
-  s3: { icon: SvgAws, displayName: "S3" },
+  s3: { icon: SvgServer, displayName: "S3" },
   google_cloud_storage: { icon: SvgGoogleCloud, displayName: "Google Storage" },
   egnyte: { icon: SvgEgnyte, displayName: "Egnyte" },
   oci_storage: { icon: SvgOracle, displayName: "Oracle Storage" },
