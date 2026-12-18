@@ -1336,3 +1336,37 @@ def test_an_unknown_timezone_is_a_value_error_for_each_schedule_input() -> None:
         with pytest.raises(ValueError, match="IANA name") as error:
             convert()
         assert "Cron expression" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        # DTSTART in the hour that Los Angeles skips on March 14, 2027.
+        "DTSTART:20270314T023000\nRRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=1",
+        # A counted line whose skipped 02:30 maps past its end, next to a
+        # line that ends later.
+        "DTSTART:20270314T000000\n"
+        "RRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=1\n"
+        "RRULE:FREQ=DAILY;BYHOUR=12;COUNT=2",
+        # Daily runs across the change.
+        "DTSTART:20270312T023000\nRRULE:FREQ=DAILY;COUNT=4",
+    ],
+)
+def test_the_stored_form_of_a_counted_rule_dispatches_the_same_runs(
+    rule: str,
+) -> None:
+    now = datetime(2027, 3, 10, 12, 0, tzinfo=UTC)
+    task_id = UUID(int=123)
+    offset = timedelta(seconds=offset_seconds(task_id))
+    stored = validate_rrule(rule, LA, now)
+    expected = next_fires(rule, LA, now, 10)
+
+    dispatched: list[datetime] = []
+    after, handled = now, None
+    while dispatch := compute_next_dispatch_at(stored, LA, after, task_id, handled):
+        dispatched.append(dispatch - offset)
+        after = handled = dispatch
+        assert len(dispatched) <= len(expected)
+
+    assert next_fires(stored, LA, now, 10) == expected
+    assert dispatched == expected
