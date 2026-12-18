@@ -892,7 +892,10 @@ export interface paths {
         /**
          * Upload Chat Browser Files
          * @description Write files for the browser's file chooser into the chat session
-         *     directory; returns their session-relative paths.
+         *     directory, and stage copies that the browser can read; returns their
+         *     paths for the `fileChooser` answer. The files hold at most
+         *     BROWSER_UPLOAD_MAX_BYTES in all, the browser's own cap, checked before
+         *     anything is written.
          */
         post: operations["upload_chat_browser_files"];
         delete?: never;
