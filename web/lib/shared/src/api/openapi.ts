@@ -28353,6 +28353,15 @@ export interface components {
                 [key: string]: string | string[];
             } | null;
         };
+        /** SeedState */
+        SeedState: {
+            /** Ids */
+            ids: string[];
+            /** Total */
+            total: number;
+            /** Kept */
+            kept: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -29451,6 +29460,7 @@ export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionRequest = compone
 export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionResponse = components['schemas']['ee__onyx__server__tenants__proxy__CreateCustomerPortalSessionResponse'];
 export type OnyxDocumentIndexOpensearchModelsSearchResult = components['schemas']['onyx__document_index__opensearch__models__SearchResult'];
 export type OnyxServerFeaturesSearchModelsSearchResult = components['schemas']['onyx__server__features__search__models__SearchResult'];
+export type SeedState = components['schemas']['SeedState'];
 export type $defs = Record<string, never>;
 export interface operations {
     change_my_password: {

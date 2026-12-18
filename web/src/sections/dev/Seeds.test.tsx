@@ -14,8 +14,8 @@ import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 
 it("opens every seeded chat and project through its ordinary detail route", async () => {
-  const { sessions, projects, chats } = chatExamples(Date.now(), "member");
-  const all = [...sessions, ...projects.flatMap((p) => p.chat_sessions)];
+  const { projects, chats } = chatExamples(Date.now(), "member");
+  const all = projects.flatMap((p) => p.chat_sessions);
   expect(new Set(all.map((s) => s.id)).size).toEqual(chats.length);
   for (const session of all) {
     const res = fixtureResponse(

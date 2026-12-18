@@ -1,5 +1,11 @@
 import { CUSTOMIZE_TABS, customizeTabHref } from "@/lib/customize/paths";
-import { startTransition } from "react";
+import type { SeedState } from "@onyx-ai/shared/api";
+import { startTransition, useState } from "react";
+import useSWR from "swr";
+import { toast } from "@opal/layouts";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { errorHandlingFetcher } from "@/lib/fetcher";
+import useChatSessions from "@/hooks/useChatSessions";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useTranslations } from "next-intl";
 import {
@@ -7,12 +13,16 @@ import {
   useUrlPathname,
   useSearchParams,
 } from "@opal/navigation";
-import { Button } from "@opal/components";
+import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgPlus, SvgTrash } from "@opal/icons";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
-import type { Collection, useExamples } from "@/lib/dev/hooks";
+import type {
+  Collection as LocalCollection,
+  useExamples,
+} from "@/lib/dev/hooks";
 
+type Collection = LocalCollection | "chats";
 const collections: Collection[] = [
   "chats",
   "projects",
@@ -46,7 +56,7 @@ export function listAfterClear(path: string) {
 
 export function SeedControls({
   data,
-  enabled,
+  enabled: local,
   setEnabled,
 }: ReturnType<typeof useExamples>) {
   const t = useTranslations("devMode");
@@ -57,28 +67,69 @@ export function SeedControls({
     path,
     params.has(SEARCH_PARAM_NAMES.AGENT_ID)
   );
+  const {
+    data: gallery,
+    mutate,
+    isLoading,
+  } = useSWR<SeedState>(
+    relevant.length ? SWR_KEYS.devChats : null,
+    errorHandlingFetcher,
+    { shouldRetryOnError: false }
+  );
+  const { refreshChatSessions } = useChatSessions();
+  const [saving, setSaving] = useState(false);
+  const persisted = !!gallery && gallery.ids.length > gallery.kept;
+  const enabled: Collection[] = persisted ? [...local, "chats"] : local;
   if (!relevant.length) return null;
-  function update(next: Collection[]) {
+  async function update(next: Collection[]) {
+    if (saving) return;
+    const seed = next.includes("chats");
+    let cleared: string[] = [];
+    if (gallery && seed !== persisted) {
+      setSaving(true);
+      try {
+        const res = await fetch(
+          SWR_KEYS.devChats + (seed ? "/seed" : "/clear"),
+          { method: "POST" }
+        );
+        if (!res.ok) throw new Error(res.statusText);
+        const result: SeedState = await res.json();
+        await mutate(result, { revalidate: false });
+        cleared = gallery.ids.filter((id) => !result.ids.includes(id));
+        await refreshChatSessions();
+        if (result.kept) toast.info(t("kept", { count: result.kept }));
+      } catch {
+        toast.error(t("seedFailed"));
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    // The user may have opened another detail while the gallery request ran.
+    const { pathname, searchParams } = new URL(window.location.href);
     const target =
-      path.split("/").find(isFixtureId) ??
-      params.get(SEARCH_PARAM_NAMES.CHAT_ID) ??
-      params.get(SEARCH_PARAM_NAMES.PROJECT_ID) ??
-      params.get(SEARCH_PARAM_NAMES.AGENT_ID) ??
+      pathname.split("/").find(isFixtureId) ??
+      searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID) ??
+      searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID) ??
+      searchParams.get(SEARCH_PARAM_NAMES.AGENT_ID) ??
       "";
-    const leavingDetail = enabled.some(
-      (key) =>
-        !next.includes(key) &&
-        data[key].some(
-          (row) =>
-            String(row.id) === target ||
-            ("chat_sessions" in row &&
-              row.chat_sessions.some((chat) => chat.id === target))
-        )
-    );
+    const leavingDetail =
+      cleared.includes(target) ||
+      local.some(
+        (key) =>
+          !next.includes(key) &&
+          data[key].some(
+            (row) =>
+              String(row.id) === target ||
+              ("chat_sessions" in row &&
+                row.chat_sessions.some((chat) => chat.id === target))
+          )
+      );
     // Commit the route and the removal together so the detail never loses its data.
     startTransition(() => {
-      if (leavingDetail) navigation.go(listAfterClear(path), { replace: true });
-      setEnabled(next);
+      if (leavingDetail)
+        navigation.go(listAfterClear(pathname), { replace: true });
+      setEnabled(next.filter((key) => key !== "chats"));
     });
   }
   return (
@@ -88,11 +139,18 @@ export function SeedControls({
       padding={[3, 0, 0, 0]}
       className="border-t border-border-01"
     >
+      {gallery && (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("stored")}
+        </Text>
+      )}
       {relevant.map((key) => {
+        if (key === "chats" && !gallery) return null;
         const active = enabled.includes(key);
         return (
           <Button
             key={key}
+            disabled={saving}
             width="full"
             size="md"
             prominence="secondary"
@@ -105,7 +163,7 @@ export function SeedControls({
           >
             {t(active ? "clear" : "seed", {
               name: t(key),
-              count: data[key].length,
+              count: key === "chats" ? (gallery?.total ?? 0) : data[key].length,
             })}
           </Button>
         );
@@ -114,7 +172,11 @@ export function SeedControls({
         <Button
           size="sm"
           prominence="tertiary"
-          disabled={enabled.length === collections.length}
+          disabled={
+            saving ||
+            isLoading ||
+            enabled.length === collections.length - Number(!gallery)
+          }
           onClick={() => update(collections)}
         >
           {t("all")}
@@ -122,7 +184,7 @@ export function SeedControls({
         <Button
           size="sm"
           prominence="tertiary"
-          disabled={!enabled.length}
+          disabled={saving || isLoading || !enabled.length}
           onClick={() => update([])}
         >
           {t("reset")}

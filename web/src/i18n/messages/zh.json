@@ -24,6 +24,9 @@
     "integrations": "集成",
     "plugins": "插件",
     "all": "添加所有示例",
+    "kept": "已保留 {count} 个修改过的聊天。",
+    "seedFailed": "无法更新演示聊天。",
+    "stored": "演示聊天会保存在本地数据库中，直到清除为止。",
     "reset": "清除所有示例"
   },
   "mcpOAuth": {

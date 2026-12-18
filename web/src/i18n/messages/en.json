@@ -24,6 +24,9 @@
     "integrations": "integrations",
     "plugins": "plugins",
     "all": "Seed all",
+    "kept": "Kept {count} edited chats.",
+    "seedFailed": "Could not update demo chats.",
+    "stored": "Demo chats stay in your local database until cleared.",
     "reset": "Clear all demos"
   },
   "mcpOAuth": {

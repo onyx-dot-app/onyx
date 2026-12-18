@@ -24,6 +24,9 @@
     "integrations": "intégrations",
     "plugins": "plugins",
     "all": "Tout créer",
+    "kept": "Discussions modifiées conservées : {count}.",
+    "seedFailed": "Impossible de mettre à jour les discussions de démo.",
+    "stored": "Les discussions de démo restent dans la base locale jusqu’à leur suppression.",
     "reset": "Effacer les exemples"
   },
   "mcpOAuth": {

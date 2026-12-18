@@ -11,7 +11,7 @@ import ToolConnectCard, {
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
 import { useWaitingToolRequests } from "@/lib/chat/hooks";
-import { useToolRequestUi } from "@/lib/chat/toolApprovals";
+import { isExampleRequest, useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { browserSwitchTarget, connectTarget } from "@/lib/chat/toolQuestions";
 import {
   useChatSessionStore,
@@ -59,7 +59,7 @@ function ChatRequestsDock({
   onEmptied,
 }: ToolRequestsDockProps) {
   const t = useTranslations("chat.requestsDock");
-  const waiting = useWaitingToolRequests();
+  const waiting = useWaitingToolRequests("dock");
   // Hide offers from the pager until all blocking requests are resolved.
   const requests = useMemo(() => {
     const newestFirst = [...waiting].reverse();
@@ -291,6 +291,7 @@ function ChatRequestsDock({
           >
             <div
               data-dock-card=""
+              inert={isExampleRequest(lastShown.id)}
               key={lastShown.id}
               ref={focusCard(lastShown.id)}
               tabIndex={-1}

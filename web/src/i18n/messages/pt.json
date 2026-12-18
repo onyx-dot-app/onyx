@@ -24,6 +24,9 @@
     "integrations": "integrações",
     "plugins": "plugins",
     "all": "Criar tudo",
+    "kept": "Conversas editadas mantidas: {count}.",
+    "seedFailed": "Não foi possível atualizar as conversas de demonstração.",
+    "stored": "As conversas de demonstração ficam no banco de dados local até você excluí-las.",
     "reset": "Excluir exemplos"
   },
   "mcpOAuth": {

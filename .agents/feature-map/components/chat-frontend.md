@@ -1638,6 +1638,13 @@ preserves the selected preference for later messages in that chat. Each request
 sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
+**Development chat examples.** On a local single-tenant development server,
+the panel calls `/api/chat/dev/chats` for status and posts to its `seed` and
+`clear` actions. `backend/onyx/db/seeding/chat_history_seeding.py` stores the
+signed-in user's example chats. `backend/onyx/server/query_and_chat/dev_examples.py`
+rebuilds simulated tool steps when that user loads a seeded chat. Project
+examples and the other catalogs stay in browser memory.
+
 **The development `/api` proxy.**
 `web/src/app/api/[...path]/route.ts` handles development examples locally
 when a path segment matches a reserved ID in `web/src/lib/dev/fixtureIds.ts`.

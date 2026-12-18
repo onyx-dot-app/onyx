@@ -697,3 +697,50 @@ test.each([
     expect(live()).toHaveTextContent("New request: third_tool");
   }
 );
+
+test("previews a seeded approval without posting a decision", async () => {
+  showChat([question(1, null, [2]), answer(2, 1, [request("dev-review")])]);
+  renderDock();
+  const card = screen.getByTestId("tool-approval-card");
+  expect(card).toBeVisible();
+  expect(card.closest("[data-dock-card]")).toHaveAttribute("inert");
+  const fetchSpy = jest.spyOn(global, "fetch");
+  try {
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Approve this action once" })
+      );
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
+test("previews seeded questions without posting and yields to real requests", async () => {
+  showChat([question(1, null, [2]), answer(2, 1, [askQuestion("dev-study")])]);
+  renderDock();
+  const card = screen.getByTestId("tool-question-card");
+  expect(card).toBeVisible();
+  expect(card.closest("[data-dock-card]")).toHaveAttribute("inert");
+  const fetchSpy = jest.spyOn(global, "fetch");
+  try {
+    fireEvent.click(screen.getByRole("radio", { name: /^Docs/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [request("live"), askQuestion("dev-study")]),
+    ])
+  );
+  expect(shownTool()).toBe("live");
+  expect(
+    screen.getByTestId("tool-approval-card").closest("[data-dock-card]")
+  ).not.toHaveAttribute("inert");
+});

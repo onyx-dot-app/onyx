@@ -2,14 +2,12 @@ import { agents, integrations, automations, skills } from "./catalogExamples";
 import { chatExamples } from "./chatExamples";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Agent } from "@/lib/agents/types";
-import type { ChatSession } from "@/app/app/types";
 import type { Project } from "@/lib/projects/types";
 import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { Skill } from "@/lib/skills/types";
 
 interface SeedData {
-  chats: ChatSession[];
   projects: Project[];
   agents: Agent[];
   automations: ScheduledTaskListItem[];
@@ -72,9 +70,8 @@ export function useExamples(id: string | undefined) {
   const [now] = useState(Date.now);
   const tasks = useAutomationExamples(enabled.includes("automations"), now);
   const catalog = useMemo(() => {
-    const { sessions, projects } = chatExamples(now, id ?? "");
+    const { projects } = chatExamples(now, id ?? "");
     return {
-      chats: sessions,
       projects,
       agents,
       skills: skills.filter((s) => s.kind === "skill"),
