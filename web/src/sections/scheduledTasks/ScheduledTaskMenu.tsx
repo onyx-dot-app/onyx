@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { mutate } from "swr";
 import { Button, Dropdown, Text, useCreateModal } from "@opal/components";
 import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
-import { markdown } from "@opal/utils";
+import { escapeMarkdown, markdown } from "@opal/utils";
 import {
   SvgEdit,
   SvgMoreHorizontal,
@@ -92,7 +92,9 @@ export function useScheduledTaskActions(
       {task && (
         <ConfirmationModalLayout
           icon={SvgTrash}
-          title={markdown(t("confirmDelete.title", { name: task.name }))}
+          title={markdown(
+            t("confirmDelete.title", { name: escapeMarkdown(task.name) })
+          )}
           onClose={() => deleteModal.toggle(false)}
           submit={
             <Button
