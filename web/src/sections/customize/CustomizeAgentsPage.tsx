@@ -1,28 +1,28 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgPlus } from "@opal/icons";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import type { IconProps } from "@opal/types";
-import { useAgent, useAgents } from "@/lib/agents/hooks";
+import { useAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
-import { groupBySection, searchItems } from "@/lib/customize/catalog";
 import { agentHref } from "@/lib/customize/paths";
+import { placeItem } from "@/lib/customize/placement";
 import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
-import { AgentMenu } from "@/sections/agents/AgentActions";
+import { AgentRowControl } from "@/sections/agents/AgentActions";
 import CustomizeAgentPage from "@/sections/customize/CustomizeAgentPage";
 import {
   CustomizeCatalog,
   CustomizeEmpty,
   useCatalogQuery,
-  type CatalogCard,
+  type PlacedCard,
 } from "@/sections/customize/CustomizeList";
 import AgentEditorPage from "@/views/AgentEditorPage/page";
 import AgentEditorLoading from "@/views/AgentEditorPage/loading";
@@ -46,13 +46,13 @@ function AgentEditor({ agentId }: { agentId: number }) {
 export default function CustomizeAgentsPage() {
   const t = useTranslations("customize.agents");
   const agentsCopy = useTranslations("agents");
-  const locale = useLocale();
   const navigation = useNavigation();
   const pathname = usePathname();
   const params = useParams<{ id?: string }>();
   const { user, isAdmin, permissions } = useUser();
   const canCreate = hasPermission(permissions, Permission.ADD_AGENTS);
   const { agents, isLoading, error } = useAgents({ includeExamples: true });
+  const { pinnedAgents } = usePinnedAgents();
   const [query, setQuery] = useCatalogQuery("agents");
   // Featured agents lead their section; newer agents come first.
   const items = useMemo(
@@ -72,37 +72,37 @@ export default function CustomizeAgentsPage() {
     return <AgentEditor key={openId} agentId={openId} />;
   if (params.id) return <CustomizeAgentPage key={openId} agentId={openId} />;
 
-  function card(agent: MinimalAgent): CatalogCard {
-    return {
-      id: String(agent.id),
-      icon: (props: IconProps) => <AgentAvatar agent={agent} {...props} />,
-      title: agent.name,
-      description: agent.description,
-      note: agent.owner?.email ?? agent.owner_group?.name,
-      badge: agent.is_featured
-        ? agentsCopy("modals.viewer.featured.label")
-        : undefined,
-      href: agentHref(agent.id),
-      control: <AgentMenu agent={agent} />,
-    };
-  }
-  const sections = groupBySection(
-    searchItems(items, query, locale, (agent) =>
-      [
-        agent.name,
-        agent.description,
-        ...(agent.labels ?? []).map((l) => l.name),
-      ].join(" ")
-    ),
-    (agent) => ({
-      category: checkUserOwnsAgent(user, agent)
-        ? "mine"
-        : agent.owner || agent.owner_group
-          ? "organization"
-          : "builtin",
-    }),
-    locale
-  ).map((section) => ({ ...section, items: section.items.map(card) }));
+  const pinnedIds = new Set(pinnedAgents.map((agent) => agent.id));
+  const rows = items.flatMap((agent): PlacedCard[] => {
+    const placement = placeItem({
+      kind: "agent",
+      agent,
+      mine: checkUserOwnsAgent(user, agent),
+      pinned: pinnedIds.has(agent.id),
+    });
+    if (!placement) return [];
+    return [
+      {
+        placement,
+        searchText: [
+          agent.name,
+          agent.description,
+          ...(agent.labels ?? []).map((label) => label.name),
+        ].join(" "),
+        card: {
+          id: String(agent.id),
+          icon: (props: IconProps) => <AgentAvatar agent={agent} {...props} />,
+          title: agent.name,
+          description: agent.description,
+          badge: agent.is_featured
+            ? agentsCopy("modals.viewer.featured.label")
+            : undefined,
+          href: agentHref(agent.id),
+          control: <AgentRowControl agent={agent} placement={placement} />,
+        },
+      },
+    ];
+  });
 
   const create = (
     <Button
@@ -124,9 +124,8 @@ export default function CustomizeAgentsPage() {
       tab="agents"
       query={query}
       onQueryChange={setQuery}
-      sections={sections}
-      canCreate={canCreate}
-      empty={items.length === 0}
+      rows={rows}
+      empty={rows.length === 0}
       emptyState={
         <CustomizeEmpty
           illustration={SvgNoResult}

@@ -20,7 +20,9 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { can } from "@/lib/permissions/resource-actions";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
+import type { Placement } from "@/lib/customize/placement";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import { RowControl } from "@/sections/customize/PlacementRow";
 
 /** What a user can do with an agent, for its card's menu and its page's
  * header. An action the user cannot take is null. */
@@ -59,6 +61,8 @@ export function useAgentActions(agent: MinimalAgent) {
 
   return {
     startChat,
+    /** Pins the agent; null when it is pinned or pins cannot be written. */
+    addPin: canWritePins && !pinned ? () => void setPinned(true) : null,
     chat: action(
       "chat",
       SvgBubbleText,
@@ -91,9 +95,16 @@ export function useAgentActions(agent: MinimalAgent) {
   } as const;
 }
 
-/** The "…" menu of an agent's card. */
-export function AgentMenu({ agent }: { agent: MinimalAgent }) {
+/** The controls of an agent's row: its "+" to pin it, then its "…" menu. */
+export function AgentRowControl({
+  agent,
+  placement,
+}: {
+  agent: MinimalAgent;
+  placement: Placement;
+}) {
   const t = useTranslations("agents");
+  const catalogCopy = useTranslations("customize.catalog");
   const navigation = useNavigation();
   const actions = useAgentActions(agent);
   const { edit, share } = actions;
@@ -121,7 +132,19 @@ export function AgentMenu({ agent }: { agent: MinimalAgent }) {
   return (
     <>
       {actions.modal}
-      <MoreMenu label={t("row.menu", { name: agent.name })} items={items} />
+      <RowControl
+        id={String(agent.id)}
+        name={agent.name}
+        verb="pin"
+        placement={placement}
+        onPrimary={actions.addPin ?? undefined}
+        menu={
+          <MoreMenu
+            label={catalogCopy("state.menuLabel", { name: agent.name })}
+            items={items}
+          />
+        }
+      />
     </>
   );
 }

@@ -11291,9 +11291,6 @@
         "tooltip": "Benutzervariable einfügen"
       }
     },
-    "row": {
-      "menu": "Mehr für {name}"
-    },
     "page": {
       "owner": "Eigentümer",
       "access": "Zugriff",
@@ -18002,7 +17999,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {Ihre Skills} integrations {Ihre Integrationen} other {Ihre Plugins}}",
+          "yours": "{tab, select, skills {Ihre Skills} integrations {Ihre Integrationen} agents {Ihre Agenten} other {Ihre Plugins}}",
           "organization": "Von Ihrer Organisation",
           "marketplaces": "Aus Ihren Marktplätzen",
           "onyx": "Von Onyx"
@@ -18031,6 +18028,7 @@
         },
         "actions": {
           "enableName": "{name} aktivieren",
+          "pinName": "{name} anheften",
           "enable": "Aktivieren",
           "connect": "{name} verbinden",
           "reconnect": "Erneut verbinden",

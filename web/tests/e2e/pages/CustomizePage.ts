@@ -5,7 +5,7 @@ export type CustomizeTab = "Plugins" | "Skills" | "Integrations" | "Agents";
 
 /** The sections of a tab, in order, by their `?section=` value. */
 const SECTIONS = {
-  yours: /^Your (skills|integrations|plugins)$/,
+  yours: /^Your (skills|integrations|plugins|agents)$/,
   organization: /^From your organization$/,
   marketplaces: /^From your marketplaces$/,
   onyx: /^From Onyx$/,
@@ -63,7 +63,7 @@ export class CustomizePage {
    * a search on the tab lists every section's matches together. Ends on the
    * section's page. */
   async expectInSection(name: string, sectionTitle: string): Promise<void> {
-    const tab = /\/app\/customize\/(skills|plugins|integrations)\b/.exec(
+    const tab = /\/app\/customize\/(skills|plugins|integrations|agents)\b/.exec(
       new URL(this.page.url()).pathname
     )?.[1];
     expect(tab, "a Customize tab or item is open").toBeDefined();
@@ -280,6 +280,22 @@ export class CustomizePage {
     await expect(this.page).toHaveURL(/\/app\/customize\/agents\/\d+$/);
     await expect(this.page.getByRole("heading", { name })).toBeVisible();
     return Number(new URL(this.page.url()).pathname.split("/").pop());
+  }
+
+  /** The "+" of an agent's row pins it; then the row has its "…". */
+  async pin(name: string): Promise<void> {
+    await this.clickPlus(
+      name,
+      this.page.getByRole("button", { name: `Pin ${name}`, exact: true })
+    );
+    await expect(this.moreButton(name)).toBeVisible();
+  }
+
+  /** The gear of an agent's page opens its editor. */
+  async editAgent(): Promise<void> {
+    await this.page
+      .getByRole("link", { name: "Edit Agent", exact: true })
+      .click();
   }
 
   async chatWithAgent(): Promise<void> {

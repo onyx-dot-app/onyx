@@ -90,9 +90,13 @@ adds group shares, group ownership and per-agent usage stats.
   tabs, the home link and the rail link, which skips a saved signed-in page),
   so a guest never follows a link into the signed-in guard.
   Agents is a fourth Customize catalog tab
-  (`web/src/sections/customize/CustomizeAgentsPage.tsx` on `CustomizeCatalog`):
-  Discover holds agents from the organization and Onyx, Created by you the
-  user's own, and a featured agent has a badge and leads its section. An
+  (`web/src/sections/customize/CustomizeAgentsPage.tsx` on `CustomizeCatalog`),
+  placed by `lib/customize/placement.ts:placeItem` like the other tabs: a pin
+  adds an agent, as Enable adds a skill. Your agents holds the pinned agents
+  and the user's own (an unpinned own one is Not active, with a "+" that pins
+  it); From your organization holds the other agents with an owner or an
+  owner group; From Onyx those with neither. A featured agent has a badge and
+  leads its section. An
   agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
   `CustomizePanel`) has Chat, the editor gear, Share, the Agent ID and chat link
   (`/app?agentId=<id>`) with copy buttons, and an API example. The editor

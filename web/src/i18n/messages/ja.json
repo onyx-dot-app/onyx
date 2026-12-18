@@ -11291,9 +11291,6 @@
         "tooltip": "ユーザー変数を挿入"
       }
     },
-    "row": {
-      "menu": "{name} のその他の操作"
-    },
     "page": {
       "owner": "所有者",
       "access": "アクセス",
@@ -18002,7 +17999,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {自分のスキル} integrations {自分の連携} other {自分のプラグイン}}",
+          "yours": "{tab, select, skills {自分のスキル} integrations {自分の連携} agents {自分のエージェント} other {自分のプラグイン}}",
           "organization": "組織から",
           "marketplaces": "自分のマーケットプレイスから",
           "onyx": "Onyx から"
@@ -18031,6 +18028,7 @@
         },
         "actions": {
           "enableName": "{name} を有効にする",
+          "pinName": "{name} をピン留め",
           "enable": "有効にする",
           "connect": "{name} を接続",
           "reconnect": "再接続",

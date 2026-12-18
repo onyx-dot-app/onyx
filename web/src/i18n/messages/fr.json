@@ -11291,9 +11291,6 @@
         "tooltip": "Insérer une variable utilisateur"
       }
     },
-    "row": {
-      "menu": "Plus pour {name}"
-    },
     "page": {
       "owner": "Propriétaire",
       "access": "Accès",
@@ -18002,7 +17999,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {Vos skills} integrations {Vos intégrations} other {Vos plugins}}",
+          "yours": "{tab, select, skills {Vos skills} integrations {Vos intégrations} agents {Vos agents} other {Vos plugins}}",
           "organization": "De votre organisation",
           "marketplaces": "De vos marketplaces",
           "onyx": "D’Onyx"
@@ -18031,6 +18028,7 @@
         },
         "actions": {
           "enableName": "Activer {name}",
+          "pinName": "Épingler {name}",
           "enable": "Activer",
           "connect": "Connecter {name}",
           "reconnect": "Reconnecter",
