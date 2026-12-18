@@ -494,7 +494,7 @@
           "description": "Arbeitsmanagement"
         },
         "s3": {
-          "description": "AWS-Storage-Buckets"
+          "description": "S3-Storage-Buckets"
         },
         "azureDatalake": {
           "description": "Dateien in Azure Data Lake Storage-Containern"
@@ -3623,9 +3623,17 @@
             "prefix": {
               "label": "Präfix"
             },
+            "endpoint_url": {
+              "label": "Endpunkt-URL",
+              "description": "Für Amazon S3 leer lassen. Für einen S3-kompatiblen Speicher geben Sie die URL seiner S3-API ein, z. B. https://s3.example.com. Onyx liest den Bucket als Pfad dieser URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Virtual-Hosted-Style",
+              "description": "Den Bucket als Subdomain des Endpunkts ansprechen (https://bucket.s3.example.com). Nur aktivieren, wenn der Speicher Anfragen im Pfadstil ablehnt."
+            },
             "region_name": {
-              "label": "AWS-Region",
-              "description": "Die AWS-Region des Buckets (z. B. us-east-1). Erforderlich für Buckets in nicht standardmäßigen Partitionen wie GovCloud (us-gov-west-1); andernfalls wird die Standard-Regionsauflösung verwendet."
+              "label": "Region",
+              "description": "Die AWS-Region des Buckets (z. B. us-east-1). Erforderlich für Buckets in nicht standardmäßigen Partitionen wie GovCloud (us-gov-west-1); andernfalls wird die Standard-Regionsauflösung verwendet. Mit einer Endpunkt-URL: die Region, mit der Onyx Anfragen signiert. Leer lassen, sofern der Speicher keine bestimmte Region erwartet. Standard ist us-east-1."
             },
             "bucket_type": {
               "label": "Bucket-Typ"

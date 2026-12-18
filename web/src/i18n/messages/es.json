@@ -494,7 +494,7 @@
           "description": "Gestión del trabajo"
         },
         "s3": {
-          "description": "Buckets de almacenamiento de AWS"
+          "description": "Buckets de almacenamiento S3"
         },
         "azureDatalake": {
           "description": "Archivos en contenedores de Azure Data Lake Storage"
@@ -3623,9 +3623,17 @@
             "prefix": {
               "label": "Prefijo"
             },
+            "endpoint_url": {
+              "label": "URL del endpoint",
+              "description": "Déjelo vacío para Amazon S3. Para un almacén compatible con S3, introduzca la URL de su API de S3, p. ej., https://s3.example.com. Onyx lee el bucket como una ruta de esta URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Estilo de host virtual",
+              "description": "Direccionar el bucket como subdominio del endpoint (https://bucket.s3.example.com). Actívelo solo si el almacén rechaza las solicitudes con estilo de ruta."
+            },
             "region_name": {
-              "label": "Región de AWS",
-              "description": "La región de AWS del bucket (p. ej. us-east-1). Obligatoria para buckets en particiones no predeterminadas como GovCloud (us-gov-west-1); en otro caso se usa la resolución de región predeterminada."
+              "label": "Región",
+              "description": "La región de AWS del bucket (p. ej. us-east-1). Obligatoria para buckets en particiones no predeterminadas como GovCloud (us-gov-west-1); en otro caso se usa la resolución de región predeterminada. Con una URL del endpoint: la región con la que Onyx firma las solicitudes. Déjelo vacío salvo que el almacén espere una región concreta. El valor predeterminado es us-east-1."
             },
             "bucket_type": {
               "label": "Tipo de bucket"

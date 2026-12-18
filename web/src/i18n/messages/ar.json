@@ -494,7 +494,7 @@
           "description": "إدارة العمل"
         },
         "s3": {
-          "description": "حاويات تخزين AWS"
+          "description": "حاويات تخزين S3"
         },
         "azureDatalake": {
           "description": "ملفات في حاويات Azure Data Lake Storage"
@@ -3623,9 +3623,17 @@
             "prefix": {
               "label": "البادئة"
             },
+            "endpoint_url": {
+              "label": "عنوان URL لنقطة النهاية",
+              "description": "اتركه فارغًا لـ Amazon S3. لمخزن متوافق مع S3، أدخل عنوان URL لواجهة S3 API الخاصة به، مثل https://s3.example.com. يقرأ Onyx الحاوية كمسار ضمن هذا العنوان."
+            },
+            "virtual_hosted_style": {
+              "label": "نمط الاستضافة الافتراضية",
+              "description": "عنونة الحاوية كنطاق فرعي لنقطة النهاية (https://bucket.s3.example.com). فعّله فقط إذا كان المخزن يرفض الطلبات بنمط المسار."
+            },
             "region_name": {
-              "label": "منطقة AWS",
-              "description": "منطقة AWS للحاوية (مثل us-east-1). مطلوبة للحاويات في أقسام غير افتراضية مثل GovCloud (us-gov-west-1)؛ وإلا يُستخدم تحديد المنطقة الافتراضي."
+              "label": "المنطقة",
+              "description": "منطقة AWS للحاوية (مثل us-east-1). مطلوبة للحاويات في أقسام غير افتراضية مثل GovCloud (us-gov-west-1)؛ وإلا يُستخدم تحديد المنطقة الافتراضي. عند تحديد عنوان URL لنقطة النهاية: المنطقة التي يوقّع بها Onyx الطلبات. اتركها فارغة ما لم يتطلب المخزن منطقة محددة. القيمة الافتراضية هي us-east-1."
             },
             "bucket_type": {
               "label": "نوع الحاوية"
