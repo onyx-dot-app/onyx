@@ -10,12 +10,15 @@ from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 from pydantic import ValidationError
 
+from onyx.configs.app_configs import S3_FILE_STORE_BUCKET_NAME
 from onyx.configs.constants import BlobType
 from onyx.connectors.blob.config import (
     ENDPOINT_URL_FORMAT_ERROR,
     BlobStorageConnectorConfig,
+    BlobStorageCredentialBinding,
 )
 from onyx.connectors.blob.connector import BlobStorageConnector
+from onyx.connectors.config_diff import classify_config_change
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
@@ -173,6 +176,26 @@ def test_other_bucket_types_refuse_an_endpoint(
 
     with pytest.raises(ConnectorValidationError, match="on the S3 connector only"):
         _load_credentials(connector, credentials)
+
+
+@pytest.mark.parametrize(
+    "bucket_name, refusal",
+    [
+        ("arn:aws:s3::123456789012:accesspoint/alias.mrap", "not an ARN"),
+        (S3_FILE_STORE_BUCKET_NAME, "its own file store"),
+    ],
+)
+def test_endpoint_refuses_a_bucket_that_is_not_the_admins_to_read(
+    bucket_name: str, refusal: str
+) -> None:
+    """An ARN sends the request to an AWS host instead of the endpoint, and
+    the file store bucket holds every user's uploaded files."""
+    connector = BlobStorageConnector(
+        bucket_type=BlobType.S3.value, bucket_name=bucket_name, endpoint_url=ENDPOINT
+    )
+
+    with pytest.raises(ConnectorValidationError, match=refusal):
+        _load_credentials(connector, CREDENTIALS)
 
 
 def test_multi_tenant_refuses_an_endpoint() -> None:
@@ -390,6 +413,41 @@ def test_listing_that_cannot_continue_fails(stuck_page: dict[str, Any]) -> None:
         list(connector.retrieve_all_slim_docs())
 
 
+NOT_A_LISTING = "did not answer with an S3 object listing"
+
+
+def test_first_answer_that_is_not_a_listing_fails() -> None:
+    """A console or a sign-in page answers 200 with no listing. Read as an
+    empty bucket, it would let a prune delete every document."""
+    connector = _real_client()
+    stub = _stubbed(connector)
+    stub.add_response("list_objects_v2", {}, LISTING)
+
+    with stub, pytest.raises(ConnectorValidationError, match=NOT_A_LISTING):
+        list(connector.retrieve_all_slim_docs())
+
+
+def test_later_answer_that_is_not_a_listing_fails() -> None:
+    connector = _real_client()
+    stub = _stubbed(connector)
+    stub.add_response("list_objects_v2", TRUNCATED_WITHOUT_TOKEN, LISTING)
+    stub.add_response("list_objects", {}, {**LISTING, "Marker": "b.txt"})
+
+    with stub, pytest.raises(ConnectorValidationError, match=NOT_A_LISTING):
+        list(connector.retrieve_all_slim_docs())
+
+
+def test_check_fails_on_an_answer_that_is_not_a_listing() -> None:
+    connector = _make_connector()
+    connector.s3_client = MagicMock()
+    connector.s3_client.list_objects_v2.return_value = {
+        "ResponseMetadata": {"HTTPStatusCode": 200}
+    }
+
+    with pytest.raises(ConnectorValidationError, match=NOT_A_LISTING):
+        connector.validate_connector_settings()
+
+
 def test_truncated_first_page_with_no_object_and_no_token_fails() -> None:
     connector = _real_client()
     stub = _stubbed(connector)
@@ -491,14 +549,59 @@ def test_amazon_s3_document_ids_are_unchanged() -> None:
     assert connector._document_id("a/b.txt") == "BlobType.S3:docs:a/b.txt"
 
 
-def test_config_saved_before_the_endpoint_fields_is_still_valid() -> None:
-    """An Amazon S3 connector that exists already has none of the new keys."""
-    config = BlobStorageConnectorConfig.model_validate(
-        {"bucket_type": "s3", "bucket_name": "docs", "prefix": "reports/"}
+# An Amazon S3 connector that exists already has none of the new keys.
+SAVED_AMAZON_CONFIG: dict[str, Any] = {
+    "bucket_type": "s3",
+    "bucket_name": "docs",
+    "prefix": "reports/",
+}
+
+
+def _is_no_change(saved: dict[str, Any], proposed: dict[str, Any]) -> bool:
+    """Whether an edit plans nothing and a shared credential still matches."""
+    return (
+        classify_config_change(BlobStorageConnectorConfig, saved, proposed) == []
+        and BlobStorageCredentialBinding.model_validate(proposed).comparison_values()
+        == BlobStorageCredentialBinding.model_validate(saved).comparison_values()
     )
+
+
+def test_config_saved_before_the_endpoint_fields_is_still_valid() -> None:
+    config = BlobStorageConnectorConfig.model_validate(SAVED_AMAZON_CONFIG)
 
     assert config.endpoint_url is None
     assert config.virtual_hosted_style is False
+
+
+@pytest.mark.parametrize(
+    "form_values",
+    [
+        {"endpoint_url": "", "virtual_hosted_style": False},
+        # The switch was turned on, then the endpoint was cleared.
+        {"endpoint_url": "", "virtual_hosted_style": True},
+    ],
+)
+def test_edit_form_of_a_saved_amazon_connector_proposes_no_change(
+    form_values: dict[str, Any],
+) -> None:
+    assert _is_no_change(SAVED_AMAZON_CONFIG, {**SAVED_AMAZON_CONFIG, **form_values})
+
+
+def test_respelled_endpoint_host_is_no_change() -> None:
+    saved = {**SAVED_AMAZON_CONFIG, "endpoint_url": "https://S3.Example.edu/Gateway"}
+    proposed = {**saved, "endpoint_url": "HTTPS://s3.example.edu/Gateway/"}
+
+    assert _is_no_change(saved, proposed)
+    assert (
+        BlobStorageConnectorConfig.model_validate(saved).endpoint_url
+        == "https://s3.example.edu/Gateway"
+    )
+
+
+def test_style_switch_counts_with_an_endpoint() -> None:
+    saved = {**SAVED_AMAZON_CONFIG, "endpoint_url": ENDPOINT}
+
+    assert not _is_no_change(saved, {**saved, "virtual_hosted_style": True})
 
 
 @pytest.mark.parametrize("blank", ["", "   "])

@@ -1,7 +1,7 @@
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from pydantic import field_validator
+from pydantic import field_serializer, field_validator
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import BlobType
@@ -9,6 +9,7 @@ from onyx.connectors.connector_config import (
     ConnectorConfig,
     CredentialBinding,
     field_format_error,
+    site_url_key,
 )
 from onyx.connectors.field_policy import FieldClass, FieldPolicy, ScopeOpaque
 
@@ -61,7 +62,15 @@ class BlobStorageCredentialBinding(CredentialBinding):
             or "#" in value
         ):
             raise field_format_error(ENDPOINT_URL_FORMAT_ERROR)
-        return value
+        # A respelled host is the same store, so it must not read as a change.
+        return site_url_key(value)
+
+    @field_serializer("virtual_hosted_style")
+    def _style_counts_only_with_an_endpoint(self, value: bool) -> bool:
+        """The form keeps the value of the switch when the endpoint is cleared.
+        Dumped as off, a leftover value is no config change and no mismatch
+        with the other connectors of a shared credential."""
+        return value and self.endpoint_url is not None
 
 
 class BlobStorageConnectorConfig(BlobStorageCredentialBinding, ConnectorConfig):

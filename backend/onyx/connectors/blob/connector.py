@@ -20,6 +20,7 @@ from urllib3.util.retry import Retry
 from onyx.configs.app_configs import (
     BLOB_STORAGE_SIZE_THRESHOLD,
     INDEX_BATCH_SIZE,
+    S3_FILE_STORE_BUCKET_NAME,
 )
 from onyx.configs.constants import BlobType, DocumentSource
 from onyx.connectors.blob.config import normalize_endpoint_url
@@ -72,6 +73,9 @@ SIZE_THRESHOLD_BUFFER = 64
 S3_COMPATIBLE_DEFAULT_REGION = "us-east-1"
 S3_COMPATIBLE_CONNECT_TIMEOUT_SECONDS = 10
 S3_COMPATIBLE_READ_TIMEOUT_SECONDS = 60
+# A store sends at least one of these with every listing. A page that is not a
+# listing, such as the HTML of a console or a sign-in page, has none.
+LISTING_RESULT_FIELDS = frozenset({"Name", "IsTruncated", "KeyCount", "Contents"})
 
 
 def _validate_endpoint_url(endpoint_url: str) -> None:
@@ -396,6 +400,17 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             for key in ["aws_access_key_id", "aws_secret_access_key"]
         ):
             raise ConnectorMissingCredentialError("S3 Object Storage")
+        # boto3 sends a request for an ARN to the AWS host that the ARN names.
+        if self.bucket_name.startswith("arn:"):
+            raise ConnectorValidationError(
+                "With an endpoint URL, enter the name of the bucket, not an ARN."
+            )
+        # The store behind the endpoint can be the one that holds every
+        # user's uploaded files.
+        if self.bucket_name == S3_FILE_STORE_BUCKET_NAME:
+            raise ConnectorValidationError(
+                "Onyx may not index the bucket of its own file store."
+            )
 
         _validate_endpoint_url(endpoint_url)
         try:
@@ -427,6 +442,15 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             ) from e
         _send_through_ssrf_guard(client)
         return client
+
+    def _require_listing_result(self, page: Mapping[str, Any]) -> None:
+        """An answer that is not a listing reads as an empty bucket, and a
+        prune would then delete every document of the connector."""
+        if self.endpoint_url and LISTING_RESULT_FIELDS.isdisjoint(page):
+            raise ConnectorValidationError(
+                f"'{self.endpoint_url}' did not answer with an S3 object "
+                "listing. Check that the endpoint URL is the S3 API of the store."
+            )
 
     def _download_object(self, key: str) -> bytes | None:
         if self.s3_client is None:
@@ -573,6 +597,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
 
         paginator = self.s3_client.get_paginator("list_objects_v2")
         for page in paginator.paginate(Bucket=self.bucket_name, Prefix=self.prefix):
+            self._require_listing_result(page)
             objects = page.get("Contents", [])
             yield _file_objects(objects)
             if page.get("IsTruncated") and not page.get("NextContinuationToken"):
@@ -595,6 +620,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             page = self.s3_client.list_objects(
                 Bucket=self.bucket_name, Prefix=self.prefix, Marker=marker
             )
+            self._require_listing_result(page)
             listed = page.get("Contents", [])
             yield _file_objects(listed)
             if not page.get("IsTruncated"):
@@ -743,7 +769,7 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
         try:
             # We only fetch one object/page as a light-weight validation step.
             # This ensures we trigger typical S3 permission checks (ListObjectsV2, etc.).
-            self.s3_client.list_objects_v2(
+            first_page = self.s3_client.list_objects_v2(
                 Bucket=self.bucket_name, Prefix=self.prefix, MaxKeys=1
             )
 
@@ -818,6 +844,8 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
             raise UnexpectedValidationError(
                 f"Unexpected error during blob storage settings validation: {e}"
             )
+
+        self._require_listing_result(first_page)
 
 
 if __name__ == "__main__":

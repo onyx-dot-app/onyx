@@ -70,6 +70,10 @@ A citation links to the object's URL on the store. The link opens in a browser o
     Check **Endpoint URL**, including the scheme and the port. Make sure that a firewall lets Onyx reach the store.
   </Accordion>
 
+  <Accordion title="The endpoint did not answer with an S3 object listing">
+    **Endpoint URL** does not point to the S3 API of the store. A common cause is the URL of the store's web console, which often uses another port than the API.
+  </Accordion>
+
   <Accordion title="The credentials are rejected">
     Check the access key and the secret key. If the store expects a specific region for request signatures, enter it in **Region**.
   </Accordion>
