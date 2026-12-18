@@ -283,6 +283,10 @@ describe("browser service", () => {
     await NodeFSP.access(own.signInMarker);
     assert.deepEqual(await ok(own.socketPath, chat, "site", {}), { signedIn: true, origin: site.crossUrl });
 
+    // A call checked before the takeover has no origins, so it does not run.
+    assert.equal(await refusedCode("snapshot", { anySite: false }), "site_not_allowed");
+    assert.equal(await refusedCode("status", { anySite: false }), "site_not_allowed");
+
     // A tab on another site: no act, no read, and status shows its origin only.
     assert.equal(await refusedCode("act", { action: "click", selector: "#btn", origins: approved }), "site_not_allowed");
     assert.equal(await refusedCode("snapshot", { origins: approved }), "site_not_allowed");
@@ -296,6 +300,48 @@ describe("browser service", () => {
     assert.equal(await refusedCode("act", { action: "click", selector: "#btn", origins: approved }), "ok");
     const redirect = `${site.url}/redirect?to=${encodeURIComponent(`${site.crossUrl}/second`)}`;
     assert.equal(await refusedCode("open", { url: redirect, origins: approved }), "site_not_allowed");
+  });
+
+  test("a new tab from the live view also marks the profile as signed in", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      viewer.send({ type: "newTab" });
+      await viewer.message("control", (m) => m.controller === "you");
+    } finally {
+      viewer.close();
+    }
+    await NodeFSP.access(own.signInMarker);
+    assert.equal((await ok(own.socketPath, chat, "site", {})).signedIn, true);
+  });
+
+  test("a takeover that cannot write the sign-in marker fails, and the next one tries again", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    // A folder in its place makes the write fail.
+    await NodeFSP.mkdir(own.signInMarker);
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      await viewer.message("control", (m) => m.controller === "agent");
+      viewer.send({ type: "takeControl" });
+      await viewer.message("error");
+      assert.notEqual(viewer.messages.findLast((m) => m.type === "control")?.controller, "you");
+      assert.equal((await ok(own.socketPath, chat, "site", {})).signedIn, false);
+
+      await NodeFSP.rmdir(own.signInMarker);
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+    } finally {
+      viewer.close();
+    }
+    assert.equal((await NodeFSP.stat(own.signInMarker)).isFile(), true);
+    assert.equal((await ok(own.socketPath, chat, "site", {})).signedIn, true);
   });
 
   test("a takeover fails queued agent writes, but queued reads still run", async () => {

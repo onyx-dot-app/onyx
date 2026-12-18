@@ -100,7 +100,9 @@ export const call = (
     const socket = NodeNet.connect(socketPath);
     const decoder = new FrameDecoder();
     let reply: CallReply | null = null;
-    socket.on("connect", () => socket.write(encodeJson({ op: "call", chat, method, params })));
+    // The backend sends anySite on a turn that does not ask about sites; a test passes origins or anySite to change it.
+    const sent = "origins" in params || "anySite" in params ? params : { ...params, anySite: true };
+    socket.on("connect", () => socket.write(encodeJson({ op: "call", chat, method, params: sent })));
     socket.on("data", (chunk: Buffer) => {
       for (const message of decoder.push(chunk))
         if (message.kind === 1) reply = message.value as CallReply;

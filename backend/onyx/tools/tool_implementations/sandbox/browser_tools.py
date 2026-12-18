@@ -284,6 +284,10 @@ class SandboxBrowser(BrowserBackend):
             )
             if origins is not None:
                 params["origins"] = list(origins)
+            elif not self._asks_sites:
+                # Without it, the service refuses a call after a takeover: a
+                # check from before the takeover found no sign-in.
+                params["anySite"] = True
             screenshot_path = params.pop("screenshotPath", None)
             if not isinstance(screenshot_path, str):
                 return self._turn.sandbox.browser_call(

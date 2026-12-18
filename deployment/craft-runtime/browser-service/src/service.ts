@@ -341,13 +341,26 @@ export class BrowserService {
     this.signInMarker = options.signInMarker ?? null;
   }
 
+  /** The flag holds only after the marker is on disk, so a failed write fails the takeover and the next one tries again. */
   private async markSignedIn() {
     if (this.signedIn) return;
+    if (this.signInMarker !== null) {
+      try {
+        await NodeFSP.writeFile(this.signInMarker, "");
+      } catch (error) {
+        this.log("sign_in_marker_failed", { error: String(error) });
+        throw new OperationError("failed", "The browser could not give you control. Try again.");
+      }
+    }
     this.signedIn = true;
-    if (this.signInMarker === null) return;
-    await NodeFSP.writeFile(this.signInMarker, "").catch((error: unknown) =>
-      this.log("sign_in_marker_failed", { error: String(error) }),
-    );
+  }
+
+  /** Each path that gives a viewer control comes here: from then on, the profile can hold the user's sign-ins. */
+  private async takeControl(tab: Tab, viewer: Viewer) {
+    await this.markSignedIn();
+    const taking = tab.control.take(viewer.id);
+    this.broadcastControl(tab);
+    await taking;
   }
 
   async start() {
@@ -767,6 +780,12 @@ export class BrowserService {
   ): Promise<unknown> {
     const deadlineMs = performance.now() + timeoutMs;
     const origins = optStrings(params, "origins");
+    // The backend checked the call before a takeover, or sends anySite only for a turn that does not ask.
+    if (method !== "site" && origins === undefined && this.signedIn && optBoolean(params, "anySite") !== true)
+      throw new OperationError(
+        "site_not_allowed",
+        "The user took control of the browser after Onyx checked this call. Call again, so Onyx asks the user about the site.",
+      );
     switch (method) {
       case "status": {
         const current = chat.current;
@@ -1596,7 +1615,7 @@ export class BrowserService {
         const tab = await this.createTab(chat, false);
         // A viewer that left meanwhile was already released; it must not take the new tab.
         if (viewer.closed) return;
-        await tab.control.take(viewer.id);
+        await this.takeControl(tab, viewer);
         await this.selectTab(viewer, tab);
         this.broadcastControl(tab);
         if (url !== undefined && url !== "about:blank")
@@ -1620,13 +1639,9 @@ export class BrowserService {
     if (!tab || !cast || cast.tab !== tab)
       throw new OperationError("tab_required", "No tab is selected.");
     switch (message.type) {
-      case "takeControl": {
-        await this.markSignedIn();
-        const taking = tab.control.take(viewer.id);
-        this.broadcastControl(tab);
-        await taking;
+      case "takeControl":
+        await this.takeControl(tab, viewer);
         return;
-      }
       case "releaseControl": {
         const releasing = tab.control.release(viewer.id, () =>
           this.releaseViewerInput(viewer, cast.session),

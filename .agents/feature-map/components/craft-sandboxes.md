@@ -100,9 +100,9 @@ This component owns:
   through the node agent's `Dial`, in the service's length-prefixed frames:
   one exchange per agent browser call (`HarnessSandbox.browser_call`; a
   call with `origins` acts only on a tab whose main frame is on one of
-  those sites, see code-execution.md; a takeover writes
-  `<profile>/onyx-signed-in`, which "clear browser data" deletes with the
-  profile), and
+  those sites, see code-execution.md; a takeover (Take control or New tab)
+  writes `<profile>/onyx-signed-in` before the user gets control and fails
+  if the write fails; "clear browser data" deletes it with the profile), and
   one long stream per live view (`open_browser_stream`), which the chat's
   browser websocket route pumps to the owner's browser. The view re-reads the
   session cookie and the user at each lease renewal and closes on a logout,

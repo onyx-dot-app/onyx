@@ -116,6 +116,7 @@ def test_act_uploads_copies_that_the_daemon_staged_from_session_paths() -> None:
     assert args[:2] == (ref, "act")
     assert args[2]["action"] == "upload"
     assert kwargs["upload_paths"] == ["a.pdf", "b/c.png"]
+    assert args[2]["anySite"] is True
     assert kwargs["timeout_seconds"] > 30
     assert result.content == '{"tab":{"id":"t1"}}'
 
@@ -159,7 +160,7 @@ def test_open_and_snapshot_map_their_arguments() -> None:
     )
     assert sandbox.browser_call.call_args.args[1:] == (
         "open",
-        {"url": "example.com", "newTab": True},
+        {"url": "example.com", "newTab": True, "anySite": True},
     )
 
     turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example\n- link"})
@@ -176,7 +177,10 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
     result = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False))._run(
         _invocation({"screenshot_path": "shots/page.png"}), MagicMock()
     )
-    assert sandbox.browser_call.call_args.args[1:] == ("snapshot", {"screenshot": True})
+    assert sandbox.browser_call.call_args.args[1:] == (
+        "snapshot",
+        {"screenshot": True, "anySite": True},
+    )
     _, path, data = sandbox.write_file.call_args.args
     assert (path, data) == ("shots/page.png", b"\x89PNG\r\n")
     # The write stays inside the call's time.
@@ -209,7 +213,7 @@ def test_evaluate_keeps_its_description_from_the_service() -> None:
     )
     assert sandbox.browser_call.call_args.args[1:] == (
         "evaluate",
-        {"expression": "links()", "timeoutMs": 15_000},
+        {"expression": "links()", "timeoutMs": 15_000, "anySite": True},
     )
     assert result.content == '{"tab":{"id":"t2"},"value":3}'
 
@@ -291,7 +295,8 @@ def test_status_names_the_active_browser(target: BrowserTarget) -> None:
 class _FakeService:
     """The browser service's site rules: `site` names the target's origin and
     reports the takeover flag, and a call with `origins` refuses a tab on
-    another site, also after it opens a page."""
+    another site, also after it opens a page. After a takeover, a call needs
+    `origins` or `anySite`."""
 
     def __init__(self, url: str) -> None:
         self.signed_in = False
@@ -314,6 +319,8 @@ class _FakeService:
         if method == "open":
             self.url = str(params["url"])
         origins = params.get("origins")
+        if self.signed_in and origins is None and params.get("anySite") is not True:
+            raise HarnessSandboxError("The user took control of the browser")
         if isinstance(origins, list) and _origin(self.url) not in origins:
             raise HarnessSandboxError("The tab is on a site that this chat may not use")
         return {"tab": {"id": "t1", "url": self.url}}
@@ -358,6 +365,18 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
     assert snapshot.approval_details({}) is None
     snapshot._run(_invocation({}), MagicMock())
     assert "origins" not in service.calls[-1][1]
+
+    # A check from before a takeover does not let the call run after it.
+    assert act.approval_details(click) is None
+    service.signed_in = True
+    with pytest.raises(ToolCallException):
+        act._run(_invocation(click), MagicMock())
+
+    # A turn that does not ask runs any site, also after a takeover.
+    BrowserActTool(SandboxBrowser(turn, asks_sites=False))._run(
+        _invocation(click), MagicMock()
+    )
+    assert service.calls[-1][1]["anySite"] is True
 
     # After a takeover, a call on a site that the chat has not approved asks.
     service.signed_in = True
