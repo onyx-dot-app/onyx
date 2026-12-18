@@ -12,7 +12,11 @@ import { Presence } from "@opal/components";
 import { SvgListTree } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { prefersReducedMotion } from "@opal/utils";
-import { type Packet, StopReason } from "@/app/app/services/streamingModels";
+import {
+  type Packet,
+  PacketType,
+  StopReason,
+} from "@/app/app/services/streamingModels";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import { packetsByCall } from "@/lib/timeline/chat/packetHelpers";
 import {
@@ -192,8 +196,18 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       const kind = runStepKind(step.packets);
       if (!kind) continue;
       const stepCount =
-        kind === "query" ? Math.max(1, packetsByCall(step.packets).length) : 1;
-      counts.set(kind, (counts.get(kind) ?? 0) + stepCount);
+        kind === "query"
+          ? packetsByCall(step.packets).filter(
+              (call) =>
+                !call.some(
+                  (packet) =>
+                    packet.obj.type === PacketType.ERROR ||
+                    (packet.obj.type === PacketType.POSTGRES_TOOL_DOCUMENTS &&
+                      packet.obj.error != null)
+                )
+            ).length
+          : 1;
+      if (stepCount > 0) counts.set(kind, (counts.get(kind) ?? 0) + stepCount);
     }
     if (counts.size === 0) return undefined;
     // A run that changed memory says so, whatever it also read.
