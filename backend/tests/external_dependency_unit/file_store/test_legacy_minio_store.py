@@ -91,6 +91,23 @@ def test_delete_removes_the_object_from_both_stores(
     assert not object_exists(source, key)
 
 
+def test_an_unrecorded_object_goes_from_both_stores(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """A save interrupted after its dual write and before its file record."""
+    old_release, new_release = stores
+    file_id = str(uuid.uuid4())
+    key = new_release._get_s3_key(file_id)
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    for client in (source, target):
+        client.put_object(Bucket=BUCKET, Key=key, Body=b"never recorded")
+
+    new_release.delete_unrecorded_object(file_id)
+
+    assert not object_exists(target, key)
+    assert not object_exists(source, key)
+
+
 def test_a_failed_record_write_removes_the_object_from_both_stores(
     stores: tuple[S3BackedFileStore, S3BackedFileStore],
 ) -> None:

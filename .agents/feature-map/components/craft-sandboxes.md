@@ -493,23 +493,28 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   save per session runs at a time (non-blocking session lock; a stop that
   finds it held keeps the VM).
 - Archive cleanup (`.../firecracker/archive_cleanup.py`, tenant tables
-  `sandbox_archive_cleanup` and `sandbox_purge_request`): an upload start
-  (both archive stores) adds a row that names its session, due after twice
-  `SESSION_SAVE_MAX_SECONDS`; `save_session` removes it after the save
-  commits, and records the superseded archive (with the session) before the
-  commit. Every archive delete adds a row due now and removes it when the
-  delete succeeds. `delete_session_archives` removes the save record before
-  it deletes the archive. A chat delete (`db/chat.py`) and a user delete
-  (`delete_user_from_db__no_commit`) add rows for the archives that the save
-  records name, in their own transaction; a user delete also adds a purge
-  request for each of the user's sandboxes, which a successful
+  `sandbox_archive_cleanup`, `sandbox_purge_request` and
+  `sandbox_session_cleanup`): an upload start (both archive stores) adds a
+  row that names its session, due after twice `SESSION_SAVE_MAX_SECONDS`;
+  `save_session` removes it after the save commits, and records the
+  superseded archive (with the session) before the commit. Every archive
+  delete adds a row due now and removes it when the delete succeeds.
+  `delete_session_archives` removes the save record before it deletes the
+  archive. The delete transactions do not read the cache: a chat delete
+  (`db/chat.py`) adds a session row due after `SESSION_SAVE_MAX_SECONDS`,
+  and a user delete (`delete_user_from_db__no_commit`) adds a purge request
+  for each of the user's sandboxes, which a successful
   `purge_harness_sandboxes` removes. `clean_up_sandbox_archives_task` (beat
   `clean-up-sandbox-archives`, every 15 min, `sandbox` queue, 600 s budget)
-  runs the purge requests older than 15 min, then deletes the due archives
-  (`delete_presigned_upload_object` for a never-finalized upload). A failed
-  row, or a row whose session's save still names its archive, moves one hour
-  forward. Like the other sandbox tasks, it has no entry in the Lite
-  poller (`backend/onyx/background/periodic_poller.py`).
+  runs the purge requests older than 15 min (each try first adds archive
+  rows for the sandbox's save records), then adds archive rows for the due
+  session rows' save records, then deletes the due archives
+  (`delete_unrecorded_object`, legacy MinIO copy included, for an upload
+  without a file record). A failed row, a cache that fails, or a row whose
+  session's save still names its archive, moves one hour forward. The
+  migration's downgrade refuses while any of the three tables has rows.
+  Like the other sandbox tasks, it has no entry in the Lite poller
+  (`backend/onyx/background/periodic_poller.py`).
 - Purge (`.../firecracker/purge.py`, delete hooks, all after the DB
   commit): a user's chat delete, hard or soft
   (`backend/onyx/server/query_and_chat/chat_backend.py:delete_chat_session_by_id`;

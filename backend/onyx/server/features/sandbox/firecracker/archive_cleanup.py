@@ -2,12 +2,14 @@
 
 Each archive delete writes a `sandbox_archive_cleanup` row first and removes
 it when the delete succeeds. A save writes a row for its upload, and for the
-archive that it replaces, before it commits. A user or chat delete writes
-rows for the archives that the save records name, in its own transaction,
-and a user delete also writes a `sandbox_purge_request` row for each of the
-user's sandboxes. The cleanup task (`clean_up_sandbox_archives`) deletes
-the due archives and retries the due purges, so a failed delete or a lost
-background purge cannot leave a deleted user's archives behind.
+archive that it replaces, before it commits. A chat delete writes a
+`sandbox_session_cleanup` row for each chat, and a user delete writes a
+`sandbox_purge_request` row for each of the user's sandboxes, in the delete
+transaction and without the cache. The cleanup task
+(`clean_up_sandbox_archives`) reads the save records of these sessions and
+sandboxes from the cache, writes archive rows for them, deletes the due
+archives and retries the due purges, so a failed delete, a lost background
+purge or a cache outage cannot leave a deleted user's archives behind.
 """
 
 import datetime
@@ -22,11 +24,15 @@ from onyx.cache.interface import CacheBackend
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.sandbox import (
     add_sandbox_purge_requests__no_commit,
+    add_session_cleanups__no_commit,
     get_due_archive_cleanups,
     get_due_sandbox_purge_requests,
+    get_due_session_cleanups,
     postpone_archive_cleanup__no_commit,
     postpone_sandbox_purge_request__no_commit,
+    postpone_session_cleanup__no_commit,
     remove_archive_cleanup__no_commit,
+    remove_session_cleanup__no_commit,
     schedule_archive_deletes__no_commit,
 )
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
@@ -83,44 +89,34 @@ def delete_archive(delete: Callable[[str], None], file_id: str) -> None:
     forget_archive(file_id)
 
 
-def schedule_saved_archive_deletes__no_commit(
-    db_session: Session, cache: CacheBackend, session_ids: list[UUID]
+def request_session_archive_deletes__no_commit(
+    db_session: Session, session_ids: list[UUID]
 ) -> None:
-    """For a delete of these sessions: the archives that their save records
-    name are deleted even if the purge after the commit is lost. A cache
-    that does not answer fails the delete, so no archive is left without
-    a cleanup row."""
-    file_ids = []
-    for session_id in session_ids:
-        save = get_session_save(cache, session_id)
-        if save is not None and save.file_id is not None:
-            file_ids.append(save.file_id)
-    schedule_archive_deletes__no_commit(db_session, file_ids, _now())
+    """For a delete of these chat sessions: the cleanup task deletes the
+    archives that their save records name, even if the purge after the
+    commit is lost. It reads the records after the longest save, so it also
+    finds a save that commits after the delete."""
+    from onyx.server.features.sandbox.firecracker.session_saves import (
+        SESSION_SAVE_MAX_SECONDS,
+    )
+
+    if not HARNESS_SANDBOX_CONFIGURED or not session_ids:
+        return
+    add_session_cleanups__no_commit(
+        db_session,
+        session_ids,
+        _now() + datetime.timedelta(seconds=SESSION_SAVE_MAX_SECONDS),
+    )
 
 
 def request_sandbox_purges__no_commit(
     db_session: Session, sandbox_ids: list[UUID]
 ) -> None:
-    """For a delete of the sandboxes' rows: the cleanup task retries their
-    purge until it succeeds, and deletes the archives that their save
-    records name now, the browser profile included."""
+    """For a delete of the sandboxes' rows: the cleanup task deletes the
+    archives that their save records name and retries their purge until it
+    succeeds."""
     if not HARNESS_SANDBOX_CONFIGURED or not sandbox_ids:
         return
-    cache = get_cache_backend(tenant_id=get_current_tenant_id())
-    session_ids: set[UUID] = set()
-    for sandbox_id in sandbox_ids:
-        instances = SessionInstanceTable.model_validate_json(
-            cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
-        )
-        session_ids |= {
-            UUID(s)
-            for s in [
-                *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
-                *instances.sessions,
-            ]
-        }
-        session_ids.add(sandbox_id)
-    schedule_saved_archive_deletes__no_commit(db_session, cache, sorted(session_ids))
     add_sandbox_purge_requests__no_commit(
         db_session,
         sandbox_ids,
@@ -128,12 +124,71 @@ def request_sandbox_purges__no_commit(
     )
 
 
+def _schedule_saved_archive_deletes(
+    cache: CacheBackend, session_ids: list[UUID]
+) -> None:
+    file_ids = []
+    for session_id in session_ids:
+        save = get_session_save(cache, session_id)
+        if save is not None and save.file_id is not None:
+            file_ids.append(save.file_id)
+    schedule_archive_deletes(file_ids)
+
+
+def _schedule_sandbox_archive_deletes(cache: CacheBackend, sandbox_id: UUID) -> None:
+    """The archives of every saved or running session of the sandbox, the
+    browser profile included, so they go even while the purge fails."""
+    instances = SessionInstanceTable.model_validate_json(
+        cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
+    )
+    session_ids = {
+        UUID(s)
+        for s in [
+            *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
+            *instances.sessions,
+        ]
+    }
+    session_ids.add(sandbox_id)
+    _schedule_saved_archive_deletes(cache, sorted(session_ids))
+
+
+def resolve_session_cleanups(deadline: float) -> None:
+    """Write archive rows for the due deleted chat sessions, until
+    `deadline` (monotonic). A cache that fails keeps the row, which waits
+    `_RETRY_SECONDS`."""
+    with get_session_with_current_tenant() as db_session:
+        due = get_due_session_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
+    cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    for session_id in due:
+        if time.monotonic() >= deadline:
+            return
+        try:
+            _schedule_saved_archive_deletes(cache, [session_id])
+            with get_session_with_current_tenant() as db_session:
+                remove_session_cleanup__no_commit(db_session, session_id)
+                db_session.commit()
+        except Exception:
+            logger.exception("sandbox_session_cleanup_failed session=%s", session_id)
+            try:
+                with get_session_with_current_tenant() as db_session:
+                    postpone_session_cleanup__no_commit(
+                        db_session,
+                        session_id,
+                        _now() + datetime.timedelta(seconds=_RETRY_SECONDS),
+                    )
+                    db_session.commit()
+            except Exception:
+                logger.exception(
+                    "sandbox_session_postpone_failed session=%s", session_id
+                )
+
+
 def _delete_stored_archive(file_id: str) -> None:
     store = get_default_file_store()
     store.delete_file(file_id, error_on_missing=False)
     # An upload that was never finalized has an object and no file record.
     if isinstance(store, PresignableFileStore):
-        store.delete_presigned_upload_object(file_id)
+        store.delete_unrecorded_object(file_id)
 
 
 def _postpone(file_id: str) -> None:
@@ -171,15 +226,17 @@ def delete_due_archives(deadline: float) -> None:
 
 
 def purge_requested_sandboxes(deadline: float) -> None:
-    """Retry the due sandbox purges, until `deadline` (monotonic). A purge
-    that succeeds removes its request; one that fails waits _RETRY_SECONDS,
-    so it does not take the time of the others and the archive deletes."""
+    """Retry the due sandbox purges, until `deadline` (monotonic). Each try
+    first writes archive rows for the sandbox's save records. A purge that
+    succeeds removes its request; one that fails waits _RETRY_SECONDS, so it
+    does not take the time of the others and the archive deletes."""
     from onyx.server.features.sandbox.firecracker.purge import (
         purge_harness_sandboxes,
     )
 
     with get_session_with_current_tenant() as db_session:
         due = get_due_sandbox_purge_requests(db_session, _now())
+    cache = get_cache_backend(tenant_id=get_current_tenant_id())
     for sandbox_id in due:
         if time.monotonic() >= deadline:
             return
@@ -190,4 +247,8 @@ def purge_requested_sandboxes(deadline: float) -> None:
                 _now() + datetime.timedelta(seconds=_RETRY_SECONDS),
             )
             db_session.commit()
+        try:
+            _schedule_sandbox_archive_deletes(cache, sandbox_id)
+        except Exception:
+            logger.exception("sandbox_archive_resolve_failed sandbox=%s", sandbox_id)
         purge_harness_sandboxes([sandbox_id])

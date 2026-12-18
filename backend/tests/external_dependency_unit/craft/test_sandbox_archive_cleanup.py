@@ -1,6 +1,7 @@
 """The archive cleanup task deletes the session archives that no save
 keeps: orphaned uploads, archives whose delete failed, and the archives of a
-deleted user or chat whose purge was lost."""
+deleted user or chat whose purge was lost, also when the cache failed during
+the delete."""
 
 from __future__ import annotations
 
@@ -22,7 +23,11 @@ from onyx.configs.constants import FileOrigin
 from onyx.db import users as users_module
 from onyx.db.chat import create_chat_session, delete_chat_session
 from onyx.db.enums import SandboxStatus
-from onyx.db.models import SandboxArchiveCleanup, SandboxPurgeRequest
+from onyx.db.models import (
+    SandboxArchiveCleanup,
+    SandboxPurgeRequest,
+    SandboxSessionCleanup,
+)
 from onyx.db.users import delete_user_from_db
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.microvm.models import FileType
@@ -117,6 +122,22 @@ def _has_file(store: PresignableFileStore, file_id: str) -> bool:
 def _cleanup_row(db_session: Session, file_id: str) -> SandboxArchiveCleanup | None:
     db_session.expire_all()
     return db_session.get(SandboxArchiveCleanup, file_id)
+
+
+def _make_due(db_session: Session) -> None:
+    """Make every session cleanup and purge request due now."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    db_session.execute(update(SandboxSessionCleanup).values(resolve_after=now))
+    db_session.execute(update(SandboxPurgeRequest).values(purge_after=now))
+    db_session.commit()
+
+
+class _FailingCache:
+    def __getattr__(self, _name: str) -> Callable[..., object]:
+        def fail(*_args: object, **_kwargs: object) -> object:
+            raise ConnectionError("cache down")
+
+        return fail
 
 
 def _run_cleanup_task() -> None:
@@ -294,7 +315,7 @@ def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
     )
     _run_cleanup_task()
     assert not _has_file(store, old)
-    # The save committed after the delete read the save records.
+    # The purge request is not due yet.
     assert _has_file(store, new)
 
     db_session.execute(
@@ -305,6 +326,9 @@ def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
     db_session.commit()
     _run_cleanup_task()
     assert purges == [sandbox_id]
+    # The task read the save that committed after the delete, so its archive
+    # goes although the purge failed.
+    assert not _has_file(store, new)
     # The failed purge waits, so it does not take the time of the others.
     db_session.expire_all()
     request = db_session.get(SandboxPurgeRequest, sandbox_id)
@@ -321,7 +345,6 @@ def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
     db_session.commit()
     _run_cleanup_task()
     assert purges == [sandbox_id, sandbox_id]
-    assert not _has_file(store, new)
     db_session.expire_all()
     assert db_session.get(SandboxPurgeRequest, sandbox_id) is None
 
@@ -340,6 +363,78 @@ def test_a_chat_delete_whose_purge_is_lost_leaves_no_archive(
     # No purge runs after the delete.
     delete_chat_session(user.id, chat_id, db_session, hard_delete=True)
     _run_cleanup_task()
+    # The task reads the save record only after the longest save.
+    assert _has_file(store, file_id)
+
+    _make_due(db_session)
+    _run_cleanup_task()
 
     assert not _has_file(store, file_id)
     assert _cleanup_row(db_session, file_id) is None
+
+
+def test_deletes_commit_while_the_cache_fails_and_the_task_finishes_them(
+    db_session: Session,
+    store: PresignableFileStore,
+    save_keys: list[str],
+    harness_on: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A chat delete and a user delete commit while the cache raises. The
+    task deletes their archives once the cache answers, while the sandbox
+    purge still fails."""
+    monkeypatch.setattr(
+        users_module, "purge_harness_sandboxes_in_background", lambda _ids: None
+    )
+
+    def purge_sandbox(*, tenant_id: str, sandbox_id: UUID) -> None:  # noqa: ARG001
+        raise RuntimeError("host agent down")
+
+    monkeypatch.setattr(
+        harness_factory,
+        "get_harness_sandbox",
+        lambda: SimpleNamespace(purge_sandbox=purge_sandbox),
+    )
+    chat_user = make_user(db_session, standard_account=True)
+    chat_id = create_chat_session(db_session, None, chat_user.id, None).id
+    sandbox_user = make_user(db_session, standard_account=True)
+    sandbox_id = make_sandbox(db_session, sandbox_user, status=SandboxStatus.RUNNING).id
+    db_session.commit()
+    session_id = uuid4()
+    chat_archive, session_archive, profile_archive = (
+        _save_archive(store),
+        _save_archive(store),
+        _save_archive(store),
+    )
+    _put_save(save_keys, chat_id, chat_archive)
+    _put_save(save_keys, session_id, session_archive, sandbox_id=sandbox_id)
+    _put_save(save_keys, sandbox_id, profile_archive)
+
+    with monkeypatch.context() as down:
+        down.setattr(
+            "onyx.cache.factory.get_cache_backend", lambda **_kw: _FailingCache()
+        )
+        down.setattr(
+            archive_cleanup, "get_cache_backend", lambda **_kw: _FailingCache()
+        )
+        delete_chat_session(chat_user.id, chat_id, db_session, hard_delete=True)
+        delete_user_from_db(sandbox_user, db_session)
+        _make_due(db_session)
+        _run_cleanup_task()
+
+    archives = [chat_archive, session_archive, profile_archive]
+    assert all(_has_file(store, f) for f in archives)
+    db_session.expire_all()
+    row = db_session.get(SandboxSessionCleanup, chat_id)
+    assert row is not None
+    assert row.resolve_after > datetime.datetime.now(datetime.timezone.utc)
+    assert db_session.get(SandboxPurgeRequest, sandbox_id) is not None
+
+    _make_due(db_session)
+    _run_cleanup_task()
+
+    assert not any(_has_file(store, f) for f in archives)
+    db_session.expire_all()
+    assert db_session.get(SandboxSessionCleanup, chat_id) is None
+    # The purge still fails, so its request stays.
+    assert db_session.get(SandboxPurgeRequest, sandbox_id) is not None

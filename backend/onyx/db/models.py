@@ -9039,6 +9039,19 @@ class SandboxPurgeRequest(Base):
     )
 
 
+class SandboxSessionCleanup(Base):
+    """A deleted chat whose save archive the cleanup task deletes. The chat
+    delete writes it in its transaction without the cache; the task reads
+    the save record from the cache after `resolve_after`."""
+
+    __tablename__ = "sandbox_session_cleanup"
+
+    session_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    resolve_after: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+
+
 class Sandbox(Base):
     """Stores sandbox container metadata for users (one sandbox per user)."""
 

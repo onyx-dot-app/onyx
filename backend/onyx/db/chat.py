@@ -937,16 +937,11 @@ def _schedule_sandbox_archive_deletes__no_commit(
 ) -> None:
     """The purge after the commit can be lost: the sandbox cleanup task
     deletes the chats' session archives in any case."""
-    from onyx.cache.factory import get_cache_backend
-    from onyx.microvm.configs import HARNESS_SANDBOX_CONFIGURED
     from onyx.server.features.sandbox.firecracker.archive_cleanup import (
-        schedule_saved_archive_deletes__no_commit,
+        request_session_archive_deletes__no_commit,
     )
 
-    if HARNESS_SANDBOX_CONFIGURED and chat_session_ids:
-        schedule_saved_archive_deletes__no_commit(
-            db_session, get_cache_backend(), chat_session_ids
-        )
+    request_session_archive_deletes__no_commit(db_session, chat_session_ids)
 
 
 def stop_indexing_chat_artifacts__no_commit(

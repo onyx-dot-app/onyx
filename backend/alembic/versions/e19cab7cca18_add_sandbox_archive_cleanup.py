@@ -16,6 +16,12 @@ down_revision = "60e708be4c35"
 branch_labels = None
 depends_on = None
 
+_TABLES = (
+    "sandbox_archive_cleanup",
+    "sandbox_purge_request",
+    "sandbox_session_cleanup",
+)
+
 
 def upgrade() -> None:
     op.create_table(
@@ -33,8 +39,30 @@ def upgrade() -> None:
             "purge_after", sa.DateTime(timezone=True), nullable=False, index=True
         ),
     )
+    op.create_table(
+        "sandbox_session_cleanup",
+        sa.Column("session_id", sa.UUID(), primary_key=True),
+        sa.Column(
+            "resolve_after", sa.DateTime(timezone=True), nullable=False, index=True
+        ),
+    )
 
 
 def downgrade() -> None:
-    op.drop_table("sandbox_purge_request")
-    op.drop_table("sandbox_archive_cleanup")
+    # The rows are committed deletes of user data that no earlier release
+    # knows about, so dropping them would leave that data behind.
+    bind = op.get_bind()
+    pending = [
+        table
+        for table in _TABLES
+        if bind.execute(sa.text(f"SELECT EXISTS (SELECT 1 FROM {table})")).scalar()  # noqa: S608
+    ]
+    if pending:
+        raise RuntimeError(
+            f"Pending sandbox cleanup work in {', '.join(pending)}. Let the "
+            "clean_up_sandbox_archives task empty these tables before the "
+            "downgrade. To give up this work and leave the data in the file "
+            "store, delete the rows by hand."
+        )
+    for table in reversed(_TABLES):
+        op.drop_table(table)

@@ -583,9 +583,9 @@ class PresignableFileStore(FileStore):
     def _on_presigned_upload_finalized(self, bucket_name: str, object_key: str) -> None:
         """Runs after the file_record row of a presigned upload is committed."""
 
-    def delete_presigned_upload_object(self, file_id: str) -> None:
-        """Delete the object of a presigned upload of `file_id` that has no
-        file record (it was never finalized)."""
+    def delete_unrecorded_object(self, file_id: str) -> None:
+        """Delete the object of `file_id` that has no file record: an upload
+        that was never finalized or recorded."""
         self._delete_object(
             self._presign_bucket_name(), self._presign_object_key(file_id)
         )
@@ -1347,6 +1347,14 @@ class S3BackedFileStore(PresignableFileStore):
 
     def _delete_object(self, bucket_name: str, object_key: str) -> None:
         self._get_s3_client().delete_object(Bucket=bucket_name, Key=object_key)
+
+    # `save_file` writes the legacy copy before the file record, so an upload
+    # without a record can have one, as delete_file finds for a recorded file.
+    def delete_unrecorded_object(self, file_id: str) -> None:
+        self._delete_legacy_object(
+            self._presign_bucket_name(), self._presign_object_key(file_id)
+        )
+        super().delete_unrecorded_object(file_id)
 
     # A presigned PUT skips the dual write, so the object is marked out of
     # sync, and the legacy replay loop copies it into MinIO.

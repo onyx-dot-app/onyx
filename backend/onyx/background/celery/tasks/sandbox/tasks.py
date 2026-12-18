@@ -27,6 +27,7 @@ from onyx.microvm.node_demand import scale_node_demand
 from onyx.server.features.sandbox.firecracker.archive_cleanup import (
     delete_due_archives,
     purge_requested_sandboxes,
+    resolve_session_cleanups,
 )
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_expired_harness_sessions,
@@ -81,11 +82,12 @@ def clean_up_sandbox_archives_task(
     *,
     tenant_id: str,  # noqa: ARG001
 ) -> None:
-    """Retry the requested sandbox purges, then delete the due session
-    archives. On the `sandbox` queue: a VM purge needs the host agent client
+    """Retry the requested sandbox purges, read the save records of the
+    deleted chats, then delete the due session archives. On the `sandbox` queue: a VM purge needs the host agent client
     certificates."""
     deadline = time.monotonic() + ARCHIVE_CLEANUP_DEADLINE_SECONDS
     purge_requested_sandboxes(deadline)
+    resolve_session_cleanups(deadline)
     delete_due_archives(deadline)
 
 

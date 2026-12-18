@@ -13,6 +13,7 @@ from onyx.db.models import (
     Sandbox,
     SandboxArchiveCleanup,
     SandboxPurgeRequest,
+    SandboxSessionCleanup,
     User,
 )
 from onyx.server.features.sandbox.snapshot_manager import sandbox_blob_prefix
@@ -232,5 +233,53 @@ def get_due_sandbox_purge_requests(
             select(SandboxPurgeRequest.sandbox_id)
             .where(SandboxPurgeRequest.purge_after <= now)
             .order_by(SandboxPurgeRequest.purge_after)
+        ).all()
+    )
+
+
+def add_session_cleanups__no_commit(
+    db_session: Session, session_ids: list[UUID], resolve_after: datetime.datetime
+) -> None:
+    if not session_ids:
+        return
+    db_session.execute(
+        pg_insert(SandboxSessionCleanup)
+        .values(
+            [
+                {"session_id": s, "resolve_after": resolve_after}
+                for s in sorted(set(session_ids))
+            ]
+        )
+        .on_conflict_do_nothing(index_elements=[SandboxSessionCleanup.session_id])
+    )
+
+
+def remove_session_cleanup__no_commit(db_session: Session, session_id: UUID) -> None:
+    db_session.execute(
+        delete(SandboxSessionCleanup).where(
+            SandboxSessionCleanup.session_id == session_id
+        )
+    )
+
+
+def postpone_session_cleanup__no_commit(
+    db_session: Session, session_id: UUID, resolve_after: datetime.datetime
+) -> None:
+    db_session.execute(
+        update(SandboxSessionCleanup)
+        .where(SandboxSessionCleanup.session_id == session_id)
+        .values(resolve_after=resolve_after)
+    )
+
+
+def get_due_session_cleanups(
+    db_session: Session, now: datetime.datetime, limit: int
+) -> list[UUID]:
+    return list(
+        db_session.scalars(
+            select(SandboxSessionCleanup.session_id)
+            .where(SandboxSessionCleanup.resolve_after <= now)
+            .order_by(SandboxSessionCleanup.resolve_after)
+            .limit(limit)
         ).all()
     )
