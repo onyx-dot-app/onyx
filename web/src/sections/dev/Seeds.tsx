@@ -14,11 +14,7 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import useChatSessions from "@/hooks/useChatSessions";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useTranslations } from "next-intl";
-import {
-  useNavigation,
-  useUrlPathname,
-  useSearchParams,
-} from "@opal/navigation";
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgPlus, SvgTrash } from "@opal/icons";
@@ -73,7 +69,7 @@ export function SeedControls({
   setEnabled,
 }: ReturnType<typeof useExamples>) {
   const t = useTranslations("devMode");
-  const path = useUrlPathname();
+  const path = usePathname();
   const params = useSearchParams();
   const navigation = useNavigation();
   const relevant = pageCollections(

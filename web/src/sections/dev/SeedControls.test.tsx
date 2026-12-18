@@ -17,6 +17,7 @@ jest.mock("@/hooks/useChatSessions", () => () => ({
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual("@tests/setup/mocks/nextNavigation").nextNavigationMock,
+  usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 

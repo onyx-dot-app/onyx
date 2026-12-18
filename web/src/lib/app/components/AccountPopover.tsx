@@ -37,7 +37,7 @@ import {
   SvgNotificationBubble,
 } from "@opal/icons";
 import { ContentAction, Section, toast, useSidebarFolded } from "@opal/layouts";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import { useRailLink, useSidebarWindow } from "@/lib/sidebar/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSettings } from "@/lib/settings/hooks";
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
@@ -59,6 +59,7 @@ function useSettingsItems({
   const settings = useSettings();
   const enterpriseSettings = settings.enterprise;
   const navigation = useNavigation();
+  const railLink = useRailLink();
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const currentUrl = query ? `${pathname}?${query}` : pathname;
@@ -129,7 +130,9 @@ function useSettingsItems({
           id: "user-settings",
           icon: SvgSliders,
           title: t("settings.label"),
-          href: "/app/settings",
+          // The page that the user last had in the settings, as the rail
+          // remembers for its windows.
+          href: railLink("settings").href,
         },
         {
           kind: "custom",
@@ -282,7 +285,9 @@ export default function AccountPopover() {
   const folded = useSidebarFolded();
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, userResolution } = useUser();
-  const appPosition = useAppPosition();
+  // The rail window of the URL as the click wrote it: one rail button is
+  // selected at a time.
+  const inSettings = useSidebarWindow() === "settings";
   const { isMobile } = useScreenSize();
   const { vectorDbEnabled } = useSettings();
   const notificationsPageRef = useRef<HTMLDivElement>(null);
@@ -378,7 +383,7 @@ export default function AccountPopover() {
               ) : undefined
             }
             type="button"
-            selected={menuOpen || appPosition.isUserSettings()}
+            selected={menuOpen || inSettings}
           >
             {userDisplayName}
           </SidebarTab>

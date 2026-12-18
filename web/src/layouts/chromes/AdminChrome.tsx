@@ -1,8 +1,7 @@
 "use client";
 
-import { IconLoader, PageLoader } from "@opal/loaders";
+import { IconLoader } from "@opal/loaders";
 import { AdminSimulation } from "@/sections/dev/AdminSimulation";
-import AdminSidebar from "@/sections/sidebar/AdminSidebar";
 import type { Route } from "next";
 import { useEffect, useState } from "react";
 import { useSettings } from "@/lib/settings/hooks";
@@ -34,6 +33,7 @@ import ChromeHeaderEnd, {
   useHasChromeHeaderEnd,
 } from "@/layouts/chromes/ChromeHeaderEnd";
 import { useTranslations } from "next-intl";
+import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { AdminTopBarSlotContext } from "@/layouts/chromes/AdminTopBarSlot";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
@@ -119,7 +119,7 @@ export default function AdminChrome({
   if (denied) return null;
 
   return (
-    <RootLayout.Root>
+    <>
       {application_status === ApplicationStatus.PAYMENT_REMINDER && (
         <div className="fixed top-2 left-1/2 -translate-x-1/2 bg-status-warning-01 p-4 rounded-lg shadow-lg z-50 max-w-md text-center">
           <Text font="main-ui-body" color="text-05">
@@ -132,8 +132,6 @@ export default function AdminChrome({
           </div>
         </div>
       )}
-
-      <AdminSidebar />
 
       <RootLayout.App data-main-container>
         {(isMobile || hasHeaderEnd) && (
@@ -167,7 +165,7 @@ export default function AdminChrome({
         )}
         <AdminTopBarSlotContext.Provider value={isMobile ? topBarSlot : null}>
           <RootLayout.MainContent>
-            <PendingRoute base={base} loader={<PageLoader />}>
+            <PendingRoute base={base} loader={<AppChromeLoader chatFrame />}>
               <PlaygroundReadOnlyRegion>
                 <PlaygroundRestrictedPage featureKey={rendered?.featureKey}>
                   {content}
@@ -178,6 +176,6 @@ export default function AdminChrome({
         </AdminTopBarSlotContext.Provider>
         <ReadOnlyExplainer />
       </RootLayout.App>
-    </RootLayout.Root>
+    </>
   );
 }

@@ -118,7 +118,10 @@ import {
 import { FederatedConnectorForm } from "@/components/admin/federated/FederatedConnectorForm";
 import AuthenticationAccountSection from "@/views/admin/connectors/AddConnectorPage/sections/AuthenticationAccountSection";
 import ConnectorContentSection from "@/views/admin/connectors/AddConnectorPage/sections/ConnectorContentSection";
-import { visibleConnectorFields } from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
+import {
+  isFieldVisible,
+  visibleConnectorFields,
+} from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
 import ConnectorSettingsSection from "@/views/admin/connectors/AddConnectorPage/sections/ConnectorSettingsSection";
 import ScheduleSection from "@/views/admin/connectors/AddConnectorPage/sections/ScheduleSection";
 import EditFileLocations from "@/views/admin/connectors/AddConnectorPage/form/EditFileLocations";
@@ -810,7 +813,9 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
           ...(showAdvancedBoundFields
             ? credentialBoundFields.advancedValues
             : []),
-        ].filter((field) => !field.hidden);
+        ].filter((field) =>
+          isFieldVisible(field, formikProps.values, formCredential)
+        );
         const hasVisibleBoundFields = visibleBoundFields.length > 0;
         const checkedCredential = canCreate ? formCredential : null;
         // Another account than the pair's is a credential swap; the plan
@@ -1275,13 +1280,7 @@ export default function AddConnectorWrapper({
   const showFederatedForm = mode === "federated" && supportsFederated;
 
   if (showFederatedForm) {
-    return (
-      <div className="flex justify-center w-full h-full">
-        <div className="mt-12 w-full max-w-4xl mx-auto">
-          <FederatedConnectorForm connector={connector} />
-        </div>
-      </div>
-    );
+    return <FederatedConnectorForm connector={connector} />;
   }
 
   return <AddConnectorForm connector={connector} />;

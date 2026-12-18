@@ -37,12 +37,13 @@ import {
   type SidebarItemEntry,
 } from "@/lib/admin-sidebar-utils";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
-import AppRail from "@/sections/sidebar/AppRail";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useSkillReviewRequestCount } from "@/lib/skills/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
 
-export default function AdminSidebar() {
+/** The Admin Panel window: the admin pages. `AppSidebar` holds it, with the
+ * rail, as it holds each window's content. */
+export default function AdminSidebarContent() {
   const t = useTranslations("sidebar");
   const playgroundT = useTranslations("common.playground");
   const plans = usePlans();
@@ -121,7 +122,7 @@ export default function AdminSidebar() {
   const disabledGroups = groupBySection(disabled);
 
   return (
-    <SidebarLayouts.Root rail={<AppRail />}>
+    <>
       <BrandedSidebarHeader railWindow="admin">
         <InputTypeIn
           variant="internal"
@@ -214,6 +215,6 @@ export default function AdminSidebar() {
           </Disabled>
         )}
       </SidebarLayouts.Body>
-    </SidebarLayouts.Root>
+    </>
   );
 }

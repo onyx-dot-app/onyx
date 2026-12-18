@@ -562,7 +562,7 @@
           "description": "Work management"
         },
         "s3": {
-          "description": "AWS storage buckets"
+          "description": "S3 storage buckets"
         },
         "azureDatalake": {
           "description": "Files in Azure Data Lake Storage containers"
@@ -3691,9 +3691,17 @@
             "prefix": {
               "label": "Prefix"
             },
+            "endpoint_url": {
+              "label": "Endpoint URL",
+              "description": "Leave empty for Amazon S3. For an S3-compatible store, enter the URL of its S3 API, e.g. https://s3.example.com. Onyx reads the bucket as a path of this URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Virtual-Hosted Style",
+              "description": "Address the bucket as a subdomain of the endpoint (https://bucket.s3.example.com). Turn it on only if the store refuses path-style requests."
+            },
             "region_name": {
-              "label": "AWS Region",
-              "description": "The AWS region of the bucket (e.g. us-east-1). Required for buckets in non-default partitions such as GovCloud (us-gov-west-1); otherwise the default region resolution is used."
+              "label": "Region",
+              "description": "The AWS region of the bucket (e.g. us-east-1). Required for buckets in non-default partitions such as GovCloud (us-gov-west-1); otherwise the default region resolution is used. With an endpoint URL: the region Onyx signs requests with. Leave empty unless the store expects a specific region. The default is us-east-1."
             },
             "bucket_type": {
               "label": "Bucket Type"
@@ -4892,8 +4900,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "Failed to load connector: {details}",
-        "title": "Error"
+        "loadFailed": "Failed to load connector: {details}"
       },
       "form": {
         "channelInput": {
@@ -4904,9 +4911,6 @@
         },
         "configSchemaLoadError": {
           "message": "Failed to load configuration schema: {error}"
-        },
-        "configTitle": {
-          "text": "Federated Connector Configuration"
         },
         "configuration": {
           "heading": "Configuration"
@@ -4952,10 +4956,6 @@
         "listInput": {
           "placeholder": "Type and press Enter to add an item"
         },
-        "loadingSchema": {
-          "description": "Retrieving required fields for this connector type",
-          "title": "Loading credential schema..."
-        },
         "manageButton": {
           "label": "Manage"
         },
@@ -4998,10 +4998,6 @@
           "invalid": "Credentials are invalid",
           "valid": "Credentials are valid"
         }
-      },
-      "loading": {
-        "description": "Retrieving connector details and credential schema",
-        "title": "Loading connector configuration..."
       }
     },
     "federatedCallback": {
@@ -7060,9 +7056,6 @@
       "detail": {
         "ai": {
           "label": "AI"
-        },
-        "errorTitle": {
-          "title": "Something went wrong :("
         },
         "feedback": {
           "title": "Feedback"

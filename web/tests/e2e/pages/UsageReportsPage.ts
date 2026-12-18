@@ -18,6 +18,9 @@ export class UsageReportsPage {
     await expect(
       this.page.getByRole("button", { name: "Generate report", exact: true })
     ).toBeHidden();
+    // The URL and the frame follow the click at once. The page that was left
+    // is gone only when the new page shows its content.
+    await expect(this.page.getByPlaceholder("Search agents...")).toBeVisible();
   }
 
   async goBack(): Promise<void> {

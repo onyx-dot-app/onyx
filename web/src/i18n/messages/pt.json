@@ -562,7 +562,7 @@
           "description": "Gestão de trabalho"
         },
         "s3": {
-          "description": "Buckets de armazenamento da AWS"
+          "description": "Buckets de armazenamento S3"
         },
         "azureDatalake": {
           "description": "Arquivos em contêineres do Azure Data Lake Storage"
@@ -3691,9 +3691,17 @@
             "prefix": {
               "label": "Prefixo"
             },
+            "endpoint_url": {
+              "label": "URL do endpoint",
+              "description": "Deixe em branco para o Amazon S3. Para um armazenamento compatível com S3, informe a URL da API S3 dele, por ex., https://s3.example.com. O Onyx lê o bucket como um caminho dessa URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Estilo de host virtual",
+              "description": "Endereçar o bucket como subdomínio do endpoint (https://bucket.s3.example.com). Ative apenas se o armazenamento recusar solicitações no estilo de caminho."
+            },
             "region_name": {
-              "label": "Região da AWS",
-              "description": "A região da AWS do bucket (por exemplo, us-east-1). Obrigatória para buckets em partições fora do padrão, como GovCloud (us-gov-west-1); caso contrário, a resolução de região padrão é usada."
+              "label": "Região",
+              "description": "A região da AWS do bucket (por exemplo, us-east-1). Obrigatória para buckets em partições fora do padrão, como GovCloud (us-gov-west-1); caso contrário, a resolução de região padrão é usada. Com uma URL do endpoint: a região com a qual o Onyx assina as solicitações. Deixe em branco, a menos que o armazenamento espere uma região específica. O padrão é us-east-1."
             },
             "bucket_type": {
               "label": "Tipo de bucket"
@@ -4892,8 +4900,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "Falha ao carregar o conector: {details}",
-        "title": "Erro"
+        "loadFailed": "Falha ao carregar o conector: {details}"
       },
       "form": {
         "channelInput": {
@@ -4904,9 +4911,6 @@
         },
         "configSchemaLoadError": {
           "message": "Falha ao carregar o esquema de configuração: {error}"
-        },
-        "configTitle": {
-          "text": "Configuração do conector federado"
         },
         "configuration": {
           "heading": "Configuração"
@@ -4952,10 +4956,6 @@
         "listInput": {
           "placeholder": "Digite e pressione Enter para adicionar um item"
         },
-        "loadingSchema": {
-          "description": "Obtendo os campos obrigatórios para este tipo de conector",
-          "title": "Carregando o esquema de credenciais..."
-        },
         "manageButton": {
           "label": "Gerenciar"
         },
@@ -4998,10 +4998,6 @@
           "invalid": "As credenciais são inválidas",
           "valid": "As credenciais são válidas"
         }
-      },
-      "loading": {
-        "description": "Buscando os detalhes do conector e o esquema da credencial",
-        "title": "Carregando a configuração do conector..."
       }
     },
     "federatedCallback": {
@@ -7060,9 +7056,6 @@
       "detail": {
         "ai": {
           "label": "IA"
-        },
-        "errorTitle": {
-          "title": "Algo deu errado :("
         },
         "feedback": {
           "title": "Feedback"

@@ -52,6 +52,7 @@ export default function ScheduledTasksPage() {
       data-testid="ScheduledTasksPage"
     >
       <SettingsLayouts.Header
+        icon={SvgClock}
         title={t("home.title")}
         stackActionsOnMobile
         actions={[

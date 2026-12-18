@@ -268,6 +268,11 @@ export type SettingsHeaderProps = (
    */
   cancel?: boolean | string | (() => void);
   divider?: boolean;
+  /**
+   * The 3.25rem above the title, for a header at the top of a page. `false`
+   * leaves it out, for a header that a page places itself. @default true
+   */
+  topSpace?: boolean;
   /** Cap the header at a narrower container width, centered inside `Root`. On a `narrowGutters` root, applies only above 53rem so the header stays full-width when the body stacks. */
   width?: Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
 };
@@ -295,6 +300,7 @@ function SettingsHeader({
   trail,
   cancel = false,
   divider,
+  topSpace = true,
   width,
 }: SettingsHeaderProps) {
   const navigation = useNavigation();
@@ -373,7 +379,7 @@ function SettingsHeader({
         isSticky && "sticky top-0 z-settings-header bg-background-tint-01"
       )}
     >
-      <Spacer rem={3.25} />
+      {topSpace && <Spacer rem={3.25} />}
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
         {back && <div className="-mb-4 self-start">{back}</div>}
@@ -538,9 +544,12 @@ function SettingsBody({
 
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
-  "icon" | "title" | "description"
+  "icon" | "title" | "description" | "divider"
 > &
-  Pick<SettingsRootProps, "width">;
+  Pick<SettingsRootProps, "width"> & {
+    /** The header's own `width`, where the page caps its header. */
+    headerWidth?: SettingsHeaderProps["width"];
+  };
 
 /**
  * A whole settings page while it loads: its header over the page loader. For
@@ -550,11 +559,19 @@ function SettingsLoading({
   icon,
   title,
   description,
+  divider,
   width,
+  headerWidth,
 }: SettingsLoadingProps) {
   return (
     <SettingsRoot width={width} loading>
-      <SettingsHeader icon={icon} title={title} description={description} />
+      <SettingsHeader
+        icon={icon}
+        title={title}
+        description={description}
+        divider={divider}
+        width={headerWidth}
+      />
       <SettingsBody />
     </SettingsRoot>
   );

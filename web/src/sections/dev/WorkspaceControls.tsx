@@ -14,11 +14,7 @@ import {
   SvgRefreshCw,
   SvgShield,
 } from "@opal/icons";
-import {
-  useNavigation,
-  useUrlPathname,
-  useSearchParams,
-} from "@opal/navigation";
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import type {
   DemoRecord,
   WorkspaceSeedRequest,
@@ -119,7 +115,7 @@ export default function WorkspaceControls({
   const t = useTranslations("devMode");
   const [preset, setPreset] = useState<Preset>("populated");
   const [selection, setSelection] = useState<{ path: string; id: string }>();
-  const path = useUrlPathname();
+  const path = usePathname();
   const params = useSearchParams();
   const nav = useNavigation();
   const { mutate } = useSWRConfig();

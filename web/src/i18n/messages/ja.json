@@ -562,7 +562,7 @@
           "description": "ワークマネジメント"
         },
         "s3": {
-          "description": "AWS ストレージバケット"
+          "description": "S3 ストレージバケット"
         },
         "azureDatalake": {
           "description": "Azure Data Lake Storage コンテナー内のファイル"
@@ -3691,9 +3691,17 @@
             "prefix": {
               "label": "プレフィックス"
             },
+            "endpoint_url": {
+              "label": "エンドポイント URL",
+              "description": "Amazon S3 の場合は空のままにしてください。S3 互換ストアの場合は、その S3 API の URL を入力します(例: https://s3.example.com)。Onyx はバケットをこの URL のパスとして読み取ります。"
+            },
+            "virtual_hosted_style": {
+              "label": "仮想ホスト形式",
+              "description": "バケットをエンドポイントのサブドメインとして指定します(https://bucket.s3.example.com)。ストアがパス形式のリクエストを拒否する場合にのみ有効にしてください。"
+            },
             "region_name": {
-              "label": "AWS リージョン",
-              "description": "バケットの AWS リージョン(例: us-east-1)。GovCloud(us-gov-west-1)などデフォルト以外のパーティションにあるバケットでは必須です。それ以外の場合は、デフォルトのリージョン解決が使用されます。"
+              "label": "リージョン",
+              "description": "バケットの AWS リージョン(例: us-east-1)。GovCloud(us-gov-west-1)などデフォルト以外のパーティションにあるバケットでは必須です。それ以外の場合は、デフォルトのリージョン解決が使用されます。エンドポイント URL を指定した場合: Onyx がリクエストの署名に使用するリージョン。ストアが特定のリージョンを必要としない限り、空のままにしてください。デフォルトは us-east-1 です。"
             },
             "bucket_type": {
               "label": "バケットタイプ"
@@ -4892,8 +4900,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "コネクターを読み込めませんでした: {details}",
-        "title": "エラー"
+        "loadFailed": "コネクターを読み込めませんでした: {details}"
       },
       "form": {
         "channelInput": {
@@ -4904,9 +4911,6 @@
         },
         "configSchemaLoadError": {
           "message": "設定スキーマの読み込みに失敗しました: {error}"
-        },
-        "configTitle": {
-          "text": "フェデレーテッドコネクタの設定"
         },
         "configuration": {
           "heading": "設定"
@@ -4952,10 +4956,6 @@
         "listInput": {
           "placeholder": "入力してEnterキーを押すと項目を追加できます"
         },
-        "loadingSchema": {
-          "description": "このコネクタタイプに必要なフィールドを取得しています",
-          "title": "認証情報スキーマを読み込み中..."
-        },
         "manageButton": {
           "label": "管理"
         },
@@ -4998,10 +4998,6 @@
           "invalid": "認証情報が無効です",
           "valid": "認証情報は有効です"
         }
-      },
-      "loading": {
-        "description": "コネクターの詳細と認証情報スキーマを取得しています",
-        "title": "コネクター設定を読み込んでいます..."
       }
     },
     "federatedCallback": {
@@ -7060,9 +7056,6 @@
       "detail": {
         "ai": {
           "label": "AI"
-        },
-        "errorTitle": {
-          "title": "問題が発生しました :("
         },
         "feedback": {
           "title": "フィードバック"

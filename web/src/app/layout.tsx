@@ -29,6 +29,7 @@ import AppHealthBanner from "@/sections/banners/HealthBanner";
 import BannerQueue from "@/sections/banners/BannerQueue";
 import { AuthenticationShell } from "@/lib/auth/components";
 import ProductGatingWrapper from "@/providers/ProductGatingWrapper";
+import AppShell from "@/layouts/chromes/AppShell";
 import SWRConfigProvider from "@/providers/SWRConfigProvider";
 import { NextIntlClientProvider } from "next-intl";
 import OpalStringsBridge from "@/i18n/OpalStringsBridge";
@@ -266,7 +267,7 @@ export default async function Layout({ children }: LayoutProps) {
                                 className="h-screen w-screen"
                               >
                                 <ProductGatingWrapper>
-                                  {children}
+                                  <AppShell>{children}</AppShell>
                                 </ProductGatingWrapper>
                               </div>
                               <WebVitals />

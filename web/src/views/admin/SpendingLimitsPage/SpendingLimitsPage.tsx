@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Card, Text } from "@opal/components";
 import { Content, Section, SettingsLayouts } from "@opal/layouts";
-import { PageLoader } from "@opal/loaders";
 import { SvgOrganization, SvgPlusCircle, SvgUser } from "@opal/icons";
 import useGroups from "@/hooks/useGroups";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
@@ -59,11 +58,9 @@ export default function SpendingLimitsPage() {
   }
   if (!data) {
     return (
-      <SettingsLayouts.Root width="sm">
+      <SettingsLayouts.Root width="sm" loading>
         {header}
-        <SettingsLayouts.Body>
-          <PageLoader />
-        </SettingsLayouts.Body>
+        <SettingsLayouts.Body />
       </SettingsLayouts.Root>
     );
   }

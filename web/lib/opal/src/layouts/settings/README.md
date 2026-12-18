@@ -50,6 +50,7 @@ falls under it.
 | `children`             | `ReactNode`               | —         | Content below the title row (e.g. search bar, filters)                                                                                                    |
 | `cancel`               | `boolean \| string \| () => void` | `false` | Render a secondary Cancel as the first action. `true` goes back within the app, or to `/` from a page not reached within it; a path does the same with that path as the fallback; a function replaces the action |
 | `divider`              | `boolean`                 | `false`   | Show a horizontal divider at the bottom of the header                                                                                                     |
+| `topSpace` | `boolean` | `true` | The 3.25rem above the title. `false` leaves it out, for a header that a page places itself |
 | `stackActionsOnMobile` | `boolean`                 | `false`   | Place actions below the title on a full-width row on narrow screens                                                                                       |
 | `back`                 | `ReactNode`               | —         | A link back to the parent page, above the title, for example a tertiary `Button` with `SvgArrowLeft`                                                       |
 | `trail`                | `SettingsTrailItem[]`     | —         | The pages above this one, outermost first, each `{ label, href?, onClick? }`. An `href` opens through the app's navigation at the same scroll; `onClick` runs first, and `event.preventDefault()` keeps the link from opening. The title row becomes `Plugins › GitHub › title`, every part in the `heading-headline` font of the title without a trail: each page is a muted link with a hover state, and the `h1` holds the title alone. The row wraps, and every part breaks a long name to fit. A header with `trail` takes no `icon`, `moreIcon1` or `moreIcon2`; with `editable`, its title is edited in place as `Content` does it |
@@ -81,6 +82,8 @@ route's `loading.tsx`.
 | `title`       | `string \| RichStr`                      | —       | As on `Header` (required) |
 | `description` | `string \| RichStr`                      | —       | As on `Header`          |
 | `width`       | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | `"md"`  | As on `Root`            |
+| `divider`     | `boolean`                                | `false` | As on `Header`          |
+| `headerWidth` | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | —       | `Header`'s own `width`  |
 
 ```tsx
 <SettingsLayouts.Loading
