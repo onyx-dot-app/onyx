@@ -214,10 +214,18 @@ export default function ChatShell({
     // Moves each part to its new place in the layout, and glides there from
     // where the part is drawn now, mid-glide or at rest.
     const settle = (glide: boolean, reveal = false) => {
-      // The page is kept, hidden, while a shared chat shows. Nothing has a
-      // place then: each part keeps its last one, and the page comes back
-      // with no glide.
-      if (shell.clientHeight === 0) return;
+      // The page is kept, hidden, while another page shows. Nothing has a
+      // place then, and the page comes back with each part in its place: a
+      // glide is for a change of layout that the user sees, not for the
+      // page's entry.
+      if (shell.clientHeight === 0) {
+        for (const running of glides.current) running.cancel();
+        glides.current = [];
+        shell.removeAttribute("data-gliding");
+        anchorTop.current = null;
+        topRowEdge.current = null;
+        return;
+      }
       const topRow = topRowRef.current;
       const previous = anchorTop.current;
       const previousEdge = topRowEdge.current;

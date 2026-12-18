@@ -78,6 +78,7 @@ export default function ProjectContextPanel({
     linkFileToProject,
     allCurrentProjectFiles,
     isLoadingProjectDetails,
+    isProjectDetailsRetained,
     beginUpload,
     projects,
     renameProject,
@@ -199,8 +200,12 @@ export default function ProjectContextPanel({
                     addInstructionModal.isOpen ? "active" : undefined
                   }
                   // The editor starts from the details: before they come it
-                  // would open empty, and a save would replace the instructions.
-                  disabled={isLoadingProjectDetails && !currentProjectDetails}
+                  // would open empty or with old text, and a save would replace
+                  // the instructions.
+                  disabled={
+                    isProjectDetailsRetained ||
+                    (isLoadingProjectDetails && !currentProjectDetails)
+                  }
                 >
                   {t("projects.contextPanel.setInstructionsButton.label")}
                 </Button>

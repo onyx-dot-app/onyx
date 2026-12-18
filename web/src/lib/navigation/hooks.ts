@@ -9,6 +9,8 @@ import {
   useNavigation,
   usePathname,
   useSearchParams,
+  useUrlPathname,
+  useUrlQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { routeWithQuery } from "@/lib/routes";
@@ -354,9 +356,10 @@ export function appPositionOf(
   return { location: "new-session" };
 }
 
-export function useAppPosition(): AppPosition {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+function usePositionAt(
+  pathname: string,
+  searchParams: URLSearchParams
+): AppPosition {
   const navigation = useNavigation();
   // AppPosition is immutable, so the same URL gives the same instance.
   const key = JSON.stringify(appPositionOf(pathname, searchParams));
@@ -364,4 +367,21 @@ export function useAppPosition(): AppPosition {
     () => new AppPosition(JSON.parse(key), navigation),
     [key, navigation]
   );
+}
+
+export function useAppPosition(): AppPosition {
+  return usePositionAt(usePathname(), useSearchParams());
+}
+
+/**
+ * The position at once after a click, as `useUrl` gives the URL.
+ * `useAppPosition` follows a moment later. For what stays around a kept page,
+ * such as the chrome's header: the page shows at once, so a part that came
+ * later would move the page after it shows.
+ */
+export function useShownAppPosition(): AppPosition {
+  const pathname = useUrlPathname();
+  const query = useUrlQuery();
+  const searchParams = useMemo(() => new URLSearchParams(query), [query]);
+  return usePositionAt(pathname, searchParams);
 }

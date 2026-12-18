@@ -100,6 +100,13 @@ interface ProjectsContextType {
   allRecentFiles: ProjectFile[];
   allCurrentProjectFiles: ProjectFile[];
   isLoadingProjectDetails: boolean;
+  /**
+   * The details are the ones the page showed last, kept while the provider
+   * loads them again. They are for display: an edit must wait for the load.
+   */
+  isProjectDetailsRetained: boolean;
+  /** The last read of the current project's details failed. */
+  isProjectDetailsLoadFailed: boolean;
   setCurrentMessageFiles: Dispatch<SetStateAction<ProjectFile[]>>;
   upsertInstructions: (instructions: string) => Promise<void>;
   fetchProjects: () => Promise<Project[]>;
@@ -193,6 +200,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     ProjectFile[]
   >([]);
   const [isLoadingProjectDetails, setIsLoadingProjectDetails] = useState(false);
+  const [isProjectDetailsLoadFailed, setIsProjectDetailsLoadFailed] =
+    useState(false);
   const projectToUploadFilesMapRef = useRef<Map<number, ProjectFile[]>>(
     new Map()
   );
@@ -221,12 +230,25 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     }
   }, [refreshProjects]);
 
+  // The project of the URL now, for a read that ends after the user moved on.
+  const currentProjectIdRef = useRef(currentProjectId);
+  useEffect(() => {
+    currentProjectIdRef.current = currentProjectId;
+  }, [currentProjectId]);
+
   const refreshCurrentProjectDetails = useCallback(async () => {
     if (currentProjectId) {
+      const isCurrent = () => currentProjectIdRef.current === currentProjectId;
+      // A caller that kept this function from a project that was left, such
+      // as an upload that ends late, starts no read.
+      if (!isCurrent()) return;
       setIsLoadingProjectDetails(true);
+      setIsProjectDetailsLoadFailed(false);
       try {
         const details = await svcGetProjectDetails(currentProjectId);
         await fetchProjects();
+        // Another project's read owns the details and the loading state now.
+        if (!isCurrent()) return;
         setCurrentProjectDetails(details);
         setAllCurrentProjectFiles(details.files || []);
         if (projectToUploadFilesMapRef.current.has(currentProjectId)) {
@@ -235,8 +257,11 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             ...(projectToUploadFilesMapRef.current.get(currentProjectId) || []),
           ]);
         }
+      } catch (error) {
+        if (isCurrent()) setIsProjectDetailsLoadFailed(true);
+        throw error;
       } finally {
-        setIsLoadingProjectDetails(false);
+        if (isCurrent()) setIsLoadingProjectDetails(false);
       }
     }
   }, [
@@ -684,6 +709,9 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   useEffect(() => {
     setCurrentProjectDetails(null);
     setAllCurrentProjectFiles((prev) => (prev.length === 0 ? prev : []));
+    setIsProjectDetailsLoadFailed(false);
+    // A read for the project that was left does not end the loading state.
+    if (currentProjectId === null) setIsLoadingProjectDetails(false);
   }, [currentProjectId]);
 
   useEffect(() => {
@@ -875,16 +903,25 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     refreshRecentFiles,
   ]);
 
+  // The URL names the project in the click's render, and an effect clears the
+  // details after it. In between, the details are the last project's.
+  const shownProjectDetails =
+    currentProjectDetails?.project.id === currentProjectId
+      ? currentProjectDetails
+      : null;
+
   const value: ProjectsContextType = useMemo(
     () => ({
       projects,
       recentFiles,
-      currentProjectDetails,
+      currentProjectDetails: shownProjectDetails,
       currentProjectId,
       currentMessageFiles,
       allRecentFiles,
       allCurrentProjectFiles,
       isLoadingProjectDetails,
+      isProjectDetailsRetained: false,
+      isProjectDetailsLoadFailed,
       beginUpload,
       setCurrentMessageFiles,
       upsertInstructions,
@@ -911,19 +948,20 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         return result;
       },
       unlinkFileFromProject: async (projectId: number, fileId: string) => {
+        // The list is empty while the details load again, and the page then
+        // shows the last list: a file of that list is removed all the same.
         const file = allCurrentProjectFiles.find((f) => f.id === fileId);
-        if (!file) return;
         setAllCurrentProjectFiles((prev) =>
-          prev.filter((f) => f.id !== file.id)
+          prev.filter((f) => f.id !== fileId)
         );
-        svcUnlinkFileFromProject(projectId, file.id).then(async (result) => {
+        svcUnlinkFileFromProject(projectId, fileId).then(async (result) => {
           if (result.ok) {
             if (currentProjectId === projectId) {
               await refreshCurrentProjectDetails();
             }
             await refreshRecentFiles();
           } else {
-            if (currentProjectId === projectId) {
+            if (file && currentProjectId === projectId) {
               setAllCurrentProjectFiles((prev) => [file, ...prev]);
             }
           }
@@ -952,12 +990,13 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     [
       projects,
       recentFiles,
-      currentProjectDetails,
+      shownProjectDetails,
       currentProjectId,
       currentMessageFiles,
       allRecentFiles,
       allCurrentProjectFiles,
       isLoadingProjectDetails,
+      isProjectDetailsLoadFailed,
       beginUpload,
       setCurrentMessageFiles,
       upsertInstructions,
@@ -998,16 +1037,60 @@ interface LastProjectProps {
 }
 
 /**
- * Gives a project's page the project it showed last while the page leaves.
- * The current project goes with the URL, so the page would be empty before
- * its exit plays.
+ * Gives a project's page the project it showed last while the provider has
+ * none for it. The current project goes with the app's URL, so without this
+ * the page is empty while it leaves, before its exit plays. The page is also
+ * empty when it comes back from another page: it shows at once, and the
+ * provider gets the project, and loads its details again, a moment later.
  */
 export function LastProject({ current, children }: LastProjectProps) {
   const projects = useProjectsContext();
   const [last, setLast] = useState(projects);
-  if (current && last !== projects) setLast(projects);
+  // A read that failed has no details to wait for: the page shows the
+  // provider's state, as it does on a first load that fails.
+  const reloads =
+    projects.currentProjectId === last.currentProjectId &&
+    !projects.currentProjectDetails &&
+    !projects.isProjectDetailsLoadFailed &&
+    !!last.currentProjectDetails;
+  const live = current && projects.currentProjectId !== null && !reloads;
+  // Files of the last list that the user removed during the reload.
+  const [removedFileIds, setRemovedFileIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  if (live && last !== projects) {
+    setLast(projects);
+    if (removedFileIds.size > 0) setRemovedFileIds(new Set());
+  }
+  // Only the details and the files are the last ones. The actions and the
+  // rest are the provider's, and a file that an action adds during the
+  // reload shows at once.
+  const retained = useMemo(() => {
+    const lastFiles = last.allCurrentProjectFiles.filter(
+      (f) => !removedFileIds.has(f.id)
+    );
+    // A removed file that the user adds again is a live file, so it shows.
+    const lastFileIds = new Set(lastFiles.map((f) => f.id));
+    return {
+      ...projects,
+      currentProjectDetails: last.currentProjectDetails,
+      allCurrentProjectFiles: [
+        ...lastFiles,
+        ...projects.allCurrentProjectFiles.filter(
+          (f) => !lastFileIds.has(f.id)
+        ),
+      ],
+      unlinkFileFromProject: async (projectId: number, fileId: string) => {
+        setRemovedFileIds((prev) => new Set(prev).add(fileId));
+        await projects.unlinkFileFromProject(projectId, fileId);
+      },
+      isProjectDetailsRetained: true,
+    };
+  }, [projects, last, removedFileIds]);
   return (
-    <ProjectsContext.Provider value={current ? projects : last}>
+    <ProjectsContext.Provider
+      value={live ? projects : reloads ? retained : last}
+    >
       {children}
     </ProjectsContext.Provider>
   );

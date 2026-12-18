@@ -55,6 +55,7 @@ import { useAppDocumentTitle, useCustomFooterContent } from "@/lib/app/hooks";
 import {
   getNewSessionNavigation,
   useAppPosition,
+  useShownAppPosition,
 } from "@/lib/navigation/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
 import {
@@ -138,7 +139,7 @@ interface HeaderProps {
 
 function Header({ titleSlotRef }: HeaderProps) {
   const t = useTranslations("chat.appChrome");
-  const appPosition = useAppPosition();
+  const appPosition = useShownAppPosition();
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
