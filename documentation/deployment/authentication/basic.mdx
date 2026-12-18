@@ -20,7 +20,7 @@ Set these in **Admin Panel → Organization → Security & Hardening**, in the *
 
 - **Restrict Open Sign-Up**: only invited users can create an account.
 - **Allowed Email Domains**: only emails on these domains can sign up or sign in. You can also set `VALID_EMAIL_DOMAINS` as a comma-separated list in the environment.
-- **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider. It does not turn on if an admin set it before that sign-in, or if the deployment had a provider before this default was added. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login). To set it at deploy time, set `PASSWORD_AUTH_ENABLED=false` in the environment. The environment value wins over the admin setting, and Onyx does not check for an enabled SSO provider. Configure an SSO provider and test sign-in through it first. See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login--signup) for the accepted values.
+- **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider. It does not turn on if an admin set it before that sign-in, or if the deployment had a provider before this default was added. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login). To pin this setting at deploy time on self-hosted Onyx, set `PASSWORD_AUTH_ENABLED=false` (or `true`) in the environment. Invalid values fail closed to `false`. When set, the environment variable wins over the Admin Panel setting, disables the toggle in the UI, and skips the check for an enabled SSO provider. Configure an SSO provider and test sign-in through it first. See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login--signup) for the accepted values.
 
 ## Password Requirements
 
@@ -45,6 +45,7 @@ With verification on, a self-hosted deployment gives admin access only to a veri
 
 - An account that is not verified cannot use Onyx or the API, and it is not an admin.
 - The first account to verify its email address becomes the admin. An account that verifies after an admin exists becomes a basic user.
+- Seeded admin emails (`admin_user_emails` in `ENV_SEED_CONFIGURATION`) also receive admin access only after verification. SSO accounts are verified at creation.
 - Onyx checks the **Allowed Email Domains** again when a user verifies.
 
 Without verification, the first account to sign up becomes the admin, even if the person does not own that email address. Turn verification on, or create the admin account before you make the deployment reachable.
@@ -85,21 +86,29 @@ If you use Gmail, create an [App Password](https://support.google.com/accounts/a
 
 ### Send Email Through Amazon SES
 
-On AWS, Onyx can send email through Amazon SES with the AWS credentials of the API server, for example an IAM role for the service account (IRSA) on EKS. You do not store an SMTP password or a SendGrid key.
+On AWS, Onyx can send email through Amazon SES using the default AWS credential chain of the API server, such as an IAM role for the service account (IRSA) on EKS or an EC2 instance role. You do not store an SMTP password or a SendGrid key.
 
-1. In Amazon SES, verify the domain or the address that you use as the sender. If the SES account is in the sandbox, also verify each recipient, or request production access.
-2. Give the API server role permission for `ses:SendEmail` on the sender identity. If you use a configuration set, give the permission on the configuration set too.
-3. Set these variables:
+<Steps>
+  <Step title="Verify the sender identity in Amazon SES">
+    Verify the domain or email address that you use as `EMAIL_FROM`. If your SES account is in the sandbox, verify each recipient or request production access.
+  </Step>
+  <Step title="Grant IAM permissions to the API server role">
+    Grant `ses:SendEmail` on the sender identity. If you use a configuration set, grant `ses:SendEmail` on the configuration set as well.
+  </Step>
+  <Step title="Configure the environment variables">
+    Set these variables on the API server:
 
-```yaml
-REQUIRE_EMAIL_VERIFICATION: "true"
-EMAIL_PROVIDER: ses
-SES_REGION: us-east-1                      # Region of the SES identity
-EMAIL_FROM: noreply@your-domain.com        # A verified SES identity
-SES_CONFIGURATION_SET: your-configuration-set  # Optional
-```
+    ```yaml
+    REQUIRE_EMAIL_VERIFICATION: "true"
+    EMAIL_PROVIDER: ses
+    EMAIL_FROM: noreply@your-domain.com        # A verified SES identity
+    SES_REGION: us-east-1                      # Optional; falls back to AWS_REGION or AWS_DEFAULT_REGION
+    SES_CONFIGURATION_SET: your-configuration-set  # Optional
+    ```
+  </Step>
+</Steps>
 
-When `EMAIL_PROVIDER` is `ses`, Onyx ignores the SMTP and SendGrid settings.
+When `EMAIL_PROVIDER` is `ses`, Onyx ignores the SMTP and SendGrid settings. If `EMAIL_PROVIDER` is unset, Onyx uses SendGrid (when `SENDGRID_API_KEY` is set) or SMTP.
 
 The same email settings send invitation emails. Set `ENABLE_EMAIL_INVITES=true` to email new users when an admin invites them.
 

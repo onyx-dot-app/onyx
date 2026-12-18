@@ -29,7 +29,7 @@ Onyx has two kinds of token. An **API Key** belongs to a service account. A **Pe
 
 ### API Keys
 
-Admins create API Keys in the Admin Panel under **Integrations** > **Service Accounts**. Each key exists as a distinct **service account** user in Onyx, so you can trace activity, keep chat sessions private, and scope resources to a specific key.
+Admins create API Keys in **Admin Panel → Permissions → Service Accounts**. Each key exists as a distinct **service account** user in Onyx, so you can trace activity, keep chat sessions private, and scope resources to a specific key.
 
 A service account has no permissions of its own. Its access comes from the **groups** you assign to it when you create the key.
 
@@ -38,7 +38,7 @@ A service account has no permissions of its own. Its access comes from the **gro
 | None | Chat only. It can create sessions and send messages, but it cannot search and cannot reach any admin endpoint. |
 | Basic | Chat, search, projects, and its own agents. |
 | Admin | Every endpoint, including the ones prefixed with `admin/`. |
-| A custom group | Whatever that group grants. A group with **Manage Connectors & Document Sets**, for example, unlocks the connector and document set endpoints. |
+| A custom group | Whatever that group grants. A group with **Manage Connectors**, for example, unlocks the connector endpoints; **Manage Document Sets** unlocks the document set endpoints. |
 
 Permissions add together. A key in several groups receives the union of their permissions.
 
@@ -56,7 +56,7 @@ See [Service Accounts](/admins/user_management/api_keys) for setup instructions.
 
 Personal Access Tokens (PATs) let a user authenticate API requests as themselves.
 
-To create a token, go to **Settings** > **3rd Party Access** and click **New Access Token**. Choose when the token expires and choose its permissions:
+To create a token, go to **Settings → 3rd Party Access** and click **New Access Token**. Choose when the token expires and choose its permissions:
 
 | Permissions | Behavior |
 | --- | --- |
@@ -67,10 +67,10 @@ A limited token can pick from these scopes:
 
 | Scope | Permission | Allows |
 | --- | --- | --- |
-| Search — Read | `read:search` | Use the search and query endpoints. |
-| Chat — Read | `read:chat` | View chat sessions and messages. |
-| Chat — Write | `write:chat` | Create sessions and send messages. Includes Chat — Read. |
-| LLM Gateway — Use | `use:llm_gateway` | Call the [LLM Gateway](/developers/guides/llm_gateway) from external tools. Business and Enterprise only, and only when an admin has enabled the LLM Gateway. |
+| Search: Read | `read:search` | Use the search and query endpoints. |
+| Chat: Read | `read:chat` | View chat sessions and messages. |
+| Chat: Write | `write:chat` | Create sessions and send messages. Includes Chat: Read. |
+| LLM Gateway: Use | `use:llm_gateway` | Call the [LLM Gateway](/developers/guides/llm_gateway) from external tools. Business and Enterprise only, and only when an admin has enabled the LLM Gateway. |
 
 Scopes only narrow access. A limited token receives the scopes you selected **and** your own permissions, never more than you can do yourself. A limited token is also rejected on any endpoint outside its scopes, even one you can reach in the browser.
 
@@ -98,9 +98,12 @@ Endpoint pages and `GET /me/permissions` identify a permission by its value. Eac
 
 | Admin Panel | Permission |
 | --- | --- |
-| Manage LLMs | `manage:llms` |
-| Manage Connectors & Document Sets | `manage:connectors`, `manage:document_sets` |
+| Manage Providers | `manage:llms` |
+| Manage Connectors | `manage:connectors` |
+| Manage Document Sets | `manage:document_sets` |
 | Manage Actions | `manage:actions` |
+| Create Integrations | `create:integrations` |
+| Create Plugins and Skills | `create:plugins` |
 | Manage Groups | `manage:user_groups` |
 | Manage Service Accounts | `manage:service_account_api_keys` |
 | Manage Slack/Discord Bots | `manage:bots` |
@@ -108,9 +111,10 @@ Endpoint pages and `GET /me/permissions` identify a permission by its value. Eac
 | Manage Agents | `manage:agents` |
 | View Agent Analytics | `read:agent_analytics` |
 | View Query History | `read:query_history` |
+| Read Chat Files for Actions | `read:mcp_chat_files` |
 | Create User Access Token | `create:user_api_keys` |
 
-A management permission also grants the reads it needs — `manage:connectors` includes `read:connectors` — so a caller resolves to more permissions than were granted.
+A management permission also grants the reads it needs (for example, `manage:connectors` includes `read:connectors`), so a caller resolves to more permissions than were granted.
 
 `manage:plugins` lets a caller manage skills. It has no Admin Panel toggle: admins hold it, and Group Managers hold it for the groups they manage. It replaces `manage:skills`. Onyx still accepts `manage:skills` as input in this release, and returns `manage:plugins` in its place. The next release removes `manage:skills`.
 

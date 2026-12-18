@@ -7,9 +7,9 @@ icon: "grid"
 import DeploymentNextSteps from "/snippets/deployment-next-steps.mdx"
 
 <Note>
-  This page covers the Terraform **modules** that provision the infrastructure Onyx runs on — network, Kubernetes cluster, database, and the rest. They run before Onyx exists.
+  This page covers the Terraform **modules** that provision the infrastructure Onyx runs on (network, Kubernetes cluster, database, and storage). They run before Onyx exists.
 
-  To configure a deployment that is already running — LLM providers, connectors, document sets, agents — use the [Onyx Terraform provider](/admins/advanced_configs/terraform_provider) instead.
+  To configure a running Onyx deployment (AI providers, Connectors, Document Sets, Agents, and `onyx_integration` MCP or OpenAPI integrations), use the [Onyx Terraform provider](/admins/advanced_configs/terraform_provider) instead.
 </Note>
 
 <Tip>
@@ -38,7 +38,7 @@ On GCP and Azure, the document index (OpenSearch) runs in the cluster, because t
 The rest of this page covers the **AWS** modules.
 
 <Info>
-  These modules are intended as a **reference implementation**. They reflect how we deploy Onyx and encode sensible defaults, but every environment is different — you should treat them as a starting point to fork and adapt to your account, networking, and compliance requirements rather than a black box to consume as-is.
+  These modules are a **reference implementation**. They reflect how Onyx is deployed and set practical defaults. Fork and adapt them to match your AWS account, networking, and compliance requirements.
 </Info>
 
 ## What gets provisioned
@@ -170,7 +170,7 @@ terraform plan
 terraform apply
 ```
 
-The full apply takes ~20 minutes — most of the time is spent waiting on EKS, RDS, and ElastiCache.
+The full apply takes about 20 minutes. Most of the time is spent waiting on EKS, RDS, and ElastiCache.
 
 ## Common configuration
 
@@ -191,7 +191,7 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
 </ParamField>
 
 <ParamField path="postgres_password" type="string" required>
-  Master password for the RDS Postgres instance. Marked sensitive — pass via `TF_VAR_postgres_password` or your secrets manager rather than hard-coding.
+  Master password for the RDS Postgres instance. Marked sensitive; pass via `TF_VAR_postgres_password` or your secrets manager instead of hard-coding it.
 </ParamField>
 
 <ParamField path="size" default="medium" type="string">
@@ -205,7 +205,7 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
 ### Networking
 
 <ParamField path="create_vpc" default="true" type="bool">
-  When `true`, the module creates a new VPC sized for EKS. Set to `false` to reuse an existing VPC — see [Using an existing VPC](#using-an-existing-vpc).
+  When `true`, the module creates a new VPC sized for EKS. Set to `false` to reuse an existing VPC (see [Using an existing VPC](#using-an-existing-vpc)).
 </ParamField>
 
 <ParamField path="public_cluster_enabled" default="true" type="bool">
@@ -225,6 +225,8 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
 
   On an existing cluster with hop limit `2`, apply two times: first with `node_imds_hop_limit = 2`, then without it. The first apply gives the AWS Load Balancer Controller its VPC ID and region before the nodes change. See the [module README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modules/aws/README.md#imds-hop-limit-1-on-all-node-groups).
 </ParamField>
+
+When calling the `vpc` module directly, you can also manage the VPC default network ACL with `manage_default_network_acl` (default `true`), `default_network_acl_ingress`, and `default_network_acl_egress`. The ingress and egress lists default to allow-all rules at `rule_no = 100` (IPv4) and `101` (IPv6). To block a CIDR range at the network edge, add a `deny` rule with a `rule_no` lower than `100` and keep the allow rules.
 
 ### Database & cache
 
@@ -389,7 +391,7 @@ Once `terraform apply` finishes, the `onyx` module exposes the values you'll nee
 
 | Output | Description |
 | --- | --- |
-| `cluster_name` | EKS cluster name — pass to `aws eks update-kubeconfig` |
+| `cluster_name` | EKS cluster name (pass to `aws eks update-kubeconfig`) |
 | `postgres_endpoint` | RDS hostname |
 | `postgres_port` | RDS port |
 | `postgres_db_name` | Database name (defaults to `postgres`) |
@@ -487,7 +489,7 @@ A `name = "onyx"` module call in workspace `prod` will produce `onyx-prod`-prefi
 ## Configure Onyx as code
 
 <Card title="Onyx Terraform Provider" icon="cubes" href="/admins/advanced_configs/terraform_provider">
-  Declare LLM providers, connectors, document sets, agents, and user groups in Terraform and apply them from CI.
+  Declare AI providers, Connectors, Document Sets, Agents, User Groups, and integrations (`onyx_integration`) in Terraform and apply them from CI.
 </Card>
 
 <DeploymentNextSteps />
