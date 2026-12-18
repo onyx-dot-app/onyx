@@ -11182,7 +11182,7 @@
         "title": "Agenten"
       },
       "newAgent": {
-        "label": "Neuer Agent",
+        "label": "Neu",
         "noPermission": {
           "tooltip": "Sie haben keine Berechtigung, Agenten zu erstellen. Wenden Sie sich an Ihren Administrator, um Zugriff anzufordern."
         }
@@ -17987,7 +17987,8 @@
       "weekly": "{days} um {time}"
     },
     "list": {
-      "new": "Neue Automatisierung"
+      "new": "Neue Automatisierung",
+      "newShort": "Neu"
     },
     "actions": {
       "runNow": "Einmal ausführen",

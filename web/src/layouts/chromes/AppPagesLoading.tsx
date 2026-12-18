@@ -2,7 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
-import { SvgClock, SvgPlus } from "@opal/icons";
+import { useSearchableGrid } from "@opal/hooks";
+import { SvgPlus } from "@opal/icons";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { ChatInputLoader } from "@opal/loaders";
 import {
@@ -11,17 +12,28 @@ import {
   customizeTabHref,
 } from "@/lib/customize/paths";
 import { useCustomizeTabAccess } from "@/lib/customize/hooks";
-import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import CustomizeLayout, {
+  CUSTOMIZE_ITEM_SELECTOR,
+} from "@/sections/customize/CustomizeLayout";
+import ScheduledTasksHeader from "@/sections/scheduledTasks/ScheduledTasksHeader";
 
-/** The automations list while its route loads. */
+/** The automations list while its route loads: the page's own header, so
+ * its button does not come in after the page. */
 export function AutomationsLoading() {
-  const t = useTranslations("scheduledTasks");
+  const search = useSearchableGrid({
+    query: "",
+    setQuery: ignoreQuery,
+    itemSelector: CUSTOMIZE_ITEM_SELECTOR,
+  });
   return (
-    <SettingsLayouts.Loading
-      icon={SvgClock}
-      width="lg"
-      title={t("home.title")}
-    />
+    <SettingsLayouts.Root width="lg" loading>
+      <ScheduledTasksHeader
+        search={search}
+        query=""
+        onQueryChange={ignoreQuery}
+      />
+      <SettingsLayouts.Body />
+    </SettingsLayouts.Root>
   );
 }
 

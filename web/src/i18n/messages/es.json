@@ -11182,7 +11182,7 @@
         "title": "Agentes"
       },
       "newAgent": {
-        "label": "Nuevo agente",
+        "label": "Nuevo",
         "noPermission": {
           "tooltip": "No tienes permiso para crear agentes. Contacta a tu administrador para solicitar acceso."
         }
@@ -17987,7 +17987,8 @@
       "weekly": "{days} a las {time}"
     },
     "list": {
-      "new": "Nueva automatización"
+      "new": "Nueva automatización",
+      "newShort": "Nueva"
     },
     "actions": {
       "runNow": "Ejecutar una vez",
