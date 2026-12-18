@@ -12418,7 +12418,8 @@ export interface paths {
          * Delete User
          * @description Delete a user (RFC 7644 §3.6).
          *
-         *     Deactivates the user and removes the SCIM mapping. Note that Okta
+         *     Deactivates the user and removes the SCIM mapping. On cloud it also
+         *     removes the workspace membership, as an admin delete does. Note that Okta
          *     typically uses PATCH active=false instead of DELETE.
          *     A second DELETE returns 404 per RFC 7644 §3.6.
          */
