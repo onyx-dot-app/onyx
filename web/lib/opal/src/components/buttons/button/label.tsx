@@ -27,7 +27,7 @@ interface ButtonLabelProps {
 /** idle → out → resize → in → idle */
 type LabelPhase = "idle" | "out" | "resize" | "in";
 
-const STEP_MS = 150;
+const STEP_MS = 60;
 // Each step waits for `transitionend`; this is the fallback if it never fires.
 const FALLBACK_MS = STEP_MS + 100;
 
@@ -151,7 +151,7 @@ function ButtonLabel({
       ref={ref}
       data-button-label=""
       className={cn(
-        "overflow-x-clip whitespace-nowrap transition-opacity duration-150 ease-out motion-reduce:transition-none",
+        "overflow-x-clip whitespace-nowrap transition-opacity duration-[60ms] ease-out motion-reduce:transition-none",
         responsiveHide ? "hidden md:inline-flex" : "inline-flex",
         padStart && "ps-0.5",
         padEnd && "pe-0.5",
