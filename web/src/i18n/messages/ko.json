@@ -18018,6 +18018,7 @@
         },
         "notes": {
           "off": "꺼짐",
+          "notPinned": "고정 안 됨",
           "shared": "공유됨",
           "waitingForReview": "검토 대기 중",
           "signInExpired": "로그인 만료됨",

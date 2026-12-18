@@ -299,14 +299,15 @@ Group or user restriction needs EE.
   (from the page's `marketplaces` prop, the company's first), each with Show all to that
   marketplace's own page (`&marketplace=<id>`); an unknown id shows a
   not-found page. One pure function,
-  `lib/customize/placement.ts:placeItem`, places a skill, plugin or
-  integration from the API's fields (section, active, source, states, the one
+  `lib/customize/placement.ts:placeItem`, places a skill, plugin,
+  integration or agent ([[agents-personas]]: a pin adds an agent) from the
+  API's fields (section, active, source, states, the one
   action and whether the user can disable it), and the catalog writes each
   row line under the heading the row shows under
   (`sections/customize/PlacementRow.tsx:usePlacementLine`: no kind word, a
   page's `linePrefix` such as a plugin's contents first, and nothing that
   repeats the heading, such as the organization's source under its own
-  section or Off under Not active).
+  section or Off and Not pinned under Not active).
   `sections/customize/PlacementRow.tsx:RowControl` draws the row: a "+" that shows on
   hover or focus in the From sections and at rest, in place of "…", in Your … (`Hoverable`; the card fills its grid
   row, `SelectCard` `height="full"`), Reconnect or Finish
@@ -865,7 +866,8 @@ every action. The tab has no Save button and no unsaved changes. An MCP server w
 actions yet shows "Connect your account to see its actions." with Connect my
 account (`lib/integrations/hooks.tsx:useMyAccountConnection`; the page header's primary toggle reads its `account`). The admin page header has the trash, Test connection and that toggle, with no gear, and Needs setup as the badge beside the title.
 
-**Member flow.** `web/src/sections/customize/` (the three tabs, in the
+**Member flow.** `web/src/sections/customize/` (the Skills, Integrations
+and Plugins tabs, beside Agents, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
 read only member endpoints: the user's skills
 (`GET /plugins`, as the Skills page) and `GET /integrations`.

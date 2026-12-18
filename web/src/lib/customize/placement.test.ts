@@ -440,7 +440,7 @@ describe("agents", () => {
       },
     ],
     [
-      "an unpinned agent of the user's is in Your agents, not active, with Pin",
+      "an unpinned agent of the user's is in Your agents, not active, Not pinned, with Pin",
       { owner: own },
       true,
       false,
@@ -448,6 +448,7 @@ describe("agents", () => {
         section: "yours",
         active: false,
         source: { kind: "you" },
+        notes: [{ kind: "notPinned" }],
         primary: "pin",
       },
     ],
@@ -457,6 +458,7 @@ describe("agents", () => {
       false,
       false,
       {
+        notes: [],
         section: "organization",
         source: { kind: "sharedBy", name: colleague.email },
         primary: "pin",
