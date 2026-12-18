@@ -12,6 +12,7 @@ packet of a `browser_open` call, so that name must stay.
 """
 
 import abc
+import base64
 import json
 from uuid import UUID
 
@@ -131,12 +132,24 @@ class SandboxBrowser(BrowserBackend):
     ) -> dict[str, JsonValue]:
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
-            return self._turn.sandbox.browser_call(
+            params = _with_session_paths(ref, params)
+            screenshot_path = params.pop("screenshotPath", None)
+            if not isinstance(screenshot_path, str):
+                return self._turn.sandbox.browser_call(
+                    ref, method, params, timeout_seconds=timeout_seconds
+                )
+            # The browser user may not write in the chat's folder.
+            result = self._turn.sandbox.browser_call(
                 ref,
                 method,
-                _with_session_paths(ref, params),
+                {**params, "screenshot": True},
                 timeout_seconds=timeout_seconds,
             )
+            png = result.pop("screenshot", None)
+            if not isinstance(png, str):
+                raise HarnessSandboxError("The browser returned no screenshot.")
+            self._turn.sandbox.write_file(ref, screenshot_path, base64.b64decode(png))
+            return result
 
 
 def _session_path(ref: HarnessSandboxRef, path: str) -> str:

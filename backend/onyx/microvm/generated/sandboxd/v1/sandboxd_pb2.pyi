@@ -1,5 +1,5 @@
-# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 1f734b2c927287620f006a68e99723a5557598ee)
-# at commit 3be401fe6a by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 13e47fcb969e2dd49572a43d63814d6550a20d4f)
+# at commit 7f6d9f40b3 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import duration_pb2 as _duration_pb2
@@ -778,10 +778,12 @@ class InstallSkillResponse(_message.Message):
     def __init__(self, installed: bool = ..., files: _Optional[int] = ..., expanded_bytes: _Optional[int] = ...) -> None: ...
 
 class BrowserStartRequest(_message.Message):
-    __slots__ = ("profile_session_id",)
+    __slots__ = ("profile_session_id", "chat_session_id")
     PROFILE_SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    CHAT_SESSION_ID_FIELD_NUMBER: _ClassVar[int]
     profile_session_id: str
-    def __init__(self, profile_session_id: _Optional[str] = ...) -> None: ...
+    chat_session_id: str
+    def __init__(self, profile_session_id: _Optional[str] = ..., chat_session_id: _Optional[str] = ...) -> None: ...
 
 class BrowserStartResponse(_message.Message):
     __slots__ = ("service_protocol",)

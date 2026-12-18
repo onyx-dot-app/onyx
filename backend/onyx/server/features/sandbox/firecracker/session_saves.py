@@ -541,7 +541,9 @@ def _restart_browser(
     try:
         with session_save_lock(tenant_cache, sandbox_id) as held:
             if held:
-                daemon.browser_start(profile_session_id=str(sandbox_id))
+                daemon.browser_start(
+                    profile_session_id=str(sandbox_id), chat_session_id=None
+                )
     except (HostAgentError, SandboxDaemonError):
         logger.warning(
             "sandbox_fc_browser_restart_failed sandbox=%s", sandbox_id, exc_info=True
