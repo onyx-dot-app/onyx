@@ -32,7 +32,6 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PersonaSharePermission,
-    PluginInstallationPolicy,
 )
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
@@ -96,6 +95,9 @@ from onyx.server.features.persona.constants import (
     AGENTS_RESOURCE,
 )
 from onyx.server.features.persona.models import (
+    AgentInstallationPolicyRequest,
+    AgentPreferenceRequest,
+    AgentUserState,
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
     PersonaAvatarRequest,
@@ -229,29 +231,6 @@ class IsListedRequest(BaseModel):
 
 class IsPublicRequest(BaseModel):
     is_public: bool
-
-
-class AgentGroupSetting(BaseModel):
-    group_id: int
-    # Null removes the group's setting; the group keeps its share.
-    installation_policy: PluginInstallationPolicy | None
-
-
-class AgentInstallationPolicyRequest(BaseModel):
-    # Null keeps the organization setting.
-    installation_policy: PluginInstallationPolicy | None = None
-    group_settings: list[AgentGroupSetting] = []
-
-
-class AgentPreferenceRequest(BaseModel):
-    enabled: bool
-
-
-class AgentUserState(BaseModel):
-    persona_id: int
-    installation_policy: PluginInstallationPolicy
-    active: bool
-    can_toggle: bool
 
 
 @admin_router.patch("/{persona_id}/listed")
